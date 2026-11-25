@@ -22,8 +22,8 @@ Purpose: remove the biggest unknowns before feature work.
 | Spike: hybrid invoice | **Done 2026-11-25, passed:** three sample invoices are valid PDF/A-3b with valid EN 16931 XML, produced in TypeScript ([spike 0001](spikes/0001-hybrid-invoice.md)) |
 | Spike: EBICS | Statement download from the first user's real bank, or a clear "not available" |
 | Spike: MCP | **Server side done 2026-11-25:** command layer over Streamable HTTP, revision 2026-07-28, scopes and confirmation enforced ([spike 0002](spikes/0002-mcp-server.md)); embedded OAuth authorization server with the full code + PKCE flow in tests ([spike 0003](spikes/0003-oauth-server.md)). **Open:** test against Claude Code and a client for Ollama-served models |
-| Spike: sevdesk | A test export of the first user's account; what is in it |
-| Spike: FinanzOnline | A UVA XML accepted by the test transmission |
+| Spike: sevdesk | **Done 2026-11-25:** read-only export of the first user's account through the API, kept local; all data needed for the import is readable, files proven on a sample ([spike 0005](spikes/0005-sevdesk-export.md)). **Open:** full file download |
+| Spike: FinanzOnline | **File generation done 2026-11-25:** U 30 XML for periods from 07/2026, valid against the BMF XSD ([spike 0004](spikes/0004-finanzonline-uva.md)). **Open:** test transmission in FinanzOnline by the first user |
 | Repository | **Done 2026-11-25:** monorepo, licence, CI definition with boundary, file and licence checks, command layer and audit log skeleton, country module interface with conformance suite, first slice of the Austrian module |
 | Benchmark seed | Consent, first labelled documents from the sevdesk export, harness skeleton |
 
