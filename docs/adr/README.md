@@ -1,0 +1,41 @@
+# Architecture Decision Records
+
+One file per decision, numbered, never rewritten after acceptance. A changed
+decision gets a new ADR that supersedes the old one.
+
+Status values: `Accepted` (decided by the project owner), `Proposed`
+(recommended by the planning work, waiting for the owner's decision),
+`Superseded by ADR-xxxx`.
+
+| No. | Title | Status |
+|---|---|---|
+| [0001](0001-web-app-client-server.md) | Server-based web app | Accepted |
+| [0002](0002-self-hosting-first-tenant-ready.md) | Self-hosting first, tenant-ready from day one | Accepted |
+| [0003](0003-license-eupl-1-2.md) | Licence: EUPL-1.2 | Accepted |
+| [0004](0004-target-platforms.md) | Target platforms: browser and PWA in the MVP, native apps after | Accepted |
+| [0005](0005-vat-scope-mvp.md) | MVP covers small-business exemption and standard VAT | Accepted |
+| [0006](0006-bank-connection-ebics.md) | Bank connection via EBICS and file import | Accepted |
+| [0007](0007-ai-provider-no-default.md) | No default AI provider; the user chooses | Accepted |
+| [0008](0008-country-modules.md) | Country modules behind a fixed interface | Accepted |
+| [0009](0009-ledger-ready-entry-model.md) | Entry model that can grow into double-entry | Accepted |
+| [0010](0010-immutability-and-audit-log.md) | Immutable documents and entries, append-only audit log | Accepted |
+| [0011](0011-one-command-layer-for-ui-and-mcp.md) | One command layer for UI, API and MCP | Accepted |
+| [0012](0012-mcp-server-transport-and-auth.md) | MCP server: Streamable HTTP and OAuth | Accepted |
+| [0013](0013-document-pipeline.md) | Document pipeline: structured data first, then OCR and model extraction | Accepted |
+| [0014](0014-receipt-benchmark.md) | Receipt benchmark as release gate | Accepted |
+| [0015](0015-tech-stack.md) | Tech stack | Accepted |
+
+## Template
+
+```markdown
+# ADR-NNNN: Title
+
+- Status: Proposed | Accepted | Superseded by ADR-xxxx
+- Date: YYYY-MM-DD
+- Decided by: who
+
+## Context
+## Decision
+## Consequences
+## Alternatives considered
+```

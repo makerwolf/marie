@@ -1,0 +1,190 @@
+# MARIE – Roadmap
+
+Status: planning draft, 2026-11-24. Phases are ordered by dependency, not by
+calendar; no dates are promised. Scope marked *proposed* depends on decisions
+in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+
+## Guiding rule for scope
+
+The MVP is done when **the first user (a photographer, sole proprietor in
+Austria, coming from sevdesk) can run a full tax year in MARIE** and an agent
+can do a month of his bookkeeping through MCP with him only confirming.
+Anything not needed for that is after the MVP.
+
+## Phase 0 – Foundations and spikes
+
+Purpose: remove the biggest unknowns before feature work.
+
+| Item | Outcome |
+|---|---|
+| Decisions | Open questions of priority A answered; proposed ADRs accepted or changed |
+| Tax advisor review | The unverified points in REQUIREMENTS_AT.md section 12 answered, especially the first user's tax classification |
+| Spike: hybrid invoice | A PDF/A-3 invoice with embedded EN 16931 XML that passes validation |
+| Spike: EBICS | Statement download from the first user's real bank, or a clear "not available" |
+| Spike: MCP | A server on revision 2026-07-28 with OAuth, tested against two real hosts |
+| Spike: sevdesk | A test export of the first user's account; what is in it |
+| Spike: FinanzOnline | A UVA XML accepted by the test transmission |
+| Repository | **Done 2026-11-25:** monorepo, licence, CI definition with boundary, file and licence checks, command layer and audit log skeleton, country module interface with conformance suite, first slice of the Austrian module |
+| Benchmark seed | Consent, first labelled documents from the sevdesk export, harness skeleton |
+
+## Phase 1 – MVP (Austria)
+
+Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
+
+### Foundation
+- Organizations, users, sign-in (passkey or password with second factor)
+- Read-only role for the tax advisor with an export package
+- Tax profile as dated history; Kleinunternehmer and standard VAT; guided
+  switch between them
+- Command layer, audit log, immutability, complete export, backup and restore
+- German (Austria) and English UI; command palette; keyboard navigation
+- Docker Compose deployment, supported and tested on two targets: x86-64
+  Linux (as a VM or container on Proxmox, or as an app on TrueNAS) and macOS
+  on Apple silicon (arm64 images)
+
+### E – Estimates
+- Create, edit, send as PDF, mark accepted or declined, valid-until date
+- Convert to invoice draft
+- Not yet: online acceptance by the customer, e-signature
+
+### I – Invoices
+- Draft → issue with numbering, mandatory-contents check from the Austrian
+  module, simplified invoice rule, Kleinunternehmer and reverse-charge notes
+- Hybrid PDF with embedded EN 16931 data; send by e-mail; consent note
+- Cancellation and correction documents
+- Reverse-charge invoices to EU business customers (customer VAT ID with
+  check, mandatory note, correct UVA lines)
+- Open items, due dates, manual "paid" marking
+- Contacts with VAT-ID check; items catalogue
+- Not yet: recurring invoices, deposit and final invoices, dunning, foreign
+  currency, Peppol, invoices to federal agencies
+
+### R – Receipts
+- Intake: upload, drag and drop, phone camera (PWA),
+  IMAP mailbox, MCP
+- Structured e-invoices read without OCR (CII, UBL, ZUGFeRD/Factur-X,
+  XRechnung, ebInterface)
+- OCR and extraction through provider interfaces; one local and one cloud
+  profile; "no AI" mode
+- Confidence per field, plausibility checks, duplicate detection, review
+  screen with the document beside the fields
+- Supplier rules learned from corrections
+- Bank: EBICS statement retrieval; camt.053/CSV file import
+- Matching suggestions between bank transactions, invoices and receipts
+- Not yet: watched folder, inbound mail address, card and PayPal connectors
+
+### A – Accounting
+- Cash-basis posting from confirmed matches; categories from the Austrian
+  template; tax codes with resolver suggestions
+- Reverse charge on purchased foreign services
+- Asset register with straight-line depreciation and low-value assets
+- Private share and partly deductible expenses
+- Reversal instead of edit; period closing and locks
+- Not yet: flat-rate schemes, goods-received book, declining-balance
+  depreciation, double-entry
+
+### M – Money
+- Dashboard: profit so far, VAT position, open items, "what belongs to the
+  tax office"
+- UVA per period with drill-down, internal UVA record, due-date reminder,
+  XML export for FinanzOnline upload
+- E 1a figures as a report with drill-down
+- Monitors: Kleinunternehmer threshold, UVA frequency threshold,
+  cash-register thresholds, bookkeeping threshold
+- Recapitulative statement (ZM) figures as a list for manual entry in
+  FinanzOnline
+- Not yet: web-service submission, annual VAT return, ZM file and
+  submission, income tax estimate, cash-flow forecast
+
+### Agents
+- MCP server with the MVP tool surface, scopes, propose-and-confirm,
+  agent activity view, undo of agent sessions
+- Interop tested with Claude Code and with a local agent running on models
+  served by Ollama (which MCP-capable client that is, is settled in the
+  Phase 0 spike)
+
+### Mobile
+- PWA for everything, including receipt capture with the browser camera
+- Not yet: native apps
+
+### Migration
+- sevdesk import: contacts, invoices, offers, vouchers with files,
+  transactions, category mapping
+
+### Tone
+- Microcopy pass in German; receipt inbox-zero state; streak for weeks with
+  nothing unbooked; period progress ring. No points, no leaderboards
+
+### Exit criteria
+1. The first user's previous year, imported from sevdesk, reproduces the
+   VAT returns and the E 1a figures actually filed (differences explained).
+2. He runs the current year in MARIE alone for at least one full VAT period
+   and files the UVA from MARIE's export.
+3. An agent completes one month of receipts and matching through MCP; every
+   booking was confirmed by him and appears in the audit log.
+4. Benchmark report published for at least one local and one cloud profile
+   on the first held-out set.
+5. A tax advisor has reviewed the Austrian module's rules and form mappings.
+6. Backup and restore tested on a fresh machine by someone other than the
+   developer.
+
+## Phase 2 – Austria complete
+
+- FinanzOnline web-service submission (UVA), annual VAT return, recapitulative
+  statement
+- E 1a-K; flat-rate schemes (Basispauschalierung,
+  Kleinunternehmerpauschalierung) with a comparison "which is better for me"
+- Recurring invoices, deposit and final invoices, dunning with statutory
+  interest
+- ebInterface output and invoices to federal agencies
+- Watched folder; inbound mail address; more bank sources
+- Second extraction pass and calibrated confidence from accumulated review
+  data; benchmark comparison against commercial services
+- Native capture apps for iOS and Android (scan with edge detection, offline
+  queue, share-to-MARIE, inbox review, approvals, push)
+- Hosted offering, if decided: sign-up, billing, operator tooling,
+  sub-processor documentation
+
+## Phase 3 – Germany, then Switzerland
+
+Germany is started early as an **interface spike** during Phase 1 (rates,
+invoice rules and one form only) to prove the country module boundary. Full
+module in this phase:
+
+- Germany: cash-basis profit statement (EÜR), VAT pre-return and submission
+  through the German tax interface, small-business rule, **mandatory
+  e-invoice issuing** according to the German transition periods (see
+  REQUIREMENTS_AT.md 10.5), retention and record-integrity rules (GoBD),
+  export for tax advisors (DATEV format)
+- Switzerland: VAT methods, QR-bill on invoices, Swiss franc as base
+  currency, Swiss retention rules
+- Requirements documents `REQUIREMENTS_DE.md` and `REQUIREMENTS_CH.md` are
+  written with the same source discipline before any module code
+- Multi-currency base support (needed for CH)
+
+The German e-invoice transition dates may make an earlier start on outgoing
+e-invoices for German users attractive; this is a prioritisation question for
+the owner.
+
+## Phase 4 – Europe
+
+- Module kit: template, conformance suite and contributor guide so that
+  country modules can be written by people who know the country
+- Peppol sending and receiving through a service provider
+- EN 16931:2026 once its syntax bindings and validation rules are available
+- ViDA digital reporting for intra-EU business transactions (obligation from
+  1 July 2030)
+- Next countries chosen by contributor availability and e-invoicing deadlines
+
+## Phase 5 – Double-entry
+
+- `double_entry` posting policy, full chart templates per country, opening
+  balances, balance sheet and profit-and-loss reports
+- Transition assistant from cash basis
+- Triggered when a real user needs it; the data model is prepared
+  ([ADR-0009](adr/0009-ledger-ready-entry-model.md))
+
+## Not planned
+
+Payroll, inventory management, point-of-sale and cash-register functions,
+payment initiation from MARIE, tax advice.
