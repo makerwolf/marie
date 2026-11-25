@@ -19,7 +19,7 @@ Purpose: remove the biggest unknowns before feature work.
 |---|---|
 | Decisions | Open questions of priority A answered; proposed ADRs accepted or changed |
 | Tax advisor review | The unverified points in REQUIREMENTS_AT.md section 12 answered, especially the first user's tax classification |
-| Spike: hybrid invoice | A PDF/A-3 invoice with embedded EN 16931 XML that passes validation |
+| Spike: hybrid invoice | **Done 2026-11-25, passed:** three sample invoices are valid PDF/A-3b with valid EN 16931 XML, produced in TypeScript ([spike 0001](spikes/0001-hybrid-invoice.md)) |
 | Spike: EBICS | Statement download from the first user's real bank, or a clear "not available" |
 | Spike: MCP | A server on revision 2026-07-28 with OAuth, tested against two real hosts |
 | Spike: sevdesk | A test export of the first user's account; what is in it |

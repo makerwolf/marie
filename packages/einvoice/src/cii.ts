@@ -1,0 +1,160 @@
+/**
+ * Writes an invoice as UN/CEFACT Cross Industry Invoice XML in the EN 16931
+ * profile, the syntax ZUGFeRD and Factur-X embed. Element order follows the
+ * CII schema; do not reorder.
+ */
+import { computeTotals, formatAmount, formatQuantity, formatRate, type Invoice, type IsoDate, type Party } from './model.js';
+
+/** The specification identifier (BT-24) of the EN 16931 profile. */
+export const EN16931_GUIDELINE = 'urn:cen.eu:en16931:2017';
+
+function escapeXml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function el(name: string, content: string | undefined, attributes = ''): string {
+  if (content === undefined || content === '') return '';
+  return `<${name}${attributes}>${content}</${name}>`;
+}
+
+const text = (name: string, value: string | undefined, attributes = '') =>
+  el(name, value === undefined ? undefined : escapeXml(value), attributes);
+
+function date(value: IsoDate): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new RangeError(`Not an ISO date: ${value}`);
+  return `<udt:DateTimeString format="102">${value.replace(/-/g, '')}</udt:DateTimeString>`;
+}
+
+function party(name: string, p: Party): string {
+  return el(
+    name,
+    text('ram:ID', p.identifier) +
+      text('ram:Name', p.name) +
+      el(
+        'ram:PostalTradeAddress',
+        text('ram:PostcodeCode', p.address.postCode) +
+          text('ram:LineOne', p.address.line1) +
+          text('ram:LineTwo', p.address.line2) +
+          text('ram:CityName', p.address.city) +
+          text('ram:CountryID', p.address.countryCode),
+      ) +
+      el('ram:URIUniversalCommunication', text('ram:URIID', p.email, ' schemeID="EM"')) +
+      el('ram:SpecifiedTaxRegistration', text('ram:ID', p.vatId, ' schemeID="VA"')) +
+      el('ram:SpecifiedTaxRegistration', text('ram:ID', p.taxNumber, ' schemeID="FC"')),
+  );
+}
+
+export function writeCii(invoice: Invoice): string {
+  const totals = computeTotals(invoice);
+  const currency = escapeXml(invoice.currency);
+
+  const lines = invoice.lines
+    .map((line, index) =>
+      el(
+        'ram:IncludedSupplyChainTradeLineItem',
+        el('ram:AssociatedDocumentLineDocument', text('ram:LineID', line.id)) +
+          el('ram:SpecifiedTradeProduct', text('ram:Name', line.name) + text('ram:Description', line.description)) +
+          el(
+            'ram:SpecifiedLineTradeAgreement',
+            el('ram:NetPriceProductTradePrice', el('ram:ChargeAmount', formatAmount(line.unitPrice))),
+          ) +
+          el(
+            'ram:SpecifiedLineTradeDelivery',
+            el('ram:BilledQuantity', formatQuantity(line.quantityMilli), ` unitCode="${escapeXml(line.unitCode)}"`),
+          ) +
+          el(
+            'ram:SpecifiedLineTradeSettlement',
+            el(
+              'ram:ApplicableTradeTax',
+              el('ram:TypeCode', 'VAT') +
+                el('ram:CategoryCode', line.vatCategory) +
+                el('ram:RateApplicablePercent', formatRate(line.vatRate)),
+            ) +
+              el(
+                'ram:SpecifiedTradeSettlementLineMonetarySummation',
+                el('ram:LineTotalAmount', formatAmount(totals.lineNets[index] ?? 0)),
+              ),
+          ),
+      ),
+    )
+    .join('');
+
+  const taxes = totals.vatBreakdown
+    .map((group) =>
+      el(
+        'ram:ApplicableTradeTax',
+        el('ram:CalculatedAmount', formatAmount(group.tax)) +
+          el('ram:TypeCode', 'VAT') +
+          text('ram:ExemptionReason', group.exemptionReason) +
+          el('ram:BasisAmount', formatAmount(group.basis)) +
+          el('ram:CategoryCode', group.category) +
+          el('ram:RateApplicablePercent', formatRate(group.rate)),
+      ),
+    )
+    .join('');
+
+  const document =
+    el(
+      'rsm:ExchangedDocumentContext',
+      el('ram:GuidelineSpecifiedDocumentContextParameter', el('ram:ID', EN16931_GUIDELINE)),
+    ) +
+    el(
+      'rsm:ExchangedDocument',
+      text('ram:ID', invoice.number) +
+        el('ram:TypeCode', invoice.typeCode) +
+        el('ram:IssueDateTime', date(invoice.issueDate)) +
+        (invoice.notes ?? []).map((note) => el('ram:IncludedNote', text('ram:Content', note))).join(''),
+    ) +
+    el(
+      'rsm:SupplyChainTradeTransaction',
+      lines +
+        el(
+          'ram:ApplicableHeaderTradeAgreement',
+          text('ram:BuyerReference', invoice.buyerReference) +
+            party('ram:SellerTradeParty', invoice.seller) +
+            party('ram:BuyerTradeParty', invoice.buyer),
+        ) +
+        el(
+          'ram:ApplicableHeaderTradeDelivery',
+          el('ram:ActualDeliverySupplyChainEvent', el('ram:OccurrenceDateTime', date(invoice.deliveryDate))),
+        ) +
+        el(
+          'ram:ApplicableHeaderTradeSettlement',
+          text('ram:PaymentReference', invoice.paymentReference) +
+            el('ram:InvoiceCurrencyCode', currency) +
+            (invoice.iban === undefined
+              ? ''
+              : el(
+                  'ram:SpecifiedTradeSettlementPaymentMeans',
+                  // 58 = SEPA credit transfer (UNCL 4461).
+                  el('ram:TypeCode', '58') +
+                    el('ram:PayeePartyCreditorFinancialAccount', text('ram:IBANID', invoice.iban.replace(/\s+/g, ''))),
+                )) +
+            taxes +
+            el(
+              'ram:SpecifiedTradePaymentTerms',
+              text('ram:Description', invoice.paymentTerms) +
+                (invoice.dueDate === undefined ? '' : el('ram:DueDateDateTime', date(invoice.dueDate))),
+            ) +
+            el(
+              'ram:SpecifiedTradeSettlementHeaderMonetarySummation',
+              el('ram:LineTotalAmount', formatAmount(totals.lineTotal)) +
+                el('ram:TaxBasisTotalAmount', formatAmount(totals.taxBasisTotal)) +
+                el('ram:TaxTotalAmount', formatAmount(totals.taxTotal), ` currencyID="${currency}"`) +
+                el('ram:GrandTotalAmount', formatAmount(totals.grandTotal)) +
+                el('ram:DuePayableAmount', formatAmount(totals.duePayable)),
+            ),
+        ),
+    );
+
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<rsm:CrossIndustryInvoice' +
+    ' xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"' +
+    ' xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"' +
+    ' xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100"' +
+    ' xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100">' +
+    document +
+    '</rsm:CrossIndustryInvoice>\n'
+  );
+}

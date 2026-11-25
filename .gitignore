@@ -11,3 +11,6 @@ coverage/
 # The benchmark reads them from a directory outside the repo (docs/AI.md 6.3).
 /private/
 /bench-private/
+
+# Downloaded developer tools (validators); never committed.
+/.tools/

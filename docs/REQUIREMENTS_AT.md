@@ -851,6 +851,10 @@ sending is a later phase through a provider's API, behind a port.
 2. **Write** one EN 16931 format for outgoing invoices: proposed
    ZUGFeRD/Factur-X profile EN 16931 (a PDF a human can read, with the
    structured data embedded), so one file serves all customers.
+   A seller without VAT ID (the usual case for a Kleinunternehmer) must
+   state a tax number and a seller identifier in the structured data,
+   otherwise the invoice fails EN 16931 rules BR-E-02 and BR-CO-26 (found in
+   [spike 0001](spikes/0001-hybrid-invoice.md)).
 3. ebInterface writing, Peppol transport and invoices to federal agencies
    are phase 2 (decided 2026-11-25). The first user does invoice public
    bodies; until then he enters those invoices in the government portal by

@@ -42,6 +42,8 @@ PDF/A-3 extraction and, if the EBICS spike confirms it, EBICS downloads.
   hybrid invoice output that passes validation, (2) EBICS download against a
   real Austrian bank through the formats service, (3) MCP 2026-07-28 server
   with OAuth against two real hosts.
+- Spike 1 passed on 2026-11-25 ([spike 0001](../spikes/0001-hybrid-invoice.md)):
+  invoice writing stays in TypeScript.
 - If spike 1 or 2 fails in a way that drags most integration code into the
   JVM service, Variant B is reconsidered.
 

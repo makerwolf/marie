@@ -1,4 +1,4 @@
-// Every dependency must have a licence that can be combined with EUPL-1.2
+// Every dependency of every workspace package must have a licence that can be combined with EUPL-1.2
 // (docs/adr/0003-license-eupl-1-2.md). Unknown licences fail the check and
 // need an explicit decision.
 import { execFileSync } from 'node:child_process';
@@ -8,6 +8,8 @@ const allowed = new Set([
   'CC0-1.0', 'CC-BY-4.0', 'Unlicense', 'Python-2.0', 'Zlib',
   'MPL-2.0', 'LGPL-2.1-only', 'LGPL-2.1-or-later', 'LGPL-3.0-only', 'LGPL-3.0-or-later',
   'EUPL-1.1', 'EUPL-1.2',
+  // Fonts only: the SIL Open Font License allows embedding in documents.
+  'OFL-1.1',
 ]);
 
 // "A OR B" is fine if one side is allowed; "A AND B" needs both.
@@ -22,7 +24,7 @@ const execPath = process.env.npm_execpath;
 const viaNode = execPath !== undefined && /\.[cm]?js$/.test(execPath);
 const command = execPath === undefined ? 'pnpm' : viaNode ? process.execPath : execPath;
 const prefix = viaNode ? [execPath] : [];
-const raw = execFileSync(command, [...prefix, 'licenses', 'list', '--json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const raw = execFileSync(command, [...prefix, 'licenses', 'list', '--recursive', '--json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const byLicense = JSON.parse(raw);
 
 const offenders = [];

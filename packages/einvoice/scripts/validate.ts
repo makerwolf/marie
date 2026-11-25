@@ -1,0 +1,59 @@
+/**
+ * Renders the sample invoices and checks them with the Mustang validator
+ * (PDF/A-3 through veraPDF, XML against the EN 16931 rules).
+ *
+ * Needs Java and the Mustang CLI jar in `.tools/` at the repository root; see
+ * docs/spikes/0001-hybrid-invoice.md. Not part of `pnpm check`.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { labelsDeAt, samples } from '../samples/invoices.js';
+import { renderHybridInvoice, writeCii } from '../src/index.js';
+
+const root = join(import.meta.dirname, '..', '..', '..', '..');
+const tools = join(root, '.tools');
+const jar = existsSync(tools) ? readdirSync(tools).find((name) => /^Mustang-CLI-.*\.jar$/.test(name)) : undefined;
+if (jar === undefined) {
+  console.error(`No Mustang-CLI jar found in ${tools}.`);
+  process.exit(2);
+}
+
+const out = join(tools, 'out');
+mkdirSync(out, { recursive: true });
+
+let failed = false;
+for (const [name, invoice] of Object.entries(samples)) {
+  const pdfPath = join(out, `${name}.pdf`);
+  const xmlPath = join(out, `${name}.xml`);
+  writeFileSync(xmlPath, writeCii(invoice));
+  writeFileSync(
+    pdfPath,
+    await renderHybridInvoice(invoice, {
+      labels: labelsDeAt,
+      createdAt: new Date('2026-11-25T12:00:00Z'),
+      producer: 'MARIE (spike)',
+    }),
+  );
+
+  let report: string;
+  try {
+    report = execFileSync('java', ['-jar', join(tools, jar), '--action', 'validate', '--source', pdfPath, '--disable-file-logging'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    report = String((error as { stdout?: string }).stdout ?? error);
+  }
+  writeFileSync(join(out, `${name}.report.xml`), report);
+
+  const valid = /<summary status="valid"\s*\/>\s*<\/validation>/.test(report);
+  failed ||= !valid;
+  console.log(`${valid ? 'valid  ' : 'INVALID'} ${name}`);
+  if (!valid) {
+    for (const match of report.matchAll(/<(error|exception)[^>]*>([\s\S]*?)<\/\1>/g)) {
+      console.log(`  ${match[0].replace(/\s+/g, ' ').slice(0, 400)}`);
+    }
+  }
+}
+process.exit(failed ? 1 : 0);
