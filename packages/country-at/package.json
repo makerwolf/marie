@@ -7,8 +7,8 @@
   "description": "Country module for Austria",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
     }
   },
   "files": [
@@ -19,5 +19,8 @@
   },
   "devDependencies": {
     "vitest": "^5.1.1"
+  },
+  "scripts": {
+    "validate:uva": "node dist/scripts/validate-uva.js"
   }
 }

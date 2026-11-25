@@ -396,7 +396,7 @@ MVP:
 | 019, 020 | exempt turnover without input-tax deduction | **[L]** notes 9, 11 |
 | 022 | taxed at 20 % | **[S]** WKO UVA page |
 | 029 | taxed at 10 % | **[S]** WKO UVA page |
-| 006 | presumably 13 % | **[?]** |
+| 006 | taxed at 13 % | **[L]** form U 30 2026, item 4.17 |
 | 037 | taxed at 19 % | **[L]** note 15 |
 | 124 | taxed at 4,9 % (new from 07/2026) | **[L]** BMF UVA structure 07/2026 |
 | 056 | tax owed because shown on an invoice | **[L]** note 18 |
@@ -408,10 +408,14 @@ MVP:
 | 066 | input tax for line 057 | **[L]** notes 19, 30 |
 | 062, 063, 067, 090 | input tax not deductible; corrections | **[L]** notes 32–35 |
 
-**Gap:** a complete official label table for all lines could not be
-retrieved (the form PDF returned an error). The labels of lines 006, 008,
-012, 015, 016, 018 are unverified. **[?]** The mapping must be built from the
-official form before implementation.
+The complete line table, read from the official form U 30 for 2026 and the
+XSD "ab 07/2026", is in
+[spikes/0004-finanzonline-uva-notes.md](spikes/0004-finanzonline-uva-notes.md).
+It settles the lines that were unverified here: 006 (13 %), 008 (13 %,
+intra-community acquisitions), 012 (Lohnveredelungen), 015, 016
+(Kleinunternehmer), 018 (new vehicles), 125 (4,9 %, acquisitions). **[L]**
+The XML carries bases and a few tax amounts; the tax per rate line and the
+payable amount (line 095) are computed by FinanzOnline. **[L]** XSD.
 
 Rule to implement: if a line's base becomes negative, the line is reported
 as zero and the amount goes into the correction line. **[L]** U30a 2026.
@@ -447,8 +451,11 @@ Open points: **[?]**
   VAT ID enters as `herstellerid` is unclear.
 - The documents contradict each other on character encoding (UTF-8 versus
   ISO-8859-1).
-- How a quarter is expressed in the period fields was inferred, not read.
-- The validation-rules PDF was not read.
+- How a quarter is expressed in the period fields is still inferred (first
+  to last month); the test transmission will show.
+- The validation-rules PDF has been read (spike 0004); how the payable
+  amount is computed and rounded is defined in none of the documents.
+- How a corrected return is marked in the XML was not found.
 
 **MARIE:** MVP generates the XML file and validates it against the XSD; the
 user uploads it in FinanzOnline (first with the test transmission).

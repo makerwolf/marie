@@ -268,3 +268,4 @@ export const austria: CountryModule = {
     fixtures: () => fixtures,
   },
 };
+export * from "./uva/index.js";
