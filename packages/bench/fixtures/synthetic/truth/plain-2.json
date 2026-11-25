@@ -1,0 +1,40 @@
+{
+  "supplierName": "Zwirbeldruck e.U.",
+  "supplierVatId": "ATU33390684",
+  "supplierAddress": "Testgasse 47, 2226 Nimmerdorf",
+  "documentNumber": "RE-2026-0943",
+  "issueDate": "2026-04-01",
+  "serviceDate": {
+    "from": "2026-04-01",
+    "to": "2026-04-01"
+  },
+  "dueDate": "2026-04-15",
+  "currency": "EUR",
+  "net": 126862,
+  "tax": 25372,
+  "gross": 152234,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 126862,
+      "tax": 25372
+    }
+  ],
+  "iban": "AT952242053854303780",
+  "paymentReference": "8196861844",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Anfahrtspauschale",
+      "amount": 82420,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk",
+      "amount": 44442,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

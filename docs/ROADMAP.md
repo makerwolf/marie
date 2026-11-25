@@ -25,7 +25,7 @@ Purpose: remove the biggest unknowns before feature work.
 | Spike: sevdesk | **Done 2026-11-25:** read-only export of the first user's account through the API, kept local; all data needed for the import is readable, files proven on a sample ([spike 0005](spikes/0005-sevdesk-export.md)). **Open:** full file download |
 | Spike: FinanzOnline | **File generation done 2026-11-25:** U 30 XML for periods from 07/2026, valid against the BMF XSD ([spike 0004](spikes/0004-finanzonline-uva.md)). **Open:** test transmission in FinanzOnline by the first user |
 | Repository | **Done 2026-11-25:** monorepo, licence, CI definition with boundary, file and licence checks, command layer and audit log skeleton, country module interface with conformance suite, first slice of the Austrian module |
-| Benchmark seed | Consent, first labelled documents from the sevdesk export, harness skeleton |
+| Benchmark seed | **Harness done 2026-11-25:** schema, metrics, runner with privacy guard, 20 synthetic receipts, baseline as floor ([spike 0006](spikes/0006-bench-seed.md)). **Open:** private set from the sevdesk export, dummy receipts derived from real layouts, scans and photos |
 
 ## Phase 1 – MVP (Austria)
 

@@ -1,0 +1,54 @@
+{
+  "supplierName": "Schnapphandel KG",
+  "supplierVatId": "ATU45430476",
+  "supplierAddress": "Beispielweg 30, 8582 Probenau",
+  "documentNumber": "503290",
+  "issueDate": "2026-04-29",
+  "serviceDate": null,
+  "dueDate": null,
+  "currency": "EUR",
+  "net": 2212,
+  "tax": 283,
+  "gross": 2495,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 614,
+      "tax": 123
+    },
+    {
+      "rateBp": 1000,
+      "base": 1598,
+      "tax": 160
+    }
+  ],
+  "iban": null,
+  "paymentReference": null,
+  "documentKind": "till_receipt",
+  "lines": [
+    {
+      "description": "Milch 1 L",
+      "amount": 234,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Notizblock",
+      "amount": 737,
+      "rateBp": 2000,
+      "basis": "gross"
+    },
+    {
+      "description": "Semmel",
+      "amount": 1016,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Apfel lose",
+      "amount": 508,
+      "rateBp": 1000,
+      "basis": "gross"
+    }
+  ]
+}

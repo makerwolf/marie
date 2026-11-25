@@ -1,0 +1,54 @@
+{
+  "supplierName": "Probewerk e.U.",
+  "supplierVatId": "ATU16886779",
+  "supplierAddress": "Phantasiering 80, 9261 Probenau",
+  "documentNumber": "178861",
+  "issueDate": "2026-05-06",
+  "serviceDate": null,
+  "dueDate": null,
+  "currency": "EUR",
+  "net": 2612,
+  "tax": 349,
+  "gross": 2961,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 872,
+      "tax": 175
+    },
+    {
+      "rateBp": 1000,
+      "base": 1740,
+      "tax": 174
+    }
+  ],
+  "iban": null,
+  "paymentReference": null,
+  "documentKind": "till_receipt",
+  "lines": [
+    {
+      "description": "Apfel lose",
+      "amount": 1016,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Brot",
+      "amount": 550,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Semmel",
+      "amount": 348,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Notizblock",
+      "amount": 1047,
+      "rateBp": 2000,
+      "basis": "gross"
+    }
+  ]
+}

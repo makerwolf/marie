@@ -1,0 +1,63 @@
+{
+  "supplierName": "Tüftel & Fiktiv Handels GmbH",
+  "supplierVatId": "DE584801183",
+  "supplierAddress": "Probegasse 83, 59136 Fiktivstadt",
+  "documentNumber": "2026972",
+  "issueDate": "2026-07-15",
+  "serviceDate": {
+    "from": "2026-07-15",
+    "to": "2026-07-15"
+  },
+  "dueDate": "2026-07-29",
+  "currency": "EUR",
+  "net": 251946,
+  "tax": 43077,
+  "gross": 295023,
+  "taxBreakdown": [
+    {
+      "rateBp": 1900,
+      "base": 212004,
+      "tax": 40281
+    },
+    {
+      "rateBp": 700,
+      "base": 39942,
+      "tax": 2796
+    }
+  ],
+  "iban": "DE12526690946489704420",
+  "paymentReference": "1450697252",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Ordner breit",
+      "amount": 23442,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 39942,
+      "rateBp": 700,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal",
+      "amount": 49776,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 33792,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt",
+      "amount": 104994,
+      "rateBp": 1900,
+      "basis": "net"
+    }
+  ]
+}

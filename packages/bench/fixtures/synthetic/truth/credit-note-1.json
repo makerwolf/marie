@@ -1,0 +1,37 @@
+{
+  "supplierName": "Zwirbelservice GmbH",
+  "supplierVatId": "ATU20856278",
+  "supplierAddress": "Beispielweg 9, 7051 Fiktivburg",
+  "documentNumber": "GS-2026-0412",
+  "issueDate": "2026-02-27",
+  "serviceDate": null,
+  "dueDate": null,
+  "currency": "EUR",
+  "net": -45017,
+  "tax": -9003,
+  "gross": -54020,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": -45017,
+      "tax": -9003
+    }
+  ],
+  "iban": "AT759768770842239600",
+  "paymentReference": null,
+  "documentKind": "credit_note",
+  "lines": [
+    {
+      "description": "Schulung, Halbtag",
+      "amount": -4842,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale",
+      "amount": -40175,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

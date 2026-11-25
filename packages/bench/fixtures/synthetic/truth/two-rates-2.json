@@ -1,0 +1,48 @@
+{
+  "supplierName": "Schnapplogistik KG",
+  "supplierVatId": "ATU57766368",
+  "supplierAddress": "Testgasse 77, 2536 Nimmerdorf",
+  "documentNumber": "FA-8668",
+  "issueDate": "2026-06-12",
+  "serviceDate": null,
+  "dueDate": "2026-07-03",
+  "currency": "EUR",
+  "net": 105255,
+  "tax": 11612,
+  "gross": 116867,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 10863,
+      "tax": 2173
+    },
+    {
+      "rateBp": 1000,
+      "base": 94392,
+      "tax": 9439
+    }
+  ],
+  "iban": "AT752867066089513487",
+  "paymentReference": "6227840090",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Wartungsvertrag, Quartal",
+      "amount": 10863,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 24525,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 69867,
+      "rateBp": 1000,
+      "basis": "net"
+    }
+  ]
+}

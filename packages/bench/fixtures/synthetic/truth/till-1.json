@@ -1,0 +1,55 @@
+{
+  "supplierName": "Nimmerhandel OG",
+  "supplierVatId": "ATU71430908",
+  "supplierAddress": "Phantasiering 3, 8848 Musterhausen",
+  "documentNumber": "766605",
+  "issueDate": "2026-07-21",
+  "serviceDate": null,
+  "dueDate": null,
+  "currency": "EUR",
+  "net": 3913,
+  "tax": 391,
+  "gross": 4304,
+  "taxBreakdown": [
+    {
+      "rateBp": 1000,
+      "base": 3913,
+      "tax": 391
+    }
+  ],
+  "iban": null,
+  "paymentReference": null,
+  "documentKind": "till_receipt",
+  "lines": [
+    {
+      "description": "Kaffee gemahlen",
+      "amount": 113,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Semmel",
+      "amount": 1540,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Milch 1 L",
+      "amount": 1734,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Apfel lose",
+      "amount": 739,
+      "rateBp": 1000,
+      "basis": "gross"
+    },
+    {
+      "description": "Apfel lose",
+      "amount": 178,
+      "rateBp": 1000,
+      "basis": "gross"
+    }
+  ]
+}

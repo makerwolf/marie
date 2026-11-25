@@ -1,0 +1,37 @@
+{
+  "supplierName": "Dummybüro GmbH",
+  "supplierVatId": "ATU22182956",
+  "supplierAddress": "Phantasiering 48, 8333 Nimmerdorf",
+  "documentNumber": "RE-2026-0525",
+  "issueDate": "2026-05-30",
+  "serviceDate": null,
+  "dueDate": "2026-06-29",
+  "currency": "EUR",
+  "net": 142003,
+  "tax": 18460,
+  "gross": 160463,
+  "taxBreakdown": [
+    {
+      "rateBp": 1300,
+      "base": 142003,
+      "tax": 18460
+    }
+  ],
+  "iban": "AT541745069738733245",
+  "paymentReference": "9591608002",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 81891,
+      "rateBp": 1300,
+      "basis": "net"
+    },
+    {
+      "description": "Etikettenrolle",
+      "amount": 60112,
+      "rateBp": 1300,
+      "basis": "net"
+    }
+  ]
+}

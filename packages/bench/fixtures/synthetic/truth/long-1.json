@@ -1,0 +1,241 @@
+{
+  "supplierName": "Schnappdruck GmbH",
+  "supplierVatId": "ATU02321157",
+  "supplierAddress": "Probegasse 69, 4969 Musterhausen",
+  "documentNumber": "RE-2026-0161",
+  "issueDate": "2026-01-01",
+  "serviceDate": null,
+  "dueDate": "2026-01-31",
+  "currency": "EUR",
+  "net": 1818301,
+  "tax": 363660,
+  "gross": 2181961,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 1818301,
+      "tax": 363660
+    }
+  ],
+  "iban": "AT788990794796726527",
+  "paymentReference": "8362407680",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Schulung, Halbtag 01",
+      "amount": 33056,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt 02",
+      "amount": 63800,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 03",
+      "amount": 17822,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz 04",
+      "amount": 123270,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag 05",
+      "amount": 8361,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 06",
+      "amount": 141112,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 07",
+      "amount": 15358,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Montage vor Ort 08",
+      "amount": 24324,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Montage vor Ort 09",
+      "amount": 43407,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 10",
+      "amount": 35704,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 11",
+      "amount": 3806,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 12",
+      "amount": 5066,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 13",
+      "amount": 54536,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz 14",
+      "amount": 89502,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 15",
+      "amount": 1600,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 16",
+      "amount": 72072,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 17",
+      "amount": 46470,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag 18",
+      "amount": 71004,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Montage vor Ort 19",
+      "amount": 115616,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Etikettenrolle 20",
+      "amount": 30981,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 21",
+      "amount": 74538,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz 22",
+      "amount": 108261,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 23",
+      "amount": 13575,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 24",
+      "amount": 70200,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt 25",
+      "amount": 8052,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 26",
+      "amount": 7707,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 27",
+      "amount": 7725,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag 28",
+      "amount": 13336,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag 29",
+      "amount": 20644,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 30",
+      "amount": 24576,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 31",
+      "amount": 29488,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 32",
+      "amount": 94602,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 33",
+      "amount": 42018,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 34",
+      "amount": 64617,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Etikettenrolle 35",
+      "amount": 119770,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz 36",
+      "amount": 122325,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

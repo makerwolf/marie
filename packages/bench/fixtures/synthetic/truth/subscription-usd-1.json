@@ -1,0 +1,34 @@
+{
+  "supplierName": "WobbleMetrics Inc.",
+  "supplierVatId": null,
+  "supplierAddress": "7600 Example Way, Faketown, CA 90604",
+  "documentNumber": "INV-549954",
+  "issueDate": "2026-08-01",
+  "serviceDate": {
+    "from": "2026-08-01",
+    "to": "2026-08-31"
+  },
+  "dueDate": "2026-08-15",
+  "currency": "USD",
+  "net": 1200,
+  "tax": 0,
+  "gross": 1200,
+  "taxBreakdown": [
+    {
+      "rateBp": 0,
+      "base": 1200,
+      "tax": 0
+    }
+  ],
+  "iban": null,
+  "paymentReference": null,
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Team plan, 1 seat(s)",
+      "amount": 1200,
+      "rateBp": 0,
+      "basis": "net"
+    }
+  ]
+}

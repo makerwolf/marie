@@ -1,0 +1,52 @@
+{
+  "supplierName": "Zwirbel & Nimmer Bürobedarf GmbH",
+  "supplierVatId": "DE540625650",
+  "supplierAddress": "Kuckucksweg 85, 70871 Musterbach",
+  "documentNumber": "2026491",
+  "issueDate": "2026-10-18",
+  "serviceDate": {
+    "from": "2026-10-18",
+    "to": "2026-10-18"
+  },
+  "dueDate": "2026-11-01",
+  "currency": "EUR",
+  "net": 156963,
+  "tax": 29823,
+  "gross": 186786,
+  "taxBreakdown": [
+    {
+      "rateBp": 1900,
+      "base": 156963,
+      "tax": 29823
+    }
+  ],
+  "iban": "DE95127806204002465756",
+  "paymentReference": "0315241578",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Montage vor Ort",
+      "amount": 36840,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial",
+      "amount": 59718,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk",
+      "amount": 25320,
+      "rateBp": 1900,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale",
+      "amount": 35085,
+      "rateBp": 1900,
+      "basis": "net"
+    }
+  ]
+}

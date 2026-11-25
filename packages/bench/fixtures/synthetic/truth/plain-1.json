@@ -1,0 +1,46 @@
+{
+  "supplierName": "Kasperbedarf e.U.",
+  "supplierVatId": "ATU83198068",
+  "supplierAddress": "Beispielweg 31, 2538 Nimmerdorf",
+  "documentNumber": "RE-2026-0630",
+  "issueDate": "2026-04-04",
+  "serviceDate": {
+    "from": "2026-04-04",
+    "to": "2026-04-04"
+  },
+  "dueDate": "2026-05-04",
+  "currency": "EUR",
+  "net": 123368,
+  "tax": 24674,
+  "gross": 148042,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 123368,
+      "tax": 24674
+    }
+  ],
+  "iban": "AT955063547554536408",
+  "paymentReference": "4551391276",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Montage vor Ort",
+      "amount": 51507,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit",
+      "amount": 70830,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Etikettenrolle",
+      "amount": 1031,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

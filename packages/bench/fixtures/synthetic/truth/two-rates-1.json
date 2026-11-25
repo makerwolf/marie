@@ -1,0 +1,72 @@
+{
+  "supplierName": "Quatschtechnik e.U.",
+  "supplierVatId": "ATU09659181",
+  "supplierAddress": "Kuckucksweg 67, 3045 Fiktivburg",
+  "documentNumber": "R-2638",
+  "issueDate": "2026-09-19",
+  "serviceDate": null,
+  "dueDate": "2026-10-03",
+  "currency": "EUR",
+  "net": 189180,
+  "tax": 24877,
+  "gross": 214057,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 59583,
+      "tax": 11917
+    },
+    {
+      "rateBp": 1000,
+      "base": 129597,
+      "tax": 12960
+    }
+  ],
+  "iban": "AT379664793358786614",
+  "paymentReference": "2215583620",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Druckerpapier A4, 500 Blatt",
+      "amount": 4151,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt",
+      "amount": 35628,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale",
+      "amount": 72930,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag",
+      "amount": 4930,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 11950,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz",
+      "amount": 16109,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit",
+      "amount": 43482,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

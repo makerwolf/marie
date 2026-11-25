@@ -1,0 +1,52 @@
+{
+  "supplierName": "Zwirbelbedarf KG",
+  "supplierVatId": "ATU76766625",
+  "supplierAddress": "Kuckucksweg 53, 2333 Musterhausen",
+  "documentNumber": "RE-2026-0507",
+  "issueDate": "2026-11-17",
+  "serviceDate": {
+    "from": "2026-11-17",
+    "to": "2026-11-17"
+  },
+  "dueDate": "2026-12-01",
+  "currency": "EUR",
+  "net": 231543,
+  "tax": 30101,
+  "gross": 261644,
+  "taxBreakdown": [
+    {
+      "rateBp": 1300,
+      "base": 231543,
+      "tax": 30101
+    }
+  ],
+  "iban": "AT187226462472773860",
+  "paymentReference": "7982861421",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Wartungsvertrag, Quartal",
+      "amount": 131238,
+      "rateBp": 1300,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt",
+      "amount": 17061,
+      "rateBp": 1300,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde",
+      "amount": 52010,
+      "rateBp": 1300,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk",
+      "amount": 31234,
+      "rateBp": 1300,
+      "basis": "net"
+    }
+  ]
+}

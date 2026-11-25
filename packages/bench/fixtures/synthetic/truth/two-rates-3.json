@@ -1,0 +1,54 @@
+{
+  "supplierName": "Tüftelservice e.U.",
+  "supplierVatId": "ATU52966740",
+  "supplierAddress": "Dummystraße 45, 4064 Nimmerdorf",
+  "documentNumber": "R-9738",
+  "issueDate": "2026-11-09",
+  "serviceDate": null,
+  "dueDate": "2026-11-30",
+  "currency": "EUR",
+  "net": 47208,
+  "tax": 8751,
+  "gross": 55959,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 40300,
+      "tax": 8060
+    },
+    {
+      "rateBp": 1000,
+      "base": 6908,
+      "tax": 691
+    }
+  ],
+  "iban": "AT603800027099280177",
+  "paymentReference": "8045545925",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Etikettenrolle",
+      "amount": 22500,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale",
+      "amount": 6908,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert",
+      "amount": 11168,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal",
+      "amount": 6632,
+      "rateBp": 2000,
+      "basis": "net"
+    }
+  ]
+}

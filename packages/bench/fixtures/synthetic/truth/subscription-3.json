@@ -1,0 +1,34 @@
+{
+  "supplierName": "WobbleMetrics Ltd",
+  "supplierVatId": "IE2810989B",
+  "supplierAddress": "37 Quibble Lane, Testown D53 XX49",
+  "documentNumber": "INV-983870",
+  "issueDate": "2026-08-01",
+  "serviceDate": {
+    "from": "2026-08-01",
+    "to": "2026-08-31"
+  },
+  "dueDate": "2026-08-15",
+  "currency": "EUR",
+  "net": 7200,
+  "tax": 0,
+  "gross": 7200,
+  "taxBreakdown": [
+    {
+      "rateBp": 0,
+      "base": 7200,
+      "tax": 0
+    }
+  ],
+  "iban": "IE85TEST89336951985305",
+  "paymentReference": null,
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Team plan, 3 seat(s)",
+      "amount": 7200,
+      "rateBp": 0,
+      "basis": "net"
+    }
+  ]
+}

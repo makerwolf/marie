@@ -1,0 +1,42 @@
+{
+  "supplierName": "Kasperlogistik KG",
+  "supplierVatId": "ATU20980400",
+  "supplierAddress": "Testgasse 29, 6990 Probenau",
+  "documentNumber": "GS-2026-0652",
+  "issueDate": "2026-05-11",
+  "serviceDate": null,
+  "dueDate": null,
+  "currency": "EUR",
+  "net": -89238,
+  "tax": -9836,
+  "gross": -99074,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": -9120,
+      "tax": -1824
+    },
+    {
+      "rateBp": 1000,
+      "base": -80118,
+      "tax": -8012
+    }
+  ],
+  "iban": "AT264776967542791214",
+  "paymentReference": null,
+  "documentKind": "credit_note",
+  "lines": [
+    {
+      "description": "Montage vor Ort",
+      "amount": -9120,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal",
+      "amount": -80118,
+      "rateBp": 1000,
+      "basis": "net"
+    }
+  ]
+}

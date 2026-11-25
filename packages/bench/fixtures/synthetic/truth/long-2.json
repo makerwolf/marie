@@ -1,0 +1,258 @@
+{
+  "supplierName": "Nimmerbüro GmbH",
+  "supplierVatId": "ATU74191714",
+  "supplierAddress": "Dummystraße 95, 8858 Musterhausen",
+  "documentNumber": "RE-2026-0829",
+  "issueDate": "2026-05-19",
+  "serviceDate": null,
+  "dueDate": "2026-06-18",
+  "currency": "EUR",
+  "net": 1820346,
+  "tax": 286799,
+  "gross": 2107145,
+  "taxBreakdown": [
+    {
+      "rateBp": 2000,
+      "base": 1047643,
+      "tax": 209529
+    },
+    {
+      "rateBp": 1000,
+      "base": 772703,
+      "tax": 77270
+    }
+  ],
+  "iban": "AT733982699459063190",
+  "paymentReference": "8828546864",
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Ordner breit 01",
+      "amount": 56835,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 02",
+      "amount": 46264,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 03",
+      "amount": 31539,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Schulung, Halbtag 04",
+      "amount": 47946,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Toner schwarz 05",
+      "amount": 161847,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 06",
+      "amount": 1134,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 07",
+      "amount": 24902,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 08",
+      "amount": 8713,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt 09",
+      "amount": 2610,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 10",
+      "amount": 3416,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 11",
+      "amount": 20900,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 12",
+      "amount": 80712,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 13",
+      "amount": 7781,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 14",
+      "amount": 90232,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 15",
+      "amount": 61212,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Druckerpapier A4, 500 Blatt 16",
+      "amount": 14137,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 17",
+      "amount": 112491,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 18",
+      "amount": 24129,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 19",
+      "amount": 4227,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 20",
+      "amount": 9783,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 21",
+      "amount": 57687,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 22",
+      "amount": 35964,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Verpackungsmaterial 23",
+      "amount": 59192,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Etikettenrolle 24",
+      "amount": 49805,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 25",
+      "amount": 11263,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 26",
+      "amount": 4356,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 27",
+      "amount": 79240,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 28",
+      "amount": 46977,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 29",
+      "amount": 7112,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Anfahrtspauschale 30",
+      "amount": 21996,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Ordner breit 31",
+      "amount": 27939,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 32",
+      "amount": 119240,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Notizblock kariert 33",
+      "amount": 99510,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Wartungsvertrag, Quartal 34",
+      "amount": 94670,
+      "rateBp": 2000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 35",
+      "amount": 125190,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Beratung, pro Stunde 36",
+      "amount": 52224,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Kabelbinder 100 Stk 37",
+      "amount": 50223,
+      "rateBp": 1000,
+      "basis": "net"
+    },
+    {
+      "description": "Montage vor Ort 38",
+      "amount": 66948,
+      "rateBp": 1000,
+      "basis": "net"
+    }
+  ]
+}

@@ -14,6 +14,9 @@
       "path": "packages/einvoice"
     },
     {
+      "path": "packages/bench"
+    },
+    {
       "path": "packages/mcp-server"
     },
     {

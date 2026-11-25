@@ -1,0 +1,31 @@
+{
+  "name": "@marie/bench",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "MARIE-Bench seed: receipt schema, metrics, data set format, harness and a synthetic receipt generator",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "pdfjs-dist": "^5.4.0",
+    "pdfkit": "^0.21.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.7",
+    "vitest": "^5.1.1"
+  },
+  "scripts": {
+    "bench": "node dist/src/cli.js",
+    "generate": "node dist/src/synthetic/generate-cli.js"
+  }
+}

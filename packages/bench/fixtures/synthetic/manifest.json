@@ -1,0 +1,213 @@
+{
+  "name": "marie-bench-synthetic",
+  "version": "0.1.0",
+  "privacy": "synthetic",
+  "documents": [
+    {
+      "id": "plain-1",
+      "file": "documents/plain-1.pdf",
+      "truth": "truth/plain-1.json",
+      "tags": [
+        "digital_pdf"
+      ],
+      "split": "heldout"
+    },
+    {
+      "id": "plain-2",
+      "file": "documents/plain-2.pdf",
+      "truth": "truth/plain-2.json",
+      "tags": [
+        "digital_pdf"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "plain-3",
+      "file": "documents/plain-3.pdf",
+      "truth": "truth/plain-3.json",
+      "tags": [
+        "digital_pdf"
+      ],
+      "split": "heldout"
+    },
+    {
+      "id": "plain-4",
+      "file": "documents/plain-4.pdf",
+      "truth": "truth/plain-4.json",
+      "tags": [
+        "digital_pdf"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "two-rates-1",
+      "file": "documents/two-rates-1.pdf",
+      "truth": "truth/two-rates-1.json",
+      "tags": [
+        "digital_pdf",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "two-rates-2",
+      "file": "documents/two-rates-2.pdf",
+      "truth": "truth/two-rates-2.json",
+      "tags": [
+        "digital_pdf",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "two-rates-3",
+      "file": "documents/two-rates-3.pdf",
+      "truth": "truth/two-rates-3.json",
+      "tags": [
+        "digital_pdf",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "subscription-1",
+      "file": "documents/subscription-1.pdf",
+      "truth": "truth/subscription-1.json",
+      "tags": [
+        "digital_pdf",
+        "reverse_charge",
+        "foreign_supplier"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "subscription-2",
+      "file": "documents/subscription-2.pdf",
+      "truth": "truth/subscription-2.json",
+      "tags": [
+        "digital_pdf",
+        "reverse_charge",
+        "foreign_supplier"
+      ],
+      "split": "heldout"
+    },
+    {
+      "id": "subscription-3",
+      "file": "documents/subscription-3.pdf",
+      "truth": "truth/subscription-3.json",
+      "tags": [
+        "digital_pdf",
+        "reverse_charge",
+        "foreign_supplier"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "subscription-usd-1",
+      "file": "documents/subscription-usd-1.pdf",
+      "truth": "truth/subscription-usd-1.json",
+      "tags": [
+        "digital_pdf",
+        "reverse_charge",
+        "foreign_supplier",
+        "foreign_currency"
+      ],
+      "split": "heldout"
+    },
+    {
+      "id": "till-1",
+      "file": "documents/till-1.pdf",
+      "truth": "truth/till-1.json",
+      "tags": [
+        "digital_pdf",
+        "till_receipt"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "till-2",
+      "file": "documents/till-2.pdf",
+      "truth": "truth/till-2.json",
+      "tags": [
+        "digital_pdf",
+        "till_receipt",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "till-3",
+      "file": "documents/till-3.pdf",
+      "truth": "truth/till-3.json",
+      "tags": [
+        "digital_pdf",
+        "till_receipt",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "long-1",
+      "file": "documents/long-1.pdf",
+      "truth": "truth/long-1.json",
+      "tags": [
+        "digital_pdf",
+        "multi_page"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "long-2",
+      "file": "documents/long-2.pdf",
+      "truth": "truth/long-2.json",
+      "tags": [
+        "digital_pdf",
+        "multi_page",
+        "two_rates"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "credit-note-1",
+      "file": "documents/credit-note-1.pdf",
+      "truth": "truth/credit-note-1.json",
+      "tags": [
+        "digital_pdf",
+        "credit_note"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "credit-note-2",
+      "file": "documents/credit-note-2.pdf",
+      "truth": "truth/credit-note-2.json",
+      "tags": [
+        "digital_pdf",
+        "credit_note",
+        "two_rates"
+      ],
+      "split": "heldout"
+    },
+    {
+      "id": "de-invoice-1",
+      "file": "documents/de-invoice-1.pdf",
+      "truth": "truth/de-invoice-1.json",
+      "tags": [
+        "digital_pdf",
+        "foreign_supplier"
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "de-invoice-2",
+      "file": "documents/de-invoice-2.pdf",
+      "truth": "truth/de-invoice-2.json",
+      "tags": [
+        "digital_pdf",
+        "foreign_supplier",
+        "two_rates"
+      ],
+      "split": "heldout"
+    }
+  ]
+}

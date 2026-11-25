@@ -1,0 +1,155 @@
+/**
+ * The runner: privacy guard, per-document scoring, aggregation, result file.
+ */
+import { readFile } from 'node:fs/promises';
+import { mimeTypeOf, selectSplit, type Dataset, type Privacy, type Split } from './dataset.js';
+import type { Extractor, ExtractorLocation } from './extractor.js';
+import { computeMetrics, DEFAULT_TARGET_PRECISION, isDocumentCorrect, presenceOf, scoreDocument, type Metrics, type MetricDocument, type Outcome } from './metrics.js';
+import { FIELD_NAMES, PredictionSchema, type FieldName, type Prediction } from './schema.js';
+
+export class PrivacyViolationError extends Error {
+  override readonly name = 'PrivacyViolationError';
+}
+
+/**
+ * Cloud extractors may only run on synthetic data sets (docs/AI.md 6.3).
+ * There is deliberately no way to override this. Anything that is not
+ * explicitly `local` counts as cloud, so a mislabelled extractor is refused too.
+ */
+export function assertPrivacyAllowed(location: ExtractorLocation, privacy: Privacy): void {
+  if (location !== 'local' && privacy !== 'synthetic') {
+    throw new PrivacyViolationError(
+      `Refusing to run a cloud extractor on the "${privacy}" data set: only synthetic data sets may be sent to cloud providers.`,
+    );
+  }
+}
+
+export interface FieldResult {
+  readonly outcome: Outcome;
+  readonly confidence: number | null;
+  readonly similarity: number | null;
+  /** Left out of the result file for private data sets. */
+  readonly truth?: unknown;
+  readonly predicted?: unknown;
+}
+
+export interface DocumentResult {
+  readonly id: string;
+  readonly tags: readonly string[];
+  readonly split: Split;
+  readonly durationMs: number;
+  /** The extractor threw or returned something that is not a valid prediction; every field then counts as missing. */
+  readonly failed: boolean;
+  /** Only for synthetic data sets: error text can quote document content. */
+  readonly error?: string;
+  readonly documentCorrect: boolean;
+  readonly fields: Readonly<Record<FieldName, FieldResult>>;
+}
+
+export interface BenchResult {
+  readonly schemaVersion: 1;
+  readonly dataset: { readonly name: string; readonly version: string; readonly privacy: Privacy };
+  readonly extractor: { readonly id: string; readonly version: string; readonly location: ExtractorLocation };
+  readonly date: string;
+  readonly split: Split | 'all';
+  readonly metrics: {
+    readonly overall: Metrics;
+    readonly byTag: Readonly<Record<string, Metrics>>;
+    readonly bySplit: Readonly<Record<string, Metrics>>;
+  };
+  readonly documents: readonly DocumentResult[];
+}
+
+export interface RunOptions {
+  readonly dataset: Dataset;
+  readonly extractor: Extractor;
+  readonly split?: Split | 'all';
+  /** ISO timestamp written into the result; passed in so that runs are reproducible. */
+  readonly date: string;
+  readonly targetPrecision?: number;
+  /** Monotonic clock in milliseconds. Defaults to performance.now(). */
+  readonly now?: () => number;
+}
+
+function group<T>(items: readonly T[], keys: (item: T) => readonly string[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    for (const key of keys(item)) {
+      const list = groups.get(key);
+      if (list === undefined) groups.set(key, [item]);
+      else list.push(item);
+    }
+  }
+  return new Map([...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
+  const { dataset, extractor } = options;
+  const privacy = dataset.manifest.privacy;
+  // First thing, before any document is read.
+  assertPrivacyAllowed(extractor.location, privacy);
+
+  const now = options.now ?? (() => performance.now());
+  const split = options.split ?? 'all';
+  const keepContent = privacy === 'synthetic';
+  const documents = selectSplit(dataset, split);
+
+  const results: DocumentResult[] = [];
+  const metricDocs: MetricDocument[] = [];
+  for (const doc of documents) {
+    const bytes = await readFile(doc.filePath);
+    const started = now();
+    let prediction: Prediction = { fields: {} };
+    let failed = false;
+    let error: string | undefined;
+    try {
+      const raw = await extractor.extract({ path: doc.filePath, bytes, mimeType: mimeTypeOf(doc.filePath) });
+      const parsed = PredictionSchema.safeParse(raw);
+      if (parsed.success) prediction = parsed.data;
+      else {
+        failed = true;
+        error = 'invalid prediction: ' + parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+      }
+    } catch (cause) {
+      failed = true;
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+    const durationMs = Math.max(0, now() - started);
+
+    const scored = scoreDocument(doc.truth, prediction);
+    const fields = {} as Record<FieldName, FieldResult>;
+    for (const name of FIELD_NAMES) {
+      const s = scored[name];
+      fields[name] = keepContent
+        ? { outcome: s.outcome, confidence: s.confidence, similarity: s.similarity, truth: doc.truth[name], predicted: prediction.fields[name]?.value ?? null }
+        : { outcome: s.outcome, confidence: s.confidence, similarity: s.similarity };
+    }
+    results.push({
+      id: doc.entry.id,
+      tags: doc.entry.tags,
+      split: doc.entry.split,
+      durationMs,
+      failed,
+      ...(keepContent && error !== undefined ? { error } : {}),
+      documentCorrect: isDocumentCorrect(scored),
+      fields,
+    });
+    metricDocs.push({ id: doc.entry.id, tags: doc.entry.tags, split: doc.entry.split, fields: scored, present: presenceOf(doc.truth) });
+  }
+
+  const metricOptions = { targetPrecision: options.targetPrecision ?? DEFAULT_TARGET_PRECISION };
+  const byTag: Record<string, Metrics> = {};
+  for (const [tag, docs] of group(metricDocs, (d) => d.tags)) byTag[tag] = computeMetrics(docs, metricOptions);
+  const bySplit: Record<string, Metrics> = {};
+  for (const [name, docs] of group(metricDocs, (d) => [d.split])) bySplit[name] = computeMetrics(docs, metricOptions);
+
+  return {
+    schemaVersion: 1,
+    dataset: { name: dataset.manifest.name, version: dataset.manifest.version, privacy },
+    extractor: { id: extractor.id, version: extractor.version, location: extractor.location },
+    date: options.date,
+    split,
+    metrics: { overall: computeMetrics(metricDocs, metricOptions), byTag, bySplit },
+    documents: results,
+  };
+}

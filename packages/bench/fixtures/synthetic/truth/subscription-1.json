@@ -1,0 +1,34 @@
+{
+  "supplierName": "WobbleLabs Ltd",
+  "supplierVatId": "IE4553369B",
+  "supplierAddress": "4 Quibble Lane, Testown D47 XX01",
+  "documentNumber": "INV-964072",
+  "issueDate": "2026-07-01",
+  "serviceDate": {
+    "from": "2026-07-01",
+    "to": "2026-07-31"
+  },
+  "dueDate": "2026-07-15",
+  "currency": "EUR",
+  "net": 12000,
+  "tax": 0,
+  "gross": 12000,
+  "taxBreakdown": [
+    {
+      "rateBp": 0,
+      "base": 12000,
+      "tax": 0
+    }
+  ],
+  "iban": null,
+  "paymentReference": null,
+  "documentKind": "invoice",
+  "lines": [
+    {
+      "description": "Team plan, 10 seat(s)",
+      "amount": 12000,
+      "rateBp": 0,
+      "basis": "net"
+    }
+  ]
+}
