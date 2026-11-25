@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/country-api"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/country-at"
+    }
+  ]
+}

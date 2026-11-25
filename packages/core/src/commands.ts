@@ -1,0 +1,291 @@
+/**
+ * The command layer: the single way anything happens in MARIE.
+ *
+ * The web UI, the HTTP API, the MCP server, mail intake and background jobs
+ * are adapters that call `CommandExecutor.execute`. Permission checks, input
+ * validation, the confirmation gate for agents and the audit log live here and
+ * nowhere else (docs/adr/0011-one-command-layer-for-ui-and-mcp.md).
+ */
+import { randomUUID } from 'node:crypto';
+import type { z } from 'zod';
+import type { ActorType, AuditSink, Channel } from './audit.js';
+
+/**
+ * How much damage a command can do, which decides what an agent may do alone.
+ *
+ * - `read`: no state change.
+ * - `draft`: creates or edits drafts, uploads, suggestions.
+ * - `book`: posts entries, matches payments. Agents need a human's
+ *   confirmation unless the user relaxed it for that grant and command.
+ * - `irreversible`: assigns legal numbers, closes periods, submits filings.
+ *   Agents always need a human's confirmation.
+ */
+export type RiskClass = 'read' | 'draft' | 'book' | 'irreversible';
+
+export interface Actor {
+  readonly type: ActorType;
+  readonly id: string;
+  /** For agents: the user who gave the grant and who must confirm. */
+  readonly onBehalfOfUserId?: string;
+  readonly grantId?: string;
+  readonly scopes: ReadonlySet<string>;
+  /** For agents: names of `book` commands the user allowed without confirmation. */
+  readonly autoApprove?: ReadonlySet<string>;
+}
+
+export interface CommandContext {
+  readonly actor: Actor;
+  readonly channel: Channel;
+  readonly organizationId: string;
+  readonly now: Date;
+}
+
+export interface CommandDefinition<I = unknown, O = unknown> {
+  /** `area.verb`, e.g. `receipts.accept`. Also the MCP tool name. */
+  readonly name: string;
+  readonly description: string;
+  readonly input: z.ZodType<I>;
+  readonly output: z.ZodType<O>;
+  /** The scope an actor needs, e.g. `receipts:write`. */
+  readonly scope: string;
+  readonly risk: RiskClass;
+  /** Name of the command that undoes this one. Required for `draft` and `book`. */
+  readonly inverse?: string;
+  handler(input: I, context: CommandContext): O | Promise<O>;
+}
+
+export function defineCommand<I, O>(definition: CommandDefinition<I, O>): CommandDefinition<I, O> {
+  return definition;
+}
+
+const COMMAND_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
+export class CommandRegistry {
+  readonly #commands = new Map<string, CommandDefinition>();
+
+  register<I, O>(definition: CommandDefinition<I, O>): void {
+    if (!COMMAND_NAME.test(definition.name)) {
+      throw new Error(`Command name "${definition.name}" must look like "area.verb".`);
+    }
+    if (this.#commands.has(definition.name)) {
+      throw new Error(`Command "${definition.name}" is already registered.`);
+    }
+    if (definition.risk === 'read' && definition.inverse !== undefined) {
+      throw new Error(`Read command "${definition.name}" cannot have an inverse.`);
+    }
+    this.#commands.set(definition.name, definition as unknown as CommandDefinition);
+  }
+
+  get(name: string): CommandDefinition | undefined {
+    return this.#commands.get(name);
+  }
+
+  /** All commands an actor with these scopes may call. Used to build the MCP tool list. */
+  listFor(scopes: ReadonlySet<string>): readonly CommandDefinition[] {
+    return [...this.#commands.values()]
+      .filter((command) => scopes.has(command.scope))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+  }
+
+  /**
+   * Checks rules that need the whole registry: every `draft` and `book`
+   * command names an inverse that exists. Call once after registration.
+   */
+  problems(): readonly string[] {
+    const problems: string[] = [];
+    for (const command of this.#commands.values()) {
+      const needsInverse = command.risk === 'draft' || command.risk === 'book';
+      if (needsInverse && command.inverse === undefined) {
+        problems.push(`Command "${command.name}" (${command.risk}) declares no inverse.`);
+      }
+      if (command.inverse !== undefined && !this.#commands.has(command.inverse)) {
+        problems.push(`Command "${command.name}" names the unknown inverse "${command.inverse}".`);
+      }
+    }
+    return problems;
+  }
+}
+
+export type PendingStatus = 'pending' | 'approved' | 'rejected';
+
+/** An agent's command waiting for a human. The input is stored; the agent cannot change it afterwards. */
+export interface PendingAction {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly command: string;
+  readonly input: unknown;
+  readonly requestedBy: Actor;
+  readonly requestedAt: string;
+  readonly channel: Channel;
+  readonly status: PendingStatus;
+  readonly decidedByUserId?: string;
+}
+
+/** Port for pending actions. A database adapter replaces the in-memory store. */
+export interface PendingActionStore {
+  save(action: PendingAction): void;
+  get(id: string): PendingAction | undefined;
+}
+
+export class InMemoryPendingActionStore implements PendingActionStore {
+  readonly #actions = new Map<string, PendingAction>();
+
+  save(action: PendingAction): void {
+    this.#actions.set(action.id, action);
+  }
+
+  get(id: string): PendingAction | undefined {
+    return this.#actions.get(id);
+  }
+}
+
+export type RejectionReason =
+  | 'unknown_command'
+  | 'forbidden'
+  | 'invalid_input'
+  | 'unknown_pending_action'
+  | 'not_pending'
+  | 'not_allowed_to_decide';
+
+export type ExecutionResult =
+  | { readonly status: 'executed'; readonly output: unknown; readonly auditSeq: number | null }
+  | { readonly status: 'confirmation_required'; readonly pendingActionId: string }
+  | { readonly status: 'rejected'; readonly reason: RejectionReason; readonly details?: string };
+
+export type DecisionResult =
+  | ExecutionResult
+  | { readonly status: 'declined'; readonly pendingActionId: string };
+
+export interface CommandExecutorPorts {
+  readonly registry: CommandRegistry;
+  readonly audit: AuditSink;
+  readonly pending: PendingActionStore;
+}
+
+function needsConfirmation(command: CommandDefinition, actor: Actor): boolean {
+  if (actor.type !== 'agent') return false;
+  if (command.risk === 'irreversible') return true;
+  if (command.risk === 'book') return !(actor.autoApprove?.has(command.name) ?? false);
+  return false;
+}
+
+export class CommandExecutor {
+  readonly #ports: CommandExecutorPorts;
+
+  constructor(ports: CommandExecutorPorts) {
+    this.#ports = ports;
+  }
+
+  /** Authorize, validate, gate, execute, audit. */
+  async execute(name: string, rawInput: unknown, context: CommandContext): Promise<ExecutionResult> {
+    const command = this.#ports.registry.get(name);
+    if (command === undefined) {
+      return { status: 'rejected', reason: 'unknown_command', details: name };
+    }
+    if (!context.actor.scopes.has(command.scope)) {
+      return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
+    }
+    const parsed = command.input.safeParse(rawInput);
+    if (!parsed.success) {
+      return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
+    }
+
+    if (needsConfirmation(command, context.actor)) {
+      const action: PendingAction = {
+        id: randomUUID(),
+        organizationId: context.organizationId,
+        command: command.name,
+        input: parsed.data,
+        requestedBy: context.actor,
+        requestedAt: context.now.toISOString(),
+        channel: context.channel,
+        status: 'pending',
+      };
+      this.#ports.pending.save(action);
+      return { status: 'confirmation_required', pendingActionId: action.id };
+    }
+
+    return this.#run(command, parsed.data, context, {});
+  }
+
+  /**
+   * A human releases an agent's pending action. Only the user on whose behalf
+   * the agent acts may decide, and only once.
+   */
+  async approve(pendingActionId: string, context: CommandContext): Promise<ExecutionResult> {
+    const checked = this.#checkDecision(pendingActionId, context);
+    if ('status' in checked) return checked;
+    const { action, command } = checked;
+
+    // The action is marked approved only after the command ran, so a failing
+    // handler leaves it pending and the user can try again.
+    const result = await this.#run(
+      command,
+      action.input,
+      { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
+      { confirmedByUserId: context.actor.id, pendingActionId: action.id },
+    );
+    this.#ports.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id });
+    return result;
+  }
+
+  async decline(pendingActionId: string, context: CommandContext): Promise<DecisionResult> {
+    const checked = this.#checkDecision(pendingActionId, context);
+    if ('status' in checked) return checked;
+
+    this.#ports.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id });
+    return { status: 'declined', pendingActionId };
+  }
+
+  #checkDecision(
+    pendingActionId: string,
+    context: CommandContext,
+  ): ExecutionResult | { action: PendingAction; command: CommandDefinition } {
+    const action = this.#ports.pending.get(pendingActionId);
+    if (action === undefined || action.organizationId !== context.organizationId) {
+      return { status: 'rejected', reason: 'unknown_pending_action' };
+    }
+    if (action.status !== 'pending') {
+      return { status: 'rejected', reason: 'not_pending', details: action.status };
+    }
+    if (context.actor.type !== 'user' || context.actor.id !== action.requestedBy.onBehalfOfUserId) {
+      return { status: 'rejected', reason: 'not_allowed_to_decide' };
+    }
+    const command = this.#ports.registry.get(action.command);
+    if (command === undefined) {
+      return { status: 'rejected', reason: 'unknown_command', details: action.command };
+    }
+    return { action, command };
+  }
+
+  async #run(
+    command: CommandDefinition,
+    input: unknown,
+    context: CommandContext,
+    confirmation: { confirmedByUserId?: string; pendingActionId?: string },
+  ): Promise<ExecutionResult> {
+    const output = command.output.parse(await command.handler(input, context));
+
+    // Reads are not part of the bookkeeping audit chain; they go to a separate
+    // access log once that exists (docs/AI.md 2.5).
+    if (command.risk === 'read') {
+      return { status: 'executed', output, auditSeq: null };
+    }
+
+    const { actor } = context;
+    const event = this.#ports.audit.append({
+      organizationId: context.organizationId,
+      occurredAt: context.now.toISOString(),
+      actorType: actor.type,
+      actorId: actor.id,
+      ...(actor.onBehalfOfUserId !== undefined && { onBehalfOfUserId: actor.onBehalfOfUserId }),
+      ...(actor.grantId !== undefined && { grantId: actor.grantId }),
+      channel: context.channel,
+      command: command.name,
+      input,
+      output,
+      ...confirmation,
+    });
+    return { status: 'executed', output, auditSeq: event.seq };
+  }
+}

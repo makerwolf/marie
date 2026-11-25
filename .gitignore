@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Real receipts and bank data never belong in this repository.
+# The benchmark reads them from a directory outside the repo (docs/AI.md 6.3).
+/private/
+/bench-private/

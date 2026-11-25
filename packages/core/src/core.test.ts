@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  CommandExecutor,
+  CommandRegistry,
+  CountryRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  add,
+  canonicalJson,
+  defineCommand,
+  findBrokenLink,
+  isBalanced,
+  money,
+  type Actor,
+  type CommandContext,
+} from './index.js';
+
+const ORG = 'org-1';
+const NOW = new Date('2026-11-25T10:00:00Z');
+
+function setup() {
+  const registry = new CommandRegistry();
+  const audit = new InMemoryAuditLog();
+  const pending = new InMemoryPendingActionStore();
+  const notes: string[] = [];
+
+  registry.register(
+    defineCommand({
+      name: 'notes.list',
+      description: 'List notes',
+      input: z.object({}),
+      output: z.object({ notes: z.array(z.string()) }),
+      scope: 'notes:read',
+      risk: 'read',
+      handler: () => ({ notes: [...notes] }),
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'notes.post',
+      description: 'Post a note',
+      input: z.object({ text: z.string().min(1) }),
+      output: z.object({ index: z.number().int() }),
+      scope: 'notes:post',
+      risk: 'book',
+      inverse: 'notes.reverse',
+      handler: ({ text }) => ({ index: notes.push(text) - 1 }),
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'notes.reverse',
+      description: 'Reverse a note',
+      input: z.object({ index: z.number().int() }),
+      output: z.object({ index: z.number().int() }),
+      scope: 'notes:post',
+      risk: 'book',
+      inverse: 'notes.post',
+      handler: ({ index }) => ({ index: notes.push(`reversal of ${index}`) - 1 }),
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'notes.seal',
+      description: 'Seal the notebook',
+      input: z.object({}),
+      output: z.object({ sealed: z.literal(true) }),
+      scope: 'notes:post',
+      risk: 'irreversible',
+      handler: () => ({ sealed: true as const }),
+    }),
+  );
+
+  return { registry, audit, pending, notes, executor: new CommandExecutor({ registry, audit, pending }) };
+}
+
+const user: Actor = { type: 'user', id: 'user-1', scopes: new Set(['notes:read', 'notes:post']) };
+const agent: Actor = {
+  type: 'agent',
+  id: 'agent-1',
+  onBehalfOfUserId: 'user-1',
+  grantId: 'grant-1',
+  scopes: new Set(['notes:read', 'notes:post']),
+};
+
+const as = (actor: Actor): CommandContext => ({
+  actor,
+  channel: actor.type === 'agent' ? 'mcp' : 'ui',
+  organizationId: ORG,
+  now: NOW,
+});
+
+describe('command layer', () => {
+  it('has no registry problems for a complete set of commands', () => {
+    expect(setup().registry.problems()).toEqual([]);
+  });
+
+  it('reports a booking command without an inverse', () => {
+    const registry = new CommandRegistry();
+    registry.register(
+      defineCommand({
+        name: 'x.post',
+        description: '',
+        input: z.object({}),
+        output: z.object({}),
+        scope: 'x',
+        risk: 'book',
+        handler: () => ({}),
+      }),
+    );
+    expect(registry.problems()).toHaveLength(1);
+  });
+
+  it('executes a user command and writes one audit event', async () => {
+    const { executor, audit, notes } = setup();
+    const result = await executor.execute('notes.post', { text: 'hello' }, as(user));
+    expect(result).toMatchObject({ status: 'executed', auditSeq: 1 });
+    expect(notes).toEqual(['hello']);
+    expect(audit.events(ORG)).toHaveLength(1);
+  });
+
+  it('does not put reads into the audit chain', async () => {
+    const { executor, audit } = setup();
+    const result = await executor.execute('notes.list', {}, as(user));
+    expect(result).toMatchObject({ status: 'executed', auditSeq: null });
+    expect(audit.events(ORG)).toHaveLength(0);
+  });
+
+  it('rejects a missing scope, an unknown command and invalid input', async () => {
+    const { executor } = setup();
+    const reader: Actor = { ...user, scopes: new Set(['notes:read']) };
+    expect(await executor.execute('notes.post', { text: 'x' }, as(reader))).toMatchObject({ reason: 'forbidden' });
+    expect(await executor.execute('notes.nope', {}, as(user))).toMatchObject({ reason: 'unknown_command' });
+    expect(await executor.execute('notes.post', { text: '' }, as(user))).toMatchObject({ reason: 'invalid_input' });
+  });
+
+  it('holds an agent booking until the granting user approves it', async () => {
+    const { executor, audit, notes } = setup();
+    const held = await executor.execute('notes.post', { text: 'by agent' }, as(agent));
+    expect(held.status).toBe('confirmation_required');
+    expect(notes).toEqual([]);
+    expect(audit.events(ORG)).toHaveLength(0);
+
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+    const done = await executor.approve(held.pendingActionId, as(user));
+    expect(done).toMatchObject({ status: 'executed', auditSeq: 1 });
+    expect(notes).toEqual(['by agent']);
+    expect(audit.events(ORG)[0]).toMatchObject({
+      actorType: 'agent',
+      actorId: 'agent-1',
+      grantId: 'grant-1',
+      confirmedByUserId: 'user-1',
+      channel: 'mcp',
+    });
+  });
+
+  it('lets nobody but the granting user decide, and only once', async () => {
+    const { executor } = setup();
+    const held = await executor.execute('notes.post', { text: 'x' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+
+    const other: Actor = { ...user, id: 'user-2' };
+    expect(await executor.approve(held.pendingActionId, as(other))).toMatchObject({ reason: 'not_allowed_to_decide' });
+    expect(await executor.approve(held.pendingActionId, as(agent))).toMatchObject({ reason: 'not_allowed_to_decide' });
+
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'executed' });
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ reason: 'not_pending' });
+  });
+
+  it('does nothing when the user declines', async () => {
+    const { executor, notes, audit } = setup();
+    const held = await executor.execute('notes.post', { text: 'x' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+    expect(await executor.decline(held.pendingActionId, as(user))).toMatchObject({ status: 'declined' });
+    expect(notes).toEqual([]);
+    expect(audit.events(ORG)).toHaveLength(0);
+  });
+
+  it('lets a user relax confirmation for a booking command but never for an irreversible one', async () => {
+    const { executor } = setup();
+    const trusted: Actor = { ...agent, autoApprove: new Set(['notes.post', 'notes.seal']) };
+    expect(await executor.execute('notes.post', { text: 'x' }, as(trusted))).toMatchObject({ status: 'executed' });
+    expect(await executor.execute('notes.seal', {}, as(trusted))).toMatchObject({ status: 'confirmation_required' });
+  });
+
+  it('lists only the commands a token may call', () => {
+    const { registry } = setup();
+    expect(registry.listFor(new Set(['notes:read'])).map((c) => c.name)).toEqual(['notes.list']);
+  });
+});
+
+describe('audit log', () => {
+  it('chains events and detects tampering', async () => {
+    const { executor, audit } = setup();
+    await executor.execute('notes.post', { text: 'a' }, as(user));
+    await executor.execute('notes.post', { text: 'b' }, as(user));
+    const events = audit.events(ORG);
+    expect(findBrokenLink(events)).toBeNull();
+
+    const tampered = events.map((event, i) => (i === 0 ? { ...event, input: { text: 'changed' } } : event));
+    expect(findBrokenLink(tampered)).toBe(1);
+  });
+
+  it('serialises objects independently of key order', () => {
+    expect(canonicalJson({ b: 1, a: [2, { d: 3, c: 4 }] })).toBe(canonicalJson({ a: [2, { c: 4, d: 3 }], b: 1 }));
+  });
+});
+
+describe('money', () => {
+  it('rejects fractional minor units', () => {
+    expect(() => money(10.5, 'EUR')).toThrow(RangeError);
+  });
+
+  it('adds only equal currencies', () => {
+    expect(add(money(100, 'EUR'), money(20, 'EUR'))).toEqual(money(120, 'EUR'));
+    expect(() => add(money(1, 'EUR'), money(1, 'CHF'))).toThrow(RangeError);
+  });
+
+  it('recognises a balanced entry', () => {
+    expect(isBalanced([money(100_00, 'EUR'), money(20_00, 'EUR'), money(-120_00, 'EUR')])).toBe(true);
+    expect(isBalanced([money(100_00, 'EUR'), money(-99_99, 'EUR')])).toBe(false);
+    expect(isBalanced([])).toBe(false);
+  });
+});
+
+describe('country registry', () => {
+  it('refuses unknown countries', () => {
+    const registry = new CountryRegistry();
+    expect(() => registry.get('XX')).toThrow();
+    expect(registry.codes()).toEqual([]);
+  });
+});

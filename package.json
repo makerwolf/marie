@@ -1,0 +1,25 @@
+{
+  "name": "marie",
+  "private": true,
+  "version": "0.0.0",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "MARIE \u2013 Money, Accounting, Receipts, Invoices, Estimates",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && vitest run",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:files": "node scripts/check-files.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check": "tsc -b && vitest run && node scripts/check-boundaries.mjs && node scripts/check-files.mjs && node scripts/check-licenses.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

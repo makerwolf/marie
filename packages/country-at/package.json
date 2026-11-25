@@ -1,0 +1,23 @@
+{
+  "name": "@marie/country-at",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Country module for Austria",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/country-api": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}
