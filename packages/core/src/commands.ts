@@ -80,6 +80,11 @@ export class CommandRegistry {
     return this.#commands.get(name);
   }
 
+  /** Every registered command, sorted by name. */
+  list(): readonly CommandDefinition[] {
+    return [...this.#commands.values()].sort((x, y) => (x.name < y.name ? -1 : 1));
+  }
+
   /** All commands an actor with these scopes may call. Used to build the MCP tool list. */
   listFor(scopes: ReadonlySet<string>): readonly CommandDefinition[] {
     return [...this.#commands.values()]

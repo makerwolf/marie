@@ -1,0 +1,402 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { randomUUID } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Actor } from '@marie/core';
+import { DEMO_ORG, DEMO_USER, createDemoNotes } from '../demo/notes.js';
+import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
+
+// Tokens are random per run and obviously fake; nothing here is a secret.
+const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
+
+interface Harness {
+  readonly url: URL;
+  readonly origin: string;
+  readonly demo: ReturnType<typeof createDemoNotes>;
+  readonly tokens: { read: string; write: string; auto: string; foreign: string; expired: string };
+  readonly metadataUrl: string;
+}
+
+const cleanups: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()?.();
+});
+
+function agent(id: string, scopes: string[], autoApprove: string[] = []): Actor {
+  return {
+    type: 'agent',
+    id,
+    onBehalfOfUserId: DEMO_USER,
+    grantId: `grant-${id}`,
+    scopes: new Set(scopes),
+    ...(autoApprove.length > 0 && { autoApprove: new Set(autoApprove) }),
+  };
+}
+
+async function start(): Promise<Harness> {
+  const demo = createDemoNotes();
+  let endpoint: McpHttpEndpoint | undefined;
+  const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => endpoint?.listener(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const resourceUrl = `${origin}/mcp`;
+
+  const tokens = {
+    read: fakeToken('read'),
+    write: fakeToken('write'),
+    auto: fakeToken('auto'),
+    foreign: fakeToken('foreign'),
+    expired: fakeToken('expired'),
+  };
+  const future = Math.floor(Date.now() / 1000) + 3600;
+  const base = { organizationId: DEMO_ORG, clientId: 'test-client', expiresAt: future, audience: resourceUrl };
+  const store = new Map<string, McpAuthInfo>([
+    [tokens.read, { ...base, actor: agent('reader', ['notes:read']) }],
+    [tokens.write, { ...base, actor: agent('writer', ['notes:read', 'notes:write', 'notes:post']) }],
+    [
+      tokens.auto,
+      { ...base, actor: agent('auto', ['notes:read', 'notes:write', 'notes:post'], ['demo.notes.post', 'demo.notes.seal']) },
+    ],
+    // A token issued for some other resource must not work here (RFC 8707).
+    [tokens.foreign, { ...base, audience: 'https://other.example/mcp', actor: agent('foreign', ['notes:read']) }],
+    [tokens.expired, { ...base, expiresAt: Math.floor(Date.now() / 1000) - 10, actor: agent('old', ['notes:read']) }],
+  ]);
+
+  endpoint = createMarieMcpEndpoint({
+    registry: demo.registry,
+    executor: demo.executor,
+    resourceUrl,
+    authorizationServers: ['https://auth.example.test'],
+    allowedHosts: ['127.0.0.1', 'localhost'],
+    authenticate: async (token) => store.get(token) ?? null,
+  });
+  cleanups.push(async () => {
+    await endpoint?.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  return {
+    url: new URL(resourceUrl),
+    origin,
+    demo,
+    tokens,
+    metadataUrl: `${origin}/.well-known/oauth-protected-resource/mcp`,
+  };
+}
+
+async function connect(harness: Harness, token: string): Promise<Client> {
+  const client = new Client({ name: 'marie-test', version: '0.0.0' }, { versionNegotiation: { mode: 'auto' } });
+  await client.connect(
+    new StreamableHTTPClientTransport(harness.url, { requestInit: { headers: { Authorization: `Bearer ${token}` } } }),
+  );
+  cleanups.push(() => client.close());
+  return client;
+}
+
+/** A raw 2026-07-28 request, for the cases the SDK client would never produce. */
+function rpc(method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': { name: 'raw', version: '0' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+  };
+  const name = typeof params['name'] === 'string' ? { 'mcp-name': params['name'] } : {};
+  return {
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-method': method,
+      ...name,
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { ...params, _meta: meta } }),
+  };
+}
+
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+const toolNames = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
+
+describe('tool list', () => {
+  it('shows a read-only token only the read tool', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    expect(await toolNames(client)).toEqual(['demo.notes.list']);
+  });
+
+  it('shows a write token every tool, with schemas and annotations from the registry', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'demo.notes.add',
+      'demo.notes.list',
+      'demo.notes.post',
+      'demo.notes.remove',
+      'demo.notes.reverse',
+      'demo.notes.seal',
+    ]);
+    const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+    expect(byName['demo.notes.list']?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(byName['demo.notes.add']?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(byName['demo.notes.post']?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(byName['demo.notes.seal']?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(byName['demo.notes.add']?.description).toBe('Add a draft note.');
+    expect(byName['demo.notes.add']?.inputSchema).toMatchObject({
+      type: 'object',
+      properties: { text: { type: 'string', minLength: 1, maxLength: 200 } },
+      required: ['text'],
+    });
+    // The output schema allows the command's own result and the confirmation notice.
+    const output = byName['demo.notes.post']?.outputSchema as { anyOf: Array<{ properties: Record<string, unknown> }> };
+    expect(output.anyOf).toHaveLength(2);
+    expect(output.anyOf[1]?.properties).toHaveProperty('pendingActionId');
+  });
+});
+
+describe('tool calls', () => {
+  it('runs a read command', async () => {
+    const h = await start();
+    h.demo.notes.push({ id: 1, text: 'seeded', state: 'draft' });
+    const client = await connect(h, h.tokens.read);
+    const result = await client.callTool({ name: 'demo.notes.list', arguments: {} });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual({ notes: [{ id: 1, text: 'seeded', state: 'draft' }] });
+  });
+
+  it('executes a draft command and audits it as agent / mcp', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    const result = await client.callTool({ name: 'demo.notes.add', arguments: { text: 'hello' } });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual({ id: 1 });
+    expect(h.demo.notes).toEqual([{ id: 1, text: 'hello', state: 'draft' }]);
+
+    const events = h.demo.audit.events(DEMO_ORG);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      command: 'demo.notes.add',
+      actorType: 'agent',
+      actorId: 'writer',
+      onBehalfOfUserId: DEMO_USER,
+      grantId: 'grant-writer',
+      channel: 'mcp',
+    });
+  });
+
+  it('holds a book command for confirmation, then runs it after approval', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    await client.callTool({ name: 'demo.notes.add', arguments: { text: 'to post' } });
+
+    const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1 } });
+    // A normal result, not an error and not a protocol failure.
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ status: 'confirmation_required' });
+    const { pendingActionId } = result.structuredContent as { pendingActionId: string };
+    expect(pendingActionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(h.demo.notes[0]?.state).toBe('draft');
+    expect(h.demo.audit.events(DEMO_ORG).map((event) => event.command)).toEqual(['demo.notes.add']);
+
+    const approved = await h.demo.executor.approve(pendingActionId, {
+      actor: { type: 'user', id: DEMO_USER, scopes: new Set() },
+      channel: 'ui',
+      organizationId: DEMO_ORG,
+      now: new Date(),
+    });
+    expect(approved.status).toBe('executed');
+    expect(h.demo.notes[0]?.state).toBe('posted');
+    expect(h.demo.audit.events(DEMO_ORG).at(-1)).toMatchObject({
+      command: 'demo.notes.post',
+      actorType: 'agent',
+      channel: 'mcp',
+      confirmedByUserId: DEMO_USER,
+      pendingActionId,
+    });
+  });
+
+  it('runs a book command at once when the grant auto-approves it', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.auto);
+    await client.callTool({ name: 'demo.notes.add', arguments: { text: 'quick' } });
+    const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1 } });
+    expect(result.structuredContent).toEqual({ id: 1, state: 'posted' });
+  });
+
+  it('still asks for confirmation on an irreversible command listed in autoApprove', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.auto);
+    const result = await client.callTool({ name: 'demo.notes.seal', arguments: {} });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ status: 'confirmation_required' });
+    expect(h.demo.audit.events(DEMO_ORG)).toHaveLength(0);
+  });
+
+  it('answers invalid input with isError and does not run the command', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    for (const args of [{ text: '' }, { text: 5 }, {}]) {
+      const result = await client.callTool({ name: 'demo.notes.add', arguments: args });
+      expect(result.isError).toBe(true);
+    }
+    expect(h.demo.notes).toHaveLength(0);
+    expect(h.demo.audit.events(DEMO_ORG)).toHaveLength(0);
+  });
+
+  it('reports a handler failure as isError', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    await expect(client.callTool({ name: 'demo.notes.remove', arguments: { id: 99 } })).resolves.toMatchObject({
+      isError: true,
+    });
+  });
+});
+
+describe('scope enforcement', () => {
+  it('answers a call to a tool outside the token scopes with a 403 step-up challenge', async () => {
+    const h = await start();
+    const request = rpc('tools/call', { name: 'demo.notes.add', arguments: { text: 'sneaky' } });
+    const response = await fetch(h.url, { method: 'POST', ...request, headers: { ...request.headers, ...bearer(h.tokens.read) } });
+    expect(response.status).toBe(403);
+    const challenge = response.headers.get('www-authenticate') ?? '';
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="notes:write"');
+    expect(challenge).toContain(`resource_metadata="${h.metadataUrl}"`);
+    expect(h.demo.notes).toHaveLength(0);
+  });
+
+  it('makes the SDK client fail on that call', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    await expect(client.callTool({ name: 'demo.notes.post', arguments: { id: 1 } })).rejects.toThrow();
+    expect(h.demo.audit.events(DEMO_ORG)).toHaveLength(0);
+  });
+});
+
+describe('HTTP layer', () => {
+  it('answers 401 with a resource_metadata challenge when there is no token', async () => {
+    const h = await start();
+    const request = rpc('tools/list');
+    const response = await fetch(h.url, { method: 'POST', ...request });
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toMatch(/^Bearer /);
+    expect(response.headers.get('www-authenticate')).toContain(`resource_metadata="${h.metadataUrl}"`);
+  });
+
+  it('answers 401 for an unknown, expired or foreign-audience token', async () => {
+    const h = await start();
+    for (const token of ['not-a-known-token', h.tokens.expired, h.tokens.foreign]) {
+      const request = rpc('tools/list');
+      const response = await fetch(h.url, { method: 'POST', ...request, headers: { ...request.headers, ...bearer(token) } });
+      expect(response.status).toBe(401);
+      expect(response.headers.get('www-authenticate')).toContain('error="invalid_token"');
+      expect(response.headers.get('www-authenticate')).toContain(`resource_metadata="${h.metadataUrl}"`);
+    }
+  });
+
+  it('refuses a non-Bearer scheme', async () => {
+    const h = await start();
+    const request = rpc('tools/list');
+    const response = await fetch(h.url, {
+      method: 'POST',
+      ...request,
+      headers: { ...request.headers, authorization: `Basic ${Buffer.from('a:b').toString('base64')}` },
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it('answers 403 for an Origin that is not allowed, even with a valid token', async () => {
+    const h = await start();
+    const request = rpc('tools/list');
+    const response = await fetch(h.url, {
+      method: 'POST',
+      ...request,
+      headers: { ...request.headers, ...bearer(h.tokens.read), origin: 'https://evil.example' },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it('lets an allowed Origin through', async () => {
+    const h = await start();
+    const request = rpc('tools/list');
+    const response = await fetch(h.url, {
+      method: 'POST',
+      ...request,
+      headers: { ...request.headers, ...bearer(h.tokens.read), origin: 'http://localhost:5173' },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('answers GET and DELETE with 405', async () => {
+    const h = await start();
+    for (const method of ['GET', 'DELETE', 'PUT']) {
+      const response = await fetch(h.url, { method, headers: bearer(h.tokens.read) });
+      expect(response.status).toBe(405);
+      expect(response.headers.get('allow')).toBe('POST');
+    }
+  });
+
+  it('refuses a request whose Host header is not allowed (DNS rebinding)', async () => {
+    const h = await start();
+    // fetch() forbids overriding Host, so go through node:http.
+    const { request } = await import('node:http');
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request(
+        h.url,
+        { method: 'POST', headers: { host: 'rebind.example', ...rpc('tools/list').headers, ...bearer(h.tokens.read) } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.end(rpc('tools/list').body);
+    });
+    expect(status).toBe(403);
+  });
+
+  it('serves Protected Resource Metadata at the plain and the path-suffixed URL', async () => {
+    const h = await start();
+    for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+      const response = await fetch(`${h.origin}${path}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('application/json');
+      expect(await response.json()).toEqual({
+        resource: h.url.href,
+        authorization_servers: ['https://auth.example.test'],
+        scopes_supported: ['notes:post', 'notes:read', 'notes:write'],
+        bearer_methods_supported: ['header'],
+        resource_name: 'marie',
+      });
+    }
+  });
+
+  it('answers 404 for other paths', async () => {
+    const h = await start();
+    expect((await fetch(`${h.origin}/elsewhere`, { method: 'POST' })).status).toBe(404);
+  });
+
+  it('leaves the 2026-07-28 header checks to the SDK: a mismatched Mcp-Method is a 400', async () => {
+    const h = await start();
+    const request = rpc('tools/list', {}, { 'mcp-method': 'tools/call' });
+    const response = await fetch(h.url, { method: 'POST', ...request, headers: { ...request.headers, ...bearer(h.tokens.read) } });
+    expect(response.status).toBe(400);
+  });
+
+  it('does not serve requests without the 2026-07-28 envelope (no 2025-era fallback)', async () => {
+    const h = await start();
+    const response = await fetch(h.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...bearer(h.tokens.read),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(response.status).toBe(400);
+  });
+});

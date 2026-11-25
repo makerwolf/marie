@@ -21,7 +21,7 @@ Purpose: remove the biggest unknowns before feature work.
 | Tax advisor review | The unverified points in REQUIREMENTS_AT.md section 12 answered, especially the first user's tax classification |
 | Spike: hybrid invoice | **Done 2026-11-25, passed:** three sample invoices are valid PDF/A-3b with valid EN 16931 XML, produced in TypeScript ([spike 0001](spikes/0001-hybrid-invoice.md)) |
 | Spike: EBICS | Statement download from the first user's real bank, or a clear "not available" |
-| Spike: MCP | A server on revision 2026-07-28 with OAuth, tested against two real hosts |
+| Spike: MCP | **Server side done 2026-11-25** ([spike 0002](spikes/0002-mcp-server.md)): command layer exposed over Streamable HTTP, revision 2026-07-28, scopes and confirmation enforced, verified with the SDK client. **Open:** test against Claude Code and a client for Ollama-served models; OAuth authorization server |
 | Spike: sevdesk | A test export of the first user's account; what is in it |
 | Spike: FinanzOnline | A UVA XML accepted by the test transmission |
 | Repository | **Done 2026-11-25:** monorepo, licence, CI definition with boundary, file and licence checks, command layer and audit log skeleton, country module interface with conformance suite, first slice of the Austrian module |

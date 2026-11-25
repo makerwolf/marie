@@ -12,6 +12,9 @@
     },
     {
       "path": "packages/einvoice"
+    },
+    {
+      "path": "packages/mcp-server"
     }
   ]
 }
