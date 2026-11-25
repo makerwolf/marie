@@ -2,7 +2,7 @@
  * The runner: privacy guard, per-document scoring, aggregation, result file.
  */
 import { readFile } from 'node:fs/promises';
-import { mimeTypeOf, selectSplit, type Dataset, type Privacy, type Split } from './dataset.js';
+import { mimeTypeOf, selectSplit, type Dataset, type LabelStatus, type Privacy, type Split } from './dataset.js';
 import type { Extractor, ExtractorLocation } from './extractor.js';
 import { computeMetrics, DEFAULT_TARGET_PRECISION, isDocumentCorrect, presenceOf, scoreDocument, type Metrics, type MetricDocument, type Outcome } from './metrics.js';
 import { FIELD_NAMES, PredictionSchema, type FieldName, type Prediction } from './schema.js';
@@ -42,13 +42,14 @@ export interface DocumentResult {
   readonly failed: boolean;
   /** Only for synthetic data sets: error text can quote document content. */
   readonly error?: string;
-  readonly documentCorrect: boolean;
+  /** Null if no booking-critical field of the document is labelled. */
+  readonly documentCorrect: boolean | null;
   readonly fields: Readonly<Record<FieldName, FieldResult>>;
 }
 
 export interface BenchResult {
   readonly schemaVersion: 1;
-  readonly dataset: { readonly name: string; readonly version: string; readonly privacy: Privacy };
+  readonly dataset: { readonly name: string; readonly version: string; readonly privacy: Privacy; readonly labelStatus: LabelStatus };
   readonly extractor: { readonly id: string; readonly version: string; readonly location: ExtractorLocation };
   readonly date: string;
   readonly split: Split | 'all';
@@ -116,7 +117,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
     }
     const durationMs = Math.max(0, now() - started);
 
-    const scored = scoreDocument(doc.truth, prediction);
+    const scored = scoreDocument(doc.truth, prediction, doc.unlabelled);
     const fields = {} as Record<FieldName, FieldResult>;
     for (const name of FIELD_NAMES) {
       const s = scored[name];
@@ -145,7 +146,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
 
   return {
     schemaVersion: 1,
-    dataset: { name: dataset.manifest.name, version: dataset.manifest.version, privacy },
+    dataset: { name: dataset.manifest.name, version: dataset.manifest.version, privacy, labelStatus: dataset.manifest.labelStatus },
     extractor: { id: extractor.id, version: extractor.version, location: extractor.location },
     date: options.date,
     split,

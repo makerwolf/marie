@@ -14,6 +14,15 @@
  * report therefore also gives the accuracy over the documents where the field
  * is present.
  *
+ * Partially labelled truth: a field listed as `unlabelled` for a document has
+ * no label at all (for example when the truth is a first, unverified booking
+ * record that covers only some fields). Such a (document, field) pair gets the
+ * outcome 'unlabelled' and is skipped everywhere: not correct, not wrong, not in
+ * the denominators, the calibration error or the automation rate. Document
+ * accuracy is computed over the labelled booking-critical fields only, over the
+ * documents that have at least one of them, and is flagged as partial when any
+ * booking-critical field is unlabelled somewhere.
+ *
  * Confidence: a pair has a confidence only if the extractor stated a value
  * (including an explicit null) with a confidence. Pairs without confidence are
  * left out of the calibration error and can never be accepted automatically.
@@ -21,7 +30,7 @@
 import { canonical, normaliseAddress, normaliseText } from './normalise.js';
 import { BOOKING_CRITICAL_FIELDS, FIELD_NAMES, type FieldName, type Prediction, type Receipt } from './schema.js';
 
-export type Outcome = 'correct' | 'wrong' | 'missing';
+export type Outcome = 'correct' | 'wrong' | 'missing' | 'unlabelled';
 
 export interface ScoredField {
   readonly outcome: Outcome;
@@ -115,15 +124,28 @@ export function scoreField(
   return { outcome, confidence: predicted?.confidence ?? null, similarity };
 }
 
-export function scoreDocument(truth: Receipt, prediction: Prediction): ScoredFields {
+export function scoreDocument(truth: Receipt, prediction: Prediction, unlabelled: readonly FieldName[] = []): ScoredFields {
   const fields = {} as Record<FieldName, ScoredField>;
   const given = prediction.fields as Partial<Record<FieldName, { value: AnyValue; confidence?: number | undefined }>>;
-  for (const name of FIELD_NAMES) fields[name] = scoreField(name, truth[name], given[name]);
+  const skipped = new Set(unlabelled);
+  for (const name of FIELD_NAMES) {
+    fields[name] = skipped.has(name) ? { outcome: 'unlabelled', confidence: null, similarity: null } : scoreField(name, truth[name], given[name]);
+  }
   return fields;
 }
 
-export function isDocumentCorrect(fields: ScoredFields): boolean {
-  return BOOKING_CRITICAL_FIELDS.every((name) => fields[name].outcome === 'correct');
+/** The booking-critical fields of a document that have a label. */
+function labelledCritical(fields: ScoredFields): (typeof BOOKING_CRITICAL_FIELDS)[number][] {
+  return BOOKING_CRITICAL_FIELDS.filter((name) => fields[name].outcome !== 'unlabelled');
+}
+
+/**
+ * All labelled booking-critical fields right. Null if none of them is labelled
+ * (the document cannot be judged).
+ */
+export function isDocumentCorrect(fields: ScoredFields): boolean | null {
+  const labelled = labelledCritical(fields);
+  return labelled.length === 0 ? null : labelled.every((name) => fields[name].outcome === 'correct');
 }
 
 export interface Item {
@@ -217,7 +239,10 @@ export function automationAtPrecision(items: readonly Item[], targetPrecision = 
 }
 
 export interface FieldMetrics {
+  /** Documents with a label for this field; the denominator of `accuracy`. */
   readonly total: number;
+  /** Documents without a label for this field (skipped). */
+  readonly unlabelled: number;
   readonly correct: number;
   readonly accuracy: number | null;
   /** Documents where the field is not null in the truth, and how many of them are right. */
@@ -232,6 +257,10 @@ export interface Metrics {
   /** Sum of weight * field accuracy over the sum of weights (FIELD_WEIGHTS). */
   readonly weightedFieldAccuracy: number | null;
   readonly documentAccuracy: number | null;
+  /** Documents that entered the document accuracy (at least one labelled booking-critical field). */
+  readonly documentAccuracyDocuments: number;
+  /** True if any booking-critical field is unlabelled for some document: the figure covers the labelled fields only. */
+  readonly documentAccuracyPartial: boolean;
   /** Share of documents whose tax breakdown matches as a set of (rate, base, tax). */
   readonly taxBreakdownAccuracy: number | null;
   readonly anls: Readonly<Record<(typeof ANLS_FIELDS)[number], number | null>>;
@@ -258,10 +287,13 @@ export function computeMetrics(documents: readonly MetricDocument[], options: Me
   const fieldItems: Item[] = [];
   for (const name of FIELD_NAMES) {
     let correct = 0;
+    let labelled = 0;
     let presentTotal = 0;
     let presentCorrect = 0;
     for (const doc of documents) {
       const scored = doc.fields[name];
+      if (scored.outcome === 'unlabelled') continue;
+      labelled += 1;
       const ok = scored.outcome === 'correct';
       if (ok) correct += 1;
       if (doc.present[name]) {
@@ -271,9 +303,10 @@ export function computeMetrics(documents: readonly MetricDocument[], options: Me
       fieldItems.push({ confidence: scored.confidence, correct: ok });
     }
     fields[name] = {
-      total: documents.length,
+      total: labelled,
+      unlabelled: documents.length - labelled,
       correct,
-      accuracy: ratio(correct, documents.length),
+      accuracy: ratio(correct, labelled),
       presentTotal,
       presentCorrect,
       presentAccuracy: ratio(presentCorrect, presentTotal),
@@ -289,22 +322,29 @@ export function computeMetrics(documents: readonly MetricDocument[], options: Me
     weights += FIELD_WEIGHTS[name];
   }
 
-  const documentItems: Item[] = documents.map((doc) => {
-    const confidences = BOOKING_CRITICAL_FIELDS.map((name) => doc.fields[name].confidence);
+  // documents that cannot be judged (no labelled booking-critical field) are left out
+  const documentItems: Item[] = [];
+  for (const doc of documents) {
+    const verdict = isDocumentCorrect(doc.fields);
+    if (verdict === null) continue;
+    const confidences = labelledCritical(doc.fields).map((name) => doc.fields[name].confidence);
     const complete = confidences.every((c): c is number => c !== null);
-    return { confidence: complete ? Math.min(...(confidences as number[])) : null, correct: isDocumentCorrect(doc.fields) };
-  });
+    documentItems.push({ confidence: complete ? Math.min(...(confidences as number[])) : null, correct: verdict });
+  }
 
   const meanSimilarity = (name: (typeof ANLS_FIELDS)[number]): number | null => {
-    if (documents.length === 0) return null;
-    return documents.reduce((sum, doc) => sum + (doc.fields[name].similarity ?? 0), 0) / documents.length;
+    const labelled = documents.filter((doc) => doc.fields[name].outcome !== 'unlabelled');
+    if (labelled.length === 0) return null;
+    return labelled.reduce((sum, doc) => sum + (doc.fields[name].similarity ?? 0), 0) / labelled.length;
   };
 
   return {
     documents: documents.length,
     fields,
     weightedFieldAccuracy: weights === 0 ? null : weighted / weights,
-    documentAccuracy: ratio(documentItems.filter((item) => item.correct).length, documents.length),
+    documentAccuracy: ratio(documentItems.filter((item) => item.correct).length, documentItems.length),
+    documentAccuracyDocuments: documentItems.length,
+    documentAccuracyPartial: documents.some((doc) => labelledCritical(doc.fields).length < BOOKING_CRITICAL_FIELDS.length),
     taxBreakdownAccuracy: fields.taxBreakdown.accuracy,
     anls: { supplierName: meanSimilarity('supplierName'), supplierAddress: meanSimilarity('supplierAddress') },
     calibration: expectedCalibrationError(fieldItems),

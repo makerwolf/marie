@@ -23,7 +23,9 @@ function overallLines(m: Metrics): string[] {
   return [
     `documents:                 ${m.documents}`,
     `weighted field accuracy:   ${pct(m.weightedFieldAccuracy)}`,
-    `document accuracy:         ${pct(m.documentAccuracy)}`,
+    `document accuracy:         ${pct(m.documentAccuracy)}${
+      m.documentAccuracyPartial ? ` (PARTIAL: labelled booking-critical fields only, ${m.documentAccuracyDocuments} of ${m.documents} documents)` : ''
+    }`,
     `tax breakdown accuracy:    ${pct(m.taxBreakdownAccuracy)}`,
     `ANLS supplier name:        ${pct(m.anls.supplierName)}`,
     `ANLS supplier address:     ${pct(m.anls.supplierAddress)}`,
@@ -36,7 +38,7 @@ function overallLines(m: Metrics): string[] {
 function fieldRows(m: Metrics): string[][] {
   return FIELD_NAMES.map((name) => {
     const f = m.fields[name];
-    return [name, pct(f.accuracy), `${f.correct}/${f.total}`, pct(f.presentAccuracy), `${f.presentCorrect}/${f.presentTotal}`];
+    return [name, pct(f.accuracy), `${f.correct}/${f.total}`, pct(f.presentAccuracy), `${f.presentCorrect}/${f.presentTotal}`, `${f.unlabelled}`];
   });
 }
 
@@ -46,11 +48,11 @@ function groupRows(groups: Readonly<Record<string, Metrics>>): string[][] {
 
 export function formatText(result: BenchResult): string {
   const out = [
-    `${result.dataset.name} ${result.dataset.version} (${result.dataset.privacy}) | ${result.extractor.id} ${result.extractor.version} (${result.extractor.location}) | split ${result.split} | ${result.date}`,
+    `${result.dataset.name} ${result.dataset.version} (${result.dataset.privacy}, labels ${result.dataset.labelStatus}) | ${result.extractor.id} ${result.extractor.version} (${result.extractor.location}) | split ${result.split} | ${result.date}`,
     '',
     ...overallLines(result.metrics.overall),
     '',
-    ...table(['field', 'accuracy', 'correct', 'acc. if present', 'present'], fieldRows(result.metrics.overall)),
+    ...table(['field', 'accuracy', 'correct', 'acc. if present', 'present', 'unlabelled'], fieldRows(result.metrics.overall)),
     '',
     ...table(['tag', 'docs', 'weighted', 'doc acc.', 'tax breakdown'], groupRows(result.metrics.byTag)),
     '',
@@ -68,7 +70,7 @@ export function formatMarkdown(result: BenchResult): string {
   const out: string[] = [
     `# ${result.dataset.name} ${result.dataset.version}: ${result.extractor.id} ${result.extractor.version}`,
     '',
-    `Data set privacy: ${result.dataset.privacy}. Extractor location: ${result.extractor.location}. Split: ${result.split}. Date: ${result.date}.`,
+    `Data set privacy: ${result.dataset.privacy}. Label status: ${result.dataset.labelStatus}. Extractor location: ${result.extractor.location}. Split: ${result.split}. Date: ${result.date}.`,
     '',
     '## Overall',
     '',
@@ -76,7 +78,7 @@ export function formatMarkdown(result: BenchResult): string {
     '',
     '## Per field',
     '',
-    ...markdownTable(['field', 'accuracy', 'correct', 'accuracy if present', 'present'], fieldRows(result.metrics.overall)),
+    ...markdownTable(['field', 'accuracy', 'correct', 'accuracy if present', 'present', 'unlabelled'], fieldRows(result.metrics.overall)),
     '',
     '## Per tag',
     '',
@@ -89,13 +91,13 @@ export function formatMarkdown(result: BenchResult): string {
     '## Failures',
     '',
   ];
-  const failures = result.documents.filter((d) => Object.values(d.fields).some((f) => f.outcome !== 'correct') || d.failed);
+  const failures = result.documents.filter((d) => Object.values(d.fields).some((f) => f.outcome !== 'correct' && f.outcome !== 'unlabelled') || d.failed);
   if (failures.length === 0) out.push('None.');
   for (const doc of failures) {
     out.push(`- ${doc.id}${doc.failed ? ' (extractor failed)' : ''}`);
     for (const name of FIELD_NAMES) {
       const f = doc.fields[name];
-      if (f.outcome === 'correct') continue;
+      if (f.outcome === 'correct' || f.outcome === 'unlabelled') continue;
       out.push(
         keepContent
           ? `  - ${name}: ${f.outcome}; expected ${JSON.stringify(f.truth)}, got ${JSON.stringify(f.predicted)}`

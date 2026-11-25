@@ -26,6 +26,7 @@
   },
   "scripts": {
     "bench": "node dist/src/cli.js",
-    "generate": "node dist/src/synthetic/generate-cli.js"
+    "generate": "node dist/src/synthetic/generate-cli.js",
+    "import:sevdesk": "node dist/src/sevdesk/import-cli.js"
   }
 }

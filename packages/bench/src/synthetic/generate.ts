@@ -4,7 +4,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Manifest } from '../dataset.js';
+import type { ManifestInput } from '../dataset.js';
 import type { Receipt } from '../schema.js';
 import { creditNote, germanInvoice, longInvoice, plainInvoice, subscriptionInvoice, tillReceipt, twoRatesInvoice, type PlannedDocument } from './families.js';
 import { Rng } from './prng.js';
@@ -43,7 +43,7 @@ export function planSyntheticSet(seed: string = SYNTHETIC_SEED): SyntheticDocume
   }));
 }
 
-export function manifestOf(documents: readonly SyntheticDocument[]): Manifest {
+export function manifestOf(documents: readonly SyntheticDocument[]): ManifestInput {
   return {
     name: SYNTHETIC_NAME,
     version: SYNTHETIC_VERSION,

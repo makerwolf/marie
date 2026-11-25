@@ -97,6 +97,20 @@ export const FIELD_NAMES = [
   'lines',
 ] as const satisfies readonly FieldName[];
 
+/**
+ * A truth file on disk: the receipt plus an optional list of fields for which
+ * no label exists (for example a first, unverified ground truth that covers
+ * only some fields). The value stored for such a field is a placeholder; the
+ * metrics skip the (document, field) pair entirely.
+ */
+export const TruthFileSchema = ReceiptSchema.extend({
+  unlabelled: z
+    .array(z.enum(FIELD_NAMES))
+    .refine((list) => new Set(list).size === list.length, 'unlabelled lists a field twice')
+    .optional(),
+});
+export type TruthFile = z.infer<typeof TruthFileSchema>;
+
 /** What must be right for a document to count as correct (docs/AI.md 6.5). */
 export const BOOKING_CRITICAL_FIELDS = ['supplierName', 'issueDate', 'gross', 'taxBreakdown'] as const satisfies readonly FieldName[];
 

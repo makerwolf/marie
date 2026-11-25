@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DatasetError, loadDataset, selectSplit } from './dataset.js';
-import { makeDataset } from './testing.js';
+import { makeDataset, sampleReceipt } from './testing.js';
 
 describe('loadDataset', () => {
   it('loads a valid data set', async () => {
@@ -33,5 +33,21 @@ describe('loadDataset', () => {
       ],
     };
     await expect(loadDataset(await makeDataset('synthetic', { manifest: twice }))).rejects.toThrow(/unique/);
+  });
+});
+
+describe('partially labelled truth files and label status', () => {
+  it('reads unlabelled from the truth file and defaults the label status to verified', async () => {
+    const dir = await makeDataset('private', { truth: { ...sampleReceipt(), unlabelled: ['iban', 'lines'] } });
+    const dataset = await loadDataset(dir);
+    expect(dataset.documents[0]?.unlabelled).toEqual(['iban', 'lines']);
+    expect(dataset.documents[0]?.truth).not.toHaveProperty('unlabelled');
+    expect(dataset.manifest.labelStatus).toBe('verified');
+  });
+  it('accepts labelStatus unverified, rejects unknown values, unknown fields and duplicates', async () => {
+    expect((await loadDataset(await makeDataset('private', { manifest: { labelStatus: 'unverified' } }))).manifest.labelStatus).toBe('unverified');
+    await expect(loadDataset(await makeDataset('private', { manifest: { labelStatus: 'maybe' } }))).rejects.toThrow(/invalid manifest/);
+    await expect(loadDataset(await makeDataset('private', { truth: { ...sampleReceipt(), unlabelled: ['colour'] } }))).rejects.toThrow(/invalid truth/);
+    await expect(loadDataset(await makeDataset('private', { truth: { ...sampleReceipt(), unlabelled: ['iban', 'iban'] } }))).rejects.toThrow(/invalid truth/);
   });
 });

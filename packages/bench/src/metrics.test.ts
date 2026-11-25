@@ -152,3 +152,56 @@ describe('computeMetrics', () => {
     expect(m).toMatchObject({ documents: 0, weightedFieldAccuracy: null, documentAccuracy: null });
   });
 });
+
+describe('partially labelled truth', () => {
+  const truth = sampleReceipt();
+  const wrongPrediction = (): Prediction => {
+    const p = predictionFromReceipt(truth, 0.9);
+    return { fields: { ...p.fields, iban: { value: 'AT000000000000000000', confidence: 0.9 }, dueDate: { value: '2030-01-01', confidence: 0.9 } } };
+  };
+
+  it('skips unlabelled pairs: neither correct nor wrong', () => {
+    const fields = scoreDocument(truth, wrongPrediction(), ['iban', 'dueDate']);
+    expect(fields.iban).toEqual({ outcome: 'unlabelled', confidence: null, similarity: null });
+    expect(fields.dueDate.outcome).toBe('unlabelled');
+    expect(fields.gross.outcome).toBe('correct');
+    expect(scoreDocument(truth, wrongPrediction()).iban.outcome).toBe('wrong'); // labelled: counts as wrong
+  });
+
+  it('leaves unlabelled fields out of accuracy, calibration and automation', () => {
+    const scored = scoreDocument(truth, wrongPrediction(), ['iban', 'dueDate']);
+    const m = computeMetrics([{ id: 'a', tags: [], split: 'dev', fields: scored, present: presenceOf(truth) }]);
+    expect(m.fields.iban).toMatchObject({ total: 0, unlabelled: 1, correct: 0, accuracy: null, presentTotal: 0 });
+    expect(m.fields.gross).toMatchObject({ total: 1, unlabelled: 0, accuracy: 1 });
+    expect(m.weightedFieldAccuracy).toBe(1);
+    // 14 labelled fields, all with confidence 0.9 and all correct
+    expect(m.calibration.items).toBe(14);
+    expect(m.automation.fields.total).toBe(14);
+    const unskipped = computeMetrics([{ id: 'a', tags: [], split: 'dev', fields: scoreDocument(truth, wrongPrediction()), present: presenceOf(truth) }]);
+    expect(unskipped.fields.iban.accuracy).toBe(0);
+    expect(unskipped.calibration.items).toBe(16);
+  });
+
+  it('computes document accuracy over labelled booking-critical fields and flags it as partial', () => {
+    const wrongGross: Prediction = { fields: { ...predictionFromReceipt(truth, 1).fields, gross: { value: 1, confidence: 1 } } };
+    const docs: MetricDocument[] = [
+      { id: 'a', tags: [], split: 'dev', fields: scoreDocument(truth, wrongGross, ['gross']), present: presenceOf(truth) }, // wrong field unlabelled: correct
+      { id: 'b', tags: [], split: 'dev', fields: scoreDocument(truth, wrongGross), present: presenceOf(truth) }, // wrong
+      { id: 'c', tags: [], split: 'dev', fields: scoreDocument(truth, { fields: {} }, ['supplierName', 'issueDate', 'gross', 'taxBreakdown']), present: presenceOf(truth) }, // cannot be judged
+    ];
+    const m = computeMetrics(docs);
+    expect(m.documentAccuracy).toBe(0.5);
+    expect(m.documentAccuracyDocuments).toBe(2);
+    expect(m.documentAccuracyPartial).toBe(true);
+    expect(computeMetrics([docs[1] as MetricDocument]).documentAccuracyPartial).toBe(false);
+  });
+
+  it('averages ANLS over labelled documents only', () => {
+    const named = sampleReceipt({ supplierName: 'abcd' });
+    const docs: MetricDocument[] = [
+      { id: 'a', tags: [], split: 'dev', fields: scoreDocument(named, { fields: { supplierName: { value: 'abcd' } } }), present: presenceOf(named) },
+      { id: 'b', tags: [], split: 'dev', fields: scoreDocument(named, { fields: { supplierName: { value: 'zzzz' } } }, ['supplierName']), present: presenceOf(named) },
+    ];
+    expect(computeMetrics(docs).anls.supplierName).toBe(1);
+  });
+});
