@@ -154,6 +154,7 @@ describe('tool list', () => {
     const output = byName['demo.notes.post']?.outputSchema as { anyOf: Array<{ properties: Record<string, unknown> }> };
     expect(output.anyOf).toHaveLength(2);
     expect(output.anyOf[1]?.properties).toHaveProperty('pendingActionId');
+    expect(output.anyOf[1]?.properties).toHaveProperty('preview');
   });
 });
 
@@ -195,9 +196,13 @@ describe('tool calls', () => {
     const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1 } });
     // A normal result, not an error and not a protocol failure.
     expect(result.isError).toBeFalsy();
-    expect(result.structuredContent).toMatchObject({ status: 'confirmation_required' });
+    expect(result.structuredContent).toMatchObject({
+      status: 'confirmation_required',
+      preview: { wouldPost: { id: 1, text: 'to post' }, stateBefore: 'draft', stateAfter: 'posted' },
+    });
     const { pendingActionId } = result.structuredContent as { pendingActionId: string };
     expect(pendingActionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(h.demo.pending.get(pendingActionId)?.preview).toMatchObject({ wouldPost: { id: 1 } });
     expect(h.demo.notes[0]?.state).toBe('draft');
     expect(h.demo.audit.events(DEMO_ORG).map((event) => event.command)).toEqual(['demo.notes.add']);
 
@@ -216,6 +221,24 @@ describe('tool calls', () => {
       confirmedByUserId: DEMO_USER,
       pendingActionId,
     });
+  });
+
+  it('does not queue a booking whose preview fails, and says why', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 42 } });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('preview_failed');
+    expect(JSON.stringify(result.content)).toContain('No note 42');
+    expect(h.demo.pending.list(DEMO_ORG)).toEqual([]);
+  });
+
+  it('leaves the preview out when the command defines none', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    const result = await client.callTool({ name: 'demo.notes.seal', arguments: {} });
+    expect(result.structuredContent).toMatchObject({ status: 'confirmation_required' });
+    expect(result.structuredContent).not.toHaveProperty('preview');
   });
 
   it('runs a book command at once when the grant auto-approves it', async () => {

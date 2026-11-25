@@ -86,6 +86,13 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
         note.state = 'posted';
         return { id, state: 'posted' as const };
       },
+      // Read-only: shows the note as it would be posted. It throws when the
+      // handler would, so an impossible action is never queued.
+      preview: ({ id }) => {
+        const note = find(id);
+        if (note.state !== 'draft') throw new Error('Only drafts can be posted');
+        return { wouldPost: { id, text: note.text }, stateBefore: note.state, stateAfter: 'posted' };
+      },
     }),
   );
   registry.register(

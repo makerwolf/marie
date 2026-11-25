@@ -190,6 +190,99 @@ describe('command layer', () => {
   });
 });
 
+describe('preview of pending actions', () => {
+  function withPreview(preview: (input: { text: string }) => unknown) {
+    const ctx = setup();
+    const calls: Array<{ input: unknown; actor: string }> = [];
+    ctx.registry.register(
+      defineCommand({
+        name: 'notes.stamp',
+        description: 'Post a stamped note',
+        input: z.object({ text: z.string().min(1) }),
+        output: z.object({ index: z.number().int() }),
+        scope: 'notes:post',
+        risk: 'book',
+        inverse: 'notes.reverse',
+        handler: ({ text }) => ({ index: ctx.notes.push(text) - 1 }),
+        preview: (input, context) => {
+          calls.push({ input, actor: context.actor.id });
+          return preview(input);
+        },
+      }),
+    );
+    return { ...ctx, calls };
+  }
+
+  it('stores the preview on the pending action and returns it, without changing state', async () => {
+    const { executor, pending, notes, audit, calls } = withPreview(({ text }) => ({ wouldPost: [text] }));
+    const held = await executor.execute('notes.stamp', { text: 'x' }, as(agent));
+    expect(held).toMatchObject({ status: 'confirmation_required', preview: { wouldPost: ['x'] } });
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+    expect(pending.get(held.pendingActionId)?.preview).toEqual({ wouldPost: ['x'] });
+    expect(calls).toEqual([{ input: { text: 'x' }, actor: 'agent-1' }]);
+    expect(notes).toEqual([]);
+    expect(audit.events(ORG)).toHaveLength(0);
+  });
+
+  it('computes the preview from the parsed input, not from what the agent sent', async () => {
+    const { executor, pending } = withPreview((input) => input);
+    // zod strips unknown keys, so an agent cannot smuggle text into the preview.
+    const held = await executor.execute('notes.stamp', { text: 'x', preview: 'forged', extra: 1 }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+    expect(held.preview).toEqual({ text: 'x' });
+    expect(pending.get(held.pendingActionId)?.input).toEqual({ text: 'x' });
+  });
+
+  it('does not call the preview for a user, for auto-approved commands or for invalid input', async () => {
+    const { executor, calls } = withPreview(() => 'p');
+    await executor.execute('notes.stamp', { text: 'x' }, as(user));
+    await executor.execute('notes.stamp', { text: 'x' }, as({ ...agent, autoApprove: new Set(['notes.stamp']) }));
+    await executor.execute('notes.stamp', { text: '' }, as(agent));
+    expect(calls).toEqual([]);
+  });
+
+  it('does not hold the command when the preview throws', async () => {
+    const { executor, pending, notes } = withPreview(() => {
+      throw new Error('no such account');
+    });
+    const result = await executor.execute('notes.stamp', { text: 'x' }, as(agent));
+    expect(result).toEqual({ status: 'rejected', reason: 'preview_failed', details: 'no such account' });
+    expect(pending.list(ORG)).toEqual([]);
+    expect(notes).toEqual([]);
+  });
+
+  it('holds a command without a preview, with no preview field', async () => {
+    const { executor, pending } = setup();
+    const held = await executor.execute('notes.post', { text: 'x' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+    expect('preview' in held).toBe(false);
+    expect('preview' in (pending.get(held.pendingActionId) ?? {})).toBe(false);
+  });
+});
+
+describe('listing pending actions', () => {
+  it('lists an organization\'s actions oldest first and filters by status and grant', async () => {
+    const { executor, pending } = setup();
+    const other: Actor = { ...agent, id: 'agent-2', grantId: 'grant-2' };
+    const at = (minute: number): CommandContext => ({ ...as(agent), now: new Date(Date.UTC(2026, 10, 25, 10, minute)) });
+    // Queued out of time order on purpose: the list sorts by request time.
+    const c = await executor.execute('notes.post', { text: 'c' }, at(30));
+    const a = await executor.execute('notes.post', { text: 'a' }, at(10));
+    const b = await executor.execute('notes.post', { text: 'b' }, { ...as(other), now: new Date(Date.UTC(2026, 10, 25, 10, 20)) });
+    await executor.execute('notes.post', { text: 'elsewhere' }, { ...as(agent), organizationId: 'org-2' });
+    const ids = [a, b, c].map((r) => (r.status === 'confirmation_required' ? r.pendingActionId : ''));
+
+    expect(pending.list(ORG).map((x) => x.id)).toEqual(ids);
+    expect(pending.list('org-none')).toEqual([]);
+    expect(pending.list(ORG, { grantId: 'grant-2' }).map((x) => x.id)).toEqual([ids[1]]);
+
+    await executor.decline(ids[0] ?? '', as(user));
+    expect(pending.list(ORG, { status: 'rejected' }).map((x) => x.id)).toEqual([ids[0]]);
+    expect(pending.list(ORG, { status: 'pending' }).map((x) => x.id)).toEqual([ids[1], ids[2]]);
+    expect(pending.list(ORG, { status: 'pending', grantId: 'grant-1' }).map((x) => x.id)).toEqual([ids[2]]);
+  });
+});
+
 describe('audit log', () => {
   it('chains events and detects tampering', async () => {
     const { executor, audit } = setup();

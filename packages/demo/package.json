@@ -1,0 +1,21 @@
+{
+  "name": "@marie/demo",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Runnable demo (spike): MCP endpoint and embedded authorization server in one process",
+  "dependencies": {
+    "@marie/auth-server": "workspace:*",
+    "@marie/core": "workspace:*",
+    "@marie/mcp-server": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "vitest": "^5.1.1",
+    "jose": "6.2.17"
+  },
+  "scripts": {
+    "demo": "node dist/server.js"
+  }
+}

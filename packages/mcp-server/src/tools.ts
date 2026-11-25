@@ -35,6 +35,9 @@ const CONFIRMATION_SCHEMA: JsonSchema = {
     status: { const: 'confirmation_required' },
     pendingActionId: { type: 'string' },
     message: { type: 'string' },
+    // What the command would do, computed by MARIE from the stored input. Any
+    // JSON value; absent when the command defines no preview.
+    preview: {},
   },
   required: ['status', 'pendingActionId', 'message'],
   additionalProperties: false,
@@ -91,7 +94,12 @@ export function toToolResult(result: ExecutionResult, commandName: string): Call
         `Pending action ${result.pendingActionId}. Nothing has been changed yet.`;
       return {
         content: [{ type: 'text', text: message }],
-        structuredContent: { status: 'confirmation_required', pendingActionId: result.pendingActionId, message },
+        structuredContent: {
+          status: 'confirmation_required',
+          pendingActionId: result.pendingActionId,
+          message,
+          ...(result.preview !== undefined && { preview: result.preview }),
+        } as CallToolResult['structuredContent'],
       };
     }
     case 'rejected': {

@@ -1,0 +1,28 @@
+{
+  "name": "@marie/auth-server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Embedded OAuth 2.1 authorization server for the MCP endpoint (spike, built on oidc-provider)",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*",
+    "@marie/mcp-server": "workspace:*",
+    "jose": "6.2.17",
+    "oidc-provider": "9.15.1"
+  },
+  "devDependencies": {
+    "@types/oidc-provider": "9.13.1",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  }
+}

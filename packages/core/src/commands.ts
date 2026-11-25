@@ -52,6 +52,13 @@ export interface CommandDefinition<I = unknown, O = unknown> {
   /** Name of the command that undoes this one. Required for `draft` and `book`. */
   readonly inverse?: string;
   handler(input: I, context: CommandContext): O | Promise<O>;
+  /**
+   * Computes what the command would do (for example the entries it would
+   * post) without changing any state. Called when an agent's command is held
+   * for confirmation, so the human sees the effect before approving. It gets
+   * only the validated input and the context, nothing an agent could add.
+   */
+  preview?(input: I, context: CommandContext): unknown | Promise<unknown>;
 }
 
 export function defineCommand<I, O>(definition: CommandDefinition<I, O>): CommandDefinition<I, O> {
@@ -124,12 +131,24 @@ export interface PendingAction {
   readonly channel: Channel;
   readonly status: PendingStatus;
   readonly decidedByUserId?: string;
+  /**
+   * What the command would do, computed by MARIE from the stored input when
+   * the action was queued. Never taken from the agent.
+   */
+  readonly preview?: unknown;
+}
+
+export interface PendingActionFilter {
+  readonly status?: PendingStatus;
+  readonly grantId?: string;
 }
 
 /** Port for pending actions. A database adapter replaces the in-memory store. */
 export interface PendingActionStore {
   save(action: PendingAction): void;
   get(id: string): PendingAction | undefined;
+  /** Actions of one organization, oldest first (by request time, then insertion order). */
+  list(organizationId: string, filter?: PendingActionFilter): readonly PendingAction[];
 }
 
 export class InMemoryPendingActionStore implements PendingActionStore {
@@ -142,6 +161,19 @@ export class InMemoryPendingActionStore implements PendingActionStore {
   get(id: string): PendingAction | undefined {
     return this.#actions.get(id);
   }
+
+  list(organizationId: string, filter: PendingActionFilter = {}): readonly PendingAction[] {
+    // A Map keeps insertion order, and Array.prototype.sort is stable, so
+    // actions with the same timestamp stay in the order they were queued.
+    return [...this.#actions.values()]
+      .filter(
+        (action) =>
+          action.organizationId === organizationId &&
+          (filter.status === undefined || action.status === filter.status) &&
+          (filter.grantId === undefined || action.requestedBy.grantId === filter.grantId),
+      )
+      .sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : a.requestedAt > b.requestedAt ? 1 : 0));
+  }
 }
 
 export type RejectionReason =
@@ -150,11 +182,13 @@ export type RejectionReason =
   | 'invalid_input'
   | 'unknown_pending_action'
   | 'not_pending'
-  | 'not_allowed_to_decide';
+  | 'not_allowed_to_decide'
+  /** The command has a preview and it threw: a command that cannot say what it would do is not queued. */
+  | 'preview_failed';
 
 export type ExecutionResult =
   | { readonly status: 'executed'; readonly output: unknown; readonly auditSeq: number | null }
-  | { readonly status: 'confirmation_required'; readonly pendingActionId: string }
+  | { readonly status: 'confirmation_required'; readonly pendingActionId: string; readonly preview?: unknown }
   | { readonly status: 'rejected'; readonly reason: RejectionReason; readonly details?: string };
 
 export type DecisionResult =
@@ -196,6 +230,18 @@ export class CommandExecutor {
     }
 
     if (needsConfirmation(command, context.actor)) {
+      let preview: unknown;
+      if (command.preview !== undefined) {
+        try {
+          preview = await command.preview(parsed.data, context);
+        } catch (error) {
+          return {
+            status: 'rejected',
+            reason: 'preview_failed',
+            details: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }
       const action: PendingAction = {
         id: randomUUID(),
         organizationId: context.organizationId,
@@ -205,9 +251,14 @@ export class CommandExecutor {
         requestedAt: context.now.toISOString(),
         channel: context.channel,
         status: 'pending',
+        ...(preview !== undefined && { preview }),
       };
       this.#ports.pending.save(action);
-      return { status: 'confirmation_required', pendingActionId: action.id };
+      return {
+        status: 'confirmation_required',
+        pendingActionId: action.id,
+        ...(preview !== undefined && { preview }),
+      };
     }
 
     return this.#run(command, parsed.data, context, {});
