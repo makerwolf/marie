@@ -20,11 +20,12 @@ describe('roles to scopes', () => {
     const readOnly = scopes.get('accountant_readonly') as Set<string>;
     expect(readOnly.size).toBeGreaterThan(0);
     for (const command of registry.list()) {
-      if (readOnly.has(command.scope)) expect(command.risk, command.name).toBe('read');
+      if (readOnly.has(command.scope) && command.scope !== 'agents:write') expect(command.risk, command.name).toBe('read');
     }
     // and the commands that change anything are all out of reach
-    for (const command of registry.list().filter((c) => c.risk !== 'read')) expect(readOnly.has(command.scope), command.name).toBe(false);
-    expect([...readOnly].sort()).toEqual(['audit:read', 'files:read', 'ledger:read', 'receipts:read']);
+    // (the one exception: disconnecting one's own agents is allowed to everybody)
+    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
+    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'files:read', 'ledger:read', 'receipts:read']);
   });
 
   it('finds no scope that mixes reads and writes in the registry (such a scope would be left out and listed here)', () => {
@@ -69,7 +70,7 @@ describe('command catalog', () => {
     const owner = buildCatalog(registry, roles.get('owner') as Set<string>);
     const accountant = buildCatalog(registry, roles.get('accountant_readonly') as Set<string>);
     expect(accountant.commands.length).toBeLessThan(owner.commands.length);
-    expect(accountant.commands.every((command) => command.risk === 'read')).toBe(true);
+    expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual(['agent.revoke_grant']);
     expect(accountant.version).not.toBe(owner.version);
   });
 });

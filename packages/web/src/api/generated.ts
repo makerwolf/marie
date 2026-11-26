@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "908398b5d308e0fa";
+export const GENERATED_COMMANDS_VERSION = "e09a79b4a2c72bf7";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -72,6 +72,56 @@ export interface CommandTypes {
       visibleInSimpleMode: boolean;
       parentId: string | null;
       imported: boolean;
+    };
+  };
+  /** What a connected agent did: the audited commands of one of your grants, newest first. Page with beforeSeq. */
+  "agent.list_activity": {
+    input: {
+      grantId: string;
+      limit?: number;
+      beforeSeq?: number;
+    };
+    output: {
+      entries: {
+        seq: number;
+        occurredAt: string;
+        command: string;
+        channel: string;
+        confirmedByUserId: string | null;
+        pendingActionId: string | null;
+      }[];
+      nextBeforeSeq: number | null;
+    };
+  };
+  /** The agents (MCP clients) the signed-in user has connected to this organization: client, scopes, when it was created and last used. */
+  "agent.list_grants": {
+    input: {
+      includeRevoked?: boolean;
+    };
+    output: {
+      grants: {
+        id: string;
+        clientId: string;
+        clientName: string;
+        scopes: string[];
+        grantedByUserId: string;
+        grantedByName: string | null;
+        createdAt: string;
+        lastUsedAt: string | null;
+        expiresAt: string | null;
+        revokedAt: string | null;
+        autoApprove: string[];
+      }[];
+    };
+  };
+  /** Disconnect an agent: its tokens stop working at once and it has to ask for access again. Only your own grants. */
+  "agent.revoke_grant": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      revokedAt: string;
     };
   };
   /** Walk the audit hash chain of the organization and report the first broken link, if any. */
@@ -1893,6 +1943,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "account.create": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
   "account.list": { scope: "ledger:read", risk: "read", inverse: null },
   "account.set_active": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
+  "agent.list_activity": { scope: "agents:read", risk: "read", inverse: null },
+  "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },
+  "agent.revoke_grant": { scope: "agents:write", risk: "irreversible", inverse: null },
   "audit.verify": { scope: "audit:read", risk: "read", inverse: null },
   "booking.record_expense": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "booking.record_income": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },

@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import type { createPool } from '@marie/db';
 import { DEFAULT_PASSWORD_PARAMETERS, hashPassword } from './password.js';
+import type { SecretBox } from './secret-box.js';
 import { base32Encode, generateTotpSecret, otpauthUri, timeStep } from './totp.js';
 import { RECOVERY_CODE_COUNT, hashRecoveryCode, newRecoveryCode } from './tokens.js';
 
@@ -34,7 +35,7 @@ export class UnknownUserError extends Error {
 export async function resetCredentials(
   pool: ReturnType<typeof createPool>,
   email: string,
-  options: { readonly now?: Date; readonly issuer?: string } = {},
+  options: { readonly box: SecretBox; readonly now?: Date; readonly issuer?: string },
 ): Promise<CredentialReset> {
   const now = options.now ?? new Date();
   const clean = email.trim().toLowerCase();
@@ -49,7 +50,7 @@ export async function resetCredentials(
     const user = await client.query<{ id: string }>('SELECT id FROM app_user WHERE email = $1', [clean]);
     const id = user.rows[0]?.id;
     if (id === undefined) throw new UnknownUserError(clean);
-    await client.query('SELECT auth_credential_replace($1, $2, $3, $4)', [id, passwordHash, secret, now]);
+    await client.query('SELECT auth_credential_replace($1, $2, $3, $4)', [id, passwordHash, options.box.seal(secret, `user_credential:totp:${id}`), now]);
     await client.query('SELECT auth_totp_confirm($1, $2, $3)', [id, timeStep(now), now]);
     await client.query('SELECT auth_recovery_replace($1, $2::text[])', [id, codes.map(hashRecoveryCode)]);
     await client.query('SELECT auth_session_end_all($1, NULL, $2)', [id, now]);

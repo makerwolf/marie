@@ -13,6 +13,10 @@ export interface ServeConfig {
   readonly idleSeconds: number;
   readonly absoluteSeconds: number;
   readonly issuer: string;
+  readonly agentClientId: string | undefined;
+  readonly agentDynamicRegistration: boolean;
+  readonly agentRegistrationToken: string | undefined;
+  readonly agentGrantSeconds: number;
 }
 
 export class ConfigError extends Error {
@@ -30,7 +34,7 @@ function number(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
   return value;
 }
 
-/** `repositoryRoot` is where `.data/files` lives by default (the same default as the development server). */
+/** `repositoryRoot` is where `.data/files` lives by default (the `MARIE_FILE_DIR` default). */
 export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string): ServeConfig {
   const databaseUrl = env['MARIE_DATABASE_URL'];
   if (databaseUrl === undefined || databaseUrl === '') {
@@ -41,7 +45,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     throw new ConfigError(`MARIE_PUBLIC_ORIGIN=${publicOrigin} must look like https://marie.example (scheme and host, no path, no trailing slash).`);
   }
   const port = number(env, 'MARIE_PORT', 3940, 1, 65_535);
-  if (port === 3920 || port === 3930) throw new ConfigError(`MARIE_PORT ${port} is reserved for the development tools.`);
+  if (port === 3920 || port === 3930) throw new ConfigError(`MARIE_PORT ${port} is reserved (the owner's development tools).`);
   const web = env['MARIE_WEB_DIR'];
   return {
     databaseUrl,
@@ -54,6 +58,10 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     trustedProxies: Math.floor(number(env, 'MARIE_TRUSTED_PROXIES', 0, 0, 10)),
     idleSeconds: Math.floor(number(env, 'MARIE_SESSION_IDLE_MINUTES', 240, 5, 24 * 60) * 60),
     absoluteSeconds: Math.floor(number(env, 'MARIE_SESSION_MAX_DAYS', 7, 1, 90) * 86_400),
+    agentClientId: env['MARIE_AGENT_CLIENT_ID'] === '' ? undefined : env['MARIE_AGENT_CLIENT_ID'],
+    agentDynamicRegistration: env['MARIE_AGENT_DCR'] === '1',
+    agentRegistrationToken: env['MARIE_AGENT_DCR_TOKEN'] === '' ? undefined : env['MARIE_AGENT_DCR_TOKEN'],
+    agentGrantSeconds: Math.floor(number(env, 'MARIE_AGENT_GRANT_DAYS', 90, 1, 365) * 86_400),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

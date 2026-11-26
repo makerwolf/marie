@@ -1,7 +1,7 @@
 /**
  * Operator command line (database owner role):
  *
- *   MARIE_DATABASE_OWNER_URL=postgres://marie_owner:...@host/marie pnpm auth:reset <e-mail>
+ *   MARIE_DATABASE_OWNER_URL=postgres://marie_owner:...@host/marie MARIE_SECRET_KEY=... pnpm auth:reset <e-mail>
  *
  * Gives the user a new generated password, a new authenticator secret and ten new recovery codes, ends their sessions
  * and clears the sign-in throttling. Prints them once; hand them to the person over a channel you trust, and have them
@@ -10,6 +10,7 @@
  */
 import { createPool } from '@marie/db';
 import { UnknownUserError, resetCredentials } from './web/admin.js';
+import { SecretBox } from './web/secret-box.js';
 
 const [command, email] = process.argv.slice(2);
 if (command !== 'reset' || email === undefined || process.argv.length > 4) {
@@ -24,7 +25,7 @@ if (url === undefined || url === '') {
 
 const pool = createPool(url ?? '', { max: 1, applicationName: 'marie-admin' });
 try {
-  const reset = await resetCredentials(pool, email);
+  const reset = await resetCredentials(pool, email, { box: SecretBox.fromEnvironment(process.env) });
   console.log(`Credentials of ${reset.email} were reset. All their sessions ended. Shown once:`);
   console.log(`  New password:       ${reset.password}`);
   console.log(`  Authenticator key:  ${reset.totpSecret}`);

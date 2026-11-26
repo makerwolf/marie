@@ -13,6 +13,9 @@ import { z } from 'zod';
  */
 export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read']);
 
+/** Scopes every role holds, because they only concern the user's own agents: disconnecting one must never need write access. */
+export const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set(['agents:write']);
+
 export interface RoleScopes {
   readonly scopes: ReadonlyMap<MembershipRole, ReadonlySet<string>>;
   /** Scopes that cover read and write commands alike: left out of `accountant_readonly` (nothing today is expected here). */
@@ -23,7 +26,7 @@ export interface RoleScopes {
  * Role -> scopes, derived from the registry:
  *  - `owner`: every scope of the registry;
  *  - `member`: every scope except the owner-only ones;
- *  - `accountant_readonly`: the scopes all of whose commands have risk `read`, except the owner-only ones. A scope that has at least one
+ *  - `accountant_readonly`: the scopes all of whose commands have risk `read`, except the owner-only ones, and the self-service scope `agents:write`. A scope that has at least one
  *    command that changes something is left out as a whole (and listed in `mixed` when it also has a read command).
  */
 export function roleScopes(registry: CommandRegistry): RoleScopes {
@@ -33,6 +36,7 @@ export function roleScopes(registry: CommandRegistry): RoleScopes {
   const readOnly = new Set<string>();
   const mixed: string[] = [];
   for (const [scope, commands] of byScope) {
+    if (SELF_SERVICE_SCOPES.has(scope)) continue;
     const reads = commands.filter((command) => command.risk === 'read').length;
     if (reads === commands.length && !OWNER_ONLY_SCOPES.has(scope)) readOnly.add(scope);
     else if (reads > 0 && reads < commands.length) mixed.push(scope);
@@ -41,7 +45,7 @@ export function roleScopes(registry: CommandRegistry): RoleScopes {
     scopes: new Map<MembershipRole, ReadonlySet<string>>([
       ['owner', all],
       ['member', new Set([...all].filter((scope) => !OWNER_ONLY_SCOPES.has(scope)))],
-      ['accountant_readonly', readOnly],
+      ['accountant_readonly', new Set([...readOnly, ...[...SELF_SERVICE_SCOPES].filter((scope) => all.has(scope))])],
     ]),
     mixed: mixed.sort(),
   };

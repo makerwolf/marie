@@ -1,5 +1,10 @@
 # Spike 0013: development server on the real ledger, and domain errors as results
 
+> **Superseded (2026-11-26):** the development server described here, with its single development user, the in-memory
+> OAuth server and `/dev/approve`, was removed when MCP and OAuth moved onto the real sign-in with stored grants
+> ([spike 0022](0022-mcp-on-real-sign-in-notes.md)). The error model (section 1) and the lessons below still hold; the
+> instructions for running `pnpm dev:server` do not.
+
 Status: built and tested on 2026-11-26. DEVELOPMENT PREVIEW: single user, no
 sign-in, no UI. Not for real data, not for deployment.
 

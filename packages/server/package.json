@@ -4,7 +4,7 @@
   "private": true,
   "license": "EUPL-1.2",
   "type": "module",
-  "description": "Composition root: PostgreSQL, the Austrian country module, the ledger commands, the HTTP API with human sign-in (pnpm server), and the single-user development server with MCP and the embedded authorization server (pnpm dev:server).",
+  "description": "Composition root: PostgreSQL, the Austrian country module, the ledger commands, the HTTP API with human sign-in, the MCP endpoint and the OAuth authorization server for agents, and the web build, in one process (pnpm server).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -19,20 +19,18 @@
     "@marie/core": "workspace:*",
     "@marie/country-at": "workspace:*",
     "@marie/db": "workspace:*",
-    "@marie/ledger": "workspace:*",
     "@marie/files": "workspace:*",
     "@marie/import-sevdesk": "workspace:*",
+    "@marie/ledger": "workspace:*",
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",
     "@marie/storage-disk": "workspace:*",
+    "jose": "6.2.17",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@marie/demo": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "vitest": "^5.1.1"
-  },
-  "scripts": {
-    "dev": "node dist/main.js"
   }
 }

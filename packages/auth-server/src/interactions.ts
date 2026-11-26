@@ -29,20 +29,57 @@ export interface DemoUser {
   readonly password: string;
 }
 
+/** The MARIE account behind the request: who is signed in, in which organization, and what they may hand to an agent. */
+export interface SessionUser {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly organizationId: string;
+  readonly organizationName: string;
+  readonly role: string;
+  /** Scopes this user may grant to an agent in this organization (their role's scopes, without the human-only ones). */
+  readonly offerableScopes: ReadonlySet<string>;
+}
+
+export type LoginResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly status: number; readonly message: string; readonly restart?: boolean };
+
+/**
+ * Real sign-in for the interaction pages: the authorization server has no accounts of its own. The caller (the
+ * composition root) supplies the MARIE session and sign-in; this file only renders the pages and asks.
+ */
+export interface SessionLogin {
+  /** The signed-in user of this request (from the session cookie), if any. */
+  current(req: IncomingMessage): Promise<SessionUser | undefined>;
+  /** Step 1 of sign-in: e-mail and password. */
+  password(input: { email: string; password: string; req: IncomingMessage }): Promise<LoginResult<{ pendingToken: string }>>;
+  /** Step 2: the code. On success `setCookie` is the MARIE session cookie to send. */
+  secondFactor(input: { pendingToken: string; code: string; req: IncomingMessage }): Promise<LoginResult<{ setCookie: string }>>;
+  /** Stores what the user consented to, bound to the organization of the session. */
+  recordGrant(input: {
+    oidcGrantId: string;
+    userId: string;
+    organizationId: string;
+    clientId: string;
+    clientName: string;
+    scopes: string[];
+  }): Promise<void>;
+}
+
 export interface InteractionContext {
   readonly provider: Provider;
   /** Origin of the issuer, e.g. `http://127.0.0.1:3917`. */
   readonly origin: string;
   readonly resource: string;
   readonly catalog: readonly ScopeInfo[];
-  readonly user: DemoUser;
+  /** Spike stand-in (the protocol demo). Exactly one of `user` and `login`. */
+  readonly user?: DemoUser;
+  readonly login?: SessionLogin;
   readonly csrfKey: Buffer;
   /** Client ids that were registered by the operator, as opposed to dynamically or by metadata document. */
   readonly isOperatorClient: (clientId: string) => boolean;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
-const PATH = /^\/interaction\/([A-Za-z0-9_-]{8,128})(?:\/(login|consent))?$/;
+const PATH = /^\/interaction\/([A-Za-z0-9_-]{8,128})(?:\/(login|second-factor|consent))?$/;
 
 export function escapeHtml(value: unknown): string {
   return String(value)
@@ -168,42 +205,67 @@ function clientSection(context: InteractionContext, clientId: string, name: stri
 }
 
 export function createInteractionHandler(context: InteractionContext, mountPath: string) {
-  const formAction = (uid: string, step: 'login' | 'consent') => `${mountPath}/interaction/${encodeURIComponent(uid)}/${step}`;
+  const { login: sessionLogin, user: demoUser } = context;
+  if ((sessionLogin === undefined) === (demoUser === undefined)) throw new Error('Give the interaction handler exactly one of `user` and `login`.');
+  const formAction = (uid: string, step: 'login' | 'second-factor' | 'consent') => `${mountPath}/interaction/${encodeURIComponent(uid)}/${step}`;
+  const csrfField = (uid: string): string => `<input type="hidden" name="csrf" value="${escapeHtml(csrfToken(context, uid))}">`;
 
-  function renderLogin(res: ServerResponse, d: Details, clientName: string | undefined, error?: string): void {
+  function renderLogin(res: ServerResponse, d: Details, clientName: string | undefined, error?: string, status?: number): void {
     const clientId = String(d.params['client_id']);
+    const real = sessionLogin !== undefined;
     const body = `<h1>Sign in to MARIE</h1>
-<p><strong>Demo sign-in (spike): one demo user, not real accounts.</strong></p>
+${real ? '<p>Sign in with your MARIE account to let this application work for you.</p>' : '<p><strong>Demo sign-in (spike): one demo user, not real accounts.</strong></p>'}
 ${clientSection(context, clientId, clientName, String(first(d.params['redirect_uri']) ?? ''))}
 ${error === undefined ? '' : `<p class="err" role="alert">${escapeHtml(error)}</p>`}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'login'))}" autocomplete="off">
-<input type="hidden" name="csrf" value="${escapeHtml(csrfToken(context, d.uid))}">
-<label>User name <input name="username" required autocomplete="username"></label>
+${csrfField(d.uid)}
+${real ? '<label>E-mail address <input name="email" type="email" required autocomplete="username"></label>' : '<label>User name <input name="username" required autocomplete="username"></label>'}
 <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-<button type="submit">Sign in</button>
+<button type="submit">${real ? 'Continue' : 'Sign in'}</button>
 </form>`;
-    send(res, error === undefined ? 200 : 401, 'Sign in', body);
+    send(res, status ?? (error === undefined ? 200 : 401), 'Sign in', body);
   }
 
-  function renderConsent(res: ServerResponse, d: Details, clientName: string | undefined, error?: string): void {
+  function renderSecondFactor(res: ServerResponse, d: Details, clientName: string | undefined, pendingToken: string, error?: string, status?: number): void {
+    const body = `<h1>Second factor</h1>
+<p>Enter the code from your authenticator app, or a recovery code.</p>
+${clientSection(context, String(d.params['client_id']), clientName, String(first(d.params['redirect_uri']) ?? ''))}
+${error === undefined ? '' : `<p class="err" role="alert">${escapeHtml(error)}</p>`}
+<form method="post" action="${escapeHtml(formAction(d.uid, 'second-factor'))}" autocomplete="off">
+${csrfField(d.uid)}
+<input type="hidden" name="pending" value="${escapeHtml(pendingToken)}">
+<label>Code <input name="code" required autocomplete="one-time-code" inputmode="text"></label>
+<button type="submit">Sign in</button>
+</form>`;
+    send(res, status ?? (error === undefined ? 200 : 401), 'Second factor', body);
+  }
+
+  function renderConsent(res: ServerResponse, d: Details, clientName: string | undefined, who: SessionUser | undefined, error?: string): void {
     const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]> };
     const missing = new Set(details.missingResourceScopes?.[context.resource] ?? []);
+    const allowedByRole = (scope: string): boolean => who === undefined || who.offerableScopes.has(scope);
     const rows = context.catalog
       .filter((info) => missing.has(info.scope))
       .map((info) => {
         // Pre-tick only scopes that merely read. Anything that changes data
         // is the user's explicit choice.
         const readOnly = info.commands.every((command) => command.risk === 'read');
+        const allowed = allowedByRole(info.scope);
         const list = info.commands.map((c) => `${escapeHtml(c.name)} (${escapeHtml(c.risk)})`).join(', ');
-        return `<label><input type="checkbox" name="scope" value="${escapeHtml(info.scope)}"${readOnly ? ' checked' : ''}> <strong>${escapeHtml(info.scope)}</strong><small>${list}</small></label>`;
+        const note = allowed ? '' : '<small class="err">Your role in this organization may not grant this permission.</small>';
+        return `<label><input type="checkbox" name="scope" value="${escapeHtml(info.scope)}"${readOnly && allowed ? ' checked' : ''}${allowed ? '' : ' disabled'}> <strong>${escapeHtml(info.scope)}</strong><small>${list}</small>${note}</label>`;
       })
       .join('\n');
+    const identity =
+      who === undefined
+        ? `<p>Signed in as ${escapeHtml(demoUser?.displayName ?? '')}.</p>`
+        : `<p>Signed in as ${escapeHtml(who.displayName)}. The application will work in <strong>${escapeHtml(who.organizationName)}</strong> (your role there: ${escapeHtml(who.role)}). The permission stays with that organization.</p>`;
     const body = `<h1>Allow access?</h1>
-<p>Signed in as ${escapeHtml(context.user.displayName)}.</p>
+${identity}
 ${clientSection(context, String(d.params['client_id']), clientName, String(first(d.params['redirect_uri']) ?? ''))}
 ${error === undefined ? '' : `<p class="err" role="alert">${escapeHtml(error)}</p>`}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
-<input type="hidden" name="csrf" value="${escapeHtml(csrfToken(context, d.uid))}">
+${csrfField(d.uid)}
 <fieldset><legend>Permissions requested. Unticked permissions are not granted.</legend>
 ${rows || '<p>This application asked for no permission that this server can grant.</p>'}
 </fieldset>
@@ -229,6 +291,16 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
     return { d, clientName: client?.clientName };
   }
 
+  async function finishLogin(req: IncomingMessage, res: ServerResponse, accountId: string): Promise<void> {
+    await context.provider.interactionFinished(
+      req,
+      res,
+      // remember: false keeps the browser session cookie non-persistent.
+      { login: { accountId, remember: false } },
+      { mergeWithLastSubmission: false },
+    );
+  }
+
   /** Returns true when the request was for an interaction route. `path` has the mount path removed. */
   return async function handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     const match = PATH.exec(path);
@@ -240,13 +312,21 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
         const loaded = await load(req, res, uid);
         if (loaded === undefined) return true;
         const { d, clientName } = loaded;
-        if (d.prompt.name === 'login') renderLogin(res, d, clientName);
-        else if (d.prompt.name === 'consent') renderConsent(res, d, clientName);
-        else errorPage(res, 501, `Unsupported step "${d.prompt.name}".`);
+        if (d.prompt.name === 'login') {
+          // Already signed in to MARIE in this browser: no form, straight on to the consent.
+          const who = await sessionLogin?.current(req);
+          if (who !== undefined) await finishLogin(req, res, who.userId);
+          else renderLogin(res, d, clientName);
+        } else if (d.prompt.name === 'consent') {
+          const who = await sessionLogin?.current(req);
+          if (sessionLogin !== undefined && (who === undefined || who.userId !== d.session?.accountId)) {
+            errorPage(res, 400, 'Your MARIE session ended or belongs to someone else. Start again from the application.');
+          } else renderConsent(res, d, clientName, who);
+        } else errorPage(res, 501, `Unsupported step "${d.prompt.name}".`);
         return true;
       }
 
-      if (req.method === 'POST' && (step === 'login' || step === 'consent')) {
+      if (req.method === 'POST' && (step === 'login' || step === 'second-factor' || step === 'consent')) {
         if (!sameOrigin(req, context.origin)) {
           errorPage(res, 403, 'Cross-site request refused.');
           return true;
@@ -264,32 +344,58 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
           return true;
         }
 
-        if (step === 'login') {
+        if (step === 'login' || step === 'second-factor') {
           if (d.prompt.name !== 'login') {
             errorPage(res, 400, 'Not waiting for a sign-in.');
             return true;
           }
-          // Both comparisons always run, so the response time does not tell
-          // which of the two was wrong.
-          const userOk = constantTimeEqual(form.get('username') ?? '', context.user.loginName ?? context.user.id);
-          const passwordOk = constantTimeEqual(form.get('password') ?? '', context.user.password);
-          if (!(userOk && passwordOk)) {
-            renderLogin(res, d, clientName, 'User name or password is wrong.');
+          if (sessionLogin === undefined) {
+            if (step !== 'login' || demoUser === undefined) {
+              errorPage(res, 400, 'No such step.');
+              return true;
+            }
+            // Both comparisons always run, so the response time does not tell
+            // which of the two was wrong.
+            const userOk = constantTimeEqual(form.get('username') ?? '', demoUser.loginName ?? demoUser.id);
+            const passwordOk = constantTimeEqual(form.get('password') ?? '', demoUser.password);
+            if (!(userOk && passwordOk)) {
+              renderLogin(res, d, clientName, 'User name or password is wrong.');
+              return true;
+            }
+            await finishLogin(req, res, demoUser.id);
             return true;
           }
-          await context.provider.interactionFinished(
-            req,
-            res,
-            // remember: false keeps the browser session cookie non-persistent.
-            { login: { accountId: context.user.id, remember: false } },
-            { mergeWithLastSubmission: false },
-          );
+          if (step === 'login') {
+            const result = await sessionLogin.password({ email: form.get('email') ?? '', password: form.get('password') ?? '', req });
+            if (!result.ok) renderLogin(res, d, clientName, result.message, result.status);
+            else renderSecondFactor(res, d, clientName, result.value.pendingToken);
+            return true;
+          }
+          const pending = form.get('pending') ?? '';
+          const result = await sessionLogin.secondFactor({ pendingToken: pending, code: form.get('code') ?? '', req });
+          if (!result.ok) {
+            if (result.restart === true) renderLogin(res, d, clientName, result.message, result.status);
+            else renderSecondFactor(res, d, clientName, pending, result.message, result.status);
+            return true;
+          }
+          res.setHeader('Set-Cookie', result.value.setCookie);
+          const signedIn = await sessionLogin.current({ headers: { cookie: result.value.setCookie.split(';')[0] ?? '' } } as IncomingMessage);
+          if (signedIn === undefined) {
+            errorPage(res, 500, 'Signing in failed.');
+            return true;
+          }
+          await finishLogin(req, res, signedIn.userId);
           return true;
         }
 
         // consent
         if (d.prompt.name !== 'consent') {
           errorPage(res, 400, 'Not waiting for a decision.');
+          return true;
+        }
+        const who = await sessionLogin?.current(req);
+        if (sessionLogin !== undefined && (who === undefined || who.userId !== d.session?.accountId)) {
+          errorPage(res, 400, 'Your MARIE session ended or belongs to someone else. Start again from the application.');
           return true;
         }
         if (form.get('decision') !== 'approve') {
@@ -302,11 +408,12 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
           return true;
         }
         const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]>; missingOIDCScope?: string[] };
-        const offered = new Set(details.missingResourceScopes?.[context.resource] ?? []);
-        // Only scopes that were actually asked for can be granted, whatever the form says.
+        const asked = details.missingResourceScopes?.[context.resource] ?? [];
+        // Only scopes that were actually asked for, and that the user's role may hand on, can be granted, whatever the form says.
+        const offered = new Set(asked.filter((scope) => who === undefined || who.offerableScopes.has(scope)));
         const chosen = [...new Set(form.getAll('scope'))].filter((scope) => offered.has(scope));
         if (chosen.length === 0) {
-          renderConsent(res, d, clientName, 'Tick at least one permission, or press Deny.');
+          renderConsent(res, d, clientName, who, 'Tick at least one permission, or press Deny.');
           return true;
         }
         const accountId = d.session?.accountId;
@@ -324,9 +431,20 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
         grant.addResourceScope(context.resource, chosen.join(' '));
         // Record the unticked ones as rejected, otherwise the library's
         // "rs_scopes_missing" check asks for consent again in a loop.
-        const refused = [...offered].filter((scope) => !chosen.includes(scope));
+        const refused = asked.filter((scope) => !chosen.includes(scope));
         if (refused.length > 0) grant.rejectResourceScope(context.resource, refused.join(' '));
         const grantId = await grant.save();
+        if (sessionLogin !== undefined && who !== undefined) {
+          // The grant belongs to the organization of this session from now on.
+          await sessionLogin.recordGrant({
+            oidcGrantId: grantId,
+            userId: who.userId,
+            organizationId: who.organizationId,
+            clientId: String(d.params['client_id']),
+            clientName: clientName ?? String(d.params['client_id']),
+            scopes: chosen,
+          });
+        }
         await context.provider.interactionFinished(
           req,
           res,

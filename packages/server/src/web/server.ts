@@ -1,26 +1,49 @@
 /**
  * The real server (`pnpm server`): PostgreSQL as the application role, the schema check, the country modules, the file
- * store, the HTTP API with human sign-in, and the web build if one is configured. One process, one origin, no CORS.
+ * store, the HTTP API with human sign-in, the MCP endpoint and the OAuth authorization server for agents (both on the
+ * real sign-in, with stored grants), and the web build if one is configured. One process, one origin, no CORS.
  *
- * Not in here (later steps of ADR-0018): the MCP endpoint and the OAuth server on the real sign-in. The development
- * server (`pnpm dev:server`, app.ts) keeps providing those, unchanged.
+ *   /api/*            the API for the web app          /mcp                         the MCP endpoint (resource)
+ *   /oauth/*          the authorization server         /.well-known/oauth-*         discovery
+ *   everything else   the web build (if configured)
  */
-import { CommandExecutor } from '@marie/core';
-import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, describeSchemaCheck, type createDatabase } from '@marie/db';
+import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
+import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
+import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
+import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { formatCommandError } from '../app.js';
 import { createCommandRegistry } from '../commands.js';
+import { createAgentLogin } from './agent-login.js';
 import { createApiHandler } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
+import { roleScopes } from './catalog.js';
+import { ensureSigningKeys, sealTotpSecrets } from './keys.js';
+import { formatCommandError } from './log.js';
+import type { SecretBox } from './secret-box.js';
 import { apiSecurityHeaders, isSecureRequest } from './security.js';
 import { createStaticHandler } from './static.js';
+
+export interface AgentOptions {
+  /** The pre-registered public client for local tools (PKCE, loopback redirect on any port). Default id `marie-local-agent`. */
+  readonly clientId?: string;
+  readonly clientName?: string;
+  /** Dynamic client registration (RFC 7591). OFF by default: open registration lets anyone create clients that show up in the consent screen under a name they chose. */
+  readonly dynamicClientRegistration?: { readonly initialAccessToken?: string };
+  /** How long an agent stays connected without a new consent. Default 90 days. */
+  readonly grantTtlSeconds?: number;
+  readonly accessTokenTtlSeconds?: number;
+  /** A new signing key is created when the newest is older than this. Default 90 days. */
+  readonly keyRotationDays?: number;
+}
 
 export interface WebServerOptions {
   /** Connection as the application role (`marie_app`); the migrations have been applied. */
   readonly db: ReturnType<typeof createDatabase>;
   readonly fileStore: FileStore;
+  /** The data-encryption key (and earlier ones): TOTP secrets and signing keys are sealed with it. */
+  readonly secrets: SecretBox;
   readonly host?: string;
   /** 0 picks a free port (tests). */
   readonly port?: number;
@@ -33,15 +56,20 @@ export interface WebServerOptions {
   /** Largest receipt file in bytes. Default 20 MB. */
   readonly maxFileBytes?: number;
   readonly auth?: Partial<AuthConfig>;
+  readonly agents?: AgentOptions;
   readonly clock?: () => Date;
   readonly log?: (line: string) => void;
 }
 
 export interface WebServer {
   readonly server: Server;
-  /** The origin the server listens on, e.g. `http://127.0.0.1:3940`. */
+  /** The origin the server listens on (agents are told `resourceUrl` and `issuer`, which use the public origin if one is configured). */
   readonly origin: string;
+  /** The MCP endpoint and the authorization server's issuer, as agents are told them. */
+  readonly resourceUrl: string;
+  readonly issuer: string;
   readonly auth: AuthService;
+  readonly authorizationServer: AuthorizationServer;
   readonly executor: CommandExecutor;
   readonly registry: ReturnType<typeof createCommandRegistry>['registry'];
   /** The one-time setup token if setup is needed (printed once by the caller, only its hash is stored); otherwise undefined. */
@@ -49,9 +77,13 @@ export interface WebServer {
   readonly stop: () => Promise<void>;
 }
 
+const DAY = 86_400;
+
 export async function startWebServer(options: WebServerOptions): Promise<WebServer> {
   const log = options.log ?? (() => undefined);
   const maxFileBytes = options.maxFileBytes ?? 20 * 1024 * 1024;
+  const clock = options.clock ?? (() => new Date());
+  const agents = options.agents ?? {};
 
   if (options.publicOrigin !== undefined && !/^https?:\/\/[^/]+$/u.test(options.publicOrigin)) {
     throw new Error(`The public origin "${options.publicOrigin}" must look like https://marie.example (scheme and host, no path, no trailing slash).`);
@@ -67,9 +99,16 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const auth = new AuthService({
     db: options.db,
     countries,
+    secrets: options.secrets,
     ...(options.auth !== undefined && { config: options.auth }),
     ...(options.clock !== undefined && { clock: options.clock }),
   });
+
+  // Secrets at rest. Both steps open what is stored with the configured key first: a wrong key stops the start here.
+  const sealed = await sealTotpSecrets(auth.store, options.secrets);
+  if (sealed.sealed > 0 || sealed.resealed > 0) log(`[secrets] sealed ${sealed.sealed} TOTP secret(s) that were plain text, re-sealed ${sealed.resealed} with the current key`);
+  const keys = await ensureSigningKeys(options.db, options.secrets, clock(), agents.keyRotationDays === undefined ? {} : { rotationDays: agents.keyRotationDays });
+  if (keys.created) log('[keys] created a signing key for the authorization server');
 
   const stage = await auth.setupStage();
   const setupToken = stage === 'complete' ? undefined : await auth.issueSetupToken();
@@ -91,12 +130,9 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const serveStatic =
     options.webDirectory === undefined ? undefined : await createStaticHandler({ root: options.webDirectory, secure: (req) => isSecureRequest(req, transport) });
 
-  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (await api(req, res)) return;
-    if (serveStatic !== undefined && (await serveStatic(req, res))) return;
-    const headers = apiSecurityHeaders({ secure: isSecureRequest(req, transport) });
-    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
-    res.end(JSON.stringify({ error: { reason: 'not_found', message: 'No web app is served here; the API is under /api.' } }));
+  // Bind first, so that the real port is known before the issuer and resource URLs are fixed.
+  let handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> = async (_req, res) => {
+    res.writeHead(503).end();
   };
   const server = createServer((req, res) => {
     handler(req, res).catch((error: unknown) => {
@@ -111,16 +147,96 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     server.listen(options.port ?? 0, host, resolve);
   });
   const { port } = server.address() as AddressInfo;
-  const origin = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  const listenOrigin = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  const origin = options.publicOrigin ?? listenOrigin;
+  const resourceUrl = `${origin}/mcp`;
+  const issuer = `${origin}/oauth`;
+
+  const roles = roleScopes(registry);
+  const grantTtlSeconds = agents.grantTtlSeconds ?? 90 * DAY;
+  const { login, resolveGrant } = createAgentLogin({ db: options.db, auth, roles, transport, grantTtlSeconds });
+  const client: StaticClient = {
+    clientId: agents.clientId ?? 'marie-local-agent',
+    clientName: agents.clientName ?? 'Local agent',
+    // Native client: loopback redirects may use any port (RFC 8252, honoured by oidc-provider).
+    redirectUris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+  };
+
+  const authorizationServer = await createAuthorizationServer({
+    issuer,
+    resource: resourceUrl,
+    registry,
+    staticClients: [client],
+    login,
+    resolveGrant,
+    signingKeys: keys.privateKeys,
+    excludeScopes: HUMAN_ONLY_SCOPES,
+    adapter: createPgOAuthAdapter(options.db, clock) as never,
+    dynamicClientRegistration: agents.dynamicClientRegistration,
+    trustProxy: transport.trustedProxies > 0,
+    grantTtlSeconds,
+    ...(agents.accessTokenTtlSeconds !== undefined && { accessTokenTtlSeconds: agents.accessTokenTtlSeconds }),
+  });
+  const grantable = scopeCatalog(registry)
+    .map((info) => info.scope)
+    .filter((scope) => !HUMAN_ONLY_SCOPES.has(scope));
+
+  const hostname = new URL(origin).hostname;
+  const loopback = hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
+  const mcp: McpHttpEndpoint = createMarieMcpEndpoint({
+    registry,
+    executor,
+    resourceUrl,
+    authorizationServers: [issuer],
+    allowedHosts: loopback ? [hostname, 'localhost', '127.0.0.1'] : [hostname],
+    allowedOrigins: loopback ? [hostname, 'localhost', '127.0.0.1'] : [hostname],
+    scopesSupported: grantable,
+    authenticate: authorizationServer.authenticate,
+    clock,
+    onError: (error) => log(`[mcp] ${error.message}`),
+    onCommandError: (report) => log(formatCommandError(report)),
+  });
+
+  handler = async (req, res) => {
+    if (await api(req, res)) return;
+    if (await authorizationServer.handle(req, res)) return;
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (path === '/mcp' || path.startsWith('/.well-known/oauth-protected-resource')) {
+      mcp.listener(req, res);
+      return;
+    }
+    if (serveStatic !== undefined && (await serveStatic(req, res))) return;
+    const headers = apiSecurityHeaders({ secure: isSecureRequest(req, transport) });
+    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+    res.end(JSON.stringify({ error: { reason: 'not_found', message: 'No web app is served here; the API is under /api.' } }));
+  };
+
+  // Housekeeping: expired authorization records, and the signing key schedule (a new key signs after the next start).
+  const timers = [
+    setInterval(() => void sweepOAuthRecords(options.db, clock()).catch((error: unknown) => log(`[oauth] sweep failed: ${String(error)}`)), 3_600_000),
+    setInterval(
+      () =>
+        void ensureSigningKeys(options.db, options.secrets, clock(), agents.keyRotationDays === undefined ? {} : { rotationDays: agents.keyRotationDays })
+          .then((result) => result.created && log('[keys] created a new signing key; it signs after the next start'))
+          .catch((error: unknown) => log(`[keys] check failed: ${String(error)}`)),
+      86_400_000,
+    ),
+  ];
+  for (const timer of timers) timer.unref();
 
   return {
     server,
-    origin,
+    origin: listenOrigin,
+    resourceUrl,
+    issuer,
     auth,
+    authorizationServer,
     executor,
     registry,
     setupToken,
     stop: async () => {
+      for (const timer of timers) clearInterval(timer);
+      await mcp.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
