@@ -300,6 +300,9 @@ importers:
       '@marie/country-at':
         specifier: workspace:*
         version: link:../country-at
+      '@marie/einvoice':
+        specifier: workspace:*
+        version: link:../einvoice
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
