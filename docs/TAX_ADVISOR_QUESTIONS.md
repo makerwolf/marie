@@ -1,0 +1,1123 @@
+# MARIE – Questions for the tax advisor
+
+Date: 2026-11-26. Status: consolidated from the project's notes; nothing in
+this document is an answer, and nothing in it is tax or legal advice.
+
+## 1. What this document is
+
+MARIE is open-source bookkeeping software for Austrian sole proprietors. Its
+Austrian country module encodes tax rules (VAT rates, tax codes, lines of the
+VAT pre-return U 30 and of the income tax form E 1a, retention periods,
+thresholds). Every rule in it was read by the project from the law text, a
+BMF form guide or a secondary source, and **none has been reviewed by a tax
+advisor yet** (`reviewedByTaxAdvisor: false` on every rule). This document
+collects, in one place, every question the project's notes put to a tax
+advisor, so that they can be answered once and the module can then be
+released.
+
+### The first user
+
+The first user is the project owner, a sole proprietor in Austria:
+
+- photographer; services and usage rights only, no goods;
+- standard VAT at 20 %, not Kleinunternehmer; the owner decided that the
+  artist rules (13 % rate, artists' flat rate) do not apply to him;
+- cash-basis accounting (Einnahmen-Ausgaben-Rechnung), VAT on payments
+  received (Istbesteuerung), net method for VAT in the profit calculation;
+- buys services from foreign suppliers (reverse charge, UVA lines 057/066);
+- invoices businesses in other EU member states (services, no VAT shown),
+  Austrian businesses and public bodies;
+- cash or card payments on site are rare;
+- files the VAT pre-return (UVA) himself and the annual return through his
+  tax advisor;
+- migrates from the accounting software sevdesk; earlier closed years are
+  imported as booked.
+
+### How to read the list
+
+- Questions are grouped by topic. Each has a stable id (`Q-01` ...), so
+  answers can refer to them.
+- **Priority.** `A`: a wrong answer makes a filing or booking wrong today.
+  `B`: affects a feature that exists but is rarely hit, or a default.
+  `C`: affects something not built yet.
+- **Confidence markers** are those of `docs/REQUIREMENTS_AT.md` section 0:
+  **[V]** checked verbatim in the RIS law text by the project's main session;
+  **[L]** read by a research agent in the law text or an official PDF;
+  **[W]** from an official or chamber web page read through a summarising
+  tool; **[S]** secondary source only; **[G]** BMF VAT guidelines (UStR 2000,
+  version of 10 December 2025), exact wording but an interpretation aid;
+  **[?]** not verified. `[inferred]` means the project's own conclusion that
+  no document states.
+- "Where from" names the file and section in the repository.
+- Where two notes say different things, the question says so
+  (**Contradiction** / **Tension**).
+- Section 15 lists every rule that is encoded and awaiting review, so that
+  they can be confirmed wholesale. Section 14 lists points that are
+  settled by testing, not by the advisor.
+- No figures of the owner's real account appear anywhere in this document.
+
+## 2. Index
+
+| Section | Topic | Questions |
+|---|---|---|
+| 3 | Classification and bookkeeping basics | Q-01 to Q-03 |
+| 4 | VAT timing and rates | Q-04, Q-05 |
+| 5 | Reverse charge and EU transactions | Q-06 to Q-14 |
+| 6 | UVA lines, periods, corrections | Q-15 to Q-23 |
+| 7 | E 1a categories and lines | Q-24 to Q-29 |
+| 8 | Deductibility and fixed assets | Q-30 to Q-32 |
+| 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
+| 10 | Booking incoming receipts | Q-37 to Q-39 |
+| 11 | Invoices | Q-40 |
+| 12 | Kleinunternehmer | Q-41, Q-42 |
+| 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
+| 14 | Points settled by testing, not by the advisor | |
+| 15 | Encoded rules awaiting review | |
+
+## 3. Classification and bookkeeping basics
+
+### Q-01 Income type of a photographer, and the artist rules
+
+- **Question.** Is a photographer's income to be treated as commercial income
+  (§ 23 EStG) or as income from independent work (§ 22 EStG), and does the
+  artist classification (§ 22 Z 1 lit a EStG, with the 13 % rate of § 10
+  Abs 3 Z 4 UStG and the artists' flat rate) apply to the first user's
+  activity?
+- **Why it matters.** MARIE's default tax code (20 %), the cash-basis VAT
+  default and the chart template rest on this classification.
+- **MARIE assumes.** Commercial income (planning assumption); artist rules do
+  not apply (owner's decision of 2026-11-25); 20 % standard rate; cash-basis
+  VAT (Istbesteuerung). The tax code can be chosen per item because other
+  users may be artists.
+- **Relies on.** § 10 Abs 3 Z 4 UStG [V]; UStR 2000 Rz 1386, 1387 [G]
+  (artist = § 22 Z 1 lit a EStG; only turnover from the artistic activity);
+  E 2 2025 note 8 [L] (artists' flat rate; applicability to photographers
+  [?]); § 17 Abs 1 and 2 UStG [V] (conditions of cash-basis VAT).
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 1 and section 3 (T1);
+  `docs/REQUIREMENTS_AT.md` 2.5, 3.1, 12 item 1, 13.
+- **Priority.** A
+
+### Q-02 Bookkeeping thresholds for independent professionals
+
+- **Question.** Do the thresholds that oblige a business to keep books
+  (700 000 Euro turnover in each of two consecutive years, § 125 BAO;
+  § 189 UGB) apply to income from independent professional work under
+  § 22 EStG, and if so how is the turnover measured?
+- **Why it matters.** MARIE plans to warn when the cash-basis method may no
+  longer be used and to point to a double-entry mode.
+- **MARIE assumes.** The thresholds apply as read in the law; not built yet.
+- **Relies on.** § 125 Abs 1 BAO [V]; § 189 Abs 1 Z 3, Abs 2 UGB [L]; the
+  applicability to § 22 EStG income is [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 2.1, 12 item 12.
+- **Priority.** C
+
+### Q-03 Goods-received book
+
+- **Question.** Does the first user (services and usage rights only, no
+  goods) need a goods-received book (Wareneingangsbuch, §§ 127, 128 BAO)?
+- **Why it matters.** Decides whether MARIE needs a goods-received-book
+  function for this profile.
+- **MARIE assumes.** No goods-received book; no such function exists.
+- **Relies on.** §§ 127, 128 BAO [L]; whether it applies depends on the
+  classification (Q-01) [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 2.7, 12 item 1, 0a ("Goods: none").
+- **Priority.** C
+
+## 4. VAT timing and rates
+
+### Q-04 Cash-basis VAT: when tax and input tax fall due for ordinary sales and purchases
+
+- **Question.** For a taxpayer who computes VAT on payments received
+  (§ 17 UStG), is it correct that output tax belongs to the period in which
+  the payment is received (§ 19 Abs 2 Z 1 lit b UStG) and that input tax on
+  ordinary purchases may be deducted only in the period in which the
+  purchase was paid (§ 12 UStG)? Is a purchase paid before or long after the
+  invoice placed on the payment date in every case?
+- **Why it matters.** Every domestic booking is placed in a UVA period by
+  this date; a wrong rule moves tax between periods.
+- **MARIE assumes.** The tax point of ordinary sales and purchases equals the
+  payment date; the UVA places every line by tax point date, never by
+  invoice date.
+- **Relies on.** § 17 Abs 1 and 2 UStG [V]; § 12 UStG [V] ("zusätzliche
+  Voraussetzung, dass die Zahlung geleistet worden ist"); § 19 Abs 2 Z 1
+  lit b UStG [V].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 3.3; `docs/spikes/0012-cash-basis-posting-notes.md`
+  sections 3 and 7; `docs/spikes/0014-uva-report-notes.md` Q1 (first half).
+- **Priority.** A
+
+### Q-05 Which date decides the rate, at a change of rates
+
+- **Question.** For a cash-basis taxpayer, does the rate follow the date of
+  the supply (§ 28 Abs 69 UStG: "Umsätze ..., die nach dem 30. Juni 2026
+  ausgeführt werden") while the payment date only decides the period? In
+  particular: (a) a purchase paid before 2026-07-01 for a supply on or after
+  it: is the input tax deducted in the payment period at the old rate with a
+  later correction, or at the new rate directly (UStR Rz 1476)? (b) which
+  date counts for service periods that span the change and for continuing
+  supplies? (c) is a one-month look-back a reasonable trigger for a warning
+  when the supply date is missing?
+- **Why it matters.** MARIE selects the tax codes by the supply date; the
+  4,9 % code starts on 2026-07-01. The first user's 20 % does not change, so
+  this is rarely hit.
+- **MARIE assumes.** The supply date selects the tax codes (payment date,
+  flagged as assumed, if no supply date is given); the payment date selects
+  the tax profile and the period. A warning appears when the supply date is
+  missing and a code that changed within one month before the payment date is
+  used.
+- **Relies on.** § 28 Abs 69 UStG [V]; § 19 Abs 2 Z 1 lit b UStG [V]; BMF
+  page on the VAT cut for food, question 2, and USP page [L] (about advance
+  payments of goods; UStR Rz 1476 itself was not opened).
+- **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6
+  Q1 and section 7 (findings, "What stays open", questions 1 to 4);
+  `docs/spikes/0014-uva-report-notes.md` Q6. (Open point 1 of spike 0012 is
+  superseded by its own section 7.)
+- **Priority.** B
+
+## 5. Reverse charge and EU transactions
+
+### Q-06 Reverse charge on purchased foreign services: tax point and deduction
+
+- **Question.** For services bought from a supplier without a seat or
+  establishment in Austria (§ 19 Abs 1 zweiter Satz UStG): (a) does the tax
+  owed arise at the end of the month in which the service was performed,
+  independent of invoice date and payment, also for a taxpayer who is on the
+  cash basis for his own sales? (b) may the same tax be deducted as input tax
+  (§ 12 Abs 1 Z 3 UStG) in the same period without the service having been
+  paid, so that lines 057 and 066 fall into the same period? (c) is the
+  treatment the same for EU and for third-country suppliers?
+- **Why it matters.** The first user buys foreign services regularly; the
+  UVA lines 057 and 066 of every period depend on this.
+- **MARIE assumes.** Tax point = last day of the month of the supply (payment
+  date, flagged as assumed, if no supply date is known); tax computed as
+  base x rate (20 %), shown in line 057 and deducted in line 066 in the same
+  period regardless of payment; one tax code for EU and third-country
+  suppliers; the base appears in no line.
+- **Relies on.** § 19 Abs 1 zweiter Satz UStG [W]/[V] (wording of the
+  recipient's liability read at RIS by the main session); U 1a 2025 notes 19
+  and 30 [L]; § 12 Abs 1 Z 3 UStG [W].
+- **Contradiction / tension.** `docs/REQUIREMENTS_AT.md` 3.3 states in
+  general that, for cash-basis businesses, input-tax deduction "additionally
+  requires that the payment has been made" ([V], § 12 UStG).
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` F5 limits that condition to
+  ordinary invoices (§ 12 Abs 1 Z 1 lit a) and says reverse-charge deduction
+  falls under Z 3; the module deducts at the end-of-month tax point without a
+  payment. The notes do not resolve this; spike 0011 U6 marks it as read
+  only from a paraphrase.
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` F4 to F6, U6;
+  `docs/spikes/0012-cash-basis-posting-notes.md` section 6 Q4;
+  `docs/spikes/0014-uva-report-notes.md` Q1 (second half);
+  `docs/REQUIREMENTS_AT.md` 3.3, 3.4.
+- **Priority.** A
+
+### Q-07 Reverse-charge purchases in the profit calculation (net and gross method)
+
+- **Question.** Under the net method, confirm that the tax owed (line 057)
+  and the tax deducted (line 066) never touch income or expenses and that the
+  expense entered in E 1a is the net amount paid to the supplier. Under the
+  gross method, is the tax shown in income and expenses correctly derived
+  from the net/tax/gross split when the supplier was paid net and the tax is
+  owed and deducted internally?
+- **Why it matters.** The E 1a figure for every reverse-charge purchase
+  depends on it; the first user uses the net method.
+- **MARIE assumes.** VAT is always posted on VAT accounts; the net view
+  uses the net amount of the category line; the gross view uses net plus
+  tax of the category line's tax snapshot.
+- **Relies on.** E 2 2025 note 18.3, 18.4 [L]; BMF form aid E 1a-K-EN 2025,
+  footnote 2 [L]; § 4 Abs 3 EStG [L].
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U5;
+  `docs/spikes/0012-cash-basis-posting-notes.md` section 2 item 9 and
+  section 6 Q6; `docs/REQUIREMENTS_AT.md` 2.3.
+- **Priority.** A
+
+### Q-08 Reverse-charge tax owed by a Kleinunternehmer
+
+- **Question.** For a Kleinunternehmer who owes reverse-charge tax: is it
+  correct to treat the tax as part of the cost (no deduction), and is the tax
+  point the end of the month of the supply as for other taxpayers?
+- **Why it matters.** Decides the postings and the internal UVA of a
+  Kleinunternehmer profile; the first user is not one, but MARIE supports the
+  profile and tests it with constructed data.
+- **MARIE assumes.** The tax is owed and not deducted; the small-business
+  chart keeps a VAT liability account and has no input-tax account.
+- **Relies on.** UStR 2000 section 6.1.27 (before 6.1.27.2.2) [G]; taken from
+  the main session, not re-read by the research agent.
+- **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6
+  Q3; `docs/spikes/0011-at-chart-tax-codes-notes.md` section 2 item 4 and
+  section 7; `docs/REQUIREMENTS_AT.md` 3.2, 13.
+- **Priority.** B
+
+### Q-09 Tax point and lines of intra-community acquisitions
+
+- **Question.** What is the tax point of an intra-community acquisition for a
+  taxpayer on the cash basis (payment date, the 15th of the month after the
+  supply, invoice date?), and how are credit notes on acquisitions (negative
+  bases in lines 070/072) to be reported?
+- **Why it matters.** The code exists and feeds lines 070, 072 and 065, but
+  its tax point is only an assumption. The first user buys services, not
+  goods, so it is rarely hit.
+- **MARIE assumes.** Payment date, flagged `assumed`; credit notes on
+  acquisitions produce an error, because no rule was found.
+- **Relies on.** Art. 1 Abs 1 and 2, Art. 12 Abs 1 BMR [W]; U 1a 2025 notes
+  21 to 23 and 29 [L]; the tax point is not covered by any source read.
+- **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 5
+  point 3 and section 6 Q2; `docs/spikes/0014-uva-report-notes.md` Q5 and
+  "Limits".
+- **Priority.** B
+
+### Q-10 Services invoiced to EU business customers: UVA lines and invoice contents
+
+- **Question.** For a service to a business in another member state (place of
+  supply at the recipient's seat, § 3a Abs 6 UStG): confirm that the supply
+  appears in neither line 000 nor line 021 of the U 30 and in no other line,
+  and that an invoice with the recipient's VAT ID and a reference to the
+  recipient's liability (§ 11 Abs 1a UStG), without VAT, is complete. Is the
+  invoice due by the 15th of the following month?
+- **Why it matters.** The first user invoices EU business customers; if the
+  supply belonged in a line, every UVA would omit it.
+- **MARIE assumes.** Tax code `AT:vat.out_of_scope.eu_b2b_service`: rate 0,
+  no U 30 line; the invoice carries the recipient's VAT ID and a note that
+  the recipient owes the tax (note text not written yet).
+- **Relies on.** U 1a 2025 note 3 [L]; § 3a Abs 6 UStG [W]; § 11 Abs 1a UStG
+  [L]/[W].
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T6, "lines for EU
+  services"); `docs/spikes/0011-at-chart-tax-codes-notes.md` F7, F8 and
+  section 6; `docs/REQUIREMENTS_AT.md` 3.5, 6.1.
+- **Priority.** A
+
+### Q-11 Customers outside the EU
+
+- **Question.** For a service to a business outside the EU: is the place of
+  supply also the recipient's seat (§ 3a Abs 6 has no EU restriction), is
+  the supply also absent from every U 30 line, and what must the invoice
+  say (§ 11 Abs 1a UStG applies to recipients in "other member states")?
+- **Why it matters.** MARIE has no code for third-country customers yet.
+- **MARIE assumes.** Nothing; no code was added.
+- **Relies on.** § 3a Abs 6 UStG [W]; § 11 Abs 1a UStG for non-EU recipients
+  not checked [?].
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 7
+  ("Third-country customers").
+- **Priority.** C
+
+### Q-12 Recapitulative statement (Zusammenfassende Meldung): scope, periods, deadlines
+
+- **Question.** Which supplies go into the Zusammenfassende Meldung (are
+  services under § 3a Abs 6 UStG included), what is the legal basis (Art. 21
+  BMR), which reporting period (month or quarter, by which criteria) and which
+  deadline apply?
+- **Why it matters.** MARIE will show the figures as a list for manual entry;
+  the file and its submission follow later. The first user must file the
+  statement today, outside MARIE.
+- **MARIE assumes.** The later report selects all lines with the code
+  `AT:vat.out_of_scope.eu_b2b_service`; periods and deadlines are not encoded.
+- **Relies on.** USP page "Zusammenfassende Meldung (ZM)" [W] (read in
+  summary); secondary sources (month of performance, filing by the end of
+  the following month, monthly or quarterly) [S]; RIS § 21 UStG contains no
+  ZM rule.
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T6, T7);
+  `docs/REQUIREMENTS_AT.md` 3.5, 12 item 10;
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` section 7 ("Recapitulative
+  statement").
+- **Priority.** C
+
+### Q-13 EN 16931 VAT category for outgoing invoices
+
+- **Question.** Which EN 16931 VAT category code does an Austrian invoice
+  use for (a) a sale at a rate (S is the obvious one), (b) a
+  small-business invoice (E or O), (c) a service to an EU business customer
+  where the recipient owes the tax (AE, K or O)?
+- **Why it matters.** The invoice writer (hybrid PDF with embedded XML)
+  exists; MARIE sets no category on any tax code until this is settled, and a
+  wrong category fails validation or misstates the invoice.
+- **MARIE assumes.** Nothing in the tax codes. The invoice sample of spike
+  0001 for a service to an EU business uses category AE.
+- **Relies on.** Peppol BIS Billing 3.0 pages on the meaning of the letters
+  [W] (O lines carry no VAT identifiers; AE and K require the buyer's VAT ID);
+  the Austrian assignment was not found.
+- **Tension.** `docs/spikes/0001-hybrid-invoice.md` validates a reverse-charge
+  sample with category AE; `docs/spikes/0011-at-chart-tax-codes-notes.md`
+  section 7 says the category for this case is not verified at a primary
+  source (AE, K or O).
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 2
+  item 9 and section 7; `docs/spikes/0001-hybrid-invoice.md`.
+- **Priority.** B
+
+### Q-14 Goods supplies abroad and import VAT
+
+- **Question.** What are the conditions (§ 7 UStG; Art. 6 and 7 BMR; proof,
+  buyer's VAT ID) for tax-free exports (line 011) and intra-community
+  supplies (line 017), and for deducting import VAT (lines 061, 083)?
+- **Why it matters.** The lines exist in MARIE's line table but no tax code
+  feeds them. The first user supplies no goods.
+- **MARIE assumes.** Nothing; not encoded.
+- **Relies on.** U 1a 2025 notes 4, 7 [L] for the lines; the conditions were
+  not read.
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 6
+  ("Exports and intra-community supplies", "Import VAT").
+- **Priority.** C
+
+## 6. UVA lines, periods, corrections
+
+### Q-15 Mapping of tax codes to the lines of form U 30
+
+- **Question.** Please confirm the complete mapping of MARIE's tax codes to
+  the lines of the U 30 shown in sections 15.2 and 15.5 (domestic sales: base in 000 and
+  in the rate line, input tax in 060; reverse charge: tax in 057, deduction in
+  066, no base line; acquisitions: 070, 072, 065; small business: 000 and
+  016; service to an EU business: no line), and that no other line is needed
+  for the first user's cases.
+- **Why it matters.** Every UVA the module computes and every XML file it
+  writes rests on this mapping.
+- **MARIE assumes.** The mapping of section 15. The tax per rate line and the
+  amount payable are computed by FinanzOnline, so only bases and a few tax
+  amounts are transmitted.
+- **Relies on.** U 30-PDF-2026 (version 13.03.2026) items and the BMF XSD
+  "ab 07/2026" [L]; U 1a 2025 notes [L]; WKO UVA page for lines 022 and 029
+  [S].
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T6);
+  `docs/REQUIREMENTS_AT.md` 4.3, 12 item 6 (the gap in the label table is
+  closed by spike 0004, which `REQUIREMENTS_AT.md` 12 item 6 does not yet
+  reflect); `docs/spikes/0004-finanzonline-uva-notes.md` section 1;
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` F11, section 6.
+- **Priority.** A
+
+### Q-16 Which lines carry tax and which carry bases; rounding
+
+- **Question.** (a) Confirm that lines 056, 057, 048, 044, 032 and 065 take
+  the tax amount, and the rate lines 022, 124, 029, 006, 037, 052, 007 and
+  the acquisition lines take the base, with the tax computed by
+  FinanzOnline. (b) How is the tax rounded: per document line, per invoice or
+  per period? MARIE rounds base x rate per line half away from zero.
+- **Why it matters.** The amounts in the uploaded XML file (057 and 066 in
+  particular) are computed this way for every reverse-charge purchase.
+- **MARIE assumes.** The above; both points are the project's inference.
+- **Relies on.** `[inferred]`: U 30a 2026 ("unter der Kennzahl 057 ist auch
+  die ... übergegangene Steuerschuld einzutragen") and U 1a 2025 note 29
+  ("Summe der Erwerbsteuerbeträge") [L]; the BMF validation rule sums only
+  bases. No document states the rounding rule.
+- **Where from.** `docs/spikes/0004-finanzonline-uva-notes.md` "Inferred" and
+  section 1; `packages/country-at/src/uva/lines.ts` (type `tax` is inferred).
+- **Priority.** A
+
+### Q-17 Amount payable (line 095) and the correction lines
+
+- **Question.** How is line 095 computed (formula, rounding)? What is the sign
+  of line 062 ("davon nicht abzugsfähig") in it, and do the correction lines
+  063, 067 and 090 add to or reduce the payable amount?
+- **Why it matters.** MARIE shows an estimate of the payable amount; it is
+  never written to the file and the estimate refuses when a correction line is
+  used.
+- **MARIE assumes.** Payable = tax of the rate and acquisition lines plus the
+  tax lines, minus (060 + 061 + 083 + 065 + 066 + 082 + 087 + 089 + 064 -
+  062), rounded half away from zero per line; sign of 062 as stated.
+- **Relies on.** `[inferred]`; no BMF document read defines the formula or the
+  sign.
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T6);
+  `docs/spikes/0004-finanzonline-uva-notes.md` section 5, "Open";
+  `docs/spikes/0014-uva-report-notes.md` "What the estimate is", Q4 and open
+  points.
+- **Priority.** B
+
+### Q-18 Negative base on a rate line
+
+- **Question.** When a credit note makes the base on a rate line negative,
+  is it correct to report zero in that line, remove the base from line 000
+  and enter the tax as a correction in line 090 (and, for a negative input
+  tax, to report zero in 060 and the amount in 067)? Or does line 000 keep
+  the negative base?
+- **Why it matters.** Affects the UVA of any period in which credit notes
+  exceed sales (or input tax is negative).
+- **MARIE assumes.** The first reading (it also satisfies the BMF check
+  formula); the sign of the tax in 090 is kept as computed; negative exempt
+  or acquisition bases are refused.
+- **Relies on.** U 30a 2026 section 3, "Kennzahlen 000, 067 und 090" [L]; U 1a
+  2025 notes 34, 35 [L]; that the "negative amount" is the tax on the
+  negative base is `[inferred]`.
+- **Where from.** `docs/spikes/0004-finanzonline-uva-notes.md` section 6;
+  `docs/spikes/0014-uva-report-notes.md` Q2; `docs/REQUIREMENTS_AT.md` 4.3.
+- **Priority.** B
+
+### Q-19 Correcting a filed UVA; credit notes and reversals of earlier periods
+
+- **Question.** Is the correct route for a mistake or credit note affecting
+  an already filed period always a corrected UVA for that period, so that a
+  later reversal belongs to the filed period? Or may the correction be booked
+  in the current period in some cases (small amounts, errors found later,
+  Vorsteuerberichtigung under § 12 / § 16 UStG)? If current-period booking is
+  allowed, which tax point does the correcting entry get?
+- **Why it matters.** MARIE locks a filed period: a booking or reversal that
+  would change it is refused until the user starts a correction. If the rule
+  is "current period" in some cases, a separate command and tax-point rule
+  are needed.
+- **MARIE assumes.** Original period (a reversal keeps the tax point of the
+  original); no booking of corrections into the current period.
+- **Relies on.** UStR Rz 1533 [G] (how an invoice is corrected, not how the
+  UVA is); § 12 Abs 10, 11 and § 16 UStG as named on the form (lines 063,
+  067) [L]; no source on the UVA correction route.
+- **Note.** Spike 0014 listed "a reversal or new booking with a past tax
+  point changes a filed period silently" as a limit; spike 0015 closed that
+  with the lock. The question is unchanged.
+- **Where from.** `docs/spikes/0014-uva-report-notes.md` Q3 and "Limits";
+  `docs/spikes/0015-filings-notes.md` Q1.
+- **Priority.** A
+
+### Q-20 What identifies a submitted UVA; how a correction is marked
+
+- **Question.** What identifies a UVA towards the authority besides the
+  period (transmission confirmation, reference), and what does a later
+  correction have to refer to? How is a corrected return marked in the
+  FinanzOnline upload (the XML structure shows no field for it)?
+- **Why it matters.** MARIE stores a user-entered submission date and a free
+  reference; a correction flow cannot be completed without this.
+- **MARIE assumes.** The date the user says; a free-text reference; no
+  correction flag in the XML.
+- **Relies on.** Nothing; the BMF documents read only say "ARE nicht möglich
+  bei einer Berichtigung".
+- **Where from.** `docs/spikes/0015-filings-notes.md` Q2;
+  `docs/spikes/0004-finanzonline-uva-notes.md` sections 2 and "Open";
+  `docs/REQUIREMENTS_AT.md` 4.4.
+- **Priority.** B
+
+### Q-21 Change of filing frequency during the year
+
+- **Question.** When a taxpayer moves from quarterly to monthly filing (or the
+  reverse), can a submitted month and a prepared quarter legitimately overlap?
+  Which periods are filed after the change?
+- **Why it matters.** MARIE refuses to submit a period that overlaps a
+  submitted one and only warns when the period kind differs from the profile.
+- **MARIE assumes.** No overlap is allowed.
+- **Relies on.** § 21 Abs 2 UStG [V] (quarter if the previous year's turnover
+  did not exceed 100 000 Euro, otherwise month, monthly filing may be chosen).
+- **Where from.** `docs/spikes/0015-filings-notes.md` Q3;
+  `docs/REQUIREMENTS_AT.md` 4.1.
+- **Priority.** B
+
+### Q-22 Return with all lines at zero (Nullmeldung)
+
+- **Question.** Is a return for a period with all lines at zero something the
+  user files and marks as submitted like any other? When is it required (for
+  example for the first user with only outgoing EU services in a period)?
+- **Why it matters.** MARIE writes line 000 at zero and treats such a return
+  like any other filing.
+- **MARIE assumes.** It is a filing like any other.
+- **Relies on.** § 21 Abs 1 UStG [V]; BGBl. II 206/1998 § 1 [L] (non-filing
+  rule below 55 000 Euro previous-year turnover when payment is made on time).
+- **Where from.** `docs/spikes/0015-filings-notes.md` Q4; `docs/REQUIREMENTS_AT.md` 4.2.
+- **Priority.** B
+
+### Q-23 Which entries belong to a filed period's lock
+
+- **Question.** Do entries without tax fields ever belong to the VAT period
+  lock (for example a reversal of a purely private transfer)?
+- **Why it matters.** Decides what MARIE refuses to post after a filing.
+- **MARIE assumes.** They do not; only lines with a tax code are locked.
+- **Relies on.** Nothing.
+- **Where from.** `docs/spikes/0015-filings-notes.md` Q5.
+- **Priority.** C
+
+## 7. E 1a categories and lines
+
+### Q-24 Revenue from EU and non-EU customers in E 1a line 9040
+
+- **Question.** Is revenue from EU customers (reverse-charge invoices) and
+  from non-EU customers entered in line 9040 like domestic revenue, although
+  note 18.2 of the guide speaks of "im Inland erzielte" revenue?
+- **Why it matters.** The chart template maps all service revenue to 9040
+  (and 9050 for § 109a EStG); the guide has no separate foreign-revenue line.
+- **MARIE assumes.** Line 9040.
+- **Relies on.** E 2 2025 notes 18, 18.2 [L].
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U1 and
+  section 7 ("Whether line 9040 covers revenue from foreign (EU) customers").
+- **Priority.** B
+
+### Q-25 Software subscriptions and licence fees: line 9230 or 9190; wording of 9190 and 9210
+
+- **Question.** Do software and cloud subscriptions (SaaS, cloud storage,
+  Adobe-type subscriptions) belong to the balance line 9230 or to line 9190
+  (commissions, licence fees)? What exactly is covered by line 9190 and by
+  line 9210 (book value of disposed assets)?
+- **Why it matters.** The template puts software in 9230 and licence fees in
+  9190; the texts of 9190 and 9210 were not read in full.
+- **MARIE assumes.** Software and online services: 9230; licence fees and
+  commissions: 9190.
+- **Relies on.** E 2 2025 notes 38, 53 [L]; the full text of 9190 and 9210 is
+  [?].
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U3 and
+  section 7; `docs/REQUIREMENTS_AT.md` 5.2, 12 item 11.
+- **Priority.** B
+
+### Q-26 Equipment rental (studio, lighting)
+
+- **Question.** Is the rental of photographic equipment, a studio or
+  lighting E 1a line 9180 (rent and leasing)?
+- **Why it matters.** The category `rent_leasing` maps to 9180 by default.
+- **MARIE assumes.** Line 9180 (note 37).
+- **Relies on.** E 2 2025 note 37 [L]; also the prepayment-spreading rule of
+  § 4 Abs 6 EStG (Q-29).
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U4.
+- **Priority.** B
+
+### Q-27 Year-end amounts without a category (public-transport pass, home-workplace flat amounts)
+
+- **Question.** Confirm that the public-transport pass flat amount (9165) and
+  the home-workplace flat amounts (9215, 9217) are year-end amounts that the
+  annual form computes and not categories users book during the year.
+- **Why it matters.** MARIE has no category for them; the form engine is to
+  handle them.
+- **MARIE assumes.** The form engine, not a category.
+- **Relies on.** E 2 2025 notes for lines 9165, 9215, 9217 [L].
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U7.
+- **Priority.** C
+
+### Q-28 E 1a for 2026 and the short form E 1a-K
+
+- **Question.** (a) Do the line numbers of the 2025 guide (E 2, version
+  14.11.2025) apply unchanged to the 2026 form once it is published? (b)
+  Where exactly is the turnover limit that allows E 1a-K for a complete
+  cash-basis calculation, and may E 1a-K be transmitted as XML (as the E 1
+  with E 1a can)?
+- **Why it matters.** MARIE's E 1a mapping for 2026 is marked `assumed` from
+  2025 and reports built on it say so; E 1a-K is not mapped.
+- **MARIE assumes.** 2025 line numbers for 2026; E 1a only.
+- **Relies on.** E 2 2025 [L]; BMF form aid E 1a-K-EN 2025 [L] (an English
+  translation aid; limits to be read in the German form); BMF annual-return
+  structure 2026 (dated 04.11.2026) [L]; no 2026 form had been published on
+  2026-11-26.
+- **Where from.** `docs/REQUIREMENTS_AT.md` 5.1, 5.3, 12 item 11;
+  `docs/adr/0017-rules-by-date-and-imported-years.md` point 4;
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` section 3;
+  `docs/OPEN_QUESTIONS.md` section 4.
+- **Priority.** B
+
+### Q-29 Recurring payments around the year end; prepayments
+
+- **Question.** (a) How many days before or after the turn of the year may
+  regularly recurring income or expense still be assigned to the year it
+  economically relates to (§ 19 Abs 1 Z 1 EStG gives no number)? (b) In which
+  provision are prepayments (rent, consulting, administration costs) that
+  must be spread over the period they cover (§ 4 Abs 6 or § 19 Abs 3 EStG)
+  and what are the exact conditions?
+- **Why it matters.** MARIE assigns by payment date and offers a
+  period-assignment override for these two rules; the days and the locator
+  are not encoded.
+- **MARIE assumes.** Payment date; override by the user.
+- **Relies on.** § 19 Abs 1 Z 1 EStG [L] (number of days from the
+  administration's guidelines, not verified [?]); prepayment rule locator
+  uncertain [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 2.2, 12 item 4;
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` section 5 (`rent_leasing`).
+- **Priority.** B
+
+## 8. Deductibility and fixed assets
+
+### Q-30 Business meals: income tax and input tax
+
+- **Question.** (a) Is input VAT fully deductible when half of a business
+  meal is deductible for income tax (§ 20 Abs 1 Z 3 EStG), given that
+  § 12 Abs 2 Z 2 lit a UStG excludes input tax where costs are "mostly" not
+  deductible? (b) What evidence is needed for the half (Bewirtungsbeleg,
+  advertising purpose)? (c) Which default should the template offer when no
+  evidence exists (deductible share 0)? (d) How are other partly deductible
+  expenses to be treated?
+- **Why it matters.** The category "business meals" carries a 50 % cap on
+  the income tax side and **no default tax code** because the VAT side is
+  open; the template cannot express the condition for the half.
+- **MARIE assumes.** Deductible share capped at 50 % (5000 basis points) for
+  income tax; the form engine derives E 1a line 9280 from the cap; no default
+  tax code for input VAT.
+- **Relies on.** § 20 Abs 1 Z 3 EStG [V] (main session read the half-deduction
+  with proof of advertising purpose at RIS); § 12 Abs 2 Z 2 lit a UStG [W];
+  U 1a 2025 note 25 [L]; E 2 2025 notes 39, 68 [L]; adviser web snippets that
+  input tax is fully deductible [S] (not encoded).
+- **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U2, F1, F3,
+  section 7; `docs/REQUIREMENTS_AT.md` 5.2 ("partly deductible expenses"),
+  12 item 11.
+- **Priority.** B
+
+### Q-31 Non-deductible input tax: passenger cars and presentation in E 1a
+
+- **Question.** (a) Confirm the exclusion of input tax on passenger cars,
+  combination cars and motorcycles (§ 12 Abs 2 Z 2 lit b UStG; exceptions) and
+  the rule for expenses wholly or mostly non-deductible for income tax
+  (lit a), and the special income-tax rules for cars (deduction limits).
+  (b) Where non-deductible input tax is part of the cost, is it part of the
+  category amount in E 1a, or is there a case where it is a separate expense
+  line? (c) May non-deductible input tax also arise at reduced rates, and does
+  the code then need to carry that rate?
+- **Why it matters.** The default tax code of the vehicle category is
+  "input tax not deductible"; the E 1a amount for such an expense is gross.
+- **MARIE assumes.** Tax code `AT:vat.input.non_deductible` (20 %), tax part of
+  the category amount; one rate per code (owner's decision, 2026-11-26).
+- **Relies on.** § 12 Abs 2 Z 2 lit a, lit b and Z 2a UStG [W]; U 1a 2025 note
+  25 [L]; E 2 2025 notes 18.4, 36 [L]; car rules in general [?].
+- **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6 Q5
+  and section 5 point 4; `docs/spikes/0011-at-chart-tax-codes-notes.md` F2,
+  F3, F13, section 7, section 10; `docs/REQUIREMENTS_AT.md` 2.4 ("cars").
+- **Priority.** B
+
+### Q-32 Low-value assets: limit net or gross
+
+- **Question.** Is the 1 000 Euro limit for immediate expensing of
+  low-value assets (§ 13 EStG) measured net or gross for a taxpayer
+  without input-tax deduction (or with non-deductible input tax)? May the
+  taxpayer choose between immediate expensing and depreciation per asset?
+- **Why it matters.** MARIE offers the category `low_value_assets` (E 1a
+  9130) and the planned asset register suggests "expense now or capitalise".
+- **MARIE assumes.** Up to 1 000 Euro per asset may be expensed at once or
+  depreciated (option). Net or gross is not decided.
+- **Relies on.** § 13 EStG [V]; E 2 2025 note 28.2 [L]; net/gross for
+  taxpayers without input-tax deduction [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 2.4, 12 item 5;
+  `docs/spikes/0011-at-chart-tax-codes-notes.md` F14, section 7.
+- **Priority.** B
+
+## 9. Retention, integrity, scanned originals, cash
+
+### Q-33 Retention: start and length for received documents
+
+- **Question.** From which date does the seven-year retention period
+  (§ 132 Abs 1 BAO) run for a received document: the document date, the end
+  of the calendar year of the booking, the payment, the end of the service?
+  Which longer periods apply (22 years for documents on real estate,
+  § 18 Abs 10 UStG; others listed by the WKO), and does the extension for
+  pending proceedings need a legal hold that blocks deletion?
+- **Why it matters.** The country module returns `retain_until` for every
+  stored file; the module currently gives the end of the calendar year of the
+  date a record relates to plus seven years. MARIE moves the date later when
+  issue date, service end or payment date gives a later result; deletion
+  after the period is not built.
+- **MARIE assumes.** Seven years from the end of the calendar year; the same
+  answer for every record type and for every date, also for imported years
+  (not verified for old years).
+- **Relies on.** § 132 Abs 1 BAO [V]/[L]; § 18 Abs 10 UStG [L]; WKO list of
+  longer periods [S].
+- **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q1 and
+  "Retention"; `docs/spikes/0017-import-sevdesk-notes.md` section 11 Q2;
+  `docs/REQUIREMENTS_AT.md` 7.2.
+- **Priority.** B
+
+### Q-34 Storing scanned or received documents as the original
+
+- **Question.** Does MARIE's storage meet the conditions under which paper
+  invoices need not be kept (UStR Rz 1566, § 132 Abs 2 BAO), also when the
+  software is self-hosted? Does the same hold for receipts that are not
+  invoices? Is storing a received PDF as the original, with a derived file
+  added later, enough as the "scan", and what must be recorded about how the
+  document came in (channel, who, when) beyond the audit log and the file's
+  hash?
+- **Why it matters.** MARIE does **not** tell users that paper may be
+  destroyed; it will say so only after this answer.
+- **MARIE assumes.** Originals are stored write-once with SHA-256, capture
+  metadata and audit trail; a stored file is never changed or deleted; the
+  link invoice -> payment -> entry is the audit trail (internal control
+  procedure).
+- **Relies on.** UStR Rz 1566 [G] (immutability by technical means, by
+  technical and organisational measures with an audit-proof archive, or by an
+  internal control procedure with a reliable audit trail); Rz 1564f, 1570
+  [G]; § 132 Abs 2 BAO [V]; WKO statements (FAQ 2018 under revision;
+  "scan and save to a USB stick" not sufficient) [S]. No statute or BMF
+  guidance found for receipts that are not invoices.
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T3);
+  `docs/REQUIREMENTS_AT.md` 7.3, 12 item 8, 13 (Rz 1566);
+  `docs/spikes/0016-receipts-files-notes.md` Q2.
+- **Priority.** B
+
+### Q-35 Integrity of the records (§ 131 BAO) with immutable entries, audit log and self-hosting
+
+- **Question.** Do MARIE's immutable entries (reversal instead of edit),
+  hash-chained change log, gapless posting numbers, receipt links and complete
+  export meet § 131 BAO? The guidelines name a self-hoster with database
+  access as the weak point: is tamper evidence by the hash chain sufficient,
+  or is more required (for example an exported chain head)? Is there an
+  Austrian expectation comparable to the German GoBD or a certification of
+  bookkeeping software?
+- **Why it matters.** Every guarantee in ADR-0010/ADR-0016 serves this
+  provision; a privileged database user can still disable triggers.
+- **MARIE assumes.** The listed guarantees suffice; no equivalent of the
+  German GoBD and no certification requirement was found.
+- **Relies on.** § 131 BAO [L] (Abs 1 Z 6 lit a and b, Abs 2, Abs 3); UStR
+  Rz 1566 [G]; "no Austrian equivalent found" is absence of evidence [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 7.1, 13 (Rz 1566, "weak point to
+  discuss with the advisor"); `docs/adr/0016-persistence.md` consequences
+  (superuser can disable triggers; chain head export is a later step);
+  `docs/OPEN_QUESTIONS.md` T3.
+- **Priority.** B
+
+### Q-36 Cash payments and the cash-register rules
+
+- **Question.** Does recording occasional cash or on-site card payments in
+  MARIE (payment method on every payment, a cash account, a simple receipt
+  for a cash payment) make MARIE an "electronic recording system" within the
+  cash-register rules (§ 131b BAO)? What does the first user have to do for
+  rare, small cash payments (single recording, receipt, § 131 Abs 1 Z 2
+  lit c, § 132a BAO)?
+- **Why it matters.** MARIE states it is not a cash register; the payment
+  method exists and a cash system account exists.
+- **MARIE assumes.** MARIE is not a cash register; every payment has a
+  method; a monitor against 15 000 Euro and 7 500 Euro is planned.
+- **Relies on.** § 131b Abs 1 Z 2 and Z 3 BAO [V]/[L]; RK-Erlass 2026 sections
+  2.4.14 and 3.8 [L]; § 131 Abs 1 Z 2 lit c, § 132a BAO [L]; whether an
+  invoicing application that records cash payments is such a system [?].
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T4);
+  `docs/REQUIREMENTS_AT.md` 8, 12 item 9, 0a.
+- **Priority.** B
+
+## 10. Booking incoming receipts
+
+### Q-37 Credit notes and refunds received
+
+- **Question.** Is booking a received credit note as the reverse of the
+  expense, dated at the refund or settlement, with the tax point of its own
+  supply date, correct for a cash-basis taxpayer? What if it is settled
+  against another invoice and no money moves? How does a refund received for
+  an expense appear on the return?
+- **Why it matters.** `receipt.book` books credit notes with negated net and
+  tax; the date is the payment date.
+- **MARIE assumes.** As stated in the question; amounts of a credit note are
+  entered positive.
+- **Relies on.** Nothing; no legal fact is encoded.
+- **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q3 and "Booking
+  details"; `docs/spikes/0012-cash-basis-posting-notes.md` section 5 point 11.
+- **Priority.** B
+
+### Q-38 Payment date of a receipt paid by card or in cash
+
+- **Question.** For a receipt marked as already paid by card or cash, is the
+  payment date for the cash-basis entry the document date, or must it be the
+  booking on the card statement?
+- **Why it matters.** The payment date decides the VAT period and the income
+  tax year.
+- **MARIE assumes.** Payment hints are stored but not used; the user enters
+  the payment date.
+- **Relies on.** § 19 Abs 1, 2 EStG [L]; § 19 Abs 2 Z 1 lit b UStG [V].
+- **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q4.
+- **Priority.** B
+
+### Q-39 One entry per receipt or one per tax rate
+
+- **Question.** Is a receipt with several lines of different tax codes
+  (supermarket type) best booked as one entry per receipt, or one per tax
+  rate?
+- **Why it matters.** Decides how entries and the receipt link are
+  structured; the UVA drill-down reaches the receipt through the lines.
+- **MARIE assumes.** One entry per receipt.
+- **Relies on.** Nothing.
+- **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q5.
+- **Priority.** B
+
+## 11. Invoices
+
+### Q-40 Gaps in the invoice number series
+
+- **Question.** May invoice numbers have gaps (a number assigned but not used,
+  a cancelled invoice)? Neither the law nor the guidelines address it.
+- **Why it matters.** MARIE assigns numbers at issue, never reuses them, gives
+  drafts none and keeps cancelled invoices' numbers; the issued-invoice
+  document model is not built yet.
+- **MARIE assumes.** Gaps are avoided by assigning at issue; separate
+  sequences per document type and yearly reset are fine (UStR Rz 1548 to
+  1552).
+- **Relies on.** § 11 Abs 1 Z 3 lit h UStG [L]/[V]; UStR Rz 1548 to 1552 [G]
+  ("not addressed" for gaps).
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T5);
+  `docs/REQUIREMENTS_AT.md` 6.4, 12 item 7, 13.
+- **Priority.** C
+
+## 12. Kleinunternehmer
+
+### Q-41 Switch logic at the small-business threshold
+
+- **Question.** Confirm MARIE's switch logic at the 55 000 Euro threshold:
+  turnover measured by the date of supply (Rz 995, not payment, gross as
+  invoiced, reverse-charge and intra-community purchases excluded); up to 10 %
+  over: exemption until year end and not in the following year; more than
+  10 % over: exemption ends with the supply that crosses the limit; the
+  crossing supply itself is already taxable, so a warning appears before
+  the invoice is issued.
+- **Why it matters.** The three-state monitor (below, within tolerance,
+  exceeded) exists; the first user is not a Kleinunternehmer, but other users
+  may be.
+- **MARIE assumes.** As stated; the monitor is computed on service dates of
+  issued invoices.
+- **Relies on.** § 6 Abs 1 Z 27 UStG [V]; UStR Rz 994, 995, 996, 1000 and
+  section 6.1.27 [G]; WKO page (gross threshold) [W].
+- **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T2);
+  `docs/REQUIREMENTS_AT.md` 3.2, 12 item 2, 13.
+- **Priority.** B
+
+### Q-42 EU-wide small-business scheme
+
+- **Question.** What is the procedure for an Austrian business to use the
+  small-business exemption in other member states (union-wide threshold
+  100 000 Euro)?
+- **Why it matters.** Not built; listed in the requirements as unverified.
+- **MARIE assumes.** Nothing.
+- **Relies on.** § 6 Abs 1 Z 27 UStG [L] (the scheme exists); the procedure
+  [?].
+- **Where from.** `docs/REQUIREMENTS_AT.md` 3.2.
+- **Priority.** C
+
+## 13. Migration from sevdesk and imported years
+
+### Q-43 Does the import satisfy the retention duty for the imported years?
+
+- **Question.** Does keeping the receipts and the entries reconstructed from
+  payments (the import), together with the unchanged export of the old
+  system, meet the retention duty for the imported years, or must the export
+  be kept as the primary record?
+- **Why it matters.** Closed years are imported as booked and no filings are
+  recomputed; the unchanged export is kept as the safe side until this is
+  answered.
+- **MARIE assumes.** Both are kept: imported entries and receipts, plus the
+  unchanged export.
+- **Relies on.** § 132 BAO [V]; nothing specific to imports.
+- **Where from.** `docs/adr/0017-rules-by-date-and-imported-years.md`
+  consequences; `docs/REQUIREMENTS_AT.md` 11;
+  `docs/spikes/0017-import-sevdesk-notes.md` section 11 Q1.
+- **Priority.** B
+
+### Q-44 Is the reconstruction by payment the split of tax that sevdesk reported?
+
+- **Question.** Is the reconstruction by payment (cash basis, proportional for
+  partial payments) the same split of tax that the old system reported to the
+  returns of the imported years? Is it acceptable that vouchers dated before
+  the cut-over and paid after it are not part of the imported entries (they
+  belong to the open items at the cut-over)?
+- **Why it matters.** sevdesk had no journal; the imported entries are derived
+  from payment links, and the filed returns are the truth where they differ.
+  A comparison with filed figures has not been done yet.
+- **MARIE assumes.** Reconstruction as described; filed returns prevail.
+- **Relies on.** Nothing legal.
+- **Where from.** `docs/spikes/0017-import-sevdesk-notes.md` sections 2, 9a
+  and 11 Q3; `docs/spikes/0005-sevdesk-export.md` (filed returns are not
+  obtainable from sevdesk).
+- **Priority.** B
+
+### Q-45 Recurring vouchers in the old account
+
+- **Question.** Are vouchers of the recurring type (`RV`) in the old account
+  real bookings or templates?
+- **Why it matters.** They are imported like any voucher and flagged; if they
+  are templates they would be booked twice.
+- **MARIE assumes.** Bookings.
+- **Relies on.** Nothing.
+- **Where from.** `docs/spikes/0017-import-sevdesk-notes.md` section 11 Q4.
+- **Priority.** B
+
+### Q-46 Refunds, repayments and credits in the old account
+
+- **Question.** Which side of the books do refunds and repayments (payment
+  links with the opposite bank sign) belong to, and how are credits (documents
+  with negative totals) treated as paid in the old system's reports?
+- **Why it matters.** The import skips them and counts them; they are not in
+  the reconstructed sums.
+- **MARIE assumes.** Skipped, not interpreted.
+- **Relies on.** Nothing.
+- **Where from.** `docs/spikes/0017-import-sevdesk-notes.md` sections 10 and
+  11 Q5.
+- **Priority.** B
+
+### Q-47 What must be carried over at the year boundary
+
+- **Question.** What must be taken over explicitly when the switch to MARIE
+  happens at a year boundary: fixed assets (cost, date, remaining value),
+  open items at the cut-over, the VAT of the last period of the old year that
+  is paid in the new one? How are voucher positions the old system marked as
+  assets (imported as booked, without depreciation) to be treated, given that
+  expenses then differ from a filed E 1a in years with asset purchases?
+- **Why it matters.** Determines the first MARIE year's UVA and E 1a; the
+  carry-over slice is not built.
+- **MARIE assumes.** The three items are taken over explicitly (design).
+- **Relies on.** Nothing legal; § 7 Abs 3 EStG [L] for the asset register.
+- **Where from.** `docs/adr/0017-rules-by-date-and-imported-years.md` points 5
+  to 7; `docs/spikes/0017-import-sevdesk-notes.md` sections 6, 9a and 10.
+- **Priority.** C
+
+## 14. Points settled by testing, not by the advisor
+
+These are open in the notes but are for the owner's test transmission or
+research, not for the advisor. They are listed so that nothing is lost.
+
+- FinanzOnline: test upload of a U 30 file; menu path; encoding (the XSD and
+  BMF sample declare ISO-8859-1, the web-service document asks for UTF-8:
+  `docs/REQUIREMENTS_AT.md` 4.4 calls this a contradiction, spike 0004
+  reads it as transport UTF-8 versus the embedded file); encoding of a
+  quarter in the period fields (inferred: first to last month); the BMF
+  checks that need FinanzOnline state.
+- `herstellerid` of the web-service login for a project without its own VAT
+  ID (`docs/OPEN_QUESTIONS.md` Q1; to the BMF, phase 2).
+- Status of the 4,9 % change: the BMF "Versions" document (08.07.2026) calls
+  the 124/125 publication preliminary because the law was "noch nicht
+  beschlossen" (spike 0004), while § 10 Abs 1a UStG and § 28 Abs 69 UStG
+  were read as in force from 2026-07-01 ([V] in `REQUIREMENTS_AT.md` 3.1 and
+  spike 0012). The XSD and rules are dated 24.04.2026; re-read the BMF page
+  before a release.
+- sevdesk API availability and export completeness for the Austrian account
+  (`docs/REQUIREMENTS_AT.md` 11, 12 item 14).
+- EN 16931:2026 artefacts and migration period; accepted formats for invoices
+  to federal agencies; absence of a domestic B2B e-invoicing mandate; scope of
+  ViDA for small businesses (`docs/REQUIREMENTS_AT.md` 10, 12 items 15, 16).
+
+## 15. Encoded rules awaiting review
+
+Everything below sits in `packages/country-at/src` with
+`reviewedByTaxAdvisor: false`. The citation is the one stored with the rule.
+"Question" points to the question above where the rule is put in doubt;
+"-" means no source raises a question, so the rule is listed for wholesale
+confirmation only. Rules checked by the project at the law text are marked
+as in section 1.
+
+### 15.1 Module scope, schemes, form versions
+
+| Rule | Citation as encoded | Question |
+|---|---|---|
+| The module answers for 2026-01-01 to 2026-12-31 only; other dates are refused | small-business change 2025-01-01 and 4,9 % rate from 2026-07-01 | - |
+| Scheme `AT:standard`: charges VAT, may deduct input tax | § 10, § 12 UStG | Q-04 |
+| Scheme `AT:small_business`: no VAT charged, no input-tax deduction | § 6 Abs 1 Z 27 UStG | Q-08, Q-41 |
+| Small business forces the gross profit method | E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025), Anm. 4 | - |
+| Form `AT:E1a` 2026 is `assumed` from the 2025 guide | E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025); no 2026 form published on 2026-11-26 | Q-28 |
+| Form `AT:U30` 2026 is `published` | U 30-PDF-2026 (Version 13.03.2026) | Q-15 |
+
+### 15.2 Tax codes and their U 30 lines
+
+| Tax code | Rule | Citation as encoded | Question |
+|---|---|---|---|
+| `AT:vat.standard` | 20 %; sales: 000 + 022 (base); input tax 060 | § 10 Abs 1 UStG; U 30-PDF-2026 Ziffer 4.1, 4.14, 5.1 | Q-15 |
+| `AT:vat.reduced_13` | 13 %; 000 + 006; 060 | § 10 Abs 3 UStG; Ziffer 4.1, 4.17, 5.1 | Q-01, Q-15 |
+| `AT:vat.reduced_10` | 10 %; 000 + 029; 060 | § 10 Abs 2 UStG; Ziffer 4.1, 4.16, 5.1 | Q-15 |
+| `AT:vat.reduced_4_9` | 4,9 % from 2026-07-01; 000 + 124; 060 | § 10 Abs 1a UStG; Ziffer 4.1, 4.15, 5.1 | Q-05 |
+| `AT:vat.special_19` | 19 % (Jungholz, Mittelberg); 000 + 037; 060 | § 10 Abs 4 UStG; Ziffer 4.1, 4.18, 5.1 | - |
+| `AT:vat.exempt.small_business` | output, rate 0; lines 000 + 016 | § 6 Abs 1 Z 27 UStG; U 1a Anm. 1, 10; Ziffer 4.1, 4.11 | Q-41 |
+| `AT:vat.input.non_deductible` | input, 20 % default, input tax not deductible, no line | § 12 Abs 2 Z 2 lit a und lit b UStG | Q-31 |
+| `AT:vat.reverse_charge.foreign_service` | both, 20 %, deductible; tax owed 057, deducted 066, no base line | § 19 Abs 1 zweiter Satz UStG; § 12 Abs 1 Z 3 UStG; U 1a Anm. 19, 30; Ziffer 4.22, 5.5 | Q-06, Q-07, Q-08 |
+| `AT:vat.intra_community_acquisition` | both, 20 %, deductible; bases 070 + 072, deduction 065 | Art. 1 Abs. 1 und 2 BMR; Art. 12 Abs. 1 BMR; U 1a Anm. 21, 22, 23, 29; Ziffer 4.26, 4.29, 5.4 | Q-09 |
+| `AT:vat.out_of_scope.eu_b2b_service` | output, rate 0, no U 30 line, invoice note "recipient liable" | § 3a Abs 6 UStG; § 11 Abs 1a UStG | Q-10, Q-12, Q-13 |
+
+### 15.3 Tax point, rate date, thresholds, retention
+
+| Rule | Citation as encoded | Question |
+|---|---|---|
+| Cash basis: tax point of sales, purchases, exempt and small-business supplies = payment date | § 17 Abs 1 und 2 UStG; § 12 UStG | Q-04 |
+| Reverse charge: tax point = last day of the month of the supply; without a supply date, payment date flagged `assumed` | U 1a Anm. 19 | Q-06 |
+| Intra-community acquisition: payment date, flagged `assumed` | § 17 Abs 1 und 2 UStG; § 12 UStG | Q-09 |
+| Accrual basis (Sollbesteuerung): not supported | - | - |
+| Rate date = supply date (payment date flagged `assumed` if missing) | § 28 Abs 69 UStG; BMF-Info Umsatzsteuersenkung auf ausgewählte Nahrungsmittel, Frage 2 | Q-05 |
+| Small-business threshold 55 000 Euro, measured by supply date, calendar year | § 6 Abs 1 Z 27 UStG; UStR Rz 995 | Q-41 |
+| Tolerance: up to 10 % over (60 500 Euro) still "tolerance"; beyond it "exceeded" | § 6 Abs 1 Z 27 UStG; UStR Rz 996 | Q-41 |
+| Retention: seven years from the end of the calendar year the record relates to, for every record type | § 132 Abs 1 BAO | Q-33 |
+
+### 15.4 Chart template: category to E 1a line
+
+Source of each row: E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025), the
+note shown, form assumed for 2026 (see Q-28). "Default tax" is a usability
+proposal of the project (std = `AT:vat.standard`, nd = non-deductible, - none;
+small-business profile: no default expense tax code, income = small-business
+code).
+
+| Category | E 1a line | E 2 note | Default tax | Question |
+|---|---|---|---|---|
+| `revenue_services` | 9040 | 18 | std | Q-24 |
+| `revenue_services_109a` | 9050 | 19 | std | - |
+| `revenue_other` | 9090 | 23 | std | - |
+| `goods_materials` | 9100 | 25 | std | Q-03 |
+| `external_services` | 9110 | 26 | std | - |
+| `wages` | 9120 | 27 | - | - |
+| `depreciation` | 9130 | 28 | - | - |
+| `low_value_assets` | 9130 | 28 | std | Q-32 |
+| `building_maintenance` | 9150 | 33 | std | - |
+| `travel` | 9160 | 34 | std | Q-27 |
+| `vehicle_costs` | 9170 | 36 | nd | Q-31 |
+| `rent_leasing` | 9180 | 37 | std | Q-26, Q-29 |
+| `commissions` | 9190 | 38 | std | Q-25 |
+| `license_fees` | 9190 | 38 | std | Q-25 |
+| `advertising` | 9200 | 39 | std | - |
+| `hospitality` (deductible cap 50 %, § 20 Abs 1 Z 3 EStG) | 9200 | 39 | none | Q-30 |
+| `interest` | 9220 | 45 | - | - |
+| `own_social_insurance` | 9225 | 47 | - | - |
+| `office_supplies` | 9230 | 53 | std | - |
+| `software_subscriptions` | 9230 | 53 | std | Q-25 |
+| `telecom` | 9230 | 53 | std | - |
+| `insurance` | 9230 | 53 | - | - |
+| `professional_services` | 9230 | 53 | std | - |
+| `training` | 9230 | 53 | std | - |
+| `books_media` | 9230 | 53 | - | - |
+| `memberships` | 9230 | 53 | - | - |
+| `postage` | 9230 | 53 | std | - |
+| `repairs` | 9230 | 53 | std | - |
+| `utilities` | 9230 | 53 | std | - |
+| `bank_fees` | 9230 | 53 | - | - |
+| `other_expenses` | 9230 | 53 | std | - |
+
+System accounts (no form line): bank, cash, VAT payable, input tax (standard
+profile only), private withdrawals and contributions, suspense. Line 9280
+(non-deductible share of 9200) is derived from the cap, not stored as an
+account line. Lines 9093 and 9233 (gross method with net presentation) are
+not modelled.
+
+### 15.5 Lines of form U 30
+
+Citation of every row: "U 30-PDF-2026 Ziffer <item>; XSD element KZ<line>",
+form version 13.03.2026, XSD "ab 07/2026" of 24.04.2026, checked 2026-11-25.
+Kind: base, tax (an amount of tax; inferred, see Q-16), input tax, correction.
+Question for the whole table: Q-15, Q-16.
+
+| KZ | Item | Meaning | Kind |
+|---|---|---|---|
+| 000 | 4.1 | total base of supplies and services incl. advance payments (mandatory, may be 0) | base |
+| 001 | 4.2 | self-consumption | base |
+| 021 | 4.3 | supplies where the recipient owes the tax (§ 19 Abs 1 zweiter Satz, 1a to 1e) | base |
+| 011 | 4.5 | exempt with deduction: exports, § 6 Abs 1 Z 1 iVm § 7 | base |
+| 012 | 4.6 | § 6 Abs 1 Z 1 iVm § 8 (Lohnveredelung) | base |
+| 015 | 4.7 | § 6 Abs 1 Z 2 bis 6, § 23 Abs 5 | base |
+| 017 | 4.8 | Art. 6 Abs 1 (intra-community supplies) | base |
+| 018 | 4.9 | Art. 6 Abs 1, new vehicles | base |
+| 019 | 4.10 | exempt without deduction: § 6 Abs 1 Z 9 lit a | base |
+| 016 | 4.11 | § 6 Abs 1 Z 27 (Kleinunternehmer) | base |
+| 020 | 4.12 | other exempt without deduction (with `VST`) | base |
+| 022 | 4.14 | 20 % | base |
+| 124 | 4.15 | 4,9 % | base |
+| 029 | 4.16 | 10 % | base |
+| 006 | 4.17 | 13 % | base |
+| 037 | 4.18 | 19 % Jungholz, Mittelberg | base |
+| 052 | 4.19 | 10 % additional tax, flat-rate farms | base |
+| 007 | 4.20 | 7 % additional tax, flat-rate farms | base |
+| 056 | 4.21 | tax owed under § 11 Abs 12, 14, § 16 Abs 2, Art. 7 Abs 4 | tax |
+| 057 | 4.22 | tax owed under § 19 Abs 1 zweiter Satz, 1c, 1e, Art. 25 Abs 5 | tax |
+| 048 | 4.23 | tax owed under § 19 Abs 1a (construction services) | tax |
+| 044 | 4.24 | tax owed under § 19 Abs 1b | tax |
+| 032 | 4.25 | tax owed under § 19 Abs 1d (scrap, consoles, laptops, ...) | tax |
+| 070 | 4.26 | total base of intra-community acquisitions (may be 0) | base |
+| 071 | 4.27 | of which exempt under Art. 6 Abs 2 | base |
+| 072 | 4.29 | acquisitions at 20 % | base |
+| 125 | 4.30 | acquisitions at 4,9 % | base |
+| 073 | 4.31 | acquisitions at 10 % | base |
+| 008 | 4.32 | acquisitions at 13 % | base |
+| 088 | 4.33 | acquisitions at 19 % | base |
+| 076 | 4.34 | acquisitions taxed in the destination state (Art. 3 Abs 8) | base |
+| 077 | 4.35 | acquisitions deemed taxed domestically (Art. 25 Abs 2) | base |
+| 060 | 5.1 | total input tax | input tax |
+| 061 | 5.2 | import VAT paid (§ 12 Abs 1 Z 2 lit a) | input tax |
+| 083 | 5.3 | import VAT on the tax account (§ 12 Abs 1 Z 2 lit b) | input tax |
+| 065 | 5.4 | input tax on intra-community acquisitions | input tax |
+| 066 | 5.5 | input tax for the tax owed in 057 | input tax |
+| 082 | 5.6 | input tax for 048 | input tax |
+| 087 | 5.7 | input tax for 044 | input tax |
+| 089 | 5.8 | input tax for 032 | input tax |
+| 064 | 5.9 | input tax, intra-community supplies of new vehicles by vehicle suppliers | input tax |
+| 062 | 5.10 | of which not deductible, § 12 Abs 3 iVm 4 and 5 | input tax |
+| 063 | 5.11 | correction § 12 Abs 10 and 11 (signed) | correction |
+| 067 | 5.12 | correction § 16 (signed) | correction |
+| 090 | 6 | other corrections (signed) | correction |
+
+Line 095 is not in the XSD; FinanzOnline computes it (Q-17).
+
+### 15.6 U 30 computation and checks
+
+| Rule | Citation or basis | Question |
+|---|---|---|
+| A rate line with a negative base is written as zero, leaves line 000, and its tax goes to line 090; a negative line 060 becomes line 067 | U 30a 2026 section 3, "Kennzahlen 000, 067 und 090" | Q-18 |
+| Tax of a rate line = base x rate, rounded half away from zero | inferred | Q-16 |
+| Estimated payable amount (line 095) and its refusal when 063, 067 or 090 is used | inferred | Q-17 |
+| Acquisition tax (065) = sum of tax of the acquisition rate lines | U 1a 2025 note 29 (inferred use) | Q-16 |
+| BMF validation rules (sum of bases = 000 + 001 - 021 - exempt lines; 066 only with 057 and not higher, likewise 082/048, 087/044, 089/032; 065 and 071 only with 070; 070 >= 071; 020 only with `VST`; 124/125 only from 07/2026; period limits) | BMF "Prüfungen Umsatzsteuervoranmeldung ab 7/2026", Stand 24.04.2026 | - |
+| Only periods from 2026-07 can be exported; the period end must be before the current month (applied literally, inferred) | XSD "ab 07/2026"; BMF rules | Section 14 |
+| XML: ASCII only, declared ISO-8859-1; quarter = first to last month (inferred); one return per file | XSD and sample XML | Section 14 |
