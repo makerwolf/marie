@@ -225,3 +225,16 @@ in the ignored folder; only reason codes and counts were read):
 - Not done: a run that writes; a comparison of the reconstructed yearly
   totals with what was filed for those years.
 
+## Decision by the project owner (2026-11-26)
+
+Vouchers without a currency are imported as euro
+(`--assume-eur-if-currency-missing`) and stay flagged as
+`currency_assumed_base_currency`. In the dry run with this switch nearly all
+of them fall into the first full year of the account, which fits records
+created before the source system stored a currency. The command for this
+account is therefore:
+
+```bash
+pnpm import:sevdesk -- --export-dir <export directory> --until 2026-01-01 --assume-eur-if-currency-missing --dry-run
+```
+
