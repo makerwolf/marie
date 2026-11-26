@@ -1,0 +1,27 @@
+{
+  "name": "@marie/receipts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Country-neutral receipt commands (capture, review, book) over repository and file store interfaces",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*",
+    "@marie/country-api": "workspace:*",
+    "@marie/files": "workspace:*",
+    "@marie/ledger": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}

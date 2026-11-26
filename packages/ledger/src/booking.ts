@@ -10,11 +10,11 @@
  * contain no country rule themselves. Posting stays `journal.post`, which
  * agents need a human confirmation for.
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { NotSupportedYetError, OutsideKnowledgeError } from '@marie/country-api';
 import { z } from 'zod';
 import { entryOutput } from './commands.js';
-import { PostingError, postCashBasis, type BookingEvent, type BookingKind } from './posting.js';
+import { PostingError, postCashBasis, type BookingEvent, type BookingKind, type PostingResult } from './posting.js';
 import { LEDGER_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
 
@@ -73,6 +73,70 @@ function bookingInput(paymentNote: string) {
   });
 }
 
+/** What a booking command computes before it stores anything: the lines of the entry and what the user should look at. */
+export interface BookingPlan {
+  readonly result: PostingResult;
+  readonly warnings: ReadonlyArray<{ code: 'tax_differs_from_rate' | 'tax_point_assumed' | 'rate_date_assumed'; lineIndex: number; message: string }>;
+}
+
+/**
+ * Applies the posting policy `cash_basis` to a booking event for the organization of the unit of work: finds the
+ * country module, the tax profile period of the payment date and the tax codes of the date the module's rate rule
+ * names, and turns the event into the lines of one entry. Stores nothing. Shared by the booking commands and by
+ * commands that book a document (`receipt.book`), so both apply the same rules.
+ */
+export async function planBooking(context: HandlerContext, countries: CountryRegistry, event: BookingEvent): Promise<BookingPlan> {
+  const organization = await organizationOf(context);
+  const module = countries.get(organization.country);
+  const profile = await context.tx.get(TAX_PROFILE_STORE).at(event.paymentDate);
+  if (profile === undefined) {
+    throw new PostingError('no_tax_profile', `No tax profile period covers ${event.paymentDate}; set one with tax_profile.set.`);
+  }
+  if (profile.profitMethod !== 'cash_basis') {
+    throw new PostingError('unsupported_profit_method', `Profit method ${profile.profitMethod} is not supported yet.`);
+  }
+  const scheme = module.taxProfile.schemes().find((candidate) => candidate.key === profile.vatScheme);
+  if (scheme === undefined) {
+    throw new PostingError('unknown_scheme', `Scheme ${profile.vatScheme} of the tax profile is not offered by the country module.`);
+  }
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  let result;
+  let rateWarnings: Array<{ code: 'rate_date_assumed'; lineIndex: number; message: string }> = [];
+  try {
+    const rateDate = module.tax.rateDate({ paymentDate: event.paymentDate, ...(event.supplyDate !== undefined && { supplyDate: event.supplyDate }) });
+    const taxCodes = module.tax.codes(rateDate.date);
+    if (rateDate.assumed) {
+      const earlier = monthsBefore(event.paymentDate, SUPPLY_LOOKBACK_MONTHS);
+      const before = module.tax.codes(earlier < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : earlier);
+      rateWarnings = event.lines.flatMap((line, lineIndex) => {
+        const now = taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
+        const then = before.find((candidate) => candidate.key === line.taxCodeKey);
+        if (now === undefined || (then !== undefined && then.rate === now.rate)) return [];
+        return [
+          {
+            code: 'rate_date_assumed' as const,
+            lineIndex,
+            message: `Line ${lineIndex + 1}: the supply date is missing, so tax code ${line.taxCodeKey} is taken as valid on ${rateDate.date}; it differs from the month before. Give the date of the supply to get the right rate.`,
+          },
+        ];
+      });
+    }
+    result = postCashBasis(event, {
+      baseCurrency: organization.baseCurrency,
+      accounts,
+      scheme,
+      vatBasis: profile.vatBasis,
+      taxCodes,
+      taxPointDate: (point) => module.tax.taxPointDate(point),
+    });
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new PostingError('outside_knowledge', error.message);
+    if (error instanceof NotSupportedYetError) throw new PostingError('not_supported_yet', error.message);
+    throw error;
+  }
+  return { result, warnings: [...result.warnings, ...rateWarnings] };
+}
+
 function registerBooking(registry: CommandRegistry, countries: CountryRegistry, kind: BookingKind, name: string, description: string, paymentNote: string): void {
   registry.register(
     defineCommand({
@@ -85,21 +149,7 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
       inverse: 'journal.draft.discard',
       handler: async (input, context) => {
         const organization = await organizationOf(context);
-        const module = countries.get(organization.country);
-        const profile = await context.tx.get(TAX_PROFILE_STORE).at(input.paymentDate);
-        if (profile === undefined) {
-          throw new PostingError('no_tax_profile', `No tax profile period covers ${input.paymentDate}; set one with tax_profile.set.`);
-        }
-        if (profile.profitMethod !== 'cash_basis') {
-          throw new PostingError('unsupported_profit_method', `Profit method ${profile.profitMethod} is not supported yet.`);
-        }
-        const scheme = module.taxProfile.schemes().find((candidate) => candidate.key === profile.vatScheme);
-        if (scheme === undefined) {
-          throw new PostingError('unknown_scheme', `Scheme ${profile.vatScheme} of the tax profile is not offered by the country module.`);
-        }
-        const repository = context.tx.get(LEDGER_STORE);
-        const accounts = await repository.listAccounts({ activeOnly: false });
-        const event: BookingEvent = {
+        const plan = await planBooking(context, countries, {
           kind,
           paymentDate: input.paymentDate,
           supplyDate: input.supplyDate,
@@ -107,48 +157,14 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
           currency: input.currency ?? organization.baseCurrency,
           description: input.description,
           lines: input.lines,
-        };
-        let result;
-        let rateWarnings: Array<{ code: 'rate_date_assumed'; lineIndex: number; message: string }> = [];
-        try {
-          const rateDate = module.tax.rateDate({ paymentDate: input.paymentDate, ...(input.supplyDate !== undefined && { supplyDate: input.supplyDate }) });
-          const taxCodes = module.tax.codes(rateDate.date);
-          if (rateDate.assumed) {
-            const earlier = monthsBefore(input.paymentDate, SUPPLY_LOOKBACK_MONTHS);
-            const before = module.tax.codes(earlier < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : earlier);
-            rateWarnings = input.lines.flatMap((line, lineIndex) => {
-              const now = taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
-              const then = before.find((candidate) => candidate.key === line.taxCodeKey);
-              if (now === undefined || (then !== undefined && then.rate === now.rate)) return [];
-              return [
-                {
-                  code: 'rate_date_assumed' as const,
-                  lineIndex,
-                  message: `Line ${lineIndex + 1}: the supply date is missing, so tax code ${line.taxCodeKey} is taken as valid on ${rateDate.date}; it differs from the month before. Give the date of the supply to get the right rate.`,
-                },
-              ];
-            });
-          }
-          result = postCashBasis(event, {
-            baseCurrency: organization.baseCurrency,
-            accounts,
-            scheme,
-            vatBasis: profile.vatBasis,
-            taxCodes,
-            taxPointDate: (point) => module.tax.taxPointDate(point),
-          });
-        } catch (error) {
-          if (error instanceof OutsideKnowledgeError) throw new PostingError('outside_knowledge', error.message);
-          if (error instanceof NotSupportedYetError) throw new PostingError('not_supported_yet', error.message);
-          throw error;
-        }
-        const entry = await repository.createDraft({
-          entryDate: result.entryDate,
-          description: result.description,
-          sourceType: 'manual',
-          lines: result.lines,
         });
-        return { entry: entryOutput.parse(entry), warnings: [...result.warnings, ...rateWarnings] };
+        const entry = await context.tx.get(LEDGER_STORE).createDraft({
+          entryDate: plan.result.entryDate,
+          description: plan.result.description,
+          sourceType: 'manual',
+          lines: plan.result.lines,
+        });
+        return { entry: entryOutput.parse(entry), warnings: [...plan.warnings] };
       },
     }),
   );

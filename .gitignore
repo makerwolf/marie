@@ -20,3 +20,6 @@ coverage/
 
 # Worktrees of coding agents.
 /.claude/worktrees/
+
+# Receipt files (original documents) and local development data; never committed.
+/.data/

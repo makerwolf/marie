@@ -29,6 +29,15 @@
       "path": "packages/ledger"
     },
     {
+      "path": "packages/files"
+    },
+    {
+      "path": "packages/storage-disk"
+    },
+    {
+      "path": "packages/receipts"
+    },
+    {
       "path": "packages/db"
     },
     {

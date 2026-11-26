@@ -6,10 +6,16 @@
  *
  * Environment: MARIE_DATABASE_URL (application role `marie_app`), MARIE_DEV_PASSWORD
  * (the development user's login), MARIE_DEV_PORT (default 3930), MARIE_DEV_VAT_SCHEME
- * (default AT:standard), MARIE_DEV_DCR=1 (dynamic client registration for MCP hosts
- * that need it). Listens on 127.0.0.1 only. The bootstrap is idempotent and runs at start-up.
+ * (default AT:standard), MARIE_DEV_FILE_DIR (where the original files of receipts are stored;
+ * default `.data/files` under the repository; created owner-only, back it up together with the
+ * database), MARIE_DEV_MAX_FILE_MB (largest receipt file, default 20), MARIE_DEV_DCR=1 (dynamic
+ * client registration for MCP hosts that need it). Listens on 127.0.0.1 only. The bootstrap is
+ * idempotent and runs at start-up.
  */
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createDatabase, createPool } from '@marie/db';
+import { DiskFileStore } from '@marie/storage-disk';
 import { startDevServer } from './app.js';
 import { DEV_LOGIN_NAME } from './bootstrap.js';
 
@@ -32,13 +38,29 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535 || port === 3920) {
   fail(`MARIE_DEV_PORT ${process.env['MARIE_DEV_PORT']} is not usable (3920 is reserved).`);
 }
 
+const maxFileMb = Number(process.env['MARIE_DEV_MAX_FILE_MB'] ?? 20);
+if (!Number.isFinite(maxFileMb) || maxFileMb <= 0 || maxFileMb > 200) {
+  fail(`MARIE_DEV_MAX_FILE_MB ${process.env['MARIE_DEV_MAX_FILE_MB']} is not usable (a number above 0, at most 200).`);
+}
+// Default: `.data/files` under the repository root (this file is packages/server/dist/main.js).
+const fileDirectory = resolve(process.env['MARIE_DEV_FILE_DIR'] ?? join(fileURLToPath(new URL('../../../', import.meta.url)), '.data', 'files'));
+const fileStore = new DiskFileStore({ root: fileDirectory });
+try {
+  await fileStore.ensureRoot();
+} catch (error) {
+  fail(`The file directory ${fileDirectory} cannot be used: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 console.log('MARIE development preview: single user, no sign-in, no UI. Not for real data.');
+console.log(`Receipt files:          ${fileDirectory} (owner-only; limit ${maxFileMb} MB per file; not covered by database backups)`);
 
 const pool = createPool(databaseUrl ?? '', { max: 10, applicationName: 'marie-dev-server' });
 const app = await startDevServer({
   db: createDatabase(pool),
   userPassword: password ?? '',
   port,
+  fileStore,
+  maxFileBytes: Math.floor(maxFileMb * 1024 * 1024),
   log: (line) => console.log(line),
   ...(process.env['MARIE_DEV_VAT_SCHEME'] !== undefined && { vatScheme: process.env['MARIE_DEV_VAT_SCHEME'] }),
   ...(process.env['MARIE_DEV_DCR'] === '1' && { dynamicClientRegistration: {} }),

@@ -67,6 +67,14 @@ export interface CommandDefinition<I = unknown, O = unknown> {
   readonly inverse?: string;
   handler(input: I, context: HandlerContext): O | Promise<O>;
   /**
+   * What the audit log records as the input, for commands whose input must not
+   * be copied into the log: a document's bytes, for example. The audit log
+   * is kept for the whole retention period and chained, so it can never shrink;
+   * it should say what was offered (a hash, a size), not hold it again. Absent:
+   * the validated input is recorded as it is. Must be a pure function of the input.
+   */
+  auditInput?(input: I): unknown;
+  /**
    * Computes what the command would do (for example the entries it would
    * post) without changing any state. Called when an agent's command is held
    * for confirmation, so the human sees the effect before approving. It gets
@@ -404,7 +412,7 @@ export class CommandExecutor {
       ...(actor.grantId !== undefined && { grantId: actor.grantId }),
       channel: context.channel,
       command: command.name,
-      input,
+      input: command.auditInput === undefined ? input : command.auditInput(input),
       output,
       ...confirmation,
     });

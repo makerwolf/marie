@@ -72,6 +72,8 @@ export interface JournalEntry {
   readonly sequenceNo: number | null;
   readonly postedAt: string | null;
   readonly reversesEntryId: string | null;
+  /** The record the entry was made from; for `sourceType` `receipt` the receipt's id. */
+  readonly sourceId?: string | undefined;
   readonly lines: readonly JournalLine[];
 }
 
@@ -107,6 +109,8 @@ export interface NewDraft {
   readonly entryDate: string;
   readonly description: string;
   readonly sourceType: EntrySourceType;
+  /** The record the entry is made from; for a receipt, the receipt's id. */
+  readonly sourceId?: string | undefined;
   readonly lines: readonly JournalLine[];
 }
 
@@ -124,6 +128,7 @@ export type LedgerErrorCode =
   | 'duplicate_template_key'
   | 'duplicate_system_role'
   | 'unknown_account'
+  | 'unknown_receipt'
   | 'inactive_account'
   | 'not_found'
   | 'not_a_draft'

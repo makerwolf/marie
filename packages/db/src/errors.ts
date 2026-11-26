@@ -31,6 +31,10 @@ export function translateDbError(error: unknown): unknown {
       return new LedgerError('duplicate_system_role', 'Another account already has this system role.');
     }
   }
+  // A line that points at a receipt the organization does not have (0007_receipts.sql).
+  if (pgError.code === '23503' && pgError.constraint === 'journal_line_receipt_fk') {
+    return new LedgerError('unknown_receipt', 'A line refers to a receipt that does not exist.');
+  }
   // The exclusion constraint on tax profile periods.
   if (pgError.code === '23P01' && pgError.constraint === 'tax_profile_period_no_overlap') {
     return new LedgerError('tax_profile_overlap', 'The tax profile period overlaps an existing one.');
