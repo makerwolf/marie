@@ -1,5 +1,6 @@
 import type { de } from './messages-de';
 import { receiptsEn } from './messages-receipts-en';
+import { agentsEn } from './messages-agents-en';
 import { vatEn } from './messages-vat-en';
 
 /**
@@ -9,6 +10,7 @@ import { vatEn } from './messages-vat-en';
 export const en: Record<keyof typeof de, string> = {
   ...receiptsEn,
   ...vatEn,
+  ...agentsEn,
   // --- common
   'common.close': 'Close',
   'common.loading': 'Loading …',
@@ -172,7 +174,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'All bookings, the most recently created first.',
+  'journal.lead': 'All bookings, ordered by booking date: the latest first.',
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',
@@ -269,12 +271,7 @@ export const en: Record<keyof typeof de, string> = {
   'settings.codes.close': 'Done',
 
   // --- placeholders of areas that are planned
-  'coming.title': 'Comes with the next step',
   'coming.journal': 'Go to the journal',
-  'coming.approvals.what': 'Here you see what a connected agent wants to book, with a preview, and approve or decline it.',
-  'coming.approvals.step': 'Approvals: the next step of the web app.',
-  'coming.vat.what': 'Here your VAT return takes shape: figures per period, with drill-down to the single booking and receipt.',
-  'coming.vat.step': 'VAT: the step after approvals.',
   'notFound.title': 'Page not found',
   'notFound.lead': 'There is no such address in MARIE.',
 

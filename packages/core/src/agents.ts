@@ -30,6 +30,47 @@ export interface AgentActivityEntry {
   readonly channel: string;
   readonly confirmedByUserId: string | null;
   readonly pendingActionId: string | null;
+  /** The record the command worked on, when it is one a screen can open (a journal entry or a receipt). */
+  readonly subject: ActivitySubject | null;
+}
+
+/** What a command acted on, as far as the audit entry's output tells: enough to link to the entry or the receipt. */
+export interface ActivitySubject {
+  readonly kind: 'journal_entry' | 'receipt';
+  readonly id: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const idOf = (value: unknown): string | undefined => (isRecord(value) && typeof value['id'] === 'string' ? value['id'] : undefined);
+
+/**
+ * The journal entry or receipt behind an audited command, read from the command's recorded output (the shapes are those
+ * of the commands' output schemas). Unknown commands and outputs give nothing.
+ */
+export function activitySubject(command: string, output: unknown): ActivitySubject | null {
+  if (!isRecord(output)) return null;
+  const entry = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'journal_entry', id });
+  const receipt = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'receipt', id });
+  switch (command) {
+    case 'journal.post':
+    case 'journal.reverse':
+    case 'journal.draft.create':
+      return entry(idOf(output));
+    case 'booking.record_expense':
+    case 'booking.record_income':
+      return entry(idOf(output['entry']));
+    case 'receipt.book':
+      return entry(idOf(output['entry'])) ?? receipt(idOf(output['receipt']));
+    case 'receipt.capture':
+      return receipt(idOf(output['receipt']));
+    case 'receipt.update':
+    case 'receipt.mark_ready':
+    case 'receipt.reject':
+    case 'receipt.reopen':
+      return receipt(idOf(output));
+    default:
+      return null;
+  }
 }
 
 /** Transaction-scoped, for the organization of the unit of work. */
@@ -121,6 +162,7 @@ export function registerAgentCommands(registry: CommandRegistry): void {
             channel: z.string(),
             confirmedByUserId: z.string().nullable(),
             pendingActionId: z.string().nullable(),
+            subject: z.object({ kind: z.enum(['journal_entry', 'receipt']), id: z.string() }).nullable(),
           }),
         ),
         nextBeforeSeq: z.int().nullable(),

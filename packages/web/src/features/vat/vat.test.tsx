@@ -29,13 +29,13 @@ const PERIODS = {
 
 const CONTRIBUTION = { entryId: 'e-1', sequenceNo: 3, entryDate: '2026-07-03', entryDescription: 'Büromaterial', journalLineId: 'l-1', position: 1, accountId: 'a-exp', accountKey: 'at:ea.advertising', taxCode: 'AT:vat.standard', taxPointDate: '2026-07-03', side: 'input', amountType: 'tax', amount: 6000 };
 const LINES = [
-  { lineKey: '000', label: 'Gesamtbetrag der Lieferungen', amount: 100_000, origin: 'ledger', contributions: [] },
-  { lineKey: '060', label: 'Vorsteuer', amount: 6000, origin: 'ledger', contributions: [CONTRIBUTION] },
+  { lineKey: '000', label: 'Gesamtbetrag der Lieferungen', labels: { 'de-AT': 'Gesamtbetrag der Lieferungen', en: 'Total of supplies' }, amount: 100_000, origin: 'ledger', contributions: [] },
+  { lineKey: '060', label: 'Vorsteuer', labels: { 'de-AT': 'Vorsteuer', en: 'Input tax' }, amount: 6000, origin: 'ledger', contributions: [CONTRIBUTION] },
 ];
 const SUMMARY = [
   { key: 'output_tax', label: 'USt', amount: 20_000, estimate: true },
   { key: 'input_tax', label: 'VSt', amount: 6000, estimate: true },
-  { key: 'payable', label: 'Zahllast', amount: 14_000, estimate: true, note: 'Computed by the module, not by the authority.' },
+  { key: 'payable', label: 'Zahllast', amount: 14_000, estimate: true, noteKey: 'estimate_inferred', note: 'Computed by the module, not by the authority.' },
 ];
 const COMPUTED = (extra: Record<string, unknown> = {}) => ({
   formKey: 'AT:U30', formVersion: '2026-07', period: { from: '2026-07-01', to: '2026-07-31' }, lines: LINES, summary: SUMMARY, problems: [], warnings: [],
@@ -78,6 +78,14 @@ describe('VAT overview', () => {
     expect(within(rows[5] as HTMLElement).getByText('Korrektur begonnen')).toBeInTheDocument();
     expect(within(rows[6] as HTMLElement).getByText('2 Fehler')).toBeInTheDocument();
     expect(within(rows[6] as HTMLElement).getByText(/gesperrt/u)).toBeInTheDocument();
+    // The "Hinweise" cell is a plain table cell in every row: a flex or grid cell loses its row divider. The stacking happens in a box inside it.
+    for (const row of rows) {
+      const cell = within(row as HTMLElement).getByTestId('notes-cell');
+      expect(cell.tagName).toBe('TD');
+      expect(cell.className).toBe('');
+      expect(cell.firstElementChild?.tagName).toBe('DIV');
+      expect(Array.from((row as HTMLElement).children).map((child) => child.tagName)).toEqual(['TH', 'TD', 'TD', 'TD', 'TD']);
+    }
   });
 
   it('names months in the language, and a period opens the period page', async () => {
@@ -102,6 +110,24 @@ describe('VAT overview', () => {
 });
 
 describe('VAT period', () => {
+  it('shows the lines in the language: the form\'s own German wording, or the module\'s English one marked as unofficial; the estimate note comes by key', async () => {
+    mockApi(routes());
+    const german = renderApp('/vat/month/2026/7');
+    const germanLines = await screen.findByTestId('vat-lines');
+    expect(within(germanLines).getByText('Vorsteuer')).toBeInTheDocument();
+    expect(screen.queryByTestId('unofficial-wording')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Die Behörde berechnet diesen Betrag selbst/u)).toBeInTheDocument();
+    expect(screen.queryByText('Computed by the module, not by the authority.')).not.toBeInTheDocument();
+    german.unmount();
+
+    renderApp('/vat/month/2026/7', { locale: 'en' });
+    const englishLines = await screen.findByTestId('vat-lines');
+    expect(within(englishLines).getByText('Input tax')).toBeInTheDocument();
+    expect(within(englishLines).getByText('Total of supplies')).toBeInTheDocument();
+    expect(screen.getByTestId('unofficial-wording')).toHaveTextContent('unofficial translation');
+    expect(screen.getByText(/The authority computes this amount itself/u)).toBeInTheDocument();
+  });
+
   it('shows the lines, drills down from a figure to its booking, marks the estimate, and shows nothing as an action to a read-only role', async () => {
     mockApi(routes({}, 'accountant_readonly'));
     const user = userEvent.setup();
@@ -119,7 +145,7 @@ describe('VAT period', () => {
     // The estimate is marked and carries the server's note.
     const estimate = screen.getByTestId('vat-estimate');
     expect(within(estimate).getByText('Schätzung')).toBeInTheDocument();
-    expect(within(estimate).getByText('Computed by the module, not by the authority.')).toBeInTheDocument();
+    expect(within(estimate).getByText(/Die Behörde berechnet diesen Betrag selbst/u)).toBeInTheDocument();
     expect(within(estimate).getByText('Voraussichtliche Zahllast')).toBeInTheDocument();
     // No write scope: no action buttons.
     expect(screen.getByText(/nicht vorbereiten, exportieren oder einreichen/u)).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { Suspense, lazy, useState, type FormEvent } from 'react';
 import type { TotpEnrolment as Enrolment } from '../../api/auth';
 import { useI18n } from '../../i18n';
 import { useCopy } from '../../lib/hooks';
@@ -7,8 +7,10 @@ import { ErrorNotice } from '../../ui/Alert';
 import { CodeField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import styles from './Auth.module.css';
-import { QrCode } from './QrCode';
 import { normalizeCode } from './code';
+
+// The QR code library is its own file: it is fetched only when a code is to be drawn.
+const QrCode = lazy(() => import('./QrCode').then((module) => ({ default: module.QrCode })));
 
 /** The key in groups of four, as authenticator apps show it: `JBSW Y3DP EHPK 3PXP`. */
 export function groupKey(secret: string): string {
@@ -41,7 +43,9 @@ export function TotpEnrolment({ enrolment, confirm, submitLabel }: { enrolment: 
         <li>{t('totp.step.confirm')}</li>
       </ol>
       <div className={styles['enrol']}>
-        <QrCode text={enrolment.otpauthUri} label={t('totp.qr.label')} />
+        <Suspense fallback={<div className={styles['qrPlaceholder']} role="status" aria-label={t('common.loading')} />}>
+          <QrCode text={enrolment.otpauthUri} label={t('totp.qr.label')} />
+        </Suspense>
         <div className="stack-sm">
           <p className="label" id="totp-key-label">
             <strong>{t('totp.key.label')}</strong>

@@ -174,7 +174,12 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   }
 
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
-    const ordered = filter.order === 'newest' ? [...this.#entries].reverse() : this.#entries;
+    const ordered =
+      filter.order === 'date'
+        ? [...this.#entries].sort((a, b) => (a.entryDate === b.entryDate ? (a.id < b.id ? 1 : -1) : a.entryDate < b.entryDate ? 1 : -1))
+        : filter.order === 'newest'
+          ? [...this.#entries].reverse()
+          : this.#entries;
     const start = filter.afterId === undefined ? 0 : ordered.findIndex((entry) => entry.id === filter.afterId) + 1;
     return ordered
       .slice(start)

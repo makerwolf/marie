@@ -63,7 +63,7 @@ export class PgPendingActionStore implements PendingActionStore {
     }
     const result = await this.#db
       .updateTable('pending_action')
-      .set({ status: action.status, decided_by_user_id: action.decidedByUserId ?? null, decided_at: sql`now()` })
+      .set({ status: action.status, decided_by_user_id: action.decidedByUserId ?? null, decided_at: action.decidedAt === undefined ? sql`now()` : new Date(action.decidedAt) })
       .where('id', '=', action.id)
       .where('status', '=', 'pending')
       .executeTakeFirst();
@@ -97,6 +97,7 @@ function toAction(row: {
   requested_at: Date;
   status: PendingStatus;
   decided_by_user_id: string | null;
+  decided_at: Date | null;
 }): PendingAction {
   return {
     id: row.id,
@@ -108,6 +109,7 @@ function toAction(row: {
     channel: row.channel,
     status: row.status,
     ...(row.decided_by_user_id !== null && { decidedByUserId: row.decided_by_user_id }),
+    ...(row.decided_at !== null && { decidedAt: row.decided_at.toISOString() }),
     ...(row.preview !== null && { preview: row.preview }),
   };
 }

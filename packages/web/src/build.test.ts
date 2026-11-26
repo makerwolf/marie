@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { PDF_OPTIONS } from './features/receipts/viewer/pdf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -113,5 +114,65 @@ describe('the build output', () => {
     const names = (await files(out)).map((file) => file.slice(out.length));
     expect(names.filter((name) => /(^|\/)(sw|service-worker|workbox)[^/]*\.js$/u.test(name))).toEqual([]);
     expect(await readFile(join(out, 'index.html'), 'utf8')).not.toMatch(/serviceWorker/u);
+  });
+
+  it('ships exactly the pdf.js data files the viewer can use, with their licences, and no WebAssembly and no script sandbox', async () => {
+    const shipped = (await files(join(out, 'pdfjs'))).map((file) => file.slice(join(out, 'pdfjs').length + 1)).sort();
+    const directories = new Set(shipped.map((name) => name.split('/')[0]));
+    expect([...directories].sort()).toEqual(['cmaps', 'standard_fonts', 'wasm']);
+    // The decoders as JavaScript, plus the licence files of everything bundled with them (kept: their terms ask for it).
+    expect(shipped.filter((name) => name.startsWith('wasm/'))).toEqual([
+      'wasm/LICENSE_JBIG2',
+      'wasm/LICENSE_OPENJPEG',
+      'wasm/LICENSE_PDFJS_JBIG2',
+      'wasm/LICENSE_PDFJS_OPENJPEG',
+      'wasm/LICENSE_PDFJS_QCMS',
+      'wasm/LICENSE_PDFJS_QUICKJS',
+      'wasm/LICENSE_QCMS',
+      'wasm/LICENSE_QUICKJS',
+      'wasm/jbig2_nowasm_fallback.js',
+      'wasm/openjpeg_nowasm_fallback.js',
+    ]);
+    expect(shipped.filter((name) => name.startsWith('standard_fonts/'))).toEqual(
+      [
+        'FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb',
+        'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LICENSE_FOXIT', 'LICENSE_LIBERATION', 'LiberationSans-Bold.ttf',
+        'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf',
+      ].map((name) => `standard_fonts/${name}`),
+    );
+    expect(shipped.filter((name) => name.startsWith('cmaps/')).every((name) => /^cmaps\/(LICENSE|[A-Za-z0-9-]+\.bcmap)$/u.test(name))).toBe(true);
+    expect(shipped.filter((name) => name.startsWith('cmaps/')).length).toBeGreaterThan(100);
+    // No module that needs 'wasm-unsafe-eval', and not the sandbox that runs the JavaScript inside PDFs.
+    expect(shipped.filter((name) => /\.wasm$|quickjs-eval|\.icc$/u.test(name))).toEqual([]);
+    expect((await files(out)).filter((file) => /\.wasm$/u.test(file))).toEqual([]);
+  });
+
+  it('opens PDFs with scripting, eval and WebAssembly switched off, and asks for nothing but its own data', () => {
+    expect(PDF_OPTIONS).toMatchObject({ enableScripting: false, isEvalSupported: false, useWasm: false, disableFontFace: true, useSystemFonts: false });
+    for (const key of ['cMapUrl', 'standardFontDataUrl', 'wasmUrl'] as const) expect(PDF_OPTIONS[key], key).toMatch(/^\/pdfjs\//u);
+  });
+
+  it('keeps pdf.js, the QR code and the settings and review screens out of the first file', async () => {
+    const html = await readFile(join(out, 'index.html'), 'utf8');
+    const entry = /<script[^>]+src="\/(assets\/[^"]+\.js)"/u.exec(html)?.[1] ?? '';
+    expect(entry).not.toBe('');
+    const entryText = await readFile(join(out, entry), 'utf8');
+    const chunks = (await files(join(out, 'assets'))).filter((file) => /\.m?js$/u.test(file));
+    const withText = await Promise.all(chunks.map(async (file) => ({ file, text: await readFile(file, 'utf8') })));
+    const holding = (needle: string): string[] => withText.filter((chunk) => chunk.text.includes(needle)).map((chunk) => chunk.file.slice(out.length + 1));
+    // Each of these strings belongs to one library or screen: it must be in a file of its own, never in the entry.
+    for (const needle of ['code length overflow', 'Invalid PDF structure', 'settings-sessions']) {
+      const found = holding(needle);
+      expect(found.length, `${needle} is bundled`).toBeGreaterThan(0);
+      expect(found, `${needle} must not be in the first file`).not.toContain(entry);
+    }
+    // A budget with some room (it was 628 kB before the split); a screen or library that creeps back in shows up here.
+    expect(entryText.length).toBeLessThan(620_000);
+    // The preloads of index.html are the first file's own imports: they must not pull in the lazy parts either.
+    for (const match of html.matchAll(/rel="modulepreload"[^>]*href="\/(assets\/[^"]+)"/gu)) {
+      const text = await readFile(join(out, match[1] as string), 'utf8');
+      expect(text).not.toContain('code length overflow');
+      expect(text).not.toContain('Invalid PDF structure');
+    }
   });
 });

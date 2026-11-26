@@ -17,6 +17,7 @@
   "dependencies": {
     "@marie/core": "workspace:*",
     "@marie/mcp-server": "workspace:*",
+    "@marie/shared-ui": "workspace:*",
     "jose": "6.2.17",
     "oidc-provider": "9.15.1"
   },

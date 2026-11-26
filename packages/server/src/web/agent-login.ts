@@ -32,7 +32,15 @@ export function offerableScopes(roles: RoleScopes, role: string): ReadonlySet<st
 function failure<T>(error: unknown): LoginResult<T> {
   if (error instanceof HttpError) {
     const restart = error.reason === 'invalid_pending_token' || (error.reason === 'invalid_code' && error.extra['attemptsLeft'] === 0);
-    return { ok: false, status: error.status, message: error.message, ...(restart && { restart: true }) };
+    const seconds = error.extra['retryAfterSeconds'];
+    return {
+      ok: false,
+      status: error.status,
+      message: error.message,
+      reason: error.reason,
+      ...(typeof seconds === 'number' && { retryAfterSeconds: seconds }),
+      ...(restart && { restart: true }),
+    };
   }
   throw error;
 }

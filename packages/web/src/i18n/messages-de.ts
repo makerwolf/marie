@@ -5,11 +5,13 @@
  * ICU MessageFormat: `{name}` inserts, `{count, plural, one {...} other {...}}` counts.
  */
 import { receiptsDe } from './messages-receipts-de';
+import { agentsDe } from './messages-agents-de';
 import { vatDe } from './messages-vat-de';
 
 export const de = {
   ...receiptsDe,
   ...vatDe,
+  ...agentsDe,
   // --- common
   'common.close': 'Schließen',
   'common.loading': 'Wird geladen …',
@@ -173,7 +175,7 @@ export const de = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'Alle Buchungen, die zuletzt angelegten zuerst.',
+  'journal.lead': 'Alle Buchungen, nach Buchungsdatum geordnet: das späteste zuerst.',
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
@@ -270,12 +272,7 @@ export const de = {
   'settings.codes.close': 'Fertig',
 
   // --- placeholders of areas that are planned
-  'coming.title': 'Kommt mit dem nächsten Schritt',
   'coming.journal': 'Zum Journal',
-  'coming.approvals.what': 'Hier sehen Sie, was ein angebundener Agent buchen möchte, samt Vorschau, und geben es frei oder lehnen es ab.',
-  'coming.approvals.step': 'Freigaben: nächster Schritt der Weboberfläche.',
-  'coming.vat.what': 'Hier entsteht Ihre Umsatzsteuervoranmeldung: Zahlen je Zeitraum, mit Einblick bis zur einzelnen Buchung und zum Beleg.',
-  'coming.vat.step': 'Umsatzsteuer: der Schritt nach den Freigaben.',
   'notFound.title': 'Seite nicht gefunden',
   'notFound.lead': 'Diese Adresse gibt es in MARIE nicht.',
 

@@ -828,6 +828,19 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       if (declinedFirst.status === 'confirmation_required') {
         const declined = await client.post(`/api/pending-actions/${declinedFirst.pendingActionId}/decline`);
         expect(declined.json()).toEqual({ status: 'declined', pendingActionId: declinedFirst.pendingActionId });
+
+        // The history: decisions of agents that act for this user only, newest decision first, paged by a stable cursor.
+        const page1 = (await client.get('/api/pending-actions?status=decided&limit=1')).json();
+        expect(page1.pendingActions.map((action: { id: string }) => action.id)).toEqual([declinedFirst.pendingActionId]);
+        expect(page1.pendingActions[0]).toMatchObject({ status: 'rejected', decidedByUserId: owner.userId });
+        expect(page1.nextBefore).toEqual(expect.stringContaining('|'));
+        const page2 = (await client.get(`/api/pending-actions?status=decided&limit=1&before=${encodeURIComponent(page1.nextBefore)}`)).json();
+        expect(page2.pendingActions.map((action: { id: string }) => action.id)).toEqual([pendingId]);
+        expect(page2.pendingActions[0]).toMatchObject({ status: 'approved', decidedByUserId: owner.userId });
+        expect(page2.nextBefore).toBeNull();
+        // The other user's held action is not in anyone else's history, and a filter by one outcome works.
+        expect(((await client.get('/api/pending-actions?status=approved')).json().pendingActions as unknown[]).length).toBe(1);
+        expect(((await client.get('/api/pending-actions?status=rejected')).json().pendingActions as unknown[]).length).toBe(1);
       }
     });
   });

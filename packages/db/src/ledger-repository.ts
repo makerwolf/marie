@@ -309,12 +309,18 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
+    const byDate = filter.order === 'date';
     const newest = filter.order === 'newest';
-    let query = this.#db.selectFrom('journal_entry').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
+    let query = this.#db.selectFrom('journal_entry').selectAll().limit(filter.limit);
+    query = byDate ? query.orderBy('entry_date', 'desc').orderBy('id', 'desc') : query.orderBy('id', newest ? 'desc' : 'asc');
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.from !== undefined) query = query.where('entry_date', '>=', filter.from);
     if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
-    if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
+    if (filter.afterId !== undefined) {
+      query = byDate
+        ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)
+        : query.where('id', newest ? '<' : '>', filter.afterId);
+    }
     return (await query.execute()).map(toSummary);
   }
 

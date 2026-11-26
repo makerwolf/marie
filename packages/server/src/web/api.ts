@@ -6,7 +6,7 @@
  * cross-site rule, then routing, then authentication where the route needs it, then the body (bounded), then the work.
  * An unauthenticated caller never makes the server read a large body.
  */
-import { CommandExecutor, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { CommandExecutor, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
 import { FileError, base64Length } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
@@ -33,6 +33,13 @@ import {
   type TransportOptions,
 } from './security.js';
 
+/** What a person needs to connect an agent such as Claude Code. */
+export interface AgentConnectionInfo {
+  readonly mcpUrl: string;
+  readonly issuer: string;
+  readonly clientId: string;
+}
+
 export interface ApiOptions {
   readonly db: Db;
   readonly registry: CommandRegistry;
@@ -46,6 +53,8 @@ export interface ApiOptions {
   readonly trustedProxies?: number | undefined;
   /** Must be the limit the receipt commands were registered with. Default 20 MB. */
   readonly maxFileBytes: number;
+  /** How an agent connects (MCP address, authorization server, client id); read per request, because the port is known late. */
+  readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
   readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
   readonly log?: ((line: string) => void) | undefined;
 }
@@ -75,6 +84,15 @@ interface RequestInfo {
 export interface ApiHandler {
   /** Handles the request if its path is under /api and resolves true; resolves false for any other path. */
   (req: IncomingMessage, res: ServerResponse): Promise<boolean>;
+}
+
+/** The history cursor is `<decision time>|<id>`; anything else is a client error. */
+function parseHistoryCursor(text: string): { readonly at: string; readonly id: string } {
+  const [at, id, ...rest] = text.split('|');
+  if (at === undefined || id === undefined || rest.length > 0 || Number.isNaN(Date.parse(at)) || !UUID.test(id)) {
+    throw new HttpError(400, 'invalid_input', 'before is not a valid cursor.');
+  }
+  return { at, id };
 }
 
 export function createApiHandler(options: ApiOptions): ApiHandler {
@@ -294,26 +312,51 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const signed = await authenticate(req);
     humanOnly(signed);
     const context = commandContext(signed);
-    const status = new URL(req.url ?? '/', 'http://x').searchParams.get('status') ?? 'pending';
-    if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
-      throw new HttpError(400, 'invalid_input', 'status must be pending, approved or rejected.');
+    const params = new URL(req.url ?? '/', 'http://x').searchParams;
+    const status = params.get('status') ?? 'pending';
+    if (status !== 'pending' && status !== 'approved' && status !== 'rejected' && status !== 'decided') {
+      throw new HttpError(400, 'invalid_input', 'status must be pending, approved, rejected or decided.');
     }
-    const actions = await unitOfWork.run(context, async (scope) => scope.pending.list(context.organizationId, { status }));
-    // Only the actions of agents that act for this user: they are the only ones this user may decide.
-    sendJson(res, 200, {
-      pendingActions: actions
-        .filter((action) => action.requestedBy.onBehalfOfUserId === signed.userId)
-        .map((action) => ({
-          id: action.id,
-          command: action.command,
-          input: action.input,
-          preview: action.preview ?? null,
-          status: action.status,
-          requestedAt: action.requestedAt,
-          channel: action.channel,
-          requestedBy: { type: action.requestedBy.type, id: action.requestedBy.id, grantId: action.requestedBy.grantId ?? null },
-        })),
+    const limitText = params.get('limit');
+    const limit = limitText === null ? 50 : Number(limitText);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'invalid_input', 'limit must be a whole number from 1 to 200.');
+    const before = params.get('before');
+    const cursor = before === null ? undefined : parseHistoryCursor(before);
+    const actions = await unitOfWork.run(context, async (scope) => {
+      if (status !== 'decided') return scope.pending.list(context.organizationId, { status });
+      return [...(await scope.pending.list(context.organizationId, { status: 'approved' })), ...(await scope.pending.list(context.organizationId, { status: 'rejected' }))];
     });
+    // Only the actions of agents that act for this user: they are the only ones this user may decide.
+    const own = actions.filter((action) => action.requestedBy.onBehalfOfUserId === signed.userId);
+    // Decided actions: newest decision first, paged by a stable (time, id) cursor. Pending ones: oldest first.
+    const decidedKey = (action: PendingAction): string => action.decidedAt ?? action.requestedAt;
+    const ordered = status === 'pending' ? own : own.sort((a, b) => (decidedKey(a) === decidedKey(b) ? (a.id < b.id ? 1 : -1) : decidedKey(a) < decidedKey(b) ? 1 : -1));
+    const afterCursor =
+      cursor === undefined ? ordered : ordered.filter((action) => decidedKey(action) < cursor.at || (decidedKey(action) === cursor.at && action.id < cursor.id));
+    const page = status === 'pending' ? afterCursor : afterCursor.slice(0, limit);
+    const last = page[page.length - 1];
+    sendJson(res, 200, {
+      pendingActions: page.map((action) => ({
+        id: action.id,
+        command: action.command,
+        input: action.input,
+        preview: action.preview ?? null,
+        status: action.status,
+        requestedAt: action.requestedAt,
+        decidedAt: action.decidedAt ?? null,
+        decidedByUserId: action.decidedByUserId ?? null,
+        channel: action.channel,
+        requestedBy: { type: action.requestedBy.type, id: action.requestedBy.id, grantId: action.requestedBy.grantId ?? null },
+      })),
+      nextBefore: status !== 'pending' && last !== undefined && afterCursor.length > page.length ? `${decidedKey(last)}|${last.id}` : null,
+    });
+  });
+  route('GET', '/api/agent-connection', async (req, res) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    const connection = options.agentConnection?.();
+    if (connection === undefined) throw new HttpError(404, 'not_found', 'Agent access is not available.');
+    sendJson(res, 200, connection);
   });
   route('POST', '/api/pending-actions/([0-9a-f-]{36})/(approve|decline)', async (req, res, info) => {
     const signed = await authenticate(req);

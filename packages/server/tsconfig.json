@@ -40,6 +40,9 @@
     },
     {
       "path": "../import-sevdesk"
+    },
+    {
+      "path": "../shared-ui"
     }
   ]
 }

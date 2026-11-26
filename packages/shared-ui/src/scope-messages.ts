@@ -1,0 +1,98 @@
+/**
+ * The wording of scopes and risk classes, shared by the consent page and the connected-agents screen so that a person
+ * reads the same words when granting and when looking at a grant. Plain language first; the commands behind a scope are
+ * shown on demand by both. A scope this table does not know is shown by its own name with a generic sentence, never hidden.
+ */
+import type { Locale } from './locale.js';
+
+export interface ScopeText {
+  readonly title: string;
+  readonly text: string;
+}
+
+type Wording = Readonly<Record<Locale, ScopeText>>;
+
+const SCOPES: Readonly<Record<string, Wording>> = {
+  'ledger:read': {
+    'de-AT': { title: 'Buchhaltung ansehen', text: 'Konten, Buchungen, Steuereinstellungen, Umsatzsteuerzeiträume und Voranmeldungen lesen. Es wird nichts verändert.' },
+    en: { title: 'View the books', text: 'Read accounts, entries, tax settings, VAT periods and returns. Nothing is changed.' },
+  },
+  'ledger:write': {
+    'de-AT': { title: 'Konten und Entwürfe vorbereiten', text: 'Konten anlegen, Buchungsentwürfe erstellen und verwerfen, Kontenplan und Steuereinstellungen vorschlagen. Gebuchte Einträge bleiben unberührt; Vorhaben, die sich nicht rückgängig machen lassen, warten auf Ihre Freigabe.' },
+    en: { title: 'Prepare accounts and drafts', text: 'Create accounts, draft and discard entries, propose the chart of accounts and tax settings. Posted entries stay untouched; actions that cannot be undone wait for your approval.' },
+  },
+  'ledger:post': {
+    'de-AT': { title: 'Buchungen festschreiben', text: 'Entwürfe buchen, gebuchte Einträge stornieren und Geschäftsjahre abschließen. Jede dieser Handlungen wartet auf Ihre Freigabe.' },
+    en: { title: 'Post entries', text: 'Post drafts, reverse posted entries and close fiscal years. Each of these actions waits for your approval.' },
+  },
+  'receipts:read': {
+    'de-AT': { title: 'Belege ansehen', text: 'Belege mit Beträgen und Status lesen. Die Dateien selbst gehören zu einer eigenen Berechtigung.' },
+    en: { title: 'View receipts', text: 'Read receipts with their amounts and status. The files themselves need their own permission.' },
+  },
+  'receipts:write': {
+    'de-AT': { title: 'Belege erfassen und bearbeiten', text: 'Belege anlegen, ändern, als bereit markieren, ablehnen und daraus Buchungsentwürfe erstellen.' },
+    en: { title: 'Capture and edit receipts', text: 'Add and change receipts, mark them ready, reject them and prepare draft entries from them.' },
+  },
+  'files:read': {
+    'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },
+    en: { title: 'Read receipt files', text: 'Fetch the content of receipt files (PDF, images). Every access is recorded in the access log.' },
+  },
+  'filings:write': {
+    'de-AT': { title: 'Voranmeldungen vorbereiten', text: 'Umsatzsteuervoranmeldungen als Entwurf berechnen und verwerfen. „Als eingereicht markieren“ und Korrekturen warten auf Ihre Freigabe.' },
+    en: { title: 'Prepare VAT returns', text: 'Compute and discard VAT return drafts. Marking a return as submitted and starting a correction wait for your approval.' },
+  },
+  'import:write': {
+    'de-AT': { title: 'Daten aus einem anderen System übernehmen', text: 'Konten, Buchungen und Belege aus einem Altsystem importieren. Jeder Importschritt wartet auf Ihre Freigabe.' },
+    en: { title: 'Import data from another system', text: 'Import accounts, entries and receipts from a previous system. Each import step waits for your approval.' },
+  },
+  'audit:read': {
+    'de-AT': { title: 'Prüfprotokoll kontrollieren', text: 'Prüfen, ob das Änderungsprotokoll lückenlos und unverändert ist.' },
+    en: { title: 'Check the audit log', text: 'Verify that the change log is complete and unaltered.' },
+  },
+  'agents:read': {
+    'de-AT': { title: 'Verbundene Agenten ansehen', text: 'Nur für Personen: Zugänge und Aktivität verbundener Agenten ansehen.' },
+    en: { title: 'View connected agents', text: 'People only: see the access and activity of connected agents.' },
+  },
+  'agents:write': {
+    'de-AT': { title: 'Agentenzugänge widerrufen', text: 'Nur für Personen: einen Agentenzugang widerrufen.' },
+    en: { title: 'Revoke agent access', text: 'People only: revoke an agent connection.' },
+  },
+  'file_access:read': {
+    'de-AT': { title: 'Zugriffsprotokoll der Dateien ansehen', text: 'Nur für Personen: sehen, wer welche Belegdatei geöffnet hat.' },
+    en: { title: 'View the file access log', text: 'People only: see who opened which receipt file.' },
+  },
+};
+
+const GENERIC: Readonly<Record<Locale, (scope: string) => ScopeText>> = {
+  'de-AT': (scope) => ({ title: scope, text: 'Eine Berechtigung, für die es noch keine Beschreibung gibt. Die zugehörigen Befehle sind unten aufgeführt.' }),
+  en: (scope) => ({ title: scope, text: 'A permission without a description yet. The commands behind it are listed below.' }),
+};
+
+export function describeScope(scope: string, locale: Locale): ScopeText {
+  return SCOPES[scope]?.[locale] ?? GENERIC[locale](scope);
+}
+
+export type RiskKey = 'read' | 'draft' | 'book' | 'irreversible';
+
+const RISKS: Readonly<Record<RiskKey, Wording>> = {
+  read: {
+    'de-AT': { title: 'Lesen', text: 'verändert nichts' },
+    en: { title: 'Read', text: 'changes nothing' },
+  },
+  draft: {
+    'de-AT': { title: 'Entwurf', text: 'bereitet vor und lässt sich zurücknehmen' },
+    en: { title: 'Draft', text: 'prepares something and can be taken back' },
+  },
+  book: {
+    'de-AT': { title: 'Buchen', text: 'schreibt in die Bücher; wartet auf Ihre Freigabe' },
+    en: { title: 'Post', text: 'writes to the books; waits for your approval' },
+  },
+  irreversible: {
+    'de-AT': { title: 'Nicht rückgängig', text: 'lässt sich nicht zurücknehmen; wartet auf Ihre Freigabe' },
+    en: { title: 'Irreversible', text: 'cannot be taken back; waits for your approval' },
+  },
+};
+
+export function describeRisk(risk: RiskKey, locale: Locale): ScopeText {
+  return RISKS[risk][locale];
+}

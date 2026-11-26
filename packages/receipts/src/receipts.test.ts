@@ -47,7 +47,7 @@ const toy: CountryModule = {
     },
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
-  forms: { versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
+  forms: { lineLabels: () => ({}), versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
   retention: { retainUntil: (_type, relatesTo) => `${Number(relatesTo.slice(0, 4)) + 7}-12-31` },
   conformance: { fixtures: () => [] },

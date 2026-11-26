@@ -5,6 +5,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
   useNavigate,
   type RouterHistory,
@@ -12,17 +13,16 @@ import {
 import { setupApi, type SessionView } from '../api/auth';
 import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
+import { AgentsPage } from '../features/agents/AgentsPage';
+import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
-import { ReviewPage } from '../features/receipts/ReviewPage';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
-import { ComingNext } from '../features/placeholders/ComingNext';
-import { SettingsPage } from '../features/settings/Settings';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
 import { useI18n } from '../i18n';
 import { ErrorNotice } from '../ui/Alert';
@@ -74,6 +74,15 @@ function RouteError({ error, reset }: { error: unknown; reset: () => void }) {
         </button>
       </div>
     </main>
+  );
+}
+
+function Loading() {
+  const { t } = useI18n();
+  return (
+    <p role="status" className="muted">
+      {t('common.loading')}
+    </p>
   );
 }
 
@@ -185,15 +194,28 @@ const receiptsRoute = createRoute({
     return <ReceiptList status={status ?? 'inbox'} />;
   },
 });
+const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewPage'), 'ReviewPage');
+const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
 const receiptRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts/$receiptId',
+  // The review page carries the document viewer (and with it pdf.js): it is its own file, fetched when a receipt is opened.
   component: function ReceiptRoute() {
     const { receiptId } = receiptRoute.useParams();
     return <ReviewPage receiptId={receiptId} />;
   },
 });
-const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: 'approvals', component: () => <ComingNext title="nav.approvals" what="coming.approvals.what" step="coming.approvals.step" /> });
+const approvalsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'approvals',
+  validateSearch: (search: Record<string, unknown>): { tab?: 'history' } => (search['tab'] === 'history' ? { tab: 'history' } : {}),
+  component: function ApprovalsRoute() {
+    const { tab } = approvalsRoute.useSearch();
+    const current: ApprovalsTab = tab ?? 'pending';
+    return <ApprovalsPage tab={current} />;
+  },
+});
+const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: 'agents', component: AgentsPage });
 const vatRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'vat',
@@ -231,11 +253,11 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
-  return createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true, ...(history !== undefined && { history }) });
+  return createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true, defaultPendingComponent: Loading, defaultPendingMs: 300, ...(history !== undefined && { history }) });
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

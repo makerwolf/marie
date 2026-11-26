@@ -9,7 +9,7 @@ import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
 import { VatActions } from './VatActions';
 import styles from './Vat.module.css';
-import { VatState, commandPeriod, periodName, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
+import { VatState, commandPeriod, lineWording, periodName, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
 type Line = Computed['lines'][number];
 
@@ -62,7 +62,7 @@ function Contributions({ line }: { line: Line }) {
 }
 
 function Figures({ lines }: { lines: readonly Line[] }) {
-  const { t, money } = useI18n();
+  const { t, money, locale } = useI18n();
   const { baseCurrency } = useSession().organization;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string): void =>
@@ -72,7 +72,14 @@ function Figures({ lines }: { lines: readonly Line[] }) {
       return next;
     });
   if (lines.length === 0) return <p className="muted">{t('vat.lines.empty')}</p>;
+  const unofficial = lines.some((line) => lineWording(line, locale).unofficial);
   return (
+    <div className="stack-sm">
+      {unofficial && (
+        <p className="muted" data-testid="unofficial-wording">
+          {t('vat.lines.unofficial')}
+        </p>
+      )}
     <div className="table-wrap" role="region" tabIndex={0} aria-label={t('vat.lines.caption')}>
       <table className={styles['figures']} data-testid="vat-lines">
         <caption className="visually-hidden">{t('vat.lines.caption')}</caption>
@@ -96,7 +103,7 @@ function Figures({ lines }: { lines: readonly Line[] }) {
                   <th scope="row" className="mono">
                     {line.lineKey}
                   </th>
-                  <td>{line.label ?? ''}</td>
+                  <td>{lineWording(line, locale).text}</td>
                   <td className={`num ${line.amount < 0 ? 'neg' : ''}`}>{money(line.amount, baseCurrency)}</td>
                   <td>
                     {line.contributions.length > 0 ? (
@@ -121,14 +128,18 @@ function Figures({ lines }: { lines: readonly Line[] }) {
         </tbody>
       </table>
     </div>
+    </div>
   );
 }
 
 function Estimate({ summary }: { summary: Computed['summary'] }) {
-  const { t, money } = useI18n();
+  const { t, money, has } = useI18n();
   const { baseCurrency } = useSession().organization;
   if (summary.length === 0) return null;
-  const note = summary.find((item) => item.note !== undefined)?.note;
+  const noted = summary.find((item) => item.note !== undefined || item.noteKey !== undefined);
+  // The note comes as a key of the country module: shown in the person's language; the module's own English text only for a key this app does not know yet.
+  const noteKey = noted?.noteKey === undefined ? undefined : `vat.note.${noted.noteKey}`;
+  const note = noteKey !== undefined && has(noteKey) ? t(noteKey) : noted?.note;
   return (
     <section className={`card stack-sm ${styles['estimate']}`} aria-labelledby="estimate-title" data-testid="vat-estimate">
       <div className="cluster-between">
@@ -214,7 +225,7 @@ function Problems({ problems, warnings }: { problems: Computed['problems']; warn
 
 /** Lines that differ between the stored state and now: both values side by side (the server says which lines differ). */
 function Compare({ stored, live, keys, status }: { stored: Filing; live: Computed; keys: readonly string[]; status: 'prepared' | 'submitted' }) {
-  const { t, money } = useI18n();
+  const { t, money, locale } = useI18n();
   const { baseCurrency } = useSession().organization;
   const lineKeys = keys.filter((key) => !key.startsWith('summary:') && key !== 'form');
   const amountOf = (lines: readonly Line[], key: string): number => lines.find((line) => line.lineKey === key)?.amount ?? 0;
@@ -244,7 +255,7 @@ function Compare({ stored, live, keys, status }: { stored: Filing; live: Compute
             {lineKeys.map((key) => (
               <tr key={key}>
                 <th scope="row">
-                  <span className="mono">{key}</span> <span className="muted">{live.lines.find((line) => line.lineKey === key)?.label ?? stored.lines.find((line) => line.lineKey === key)?.label ?? ''}</span>
+                  <span className="mono">{key}</span> <span className="muted">{lineWording(live.lines.find((line) => line.lineKey === key) ?? stored.lines.find((line) => line.lineKey === key) ?? {}, locale).text}</span>
                 </th>
                 <td className="num">{money(amountOf(stored.lines, key), baseCurrency)}</td>
                 <td className="num">{money(amountOf(live.lines, key), baseCurrency)}</td>

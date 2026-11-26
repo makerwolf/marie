@@ -94,7 +94,7 @@ describe('first-run setup', () => {
     // The key is shown as text next to the QR code, and the QR code has a text alternative.
     expect(await screen.findByRole('heading', { name: 'Authenticator-App verbinden' })).toBeInTheDocument();
     expect(screen.getByTestId('totp-secret')).toHaveTextContent('JBSW Y3DP EHPK 3PXP');
-    expect(screen.getByRole('img', { name: 'QR-Code für die Authenticator-App' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'QR-Code für die Authenticator-App' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Code aus der App'), '000000');
     await user.click(screen.getByRole('button', { name: 'Code bestätigen' }));

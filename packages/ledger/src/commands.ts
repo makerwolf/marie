@@ -252,7 +252,7 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
     defineCommand({
       name: 'journal.list',
       description:
-        'List journal entries without lines, oldest first (order newest: newest first). Page with afterId. Each entry carries what it is worth ' +
+        'List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). Page with afterId. Each entry carries what it is worth ' +
         '(debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).',
       input: z.object({
         status: entryStatus.optional(),
@@ -260,7 +260,7 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
         to: isoDate.optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
-        order: z.enum(['oldest', 'newest']).default('oldest'),
+        order: z.enum(['oldest', 'newest', 'date']).default('oldest'),
       }),
       output: z.object({ entries: z.array(listItemOutput), nextAfterId: id.nullable() }),
       scope: 'ledger:read',

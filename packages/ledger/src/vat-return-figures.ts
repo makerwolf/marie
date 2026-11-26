@@ -69,6 +69,8 @@ export const vatReturnOutput = z.object({
     z.object({
       lineKey: z.string(),
       label: z.string().optional(),
+      /** The line's wording by locale; the module's first locale is the form's own, others are unofficial translations. */
+      labels: z.record(z.string(), z.string()).optional(),
       /** Minor units. */
       amount: z.int(),
       /** `derived`: computed by the form's own rules, no journal line behind it. */
@@ -86,6 +88,8 @@ export const vatReturnOutput = z.object({
       estimate: z.boolean(),
       lineKey: z.string().optional(),
       note: z.string().optional(),
+      /** Stable key of `note`, for screens that show the note in their own language. */
+      noteKey: z.string().optional(),
     }),
   ),
   /** Things that make the figures incomplete or break a rule of the form (`error`), or deserve a look (`warning`). */
@@ -175,6 +179,7 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
   const lines = finalized.lines.map((line) => ({
     lineKey: line.lineKey,
     ...(line.label !== undefined && { label: line.label }),
+    ...(line.labels !== undefined && { labels: line.labels }),
     amount: line.amount,
     origin: line.origin,
     contributions: (contributionsOf.get(line.lineKey) ?? []).map(({ lineId, ...rest }) => ({ ...rest, journalLineId: lineId })),

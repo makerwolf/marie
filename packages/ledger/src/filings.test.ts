@@ -44,6 +44,7 @@ const toy: CountryModule = {
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
   forms: {
+    lineLabels: () => ({}),
     versions: (on) => {
       if (on < '2026-01-01' || on > '2026-12-31') throw new OutsideKnowledgeError('XX', on, '2026-01-01', '2026-12-31');
       return [formVersion];

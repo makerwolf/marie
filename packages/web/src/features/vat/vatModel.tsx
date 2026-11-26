@@ -36,3 +36,15 @@ export function VatState({ state, submittedOn }: { state: State; submittedOn?: s
     </span>
   );
 }
+
+/**
+ * The wording of a form line in the person's language. The module gives the wording by locale; the first locale is the
+ * form's own text, any other is the module's own translation and not official. Without wording for the locale the form's own
+ * text is shown, so a line is never blank.
+ */
+export function lineWording(line: { readonly label?: string | undefined; readonly labels?: Readonly<Record<string, string>> | undefined }, locale: string): { readonly text: string; readonly unofficial: boolean } {
+  const own = line.label ?? '';
+  const chosen = line.labels?.[locale];
+  if (chosen === undefined || chosen === '') return { text: own, unofficial: false };
+  return { text: chosen, unofficial: chosen !== own };
+}

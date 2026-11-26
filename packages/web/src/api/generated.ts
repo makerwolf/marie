@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "946cb264a3a7cff9";
+export const GENERATED_COMMANDS_VERSION = "6f0369711114190f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -89,6 +89,10 @@ export interface CommandTypes {
         channel: string;
         confirmedByUserId: string | null;
         pendingActionId: string | null;
+        subject: {
+          kind: "journal_entry" | "receipt";
+          id: string;
+        } | null;
       }[];
       nextBeforeSeq: number | null;
     };
@@ -549,7 +553,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List journal entries without lines, oldest first (order newest: newest first). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt). */
+  /** List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt). */
   "journal.list": {
     input: {
       status?: "draft" | "posted";
@@ -557,7 +561,7 @@ export interface CommandTypes {
       to?: string;
       limit?: number;
       afterId?: string;
-      order?: "oldest" | "newest";
+      order?: "oldest" | "newest" | "date";
     };
     output: {
       entries: {
@@ -1518,6 +1522,9 @@ export interface CommandTypes {
       lines: {
         lineKey: string;
         label?: string;
+        labels?: {
+          [key: string]: string;
+        };
         amount: number;
         origin: "ledger" | "derived";
         contributions: {
@@ -1543,6 +1550,7 @@ export interface CommandTypes {
         estimate: boolean;
         lineKey?: string;
         note?: string;
+        noteKey?: string;
       }[];
       problems: {
         source: "ledger" | "form";
@@ -1703,6 +1711,9 @@ export interface CommandTypes {
       lines: {
         lineKey: string;
         label?: string;
+        labels?: {
+          [key: string]: string;
+        };
         amount: number;
         origin: "ledger" | "derived";
         contributions: {
@@ -1728,6 +1739,7 @@ export interface CommandTypes {
         estimate: boolean;
         lineKey?: string;
         note?: string;
+        noteKey?: string;
       }[];
       problems: {
         source: "ledger" | "form";
@@ -1901,6 +1913,9 @@ export interface CommandTypes {
       lines: {
         lineKey: string;
         label?: string;
+        labels?: {
+          [key: string]: string;
+        };
         amount: number;
         origin: "ledger" | "derived";
         contributions: {
@@ -1926,6 +1941,7 @@ export interface CommandTypes {
         estimate: boolean;
         lineKey?: string;
         note?: string;
+        noteKey?: string;
       }[];
       problems: {
         source: "ledger" | "form";

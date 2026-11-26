@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@marie/demo": "workspace:*",
+    "@marie/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "vitest": "^5.1.1"
   }

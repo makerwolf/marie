@@ -93,6 +93,14 @@
   align-items: flex-start;
 }
 
+.qrPlaceholder {
+  width: 208px;
+  height: 208px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+}
+
 .enrol > :last-child {
   flex: 1 1 14rem;
 }

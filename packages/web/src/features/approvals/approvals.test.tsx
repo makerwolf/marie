@@ -1,0 +1,274 @@
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fail, mockApi, ok, signedInRoutes, ENTRY, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+import { commandTitle } from './model';
+import { createTranslator } from '../../i18n/translator';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const GRANT_ID = '0194f2a0-0000-7000-8000-000000000001';
+const GRANTS = {
+  grants: [
+    {
+      id: GRANT_ID, clientId: 'marie-local-agent', clientName: 'Claude Code', scopes: ['ledger:read', 'ledger:post'], grantedByUserId: 'u-1', grantedByName: 'Maria Muster',
+      createdAt: '2026-11-20T08:00:00.000Z', lastUsedAt: '2026-11-26T08:30:00.000Z', expiresAt: '2027-02-18T08:00:00.000Z', revokedAt: null, autoApprove: [],
+    },
+  ],
+};
+
+const DRAFT_ENTRY = { ...ENTRY, id: 'e-9', status: 'draft', sequenceNo: null, postedAt: null, sourceType: 'manual', description: 'Büromaterial Dezember' };
+
+function pending(id: string, command: string, input: unknown, preview: unknown, extra: Record<string, unknown> = {}) {
+  return {
+    id, command, input, preview, status: 'pending', requestedAt: '2026-11-26T08:00:00.000Z', decidedAt: null, decidedByUserId: null, channel: 'mcp',
+    requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID }, ...extra,
+  };
+}
+
+const POST_ACTION = pending('p-1', 'journal.post', { id: 'e-9' }, { wouldPost: DRAFT_ENTRY });
+
+function routes(list: () => unknown[], overrides: Record<string, Handler> = {}) {
+  return signedInRoutes({
+    'GET /api/pending-actions': () => ok({ pendingActions: list(), nextBefore: null }),
+    'POST /api/commands/agent.list_grants': () => ok(GRANTS),
+    ...overrides,
+  });
+}
+
+describe('the approvals screen', () => {
+  it('shows who asked, on whose behalf, when, the command in words, the rendered preview and the raw input on demand', async () => {
+    mockApi(routes(() => [POST_ACTION]));
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    const card = (await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' })).closest('li') as HTMLElement;
+    expect(within(card).getByText('Claude Code')).toBeInTheDocument();
+    expect(within(card).getByText('im Auftrag von Maria Muster')).toBeInTheDocument();
+    expect(within(card).getByText(/Angefragt .*2026/)).toBeInTheDocument();
+    // The preview is rendered, not dumped: the lines of the entry as a table with account names.
+    const preview = within(card).getByRole('region', { name: 'Was geschehen würde' });
+    expect(within(preview).getByText('Diese Buchung würde festgeschrieben und bekäme ihre Nummer. Danach lässt sie sich nicht mehr ändern, nur noch stornieren.')).toBeInTheDocument();
+    expect(await within(preview).findByText('Werbung und Marketing')).toBeInTheDocument();
+    expect(within(preview).getByText('Büromaterial Dezember')).toBeInTheDocument();
+    // The input as the agent sent it, closed until asked for.
+    const disclosure = within(card).getByText('Was der Agent genau gesendet hat (technisch)');
+    expect(within(card).queryByText(/"id": "e-9"/)).not.toBeVisible();
+    await user.click(disclosure);
+    expect(within(card).getByText(/"id": "e-9"/)).toBeVisible();
+  });
+
+  it('renders the previews of reversing, setting up a chart and the two VAT commands', async () => {
+    const filing = { id: 'f-1', formKey: 'AT:U30', formVersion: '2026', period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' }, status: 'prepared' };
+    mockApi(
+      routes(() => [
+        pending('p-2', 'journal.reverse', { id: 'e-1' }, { wouldReverse: ENTRY, mirroredLines: [{ accountId: 'a-exp', amount: -12_000, currency: 'EUR' }, { accountId: 'a-bank', amount: 12_000, currency: 'EUR' }] }),
+        pending('p-3', 'chart.install_country_template', { vatScheme: 'AT:standard' }, { wouldCreate: [{ key: 'at:a', name: 'Kasse', kind: 'asset' }, { key: 'at:b', name: 'Bank', kind: 'asset' }], existing: 3 }),
+        pending('p-4', 'vat_return.mark_submitted', { filingId: 'f-1' }, { wouldSubmit: filing, submittedOn: '2026-08-12', locksPeriod: { from: '2026-07-01', to: '2026-07-31' }, summary: [{ key: 'payable', amount: 14_000 }], lines: [] }),
+        pending('p-5', 'vat_return.start_correction', { filingId: 'f-1' }, { wouldSupersede: filing, unlocksPeriod: { from: '2026-07-01', to: '2026-07-31' } }),
+        pending('p-6', 'tax_profile.set', { vatScheme: 'AT:small_business', validFrom: '2027-01-01' }, null),
+      ]),
+    );
+    renderApp('/approvals');
+    const cardOf = async (title: string): Promise<HTMLElement> => (await screen.findByRole('heading', { level: 2, name: title })).closest('li') as HTMLElement;
+
+    const reverse = await cardOf('Buchung stornieren');
+    expect(within(reverse).getByText(/Gegenbuchung, die alle Beträge spiegelt|Es entsteht eine Gegenbuchung/)).toBeInTheDocument();
+    expect(within(reverse).getByRole('heading', { name: 'Gegenbuchung' })).toBeInTheDocument();
+    expect(within(reverse).getByRole('link', { name: 'Ursprüngliche Buchung ansehen' })).toHaveAttribute('href', '/journal/e-1');
+
+    const chart = await cardOf('Kontenplan des Landes einrichten');
+    expect(within(chart).getByText('Es würden 2 Konten angelegt; 3 Konten gibt es schon.')).toBeInTheDocument();
+    expect(within(chart).getByText('Kasse')).toBeInTheDocument();
+
+    const submit = await cardOf('Voranmeldung als eingereicht markieren');
+    expect(within(submit).getByText(/MARIE reicht nichts bei einer Behörde ein/)).toBeInTheDocument();
+    expect(within(submit).getByText(/140,00/)).toBeInTheDocument();
+    expect(within(submit).getByText(/Gesperrt wären Buchungen und Stornos mit Umsatzsteuer vom/)).toBeInTheDocument();
+
+    const correction = await cardOf('Korrektur einer Voranmeldung beginnen');
+    expect(within(correction).getByText(/Entsperrt:/)).toBeInTheDocument();
+
+    // A command without a preview shows what it was asked with, in a readable list, and says that there is no preview.
+    const generic = await cardOf('Steuereinstellungen ändern');
+    expect(within(generic).getByText(/keine Vorschau/)).toBeInTheDocument();
+    expect(within(generic).getByText('AT:small_business')).toBeInTheDocument();
+  });
+
+  it('names a command it has no title for by its name instead of hiding it', () => {
+    const { t, has } = createTranslator('de-AT');
+    expect(commandTitle({ t, has }, 'journal.post')).toBe('Buchung festschreiben');
+    expect(commandTitle({ t, has }, 'future.thing')).toBe('Vorhaben: future.thing');
+  });
+
+  it('approves: runs the command, shows the result with a link, and the card leaves the list', async () => {
+    let items = [POST_ACTION];
+    const api = mockApi(
+      routes(() => items, {
+        'POST /api/pending-actions/p-1/approve': () => {
+          items = [];
+          return ok({ ...DRAFT_ENTRY, status: 'posted', sequenceNo: 7 });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: 'Freigeben: Buchung festschreiben' }));
+    expect(await screen.findByText('Freigegeben und ausgeführt: Buchung festschreiben.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Zur Buchung' })).toHaveAttribute('href', '/journal/e-9');
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/pending-actions/p-1/approve')).toHaveLength(1);
+    expect(api.callsTo('POST /api/pending-actions/p-1/approve')[0]?.headers.get('X-Marie-Request')).toBe('1');
+  });
+
+  it('declines without running anything', async () => {
+    let items = [POST_ACTION];
+    const api = mockApi(
+      routes(() => items, {
+        'POST /api/pending-actions/p-1/decline': () => {
+          items = [];
+          return ok({ status: 'declined', pendingActionId: 'p-1' });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: 'Ablehnen: Buchung festschreiben' }));
+    expect(await screen.findByText('Abgelehnt: Buchung festschreiben. Es wurde nichts verändert.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/pending-actions/p-1/approve')).toHaveLength(0);
+  });
+
+  it('keeps an approval pending when a business rule refuses it, and says why', async () => {
+    const api = mockApi(
+      routes(() => [POST_ACTION], {
+        'POST /api/pending-actions/p-1/approve': () => fail(422, 'domain_error', 'The tax period was filed.', { code: 'period_filed' }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: 'Freigeben: Buchung festschreiben' }));
+    const error = await screen.findByTestId('approval-error');
+    expect(within(error).getByText(/Dieser Zeitraum ist als eingereicht markiert/)).toBeInTheDocument();
+    expect(within(error).getByText(/bleibt offen/)).toBeInTheDocument();
+    // Still there, still decidable.
+    expect(screen.getByRole('heading', { level: 2, name: 'Buchung festschreiben' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Freigeben: Buchung festschreiben' })).toBeEnabled();
+    expect(screen.queryByText(/Freigegeben und ausgeführt/)).not.toBeInTheDocument();
+    expect(api.callsTo('POST /api/pending-actions/p-1/approve')).toHaveLength(1);
+  });
+
+  it('says so and refreshes when somebody else decided the action first', async () => {
+    let items = [POST_ACTION];
+    mockApi(
+      routes(() => items, {
+        'POST /api/pending-actions/p-1/approve': () => {
+          items = [];
+          return fail(409, 'not_pending', 'Not pending.');
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: 'Freigeben: Buchung festschreiben' }));
+    expect(await screen.findByText('Diese Freigabe ist inzwischen entschieden. Die Liste wurde aktualisiert.')).toBeInTheDocument();
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
+  });
+
+  it('works from the keyboard: a approves and d declines the card that has the focus, and the focus moves on', async () => {
+    let items = [POST_ACTION, pending('p-7', 'tax_profile.set', { vatScheme: 'AT:standard' }, null)];
+    const api = mockApi(
+      routes(() => items, {
+        'POST /api/pending-actions/p-1/approve': () => {
+          items = items.filter((item) => item.id !== 'p-1');
+          return ok(DRAFT_ENTRY);
+        },
+        'POST /api/pending-actions/p-7/decline': () => {
+          items = items.filter((item) => item.id !== 'p-7');
+          return ok({ status: 'declined', pendingActionId: 'p-7' });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    const first = (await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' })).closest('li') as HTMLElement;
+    first.focus();
+    await user.keyboard('a');
+    await waitFor(() => expect(api.callsTo('POST /api/pending-actions/p-1/approve')).toHaveLength(1));
+    // The next card has the focus now.
+    const second = (await screen.findByRole('heading', { level: 2, name: 'Steuereinstellungen ändern' })).closest('li') as HTMLElement;
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.keyboard('d');
+    await waitFor(() => expect(api.callsTo('POST /api/pending-actions/p-7/decline')).toHaveLength(1));
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
+    // The keys do nothing while typing elsewhere: no approval was run by them.
+    expect(api.callsTo('POST /api/pending-actions/p-1/decline')).toHaveLength(0);
+  });
+
+  it('shows the number of open approvals on the navigation and asks again by interval and when the window gets focus', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let items = [POST_ACTION];
+    const api = mockApi(routes(() => items));
+    renderApp('/journal');
+    const badge = await screen.findByTestId('approvals-badge');
+    expect(badge).toHaveTextContent('1');
+    expect(within(badge).getByText('1 offene Freigabe')).toBeInTheDocument();
+    const before = api.callsTo('GET /api/pending-actions').length;
+    items = [POST_ACTION, pending('p-8', 'journal.reverse', { id: 'e-1' }, null)];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000);
+    });
+    await waitFor(() => expect(screen.getByTestId('approvals-badge')).toHaveTextContent('2'));
+    expect(api.callsTo('GET /api/pending-actions').length).toBeGreaterThan(before);
+    expect(screen.getByText('2 offene Freigaben')).toBeInTheDocument();
+
+    // Focus: after the data went stale, getting the window back asks once more.
+    items = [];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.queryByTestId('approvals-badge')).not.toBeInTheDocument());
+  });
+
+  it('lists decided actions newest first with who decided and when, and pages older ones', async () => {
+    const decided = (id: string, command: string, status: 'approved' | 'rejected', at: string, by: string) =>
+      pending(id, command, { id: 'e-1' }, null, { status, decidedAt: at, decidedByUserId: by });
+    const api = mockApi(
+      routes(() => [], {
+        'GET /api/pending-actions': (call) => {
+          if (call.query.get('status') !== 'decided') return ok({ pendingActions: [], nextBefore: null });
+          return call.query.get('before') === null
+            ? ok({ pendingActions: [decided('h-1', 'journal.post', 'approved', '2026-11-26T09:00:00.000Z', 'u-1'), decided('h-2', 'journal.reverse', 'rejected', '2026-11-25T09:00:00.000Z', 'u-2')], nextBefore: '2026-11-25T09:00:00.000Z|h-2' })
+            : ok({ pendingActions: [decided('h-3', 'tax_profile.set', 'approved', '2026-11-24T09:00:00.000Z', 'u-1')], nextBefore: null });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals?tab=history');
+    const table = await screen.findByRole('table', { name: 'Entschiedene Freigaben' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText('Freigegeben')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('Ihnen')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Abgelehnt')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Einer anderen Person')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('Claude Code')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ältere laden' }));
+    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Entschiedene Freigaben' })).getAllByRole('row')).toHaveLength(4));
+    expect(screen.queryByRole('button', { name: 'Ältere laden' })).not.toBeInTheDocument();
+    expect(api.callsTo('GET /api/pending-actions').some((call) => call.query.get('before') === '2026-11-25T09:00:00.000Z|h-2')).toBe(true);
+  });
+
+  it('is in English when the language is English', async () => {
+    mockApi(routes(() => [POST_ACTION]));
+    renderApp('/approvals', { locale: 'en' });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Post an entry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve: Post an entry' })).toBeInTheDocument();
+    expect(screen.getByText('on behalf of Maria Muster')).toBeInTheDocument();
+  });
+});

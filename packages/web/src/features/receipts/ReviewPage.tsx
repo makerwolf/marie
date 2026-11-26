@@ -11,6 +11,7 @@ import { BookDialog } from './BookDialog';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
+import { EntryLockNote } from '../journal/lock';
 import { DocumentViewer } from './viewer/DocumentViewer';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
@@ -190,6 +191,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
                         {entry.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: entry.sequenceNo })} · {i18n.date(entry.entryDate)}
                         {entry.reversesEntryId !== null ? ` · ${t('journal.status.reversal')}` : ''}
                       </Link>
+                      <EntryLockNote entryId={entry.id} />
                     </li>
                   ))}
                 </ul>

@@ -261,6 +261,11 @@ export interface FormLineAmount {
 export interface FormLine extends FormLineAmount {
   /** The form's own wording of the line, in the module's first locale; absent where the module has none. */
   readonly label?: string;
+  /**
+   * The line's wording by locale (every locale of the module that has one). The module's first locale is the form's own
+   * wording; any other locale is the module's own translation and not official, which screens must say.
+   */
+  readonly labels?: Readonly<Record<string, string>>;
   /** `ledger`: the sum of booked lines. `derived`: the module computed it (a correction, a rule of the form). */
   readonly origin: 'ledger' | 'derived';
 }
@@ -284,6 +289,8 @@ export interface FormSummaryItem {
   /** The line of the form the figure belongs to, if any. */
   readonly lineKey?: string;
   readonly note?: string;
+  /** A stable key for `note`, so that screens show the note in their own language; `note` stays as the fallback text. */
+  readonly noteKey?: string;
 }
 
 export interface FinalizedForm {
@@ -402,6 +409,8 @@ export interface CountryModule {
      * back as problems; they do not throw.
      */
     finalize(input: FinalizeFormInput): FinalizedForm;
+    /** The wording of every line of a form version, by line key and then by locale. Empty for a form the module does not have. */
+    lineLabels(formKey: string, formVersion: string): Readonly<Record<string, Readonly<Record<string, string>>>>;
     /**
      * The file for submitting the form. Throws `FormError`: `period_not_supported`
      * when the module has no file format for the period (the figures from

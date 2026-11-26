@@ -33,11 +33,14 @@ function Row({ row, name }: { row: PeriodRow; name: string }) {
       <td className="num">
         {row.state === 'unavailable' || row.payable === null || !row.hasFigures ? <span className="muted">–</span> : row.payable < 0 ? t('vat.payable.credit', { amount: money(-row.payable, baseCurrency) }) : money(row.payable, baseCurrency)}
       </td>
-      <td className={styles['notes']}>
-        {row.unavailable !== null && <span className="muted">{unavailableText(i18n, row.unavailable)}</span>}
-        {row.errorCount > 0 && <span className={styles['errorNote']}>{t('vat.notes.errors', { count: row.errorCount })}</span>}
-        {row.warningCount > 0 && <span className="muted">{t('vat.notes.warnings', { count: row.warningCount })}</span>}
-        {row.coveredByOther && <span className="muted">{t('vat.covered')}</span>}
+      {/* The cell stays a table cell (a flex cell loses its row divider); the stacking is done by a box inside it. */}
+      <td data-testid="notes-cell">
+        <div className={styles['notes']}>
+          {row.unavailable !== null && <span className="muted">{unavailableText(i18n, row.unavailable)}</span>}
+          {row.errorCount > 0 && <span className={styles['errorNote']}>{t('vat.notes.errors', { count: row.errorCount })}</span>}
+          {row.warningCount > 0 && <span className="muted">{t('vat.notes.warnings', { count: row.warningCount })}</span>}
+          {row.coveredByOther && <span className="muted">{t('vat.covered')}</span>}
+        </div>
       </td>
       <td>
         {row.state !== 'unavailable' && (

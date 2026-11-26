@@ -276,8 +276,10 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(consent).toContain('Alpha GmbH');
       expect(consent).toContain('your role there: owner');
       expect(consent).toMatch(/value="ledger:read" checked/u);
-      expect(consent).toMatch(/value="ledger:write">/u);
-      expect(consent).toContain('journal.post (book)');
+      expect(consent).toMatch(/value="ledger:write"(?! checked)/u);
+      // The words come first, the commands behind a scope are there on demand, each with its risk.
+      expect(consent).toContain('Post entries');
+      expect(consent).toContain('<code>journal.post</code> (Post)');
       // human-only scopes are not on offer at all
       for (const scope of ['agents:read', 'agents:write', 'file_access:read']) expect(consent).not.toContain(scope);
 
@@ -311,11 +313,25 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect([...grant.scopes].sort()).toEqual(['ledger:post', 'ledger:read', 'ledger:write']);
       const pending = (await api.get('/api/pending-actions')).json.pendingActions;
       expect(pending).toHaveLength(1);
-      expect(pending[0]).toMatchObject({ id: held['pendingActionId'], command: 'journal.post', requestedBy: { type: 'agent', id: CLIENT_ID, grantId: grant.id } });
+      expect(pending[0]).toMatchObject({ id: held['pendingActionId'], command: 'journal.post', requestedBy: { type: 'agent', id: CLIENT_ID, grantId: grant.id }, status: 'pending', decidedAt: null, decidedByUserId: null });
+      // the history is empty before the decision; the connection details are what a person needs to connect an agent
+      expect((await api.get('/api/pending-actions?status=decided')).json).toEqual({ pendingActions: [], nextBefore: null });
+      expect((await api.get('/api/agent-connection')).json).toEqual({ mcpUrl: app.resourceUrl, issuer: app.issuer, clientId: CLIENT_ID });
       const approved = await api.post(`/api/pending-actions/${held['pendingActionId']}/approve`);
       expect(approved.status).toBe(200);
       expect(approved.json.status).toBe('posted');
       expect(structured(await client.callTool({ name: 'journal.get', arguments: { id: entryId } }))['status']).toBe('posted');
+
+      // decided actions: who decided and when, newest first, and no longer in the open list
+      expect((await api.get('/api/pending-actions')).json.pendingActions).toEqual([]);
+      const decided = (await api.get('/api/pending-actions?status=decided')).json;
+      expect(decided.pendingActions).toHaveLength(1);
+      expect(decided.pendingActions[0]).toMatchObject({ id: held['pendingActionId'], status: 'approved', decidedByUserId: owner.userId });
+      expect(Number.isNaN(Date.parse(decided.pendingActions[0].decidedAt))).toBe(false);
+      expect(decided.nextBefore).toBeNull();
+      expect((await api.get('/api/pending-actions?status=decided&limit=0')).status).toBe(400);
+      expect((await api.get('/api/pending-actions?status=decided&before=nonsense')).status).toBe(400);
+      expect((await api.get('/api/pending-actions?status=bogus')).status).toBe(400);
 
       // audit: the agent is the actor, the grant and the confirming human are recorded
       const audit = await t.admin.query(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'journal.post'`, [owner.organizationId]);
@@ -324,7 +340,8 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       // the human sees what the agent did, with paging
       const activity = (await api.command('agent.list_activity', { grantId: grant.id })).json;
       expect(activity.entries.map((entry: { command: string }) => entry.command)).toEqual(['journal.post', 'booking.record_expense']);
-      expect(activity.entries[0]).toMatchObject({ channel: 'mcp', confirmedByUserId: owner.userId });
+      expect(activity.entries[0]).toMatchObject({ channel: 'mcp', confirmedByUserId: owner.userId, subject: { kind: 'journal_entry', id: entryId } });
+      expect(activity.entries[1]).toMatchObject({ confirmedByUserId: null, subject: { kind: 'journal_entry', id: entryId } });
       const page = (await api.command('agent.list_activity', { grantId: grant.id, limit: 1 })).json;
       expect(page.entries).toHaveLength(1);
       expect((await api.command('agent.list_activity', { grantId: grant.id, beforeSeq: page.nextBeforeSeq })).json.entries[0].command).toBe('booking.record_expense');
