@@ -89,6 +89,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   currency, Peppol, invoices to federal agencies
 
 ### R – Receipts
+- **Started 2026-11-26:** write-once file store (local disk, typed by
+  content), receipt records with lines, duplicate detection by hash, and
+  booking from a receipt so the journal entry points back to it; separate
+  scope for reading document contents
+  ([notes](spikes/0016-receipts-files-notes.md)). Open: extraction, intake
+  channels, access log for document reads, backup of files with the database
 - Intake: upload, drag and drop, phone camera (PWA),
   IMAP mailbox, MCP
 - Structured e-invoices read without OCR (CII, UBL, ZUGFeRD/Factur-X,
