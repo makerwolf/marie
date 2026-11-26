@@ -170,6 +170,27 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
     expect(verified['eventCount']).toBeGreaterThan(0);
   });
 
+  it('lets an agent with ledger:read compute the VAT return of a month, with the journal lines behind each figure', async () => {
+    const reader = await connectAgent(app, ['ledger:read']);
+    const names = (await reader.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['vat_return.compute', 'vat_return.export']));
+    expect(names).not.toContain('journal.post');
+
+    const result = await reader.callTool({ name: 'vat_return.compute', arguments: { period: { kind: 'month', year: 2026, month: 3 } } });
+    expect(result.isError).toBeFalsy();
+    const figures = structured(result);
+    expect(figures).toMatchObject({ formKey: 'AT:U30', formVersion: '2026', period: { from: '2026-03-01', to: '2026-03-31' }, problems: [], warnings: [] });
+    // The printer paper booked above: 20.00 input tax on line 060, one journal line behind it.
+    const line060 = (figures['lines'] as Array<{ lineKey: string; amount: number; contributions: Array<{ amount: number; journalLineId: string }> }>).find((line) => line.lineKey === '060');
+    expect(line060).toMatchObject({ amount: 20_00, contributions: [{ amount: 20_00, journalLineId: expect.any(String) }] });
+    expect(figures['summary']).toContainEqual(expect.objectContaining({ key: 'payable', amount: -20_00, estimate: true }));
+
+    // March predates the file format the module implements: figures yes, file no.
+    const exported = await reader.callTool({ name: 'vat_return.export', arguments: { period: { kind: 'month', year: 2026, month: 3 }, taxNumber: '123456789' } });
+    expect(exported.isError).toBe(true);
+    expect(text(exported)).toContain('period_not_supported');
+  });
+
   it('answers a booking with an invalid tax code with isError, the code and the message, and stores nothing', async () => {
     const agent = await connectAgent(app, ALL);
     const accounts = structured(await agent.callTool({ name: 'account.list', arguments: {} }))['accounts'] as Array<{ id: string; templateKey: string | null }>;

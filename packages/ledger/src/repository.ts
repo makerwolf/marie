@@ -75,6 +75,32 @@ export interface JournalEntry {
   readonly lines: readonly JournalLine[];
 }
 
+/**
+ * A tax-relevant line of a posted entry, with what a return needs to place it
+ * and to show where its amount comes from.
+ */
+export interface TaxLineRecord {
+  readonly entryId: string;
+  /** Gapless number of the posted entry. */
+  readonly sequenceNo: number;
+  readonly entryDate: string;
+  readonly entryDescription: string;
+  readonly lineId: string;
+  /** Position of the line inside its entry, from 1. */
+  readonly position: number;
+  readonly accountId: string;
+  readonly accountKey: string;
+  readonly accountKind: AccountKind;
+  /** The signed amount of the journal line itself, minor units. */
+  readonly amount: number;
+  readonly taxCode: string;
+  readonly rateBp: number;
+  readonly baseAmount: number;
+  readonly taxAmount: number;
+  /** Null for a line that was stored without one (it cannot be placed in a period). */
+  readonly taxPointDate: string | null;
+}
+
 export type JournalEntrySummary = Omit<JournalEntry, 'lines'>;
 
 export interface NewDraft {
@@ -135,6 +161,12 @@ export interface LedgerRepository {
    * A tax profile may not start on or before it: those entries were booked under the old profile.
    */
   latestTaxedPostedEntryDate(): Promise<string | null>;
+  /**
+   * The lines with tax fields of posted entries whose tax point date lies in
+   * `[from, to]` (inclusive), plus those without a tax point date whose entry
+   * date does, ordered by entry sequence number and position.
+   */
+  listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]>;
   /** Draft to posted: assigns the gapless sequence number. */
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */

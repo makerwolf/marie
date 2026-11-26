@@ -202,6 +202,9 @@ export interface ReportLineRef {
   readonly lineKey: string;
 }
 
+/** The roles of a form the core looks up by purpose. */
+export type FormPurpose = 'periodic_vat_return';
+
 /** One version of an official form and the period it covers. */
 export interface FormVersion {
   /** Form key, prefixed with the country code, e.g. `AT:E1a`. */
@@ -210,11 +213,124 @@ export interface FormVersion {
   readonly validFrom: IsoDate;
   /** Inclusive. The last day the form covers. */
   readonly validUntil: IsoDate;
+  /** What the form is for, where the core needs to find it without knowing its key (a periodic VAT return). Absent: no role the core uses. */
+  readonly purpose?: FormPurpose;
   /** `assumed`: no form was published yet and the lines of `assumedFrom` are carried over. */
   readonly status: 'published' | 'assumed';
   /** The version whose lines were carried over. Required when `status` is `assumed`, absent otherwise. */
   readonly assumedFrom?: string;
   readonly source: SourceRef;
+}
+
+/** A calendar month or quarter a periodic return covers. */
+export type ReturnPeriod =
+  | { readonly kind: 'month'; readonly year: number; readonly month: number }
+  | { readonly kind: 'quarter'; readonly year: number; readonly quarter: number };
+
+/** First and last day (inclusive) of a return period. Throws `RangeError` for a month or quarter that does not exist. */
+export function returnPeriodDates(period: ReturnPeriod): { readonly from: IsoDate; readonly to: IsoDate } {
+  if (!Number.isInteger(period.year) || period.year < 1000 || period.year > 9999) throw new RangeError(`Invalid year: ${period.year}`);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  let first: number;
+  let last: number;
+  if (period.kind === 'month') {
+    if (!Number.isInteger(period.month) || period.month < 1 || period.month > 12) throw new RangeError(`Invalid month: ${period.month}`);
+    first = last = period.month;
+  } else {
+    if (!Number.isInteger(period.quarter) || period.quarter < 1 || period.quarter > 4) throw new RangeError(`Invalid quarter: ${period.quarter}`);
+    first = (period.quarter - 1) * 3 + 1;
+    last = first + 2;
+  }
+  const lastDay = new Date(Date.UTC(period.year, last, 0)).getUTCDate();
+  return { from: `${period.year}-${pad(first)}-01`, to: `${period.year}-${pad(last)}-${pad(lastDay)}` };
+}
+
+/** The amount the booked journal lines add up to for one line of a form, in minor units. */
+export interface FormLineAmount {
+  readonly lineKey: string;
+  readonly amount: MinorUnits;
+}
+
+/** One line of a finished form. */
+export interface FormLine extends FormLineAmount {
+  /** The form's own wording of the line, in the module's first locale; absent where the module has none. */
+  readonly label?: string;
+  /** `ledger`: the sum of booked lines. `derived`: the module computed it (a correction, a rule of the form). */
+  readonly origin: 'ledger' | 'derived';
+}
+
+/** A rule of the form that the figures break or come close to. `error`: the form cannot be filed like this. */
+export interface FormProblem {
+  readonly severity: 'error' | 'warning';
+  /** Which rule, in the module's words (a rule name or code). */
+  readonly rule: string;
+  readonly message: string;
+  readonly lineKeys: readonly string[];
+}
+
+/** A figure of the form that is not one of its lines, e.g. the amount payable. */
+export interface FormSummaryItem {
+  readonly key: string;
+  readonly label: string;
+  readonly amount: MinorUnits;
+  /** True when the authority computes the figure and this is the module's own calculation of it. */
+  readonly estimate: boolean;
+  /** The line of the form the figure belongs to, if any. */
+  readonly lineKey?: string;
+  readonly note?: string;
+}
+
+export interface FinalizedForm {
+  /** Every line with an amount; the lines the form always carries are present even at zero. Sorted by line key. */
+  readonly lines: readonly FormLine[];
+  readonly problems: readonly FormProblem[];
+  readonly summary: readonly FormSummaryItem[];
+}
+
+export interface FinalizeFormInput {
+  readonly formKey: string;
+  readonly formVersion: string;
+  readonly period: ReturnPeriod;
+  /** Sum per form line of the booked amounts mapped by the tax codes' `reportLines`. Lines with no booking may be absent. */
+  readonly amounts: readonly FormLineAmount[];
+}
+
+export interface ExportFormInput {
+  readonly formKey: string;
+  readonly formVersion: string;
+  readonly period: ReturnPeriod;
+  /** The lines `finalize` returned for the same period. */
+  readonly lines: readonly FormLineAmount[];
+  /** Facts the file needs and the ledger does not hold (e.g. `taxNumber`). */
+  readonly parameters: Readonly<Record<string, string>>;
+  /** Time of creation, written into the file. */
+  readonly createdAt: Date;
+}
+
+export interface FormExport {
+  readonly fileName: string;
+  readonly mediaType: string;
+  readonly content: string;
+}
+
+export type FormErrorCode =
+  /** The module has no such form or version. */
+  | 'unknown_form'
+  /** The module can compute the form for this period but has no file format for it. */
+  | 'period_not_supported'
+  /** A parameter the file needs is missing or malformed. */
+  | 'invalid_parameters'
+  /** The figures break a rule of the form; the file would be rejected. */
+  | 'checks_failed';
+
+export class FormError extends Error {
+  constructor(
+    readonly code: FormErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'FormError';
+  }
 }
 
 export interface ChartTemplateAccount {
@@ -271,6 +387,21 @@ export interface CountryModule {
   readonly forms: {
     /** The form versions covering the given date. Throws `OutsideKnowledgeError` outside the knowledge range. */
     versions(on: IsoDate): readonly FormVersion[];
+    /**
+     * Turns the booked amounts per form line into the finished form: the lines
+     * the form derives itself, the rules it applies to the figures, and figures
+     * the authority computes (as estimates). Throws `FormError` (`unknown_form`)
+     * for a form or version the module does not have and `OutsideKnowledgeError`
+     * for a period outside the knowledge range. Figures that break a rule come
+     * back as problems; they do not throw.
+     */
+    finalize(input: FinalizeFormInput): FinalizedForm;
+    /**
+     * The file for submitting the form. Throws `FormError`: `period_not_supported`
+     * when the module has no file format for the period (the figures from
+     * `finalize` still stand), `invalid_parameters`, `checks_failed`.
+     */
+    exportFile(input: ExportFormInput): FormExport;
   };
 
   readonly thresholds: {

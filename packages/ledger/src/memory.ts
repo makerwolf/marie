@@ -13,6 +13,7 @@ import {
   type OrganizationInfo,
   type OrganizationRepository,
   type TaxProfilePeriod,
+  type TaxLineRecord,
   type TaxProfileRepository,
 } from './repository.js';
 
@@ -125,6 +126,38 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       .filter((entry) => entry.status === 'posted' && entry.lines.some((line) => line.tax !== undefined))
       .map((entry) => entry.entryDate);
     return dates.length === 0 ? null : dates.reduce((a, b) => (a > b ? a : b));
+  }
+
+  async listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]> {
+    const records: TaxLineRecord[] = [];
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.sequenceNo === null) continue;
+      entry.lines.forEach((line, index) => {
+        if (line.tax === undefined) return;
+        const date = line.tax.pointDate ?? entry.entryDate;
+        if (date < range.from || date > range.to) return;
+        const account = this.#accounts.find((candidate) => candidate.id === line.accountId);
+        if (account === undefined) return;
+        records.push({
+          entryId: entry.id,
+          sequenceNo: entry.sequenceNo as number,
+          entryDate: entry.entryDate,
+          entryDescription: entry.description,
+          lineId: `${entry.id}:${index + 1}`,
+          position: index + 1,
+          accountId: account.id,
+          accountKey: account.key,
+          accountKind: account.kind,
+          amount: line.amount,
+          taxCode: line.tax.code,
+          rateBp: line.tax.rateBp,
+          baseAmount: line.tax.baseAmount,
+          taxAmount: line.tax.amount,
+          taxPointDate: line.tax.pointDate ?? null,
+        });
+      });
+    }
+    return records.sort((a, b) => a.sequenceNo - b.sequenceNo || a.position - b.position);
   }
 
   async postEntry(id: string): Promise<JournalEntry> {

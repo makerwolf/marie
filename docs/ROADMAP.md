@@ -53,6 +53,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   reach agents as rejections with a stable code
   ([notes](spikes/0013-dev-server-notes.md)). A preview: one user from the
   environment, approvals through a loopback stand-in, grants in memory
+- **Started 2026-11-26:** UVA (U 30) computed per month or quarter from the
+  posted ledger, with drill-down to the journal lines, an estimate of the
+  payable amount and the FinanzOnline XML for periods from 07/2026
+  ([notes](spikes/0014-uva-report-notes.md)). Open: stored filings and
+  period locks (a late reversal still changes a past period), due dates
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

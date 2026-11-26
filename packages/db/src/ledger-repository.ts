@@ -9,6 +9,7 @@ import {
   type LedgerRepository,
   type NewAccount,
   type NewDraft,
+  type TaxLineRecord,
 } from '@marie/ledger';
 import { type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
@@ -212,6 +213,58 @@ export class PgLedgerRepository implements LedgerRepository {
       )
       .executeTakeFirst();
     return row?.latest ?? null;
+  }
+
+  async listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]> {
+    const rows = await this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .innerJoin('account as a', 'a.id', 'l.account_id')
+      .select([
+        'e.id as entry_id',
+        'e.sequence_no',
+        'e.entry_date',
+        'e.description as entry_description',
+        'l.id as line_id',
+        'l.position',
+        'l.account_id',
+        'a.key as account_key',
+        'a.kind as account_kind',
+        'l.amount',
+        'l.tax_code',
+        'l.tax_rate_bp',
+        'l.tax_base_amount',
+        'l.tax_amount',
+        'l.tax_point_date',
+      ])
+      .where('e.status', '=', 'posted')
+      .where('l.tax_code', 'is not', null)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('l.tax_point_date', '>=', range.from), eb('l.tax_point_date', '<=', range.to)]),
+          eb.and([eb('l.tax_point_date', 'is', null), eb('e.entry_date', '>=', range.from), eb('e.entry_date', '<=', range.to)]),
+        ]),
+      )
+      .orderBy('e.sequence_no')
+      .orderBy('l.position')
+      .execute();
+    return rows.map((row) => ({
+      entryId: row.entry_id,
+      sequenceNo: row.sequence_no ?? 0,
+      entryDate: row.entry_date,
+      entryDescription: row.entry_description,
+      lineId: row.line_id,
+      position: row.position,
+      accountId: row.account_id,
+      accountKey: row.account_key,
+      accountKind: row.account_kind,
+      amount: row.amount,
+      taxCode: row.tax_code ?? '',
+      rateBp: row.tax_rate_bp ?? 0,
+      baseAmount: row.tax_base_amount ?? 0,
+      taxAmount: row.tax_amount ?? 0,
+      taxPointDate: row.tax_point_date,
+    }));
   }
 
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {

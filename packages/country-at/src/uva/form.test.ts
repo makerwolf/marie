@@ -1,0 +1,97 @@
+import { FormError, OutsideKnowledgeError } from '@marie/country-api';
+import { describe, expect, it } from 'vitest';
+import { austria } from '../index.js';
+
+const July = { kind: 'month', year: 2026, month: 7 } as const;
+const amounts = (record: Record<string, number>) => Object.entries(record).map(([lineKey, amount]) => ({ lineKey, amount }));
+const finalize = (record: Record<string, number>, period: Parameters<typeof austria.forms.finalize>[0]['period'] = July) =>
+  austria.forms.finalize({ formKey: 'AT:U30', formVersion: '2026', period, amounts: amounts(record) });
+const lineOf = (result: ReturnType<typeof finalize>) => Object.fromEntries(result.lines.map((l) => [l.lineKey, l.amount]));
+const errors = (result: ReturnType<typeof finalize>) => result.problems.filter((p) => p.severity === 'error');
+
+describe('forms.finalize for the U 30', () => {
+  it('is found by purpose and keeps 000 even without a booking', () => {
+    expect(austria.forms.versions('2026-07-01').find((v) => v.purpose === 'periodic_vat_return')).toMatchObject({ formKey: 'AT:U30', version: '2026' });
+    const empty = finalize({});
+    expect(lineOf(empty)).toEqual({ '000': 0 });
+    expect(errors(empty)).toEqual([]);
+    expect(empty.summary.find((s) => s.key === 'payable')).toMatchObject({ amount: 0, estimate: true, lineKey: '095' });
+  });
+
+  it('passes the figures through, labels them and estimates the payable amount', () => {
+    const result = finalize({ '000': 1000_00, '022': 1000_00, '060': 120_00, '057': 40_00, '066': 40_00 });
+    expect(lineOf(result)).toEqual({ '000': 1000_00, '022': 1000_00, '057': 40_00, '060': 120_00, '066': 40_00 });
+    expect(result.lines.find((l) => l.lineKey === '022')).toMatchObject({ origin: 'ledger', label: expect.stringContaining('20%') });
+    expect(errors(result)).toEqual([]);
+    // 20 % of 1000 plus 40 owed, minus 120 and 40 deducted
+    expect(Object.fromEntries(result.summary.map((s) => [s.key, s.amount]))).toEqual({ output_tax: 240_00, input_tax: 160_00, payable: 80_00 });
+  });
+
+  it('moves a negative base to line 090 and out of line 000, and says so', () => {
+    const result = finalize({ '000': 600_00, '022': 700_00, '029': -100_00 });
+    expect(lineOf(result)).toEqual({ '000': 700_00, '022': 700_00, '090': -10_00 });
+    expect(result.lines.find((l) => l.lineKey === '090')?.origin).toBe('derived');
+    expect(result.problems).toContainEqual(expect.objectContaining({ severity: 'warning', rule: 'negative_base', lineKeys: ['029', '090', '000'] }));
+    expect(errors(result)).toEqual([]);
+    // A correction line makes the estimate unavailable (its effect on line 095 is not verified).
+    expect(result.summary).toEqual([]);
+    expect(result.problems).toContainEqual(expect.objectContaining({ rule: 'estimate_unavailable' }));
+  });
+
+  it('moves a negative input tax to line 067', () => {
+    const result = finalize({ '000': 0, '060': -5_00 });
+    expect(lineOf(result)).toEqual({ '000': 0, '067': -5_00 });
+    expect(errors(result)).toEqual([]);
+  });
+
+  it('reports the BMF checks as problems instead of throwing, and a line the form does not have', () => {
+    const result = finalize({ '000': 1000_00, '022': 900_00, '066': 40_00, '999': 1_00 });
+    expect(errors(result).map((p) => p.rule)).toEqual(
+      expect.arrayContaining(['unknown_line', 'KZ006+007+022+029+037+052+124 = KZ(000+001-021)-(KZ011+012+015+016+017+018+019+020)', 'KZ066 nur zusammen mit KZ057 und KZ066 <= KZ057']),
+    );
+  });
+
+  it('computes figures for June 2026 without the rule that bars lines 124 and 125 before 07/2026', () => {
+    const june = finalize({ '000': 100_00, '022': 100_00 }, { kind: 'month', year: 2026, month: 6 });
+    expect(errors(june)).toEqual([]);
+    expect(errors(finalize({ '000': 100_00, '124': 100_00 }, { kind: 'month', year: 2026, month: 6 })).map((p) => p.rule)).toEqual(['KZ124/125 erst ab 07/2026']);
+  });
+
+  it('refuses another form and periods outside the knowledge range', () => {
+    expect(() => austria.forms.finalize({ formKey: 'AT:E1a', formVersion: '2026', period: July, amounts: [] })).toThrow(FormError);
+    expect(() => finalize({}, { kind: 'month', year: 2025, month: 12 })).toThrow(OutsideKnowledgeError);
+  });
+});
+
+describe('forms.exportFile for the U 30', () => {
+  const createdAt = new Date('2026-11-26T09:30:00Z');
+  const base = { formKey: 'AT:U30', formVersion: '2026', period: July, lines: amounts({ '000': 100_00, '022': 100_00, '060': 5_00 }), parameters: { taxNumber: '123456789' }, createdAt };
+  const code = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      if (error instanceof FormError) return error.code;
+      throw error;
+    }
+    return 'none';
+  };
+
+  it('writes the file with a name per period', () => {
+    const month = austria.forms.exportFile(base);
+    expect(month).toMatchObject({ fileName: 'U30-2026-07.xml', mediaType: 'application/xml' });
+    expect(month.content).toContain('<KZ022 type="kz">100.00</KZ022>');
+    expect(month.content).toContain('<DATUM_ERSTELLUNG type="datum">2026-11-26</DATUM_ERSTELLUNG>');
+    const quarter = austria.forms.exportFile({ ...base, period: { kind: 'quarter', year: 2026, quarter: 3 } });
+    expect(quarter.fileName).toBe('U30-2026-Q3.xml');
+  });
+
+  it('gives typed reasons for a refusal', () => {
+    expect(code(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2026, month: 6 } }))).toBe('period_not_supported');
+    expect(code(() => austria.forms.exportFile({ ...base, parameters: {} }))).toBe('invalid_parameters');
+    expect(code(() => austria.forms.exportFile({ ...base, parameters: { taxNumber: '000000001' } }))).toBe('invalid_parameters');
+    expect(code(() => austria.forms.exportFile({ ...base, lines: amounts({ '000': 100_00, '022': 50_00 }) }))).toBe('checks_failed');
+    expect(code(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2026, month: 12 } }))).toBe('checks_failed');
+    expect(code(() => austria.forms.exportFile({ ...base, formKey: 'AT:E1a' }))).toBe('unknown_form');
+    expect(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2025, month: 12 } })).toThrow(OutsideKnowledgeError);
+  });
+});
