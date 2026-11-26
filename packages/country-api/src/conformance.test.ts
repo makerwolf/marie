@@ -25,7 +25,7 @@ function moduleWith(options: { accounts?: readonly ChartTemplateAccount[]; codes
   return {
     meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' },
     taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
-    tax: { codes: () => codes },
+    tax: { codes: () => codes, taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }) },
     chart: { template: () => options.accounts ?? [account('XX:a')], systemAccounts: () => (options.roles ?? {}) as never },
     forms: { versions: () => options.forms ?? [{ formKey: 'XX:F', version: '1', validFrom: '2026-01-01', validUntil: '2026-12-31', status: 'published', source }] },
     thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },

@@ -202,6 +202,18 @@ export class PgLedgerRepository implements LedgerRepository {
     return { ...toSummary(entry), lines: lines.map(toLine) };
   }
 
+  async latestTaxedPostedEntryDate(): Promise<string | null> {
+    const row = await this.#db
+      .selectFrom('journal_entry as e')
+      .select((eb) => eb.fn.max('e.entry_date').as('latest'))
+      .where('e.status', '=', 'posted')
+      .where((eb) =>
+        eb.exists(eb.selectFrom('journal_line as l').select('l.id').whereRef('l.entry_id', '=', 'e.id').where('l.tax_code', 'is not', null)),
+      )
+      .executeTakeFirst();
+    return row?.latest ?? null;
+  }
+
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
     let query = this.#db.selectFrom('journal_entry').selectAll().orderBy('id').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);

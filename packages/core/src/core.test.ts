@@ -7,6 +7,7 @@ import {
   InMemoryAuditLog,
   InMemoryPendingActionStore,
   add,
+  applyBasisPoints,
   canonicalJson,
   defineCommand,
   findBrokenLink,
@@ -314,6 +315,28 @@ describe('money', () => {
     expect(isBalanced([money(100_00, 'EUR'), money(20_00, 'EUR'), money(-120_00, 'EUR')])).toBe(true);
     expect(isBalanced([money(100_00, 'EUR'), money(-99_99, 'EUR')])).toBe(false);
     expect(isBalanced([])).toBe(false);
+  });
+});
+
+describe('applyBasisPoints', () => {
+  it('rounds half away from zero', () => {
+    expect(applyBasisPoints(1005, 2000)).toBe(201); // 201.0
+    expect(applyBasisPoints(1002, 500)).toBe(50); // 50.1
+    expect(applyBasisPoints(1010, 500)).toBe(51); // 50.5 rounds up
+    expect(applyBasisPoints(-1010, 500)).toBe(-51); // -50.5 rounds away from zero
+    expect(applyBasisPoints(1009, 500)).toBe(50); // 50.45 rounds down
+    expect(applyBasisPoints(-1009, 500)).toBe(-50);
+    expect(applyBasisPoints(10, 490)).toBe(0); // 0.49
+    expect(applyBasisPoints(11, 490)).toBe(1); // 0.539
+    expect(applyBasisPoints(0, 2000)).toBe(0);
+    expect(Object.is(applyBasisPoints(-1, 100), 0)).toBe(true);
+  });
+
+  it('does not lose precision on large amounts and rejects non-integers', () => {
+    expect(applyBasisPoints(9_000_000_000_000, 2000)).toBe(1_800_000_000_000);
+    expect(() => applyBasisPoints(1.5, 2000)).toThrow(RangeError);
+    expect(() => applyBasisPoints(100, 20.5)).toThrow(RangeError);
+    expect(() => applyBasisPoints(Number.MAX_SAFE_INTEGER, 100_000)).toThrow(RangeError);
   });
 });
 

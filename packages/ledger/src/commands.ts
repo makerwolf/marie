@@ -70,7 +70,7 @@ const summaryOutput = z.object({
   postedAt: z.string().nullable(),
   reversesEntryId: id.nullable(),
 });
-const entryOutput = summaryOutput.extend({ lines: z.array(lineInput) });
+export const entryOutput = summaryOutput.extend({ lines: z.array(lineInput) });
 
 /** Zod may run object-level checks next to field errors; malformed or overflowing lines count as unbalanced, not as a crash. */
 function balancesOrInvalid(lines: readonly { amount: number; currency: string }[]): boolean {

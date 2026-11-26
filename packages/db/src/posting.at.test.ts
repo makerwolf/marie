@@ -1,0 +1,303 @@
+/**
+ * The cash-basis posting policy against the real Austrian module. Lives in the
+ * db package because it is the one that may depend on a country module; no
+ * database is needed.
+ */
+import { austria } from '@marie/country-at';
+import { PostingError, postCashBasis, type Account, type BookingEvent, type BookingLine, type PostingErrorCode } from '@marie/ledger';
+import { describe, expect, it } from 'vitest';
+
+const STANDARD = 'AT:standard';
+const SMALL = 'AT:small_business';
+
+function chart(schemeKey: string, without: readonly string[] = []): Account[] {
+  return austria.chart
+    .template(schemeKey, '2026-03-15')
+    .filter((spec) => !without.includes(spec.systemRole ?? ''))
+    .map((spec) => ({
+      id: spec.key,
+      key: spec.key.toLowerCase(),
+      name: spec.labels['de-AT'] ?? spec.key,
+      kind: spec.kind,
+      active: true,
+      templateKey: spec.key,
+      systemRole: spec.systemRole ?? null,
+      defaultTaxCode: spec.defaultTaxCode ?? null,
+      deductibleBp: spec.deductibleBasisPoints ?? 10_000,
+      visibleInSimpleMode: spec.visibleInSimpleMode,
+      parentId: null,
+    }));
+}
+
+const ACCOUNTS = {
+  office: 'AT:ea.office_supplies',
+  software: 'AT:ea.software_subscriptions',
+  revenue: 'AT:ea.revenue_services',
+  bank: 'AT:sys.bank',
+  cash: 'AT:sys.cash',
+  private: 'AT:sys.private',
+  vatInput: 'AT:sys.vat_input',
+  vatPayable: 'AT:sys.vat_payable',
+} as const;
+
+const STD = 'AT:vat.standard';
+const RC = 'AT:vat.reverse_charge.foreign_service';
+const IC = 'AT:vat.intra_community_acquisition';
+const NON_DEDUCTIBLE = 'AT:vat.input.non_deductible';
+const SMALL_CODE = 'AT:vat.exempt.small_business';
+const OUT_OF_SCOPE = 'AT:vat.out_of_scope.eu_b2b_service';
+
+function post(schemeKey: string, event: Partial<BookingEvent> & { lines: readonly BookingLine[] }, options: { without?: readonly string[]; on?: string } = {}) {
+  const on = options.on ?? '2026-03-15';
+  const scheme = austria.taxProfile.schemes().find((s) => s.key === schemeKey);
+  if (scheme === undefined) throw new Error('scheme');
+  return postCashBasis(
+    { kind: 'expense_paid', paymentDate: on, paymentRole: 'bank', currency: 'EUR', description: 'test', ...event },
+    {
+      baseCurrency: 'EUR',
+      accounts: chart(schemeKey, options.without),
+      scheme,
+      vatBasis: 'cash',
+      taxCodes: austria.tax.codes(on),
+      taxPointDate: (input) => austria.tax.taxPointDate(input),
+    },
+  );
+}
+
+const line = (accountId: string, taxCodeKey: string, net: number, tax: number): BookingLine => ({ accountId, taxCodeKey, net, tax });
+/** Lines as [account, amount] pairs, so a test reads like the posting table. */
+const shape = (result: ReturnType<typeof post>) => result.lines.map((l) => [l.accountId, l.amount]);
+const sum = (result: ReturnType<typeof post>) => result.lines.reduce((total, l) => total + l.amount, 0);
+const errorOf = (run: () => unknown): PostingErrorCode => {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof PostingError) return error.code;
+    throw error;
+  }
+  throw new Error('expected a PostingError');
+};
+
+describe('cash_basis posting, AT:standard: expenses', () => {
+  it('deductible input VAT: category net, Vorsteuer, bank gross', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100_00, 20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 100_00],
+      [ACCOUNTS.vatInput, 20_00],
+      [ACCOUNTS.bank, -120_00],
+    ]);
+    expect(result.lines[0]?.tax).toEqual({ code: STD, rateBp: 2000, baseAmount: 100_00, amount: 20_00, pointDate: '2026-03-15' });
+    expect(result.lines[1]?.tax).toBeUndefined();
+    expect(result.warnings).toEqual([]);
+    expect(sum(result)).toBe(0);
+  });
+
+  it('input VAT that may not be deducted is part of the cost; the tax fields still say so', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, NON_DEDUCTIBLE, 100_00, 20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 120_00],
+      [ACCOUNTS.bank, -120_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ code: NON_DEDUCTIBLE, rateBp: 2000, baseAmount: 100_00, amount: 20_00 });
+  });
+
+  it('reverse charge: the supplier is paid net, the tax is computed and owed and deducted', () => {
+    const result = post(STANDARD, { supplyDate: '2026-02-10', paymentDate: '2026-03-15', lines: [line(ACCOUNTS.software, RC, 100_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, 100_00],
+      [ACCOUNTS.vatInput, 20_00],
+      [ACCOUNTS.vatPayable, -20_00],
+      [ACCOUNTS.bank, -100_00],
+    ]);
+    expect(result.lines[0]?.tax).toEqual({ code: RC, rateBp: 2000, baseAmount: 100_00, amount: 20_00, pointDate: '2026-02-28' });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('reverse charge without a supply date: payment date as tax point, with a warning', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.software, RC, 100_00, 0)] });
+    expect(result.lines[0]?.tax?.pointDate).toBe('2026-03-15');
+    expect(result.warnings).toEqual([expect.objectContaining({ code: 'tax_point_assumed', lineIndex: 0 })]);
+  });
+
+  it('intra-community acquisition posts like reverse charge and flags the assumed tax point', () => {
+    const result = post(STANDARD, { supplyDate: '2026-03-01', lines: [line(ACCOUNTS.office, IC, 500_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 500_00],
+      [ACCOUNTS.vatInput, 100_00],
+      [ACCOUNTS.vatPayable, -100_00],
+      [ACCOUNTS.bank, -500_00],
+    ]);
+    expect(result.warnings.map((w) => w.code)).toEqual(['tax_point_assumed']);
+  });
+
+  it('several lines with different rates are summed into one VAT line and one payment', () => {
+    const result = post(
+      STANDARD,
+      { paymentRole: 'cash', lines: [line(ACCOUNTS.office, STD, 100_00, 20_00), line(ACCOUNTS.software, 'AT:vat.reduced_10', 50_00, 5_00), line(ACCOUNTS.office, NON_DEDUCTIBLE, 10_00, 2_00)] },
+    );
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 100_00],
+      [ACCOUNTS.software, 50_00],
+      [ACCOUNTS.office, 12_00],
+      [ACCOUNTS.vatInput, 25_00],
+      [ACCOUNTS.cash, -187_00],
+    ]);
+  });
+
+  it('pays from the private account when asked to', () => {
+    const result = post(STANDARD, { paymentRole: 'private', lines: [line(ACCOUNTS.office, STD, 100_00, 20_00)] });
+    expect(result.lines.at(-1)).toMatchObject({ accountId: ACCOUNTS.private, amount: -120_00 });
+  });
+
+  it('a credit note (negative amounts) mirrors the posting', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, STD, -100_00, -20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, -100_00],
+      [ACCOUNTS.vatInput, -20_00],
+      [ACCOUNTS.bank, 120_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ baseAmount: -100_00, amount: -20_00 });
+  });
+
+  it('a line with a 4.9 % code uses that rate from its start date', () => {
+    const result = post(STANDARD, { paymentDate: '2026-08-01', lines: [line(ACCOUNTS.office, 'AT:vat.reduced_4_9', 1021, 50)] }, { on: '2026-08-01' });
+    expect(result.warnings).toEqual([]);
+    expect(result.lines[0]?.tax?.rateBp).toBe(490);
+  });
+});
+
+describe('cash_basis posting, AT:standard: income', () => {
+  const income = { kind: 'income_received' } as const;
+
+  it('taxable income: bank gross, category net, VAT owed', () => {
+    const result = post(STANDARD, { ...income, lines: [line(ACCOUNTS.revenue, STD, 100_00, 20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.revenue, -100_00],
+      [ACCOUNTS.vatPayable, -20_00],
+      [ACCOUNTS.bank, 120_00],
+    ]);
+    expect(result.lines[0]?.tax).toEqual({ code: STD, rateBp: 2000, baseAmount: 100_00, amount: 20_00, pointDate: '2026-03-15' });
+  });
+
+  it('income outside the scope: no VAT line', () => {
+    const result = post(STANDARD, { ...income, lines: [line(ACCOUNTS.revenue, OUT_OF_SCOPE, 100_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.revenue, -100_00],
+      [ACCOUNTS.bank, 100_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ code: OUT_OF_SCOPE, rateBp: 0, amount: 0 });
+  });
+
+  it('a credit note on income mirrors the posting', () => {
+    const result = post(STANDARD, { ...income, lines: [line(ACCOUNTS.revenue, STD, -100_00, -20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.revenue, 100_00],
+      [ACCOUNTS.vatPayable, 20_00],
+      [ACCOUNTS.bank, -120_00],
+    ]);
+  });
+});
+
+describe('cash_basis posting, AT:small_business', () => {
+  it('income with the small-business code has no VAT line', () => {
+    const result = post(SMALL, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, SMALL_CODE, 100_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.revenue, -100_00],
+      [ACCOUNTS.bank, 100_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ code: SMALL_CODE, rateBp: 0, baseAmount: 100_00, amount: 0 });
+  });
+
+  it('rejects a taxable output code', () => {
+    expect(errorOf(() => post(SMALL, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, STD, 100_00, 20_00)] }))).toBe('scheme_does_not_charge_vat');
+  });
+
+  it('input VAT on an expense is not deducted: it is part of the cost (and the chart has no input VAT account)', () => {
+    const result = post(SMALL, { lines: [line(ACCOUNTS.office, STD, 100_00, 20_00)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 120_00],
+      [ACCOUNTS.bank, -120_00],
+    ]);
+  });
+
+  it('reverse charge: tax is owed but not deducted, so it is part of the cost', () => {
+    const result = post(SMALL, { supplyDate: '2026-02-10', lines: [line(ACCOUNTS.software, RC, 100_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, 120_00],
+      [ACCOUNTS.vatPayable, -20_00],
+      [ACCOUNTS.bank, -100_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ baseAmount: 100_00, amount: 20_00, pointDate: '2026-02-28' });
+  });
+});
+
+describe('cash_basis posting: rounding and warnings', () => {
+  it('rounds half away from zero and tolerates one minor unit', () => {
+    // 13 % of 50 is 6.5: the policy expects 7; 6 and 7 pass, 5 warns.
+    const at = (tax: number) => post(STANDARD, { lines: [line(ACCOUNTS.office, 'AT:vat.reduced_13', 50, tax)] }).warnings.map((w) => w.code);
+    expect(at(7)).toEqual([]);
+    expect(at(6)).toEqual([]);
+    expect(at(5)).toEqual(['tax_differs_from_rate']);
+    expect(at(8)).toEqual([]);
+    expect(at(9)).toEqual(['tax_differs_from_rate']);
+  });
+
+  it('warns but never blocks: the document tax is booked as it stands', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100_00, 19_00)] });
+    expect(result.warnings).toEqual([expect.objectContaining({ code: 'tax_differs_from_rate', lineIndex: 0 })]);
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 100_00],
+      [ACCOUNTS.vatInput, 19_00],
+      [ACCOUNTS.bank, -119_00],
+    ]);
+  });
+
+  it('warns per line with its index', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100_00, 20_00), line(ACCOUNTS.office, STD, 100_00, 25_00)] });
+    expect(result.warnings.map((w) => w.lineIndex)).toEqual([1]);
+  });
+
+  it('reverse charge: a tax the document does show is ignored and compared with the computed one', () => {
+    const result = post(STANDARD, { supplyDate: '2026-02-10', lines: [line(ACCOUNTS.software, RC, 100_00, 5_00)] });
+    expect(result.warnings.map((w) => w.code)).toEqual(['tax_differs_from_rate']);
+    expect(result.lines[1]).toMatchObject({ accountId: ACCOUNTS.vatInput, amount: 20_00 });
+  });
+});
+
+describe('cash_basis posting: typed errors', () => {
+  const ok = [line(ACCOUNTS.office, STD, 100_00, 20_00)];
+
+  it.each<[string, () => unknown, PostingErrorCode]>([
+    ['foreign currency', () => post(STANDARD, { currency: 'USD', lines: ok }), 'foreign_currency_unsupported'],
+    ['no lines', () => post(STANDARD, { lines: [] }), 'no_lines'],
+    ['zero net', () => post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 0, 0)] }), 'invalid_amount'],
+    ['fractional amount', () => post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100.5, 20)] }), 'invalid_amount'],
+    ['net and tax with different signs', () => post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100_00, -20_00)] }), 'inconsistent_signs'],
+    ['unknown category', () => post(STANDARD, { lines: [line('nope', STD, 100_00, 20_00)] }), 'unknown_account'],
+    ['income category for an expense', () => post(STANDARD, { lines: [line(ACCOUNTS.revenue, STD, 100_00, 20_00)] }), 'wrong_category_kind'],
+    ['expense category for income', () => post(STANDARD, { kind: 'income_received', lines: [line(ACCOUNTS.office, STD, 100_00, 20_00)] }), 'wrong_category_kind'],
+    ['a system account as category', () => post(STANDARD, { lines: [line(ACCOUNTS.bank, STD, 100_00, 20_00)] }), 'wrong_category_kind'],
+    ['unknown tax code', () => post(STANDARD, { lines: [line(ACCOUNTS.office, 'AT:vat.nope', 100_00, 20_00)] }), 'tax_code_not_valid'],
+    ['4.9 % before it exists', () => post(STANDARD, { lines: [line(ACCOUNTS.office, 'AT:vat.reduced_4_9', 100_00, 4_90)] }), 'tax_code_not_valid'],
+    ['output-only code on an expense', () => post(STANDARD, { lines: [line(ACCOUNTS.office, SMALL_CODE, 100_00, 0)] }), 'wrong_direction'],
+    ['input-only code on income', () => post(STANDARD, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, NON_DEDUCTIBLE, 100_00, 20_00)] }), 'wrong_direction'],
+    ['tax on a code without tax', () => post(STANDARD, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, OUT_OF_SCOPE, 100_00, 20_00)] }), 'tax_not_allowed'],
+    ['reverse charge on income', () => post(STANDARD, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, RC, 100_00, 0)] }), 'reverse_charge_on_income'],
+    ['no input VAT account', () => post(STANDARD, { lines: ok }, { without: ['vat_input'] }), 'missing_system_account'],
+    ['no bank account', () => post(STANDARD, { lines: ok }, { without: ['bank'] }), 'missing_system_account'],
+    ['no VAT payable account', () => post(STANDARD, { kind: 'income_received', lines: [line(ACCOUNTS.revenue, STD, 100_00, 20_00)] }, { without: ['vat_payable'] }), 'missing_system_account'],
+  ])('%s', (_name, run, code) => {
+    expect(errorOf(run)).toBe(code);
+  });
+
+  it('no accrual basis yet: the module refuses and the policy lets that through', () => {
+    const scheme = austria.taxProfile.schemes()[0];
+    if (scheme === undefined) throw new Error('scheme');
+    expect(() =>
+      postCashBasis(
+        { kind: 'expense_paid', paymentDate: '2026-03-15', paymentRole: 'bank', currency: 'EUR', description: 'x', lines: ok },
+        { baseCurrency: 'EUR', accounts: chart(STANDARD), scheme, vatBasis: 'accrual', taxCodes: austria.tax.codes('2026-03-15'), taxPointDate: (input) => austria.tax.taxPointDate(input) },
+      ),
+    ).toThrow(/not supported yet/);
+  });
+});

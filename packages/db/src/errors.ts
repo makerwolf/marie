@@ -31,6 +31,10 @@ export function translateDbError(error: unknown): unknown {
       return new LedgerError('duplicate_system_role', 'Another account already has this system role.');
     }
   }
+  // The exclusion constraint on tax profile periods.
+  if (pgError.code === '23P01' && pgError.constraint === 'tax_profile_period_no_overlap') {
+    return new LedgerError('tax_profile_overlap', 'The tax profile period overlaps an existing one.');
+  }
   const match = /^marie:([a-z_]+)/.exec(error.message);
   if (match?.[1] !== undefined && KNOWN.has(match[1])) {
     return new LedgerError(match[1] as LedgerErrorCode, error.message.replace(/^marie:[a-z_]+:\s*/, ''));
