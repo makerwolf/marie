@@ -78,8 +78,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([notes](spikes/0022-mcp-on-real-sign-in-notes.md)). VAT screens done:
   periods of the year with their state, figures with drill-down to entries
   and receipts, prepare, export, mark as submitted, start a correction
-  ([notes](spikes/0021-web-vat-notes.md)). Open: approvals and connected
-  agents in the UI, passkeys
+  ([notes](spikes/0021-web-vat-notes.md)). Approvals with previews,
+  connected agents with activity and revocation, and bilingual sign-in and
+  consent pages for agents ([notes](spikes/0023-web-approvals-notes.md)).
+  The six screens of the first slice exist. Open: passkeys, a real trial
+  with an MCP host against the real server, HTTPS and reverse-proxy trial
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided
