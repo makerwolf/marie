@@ -1,8 +1,8 @@
 # ADR-0018: Web app, HTTP API and human sign-in: shape of the first slice
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-26
-- Decided by: pending (project owner)
+- Decided by: project owner
 
 ## Context
 
@@ -17,7 +17,7 @@ the same commands as agents. What is open is the concrete shape. The library
 names below are candidates; versions and licences are checked when the slice
 is built.
 
-## Decision (proposed)
+## Decision
 
 ### 1. HTTP API generated from the command registry
 
@@ -127,9 +127,8 @@ tests is a download that needs the owner's approval once.
 - **Hand-written REST endpoints:** conventional; a second place for
   validation and permissions, which ADR-0011 rules out.
 
-## Questions for the owner
+## Answers of the owner (2026-11-26)
 
-1. Password plus TOTP first and passkeys second, or wait for passkeys?
-2. Is the list of six screens the right first slice, or should invoices come
-   before the VAT screens?
-3. May the end-to-end tests download a browser binary?
+1. Password plus TOTP first; passkeys in the following slice.
+2. The six screens are the first slice; invoices come after it.
+3. The end-to-end tests may download a browser binary.
