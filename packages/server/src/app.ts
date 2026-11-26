@@ -25,8 +25,8 @@ import {
   type CommandRegistry,
   type ExecutionResult,
 } from '@marie/core';
-import { PgUnitOfWork, assertApplicationRole, type createDatabase } from '@marie/db';
-import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
+import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, describeSchemaCheck, type createDatabase } from '@marie/db';
+import { createMarieMcpEndpoint, type CommandErrorReport, type McpHttpEndpoint } from '@marie/mcp-server';
 import {
   DEFAULT_VAT_SCHEME,
   DEV_LOGIN_NAME,
@@ -93,6 +93,21 @@ class AnnouncingExecutor extends CommandExecutor {
   }
 }
 
+/**
+ * The operator's log entry for an unexpected command error: reference, command,
+ * error name and message, stack (and the stacks of its causes). The agent only
+ * gets the reference (`internal_error (ref ...)`); this is the one place with detail.
+ */
+export function formatCommandError({ command, ref, error }: CommandErrorReport): string {
+  const parts = [`[error] ref ${ref} command ${command}: ${error.name}: ${error.message}`, error.stack ?? '(no stack trace)'];
+  let cause: unknown = error.cause;
+  for (let depth = 0; cause !== undefined && depth < 3; depth += 1) {
+    parts.push(`Caused by: ${cause instanceof Error ? (cause.stack ?? `${cause.name}: ${cause.message}`) : String(cause)}`);
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  return parts.join('\n');
+}
+
 const isLoopback = (req: IncomingMessage): boolean =>
   ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
 
@@ -103,6 +118,11 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 
   // Tenant isolation rests on row-level security: refuse a role that bypasses it.
   await assertApplicationRole(options.db);
+
+  // Code and database must belong together: a handler that expects a table from a migration
+  // that has not been applied would fail on every call with nothing but "internal_error".
+  const schemaProblem = describeSchemaCheck(await checkSchemaVersion(options.db));
+  if (schemaProblem !== undefined) throw new Error(schemaProblem);
 
   const { countries, registry } = createCommandRegistry();
   const unitOfWork = new PgUnitOfWork(options.db);
@@ -151,6 +171,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     allowedHosts: [host, 'localhost'],
     authenticate: auth.authenticate,
     onError: (error) => log(`[mcp] ${error.message}`),
+    onCommandError: (report) => log(formatCommandError(report)),
   });
 
   async function devRoutes(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {

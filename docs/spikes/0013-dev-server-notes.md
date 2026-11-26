@@ -183,6 +183,9 @@ authorization code flow with PKCE against the real server.
   should keep needing a human for the bootstrap-like setup an agent might want
   to do is a product decision; today they do.
 - The login user name is `dev`; the user's id is a fixed UUID.
+- Lesson: do not start the dev server from a working tree in which a build is
+  being changed. Work on changes in a separate worktree, so the server runs a
+  consistent build against a migrated database.
 
 ## Checked by the main session
 
@@ -220,10 +223,25 @@ MCP host (Claude Code) signing in and calling tools.
   read back the balanced lines and the tax point), and on "post the draft"
   received `confirmation_required` and told the user that a human has to
   approve it in MARIE and that it cannot do so itself.
-- `vat_return.compute` failed with `internal_error`: the server was already
-  running code that reads the `filing` table while migration 0006 had not
-  been applied to the dev database. Not a defect of the command, but the
-  message gave no hint. Open: the server should compare the applied
-  migrations with the ones it ships at start-up and refuse to start (or say
-  "database not migrated") instead of failing per request.
-
+- `vat_return.compute` failed with `internal_error`: the server was running
+  code that reads the `filing` table while migration 0006 had not been applied
+  to the dev database. The server had been started from an unfinished
+  intermediate build while another change was in progress in the same working
+  tree. The message gave no hint, and the real exception was only in the
+  server's terminal. After applying migration 0006 and restarting the server,
+  `vat_return.compute` for November 2026 returned line 060 = 20,00 and an
+  estimated credit of 20,00, as reported by the project owner.
+- Built in response: `startDevServer` now calls `checkSchemaVersion`
+  (`@marie/db`) before it binds its port. It compares the migration files the
+  code ships (names and SHA-256, as the runner reads them) with
+  `schema_migration` and refuses to start unless they match, naming the pending
+  migrations and `pnpm db:migrate` (or, if the database is ahead of the code,
+  the unknown migrations; or a changed file). `marie_app` may only read
+  `schema_migration`; the migration runner grants that `SELECT` on every run
+  (no new migration), so a database migrated before this change needs one
+  `pnpm db:migrate` first; the start-up message says so.
+- Also built: an unexpected error in a command handler is now logged by the dev
+  server as `[error] ref <id> command <name>: <ErrorName>: <message>` followed
+  by the stack trace (and causes). The agent still gets only the fixed
+  `internal_error` text, now as `internal_error (ref <id>): ...` with the same
+  random 8-character id, so a human can match the two.

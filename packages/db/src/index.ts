@@ -6,6 +6,7 @@ export * from './filing-repository.js';
 export * from './ledger-repository.js';
 export * from './migrate.js';
 export * from './pending-store.js';
+export * from './schema-version.js';
 export type * from './schema.js';
 export * from './tax-profile-repository.js';
 export * from './unit-of-work.js';

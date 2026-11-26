@@ -128,8 +128,10 @@ describe.skipIf(!databaseTestsEnabled)('tenant isolation (row-level security)', 
     expect(own.rows).toEqual([{ name: 'Bank A' }]);
   });
 
-  it('does not let the application role touch the head tables, the migration log or truncate', async () => {
-    await expect(t.app.query('SELECT * FROM schema_migration')).rejects.toThrow(/permission denied/);
+  it('does not let the application role touch the head tables, the migration log (read only) or truncate', async () => {
+    // It may read the log (the start-up schema check) but never change it.
+    expect((await t.app.query('SELECT name FROM schema_migration')).rowCount).toBeGreaterThan(0);
+    await expect(t.app.query(`DELETE FROM schema_migration`)).rejects.toThrow(/permission denied/);
     await expect(
       inOrganization(t.app, orgA, (client) => client.query(`UPDATE audit_head SET last_seq = 99`)),
     ).rejects.toThrow(/permission denied/);

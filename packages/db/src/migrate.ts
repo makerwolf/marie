@@ -38,13 +38,14 @@ export interface MigrateResult {
   readonly alreadyApplied: readonly string[];
 }
 
-interface MigrationFile {
+export interface MigrationFile {
   readonly name: string;
   readonly sql: string;
   readonly checksum: string;
 }
 
-async function readMigrationFiles(directory: string): Promise<MigrationFile[]> {
+/** The migrations the code ships: names and SHA-256 checksums, in the order the runner applies them. */
+export async function readMigrationFiles(directory: string): Promise<MigrationFile[]> {
   const names = (await readdir(directory)).filter((name) => name.endsWith('.sql')).sort();
   const files: MigrationFile[] = [];
   for (const name of names) {
@@ -80,6 +81,17 @@ async function applyAll(client: pg.Client, files: readonly MigrationFile[], log:
       checksum   char(64) NOT NULL,
       applied_at timestamptz NOT NULL DEFAULT now()
     )`);
+  // The application role reads this table at start-up (checkSchemaVersion): its only privilege on it.
+  // Not a migration: the table itself is created here, outside the migration files. Idempotent;
+  // skipped where the role does not exist.
+  await client.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'marie_app') THEN
+        GRANT SELECT ON schema_migration TO marie_app;
+      END IF;
+    END
+    $$`);
   const recorded = await client.query<{ name: string; checksum: string }>(
     'SELECT name, checksum FROM schema_migration ORDER BY name',
   );

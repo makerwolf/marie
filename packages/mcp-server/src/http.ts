@@ -27,7 +27,7 @@ import {
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { marieAuthOf, verifierFrom, type Authenticate } from './auth.js';
-import { createToolServer, scopesSupported } from './tools.js';
+import { createToolServer, scopesSupported, type CommandErrorReport } from './tools.js';
 
 export interface McpHandlerOptions {
   readonly registry: CommandRegistry;
@@ -56,6 +56,8 @@ export interface McpHandlerOptions {
   readonly clock?: () => Date;
   /** Receives errors the SDK handled itself (reporting only). */
   readonly onError?: (error: Error) => void;
+  /** Unexpected errors of command handlers, with command name and the reference the agent was given. */
+  readonly onCommandError?: (report: CommandErrorReport) => void;
 }
 
 export interface McpHttpEndpoint {
@@ -102,6 +104,7 @@ export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpo
         serverVersion: options.serverVersion ?? '0.0.0',
         clock,
         ...(options.onError !== undefined && { onError: options.onError }),
+        ...(options.onCommandError !== undefined && { onCommandError: options.onCommandError }),
       }),
     // Modern only: ADR-0012 adds 2025-era support only when a host needs it.
     { legacy: 'reject', ...(options.onError !== undefined && { onerror: options.onError }) },

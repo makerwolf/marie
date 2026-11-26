@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@marie/core';
 import { DEMO_ORG, DEMO_USER, createDemoNotes } from '../demo/notes.js';
-import { createMarieMcpEndpoint, toToolResult, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
+import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
 const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
@@ -34,7 +34,7 @@ function agent(id: string, scopes: string[], autoApprove: string[] = []): Actor 
   };
 }
 
-async function start(): Promise<Harness> {
+async function start(errorHooks: { onError?: (error: Error) => void; onCommandError?: (report: CommandErrorReport) => void } = {}): Promise<Harness> {
   const demo = createDemoNotes();
   let endpoint: McpHttpEndpoint | undefined;
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => endpoint?.listener(req, res));
@@ -71,6 +71,7 @@ async function start(): Promise<Harness> {
     authorizationServers: ['https://auth.example.test'],
     allowedHosts: ['127.0.0.1', 'localhost'],
     authenticate: async (token) => store.get(token) ?? null,
+    ...errorHooks,
   });
   cleanups.push(async () => {
     await endpoint?.close();
@@ -276,8 +277,9 @@ describe('tool calls', () => {
     expect(result.content).toEqual([{ type: 'text', text: 'not_found: No note 99' }]);
   });
 
-  it('never shows an agent the message of an unexpected error', async () => {
-    const h = await start();
+  it('never shows an agent the message of an unexpected error, only a fixed text with a short reference', async () => {
+    const reports: CommandErrorReport[] = [];
+    const h = await start({ onCommandError: (report) => reports.push(report) });
     const spy = vi.spyOn(h.demo.executor, 'execute').mockRejectedValue(new Error('select * from secret_table: connection refused by 10.0.0.7'));
     try {
       const client = await connect(h, h.tokens.write);
@@ -285,7 +287,36 @@ describe('tool calls', () => {
       expect(result.isError).toBe(true);
       const text = JSON.stringify(result.content);
       expect(text).toContain('internal_error');
-      expect(text).not.toMatch(/secret_table|10\.0\.0\.7|connection refused/);
+      expect(text).not.toMatch(/secret_table|10\.0\.0\.7|connection refused|Error/);
+
+      // The reference in the agent's text is the one the operator's hook received, with command and error.
+      expect(reports).toHaveLength(1);
+      const [report] = reports as [CommandErrorReport];
+      expect(report.ref).toMatch(/^[0-9a-f]{8}$/);
+      expect(report.command).toBe('demo.notes.add');
+      expect(report.error.message).toContain('secret_table');
+      expect(result.content).toEqual([
+        { type: 'text', text: `internal_error (ref ${report.ref}): The command failed unexpectedly. Nothing was changed. Try again later or tell the user.` },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('gives every unexpected error its own reference and falls back to onError without an onCommandError hook', async () => {
+    const errors: Error[] = [];
+    const h = await start({ onError: (error) => errors.push(error) });
+    const spy = vi.spyOn(h.demo.executor, 'execute').mockRejectedValue(new Error('boom'));
+    try {
+      const client = await connect(h, h.tokens.write);
+      const refs = new Set<string>();
+      for (let i = 0; i < 3; i += 1) {
+        const result = await client.callTool({ name: 'demo.notes.add', arguments: { text: 'x' } });
+        refs.add(/ref ([0-9a-f]{8})/.exec(JSON.stringify(result.content))?.[1] ?? 'missing');
+      }
+      expect(refs.size).toBe(3);
+      expect(refs.has('missing')).toBe(false);
+      expect(errors.map((error) => error.message)).toEqual(['boom', 'boom', 'boom']);
     } finally {
       spy.mockRestore();
     }
