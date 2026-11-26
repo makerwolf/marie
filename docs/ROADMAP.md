@@ -71,8 +71,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   real browser ([notes](spikes/0019-web-shell-notes.md)). Step 2 done:
   receipt inbox with upload, review screen with the document beside the
   fields and the amount block computed on the server, booking with a preview
-  ([notes](spikes/0020-web-receipts-notes.md)). Open: approvals, VAT
-  screens, passkeys, MCP and OAuth on the real sign-in with stored grants
+  ([notes](spikes/0020-web-receipts-notes.md)). MCP and OAuth for agents
+  now run in the real server on the human sign-in, with stored, revocable
+  grants; TOTP secrets and signing keys are encrypted at rest; the
+  development server is retired
+  ([notes](spikes/0022-mcp-on-real-sign-in-notes.md)). Open: approvals and
+  connected agents in the UI, VAT screens, passkeys
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided
