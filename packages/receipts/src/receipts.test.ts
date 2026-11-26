@@ -10,7 +10,7 @@ import {
   type UnitOfWork,
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
-import { FILE_STORE, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
+import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
 import {
   InMemoryLedgerRepository,
@@ -75,6 +75,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
           [FILE_STORE, files],
+          [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
         ]),
         newId: () => crypto.randomUUID(),
         actAs: () => undefined,

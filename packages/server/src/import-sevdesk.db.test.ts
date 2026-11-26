@@ -379,7 +379,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         await blank.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open')`, [org]);
         await blank.admin.query(`INSERT INTO receipt (organization_id, created_by_actor_type, created_by_actor_id) VALUES ($1, 'user', 'u')`, [org]);
         await blank.admin.query(`INSERT INTO account (organization_id, key, name, kind) VALUES ($1, 'a', 'A', 'asset')`, [org]);
-        expect((await migrate({ connectionString: blank.ownerUrl })).applied).toEqual(['0008_import.sql']);
+        expect((await migrate({ connectionString: blank.ownerUrl })).applied.slice(0, 1)).toEqual(['0008_import.sql']);
         expect((await blank.admin.query(`SELECT year, status, imported FROM fiscal_period ORDER BY year`)).rows).toEqual([
           { year: 2024, status: 'closed', imported: false },
           { year: 2026, status: 'open', imported: false },

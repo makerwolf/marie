@@ -228,6 +228,8 @@ export interface ReceiptRepository {
   linkEntry(id: string, entryId: string): Promise<void>;
   /** The file of a receipt (default: the original) with the key the store needs. */
   getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined>;
+  /** A file by its own id, with the receipt it belongs to (a file belongs to one receipt). */
+  getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined>;
   /** Moves `retain_until` of the receipt's files later; never earlier. */
   extendRetention(receiptId: string, retainUntil: string): Promise<void>;
 }

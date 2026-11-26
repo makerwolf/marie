@@ -1,7 +1,9 @@
 export * from './audit-log.js';
+export * from './auth-store.js';
 export * from './bootstrap.js';
 export * from './connection.js';
 export * from './errors.js';
+export * from './file-access-log.js';
 export * from './filing-repository.js';
 export * from './import-repository.js';
 export * from './ledger-repository.js';
@@ -10,5 +12,6 @@ export * from './pending-store.js';
 export * from './receipt-repository.js';
 export * from './schema-version.js';
 export type * from './schema.js';
+export * from './setup.js';
 export * from './tax-profile-repository.js';
 export * from './unit-of-work.js';

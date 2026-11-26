@@ -1,0 +1,89 @@
+/**
+ * What a signed-in human may do, and the machine-readable description of it. Both come from the command registry:
+ * nothing about commands is written down a second time (ADR-0011).
+ */
+import { canonicalJson, type CommandDefinition, type CommandRegistry } from '@marie/core';
+import type { MembershipRole } from '@marie/db';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+
+/**
+ * Scopes only owners get, whatever a member may do otherwise: the file access log says who read which document and
+ * a member must not be able to read what is written about their own reads.
+ */
+export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read']);
+
+export interface RoleScopes {
+  readonly scopes: ReadonlyMap<MembershipRole, ReadonlySet<string>>;
+  /** Scopes that cover read and write commands alike: left out of `accountant_readonly` (nothing today is expected here). */
+  readonly mixed: readonly string[];
+}
+
+/**
+ * Role -> scopes, derived from the registry:
+ *  - `owner`: every scope of the registry;
+ *  - `member`: every scope except the owner-only ones;
+ *  - `accountant_readonly`: the scopes all of whose commands have risk `read`, except the owner-only ones. A scope that has at least one
+ *    command that changes something is left out as a whole (and listed in `mixed` when it also has a read command).
+ */
+export function roleScopes(registry: CommandRegistry): RoleScopes {
+  const byScope = new Map<string, CommandDefinition[]>();
+  for (const command of registry.list()) byScope.set(command.scope, [...(byScope.get(command.scope) ?? []), command]);
+  const all = new Set(byScope.keys());
+  const readOnly = new Set<string>();
+  const mixed: string[] = [];
+  for (const [scope, commands] of byScope) {
+    const reads = commands.filter((command) => command.risk === 'read').length;
+    if (reads === commands.length && !OWNER_ONLY_SCOPES.has(scope)) readOnly.add(scope);
+    else if (reads > 0 && reads < commands.length) mixed.push(scope);
+  }
+  return {
+    scopes: new Map<MembershipRole, ReadonlySet<string>>([
+      ['owner', all],
+      ['member', new Set([...all].filter((scope) => !OWNER_ONLY_SCOPES.has(scope)))],
+      ['accountant_readonly', readOnly],
+    ]),
+    mixed: mixed.sort(),
+  };
+}
+
+type JsonSchema = Record<string, unknown>;
+
+function jsonSchemaOf(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
+  // `unrepresentable: 'any'` keeps a command with a Date or a transform listable; the executor's zod parse stays the authority.
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { io, unrepresentable: 'any' }) as JsonSchema;
+  return rest;
+}
+
+export interface CatalogEntry {
+  readonly name: string;
+  readonly description: string;
+  readonly scope: string;
+  readonly risk: string;
+  readonly inverse: string | null;
+  readonly input: JsonSchema;
+  readonly output: JsonSchema;
+}
+
+export interface Catalog {
+  /** SHA-256 (hex, first 16 characters) of the canonical JSON of `commands`: changes exactly when something a client is generated from changes. */
+  readonly version: string;
+  readonly commands: readonly CatalogEntry[];
+}
+
+/** The commands a caller with these scopes may call, with their JSON Schemas; sorted by name, deterministic. */
+export function buildCatalog(registry: CommandRegistry, scopes: ReadonlySet<string>): Catalog {
+  const commands = registry.listFor(scopes).map(
+    (command): CatalogEntry => ({
+      name: command.name,
+      description: command.description,
+      scope: command.scope,
+      risk: command.risk,
+      inverse: command.inverse ?? null,
+      input: jsonSchemaOf(command.input, 'input'),
+      output: jsonSchemaOf(command.output, 'output'),
+    }),
+  );
+  const version = createHash('sha256').update(canonicalJson(commands)).digest('hex').slice(0, 16);
+  return { version, commands };
+}

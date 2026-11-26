@@ -80,7 +80,7 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
   let t: TestDatabase;
   let app: DevServer;
   let lines: string[];
-  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'audit:read', 'receipts:read', 'receipts:write', 'files:read', 'import:write'];
+  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'audit:read', 'receipts:read', 'receipts:write', 'files:read', 'import:write', 'file_access:read'];
   const approveHeaders = { [APPROVE_HEADER]: 'yes' };
   const count = async (sql: string) => (await t.admin.query<{ n: number }>(sql)).rows[0]?.n as number;
 
