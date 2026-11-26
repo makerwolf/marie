@@ -75,8 +75,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   now run in the real server on the human sign-in, with stored, revocable
   grants; TOTP secrets and signing keys are encrypted at rest; the
   development server is retired
-  ([notes](spikes/0022-mcp-on-real-sign-in-notes.md)). Open: approvals and
-  connected agents in the UI, VAT screens, passkeys
+  ([notes](spikes/0022-mcp-on-real-sign-in-notes.md)). VAT screens done:
+  periods of the year with their state, figures with drill-down to entries
+  and receipts, prepare, export, mark as submitted, start a correction
+  ([notes](spikes/0021-web-vat-notes.md)). Open: approvals and connected
+  agents in the UI, passkeys
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

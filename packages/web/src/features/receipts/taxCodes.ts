@@ -16,15 +16,11 @@ export function useTaxCodes(on: string): { codes: readonly TaxCodeInfo[]; isPend
 }
 
 /**
- * A name for a code in the current language: the module has no labels, so the app names the codes it knows and otherwise
- * builds one from what the module says (category, rate). The key is always shown next to it where there is room.
+ * The name of a code in the current language: the country module's own label (it knows what its codes are called). A module that
+ * has no label for the language gets the first one it has, and a code without labels is shown by its key.
  */
-export function taxCodeLabel(i18n: Translator, code: Pick<TaxCodeInfo, 'key' | 'category' | 'rateBp' | 'inputDeductible'>): string {
-  const named = `taxcode.${code.key}`;
-  const category = `taxcat.${code.category}`;
-  const base = i18n.has(named) ? i18n.t(named) : i18n.has(category) ? i18n.t(category) : code.category;
-  const rate = i18n.percentBp(code.rateBp);
-  return code.inputDeductible ? `${base} · ${rate}` : `${base} · ${rate} · ${i18n.t('taxcode.notDeductible')}`;
+export function taxCodeLabel(i18n: Pick<Translator, 'locale'>, code: Pick<TaxCodeInfo, 'key' | 'labels'>): string {
+  return code.labels[i18n.locale] ?? Object.values(code.labels)[0] ?? code.key;
 }
 
 /** The rates to offer as one-click chips: the distinct rates of the codes, highest first. */

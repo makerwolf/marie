@@ -180,23 +180,6 @@ export const receiptsDe = {
   'amounts.error.override': 'Eine gedruckte Summe ist kein Betrag.',
 
   // --- tax codes
-  'taxcode.notDeductible': 'Vorsteuer nicht abziehbar',
-  'taxcode.AT:vat.standard': 'Normalsteuersatz',
-  'taxcode.AT:vat.reduced_13': 'Ermäßigt',
-  'taxcode.AT:vat.reduced_10': 'Ermäßigt',
-  'taxcode.AT:vat.reduced_4_9': 'Sondersatz',
-  'taxcode.AT:vat.special_19': 'Sondersatz (Jungholz, Mittelberg)',
-  'taxcode.AT:vat.exempt.small_business': 'Befreit (Kleinunternehmer)',
-  'taxcode.AT:vat.input.non_deductible': 'Vorsteuer nicht abziehbar',
-  'taxcode.AT:vat.reverse_charge.foreign_service': 'Übergang der Steuerschuld (Leistung aus dem Ausland)',
-  'taxcode.AT:vat.intra_community_acquisition': 'Innergemeinschaftlicher Erwerb',
-  'taxcode.AT:vat.out_of_scope.eu_b2b_service': 'Nicht steuerbar (EU-Leistung)',
-  'taxcat.taxable': 'Steuerpflichtig',
-  'taxcat.exempt': 'Befreit',
-  'taxcat.outside_scope': 'Nicht steuerbar',
-  'taxcat.reverse_charge': 'Übergang der Steuerschuld',
-  'taxcat.intra_community': 'Innergemeinschaftlicher Erwerb',
-  'taxcat.small_business': 'Kleinunternehmer',
 
   // --- checks of the server, by code
   'check.missing_issue_date': 'Das Belegdatum fehlt.',

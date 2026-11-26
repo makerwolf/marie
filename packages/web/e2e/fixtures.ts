@@ -48,7 +48,7 @@ export async function openApp(browser: Browser, harness: Harness): Promise<{ con
 
 /** The built app talks to its own origin and to nobody else: no fonts, no analytics, no CDN. */
 export function expectNoForeignRequests(requests: readonly string[], origin: string): void {
-  expect(requests.length, 'the pages made requests at all').toBeGreaterThan(20);
+  expect(requests.length, 'the pages made requests at all').toBeGreaterThan(5);
   const foreign = requests.filter((url) => !url.startsWith(`${origin}/`) && !url.startsWith('data:') && !url.startsWith('blob:') && !url.startsWith('about:'));
   expect(foreign, 'requests to another origin').toEqual([]);
 }

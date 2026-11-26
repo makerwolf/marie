@@ -1,5 +1,6 @@
 import type { de } from './messages-de';
 import { receiptsEn } from './messages-receipts-en';
+import { vatEn } from './messages-vat-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -7,6 +8,7 @@ import { receiptsEn } from './messages-receipts-en';
  */
 export const en: Record<keyof typeof de, string> = {
   ...receiptsEn,
+  ...vatEn,
   // --- common
   'common.close': 'Close',
   'common.loading': 'Loading …',
@@ -334,7 +336,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.duplicate_account_key': 'An account with this key already exists.',
   'error.domain.duplicate_template_key': 'The chart of accounts contains a key twice.',
   'error.domain.duplicate_system_role': 'The chart of accounts assigns a system role twice.',
-  'error.domain.period_filed': 'This period has already been filed.',
+  'error.domain.period_filed': 'This period is marked as submitted: bookings and reversals with VAT are locked until you start a correction under VAT.',
   'error.domain.period_closed': 'This period is closed.',
   'error.domain.year_already_closed': 'This year is already closed.',
   'error.domain.filing_wrong_status': 'That is not possible in the current state of the filing.',

@@ -96,6 +96,14 @@ export function formatDate(isoDate: string, locale: Locale, style: 'short' | 'me
   return new Intl.DateTimeFormat(dateTag[locale], { ...options, timeZone: 'UTC' }).format(date);
 }
 
+/** The month of a calendar date as a name with the year: `Juli 2026`, `July 2026`. */
+export function formatMonth(isoDate: string, locale: Locale): string {
+  const match = ISO_DATE.exec(isoDate);
+  if (match === null) return isoDate;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return new Intl.DateTimeFormat(dateTag[locale], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
+}
+
 /** A moment (ISO 8601 with zone), shown in the viewer's time zone. */
 export function formatDateTime(isoInstant: string, locale: Locale): string {
   const date = new Date(isoInstant);

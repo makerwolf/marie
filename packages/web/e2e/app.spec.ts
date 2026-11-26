@@ -101,7 +101,7 @@ test('shell: navigation, honest placeholders, command palette, shortcuts help', 
   await expect(page.getByTestId('coming-next')).toContainText('Kommt mit dem nächsten Schritt');
   await captureScreen(page, '07-approvals-coming');
   await page.goto('/vat');
-  await expect(page.getByTestId('coming-next')).toContainText('Umsatzsteuervoranmeldung');
+  await expect(page.getByRole('heading', { name: 'Umsatzsteuer', level: 1 })).toBeVisible();
 
   // Command palette: keyboard only.
   await page.keyboard.press('Control+k');
@@ -109,7 +109,7 @@ test('shell: navigation, honest placeholders, command palette, shortcuts help', 
   await expect(palette).toBeFocused();
   await captureScreen(page, '08-command-palette', { fullPage: false });
   await palette.fill('einst');
-  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(page.getByRole('listbox', { name: 'Treffer' }).getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/settings$/u);
 

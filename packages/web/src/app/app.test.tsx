@@ -366,9 +366,15 @@ describe('journal', () => {
     const lines = await screen.findByRole('table', { name: 'Buchungszeilen' });
     expect(await within(lines).findByRole('rowheader', { name: /Werbung und Marketing/u })).toBeInTheDocument();
     expect(within(lines).getByRole('rowheader', { name: /Bank/u })).toBeInTheDocument();
-    expect(within(lines).getByText('AT:vat.standard')).toBeInTheDocument();
-    expect(within(lines).getByText(/20\s%/u)).toBeInTheDocument();
-    expect(within(lines).getByRole('link', { name: 'Beleg öffnen' })).toHaveAttribute('href', '/receipts/r-1');
+    // Names, not keys: the tax code by the country module's label, the account by its name; keys only in a tooltip and in the details.
+    expect(await within(lines).findByText(/20\s%\sNormalsteuersatz/u)).toBeInTheDocument();
+    expect(within(lines).queryByText('AT:vat.standard')).not.toBeInTheDocument();
+    expect(within(lines).queryByText('at:ea.advertising')).not.toBeInTheDocument();
+    expect(within(lines).getByTitle('at:ea.advertising')).toHaveTextContent('Werbung und Marketing');
+    // The receipt is linked once, in the header of the entry, not on every line.
+    expect(screen.getAllByRole('link', { name: 'Beleg öffnen' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Beleg öffnen' })[0]).toHaveAttribute('href', '/receipts/r-1');
+    expect(within(lines).queryByRole('columnheader', { name: 'Beleg' })).not.toBeInTheDocument();
     // Debit and credit add up to the same.
     const footer = within(lines).getByRole('row', { name: /Summe/u });
     expect(within(footer).getAllByText(/120,00\s€/u)).toHaveLength(2);

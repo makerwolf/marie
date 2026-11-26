@@ -437,8 +437,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
 
         const sign = receipt.kind === 'credit_note' ? -1 : 1;
         const supplyDate = input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? undefined;
-        const label = receipt.kind === 'credit_note' ? 'Credit note' : 'Receipt';
-        const description = [label, receipt.supplierName, receipt.documentNumber].filter((part) => part !== null).join(' ').slice(0, 500);
+        // Data, not interface text: supplier and document number as they are on the document (the entry's source type says it came from a
+        // receipt; the screens put that in the user's language). Without both, the name of the file.
+        const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
+        const description = (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
         const lines: BookingLine[] = receipt.lines.map((line) => ({
           accountId: line.accountId as string,
           taxCodeKey: line.taxCodeKey as string,

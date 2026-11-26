@@ -11,12 +11,13 @@
  * Scope: `ledger:read` (the figures are a view of the ledger).
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FormError } from '@marie/country-api';
+import { FormError, returnPeriodDates, type ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
 import { FILING_STORE } from './filing-repository.js';
 import { differences, filingOutput, registerFilingCommands, returnPeriodOf, toFilingLines, toFilingOutput } from './filings.js';
 import { computeVatReturn, mapFormError, periodInput, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 import { organizationOf } from './tax-profile.js';
+import { TAX_PROFILE_STORE } from './repository.js';
 
 const computeOutput = vatReturnOutput.extend({
   /** The state of the period: what has been stored and whether the ledger still gives the same figures. */
@@ -47,7 +48,101 @@ async function filingState(result: VatReturn, context: HandlerContext): Promise<
   };
 }
 
+const periodStateOutput = z.object({
+  /** `month` or `quarter`, with the number of the month or quarter. */
+  period: z.object({ kind: z.enum(['month', 'quarter']), year: z.int(), month: z.int().optional(), quarter: z.int().optional() }),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  /**
+   * `unavailable`: the figures cannot be computed (see `unavailable`); `empty`: nothing booked; `figures`: booked, nothing stored;
+   * `prepared`, `submitted`: a filing of exactly this period; `correction`: a submitted filing of this period was superseded and no
+   * new one exists yet.
+   */
+  state: z.enum(['unavailable', 'empty', 'figures', 'prepared', 'submitted', 'correction']),
+  filing: z.object({ id: z.uuid(), status: z.enum(['prepared', 'submitted', 'superseded']), submittedOn: z.iso.date().nullable(), preparedAt: z.string() }).nullable(),
+  /** The live figures differ from the stored ones of `filing` (null without a prepared or submitted filing). */
+  differsFromActive: z.boolean().nullable(),
+  /** A submitted filing of another, overlapping period covers part of this one (it locks those days). */
+  coveredByOther: z.boolean(),
+  hasFigures: z.boolean(),
+  errorCount: z.int(),
+  warningCount: z.int(),
+  /** The estimate of the amount payable (negative: a credit), minor units; null when there is none. */
+  payable: z.int().nullable(),
+  unavailable: z.object({ code: z.string(), message: z.string() }).nullable(),
+});
+
+function periodsOf(year: number, kind: 'month' | 'quarter'): ReturnPeriod[] {
+  return kind === 'month'
+    ? Array.from({ length: 12 }, (_, index) => ({ kind: 'month' as const, year, month: index + 1 }))
+    : Array.from({ length: 4 }, (_, index) => ({ kind: 'quarter' as const, year, quarter: index + 1 }));
+}
+
 export function registerVatReturnCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'vat_return.periods',
+      description:
+        'The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, ' +
+        'unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; ' +
+        'whether the live figures differ from the stored ones; a submitted filing of another period that covers it; counts of problems and warnings; ' +
+        'the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) ' +
+        'is listed as unavailable with the reason, not as an error. Read-only.',
+      input: z.object({ year: z.int().min(2000).max(2100), kind: z.enum(['month', 'quarter']).optional() }),
+      output: z.object({
+        year: z.int(),
+        kind: z.enum(['month', 'quarter']),
+        /** The filing frequency of the tax profile at the end of the year; null when no profile covers it. */
+        frequency: z.enum(['monthly', 'quarterly', 'none']).nullable(),
+        periods: z.array(periodStateOutput),
+      }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const profiles = await context.tx.get(TAX_PROFILE_STORE).list();
+        const endOfYear = `${input.year}-12-31`;
+        const profile = profiles.find((candidate) => candidate.validFrom <= endOfYear && (candidate.validTo === null || endOfYear < candidate.validTo));
+        const kind = input.kind ?? (profile?.vatFilingFrequency === 'quarterly' ? 'quarter' : 'month');
+        const periods = [];
+        for (const period of periodsOf(input.year, kind)) {
+          const dates = returnPeriodDates(period);
+          const base = {
+            period: { kind: period.kind, year: period.year, ...(period.kind === 'month' ? { month: period.month } : { quarter: period.quarter }) },
+            from: dates.from,
+            to: dates.to,
+          };
+          try {
+            const result = await computeVatReturn(period, context, countries);
+            const all = await context.tx.get(FILING_STORE).overlapping(result.formKey, dates.from, dates.to);
+            const exact = all.filter((filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to);
+            const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
+            const superseded = exact.filter((filing) => filing.status === 'superseded').at(-1);
+            const coveredByOther = all.some((filing) => filing.status === 'submitted' && !(filing.periodStart === dates.from && filing.periodEnd === dates.to));
+            const state = await filingState(result, context);
+            const hasFigures = result.lines.some((line) => line.contributions.length > 0 || line.amount !== 0);
+            const shown = active ?? superseded;
+            periods.push({
+              ...base,
+              state: active !== undefined ? (active.status as 'prepared' | 'submitted') : (superseded !== undefined ? ('correction' as const) : hasFigures ? ('figures' as const) : ('empty' as const)),
+              filing: shown === undefined || shown.status === 'discarded' ? null : { id: shown.id, status: shown.status as 'prepared' | 'submitted' | 'superseded', submittedOn: shown.submittedOn, preparedAt: shown.preparedAt },
+              differsFromActive: state.differsFromActive,
+              coveredByOther,
+              hasFigures,
+              errorCount: result.problems.filter((problem) => problem.severity === 'error').length,
+              warningCount: result.problems.filter((problem) => problem.severity === 'warning').length + result.warnings.length,
+              payable: result.summary.find((item) => item.key === 'payable')?.amount ?? null,
+              unavailable: null,
+            });
+          } catch (error) {
+            if (!(error instanceof VatReturnError)) throw error;
+            periods.push({ ...base, state: 'unavailable' as const, filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: { code: error.code, message: error.message } });
+          }
+        }
+        return { year: input.year, kind, frequency: profile?.vatFilingFrequency ?? null, periods };
+      },
+    }),
+  );
+
   registry.register(
     defineCommand({
       name: 'vat_return.compute',

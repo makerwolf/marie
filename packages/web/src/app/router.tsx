@@ -19,6 +19,8 @@ import { JournalList } from '../features/journal/JournalList';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { ReviewPage } from '../features/receipts/ReviewPage';
+import { VatOverview } from '../features/vat/VatOverview';
+import { VatPeriod } from '../features/vat/VatPeriod';
 import { ComingNext } from '../features/placeholders/ComingNext';
 import { SettingsPage } from '../features/settings/Settings';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
@@ -192,7 +194,28 @@ const receiptRoute = createRoute({
   },
 });
 const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: 'approvals', component: () => <ComingNext title="nav.approvals" what="coming.approvals.what" step="coming.approvals.step" /> });
-const vatRoute = createRoute({ getParentRoute: () => appRoute, path: 'vat', component: () => <ComingNext title="nav.vat" what="coming.vat.what" step="coming.vat.step" /> });
+const vatRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat',
+  validateSearch: (search: Record<string, unknown>): { year?: number; kind?: 'month' | 'quarter' } => ({
+    ...(Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 && { year: Number(search['year']) }),
+    ...((search['kind'] === 'month' || search['kind'] === 'quarter') && { kind: search['kind'] }),
+  }),
+  component: function VatRoute() {
+    const { year, kind } = vatRoute.useSearch();
+    return <VatOverview year={year ?? new Date().getFullYear()} kind={kind} />;
+  },
+});
+const vatPeriodRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat/$kind/$year/$number',
+  component: function VatPeriodRoute() {
+    const { kind, year, number } = vatPeriodRoute.useParams();
+    const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
+    if (!ok) return <NotFound />;
+    return <VatPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+  },
+});
 const journalRoute = createRoute({ getParentRoute: () => appRoute, path: 'journal', component: JournalList });
 const journalEntryRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -208,7 +231,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, journalRoute, journalEntryRoute, vatRoute, settingsRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

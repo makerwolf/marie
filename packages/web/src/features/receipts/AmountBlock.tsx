@@ -44,7 +44,7 @@ export function AmountBlock(props: AmountBlockProps) {
   const { t } = i18n;
   const { lines, derived, pending, taxCodes, disabled } = props;
   const rates = chipRates(taxCodes);
-  const accountOptions: ComboOption[] = props.accounts.map((account) => ({ value: account.id, label: account.name, hint: account.key }));
+  const accountOptions: ComboOption[] = props.accounts.map((account) => ({ value: account.id, label: account.name, keywords: account.key }));
   const codeByKey = new Map(taxCodes.map((code) => [code.key, code]));
 
   const update = (index: number, change: Partial<LineForm>): void => props.onLines(lines.map((line, position) => (position === index ? { ...line, ...change } : line)));

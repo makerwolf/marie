@@ -134,13 +134,52 @@ export function BookDialog({
   };
 
   const draftId = entry?.id;
+  const busy = post.isPending || discard.isPending;
+  const footer =
+    step === 'form' ? (
+      <div className="cluster">
+        <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok}>
+          {t('book.toPreview')}
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    ) : step === 'preview' && entry !== undefined ? (
+      <div className="cluster">
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post.mutate(entry.id)} data-testid="post-entry">
+          {t('book.post')}
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
+          {t('book.discard')}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('book.later')}
+        </button>
+      </div>
+    ) : step === 'done' && draftId !== undefined ? (
+      <div className="cluster">
+        {nextAvailable && (
+          <button type="button" className="btn btn-primary" onClick={onNext} data-testid="next-receipt">
+            {t('book.next')} <kbd>n</kbd>
+          </button>
+        )}
+        <Link to="/journal/$entryId" params={{ entryId: draftId }} className="btn" onClick={onClose}>
+          {t('book.toEntry')}
+        </Link>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('common.close')}
+        </button>
+      </div>
+    ) : undefined;
+
   return (
-    <Dialog open={open} onClose={onClose} labelledBy={titleId} wide>
+    <Dialog open={open} onClose={onClose} labelledBy={titleId} wide footer={footer}>
       <div className="stack">
         <h2 id={titleId}>{step === 'form' ? t('book.title') : step === 'preview' ? t('book.preview.title') : t('book.done.title')}</h2>
 
         {step === 'form' && (
-          <form className="stack" onSubmit={submitForm} noValidate>
+          <form id="book-form" className="stack" onSubmit={submitForm} noValidate>
             {book.error !== null && <ErrorNotice error={book.error} />}
             <DateField label={t('book.paymentDate')} text={paymentText} onTextChange={setPaymentText} hint={t('book.paymentDate.hint')} required error={!payment.ok && payment.code === 'empty' ? t('form.required') : undefined} />
             <fieldset>
@@ -158,14 +197,6 @@ export function BookDialog({
               </div>
             </fieldset>
             <DateField label={t('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={t('book.supplyDate.hint')} />
-            <div className="cluster">
-              <button type="submit" className="btn btn-primary" disabled={book.isPending || !payment.ok}>
-                {t('book.toPreview')}
-              </button>
-              <button type="button" className="btn" onClick={onClose}>
-                {t('common.cancel')}
-              </button>
-            </div>
             <p className="hint">{t('book.draftNote')}</p>
           </form>
         )}
@@ -185,7 +216,7 @@ export function BookDialog({
               </Alert>
             )}
             <p>
-              <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)}
+              <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(`journal.source.${entry.sourceType}`)}
             </p>
             <EntryLines entry={entry} />
             {post.error !== null && (
@@ -202,17 +233,6 @@ export function BookDialog({
               </div>
             )}
             {discard.error !== null && <ErrorNotice error={discard.error} />}
-            <div className="cluster">
-              <button type="button" className="btn btn-primary" disabled={post.isPending || discard.isPending} onClick={() => post.mutate(entry.id)} data-testid="post-entry">
-                {t('book.post')}
-              </button>
-              <button type="button" className="btn" disabled={post.isPending || discard.isPending} onClick={() => discard.mutate(entry.id)}>
-                {t('book.discard')}
-              </button>
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                {t('book.later')}
-              </button>
-            </div>
           </div>
         )}
         {step === 'preview' && entry === undefined && (
@@ -221,25 +241,12 @@ export function BookDialog({
           </p>
         )}
 
-        {step === 'done' && entry !== undefined && draftId !== undefined && (
+        {step === 'done' && entry !== undefined && (
           <div className="stack">
             <Alert kind="ok" title={t('book.done.lead', { number: entry.sequenceNo ?? 0 })}>
               <span>{entry.description}</span>
             </Alert>
             <EntryLines entry={entry} />
-            <div className="cluster">
-              {nextAvailable && (
-                <button type="button" className="btn btn-primary" onClick={onNext} data-testid="next-receipt">
-                  {t('book.next')} <kbd>n</kbd>
-                </button>
-              )}
-              <Link to="/journal/$entryId" params={{ entryId: draftId }} className="btn" onClick={onClose}>
-                {t('book.toEntry')}
-              </Link>
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                {t('common.close')}
-              </button>
-            </div>
             {!nextAvailable && <p className="muted">{t('book.noNext')}</p>}
           </div>
         )}

@@ -1,0 +1,278 @@
+/**
+ * The VAT return in a real browser: two receipts booked in July 2026, the overview, the period with its drill-down to the entry
+ * and the receipt, prepare, export (a download that parses as XML), mark as submitted, the lock (a booking and a reversal into July
+ * are refused in plain words), start a correction, a drift, a keyboard-only pass, and a phone. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf } from './files.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let expenseId = '';
+let counter = 0;
+const entries: Record<string, string> = {};
+const receipts: Record<string, string> = {};
+
+/** A receipt that goes through the real commands: captured, filled in, ready, booked as a draft and (by default) posted. */
+async function bookReceipt(name: string, options: { net: number; tax: number; paymentDate: string; post?: boolean }): Promise<{ receiptId: string; entryId: string }> {
+  counter += 1;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: `${name}.pdf`, contentBase64: makePdf([name, `Rechnung ${counter}`]).toString('base64') });
+  const id = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id, kind: 'invoice', supplierName: name, documentNumber: String(counter), issueDate: options.paymentDate, currency: 'EUR',
+    netTotal: options.net, taxTotal: options.tax, grossTotal: options.net + options.tax,
+    lines: [{ description: name, accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: options.net, tax: options.tax }],
+  });
+  await owner.command('receipt.mark_ready', { id });
+  const booked = await owner.command<{ entry: { id: string } }>('receipt.book', { id, paymentDate: options.paymentDate, paymentAccount: 'bank' });
+  if (options.post !== false) await owner.command('journal.post', { id: booked.entry.id });
+  return { receiptId: id, entryId: booked.entry.id };
+}
+
+const today = (): string => {
+  const now = new Date();
+  return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+};
+
+const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 150): Promise<void> => {
+  for (let step = 0; step < limit; step += 1) {
+    await target.keyboard.press('Tab');
+    const name = await target.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (element === null || element === document.body) return '';
+      return (element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '').replace(/\s+/gu, ' ').trim();
+    });
+    if (matches(name)) return;
+  }
+  throw new Error('The keyboard never reached the element.');
+};
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  const first = await bookReceipt('Bürobedarf Hofer', { net: 10_000, tax: 2000, paymentDate: '2026-07-10' });
+  const second = await bookReceipt('Druckerei Wolf', { net: 5000, tax: 1000, paymentDate: '2026-07-15' });
+  Object.assign(entries, { first: first.entryId, second: second.entryId });
+  Object.assign(receipts, { first: first.receiptId, second: second.receiptId });
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+test('overview: the periods of the year with their state', async () => {
+  await page.goto('/vat?year=2026');
+  await expect(page.getByRole('heading', { name: 'Umsatzsteuer', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('vat-frequency')).toContainText('monatlich');
+  const table = page.getByRole('table', { name: 'Meldezeiträume des Jahres' });
+  await expect(table.getByRole('row')).toHaveCount(13);
+  const july = table.getByRole('row', { name: /Juli 2026/u });
+  await expect(july).toContainText('Zahlen vorhanden');
+  await expect(july).toContainText(/Guthaben 30,00\s€/u);
+  await expect(table.getByRole('row', { name: /August 2026/u })).toContainText('Nichts gebucht');
+  await captureScreen(page, '40-vat-overview');
+  await page.getByRole('radio', { name: 'Quartale' }).check();
+  await expect(page.getByRole('table', { name: 'Meldezeiträume des Jahres' }).getByRole('row')).toHaveCount(5);
+  await expect(page.getByRole('row', { name: /3\. Quartal 2026/u })).toContainText('Zahlen vorhanden');
+  await page.getByRole('radio', { name: 'Monate' }).check();
+});
+
+test('period: the figures, the drill-down to the entry and the receipt, the estimate', async () => {
+  await page.goto('/vat?year=2026');
+  await page.getByRole('link', { name: 'Juli 2026 öffnen' }).click();
+  await expect(page.getByRole('heading', { name: 'Juli 2026', level: 1 })).toBeVisible();
+  const lines = page.getByTestId('vat-lines');
+  await expect(lines.locator('tr[data-line="060"]')).toContainText(/30,00\s€/u);
+  await lines.locator('tr[data-line="060"]').getByRole('button', { name: /2 Buchungen ansehen/u }).click();
+  const drill = page.getByRole('region', { name: 'Buchungen hinter Kz 060' });
+  await expect(drill.getByRole('row')).toHaveCount(3);
+  await expect(drill.getByText('Vorsteuer · Steuer').first()).toBeVisible();
+  const estimate = page.getByTestId('vat-estimate');
+  await expect(estimate).toContainText('Schätzung');
+  await expect(estimate).toContainText('Voraussichtliches Guthaben');
+  await captureScreen(page, '41-vat-period-figures');
+
+  // From a figure to its booking, and from the booking to the receipt.
+  await drill.getByRole('link', { name: /Buchung \d+/u }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Buchung \d+/u })).toBeVisible();
+  await page.getByRole('link', { name: 'Beleg öffnen' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Hofer|Wolf/u);
+});
+
+test('prepare, export as a file that parses as XML, mark as submitted', async () => {
+  await page.goto('/vat/month/2026/7');
+  await expect(page.getByRole('heading', { name: 'Juli 2026', level: 1 })).toBeVisible();
+  await page.getByTestId('prepare').click();
+  await expect(page.getByText('Vorbereitet: Der Stand ist festgehalten.')).toBeVisible();
+  await expect(page.locator('.status-v-prepared')).toBeVisible();
+  await captureScreen(page, '42-vat-period-prepared');
+
+  // Export: the tax number is asked for in the dialog; wrong format first.
+  await page.getByTestId('export').click();
+  const dialog = page.getByRole('dialog');
+  await captureScreen(page, '43-vat-export-dialog', { fullPage: false });
+  await dialog.getByLabel('Steuernummer').fill('12345');
+  await dialog.getByRole('button', { name: 'Datei herunterladen' }).click();
+  await expect(dialog.getByText('Bitte geben Sie genau neun Ziffern ein.')).toBeVisible();
+  await dialog.getByLabel('Steuernummer').fill('12-345/6789');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Datei herunterladen' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.xml$/u);
+  const { readFile } = await import('node:fs/promises');
+  const content = await readFile((await file.path()) as string, 'utf8');
+  const parsed = await page.evaluate((text) => {
+    const document_ = new DOMParser().parseFromString(text, 'application/xml');
+    return { error: document_.querySelector('parsererror') !== null, root: document_.documentElement.localName };
+  }, content);
+  expect(parsed.error).toBe(false);
+  expect(parsed.root.length).toBeGreaterThan(0);
+  expect(content).toContain('123456789');
+  await expect(dialog.getByLabel('Steuernummer')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+
+  // Marking says what it locks.
+  await page.getByTestId('submit').click();
+  const submit = page.getByRole('dialog');
+  await expect(submit.getByText(/sperrt den Zeitraum/u)).toContainText('01.07.2026 bis 31.07.2026');
+  await captureScreen(page, '44-vat-submit-dialog', { fullPage: false });
+  await submit.getByLabel('Eingereicht am').fill(today());
+  await submit.getByLabel('Referenz (optional)').fill('FO-4711');
+  await submit.getByTestId('confirm-submit').click();
+  await expect(page.getByText(/Als eingereicht markiert/u)).toBeVisible();
+  await expect(page.locator('.status-v-submitted')).toContainText('Eingereicht');
+  await captureScreen(page, '45-vat-period-submitted');
+});
+
+test('the lock: a booking into July is refused in plain words; a reversal does not change July', async () => {
+  const third = await bookReceipt('Spätes Büro', { net: 2000, tax: 400, paymentDate: '2026-07-20', post: false });
+  await page.goto(`/receipts/${third.receiptId}`);
+  await page.getByTestId('open-draft').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText('Nicht gebucht').first()).toBeVisible();
+  await expect(dialog.getByRole('alert').last()).toContainText('als eingereicht markiert');
+  await expect(dialog.getByText(/Der Entwurf bleibt bestehen/u)).toBeVisible();
+  await captureScreen(page, '46-booking-refused', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Beleg buchen' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+
+  // A reversal dated in a later month keeps the tax point of the original: it is refused, July stays as submitted.
+  const refused = await owner.attempt('journal.reverse', { id: entries['first'], entryDate: '2026-08-05' });
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.code).toBe('period_filed');
+  await page.goto('/vat/month/2026/7');
+  await expect(page.getByTestId('vat-lines').locator('tr[data-line="060"]')).toContainText(/30,00\s€/u);
+  await expect(page.getByTestId('vat-compare')).toHaveCount(0);
+});
+
+test('start a correction: the period is open again, the state shows it', async () => {
+  await page.goto('/vat/month/2026/7');
+  await page.getByTestId('correct').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/Der Zeitraum wird wieder frei/u)).toBeVisible();
+  await captureScreen(page, '47-vat-correct-dialog', { fullPage: false });
+  await dialog.getByTestId('confirm-correct').click();
+  await expect(page.getByText('Korrektur begonnen. Der Zeitraum ist wieder frei.')).toBeVisible();
+  await expect(page.locator('.status-v-correction')).toBeVisible();
+  await captureScreen(page, '48-vat-period-correction');
+
+  // Open again: the reversal is possible now and July changes.
+  const reversal = await owner.attempt('journal.reverse', { id: entries['first'], entryDate: '2026-08-05' });
+  expect(reversal.status).toBe(200);
+  await page.reload();
+  await expect(page.getByTestId('vat-lines').locator('tr[data-line="060"]')).toContainText(/10,00\s€/u);
+  await page.goto('/vat?year=2026');
+  await expect(page.getByRole('row', { name: /Juli 2026/u })).toContainText('Korrektur begonnen');
+  await captureScreen(page, '49-vat-overview-states');
+});
+
+test('drift: a booking after the preparation is shown against the stored state', async () => {
+  await bookReceipt('August Papier', { net: 10_000, tax: 2000, paymentDate: '2026-08-12' });
+  await page.goto('/vat/month/2026/8');
+  await page.getByTestId('prepare').click();
+  await expect(page.locator('.status-v-prepared')).toBeVisible();
+  await bookReceipt('August Toner', { net: 5000, tax: 1000, paymentDate: '2026-08-14' });
+  await page.reload();
+  const compare = page.getByTestId('vat-compare');
+  await expect(compare).toContainText('Seit der Vorbereitung hat sich etwas geändert');
+  await expect(compare.getByRole('row', { name: /060/u })).toContainText(/20,00\s€/u);
+  await expect(compare.getByRole('row', { name: /060/u })).toContainText(/30,00\s€/u);
+  await expect(page.getByTestId('submit')).toBeDisabled();
+  await captureScreen(page, '50-vat-period-drift');
+  await page.goto('/vat?year=2026');
+  await expect(page.getByRole('row', { name: /August 2026/u })).toContainText('Zahlen weichen ab');
+});
+
+test('problems: an entry the form cannot place is shown with what to do', async () => {
+  const draft = await owner.attempt('journal.draft.create', {
+    entryDate: '2026-09-10', description: 'Handbuchung mit fremdem Steuercode',
+    lines: [
+      { accountId: expenseId, amount: 1200, currency: 'EUR', tax: { code: 'AT:vat.gibt_es_nicht', rateBp: 2000, baseAmount: 1000, amount: 200, pointDate: '2026-09-10' } },
+      { accountId: expenseId, amount: -1200, currency: 'EUR' },
+    ],
+  });
+  test.skip(draft.status !== 200, 'the ledger refuses such an entry already');
+  const posted = await owner.attempt('journal.post', { id: draft.body.id });
+  test.skip(posted.status !== 200, 'the ledger refuses to post such an entry');
+  await page.goto('/vat/month/2026/9');
+  await expect(page.getByTestId('vat-errors')).toContainText('Was zu tun ist');
+  await expect(page.getByTestId('prepare')).toBeDisabled();
+  await captureScreen(page, '51-vat-period-problems');
+});
+
+test('keyboard only: the overview, a period, the drill-down, prepare, export', async () => {
+  await page.goto('/journal');
+  await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('g');
+  await page.keyboard.press('v');
+  await expect(page).toHaveURL(/\/vat/u);
+  await expect(page.getByRole('table', { name: 'Meldezeiträume des Jahres' })).toBeVisible();
+  await tabsTo(page, (name) => name === 'August 2026 öffnen');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'August 2026', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('vat-lines')).toBeVisible();
+  await tabsTo(page, (name) => /Buchung(en)? ansehen/u.test(name));
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('region', { name: /Buchungen hinter Kz/u })).toBeVisible();
+  await tabsTo(page, (name) => /Neu vorbereiten|^Vorbereiten$/u.test(name));
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Vorbereitet: Der Stand ist festgehalten.')).toBeVisible();
+  await tabsTo(page, (name) => name.startsWith('Datei exportieren'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.type('123456789');
+  const download = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  expect((await download).suggestedFilename()).toMatch(/\.xml$/u);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('phone: overview and period at 360 px', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/vat?year=2026');
+  await expect(page.getByRole('heading', { name: 'Umsatzsteuer', level: 1 })).toBeVisible();
+  await captureScreen(page, 'phone-40-vat-overview');
+  await page.goto('/vat/month/2026/7');
+  await expect(page.getByTestId('vat-lines')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-41-vat-period');
+  await expectAccessible(page, 'VAT period on a phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});

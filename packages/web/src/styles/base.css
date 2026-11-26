@@ -405,6 +405,38 @@ legend {
   border-radius: 0;
 }
 
+/* VAT period states: hollow = nothing booked or only figures, half = prepared, filled = submitted, diamond = correction, square = not available. */
+.status-v-empty,
+.status-v-unavailable {
+  color: var(--text-muted);
+}
+.status-v-unavailable::before {
+  border-radius: 0;
+  border-style: dashed;
+}
+.status-v-figures {
+  color: var(--accent);
+}
+.status-v-prepared {
+  color: var(--accent);
+}
+.status-v-prepared::before {
+  background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
+}
+.status-v-submitted {
+  color: var(--ok);
+}
+.status-v-submitted::before {
+  background: currentcolor;
+}
+.status-v-correction {
+  color: var(--warn);
+}
+.status-v-correction::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+
 /* Tables and numbers */
 .table-wrap {
   overflow-x: auto;

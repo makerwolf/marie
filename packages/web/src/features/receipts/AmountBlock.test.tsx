@@ -8,8 +8,8 @@ import { emptyLine, type Derived, type LineForm, type OverrideForm } from './rev
 import type { TaxCodeInfo } from './taxCodes';
 
 const CODES: TaxCodeInfo[] = [
-  { key: 'AT:vat.standard', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null },
-  { key: 'AT:vat.reduced_10', direction: 'input', category: 'taxable', rateBp: 1000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null },
+  { key: 'AT:vat.standard', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } },
+  { key: 'AT:vat.reduced_10', direction: 'input', category: 'taxable', rateBp: 1000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '10 % ermäßigter Satz', en: '10% reduced rate' } },
 ];
 const ACCOUNTS = [
   { id: 'a-office', key: 'at:ea.office', name: 'Büromaterial', defaultTaxCode: 'AT:vat.standard' },

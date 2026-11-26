@@ -1,0 +1,300 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const row = (month: number, extra: Record<string, unknown> = {}) => ({
+  period: { kind: 'month', year: 2026, month },
+  from: `2026-${String(month).padStart(2, '0')}-01`,
+  to: `2026-${String(month).padStart(2, '0')}-28`,
+  state: 'empty', filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: null,
+  ...extra,
+});
+
+const PERIODS = {
+  year: 2026, kind: 'month', frequency: 'monthly',
+  periods: [
+    row(1, { state: 'unavailable', unavailable: { code: 'imported_year', message: 'Imported year: no filings are computed.' } }),
+    row(2),
+    row(3, { state: 'figures', hasFigures: true, payable: 14_490, warningCount: 1 }),
+    row(4, { state: 'prepared', hasFigures: true, payable: 5000, differsFromActive: true, filing: { id: 'f-1', status: 'prepared', submittedOn: null, preparedAt: '2026-05-02T08:00:00Z' } }),
+    row(5, { state: 'submitted', hasFigures: true, payable: -2000, filing: { id: 'f-2', status: 'submitted', submittedOn: '2026-06-12', preparedAt: '2026-06-10T08:00:00Z' } }),
+    row(6, { state: 'correction', hasFigures: true, payable: 100, filing: { id: 'f-3', status: 'superseded', submittedOn: '2026-07-10', preparedAt: '2026-07-01T08:00:00Z' } }),
+    row(7, { errorCount: 2, hasFigures: true, state: 'figures', coveredByOther: true }),
+  ],
+};
+
+const CONTRIBUTION = { entryId: 'e-1', sequenceNo: 3, entryDate: '2026-07-03', entryDescription: 'Büromaterial', journalLineId: 'l-1', position: 1, accountId: 'a-exp', accountKey: 'at:ea.advertising', taxCode: 'AT:vat.standard', taxPointDate: '2026-07-03', side: 'input', amountType: 'tax', amount: 6000 };
+const LINES = [
+  { lineKey: '000', label: 'Gesamtbetrag der Lieferungen', amount: 100_000, origin: 'ledger', contributions: [] },
+  { lineKey: '060', label: 'Vorsteuer', amount: 6000, origin: 'ledger', contributions: [CONTRIBUTION] },
+];
+const SUMMARY = [
+  { key: 'output_tax', label: 'USt', amount: 20_000, estimate: true },
+  { key: 'input_tax', label: 'VSt', amount: 6000, estimate: true },
+  { key: 'payable', label: 'Zahllast', amount: 14_000, estimate: true, note: 'Computed by the module, not by the authority.' },
+];
+const COMPUTED = (extra: Record<string, unknown> = {}) => ({
+  formKey: 'AT:U30', formVersion: '2026-07', period: { from: '2026-07-01', to: '2026-07-31' }, lines: LINES, summary: SUMMARY, problems: [], warnings: [],
+  filing: { active: null, differsFromActive: null, differingKeys: [], overlapping: [] }, ...extra,
+});
+const FILING = (status: 'prepared' | 'submitted', extra: Record<string, unknown> = {}) => ({
+  id: 'f-1', formKey: 'AT:U30', formVersion: '2026-07', period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' }, status, preparedAt: '2026-08-02T08:00:00Z', preparedBy: { type: 'user', id: 'u' },
+  submittedOn: status === 'submitted' ? '2026-08-12' : null, markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null, ...extra,
+});
+
+function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'accountant_readonly' = 'owner') {
+  return signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView({ role, scopes: role === 'owner' ? ['ledger:read', 'ledger:write', 'filings:write', 'receipts:read', 'receipts:write'] : ['ledger:read'] })),
+    'POST /api/commands/vat_return.periods': () => ok(PERIODS),
+    'POST /api/commands/vat_return.compute': () => ok(COMPUTED()),
+    'POST /api/commands/vat_return.list': () => ok({ filings: [], nextAfterId: null }),
+    ...overrides,
+  });
+}
+
+describe('VAT overview', () => {
+  it('lists the periods of the year with their state, notes and estimates; unavailable periods give the reason, not an error', async () => {
+    mockApi(routes());
+    renderApp('/vat?year=2026');
+    const table = await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(7);
+    expect(within(rows[0] as HTMLElement).getByText('Nicht verfügbar')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText(/Importiertes Jahr/u)).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Nichts gebucht')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('Zahlen vorhanden')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText(/144,90\s€/u)).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('1 Hinweis')).toBeInTheDocument();
+    expect(within(rows[3] as HTMLElement).getByText('Vorbereitet')).toBeInTheDocument();
+    expect(within(rows[3] as HTMLElement).getByText('Zahlen weichen ab')).toBeInTheDocument();
+    expect(within(rows[4] as HTMLElement).getByText('Eingereicht')).toBeInTheDocument();
+    expect(within(rows[4] as HTMLElement).getByText(/am 12\.06\.2026/u)).toBeInTheDocument();
+    expect(within(rows[4] as HTMLElement).getByText(/Guthaben 20,00\s€/u)).toBeInTheDocument();
+    expect(within(rows[5] as HTMLElement).getByText('Korrektur begonnen')).toBeInTheDocument();
+    expect(within(rows[6] as HTMLElement).getByText('2 Fehler')).toBeInTheDocument();
+    expect(within(rows[6] as HTMLElement).getByText(/gesperrt/u)).toBeInTheDocument();
+  });
+
+  it('names months in the language, and a period opens the period page', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    const { history } = renderApp('/vat?year=2026', { locale: 'en' });
+    expect(await screen.findByRole('link', { name: 'Open March 2026' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Open March 2026' }));
+    await waitFor(() => expect(history.location.pathname).toBe('/vat/month/2026/3'));
+  });
+
+  it('asks for the year and the kind of periods; the server decides what the periods are', async () => {
+    const api = mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/vat?year=2026');
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('radio', { name: 'Quartale' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.periods').some((call) => call.body.kind === 'quarter')).toBe(true));
+    await user.click(screen.getByRole('button', { name: 'Vorjahr' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.periods').some((call) => call.body.year === 2025)).toBe(true));
+  });
+});
+
+describe('VAT period', () => {
+  it('shows the lines, drills down from a figure to its booking, marks the estimate, and shows nothing as an action to a read-only role', async () => {
+    mockApi(routes({}, 'accountant_readonly'));
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    const lines = await screen.findByTestId('vat-lines');
+    expect(within(lines).getByText('Vorsteuer')).toBeInTheDocument();
+    // A line without bookings has nothing to open; one with bookings opens its list.
+    expect(within(lines).getAllByRole('button')).toHaveLength(1);
+    await user.click(within(lines).getByRole('button', { name: '1 Buchung ansehen' }));
+    const drill = within(await screen.findByRole('region', { name: 'Buchungen hinter Kz 060' }));
+    expect(drill.getByRole('link', { name: 'Buchung 3' })).toHaveAttribute('href', '/journal/e-1');
+    expect(drill.getByText('Werbung und Marketing')).toBeInTheDocument();
+    expect(drill.getByText('Vorsteuer · Steuer')).toBeInTheDocument();
+    expect(drill.getByText(/60,00\s€/u)).toBeInTheDocument();
+    // The estimate is marked and carries the server's note.
+    const estimate = screen.getByTestId('vat-estimate');
+    expect(within(estimate).getByText('Schätzung')).toBeInTheDocument();
+    expect(within(estimate).getByText('Computed by the module, not by the authority.')).toBeInTheDocument();
+    expect(within(estimate).getByText('Voraussichtliche Zahllast')).toBeInTheDocument();
+    // No write scope: no action buttons.
+    expect(screen.getByText(/nicht vorbereiten, exportieren oder einreichen/u)).toBeInTheDocument();
+    expect(screen.queryByTestId('prepare')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('export')).not.toBeInTheDocument();
+  });
+
+  it('problems come with what to do, warnings do not block, and preparing waits for the errors to be fixed', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/vat_return.compute': () =>
+          ok(COMPUTED({ problems: [{ source: 'ledger', severity: 'error', rule: 'unknown_tax_code', message: 'Tax code X is unknown.', lineKeys: [], entryId: 'e-1' }, { source: 'form', severity: 'warning', rule: 'estimate_unavailable', message: 'No estimate.', lineKeys: [] }], warnings: [{ code: 'period_kind_differs_from_profile', message: 'Quarterly.' }] })),
+      }),
+    );
+    renderApp('/vat/month/2026/7');
+    const errors = await screen.findByTestId('vat-errors');
+    expect(errors).toHaveTextContent('Ein Steuercode ist dem Länder-Modul unbekannt.');
+    expect(errors).toHaveTextContent('Was zu tun ist');
+    expect(within(errors).getByRole('link', { name: 'Buchung ansehen' })).toHaveAttribute('href', '/journal/e-1');
+    expect(screen.getByTestId('vat-warnings')).toHaveTextContent('Für diese Meldung gibt es keine Schätzung der Zahllast.');
+    expect(screen.getByTestId('prepare')).toBeDisabled();
+    expect(screen.getByText('Vorbereiten ist erst möglich, wenn die Fehler behoben sind.')).toBeInTheDocument();
+  });
+
+  it('prepare stores the state and the screen shows it', async () => {
+    let prepared = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: prepared ? [{ ...FILING('prepared') }] : [], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...FILING('prepared'), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+        'POST /api/commands/vat_return.prepare': () => {
+          prepared = true;
+          return ok(FILING('prepared'));
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('prepare'));
+    expect(await screen.findByText('Vorbereitet: Der Stand ist festgehalten.')).toBeInTheDocument();
+    expect(await screen.findByText('Der Stand der Vorbereitung vom 02.08.2026.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/vat_return.prepare')[0]?.body).toEqual({ period: { kind: 'month', year: 2026, month: 7 } });
+    expect(await screen.findByTestId('submit')).toBeEnabled();
+  });
+
+  it('a prepared state that differs from the books shows both, line by line, and cannot be marked as submitted', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ lines: [LINES[0], { ...LINES[1], amount: 9000 }], filing: { active: FILING('prepared'), differsFromActive: true, differingKeys: ['060', 'summary:payable'], overlapping: [] } })),
+        'POST /api/commands/vat_return.list': () => ok({ filings: [FILING('prepared')], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...FILING('prepared'), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+      }),
+    );
+    renderApp('/vat/month/2026/7');
+    const compare = within(await screen.findByTestId('vat-compare'));
+    expect(compare.getByText('Seit der Vorbereitung hat sich etwas geändert')).toBeInTheDocument();
+    const rows = compare.getAllByRole('row');
+    expect(within(rows[1] as HTMLElement).getByText(/60,00\s€/u)).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText(/90,00\s€/u)).toBeInTheDocument();
+    expect(screen.getByTestId('submit')).toBeDisabled();
+    expect(screen.getByTestId('prepare')).toHaveTextContent('Neu vorbereiten');
+  });
+
+  it('export asks for the tax number, validates its format, downloads the content and does not keep the number', async () => {
+    const create = vi.fn((_blob: Blob) => 'blob:test');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: [FILING('submitted')], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...FILING('submitted'), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+        'POST /api/commands/vat_return.export': () => ok({ fileName: 'U30_2026-07.xml', mediaType: 'application/xml', content: '<U30/>' }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('export'));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Steuernummer'), '12345');
+    await user.click(dialog.getByRole('button', { name: 'Datei herunterladen' }));
+    expect(await dialog.findByText('Bitte geben Sie genau neun Ziffern ein.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/vat_return.export')).toHaveLength(0);
+    await user.clear(dialog.getByLabelText('Steuernummer'));
+    await user.type(dialog.getByLabelText('Steuernummer'), '12-345/6789');
+    await user.click(dialog.getByRole('button', { name: 'Datei herunterladen' }));
+    expect(await dialog.findByText('Die Datei U30_2026-07.xml wurde heruntergeladen.')).toBeInTheDocument();
+    // From the stored figures of the filing, with separators removed; the number is gone from the form afterwards.
+    expect(api.callsTo('POST /api/commands/vat_return.export')[0]?.body).toEqual({ filingId: 'f-1', taxNumber: '123456789' });
+    expect(await (create.mock.calls[0]?.[0] as Blob).text()).toBe('<U30/>');
+    expect(dialog.getByLabelText('Steuernummer')).toHaveValue('');
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+    click.mockRestore();
+  });
+
+  it('a refused export is explained in plain words', async () => {
+    mockApi(routes({ 'POST /api/commands/vat_return.export': () => fail(422, 'domain_error', 'No file format before 07/2026.', { code: 'period_not_supported' }) }));
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('export'));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Steuernummer'), '123456789');
+    await user.click(dialog.getByRole('button', { name: 'Datei herunterladen' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('kennt MARIE noch kein Dateiformat');
+  });
+
+  it('marking as submitted says what it locks, takes a date and a reference, and the state changes', async () => {
+    let submitted = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: [submitted ? FILING('submitted') : FILING('prepared')], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...(submitted ? FILING('submitted') : FILING('prepared')), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+        'POST /api/commands/vat_return.mark_submitted': () => {
+          submitted = true;
+          return ok(FILING('submitted'));
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('submit'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/sperrt den Zeitraum/u)).toHaveTextContent('vom 01.07.2026 bis 31.07.2026');
+    const date = dialog.getByLabelText('Eingereicht am');
+    await user.clear(date);
+    await user.type(date, '12.8.2026');
+    await user.type(dialog.getByLabelText('Referenz (optional)'), 'FO-4711');
+    await user.click(dialog.getByTestId('confirm-submit'));
+    expect(await screen.findByText(/Als eingereicht markiert/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/vat_return.mark_submitted')[0]?.body).toEqual({ filingId: 'f-1', submittedOn: '2026-08-12', reference: 'FO-4711' });
+    expect(await screen.findByTestId('correct')).toBeInTheDocument();
+  });
+
+  it('a refusal of marking is explained (the figures changed since the preparation)', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: [FILING('prepared')], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...FILING('prepared'), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+        'POST /api/commands/vat_return.mark_submitted': () => fail(422, 'domain_error', 'Changed.', { code: 'changed_since_prepared' }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('submit'));
+    await user.click(within(await screen.findByRole('dialog')).getByTestId('confirm-submit'));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Seit der Vorbereitung haben sich die Zahlen geändert');
+  });
+
+  it('starting a correction says what it unlocks', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: [FILING('submitted')], nextAfterId: null }),
+        'POST /api/commands/vat_return.get': () => ok({ ...FILING('submitted'), lines: LINES, summary: SUMMARY, problems: [], warnings: [] }),
+        'POST /api/commands/vat_return.start_correction': () => ok(FILING('submitted', { status: 'superseded' })),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    expect(await screen.findByText('Die Zahlen so, wie sie eingereicht wurden (Vorbereitung vom 02.08.2026).')).toBeInTheDocument();
+    await user.click(await screen.findByTestId('correct'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/Der Zeitraum wird wieder frei/u)).toBeInTheDocument();
+    await user.click(dialog.getByTestId('confirm-correct'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.start_correction')).toHaveLength(1));
+    expect(await screen.findByText('Korrektur begonnen. Der Zeitraum ist wieder frei.')).toBeInTheDocument();
+  });
+
+  it('a period the figures cannot be computed for is a sentence, not a crash', async () => {
+    mockApi(routes({ 'POST /api/commands/vat_return.compute': () => fail(422, 'domain_error', 'Imported year.', { code: 'imported_year' }) }));
+    renderApp('/vat/month/2026/1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Importiertes Jahr');
+  });
+
+  it('a period that does not exist is not found', async () => {
+    mockApi(routes());
+    renderApp('/vat/month/2026/13');
+    expect(await screen.findByRole('heading', { name: 'Seite nicht gefunden' })).toBeInTheDocument();
+  });
+});

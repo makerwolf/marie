@@ -4,17 +4,25 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Journal.module.css';
 import { StatusBadge, useAccounts, useEntry, type Entry } from './shared';
+import { useTaxCodeNames } from './taxNames';
 
 type Line = Entry['lines'][number];
 
-function TaxCell({ line }: { line: Line }) {
+/** The receipts an entry's lines belong to, once each, in order. One receipt: it is shown in the entry's header; several: per line. */
+export function receiptsOf(entry: Pick<Entry, 'lines'>): string[] {
+  return [...new Set(entry.lines.flatMap((line) => (line.receiptId === undefined ? [] : [line.receiptId])))];
+}
+
+function TaxCell({ line, entryDate, nameOf }: { line: Line; entryDate: string; nameOf: (key: string, date: string) => string | undefined }) {
   const { t, percentBp, money, date } = useI18n();
   if (line.tax === undefined) return <span className="muted">–</span>;
   const { tax } = line;
+  const name = nameOf(tax.code, tax.pointDate ?? entryDate);
   return (
     <div className={styles['tax']}>
-      <span>
-        <code>{tax.code}</code> · {percentBp(tax.rateBp)}
+      <span title={tax.code}>
+        {name ?? percentBp(tax.rateBp)}
+        {name !== undefined && !name.includes('%') && ` · ${percentBp(tax.rateBp)}`}
       </span>
       <span>
         {t('journal.tax.base')} <span className="num">{money(tax.baseAmount, line.currency)}</span>
@@ -31,10 +39,18 @@ function TaxCell({ line }: { line: Line }) {
   );
 }
 
+/**
+ * The lines of an entry: accounts and tax codes by name (their keys are in the tooltip and in the technical details of the
+ * entry page, for support), debit and credit, tax. The receipt column appears only when the lines belong to different receipts;
+ * with one receipt the entry's header carries the link once.
+ */
 export function EntryLines({ entry }: { entry: Entry }) {
-  const { t, money } = useI18n();
+  const i18n = useI18n();
+  const { t, money } = i18n;
   const accounts = useAccounts();
+  const nameOf = useTaxCodeNames(i18n, entry.lines.flatMap((line) => (line.tax === undefined ? [] : [line.tax.pointDate ?? entry.entryDate])));
   const byId = new Map(accounts.data?.accounts.map((account) => [account.id, account]));
+  const perLineReceipts = receiptsOf(entry).length > 1;
   const totals = new Map<string, { debit: number; credit: number }>();
   for (const line of entry.lines) {
     const total = totals.get(line.currency) ?? { debit: 0, credit: 0 };
@@ -56,7 +72,7 @@ export function EntryLines({ entry }: { entry: Entry }) {
               {t('journal.col.credit')}
             </th>
             <th scope="col">{t('journal.col.tax')}</th>
-            <th scope="col">{t('journal.col.receipt')}</th>
+            {perLineReceipts && <th scope="col">{t('journal.col.receipt')}</th>}
           </tr>
         </thead>
         <tbody>
@@ -65,23 +81,24 @@ export function EntryLines({ entry }: { entry: Entry }) {
             return (
               <tr key={`${line.accountId}-${index}`}>
                 <th scope="row">
-                  {account === undefined ? <span className="muted">{accounts.isPending ? t('common.loading') : t('journal.account.unknown')}</span> : account.name}
-                  {account !== undefined && <span className={styles['accountKey']}>{account.key}</span>}
+                  {account === undefined ? <span className="muted">{accounts.isPending ? t('common.loading') : t('journal.account.unknown')}</span> : <span title={account.key}>{account.name}</span>}
                 </th>
                 <td className="num">{line.amount > 0 ? money(line.amount, line.currency) : ''}</td>
                 <td className="num">{line.amount < 0 ? money(-line.amount, line.currency) : ''}</td>
                 <td>
-                  <TaxCell line={line} />
+                  <TaxCell line={line} entryDate={entry.entryDate} nameOf={nameOf} />
                 </td>
-                <td>
-                  {line.receiptId === undefined ? (
-                    <span className="muted">–</span>
-                  ) : (
-                    <Link to="/receipts/$receiptId" params={{ receiptId: line.receiptId }}>
-                      {t('journal.receipt.open')}
-                    </Link>
-                  )}
-                </td>
+                {perLineReceipts && (
+                  <td>
+                    {line.receiptId === undefined ? (
+                      <span className="muted">–</span>
+                    ) : (
+                      <Link to="/receipts/$receiptId" params={{ receiptId: line.receiptId }}>
+                        {t('journal.receipt.open')}
+                      </Link>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -92,12 +109,38 @@ export function EntryLines({ entry }: { entry: Entry }) {
               <th scope="row">{t('journal.total', { currency })}</th>
               <td className="num">{money(total.debit, currency)}</td>
               <td className="num">{money(total.credit, currency)}</td>
-              <td colSpan={2} />
+              <td colSpan={perLineReceipts ? 2 : 1} />
             </tr>
           ))}
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** For support: the keys and ids that screens do not show. Closed by default. */
+function TechnicalDetails({ entry }: { entry: Entry }) {
+  const { t } = useI18n();
+  const accounts = useAccounts();
+  const byId = new Map(accounts.data?.accounts.map((account) => [account.id, account]));
+  return (
+    <details className={styles['technical']}>
+      <summary>{t('journal.technical')}</summary>
+      <dl className={styles['facts']}>
+        <dt>{t('journal.technical.entry')}</dt>
+        <dd className="mono">{entry.id}</dd>
+        {entry.lines.map((line, index) => (
+          <div key={`${line.accountId}-${index}`} className={styles['technicalLine']}>
+            <dt>{t('journal.technical.line', { number: index + 1 })}</dt>
+            <dd className="mono">
+              {byId.get(line.accountId)?.key ?? line.accountId}
+              {line.tax !== undefined && ` · ${line.tax.code}`}
+              {line.receiptId !== undefined && ` · ${line.receiptId}`}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
@@ -141,7 +184,17 @@ export function JournalDetail({ entryId }: { entryId: string }) {
           <StatusBadge entry={data} />
         </dd>
         <dt>{t('journal.fact.source')}</dt>
-        <dd>{t(`journal.source.${data.sourceType}`)}</dd>
+        <dd>
+          {t(`journal.source.${data.sourceType}`)}
+          {receiptsOf(data).length === 1 && (
+            <>
+              {' · '}
+              <Link to="/receipts/$receiptId" params={{ receiptId: receiptsOf(data)[0] as string }}>
+                {t('journal.receipt.open')}
+              </Link>
+            </>
+          )}
+        </dd>
         {data.postedAt !== null && (
           <>
             <dt>{t('journal.fact.postedAt')}</dt>
@@ -160,6 +213,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
         )}
       </dl>
       <EntryLines entry={data} />
+      <TechnicalDetails entry={data} />
     </>
   );
 }
