@@ -116,9 +116,18 @@ export const BOOKING_CRITICAL_FIELDS = ['supplierName', 'issueDate', 'gross', 't
 
 const confidence = z.number().min(0).max(1);
 
-/** A predicted value with an optional confidence in [0, 1]. `value: null` says "not on the document". */
+/**
+ * The checks that produced a confidence, as codes (`grounded`, `role_confirmed`, `arithmetic_failed`, ...).
+ * Codes only: lower case words with underscores, so a reason can never carry document content.
+ */
+export const ReasonCodeSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
+
+/**
+ * A predicted value with an optional confidence in [0, 1] and the reasons behind it.
+ * `value: null` says "not on the document".
+ */
 function scored<T extends z.ZodType>(value: T) {
-  return z.strictObject({ value: value.nullable(), confidence: confidence.optional() });
+  return z.strictObject({ value: value.nullable(), confidence: confidence.optional(), reasons: z.array(ReasonCodeSchema).max(16).optional() });
 }
 
 /**

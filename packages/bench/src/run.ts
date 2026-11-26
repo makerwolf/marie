@@ -28,6 +28,8 @@ export interface FieldResult {
   readonly outcome: Outcome;
   readonly confidence: number | null;
   readonly similarity: number | null;
+  /** Codes of the checks behind the confidence (no values: kept for private data sets too). */
+  readonly reasons?: readonly string[];
   /** Left out of the result file for private data sets. */
   readonly truth?: unknown;
   readonly predicted?: unknown;
@@ -133,9 +135,9 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
     const fields = {} as Record<FieldName, FieldResult>;
     for (const name of FIELD_NAMES) {
       const s = scored[name];
-      fields[name] = keepContent
-        ? { outcome: s.outcome, confidence: s.confidence, similarity: s.similarity, truth: doc.truth[name], predicted: prediction.fields[name]?.value ?? null }
-        : { outcome: s.outcome, confidence: s.confidence, similarity: s.similarity };
+      const reasons = prediction.fields[name]?.reasons;
+      const base = { outcome: s.outcome, confidence: s.confidence, similarity: s.similarity, ...(reasons === undefined ? {} : { reasons }) };
+      fields[name] = keepContent ? { ...base, truth: doc.truth[name], predicted: prediction.fields[name]?.value ?? null } : base;
     }
     results.push({
       id: doc.entry.id,

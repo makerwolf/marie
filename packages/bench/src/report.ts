@@ -44,6 +44,37 @@ function extraLines(result: BenchResult): string[] {
   return out;
 }
 
+export interface ReasonRow {
+  readonly reason: string;
+  readonly count: number;
+  readonly correct: number;
+}
+
+/**
+ * Per reason code: how many labelled fields carried it and how many of those were correct.
+ * Fields without a label (outcome "unlabelled") are skipped; reasons are codes, never values.
+ */
+export function reasonStats(result: BenchResult): ReasonRow[] {
+  const rows = new Map<string, { count: number; correct: number }>();
+  for (const doc of result.documents) {
+    for (const name of FIELD_NAMES) {
+      const f = doc.fields[name];
+      if (f.reasons === undefined || f.outcome === 'unlabelled') continue;
+      for (const reason of new Set(f.reasons)) {
+        const row = rows.get(reason) ?? { count: 0, correct: 0 };
+        row.count += 1;
+        if (f.outcome === 'correct') row.correct += 1;
+        rows.set(reason, row);
+      }
+    }
+  }
+  return [...rows.entries()].map(([reason, r]) => ({ reason, ...r })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+function reasonRows(result: BenchResult): string[][] {
+  return reasonStats(result).map((r) => [r.reason, String(r.count), `${r.correct}`, pct(r.count === 0 ? null : r.correct / r.count)]);
+}
+
 function limitedText(result: BenchResult): string | null {
   return result.limited === undefined ? null : `LIMITED RUN: first ${result.limited.limit} of ${result.limited.selected} documents of the selection, not the full set`;
 }
@@ -88,6 +119,7 @@ export function formatText(result: BenchResult): string {
     ...table(['tag', 'docs', 'weighted', 'doc acc.', 'tax breakdown'], groupRows(result.metrics.byTag)),
     '',
     ...table(['split', 'docs', 'weighted', 'doc acc.', 'tax breakdown'], groupRows(result.metrics.bySplit)),
+    ...(reasonRows(result).length === 0 ? [] : ['', ...table(['confidence reason', 'fields', 'correct', 'share correct'], reasonRows(result))]),
   ];
   return out.join('\n') + '\n';
 }
@@ -120,6 +152,9 @@ export function formatMarkdown(result: BenchResult): string {
     '',
     ...markdownTable(['split', 'docs', 'weighted', 'doc acc.', 'tax breakdown'], groupRows(result.metrics.bySplit)),
     '',
+    ...(reasonRows(result).length === 0
+      ? []
+      : ['## Confidence reasons vs. correctness', '', 'Per reason code (a field can carry several): labelled fields with the code, and how many of them were correct.', '', ...markdownTable(['reason', 'fields', 'correct', 'share correct'], reasonRows(result)), '']),
     ...(result.extractor.details === undefined ? [] : ['## Extractor details', '', '```json', JSON.stringify(result.extractor.details, null, 2), '```', '']),
     '## Failures',
     '',

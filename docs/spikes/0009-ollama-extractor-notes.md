@@ -185,3 +185,161 @@ the number of failed documents. CLI flags: `--model`, `--ollama-url`, `--max-pag
   a fixed seed were not repeated, so run-to-run determinism is unverified. Memory use was not measured.
 - The qwen3-vl time includes one cold model load (34 s for the first document); gemma4 had the same cold start inside its
   1 min 48 s.
+
+## Confidence v2: role check
+
+Date: 2026-11-26. Code: `layout.ts`, `labels.ts`, `spans.ts`, `roles.ts`, `confidence.ts` in `packages/bench/src/extractors/ollama-vision/`.
+Versions: post-processing `2` (rule table v2), prompt `2`, schema `1`; version string `prompt2-schema1-post2`
+(`--prompt 1` selects the old prompt text, version string `prompt1-schema1-post2`). Synthetic set only; nothing from `bench-private/` or `private/` was read or run.
+
+### Problem
+
+Grounding (v1) says that a value occurs somewhere in the PDF text, not that it belongs to the field. On the synthetic set all
+wrong values with confidence >= 0.8 were of that kind: an issue date copied into `serviceDate` (11 times for gemma, 2 for qwen)
+and a footer sentence or "Kartenzahlung" in `paymentReference` (7 for qwen, 13 in total for gemma).
+
+### Design
+
+1. **Layout** (`layout.ts`). The pdfjs text items of each page (x, baseline y, width, height) are grouped into lines: items whose
+   vertical extents `[y, y + height]` overlap by at least half of the smaller height form a line; lines run top to bottom, items left to
+   right. Items closer than 0.35 line heights are merged into one text run (a label split into two items reads as one word), otherwise
+   runs are separated by two spaces in the line text. The x position of every character is interpolated linearly inside its run
+   (exact for monospaced text, a few points off otherwise); positions are used only for distances and column overlap.
+2. **Labels** (`labels.ts`, data only). German and English labels per role: issue date, service date, due date, document number, net,
+   tax, gross, payment reference, IBAN, VAT ID; plus labels of *other* roles that act as decoys: recipient ("Rechnungsempfänger",
+   "Bill to", "Ihre UID"), other numbers (customer, order, contract, tax number, page, phone), other dates (order date, printed on),
+   payment method ("Zahlungsart", "Paid by"). Matching: case-insensitive; every character that is not a letter or digit counts as a
+   space (so "Rechnungs-Nr.:" matches); umlauts folded (so "Fällig" and "Faellig" are listed separately); a label must stand between
+   non-letters ("Bestelldatum" does not contain "Datum"); the longest label wins where labels overlap ("Leistungsdatum" is not "Datum",
+   "Kundennummer" is not "Nummer").
+3. **Occurrences** (`spans.ts`). Where a value stands in a line: dates by the date patterns of the grounding code (year first, then day
+   first, then month names; a later pattern never claims text an earlier one took), amounts as number tokens that are not part of a date,
+   identifier or percentage, strings case-insensitively between non-alphanumerics, IBAN and VAT ID with optional spaces, dots and hyphens
+   between characters.
+4. **Role of an occurrence** (`roles.ts`):
+   - *Same line, left:* the nearest label to the left, if the gap from label end to value start is at most 30 line heights and no other
+     number or date lies between (percentage rates such as "20 %" are skipped). "Umsatzsteuer 20 % 20,00 € 120,00 €": the label governs
+     20,00, not 120,00.
+   - *Otherwise above, same column:* going up at most 3 line heights, the first line with a label that heads its text run (nothing but
+     punctuation follows it in its run, so "Rechnungsdatum:" counts, "Rechnung Nr. RE-1" does not) and whose horizontal extent overlaps the
+     value's; the one with the largest overlap if several. Other text in the value's column between label and value ends the search.
+   - *Otherwise:* no label.
+   - Own label: `role_confirmed`. Label of another role: `role_conflict` (supplier name: only the recipient labels count as conflict).
+     No label: `role_unknown`.
+   - Over all occurrences of a value the best counts: confirmed > unknown > conflict. A value without any occurrence span (split over
+     items, other notation) is `role_unknown`.
+5. **Cross-field rules.** (a) *Ambiguous:* a confirmed value that also stands under a different label whose field does not have the same
+   value (or a decoy label) gets `role_ambiguous` (cap 0.70). An issue date and a service date on the same day, each with its own label,
+   explain each other and are not ambiguous. (b) *Shared occurrence:* two fields whose chosen occurrence is the same literal position:
+   if the other one is confirmed there the field is claimed (0.15), if neither is confirmed both are contested (cap 0.40). Because a
+   position has one label, "claimed" can only arise from the label rule itself (the copy is then already a `role_conflict`); the contested
+   case is the real use.
+6. **Free text** (`documentNumber`, `paymentReference`) must look like an identifier (`looksLikeIdentifier`): at most 3 words, at most 40
+   characters, at least one digit, none of `, ; ! ?` and no full stop followed by a space. "Kartenzahlung" and "Paid by card on the issue
+   date." fail; "RE-2026-0001", "0315241578" pass.
+7. **Reasons.** `PredictionSchema` has an optional `reasons` array per field: codes matching `^[a-z][a-z0-9_]{0,39}$`, so no value can
+   be stored in it. The runner writes them into the result file for private sets too; the reports have a table "confidence reasons vs.
+   correctness". Codes: `grounded`, `not_grounded`, `no_text_layer`, `role_confirmed`, `role_conflict`, `role_unknown`,
+   `role_ambiguous`, `shared_occurrence`, `role_not_checked` (layout unreadable), `arithmetic_ok`, `arithmetic_failed`, `format_ok`,
+   `format_invalid` (VAT shape, IBAN checksum, identifier shape), `date_order_broken`, `sign_inferred`, `value_absent`, `absent_hinted`,
+   `absent_no_hint`, `required_missing`, `kind_keyword`, `kind_no_keyword`, `kind_sign_mismatch`, `tax_summary_expected`, `no_tax_summary`.
+
+### Rule table v2 (fixed in code before the first measurement; round numbers, not fitted)
+
+Everything not listed here is unchanged from the table above. "Grounded" is the v1 test. Values that are not grounded (text layer
+present) or have no text layer keep the v1 numbers and get no role check. A cap is the minimum with the base value.
+
+| Field(s) | Condition (grounded) | Confidence |
+|---|---|---|
+| issueDate, dueDate, serviceDate | role_confirmed / role_unknown | 0.95 / 0.60 |
+| documentNumber, paymentReference | identifier-like and role_confirmed / identifier-like and role_unknown / not identifier-like | 0.95 / 0.60 / 0.30 |
+| net, tax, gross | arithmetic failed (any role) | 0.30 |
+| | role_confirmed, check passed / nothing to check | 0.97 / 0.90 |
+| | role_unknown, check passed / nothing to check | 0.90 / 0.60 |
+| supplierVatId, iban | valid shape / checksum and role_confirmed / role_unknown | 0.95 / 0.80 |
+| | invalid: VAT shape caps 0.20, IBAN checksum 0.10 (as v1) | |
+| supplierName | no recipient label next to it (role_confirmed is not possible) | 0.90 (as v1) |
+| any role field | **role_conflict** | cap 0.15 |
+| any role field | role_confirmed but role_ambiguous | cap 0.70 |
+| any role field | shared occurrence, claimed by a confirmed field / contested | cap 0.15 / 0.40 |
+| issueDate, dueDate | due before issue (as v1) | cap 0.30 |
+| supplierAddress, currency, taxBreakdown, documentKind | no role check | as v1 |
+
+### Before the measurement: checks that changed code, not numbers
+
+Before the model runs, the new code was run once with the *truth* of the 20 documents as the prediction (no model involved), to see
+whether the labels and the layout rules recognise the correct value at its label. This found three defects, all fixed before the
+measurement: a label line above that carries a value ("Rechnung Nr. RE-2026-0001") was taken as the header of an unlabelled value below it
+(the "heads its text run" rule); "2026-02-01 - 2026-02-28" was read as the date "02-01 - 2026" (pattern priority); numbers of four or more
+digits without grouping were split by the amount pattern. After the fixes all non-null fields with a label list were `role_confirmed`
+except the two service dates at the end of a period line that were hit by the date defect. No number of the rule table was changed at any point.
+
+### Measurements (synthetic set, 20 documents, 300 scored fields per run, 2026-11-26, Ollama 0.40.18)
+
+Runs: **before** = prompt 1 with confidence v1 (the run of 2026-11-25 above); **new confidence** = prompt 1 with confidence v2; **new prompt + new
+confidence** = prompt 2 with confidence v2. Comparing the first two isolates the confidence change, the last two the prompt change.
+
+| | gemma4:12b before | new confidence | new prompt + conf. | qwen3-vl:8b before | new confidence | new prompt + conf. |
+|---|---|---|---|---|---|---|
+| weighted field accuracy | 93.4 % | 93.4 % | 93.8 % | 92.9 % | 92.9 % | 94.3 % |
+| document accuracy | 100 % (20) | 100 % (20) | 100 % (20) | 95 % (19) | 95 % (19) | 100 % (20) |
+| ECE | 0.067 | 0.097 | 0.102 | 0.085 | 0.093 | 0.099 |
+| automation, fields, at 99.5 % | 31.9 % (102 of 300), thr 0.95 | 87.2 % (279), thr 0.50 | 89.4 % (286), thr 0.30, precision 99.7 % | 32.2 % (103), thr 0.95 | 88.1 % (282), thr 0.50 | 90.0 % (288), thr 0.50 |
+| automation, documents, at 99.5 % | 100 % (20 of 20), thr 0.30 | 100 % (20), 0.30 | 100 % (20), 0.30 | 95 % (19 of 20), 0.30 | 95 % (19), 0.30 | 100 % (20), 0.30 |
+| wrong values, confidence >= 0.8 | 13 | 0 | 0 | 7 | 0 | 0 |
+| wrong values, confidence >= 0.95 | 0 | 0 | 0 | 0 | 0 | 0 |
+| highest confidence of any wrong value | 0.90 | 0.30 | 0.30 | 0.90 | 0.30 | 0.30 |
+| wrong labelled fields (of 300) | 17 | 17 | 14 | 15 | 15 | 9 |
+
+Reading:
+
+- **The confidence change** removes every high-confidence error on both models (13 and 7 to 0). Wrong values now sit at 0.30 or below:
+  the copied service dates and payment-reference errors at 0.15 (`role_conflict`) or 0.30 (`format_invalid` or not identifier-like),
+  the misread addresses at 0.25 (not grounded), the net/tax errors on till receipts at 0.15 to 0.30.
+- **ECE got worse** (0.067 to 0.097, 0.085 to 0.093): the new numbers are deliberately not tuned to calibration; correct fields now sit at
+  0.60 to 0.97 where v1 had 0.85 to 0.97, and the wrong ones far lower. It is a table of fixed numbers, not a calibrated probability.
+- **"Automation, fields" is inflated by absent values.** The 300 fields include the 15 fields per document that are correctly *absent*
+  (null, about 0.7 confidence); they count as accepted when correct. The share is therefore not "the share of values that need no review".
+  The threshold fell from 0.95 to 0.30/0.50 only because there is now a clean gap between wrong and correct values on these 20 documents.
+- **The prompt change** (new confidence held fixed): gemma serviceDate 9/20 to 11/20 and paymentReference 18/20 to 20/20, but one new
+  error (plain-4 supplier VAT ID, shape invalid, confidence 0.20); qwen serviceDate 18/20 to 20/20, paymentReference 15/20 to 18/20,
+  supplier name 19/20 to 20/20 (the last is not a field the prompt change touches: run-to-run variation, with temperature 0 and a fixed
+  seed; determinism was not tested). Weighted accuracy +0.4 (gemma) and +1.4 points (qwen); document accuracy of qwen 95 to 100 %.
+  gemma still copies the issue date into 9 of the 11 documents without a service date; the role check gives them 0.15.
+- **Reasons vs. correctness, final configuration** (fields labelled and stated; a field has several codes; `value_absent` etc. count the
+  correctly absent fields):
+
+| reason | gemma, prompt 2: fields / correct | qwen, prompt 2: fields / correct |
+|---|---|---|
+| grounded | 244 / 235 | 240 / 236 |
+| role_confirmed | 161 / 161 | 162 / 162 |
+| role_unknown | 20 / 20 | 22 / 20 |
+| role_conflict | 9 / 0 | 2 / 0 |
+| shared_occurrence | 9 / 0 | 2 / 0 |
+| arithmetic_ok | 76 / 76 | 74 / 74 |
+| arithmetic_failed | 4 / 3 | 4 / 2 |
+| format_ok | 64 / 64 | 65 / 65 |
+| format_invalid | 1 / 0 | 2 / 0 |
+| not_grounded | 14 / 9 | 9 / 6 |
+| value_absent | 22 / 22 | 31 / 29 |
+| absent_hinted | 1 / 1 | 3 / 1 |
+| kind_keyword | 20 / 20 | 20 / 20 |
+
+  `role_confirmed` was right in all 323 cases, `role_conflict` in none of 11. (`shared_occurrence` fires together with `role_conflict` here: both copies
+  of one date on one position.)
+
+**How much these numbers say.** 20 documents from one generator, one layout family per tag, 300 fields. Precision 100 % on 288
+accepted fields is compatible with a true error rate of up to about 1 % (95 % upper bound by the rule of three: 3 / 288 = 1.0 %), so a
+99.5 % precision claim cannot be made from this set. The role-confirmed group (161 / 162 correct, no errors) has the same limit. The labels
+and the layout rules were written knowing the synthetic layouts exist (the truth-prediction check above), so this is not a held-out test of
+the role check; the real documents are the test.
+
+### Limits
+
+- **Scans and images** have no text layer: no grounding, no role check (reason `no_text_layer`), confidence stays at the v1 ceilings (0.70 for amounts, 0.50 for the rest). An OCR pass with word boxes could feed the same role check.
+- **Labels in other languages** (French, Italian, Czech, Hungarian ...): no label is found, so every value is `role_unknown` (0.60 for dates and identifiers; amounts 0.90 only if the arithmetic passes). Decoy labels are only the ones listed; a decoy that is not listed gives a false `role_unknown`/`role_confirmed`.
+- **Layouts:** labels to the right of or below a value, and a label that is the heading of a block of several lines, are not understood. Several columns interleaved on one line (recipient address on the left, document data on the right, as on the synthetic invoices) work because items are separated by two spaces, but the nearest-label-to-the-left rule can pick a label of the neighbouring column on dense lines. A tax-summary table with several rows only confirms the first row below the header (another value in the column ends the search); the totals are usually labelled on their own line.
+- **Values split across text items** (a date as "15", ".", "03.2026"; an IBAN in groups placed as separate items) are not found as one occurrence: `role_unknown`. The merge threshold (0.35 line heights) is a guess; character widths are interpolated.
+- **Same value, many labels:** a correct value that also stands under an unclaimed label (an invoice number repeated as "Bestellnummer" of the same document) is capped at 0.70.
+- A document that prints the issue date under the label "Datum" for both issue and service ("Datum der Leistung" is not in the list) will give the service date a conflict although it is right; the label list is the place to fix that.
+- The `reasons` of a field say which checks fired, not how much each one weighed; the numbers in the table are not probabilities.

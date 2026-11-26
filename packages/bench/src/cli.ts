@@ -3,7 +3,7 @@
  * Usage: pnpm --filter @marie/bench bench -- --dataset <dir> --extractor <id>
  *          [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision 0.995]
  *          [--limit <n>]   first n documents of the split, in manifest order (smoke runs)
- *        ollama-vision: --model <tag> [--ollama-url http://127.0.0.1:11434] [--max-pages 3] [--max-long-side 1600] [--timeout <seconds>] [--num-ctx <n>]
+ *        ollama-vision: --model <tag> [--ollama-url http://127.0.0.1:11434] [--max-pages 3] [--max-long-side 1600] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>]
  * Relative paths are resolved against the directory pnpm was started in.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { createExtractor, EXTRACTOR_IDS } from './extractors/index.js';
 import { formatMarkdown, formatText } from './report.js';
 import { runBenchmark } from './run.js';
 
-const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>]`;
+const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>]`;
 
 async function main(argv: string[]): Promise<void> {
   const args = argv.filter((a, i) => !(a === '--' && i === 0));
@@ -34,6 +34,7 @@ async function main(argv: string[]): Promise<void> {
       'max-long-side': { type: 'string' },
       timeout: { type: 'string' },
       'num-ctx': { type: 'string' },
+      prompt: { type: 'string' },
     },
     strict: true,
   });
@@ -66,6 +67,7 @@ async function main(argv: string[]): Promise<void> {
       ...(maxPages === undefined ? {} : { maxPages }),
       ...(maxLongSide === undefined ? {} : { maxLongSide }),
       ...(numCtx === undefined ? {} : { numCtx }),
+      ...(values.prompt === undefined ? {} : { promptVersion: values.prompt }),
       ...(timeoutSeconds === undefined ? {} : { timeoutMs: timeoutSeconds * 1000 }),
     },
   });
