@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { balancedPerCurrency } from './balance.js';
 import {
+  type Filing,
+  type FilingActor,
+  type FilingDetail,
+  type FilingFilter,
+  type FilingRepository,
+  type NewFiling,
+} from './filing-repository.js';
+import {
   LedgerError,
   type Account,
   type NewAccount,
@@ -20,12 +28,32 @@ import {
 /**
  * Repository over plain arrays for fast unit tests and demos. It applies the
  * same business rules as the database (balance, post once, reverse once) but
- * has no transactions, no tenants and no closed periods.
+ * has no transactions, no tenants and no closed fiscal periods. Given the
+ * filing repository it shares a unit of work with, it applies the lock of
+ * filed periods as well.
  */
 export class InMemoryLedgerRepository implements LedgerRepository {
   readonly #accounts: Account[] = [];
   readonly #entries: JournalEntry[] = [];
+  readonly #filings: InMemoryFilingRepository | undefined;
   #lastSequenceNo = 0;
+
+  constructor(filings?: InMemoryFilingRepository) {
+    this.#filings = filings;
+  }
+
+  /** Refuses an entry with a tax line in the period of a submitted filing (the in-memory twin of the posting trigger). */
+  #assertNotFiled(entry: Pick<JournalEntry, 'entryDate' | 'lines'>): void {
+    if (this.#filings === undefined) return;
+    for (const line of entry.lines) {
+      if (line.tax === undefined) continue;
+      const date = line.tax.pointDate ?? entry.entryDate;
+      const filing = this.#filings.submittedCovering(date);
+      if (filing !== undefined) {
+        throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first.`);
+      }
+    }
+  }
 
   async createAccount(input: NewAccount): Promise<Account> {
     if (this.#accounts.some((account) => account.key === input.key)) {
@@ -165,6 +193,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     const entry = this.#entries[index];
     if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
     if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
+    this.#assertNotFiled(entry);
     const posted: JournalEntry = {
       ...entry,
       status: 'posted',
@@ -182,6 +211,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     if (this.#entries.some((entry) => entry.reversesEntryId === id)) {
       throw new LedgerError('already_reversed', 'This entry was already reversed.');
     }
+    // Checked before the draft exists: this repository has no transaction to roll back.
+    this.#assertNotFiled({ entryDate: options.entryDate ?? original.entryDate, lines: original.lines.map(mirror) });
     const draft = await this.createDraft(
       {
         entryDate: options.entryDate ?? original.entryDate,
@@ -247,4 +278,104 @@ export class InMemoryOrganizationRepository implements OrganizationRepository {
   async get(): Promise<OrganizationInfo> {
     return this.#info;
   }
+}
+
+
+/** Filings over plain arrays; applies the same transition rules as the triggers of the database. */
+export class InMemoryFilingRepository implements FilingRepository {
+  readonly #filings: FilingDetail[] = [];
+
+  async lockLedger(): Promise<void> {
+    // No concurrency here.
+  }
+
+  /** The submitted filing whose period contains the date, if any. */
+  submittedCovering(date: string): Filing | undefined {
+    return this.#filings.find((filing) => filing.status === 'submitted' && filing.periodStart <= date && date <= filing.periodEnd);
+  }
+
+  async create(input: NewFiling): Promise<FilingDetail> {
+    if (this.#filings.some((f) => f.formKey === input.formKey && f.periodStart === input.periodStart && f.periodEnd === input.periodEnd && (f.status === 'prepared' || f.status === 'submitted'))) {
+      throw new LedgerError('filing_wrong_status', 'The period already has a prepared or submitted filing.');
+    }
+    const filing: FilingDetail = {
+      id: randomUUID(),
+      formKey: input.formKey,
+      formVersion: input.formVersion,
+      periodKind: input.periodKind,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
+      status: 'prepared',
+      preparedAt: new Date().toISOString(),
+      preparedBy: input.actor,
+      submittedOn: null,
+      markedSubmittedAt: null,
+      markedSubmittedBy: null,
+      submissionReference: null,
+      supersededAt: null,
+      discardedAt: null,
+      correctsFilingId: input.correctsFilingId,
+      lines: input.lines,
+      summary: input.summary,
+      diagnostics: input.diagnostics,
+    };
+    this.#filings.push(filing);
+    return filing;
+  }
+
+  async get(id: string): Promise<FilingDetail | undefined> {
+    return this.#filings.find((filing) => filing.id === id);
+  }
+
+  async list(filter: FilingFilter): Promise<readonly Filing[]> {
+    const start = filter.afterId === undefined ? 0 : this.#filings.findIndex((filing) => filing.id === filter.afterId) + 1;
+    return this.#filings
+      .slice(start)
+      .filter(
+        (filing) =>
+          (filter.status === undefined || filing.status === filter.status) &&
+          (filter.formKey === undefined || filing.formKey === filter.formKey) &&
+          (filter.from === undefined || filing.periodEnd >= filter.from) &&
+          (filter.to === undefined || filing.periodStart <= filter.to),
+      )
+      .slice(0, filter.limit)
+      .map(withoutLines);
+  }
+
+  async overlapping(formKey: string, from: string, to: string): Promise<readonly Filing[]> {
+    return this.#filings.filter((f) => f.formKey === formKey && f.periodStart <= to && from <= f.periodEnd).map(withoutLines);
+  }
+
+  #transition(id: string, from: Filing['status'], patch: Partial<FilingDetail>): Filing {
+    const index = this.#filings.findIndex((filing) => filing.id === id);
+    const found = this.#filings[index];
+    if (found === undefined) throw new LedgerError('not_found', `No filing ${id}.`);
+    if (found.status !== from) throw new LedgerError('filing_wrong_status', `The filing is ${found.status}, not ${from}.`);
+    const updated: FilingDetail = { ...found, ...patch };
+    this.#filings[index] = updated;
+    return withoutLines(updated);
+  }
+
+  async discard(id: string): Promise<Filing> {
+    return this.#transition(id, 'prepared', { status: 'discarded', discardedAt: new Date().toISOString() });
+  }
+
+  async markSubmitted(id: string, input: { submittedOn: string; reference?: string | undefined; actor: FilingActor }): Promise<Filing> {
+    return this.#transition(id, 'prepared', {
+      status: 'submitted',
+      submittedOn: input.submittedOn,
+      markedSubmittedAt: new Date().toISOString(),
+      markedSubmittedBy: input.actor,
+      submissionReference: input.reference ?? null,
+    });
+  }
+
+  async supersede(id: string): Promise<Filing> {
+    return this.#transition(id, 'submitted', { status: 'superseded', supersededAt: new Date().toISOString() });
+  }
+}
+
+function withoutLines(filing: FilingDetail): Filing {
+  const { lines: _lines, summary: _summary, diagnostics: _diagnostics, ...rest } = filing;
+  return rest;
 }

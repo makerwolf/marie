@@ -66,7 +66,7 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
   let t: TestDatabase;
   let app: DevServer;
   let lines: string[];
-  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'audit:read'];
+  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'audit:read'];
   const approveHeaders = { [APPROVE_HEADER]: 'yes' };
   const count = async (sql: string) => (await t.admin.query<{ n: number }>(sql)).rows[0]?.n as number;
 
@@ -189,6 +189,54 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
     const exported = await reader.callTool({ name: 'vat_return.export', arguments: { period: { kind: 'month', year: 2026, month: 3 }, taxNumber: '123456789' } });
     expect(exported.isError).toBe(true);
     expect(text(exported)).toContain('period_not_supported');
+  });
+
+  it('holds an agent\'s mark_submitted for a human with a preview, and locks the period once it is approved', async () => {
+    const agent = await connectAgent(app, ALL);
+    const names = (await agent.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['vat_return.prepare', 'vat_return.mark_submitted', 'vat_return.start_correction', 'vat_return.discard', 'vat_return.list', 'vat_return.get']));
+    const reader = await connectAgent(app, ['ledger:read']);
+    const readerNames = (await reader.listTools()).tools.map((tool) => tool.name);
+    expect(readerNames).toEqual(expect.arrayContaining(['vat_return.list', 'vat_return.get']));
+    expect(readerNames).not.toContain('vat_return.prepare');
+    expect(readerNames).not.toContain('vat_return.mark_submitted');
+
+    // Preparing is a draft: the agent does it alone.
+    const prepared = await agent.callTool({ name: 'vat_return.prepare', arguments: { period: { kind: 'month', year: 2026, month: 3 } } });
+    expect(prepared.isError).toBeFalsy();
+    const filing = structured(prepared);
+    expect(filing).toMatchObject({ status: 'prepared', formKey: 'AT:U30', period: { from: '2026-03-01', to: '2026-03-31' } });
+
+    // Marking it as submitted is irreversible: held, with the figures that would be locked.
+    const held = await agent.callTool({ name: 'vat_return.mark_submitted', arguments: { filingId: filing['id'], submittedOn: '2026-04-10', reference: 'REF-1' } });
+    expect(held.isError).toBeFalsy();
+    expect(structured(held)).toMatchObject({
+      status: 'confirmation_required',
+      preview: { wouldSubmit: { id: filing['id'], status: 'prepared' }, locksPeriod: { from: '2026-03-01', to: '2026-03-31' }, figuresUnchangedSincePrepared: true },
+    });
+    expect(structured(await agent.callTool({ name: 'vat_return.get', arguments: { filingId: filing['id'] } }))).toMatchObject({ status: 'prepared' });
+
+    const pendingId = structured(held)['pendingActionId'] as string;
+    const approved = await fetch(`${app.origin}/dev/approve/${pendingId}`, { method: 'POST', headers: approveHeaders });
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({ status: 'executed', output: { id: filing['id'], status: 'submitted', submittedOn: '2026-04-10', submissionReference: 'REF-1' } });
+    expect(structured(await agent.callTool({ name: 'vat_return.get', arguments: { filingId: filing['id'] } }))).toMatchObject({ status: 'submitted', markedSubmittedBy: { type: 'agent' } });
+    const audited = await t.admin.query(`SELECT entry FROM audit_event WHERE entry->>'command' = 'vat_return.mark_submitted' AND entry->>'pendingActionId' = $1`, [pendingId]);
+    expect(audited.rows).toHaveLength(1);
+
+    // The period is locked: a booking with a tax point in March can be recorded as a draft but not posted.
+    const accounts = structured(await agent.callTool({ name: 'account.list', arguments: {} }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
+    const supplies = accounts.find((account) => account.templateKey === 'AT:ea.office_supplies');
+    const late = structured(
+      await agent.callTool({
+        name: 'booking.record_expense',
+        arguments: { paymentDate: '2026-03-20', paymentAccount: 'bank', description: 'Late receipt', lines: [{ accountId: supplies?.id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] },
+      }),
+    )['entry'];
+    const postHeld = structured(await agent.callTool({ name: 'journal.post', arguments: { id: late.id } }));
+    const refused = await fetch(`${app.origin}/dev/approve/${postHeld['pendingActionId'] as string}`, { method: 'POST', headers: approveHeaders });
+    expect(refused.status).not.toBe(200);
+    expect(structured(await agent.callTool({ name: 'journal.get', arguments: { id: late.id } }))).toMatchObject({ status: 'draft' });
   });
 
   it('answers a booking with an invalid tax code with isError, the code and the message, and stores nothing', async () => {

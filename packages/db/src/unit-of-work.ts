@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, FILING_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAuditLog } from './audit-log.js';
+import { PgFilingRepository } from './filing-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
 import { PgOrganizationRepository, PgTaxProfileRepository } from './tax-profile-repository.js';
@@ -37,6 +38,7 @@ export class PgUnitOfWork implements UnitOfWork {
         pending: new PgPendingActionStore(trx),
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
+          [FILING_STORE, new PgFilingRepository(trx, context.organizationId)],
           [AUDIT_VERIFIER, audit],
           [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],

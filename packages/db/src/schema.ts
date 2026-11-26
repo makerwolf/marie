@@ -164,6 +164,53 @@ export interface PendingActionTable {
   created_at: Created;
 }
 
+export interface FilingTable {
+  id: Generated<string>;
+  organization_id: string;
+  form_key: string;
+  form_version: string;
+  period_kind: 'month' | 'quarter';
+  period_start: string;
+  period_end: string;
+  status: Generated<'prepared' | 'submitted' | 'superseded' | 'discarded'>;
+  prepared_at: Created;
+  prepared_by_actor_type: string;
+  prepared_by_actor_id: string;
+  submitted_on: string | null;
+  /** Set by the database when the status becomes `submitted`. */
+  marked_submitted_at: ColumnType<Date | null, never, never>;
+  marked_submitted_by_actor_type: string | null;
+  marked_submitted_by_actor_id: string | null;
+  submission_reference: string | null;
+  superseded_at: ColumnType<Date | null, never, never>;
+  discarded_at: ColumnType<Date | null, never, never>;
+  corrects_filing_id: string | null;
+  summary: ColumnType<unknown, string, never>;
+  diagnostics: ColumnType<unknown, string, never>;
+}
+
+export interface FilingLineTable {
+  id: Generated<string>;
+  organization_id: string;
+  filing_id: string;
+  position: number;
+  line_key: string;
+  label: string | null;
+  amount: number;
+  origin: 'ledger' | 'derived';
+}
+
+export interface FilingLineSourceTable {
+  id: Generated<string>;
+  organization_id: string;
+  filing_line_id: string;
+  ordinal: number;
+  journal_line_id: string;
+  side: 'output' | 'input';
+  amount_type: 'base' | 'tax';
+  amount: number;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -178,4 +225,7 @@ export interface Database {
   journal_entry: JournalEntryTable;
   journal_line: JournalLineTable;
   pending_action: PendingActionTable;
+  filing: FilingTable;
+  filing_line: FilingLineTable;
+  filing_line_source: FilingLineSourceTable;
 }
