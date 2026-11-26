@@ -9,7 +9,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import type { CountryModule, SourceRef, TaxCode } from '@marie/country-api';
+import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBookingCommands } from './booking.js';
 import { registerLedgerCommands } from './commands.js';
@@ -39,8 +39,18 @@ const toy: CountryModule = {
     ],
   },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' })],
+    codes: (on) => [
+      code('XX:vat.std'),
+      code('XX:vat.rc', { category: 'reverse_charge' }),
+      // A rate that exists only from 2026-07-01.
+      ...(on >= '2026-07-01' ? [code('XX:vat.low', { rate: 500, validFrom: '2026-07-01' })] : []),
+    ],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    rateDate: (input) => {
+      const date = input.supplyDate ?? input.paymentDate;
+      if (date < '2026-01-01' || date > '2026-12-31') throw new OutsideKnowledgeError('XX', date, '2026-01-01', '2026-12-31');
+      return { date, assumed: input.supplyDate === undefined, source };
+    },
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
   forms: { versions: () => [] },
@@ -181,6 +191,44 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       await expect(
         run(env, 'booking.record_income', { paymentDate: '2026-08-01', paymentAccount: 'bank', description: 'Sale', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] }),
       ).rejects.toMatchObject({ code: 'scheme_does_not_charge_vat' });
+    });
+
+    describe('rate date', () => {
+      const line = (taxCodeKey: string, tax: number) => [{ accountId: id('cost'), taxCodeKey, net: 100_00, tax }];
+      const expense = (extra: Record<string, unknown>, lines = line('XX:vat.low', 5_00)) =>
+        run(env, 'booking.record_expense', { paymentDate: '2026-07-05', paymentAccount: 'bank', description: 'x', lines, ...extra });
+      beforeEach(async () => {
+        await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
+      });
+
+      it('takes the tax codes of the supply date, not of the payment date', async () => {
+        await expect(expense({ supplyDate: '2026-06-30' })).rejects.toMatchObject({ code: 'tax_code_not_valid' });
+        const out = await expense({ supplyDate: '2026-07-01' });
+        expect(out['warnings']).toEqual([]);
+        expect(out['entry']).toMatchObject({ entryDate: '2026-07-05' });
+      });
+
+      it('applies to income as well', async () => {
+        await expect(
+          run(env, 'booking.record_income', { paymentDate: '2026-07-05', supplyDate: '2026-06-30', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.low', net: 100_00, tax: 5_00 }] }),
+        ).rejects.toMatchObject({ code: 'tax_code_not_valid' });
+      });
+
+      it('falls back to the payment date and warns when that could matter', async () => {
+        const out = await expense({});
+        expect(out['warnings']).toEqual([expect.objectContaining({ code: 'rate_date_assumed', lineIndex: 0 })]);
+      });
+
+      it('does not warn when the code is the same a month before payment, or when the supply date is given', async () => {
+        expect((await expense({}, line('XX:vat.std', 10_00)))['warnings']).toEqual([]);
+        expect((await expense({ paymentDate: '2026-09-05' }))['warnings']).toEqual([]);
+        expect((await expense({ supplyDate: '2026-07-02' }))['warnings']).toEqual([]);
+      });
+
+      it('returns the typed error when the supply date is outside the module knowledge', async () => {
+        await expect(expense({ supplyDate: '2025-12-31' }, line('XX:vat.std', 10_00))).rejects.toMatchObject({ code: 'outside_knowledge' });
+        await expect(expense({ paymentDate: '2026-01-10', supplyDate: '2025-12-20' }, line('XX:vat.std', 10_00))).rejects.toMatchObject({ code: 'outside_knowledge' });
+      });
     });
 
     it('refuses foreign currency', async () => {

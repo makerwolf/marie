@@ -79,7 +79,7 @@ export interface PostingContext {
   taxPointDate(input: TaxPointInput): TaxPointResult;
 }
 
-export type PostingWarningCode = 'tax_differs_from_rate' | 'tax_point_assumed';
+export type PostingWarningCode = 'tax_differs_from_rate' | 'tax_point_assumed' | 'rate_date_assumed';
 
 /** Something the user should look at; never blocks the booking. */
 export interface PostingWarning {

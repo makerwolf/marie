@@ -45,7 +45,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   against the country module) and the cash-basis posting policy: a paid
   expense or received income becomes a balanced draft entry with its VAT
   lines and tax point ([notes](spikes/0012-cash-basis-posting-notes.md)).
-  Open: correcting a profile period, tax codes by supply date, guided switch
+  Tax codes are chosen by the supply date (§ 28 Abs 69 UStG). Open:
+  correcting a profile period, advance payments and service periods across
+  a rate change, guided switch
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

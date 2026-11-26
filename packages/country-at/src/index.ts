@@ -14,6 +14,8 @@ import {
   type FormVersion,
   type IsoDate,
   type MinorUnits,
+  type RateDateInput,
+  type RateDateResult,
   type RecordType,
   type SourceRef,
   type TaxCode,
@@ -288,6 +290,27 @@ function taxPointDate(input: TaxPointInput): TaxPointResult {
   return { date: input.paymentDate, assumed: false, source: cashTaxPointSource };
 }
 
+const rateDateSource = source(
+  '§ 28 Abs 69 UStG (§ 10 Abs 1a, 2, 3, 4 und Anlage 3 anzuwenden auf Umsätze, die nach dem 30. Juni 2026 ausgeführt werden); BMF-Info Umsatzsteuersenkung auf ausgewählte Nahrungsmittel, Frage 2',
+  `${USTG_URL('28')} ; https://www.bmf.gv.at/rechtsnews/steuern-rechtsnews/aktuelle-infos-und-erlaesse/fachinformationen---umsatzsteuer/umsatzsteuersenkung-auf-ausgewaehlte-nahrungsmittel.html`,
+);
+
+/**
+ * docs/spikes/0012-cash-basis-posting-notes.md, "Rate date": the rate change of
+ * 2026-07-01 applies to supplies carried out after 2026-06-30 (§ 28 Abs 69
+ * UStG), so the supply date selects the tax codes; the payment date only
+ * decides when the tax arises (§ 19 Abs 2 Z 1 lit b). Without a supply date the
+ * payment date stands in and the result is flagged as assumed. Whether the
+ * supply date is the right date for every kind of supply (service periods
+ * across the change, advance payments) is not settled; see the spike.
+ */
+function rateDate(input: RateDateInput): RateDateResult {
+  assertKnown(input.paymentDate);
+  if (input.supplyDate === undefined) return { date: input.paymentDate, assumed: true, source: rateDateSource };
+  assertKnown(input.supplyDate);
+  return { date: input.supplyDate, assumed: false, source: rateDateSource };
+}
+
 function evaluateSmallBusiness(amount: MinorUnits): ThresholdEvaluation {
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new RangeError(`Turnover must be a non-negative integer in minor units, got ${amount}.`);
@@ -553,6 +576,36 @@ const fixtures: readonly ConformanceFixture[] = [
     source: smallBusinessSource,
   },
   {
+    kind: 'rate_date',
+    name: 'supply on 2026-06-30 paid on 2026-07-05 gets the rates of the supply: no 4.9 % code',
+    input: { paymentDate: '2026-07-05', supplyDate: '2026-06-30' },
+    expectDate: '2026-06-30',
+    expectAssumed: false,
+    taxCodeKey: 'AT:vat.reduced_4_9',
+    expectRate: null,
+    source: rateDateSource,
+  },
+  {
+    kind: 'rate_date',
+    name: 'supply on 2026-07-01 paid earlier gets the 4.9 % code',
+    input: { paymentDate: '2026-06-20', supplyDate: '2026-07-01' },
+    expectDate: '2026-07-01',
+    expectAssumed: false,
+    taxCodeKey: 'AT:vat.reduced_4_9',
+    expectRate: 490,
+    source: rateDateSource,
+  },
+  {
+    kind: 'rate_date',
+    name: 'without a supply date the payment date stands in and is flagged as assumed',
+    input: { paymentDate: '2026-07-05' },
+    expectDate: '2026-07-05',
+    expectAssumed: true,
+    taxCodeKey: 'AT:vat.reduced_4_9',
+    expectRate: 490,
+    source: rateDateSource,
+  },
+  {
     kind: 'retention',
     name: 'a receipt of March 2026 is kept until the end of 2033',
     recordType: 'receipt',
@@ -583,6 +636,7 @@ export const austria: CountryModule = {
       return taxCodes.filter((code) => code.validFrom <= on && (code.validUntil === undefined || on <= code.validUntil));
     },
     taxPointDate,
+    rateDate,
   },
 
   forms: {

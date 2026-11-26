@@ -118,7 +118,7 @@ REQUIREMENTS_AT 3.3.
 
 1. **Which date selects the tax codes.** The payment date is used for the profile and the tax codes. A purchase supplied
    on 2026-06-30 and paid on 2026-07-05 gets the code list of 2026-07-05 (the 4.9 % code exists, a rate valid on the
-   supply date would not). Whether the supply date should select the rate is a tax question (not encoded).
+   supply date would not). Superseded by section 7 (Rate date): the supply date now selects the codes.
 2. **The supply date does not change the profile** either: a small-business purchase and a standard-scheme payment
    falling into different periods use the period of the payment date.
 3. **Intra-community acquisition tax point.** Not verified; the payment date is flagged as assumed.
@@ -151,3 +151,81 @@ REQUIREMENTS_AT 3.3.
    separate expense line for the E 1a rather than part of the category amount?
 6. Is the gross method (tax in income and expenses) correctly derived from the net/tax/gross split on the category
    line for a reverse-charge purchase (the supplier was paid net, the tax owed and deducted is internal)?
+
+## 7. Rate date
+
+Checked on 2026-11-26. Markers as in REQUIREMENTS_AT section 0.
+
+### Findings
+
+**Which date decides the rate (commencement of the 4.9 % rate).** UStG § 28 Abs 69, raw RIS text read in this session. **[V]**
+
+> "treten mit 1. Juli 2026 in Kraft und sind auf Umsätze und sonstige Sachverhalte anzuwenden, die nach dem 30. Juni 2026 ausgeführt werden bzw. sich ereignen."
+
+It names § 10 Abs 1a, 2, 3, 4 and Anlage 3 (BGBl. I Nr. 37/2026). The rate is therefore tied to the date the supply is
+carried out, not to the payment date. <https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004873&Paragraf=28>
+
+**Which date decides when the tax arises (cash basis).** UStG § 19 Abs 2 Z 1 lit b. **[V]**
+
+> "in den Fällen der Besteuerung nach vereinnahmten Entgelten (§ 17) mit Ablauf des Kalendermonates, in dem die Entgelte vereinnahmt worden sind (Istbesteuerung)."
+
+The payment date decides the period, not the rate. <https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004873&Paragraf=19>
+
+**Advance payments (Anzahlungen) at the change.** BMF page "Umsatzsteuersenkung auf ausgewählte Nahrungsmittel", question 2
+(read as page text in this session). **[L]** (official page, not a law; about Lieferungen of Anlage 3 goods)
+
+> "Dabei wird grundsätzlich auf den Leistungszeitpunkt [...] abgestellt."
+> "Ändert sich bis zum Leistungszeitpunkt die steuerrechtliche Lage, ist die Besteuerung der Anzahlung nach Maßgabe der Rechtslage im Zeitpunkt der Leistung zu korrigieren."
+
+It refers to UStR Rz 1476 for details. <https://www.bmf.gv.at/rechtsnews/steuern-rechtsnews/aktuelle-infos-und-erlaesse/fachinformationen---umsatzsteuer/umsatzsteuersenkung-auf-ausgewaehlte-nahrungsmittel.html>
+The USP page says the same in short form (last updated 10.07.2026): <https://www.usp.gv.at/aktuelles/newsliste/neuer_ustsatz.html> **[L]**
+
+**Not found.** The UStR 2000 Rz 1476 itself and any statement on Istbesteuerung and rate changes were not opened (a search
+did not surface the Rz text; the BMF page does not mention Istbesteuerung). Nothing from memory is relied on.
+
+### What was encoded
+
+- `CountryModule.tax.rateDate({ paymentDate, supplyDate? })` returns `{ date, assumed, source }`. Austria returns the supply
+  date when given, otherwise the payment date with `assumed: true`; it throws `OutsideKnowledgeError` for either date outside
+  2026-01-01 to 2026-12-31. Source: § 28 Abs 69 UStG and the BMF page (`reviewedByTaxAdvisor: false`).
+- `booking.record_expense` / `booking.record_income` call `module.tax.codes(rateDate.date)`. The tax profile period (scheme)
+  stays chosen by the payment date, consistent with § 19 Abs 2 Z 1 lit b above. An out-of-range supply date (supply in
+  December 2025, payment in January 2026) returns the existing `outside_knowledge` error.
+- Warning `rate_date_assumed` (per line): only when the supply date is missing **and** the line's tax code is not offered, or
+  has another rate, one month before the payment date (`SUPPLY_LOOKBACK_MONTHS` in `booking.ts`, clamped to the module's
+  knowledge start). A booking with `AT:vat.standard` never warns; one with `AT:vat.reduced_4_9` paid in July 2026 without
+  a supply date does. The one-month look-back is a heuristic (payment typically follows the supply within a month); it
+  cannot catch a supply three months before payment, and it warns only for codes that changed, never for unchanged ones.
+- Conformance fixture kind `rate_date` and three Austrian fixtures, including supply 2026-06-30 / payment 2026-07-05 (no
+  `AT:vat.reduced_4_9`).
+
+### What stays open
+
+- The supply date given to the command is "date of the supply or end of the service period". For a service period that
+  spans 2026-07-01, or a continuing supply, the law text read here does not say which date counts; the module uses the
+  supply date as given.
+- Advance payments: by the BMF page the rate of the supply date governs after correction; a payment before the supply is
+  here booked with the supply date's codes if the supply date is given (booking is by payment, so no later correction is
+  modelled). A payment before 2026-07-01 for a supply after it, with the cash basis, is not covered by a source on
+  Istbesteuerung.
+- Reverse charge and intra-community acquisition at the change (§ 28 Abs 69 speaks of Umsätze; the BMF page says the date of
+  the import or acquisition counts) are not checked.
+- The BMF page is about the 4.9 % food rate; whether the same reading holds for any later rate change is assumed.
+
+### Questions for the tax advisor
+
+1. Confirm that for a cash-basis taxpayer the rate follows the supply date (§ 28 Abs 69 UStG) while the payment date only
+   decides the period.
+2. Cash-basis purchase paid before 2026-07-01 for a supply on or after it: is the input tax deductible in the payment period
+   at the old rate, with a correction, or at the new rate directly (UStR Rz 1476)?
+3. Which date counts for service periods spanning the change, and for continuing supplies?
+4. Is a one-month look-back a reasonable trigger for the warning, or should every booking without a supply date at a
+   change month be flagged?
+
+## 8. Checked by the main session
+
+On 2026-11-26: `pnpm check` (681 tests) and `pnpm test:db` (131 tests)
+repeated, both green. § 28 Abs 69 UStG re-read at RIS; the sentence quoted in
+section 7 is there word for word. The BMF and USP pages and § 19 Abs 2 were
+not re-read by the main session.
+
