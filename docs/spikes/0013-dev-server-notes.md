@@ -195,3 +195,35 @@ resource metadata lists the four scopes. Added afterwards: the server refuses
 to start with the placeholder password of `.env.example`. Not tried: a real
 MCP host (Claude Code) signing in and calling tools.
 
+## First trial with Claude Code (project owner, 2026-11-26)
+
+- `claude mcp add --transport http marie-dev http://127.0.0.1:3930/mcp` alone
+  fails: Claude Code wants dynamic client registration and reports
+  "Incompatible auth server: does not support dynamic client registration".
+  It works with the pre-registered client instead:
+  `claude mcp add --transport http --client-id marie-dev-client --callback-port 8765 marie-dev http://127.0.0.1:3930/mcp`
+  (Claude Code redirects to `http://localhost:<port>/callback`).
+- The sign-in form was then refused with "Cross-site request refused." in a
+  real browser. Cause (concluded from the code and known browser behaviour,
+  not measured in that browser): the pages sent `Referrer-Policy: no-referrer`,
+  under which a browser sends `Origin: null` on the page's own form post, and
+  the cross-site check refused any origin other than the server's. Fixed in
+  `packages/auth-server/src/interactions.ts`: the policy is `same-origin`, and
+  an opaque origin is accepted only together with `Sec-Fetch-Site: same-origin`.
+  The test client never set these headers, which is why no test caught it.
+- After the fix the sign-in went through: the consent page appeared (read
+  scopes pre-ticked, write scopes unticked) and Claude Code connected, as
+  reported by the project owner.
+- With the granted scopes Claude Code then, without help: listed the 37
+  accounts (`account.list`), recorded an office-supplies expense of 100 net
+  plus 20 tax as a draft (`booking.record_expense`; it found the category and
+  read back the balanced lines and the tax point), and on "post the draft"
+  received `confirmation_required` and told the user that a human has to
+  approve it in MARIE and that it cannot do so itself.
+- `vat_return.compute` failed with `internal_error`: the server was already
+  running code that reads the `filing` table while migration 0006 had not
+  been applied to the dev database. Not a defect of the command, but the
+  message gave no hint. Open: the server should compare the applied
+  migrations with the ones it ships at start-up and refuse to start (or say
+  "database not migrated") instead of failing per request.
+

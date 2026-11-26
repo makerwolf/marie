@@ -532,15 +532,17 @@ describe('interaction pages', () => {
       expect(response.status).toBe(403);
     }
     const crossOrigin = formBody({ ...good, csrf });
-    for (const headers of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }]) {
+    for (const headers of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }, { origin: 'null' }, { origin: 'null', 'sec-fetch-site': 'cross-site' }]) {
       const response = await browser.request(action, { method: 'POST', body: crossOrigin.body, headers: { ...crossOrigin.headers, ...headers } });
       expect(response.status).toBe(403);
     }
     // Same valid token but no cookie jar: a different browser cannot use it.
     const stranger = await new Browser().request(action, { method: 'POST', ...formBody({ ...good, csrf }) });
     expect(stranger.status).toBe(400);
-    // The right request still works afterwards.
-    const ok = await browser.request(action, { method: 'POST', ...formBody({ ...good, csrf }) });
+    // The right request still works afterwards, also the way a browser sends it under a strict
+    // referrer policy: an opaque origin, declared same-origin by the browser itself.
+    const sameOriginForm = formBody({ ...good, csrf });
+    const ok = await browser.request(action, { method: 'POST', body: sameOriginForm.body, headers: { ...sameOriginForm.headers, origin: 'null', 'sec-fetch-site': 'same-origin' } });
     expect(ok.status).toBe(303);
   });
 
