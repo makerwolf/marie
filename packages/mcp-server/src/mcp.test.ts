@@ -2,10 +2,10 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@marie/core';
 import { DEMO_ORG, DEMO_USER, createDemoNotes } from '../demo/notes.js';
-import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
+import { createMarieMcpEndpoint, toToolResult, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
 const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
@@ -228,8 +228,7 @@ describe('tool calls', () => {
     const client = await connect(h, h.tokens.write);
     const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 42 } });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain('preview_failed');
-    expect(JSON.stringify(result.content)).toContain('No note 42');
+    expect(JSON.stringify(result.content)).toContain('preview_failed (not_found): No note 42');
     expect(h.demo.pending.list(DEMO_ORG)).toEqual([]);
   });
 
@@ -269,11 +268,33 @@ describe('tool calls', () => {
     expect(h.demo.audit.events(DEMO_ORG)).toHaveLength(0);
   });
 
-  it('reports a handler failure as isError', async () => {
+  it('reports a rule that refused the command as isError with its code and message', async () => {
     const h = await start();
     const client = await connect(h, h.tokens.write);
-    await expect(client.callTool({ name: 'demo.notes.remove', arguments: { id: 99 } })).resolves.toMatchObject({
+    const result = await client.callTool({ name: 'demo.notes.remove', arguments: { id: 99 } });
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: 'text', text: 'not_found: No note 99' }]);
+  });
+
+  it('never shows an agent the message of an unexpected error', async () => {
+    const h = await start();
+    const spy = vi.spyOn(h.demo.executor, 'execute').mockRejectedValue(new Error('select * from secret_table: connection refused by 10.0.0.7'));
+    try {
+      const client = await connect(h, h.tokens.write);
+      const result = await client.callTool({ name: 'demo.notes.add', arguments: { text: 'x' } });
+      expect(result.isError).toBe(true);
+      const text = JSON.stringify(result.content);
+      expect(text).toContain('internal_error');
+      expect(text).not.toMatch(/secret_table|10\.0\.0\.7|connection refused/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('writes a domain error as "<code>: <message>"', () => {
+    expect(toToolResult({ status: 'rejected', reason: 'domain_error', code: 'tax_code_not_valid', details: 'Line 1: tax code X is not valid on the date of this booking.' }, 'booking.record_expense')).toEqual({
       isError: true,
+      content: [{ type: 'text', text: 'tax_code_not_valid: Line 1: tax code X is not valid on the date of this booking.' }],
     });
   });
 });

@@ -34,7 +34,7 @@
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
  * example meals) is a matter of the profit report and does not change a posting.
  */
-import { applyBasisPoints } from '@marie/core';
+import { DomainError, applyBasisPoints } from '@marie/core';
 import type { TaxCode, TaxPointInput, TaxPointResult, VatBasis, VatScheme } from '@marie/country-api';
 import { balancedPerCurrency } from './balance.js';
 import type { Account, JournalLine } from './repository.js';
@@ -115,13 +115,10 @@ export type PostingErrorCode =
   | 'outside_knowledge';
 
 /** The booking cannot be turned into an entry. Nothing is stored. */
-export class PostingError extends Error {
-  readonly code: PostingErrorCode;
-
+export class PostingError extends DomainError<PostingErrorCode> {
   constructor(code: PostingErrorCode, message: string) {
-    super(message);
+    super(code, message);
     this.name = 'PostingError';
-    this.code = code;
   }
 }
 

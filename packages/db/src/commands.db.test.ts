@@ -144,7 +144,7 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     expect(await count(`SELECT count(*)::int AS n FROM audit_event WHERE organization_id = $1`, [orgA])).toBe(5);
     expect((await run(orgA, owner, 'audit.verify', {})).output).toEqual({ intact: true, eventCount: 5, firstBrokenSeq: null });
     // A second reversal is refused and, being a thrown error, leaves nothing behind.
-    await expect(executor.execute('journal.reverse', { id: draft.id }, ctx(orgA, owner))).rejects.toMatchObject({ code: 'already_reversed' });
+    expect(await executor.execute('journal.reverse', { id: draft.id }, ctx(orgA, owner))).toMatchObject({ reason: 'domain_error', code: 'already_reversed' });
     expect(await count(`SELECT count(*)::int AS n FROM audit_event WHERE organization_id = $1`, [orgA])).toBe(5);
   });
 
@@ -218,7 +218,7 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     if (held.status !== 'confirmation_required') throw new Error('expected a held action');
     // The draft disappears before the human approves, so the handler fails.
     await run(orgA, user(ownerA), 'journal.draft.discard', { id: draftId });
-    await expect(executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).rejects.toMatchObject({ code: 'not_found' });
+    expect(await executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ reason: 'domain_error', code: 'not_found' });
     expect((await t.admin.query(`SELECT status FROM pending_action WHERE id = $1`, [held.pendingActionId])).rows[0]).toEqual({ status: 'pending' });
     expect(await executor.decline(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ status: 'declined' });
     expect(await executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ reason: 'not_pending', details: 'rejected' });
@@ -230,7 +230,7 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
   it('keeps organizations apart at the command level', async () => {
     const draftId = await prepareDraft(orgA, ownerA, 'cross');
     // Organization B cannot read A's entry or its pending action, and cannot decide it.
-    await expect(executor.execute('journal.get', { id: draftId }, ctx(orgB, user(ownerB)))).rejects.toMatchObject({ code: 'not_found' });
+    expect(await executor.execute('journal.get', { id: draftId }, ctx(orgB, user(ownerB)))).toMatchObject({ reason: 'domain_error', code: 'not_found' });
     const held = await executor.execute('journal.post', { id: draftId }, ctx(orgA, agent(ownerA)));
     if (held.status !== 'confirmation_required') throw new Error('expected a held action');
     expect(await executor.approve(held.pendingActionId, ctx(orgB, user(ownerA)))).toMatchObject({ reason: 'unknown_pending_action' });

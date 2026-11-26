@@ -22,6 +22,12 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
     if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
     return result.output as Record<string, any>;
   };
+  /** A command a rule refused: the rejected result, not an exception. */
+  const refused = async (org: { id: string; user: string }, name: string, input: unknown, actor: Actor = user(org.user)) => {
+    const result = await executor.execute(name, input, ctx(org.id, actor));
+    if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+    return result;
+  };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const profile = { vatBasis: 'cash', vatFilingFrequency: 'monthly' } as const;
   const accountId = async (org: { id: string }, templateKey: string) =>
@@ -73,11 +79,11 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
 
     it('rejects overlaps, unknown schemes and a net treatment for the small-business scheme', async () => {
       const a = orgs.a;
-      await expect(run(a, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).rejects.toMatchObject({ code: 'tax_profile_overlap' });
-      await expect(run(a, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).rejects.toMatchObject({ code: 'tax_profile_overlap' });
-      await expect(run(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:nope' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
-      await expect(run(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:small_business', profitVatTreatment: 'net' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
-      await expect(run(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:nope' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:small_business', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
       expect(await rows(`SELECT count(*)::int AS n FROM tax_profile_period WHERE organization_id = $1`, [a.id])).toEqual([{ n: 2 }]);
     });
 
@@ -109,7 +115,7 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
         }),
       ).rejects.toMatchObject({ code: '42501' });
       // And a command run for one organization never sees the other's booking accounts or profile.
-      await expect(run(b, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: '00000000-0000-7000-8000-000000000002', taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] })).rejects.toMatchObject({ code: 'unknown_account' });
+      expect(await refused(b, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: '00000000-0000-7000-8000-000000000002', taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] })).toMatchObject({ reason: 'domain_error', code: 'unknown_account' });
     });
   });
 
@@ -200,7 +206,7 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
 
     it('refuses a profile that would start on or before a posted entry with tax', async () => {
       const c = org();
-      await expect(run(c, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'AT:small_business' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
+      expect(await refused(c, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'AT:small_business' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
       await run(c, 'tax_profile.set', { ...profile, validFrom: '2026-12-01', vatScheme: 'AT:small_business' });
       expect(await rows(`SELECT valid_to::text FROM tax_profile_period WHERE organization_id = $1 AND valid_from = '2026-01-01'`, [c.id])).toEqual([{ valid_to: '2026-12-01' }]);
     });
@@ -210,9 +216,7 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
       // The module's knowledge ends 2026-12-31; a profile can already be set for the next year.
       await run(c, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' });
       const before = (await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1`, [c.id]))[0]?.n;
-      await expect(
-        run(c, 'booking.record_expense', { paymentDate: '2027-01-05', paymentAccount: 'bank', description: 'x', lines: [{ accountId: await accountId(c, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] }),
-      ).rejects.toMatchObject({ code: 'outside_knowledge' });
+      expect(await refused(c, 'booking.record_expense', { paymentDate: '2027-01-05', paymentAccount: 'bank', description: 'x', lines: [{ accountId: await accountId(c, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] })).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
       expect((await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1`, [c.id]))[0]?.n).toBe(before);
     });
   });
@@ -229,9 +233,7 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
       expect(income['entry'].lines.map((l: { amount: number }) => l.amount)).toEqual([-500_00, 500_00]);
       await run(d, 'journal.post', { id: income['entry'].id });
 
-      await expect(
-        run(d, 'booking.record_income', { paymentDate: '2026-05-06', paymentAccount: 'bank', description: 'x', lines: [{ accountId: revenue, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }] }),
-      ).rejects.toMatchObject({ code: 'scheme_does_not_charge_vat' });
+      expect(await refused(d, 'booking.record_income', { paymentDate: '2026-05-06', paymentAccount: 'bank', description: 'x', lines: [{ accountId: revenue, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }] })).toMatchObject({ reason: 'domain_error', code: 'scheme_does_not_charge_vat' });
 
       // An expense with VAT: the tax is part of the cost, and the template has no input-VAT account to miss.
       const expense = await run(d, 'booking.record_expense', { paymentDate: '2026-05-07', paymentAccount: 'bank', description: 'Laptop bag', lines: [{ accountId: await accountId(d, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }] });

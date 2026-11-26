@@ -9,6 +9,7 @@ import {
   add,
   applyBasisPoints,
   canonicalJson,
+  DomainError,
   defineCommand,
   findBrokenLink,
   isBalanced,
@@ -244,12 +245,20 @@ describe('preview of pending actions', () => {
 
   it('does not hold the command when the preview throws', async () => {
     const { executor, pending, notes } = withPreview(() => {
-      throw new Error('no such account');
+      throw new DomainError('unknown_account', 'no such account');
     });
     const result = await executor.execute('notes.stamp', { text: 'x' }, as(agent));
-    expect(result).toEqual({ status: 'rejected', reason: 'preview_failed', details: 'no such account' });
+    expect(result).toEqual({ status: 'rejected', reason: 'preview_failed', code: 'unknown_account', details: 'no such account' });
     expect(pending.list(ORG)).toEqual([]);
     expect(notes).toEqual([]);
+  });
+
+  it('lets an unexpected preview error propagate instead of reporting its message', async () => {
+    const { executor, pending } = withPreview(() => {
+      throw new Error('connection reset by 10.0.0.1');
+    });
+    await expect(executor.execute('notes.stamp', { text: 'x' }, as(agent))).rejects.toThrow('connection reset');
+    expect(pending.list(ORG)).toEqual([]);
   });
 
   it('holds a command without a preview, with no preview field', async () => {

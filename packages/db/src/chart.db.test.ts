@@ -118,11 +118,11 @@ describe.skipIf(!databaseTestsEnabled)('chart template installation on PostgreSQ
   it('rolls back the whole installation when one account clashes', async () => {
     const org = (await createOrganization(t.db, { name: 'C', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'c@example.test', ownerName: 'C' }));
     await run(org.organizationId, user(org.ownerUserId), 'account.create', { key: 'at:ea.travel', name: 'Mine', kind: 'expense' });
-    await expect(executor.execute('chart.install_template', {
+    expect(await executor.execute('chart.install_template', {
       locale: 'de-AT',
       accounts: austria.chart.template('AT:standard', '2026-03-15'),
       systemAccounts: austria.chart.systemAccounts('AT:standard'),
-    }, ctx(org.organizationId, user(org.ownerUserId)))).rejects.toMatchObject({ code: 'duplicate_account_key' });
+    }, ctx(org.organizationId, user(org.ownerUserId)))).toMatchObject({ reason: 'domain_error', code: 'duplicate_account_key' });
     expect(await count(`SELECT count(*)::int AS n FROM account WHERE organization_id = $1`, [org.organizationId])).toBe(1);
   });
 });

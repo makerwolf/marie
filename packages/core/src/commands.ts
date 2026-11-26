@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { ActorType, AuditSink, Channel } from './audit.js';
+import { DomainError } from './errors.js';
 import {
   InMemoryUnitOfWork,
   type MaybePromise,
@@ -197,13 +198,25 @@ export type RejectionReason =
   | 'unknown_pending_action'
   | 'not_pending'
   | 'not_allowed_to_decide'
-  /** The command has a preview and it threw: a command that cannot say what it would do is not queued. */
-  | 'preview_failed';
+  /** The command has a preview and it threw a `DomainError`: a command that cannot say what it would do is not queued. */
+  | 'preview_failed'
+  /**
+   * A business rule refused the command (a `DomainError`): `code` and `details`
+   * carry its stable code and its message. The unit of work was rolled back, so
+   * nothing is stored and nothing is audited.
+   */
+  | 'domain_error';
 
 export type ExecutionResult =
   | { readonly status: 'executed'; readonly output: unknown; readonly auditSeq: number | null }
   | { readonly status: 'confirmation_required'; readonly pendingActionId: string; readonly preview?: unknown }
-  | { readonly status: 'rejected'; readonly reason: RejectionReason; readonly details?: string };
+  | {
+      readonly status: 'rejected';
+      readonly reason: RejectionReason;
+      readonly details?: string;
+      /** The `DomainError` code, for `domain_error` and `preview_failed` caused by one. */
+      readonly code?: string;
+    };
 
 export type DecisionResult =
   | ExecutionResult
@@ -217,6 +230,15 @@ export type CommandExecutorPorts = { readonly registry: CommandRegistry } & (
   | { readonly unitOfWork: UnitOfWork }
   | { readonly audit: AuditSink; readonly pending: PendingActionStore }
 );
+
+function rejectedBy(reason: RejectionReason, error: DomainError): ExecutionResult {
+  return { status: 'rejected', reason, code: error.code, details: error.message };
+}
+
+function domainErrorToResult(error: unknown): ExecutionResult {
+  if (error instanceof DomainError) return rejectedBy('domain_error', error);
+  throw error;
+}
 
 function needsConfirmation(command: CommandDefinition, actor: Actor): boolean {
   if (actor.type !== 'agent') return false;
@@ -257,11 +279,10 @@ export class CommandExecutor {
           try {
             preview = await command.preview(input, { ...context, tx: scope.tx });
           } catch (error) {
-            return {
-              status: 'rejected',
-              reason: 'preview_failed',
-              details: error instanceof Error ? error.message : String(error),
-            };
+            // An expected refusal is reported. Anything else is not the
+            // caller's business: it propagates and the unit of work rolls back.
+            if (error instanceof DomainError) return rejectedBy('preview_failed', error);
+            throw error;
           }
         }
         const action: PendingAction = {
@@ -284,7 +305,11 @@ export class CommandExecutor {
       });
     }
 
-    return this.#unit.run(context, (scope) => this.#run(scope, command, input, context, {}));
+    // A `DomainError` makes the unit of work roll back (it is thrown through
+    // `run`); only then is it turned into a result, so nothing is stored.
+    return this.#unit
+      .run(context, (scope) => this.#run(scope, command, input, context, {}))
+      .catch(domainErrorToResult);
   }
 
   /**
@@ -292,8 +317,17 @@ export class CommandExecutor {
    * the agent acts may decide, and only once: the action is locked for the
    * whole unit of work, so a second concurrent approval waits and then finds
    * it no longer pending.
+   *
+   * When the command fails on a business rule (a `DomainError`), everything
+   * rolls back, including the status change: the action stays `pending`, the
+   * result is a `domain_error` rejection, and the human can try again later or
+   * decline it. Unexpected errors propagate and also leave it pending.
    */
   async approve(pendingActionId: string, context: CommandContext): Promise<ExecutionResult> {
+    return this.#approve(pendingActionId, context).catch(domainErrorToResult);
+  }
+
+  async #approve(pendingActionId: string, context: CommandContext): Promise<ExecutionResult> {
     return this.#unit.run(context, async (scope) => {
       const checked = await this.#checkDecision(scope, pendingActionId, context);
       if ('status' in checked) return checked;

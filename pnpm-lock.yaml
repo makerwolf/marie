@@ -374,6 +374,37 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2))
 
+  packages/server:
+    dependencies:
+      '@marie/auth-server':
+        specifier: workspace:*
+        version: link:../auth-server
+      '@marie/core':
+        specifier: workspace:*
+        version: link:../core
+      '@marie/country-at':
+        specifier: workspace:*
+        version: link:../country-at
+      '@marie/db':
+        specifier: workspace:*
+        version: link:../db
+      '@marie/ledger':
+        specifier: workspace:*
+        version: link:../ledger
+      '@marie/mcp-server':
+        specifier: workspace:*
+        version: link:../mcp-server
+    devDependencies:
+      '@marie/demo':
+        specifier: workspace:*
+        version: link:../demo
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2))
+
 packages:
 
   '@emnapi/core@2.0.0-beta.2':

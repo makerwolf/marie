@@ -3,7 +3,7 @@
  * implements these interfaces inside a transaction; `memory.ts` implements
  * them for fast tests. Amounts are integer minor units (docs/DATA_MODEL.md 1).
  */
-import { storeKey } from '@marie/core';
+import { DomainError, storeKey } from '@marie/core';
 
 export type AccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export type EntryStatus = 'draft' | 'posted';
@@ -110,14 +110,11 @@ export type LedgerErrorCode =
   | 'tax_profile_missing'
   | 'organization_missing';
 
-/** A business rule refused the command. The unit of work rolls back and the error propagates. */
-export class LedgerError extends Error {
-  readonly code: LedgerErrorCode;
-
+/** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
+export class LedgerError extends DomainError<LedgerErrorCode> {
   constructor(code: LedgerErrorCode, message: string) {
-    super(message);
+    super(code, message);
     this.name = 'LedgerError';
-    this.code = code;
   }
 }
 

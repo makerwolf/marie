@@ -23,6 +23,8 @@ import type { ScopeInfo } from './scopes.js';
 export interface DemoUser {
   readonly id: string;
   readonly displayName: string;
+  /** What the user types as user name. Defaults to `id`. */
+  readonly loginName?: string;
   /** Plain text, read from the environment in the demo and random in tests. */
   readonly password: string;
 }
@@ -263,7 +265,7 @@ ${rows === '' ? '' : '<button type="submit" name="decision" value="approve">Appr
           }
           // Both comparisons always run, so the response time does not tell
           // which of the two was wrong.
-          const userOk = constantTimeEqual(form.get('username') ?? '', context.user.id);
+          const userOk = constantTimeEqual(form.get('username') ?? '', context.user.loginName ?? context.user.id);
           const passwordOk = constantTimeEqual(form.get('password') ?? '', context.user.password);
           if (!(userOk && passwordOk)) {
             renderLogin(res, d, clientName, 'User name or password is wrong.');

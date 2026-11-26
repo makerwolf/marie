@@ -52,8 +52,32 @@ if ('@marie/ledger' in { ...coreManifest.dependencies, ...coreManifest.devDepend
   problems.push('packages/core/package.json depends on @marie/ledger');
 }
 
+// The composition root: only @marie/server wires the database package and a
+// country module to the ledger (production dependencies and non-test sources).
+// Tests of other packages may do so through devDependencies.
+const isImport = (name) => new RegExp(`from\\s+['"]${name}['"/]`);
+for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+  if (!entry.isDirectory() || entry.name === 'server') continue;
+  const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
+  const dependencies = Object.keys(manifest.dependencies ?? {});
+  const countries = dependencies.filter((name) => name.startsWith('@marie/country-') && name !== '@marie/country-api');
+  if (dependencies.includes('@marie/db') && countries.length > 0) {
+    problems.push(`packages/${entry.name}/package.json depends on @marie/db and ${countries.join(', ')}: only @marie/server composes them`);
+  }
+  if (entry.name !== 'db' && dependencies.includes('@marie/db')) {
+    problems.push(`packages/${entry.name}/package.json depends on @marie/db: only @marie/server uses the database package`);
+  }
+  for (const file of sourceFiles(join(root, 'packages', entry.name))) {
+    if (/\.test\.ts$/.test(file) || !file.endsWith('.ts')) continue;
+    const source = readFileSync(file, 'utf8');
+    if (isImport('@marie/db').test(source) && /from\s+['"]@marie\/country-(?!api['"/])/.test(source)) {
+      problems.push(`${relative(root, file)} imports @marie/db and a country module: only @marie/server composes them`);
+    }
+  }
+}
+
 if (problems.length > 0) {
-  console.error('The core and the ledger must stay country-neutral and free of persistence:\n' + problems.join('\n'));
+  console.error('The core and the ledger must stay country-neutral and free of persistence; only @marie/server composes the database and a country module:\n' + problems.join('\n'));
   process.exit(1);
 }
-console.log('Boundaries ok: core and ledger are country-neutral and free of persistence.');
+console.log('Boundaries ok: core and ledger are country-neutral and free of persistence; only @marie/server composes the database and a country module.');
