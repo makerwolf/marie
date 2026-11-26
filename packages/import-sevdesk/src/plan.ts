@@ -252,6 +252,7 @@ interface Link {
   readonly documentId: string | null;
   readonly amount: unknown;
   readonly bookingDate: unknown;
+  readonly toStatus: string | null;
 }
 
 const NOT_THE_OBJECT = new Set(['checkAccountTransaction', 'checkAccount', 'sevClient', 'createUser', 'updateUser']);
@@ -269,7 +270,7 @@ function parseLink(raw: unknown): Link | null {
     documentId = idOf(reference);
     break;
   }
-  return { id, transactionId: idOf(row['checkAccountTransaction']), documentKind, documentId, amount: row['amountPaid'], bookingDate: row['bookingDate'] };
+  return { id, transactionId: idOf(row['checkAccountTransaction']), documentKind, documentId, amount: row['amountPaid'], bookingDate: row['bookingDate'], toStatus: scalarText(row['toStatus']) };
 }
 
 const technical = {
@@ -344,6 +345,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       continue;
     }
     linkKeys.add(dedupe);
+    // What the status after the link means is not known (the notes list it as a question): both are imported, the difference is shown.
+    if (link.toStatus === '200') problems.add('payment_link_status_200', 'payment');
+    else if (link.toStatus !== '400') problems.add('payment_link_status_other', 'payment');
     const key = `${link.documentKind}:${link.documentId}`;
     linksByDocument.set(key, [...(linksByDocument.get(key) ?? []), link]);
   }
@@ -430,6 +434,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       readonly sourceId: string;
       /** Minor units, signed as given; null when unreadable. */
       readonly amount: number | null;
+      /** The amount of a payment link is signed from the bank's point of view; a payment without a link is signed like the document. */
+      readonly bank: boolean;
       readonly date: unknown;
       readonly counter: AccountRef | null;
       /** The check account could not be resolved from the link. */
@@ -447,6 +453,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           sourceKind: 'payment_link',
           sourceId: link.id,
           amount: parseMinorUnits(link.amount),
+          bank: true,
           date: link.bookingDate ?? transaction?.valueDate,
           counter: resolved ? { kind: 'check_account', id: checkAccountId } : null,
           unresolved: !resolved,
@@ -466,6 +473,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         sourceKind: 'unlinked_payment',
         sourceId: `${doc.kind}:${doc.id}`,
         amount: paidAmount !== null && paidAmount !== 0 ? paidAmount : total,
+        bank: false,
         date: doc.row['payDate'],
         counter: null,
         unresolved: false,
@@ -480,8 +488,24 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     });
 
     for (const { payment, checked } of dated) {
-      const amount = payment.amount;
-      if (amount === null || amount === 0 || Math.sign(amount) !== Math.sign(total)) {
+      let amount = payment.amount;
+      if (amount === null || amount === 0) {
+        local.add('payment_amount_invalid', 'payment');
+        continue;
+      }
+      if (payment.bank) {
+        // Money leaving the bank pays an expense document, money entering pays a revenue document. The opposite is a refund.
+        // What the bank sign is for a document with a negative total is not in the documented structure: not guessed.
+        if (total < 0) {
+          local.add('payment_negative_total', 'payment');
+          continue;
+        }
+        if (Math.sign(amount) !== (doc.sign === 1 ? -1 : 1)) {
+          local.add('payment_opposite_direction', 'payment');
+          continue;
+        }
+        amount = Math.abs(amount);
+      } else if (Math.sign(amount) !== Math.sign(total)) {
         local.add('payment_amount_invalid', 'payment');
         continue;
       }

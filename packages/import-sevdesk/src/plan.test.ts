@@ -258,7 +258,7 @@ describe('the rules one by one', () => {
   it('refuses payments with a wrong sign, no amount, or that cannot be split', () => {
     const exp = small((b) => {
       b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
-      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: -1200, date: '2024-02-01' });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 1200, raw: true, date: '2024-02-01' });
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: '', date: '2024-02-02' });
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: '0.00', date: '2024-02-03' });
       b.voucher({ id: 2, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }, { account: 101, rate: 20, net: -100 }] });
@@ -266,7 +266,8 @@ describe('the rules one by one', () => {
     });
     const plan = planOf(exp);
     expect(plan.entries).toEqual([]);
-    expect(count(plan, 'payment_amount_invalid', 'payment')).toBe(3);
+    expect(count(plan, 'payment_amount_invalid', 'payment')).toBe(2);
+    expect(count(plan, 'payment_opposite_direction', 'payment')).toBe(1);
     expect(count(plan, 'payment_mixed_sign_partial', 'payment')).toBe(1);
   });
 
@@ -319,17 +320,78 @@ describe('the rules one by one', () => {
     expect(plan.receipts.find((receipt) => receipt.sourceId === '2')?.lines).toHaveLength(1);
   });
 
-  it('imports a negative voucher (a credit) with the signs turned', () => {
-    const exp = small((b) => {
-      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: -1000 }] });
-      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: -1200, date: '2024-02-01' });
-    });
+  it('imports a negative voucher (a credit) paid without a link with the signs turned', () => {
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: -1000 }] }));
     const [entry] = planOf(exp).entries;
     expect(entry?.lines).toEqual([
       { accountRef: { kind: 'booking_account', id: '101:expense' }, amount: -1000, tax: { rateBp: 2000, baseAmount: -1000, amount: -200 } },
       { accountRef: { kind: 'technical_account', id: 'vat_input' }, amount: -200 },
-      { accountRef: { kind: 'check_account', id: '201' }, amount: 1200 },
+      { accountRef: { kind: 'technical_account', id: 'payment_unknown' }, amount: 1200 },
     ]);
+  });
+
+  it('reads the bank sign of a payment link: out pays an expense, in pays a revenue document or an invoice; the opposite is a refund', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] }); // expense
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 1200, date: '2024-02-01' }); // written -12.00
+      b.voucher({ id: 2, date: '2024-01-10', direction: 'D', positions: [{ account: 102, rate: 20, net: 1000 }] });
+      b.link({ object: 'Voucher', documentId: 2, transaction: 301, amount: 1200, date: '2024-02-01' }); // +12.00
+      b.invoice({ id: 3, date: '2024-01-10', positions: [{ rate: 20, net: 1000 }] });
+      b.link({ object: 'Invoice', documentId: 3, transaction: 301, amount: 1200, date: '2024-02-01' }); // +12.00
+      // refunds: money in for an expense, money out for a revenue voucher, money out for an invoice
+      b.voucher({ id: 4, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
+      b.link({ object: 'Voucher', documentId: 4, transaction: 301, amount: 1200, raw: true, date: '2024-02-01' });
+      b.voucher({ id: 5, date: '2024-01-10', direction: 'D', positions: [{ account: 102, rate: 20, net: 1000 }] });
+      b.link({ object: 'Voucher', documentId: 5, transaction: 301, amount: -1200, raw: true, date: '2024-02-01' });
+      b.invoice({ id: 6, date: '2024-01-10', positions: [{ rate: 20, net: 1000 }] });
+      b.link({ object: 'Invoice', documentId: 6, transaction: 301, amount: -1200, raw: true, date: '2024-02-01' });
+    });
+    const amounts = (plan: ImportPlan) => plan.entries.map((entry) => [entry.documentKind, entry.lines.at(-1)?.amount]);
+    const plan = planOf(exp);
+    expect(amounts(plan)).toEqual([['voucher', -1200], ['voucher', 1200], ['invoice', 1200]]);
+    expect(count(plan, 'payment_opposite_direction', 'payment')).toBe(3);
+    expect(count(plan, 'payment_amount_invalid')).toBe(0);
+  });
+
+  it('does not decide the bank sign for a document with a negative total: its links are skipped with a code', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: -1000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 1200, raw: true, date: '2024-02-01' });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: -1200, raw: true, date: '2024-02-02' });
+    });
+    const plan = planOf(exp);
+    expect(plan.entries).toEqual([]);
+    expect(count(plan, 'payment_negative_total', 'payment')).toBe(2);
+    expect(plan.receipts).toHaveLength(1);
+  });
+
+  it('reads a payment as a JSON number or a numeric string, without float errors, and refuses what loses more than rounding', () => {
+    const exp = small((b) => {
+      for (const id of [1, 2, 3, 4, 5]) b.voucher({ id, date: '2024-01-10', positions: [{ account: 101, rate: 0, net: 1230 }] });
+      for (const id of [1, 2, 3, 4, 5]) b.link({ object: 'Voucher', documentId: id, transaction: 301, amount: 1230, date: '2024-02-01' });
+    });
+    // what JSON gives: a number, a numeric string, float noise, a third decimal that is real, a tiny excess
+    const written: unknown[] = [-12.3, '-12.30', -12.299999999999999, -12.305, -12.3000001];
+    written.forEach((value, index) => {
+      (exp.resources.transactionLog[index] as Record<string, unknown>)['amountPaid'] = value;
+    });
+    const plan = planOf(exp);
+    expect(plan.entries.map((entry) => [entry.receiptSourceId, entry.lines.at(-1)?.amount])).toEqual([['1', -1230], ['2', -1230], ['3', -1230]]);
+    expect(count(plan, 'payment_amount_invalid', 'payment')).toBe(2);
+  });
+
+  it('counts payment links by the status after the link, and imports them all', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 600, date: '2024-02-01', toStatus: '200' });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 600, date: '2024-02-02' });
+      b.voucher({ id: 2, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
+      b.link({ object: 'Voucher', documentId: 2, transaction: 301, amount: 1200, date: '2024-02-02', toStatus: '300' });
+    });
+    const plan = planOf(exp);
+    expect(plan.entries).toHaveLength(3);
+    expect(count(plan, 'payment_link_status_200', 'payment')).toBe(1);
+    expect(count(plan, 'payment_link_status_other', 'payment')).toBe(1);
   });
 
   it('cuts texts that are longer than MARIE stores, and says so', () => {
@@ -406,7 +468,7 @@ describe('the rules one by one', () => {
   it('closes no year when nothing was imported, and none from the cut-over on', () => {
     expect(planOf(small(() => undefined)).closeYears).toEqual([]);
     const exp = small((b) => b.voucher({ id: 1, date: '2026-03-01', positions: [{ account: 101, rate: 20, net: 1000 }] }));
-    exp.resources.transactionLog.push({ id: '1', object: { id: '1', objectName: 'Voucher' }, checkAccountTransaction: { id: '301' }, amountPaid: '12.00', bookingDate: '2025-12-31T00:00:00+01:00' });
+    exp.resources.transactionLog.push({ id: '1', object: { id: '1', objectName: 'Voucher' }, checkAccountTransaction: { id: '301' }, amountPaid: -12, bookingDate: '2025-12-31T00:00:00+01:00' });
     const plan = planOf(exp);
     // a payment before the cut-over for a voucher after it: imported, but only the years before the cut-over close
     expect(plan.entries).toHaveLength(1);

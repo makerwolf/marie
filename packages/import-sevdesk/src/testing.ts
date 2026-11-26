@@ -77,18 +77,34 @@ export class ExportBuilder {
     return this;
   }
 
-  /** A payment link; `object` is `Voucher` or `Invoice` (or anything else, for an unsupported one). */
-  link(spec: { readonly object: string; readonly documentId: number | string; readonly transaction: number | null; readonly amount: number | string; readonly date: string | null }): this {
+  /**
+   * A payment link, as the real ones look: `amountPaid` is a JSON number signed from the bank's point of view (negative
+   * for an expense voucher, positive for a revenue voucher and an invoice). `amount` is the size in cents; it is signed
+   * by the document it pays unless `raw` is set, in which case it is written as given (a string stays a string).
+   * `object` is `Voucher` or `Invoice` (or anything else, for an unsupported one).
+   */
+  link(spec: {
+    readonly object: string;
+    readonly documentId: number | string;
+    readonly transaction: number | null;
+    readonly amount: number | string;
+    readonly date: string | null;
+    readonly raw?: boolean;
+    readonly toStatus?: string;
+  }): this {
     this.#log += 1;
+    const document = spec.object === 'Voucher' ? this.resources.vouchers.find((row) => (row as { id: string }).id === String(spec.documentId)) : undefined;
+    const outgoing = (document as { creditDebit?: string } | undefined)?.creditDebit === 'C';
+    const amountPaid = typeof spec.amount !== 'number' ? spec.amount : spec.raw === true ? spec.amount / 100 : ((outgoing ? -1 : 1) * spec.amount) / 100;
     this.resources.transactionLog.push({
       id: String(9000 + this.#log),
       objectName: 'CheckAccountTransactionLog',
       object: ref(spec.documentId, spec.object),
       ...(spec.transaction !== null && { checkAccountTransaction: ref(spec.transaction, 'CheckAccountTransaction') }),
-      amountPaid: typeof spec.amount === 'number' ? cents(spec.amount) : spec.amount,
+      amountPaid,
       ...(spec.date !== null && { bookingDate: at(spec.date) }),
-      fromStatus: '100',
-      toStatus: '1000',
+      fromStatus: 100,
+      toStatus: Number(spec.toStatus ?? '400'),
     });
     return this;
   }

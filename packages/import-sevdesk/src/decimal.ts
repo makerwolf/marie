@@ -9,6 +9,13 @@
  * number, has a significant digit beyond the second decimal, or does not fit a safe integer.
  */
 export function parseMinorUnits(value: unknown): number | null {
+  if (typeof value === 'number') {
+    // A JSON number: through a decimal text rounded to two places, refusing it when more than rounding noise is lost.
+    if (!Number.isFinite(value)) return null;
+    const fixed = value.toFixed(2);
+    if (Math.abs(value - Number(fixed)) > 1e-9 * Math.max(1, Math.abs(value) / 1e3)) return null;
+    return parseMinorUnits(fixed);
+  }
   const text = scalarText(value);
   if (text === null) return null;
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
