@@ -53,7 +53,7 @@ const toy: CountryModule = {
     },
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
-  forms: { versions: () => [] },
+  forms: { versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
   retention: { retainUntil: () => '2030-12-31' },
   conformance: { fixtures: () => [] },

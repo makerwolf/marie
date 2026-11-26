@@ -25,8 +25,10 @@ import {
   type ThresholdEvaluation,
   type ThresholdMonitor,
   type VatScheme,
+  returnPeriodDates,
 } from '@marie/country-api';
 import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
+import { exportU30, finalizeU30 } from './uva/form.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 
 export { E1A } from './chart.js';
@@ -103,6 +105,7 @@ const formVersions: readonly FormVersion[] = [
     version: FORM_YEAR,
     validFrom: '2026-01-01',
     validUntil: '2026-12-31',
+    purpose: 'periodic_vat_return',
     status: 'published',
     source: source26('U 30-PDF-2026 (Version 13.03.2026)', U30_URL),
   },
@@ -643,6 +646,18 @@ export const austria: CountryModule = {
     versions(on) {
       assertKnown(on);
       return formVersions.filter((v) => v.validFrom <= on && on <= v.validUntil);
+    },
+    finalize(input) {
+      const { from, to } = returnPeriodDates(input.period);
+      assertKnown(from);
+      assertKnown(to);
+      return finalizeU30(input);
+    },
+    exportFile(input) {
+      const { from, to } = returnPeriodDates(input.period);
+      assertKnown(from);
+      assertKnown(to);
+      return exportU30(input);
     },
   },
 

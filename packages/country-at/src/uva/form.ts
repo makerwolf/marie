@@ -1,0 +1,165 @@
+/**
+ * The U 30 as a generic form of the country interface (`forms.finalize` and
+ * `forms.exportFile`): the booked amounts per line go in, the finished form
+ * comes out, on top of `u30.ts`, `checks.ts` and `xml.ts`. See
+ * docs/spikes/0014-uva-report-notes.md.
+ *
+ * The ledger sums what the tax codes' report lines say. This file adds what the
+ * form itself decides: the rule for a negative base (U 30a 2026), the BMF
+ * checks, and the estimate of line 095, which FinanzOnline computes and which
+ * is not part of the XML.
+ */
+import {
+  FormError,
+  returnPeriodDates,
+  type ExportFormInput,
+  type FinalizeFormInput,
+  type FinalizedForm,
+  type FormExport,
+  type FormLine,
+  type FormLineAmount,
+  type FormProblem,
+  type FormSummaryItem,
+} from '@marie/country-api';
+import { checkU30 } from './checks.js';
+import { type Kz, U30_LINES, isKz, lineOf } from './lines.js';
+import { type Cents, UvaError, type U30Return, assertSupportedPeriod, estimatePayable, taxOn } from './u30.js';
+import { UvaValidationError, writeU30 } from './xml.js';
+
+export const U30_FORM_KEY = 'AT:U30';
+
+/** Smallest tax number the XSD accepts; the checks need one although the figures do not depend on it. */
+const PLACEHOLDER_TAX_NUMBER = '010000010';
+
+/** Lines whose value is a base at a rate: a negative base is not reported but corrected (U 30a 2026). */
+const RATE_BASE_LINES: readonly Kz[] = U30_LINES.filter((l) => l.kind === 'base' && l.rate !== undefined && l.group === 'VERSTEUERT').map((l) => l.kz);
+
+function problem(severity: FormProblem['severity'], rule: string, message: string, lineKeys: readonly string[] = []): FormProblem {
+  return { severity, rule, message, lineKeys };
+}
+
+/** The lines of the form as the ledger sums them, with the rules of the form applied. */
+function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Record<Kz, Cents>>; derived: Set<Kz>; problems: FormProblem[] } {
+  const problems: FormProblem[] = [];
+  const lines: Partial<Record<Kz, Cents>> = {};
+  const derived = new Set<Kz>();
+  for (const { lineKey, amount } of amounts) {
+    if (!isKz(lineKey)) {
+      problems.push(problem('error', 'unknown_line', `Line ${lineKey} is not a line of the U 30 (07/2026); an amount of ${amount} cents booked to it cannot be reported.`, [lineKey]));
+      continue;
+    }
+    lines[lineKey] = (lines[lineKey] ?? 0) + amount;
+  }
+  lines['000'] ??= 0;
+
+  // A rate line whose base is negative is reported as zero; its tax goes to line 090 and the base leaves line 000,
+  // exactly as deriveU30Lines does.
+  for (const kz of RATE_BASE_LINES) {
+    const base = lines[kz] ?? 0;
+    if (base >= 0) continue;
+    const rate = lineOf(kz).rate ?? 0;
+    const tax = taxOn(base, rate);
+    lines[kz] = 0;
+    lines['000'] = (lines['000'] ?? 0) - base;
+    lines['090'] = (lines['090'] ?? 0) + tax;
+    derived.add('090');
+    problems.push(
+      problem('warning', 'negative_base', `The base of line ${kz} is negative (${base / 100}): it is reported as zero and its tax (${tax / 100}) is entered in line 090.`, [kz, '090', '000']),
+    );
+  }
+  // A negative input tax is a correction (line 067), as in deriveU30Lines.
+  if ((lines['060'] ?? 0) < 0) {
+    lines['067'] = (lines['067'] ?? 0) + (lines['060'] ?? 0);
+    lines['060'] = 0;
+    derived.add('067');
+    problems.push(problem('warning', 'negative_input_tax', 'The input tax of line 060 is negative: it is reported as a correction in line 067.', ['060', '067']));
+  }
+  for (const kz of Object.keys(lines) as Kz[]) if (lines[kz] === 0 && kz !== '000') delete lines[kz];
+  return { lines, derived, problems };
+}
+
+const summaryLabels = {
+  output: 'Tax owed (sum of the tax of lines 022 to 088 and of the tax lines)',
+  input: 'Input tax deducted (lines 060 to 064 less line 062)',
+  payable: 'Estimated amount payable (line 095); a negative amount is a credit',
+} as const;
+
+export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
+  if (input.formKey !== U30_FORM_KEY || input.formVersion !== '2026') {
+    throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
+  }
+  const { lines, derived, problems } = applyFormRules(input.amounts);
+  const ret: U30Return = { period: input.period, taxNumber: PLACEHOLDER_TAX_NUMBER, lines };
+  for (const check of checkU30(ret)) {
+    if (check.rule === 'xsd:FASTNR') continue;
+    // The rule that bars lines 124 and 125 before 07/2026 is about those lines only.
+    if (check.rule === 'KZ124/125 erst ab 07/2026' && (lines['124'] ?? 0) === 0 && (lines['125'] ?? 0) === 0) continue;
+    problems.push(problem('error', check.rule, check.message, check.lines));
+  }
+
+  const summary: FormSummaryItem[] = [];
+  try {
+    const estimate = estimatePayable(lines);
+    summary.push(
+      { key: 'output_tax', label: summaryLabels.output, amount: estimate.outputTax, estimate: true },
+      { key: 'input_tax', label: summaryLabels.input, amount: estimate.inputTax, estimate: true },
+      {
+        key: 'payable',
+        label: summaryLabels.payable,
+        amount: estimate.payable,
+        estimate: true,
+        lineKey: '095',
+        note: 'FinanzOnline computes line 095 and the file does not carry it; the formula and the rounding are inferred, not documented by the BMF.',
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof UvaError)) throw error;
+    problems.push(problem('warning', 'estimate_unavailable', error.message));
+  }
+
+  const result: FormLine[] = (Object.keys(lines) as Kz[]).sort().map((kz) => ({
+    lineKey: kz,
+    amount: lines[kz] ?? 0,
+    label: lineOf(kz).label,
+    origin: derived.has(kz) ? 'derived' : 'ledger',
+  }));
+  return { lines: result, problems, summary };
+}
+
+export function exportU30(input: ExportFormInput): FormExport {
+  if (input.formKey !== U30_FORM_KEY || input.formVersion !== '2026') {
+    throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
+  }
+  try {
+    assertSupportedPeriod(input.period);
+  } catch (error) {
+    if (error instanceof UvaError) throw new FormError('period_not_supported', error.message);
+    throw error;
+  }
+  const taxNumber = input.parameters['taxNumber'] ?? '';
+  const unknown = input.lines.filter((l) => !isKz(l.lineKey)).map((l) => l.lineKey);
+  if (unknown.length > 0) throw new FormError('checks_failed', `Lines that are not part of the U 30 (07/2026): ${unknown.join(', ')}.`);
+  const lines: Partial<Record<Kz, Cents>> = {};
+  for (const { lineKey, amount } of input.lines) {
+    if (isKz(lineKey)) lines[lineKey] = (lines[lineKey] ?? 0) + amount;
+  }
+  const ret: U30Return = { period: input.period, taxNumber, lines };
+  const now = input.createdAt.toISOString();
+  const problems = checkU30(ret, { now: now.slice(0, 7) });
+  if (problems.some((p) => p.rule === 'xsd:FASTNR')) {
+    throw new FormError('invalid_parameters', 'taxNumber must be nine digits between 010000010 and 989999999.');
+  }
+  if (problems.length > 0) {
+    throw new FormError('checks_failed', `The return fails ${problems.length} check(s):\n${problems.map((p) => `- ${p.rule}: ${p.message}`).join('\n')}`);
+  }
+  let content: string;
+  try {
+    content = writeU30(ret, { createdAt: { date: now.slice(0, 10), time: now.slice(11, 19) } });
+  } catch (error) {
+    if (error instanceof UvaValidationError) throw new FormError('checks_failed', error.message);
+    throw error;
+  }
+  const { from } = returnPeriodDates(input.period);
+  const name = input.period.kind === 'month' ? from.slice(0, 7) : `${input.period.year}-Q${input.period.quarter}`;
+  return { fileName: `U30-${name}.xml`, mediaType: 'application/xml', content };
+}

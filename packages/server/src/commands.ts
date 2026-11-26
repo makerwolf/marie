@@ -1,6 +1,6 @@
 import { CommandRegistry, CountryRegistry } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 
 /**
  * The country modules and the command registry of this installation: every
@@ -14,6 +14,7 @@ export function createCommandRegistry(): { readonly countries: CountryRegistry; 
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
   registerBookingCommands(registry, countries);
+  registerVatReturnCommands(registry, countries);
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);
   return { countries, registry };
