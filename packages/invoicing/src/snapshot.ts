@@ -78,7 +78,7 @@ export function sellerParty(profile: OrganizationProfileFields): InvoiceParty {
   };
 }
 
-export function buyerParty(contact: Pick<ContactSnapshot, 'name' | 'addressLine1' | 'addressLine2' | 'postalCode' | 'city' | 'country' | 'vatId' | 'kind'>): InvoiceParty {
+export function buyerParty(contact: Pick<ContactSnapshot, 'name' | 'addressLine1' | 'addressLine2' | 'postalCode' | 'city' | 'country' | 'vatId' | 'kind'> & { readonly isBusiness?: boolean | undefined }): InvoiceParty {
   return {
     name: contact.name,
     address: {
@@ -89,7 +89,7 @@ export function buyerParty(contact: Pick<ContactSnapshot, 'name' | 'addressLine1
       countryCode: contact.country ?? '',
     },
     ...(blankToUndefined(contact.vatId) !== undefined && { vatId: contact.vatId as string }),
-    isBusiness: contact.kind === 'company',
+    isBusiness: contact.isBusiness ?? contact.kind === 'company',
   };
 }
 

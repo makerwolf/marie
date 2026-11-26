@@ -14,6 +14,8 @@ import { setupApi, type SessionView } from '../api/auth';
 import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
+import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
+import { InvoiceList, isInvoiceTab, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
@@ -196,6 +198,50 @@ const receiptsRoute = createRoute({
 });
 const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewPage'), 'ReviewPage');
 const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
+const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
+const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
+const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactsPage'), 'ContactPage');
+const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
+const invoicesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'invoices',
+  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string } => ({
+    ...(isInvoiceTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
+    ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+  }),
+  component: function InvoicesRoute() {
+    const { tab, q } = invoicesRoute.useSearch();
+    return <InvoiceList tab={tab ?? 'issued'} search={q ?? ''} />;
+  },
+});
+const newInvoiceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'invoices/new',
+  validateSearch: (search: Record<string, unknown>): { contactId?: string } => (typeof search['contactId'] === 'string' ? { contactId: search['contactId'] } : {}),
+  component: function NewInvoiceRoute() {
+    const { contactId } = newInvoiceRoute.useSearch();
+    return <NewInvoicePage contactId={contactId} />;
+  },
+});
+const invoiceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'invoices/$invoiceId',
+  component: function InvoiceRoute() {
+    const { invoiceId } = invoiceRoute.useParams();
+    return <InvoicePage invoiceId={invoiceId} />;
+  },
+});
+const contactsRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts', component: ContactsPage });
+const newContactRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts/new', component: NewContactPage });
+const contactRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'contacts/$contactId',
+  component: function ContactRoute() {
+    const { contactId } = contactRoute.useParams();
+    return <ContactPage contactId={contactId} />;
+  },
+});
+const companyRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/company', component: CompanyPage });
 const receiptRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts/$receiptId',
@@ -253,7 +299,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

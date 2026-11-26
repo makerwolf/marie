@@ -1,0 +1,113 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useId } from 'react';
+import { callCommand } from '../../api/client';
+import { commandQuery } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { Dialog } from '../../ui/Dialog';
+import { addressLines } from '../contacts/model';
+import { issueText, type Doc, type Validation } from './model';
+import { NotesPreview } from './ValidationPanel';
+
+/**
+ * The last look before an invoice is issued: the number it will get (the server's preview of the next number), the recipient,
+ * the totals, the notes that will be printed, the warnings that were acknowledged, and in plain words what can no longer be
+ * changed. Issuing is irreversible; this dialog is the only way to it, and it shows what the server will freeze.
+ */
+export function IssueDialog({
+  doc,
+  validation,
+  acknowledged,
+  onClose,
+  onIssued,
+}: {
+  doc: Doc;
+  validation: Validation;
+  acknowledged: readonly string[];
+  onClose: () => void;
+  onIssued: () => Promise<void>;
+}) {
+  const { t, money, date, locale, percentBp } = useI18n();
+  const titleId = useId();
+  const contact = useQuery(commandQuery('contact.get', { id: doc.contactId }, 30_000));
+  const issue = useMutation({
+    mutationFn: () => callCommand('invoice.issue', { id: doc.id, acknowledgedWarnings: [...acknowledged] }),
+    onSuccess: onIssued,
+  });
+  const acknowledgedIssues = validation.issues.filter((entry) => acknowledged.includes(entry.id));
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      labelledBy={titleId}
+      wide
+      footer={
+        <div className="cluster">
+          <button type="button" className="btn btn-primary" disabled={issue.isPending} onClick={() => issue.mutate()} data-testid="confirm-issue">
+            {issue.isPending ? t('invoice.issue.working') : t('invoice.issue.confirm', { number: validation.numberToBe ?? '' })}
+          </button>
+          <button type="button" className="btn" onClick={onClose} disabled={issue.isPending}>
+            {t('common.cancel')}
+          </button>
+        </div>
+      }
+    >
+      <div className="stack">
+        <h2 id={titleId}>{t('invoice.issue.title')}</h2>
+        <Alert kind="warn" live={false} title={t('invoice.issue.frozen.title')}>
+          <span>{t('invoice.issue.frozen.body')}</span>
+        </Alert>
+        <dl className="stack-sm" data-testid="issue-summary">
+          <div>
+            <dt className="muted">{t('invoice.issue.number')}</dt>
+            <dd>
+              <strong className="mono" data-testid="issue-number">
+                {validation.numberToBe ?? '–'}
+              </strong>
+            </dd>
+          </div>
+          <div>
+            <dt className="muted">{t('invoice.issue.recipient')}</dt>
+            <dd>
+              <strong>{doc.contactName}</strong>
+              {contact.data !== undefined && addressLines(contact.data.contact).map((line) => <div key={line}>{line}</div>)}
+              {contact.data?.contact.vatId != null && <div className="mono">{contact.data.contact.vatId}</div>}
+            </dd>
+          </div>
+          <div>
+            <dt className="muted">{t('invoice.issue.dates')}</dt>
+            <dd>
+              {t('invoice.issue.datesValue', { issue: date(doc.issueDate), service: doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`, due: doc.dueDate === null ? '–' : date(doc.dueDate) })}
+            </dd>
+          </div>
+          <div>
+            <dt className="muted">{t('invoice.totals')}</dt>
+            <dd>
+              {doc.totals.byRate.map((rate) => (
+                <div key={rate.taxCodeKey}>{t('invoice.issue.rateLine', { rate: percentBp(rate.rateBp), net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</div>
+              ))}
+              <div>
+                <strong>{t('invoice.totals.gross')}: {money(doc.totals.gross, doc.currency)}</strong>
+              </div>
+            </dd>
+          </div>
+        </dl>
+        <NotesPreview notes={validation.requiredNotes} language={doc.language} />
+        {acknowledgedIssues.length > 0 && (
+          <section className="stack-sm" aria-labelledby="ack-title">
+            <h3 id="ack-title" className="h3">
+              {t('invoice.issue.acknowledged')}
+            </h3>
+            <ul className="stack-sm" data-testid="issue-acknowledged">
+              {acknowledgedIssues.map((entry) => (
+                <li key={entry.id}>{issueText(entry, locale)}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!validation.embeddedXml && <p className="muted">{t('invoice.validation.noXml')}</p>}
+        {issue.error !== null && <ErrorNotice error={issue.error} />}
+      </div>
+    </Dialog>
+  );
+}

@@ -42,6 +42,20 @@ export function commandsOfScope(scope: string): { name: string; risk: RiskKey }[
     .map(([name, meta]) => ({ name, risk: meta.risk as RiskKey }));
 }
 
+/** The level most of a scope's commands have (ties go to the lower one): the same word the consent page uses. */
+function majorityRisk(commands: readonly { risk: RiskKey }[]): RiskKey {
+  let best: RiskKey = 'read';
+  let bestCount = -1;
+  for (const key of RISK_ORDER) {
+    const count = commands.filter((command) => command.risk === key).length;
+    if (count > bestCount) {
+      best = key;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 function highestRisk(commands: readonly { risk: RiskKey }[]): RiskKey {
   return RISK_ORDER[Math.max(0, ...commands.map((command) => RISK_ORDER.indexOf(command.risk)))] ?? 'read';
 }
@@ -55,7 +69,8 @@ export function ScopeList({ scopes }: { scopes: readonly string[] }) {
       {ordered.map((scope) => {
         const words = describeScope(scope, locale);
         const commands = commandsOfScope(scope);
-        const risk = describeRisk(highestRisk(commands), locale);
+        const risk = describeRisk(majorityRisk(commands), locale);
+        const waits = commands.filter((command) => command.risk === 'book' || command.risk === 'irreversible').length;
         return (
           <li key={scope}>
             <strong>{words.title}</strong>
@@ -63,7 +78,10 @@ export function ScopeList({ scopes }: { scopes: readonly string[] }) {
             {commands.length > 0 && (
               <details>
                 <summary>{t('agents.commands.show', { count: commands.length })}</summary>
-                <p className="muted">{t('agents.commands.more', { risk: `${risk.title}, ${risk.text}` })}</p>
+                <p className="muted">
+                  {t('agents.commands.mostly', { risk: `${risk.title}, ${risk.text}` })}
+                  {waits > 0 && ` ${t('agents.commands.waits', { count: waits })}`}
+                </p>
                 <ul className={styles['commands']}>
                   {commands.map((command) => (
                     <li key={command.name}>
@@ -127,6 +145,16 @@ function ActivityList({ grant }: { grant: Grant }) {
                     {entry.subject?.kind === 'journal_entry' && (
                       <Link to="/journal/$entryId" params={{ entryId: entry.subject.id }}>
                         {t('agents.activity.entry')}
+                      </Link>
+                    )}
+                    {entry.subject?.kind === 'invoice' && (
+                      <Link to="/invoices/$invoiceId" params={{ invoiceId: entry.subject.id }}>
+                        {t('agents.activity.invoice')}
+                      </Link>
+                    )}
+                    {entry.subject?.kind === 'contact' && (
+                      <Link to="/contacts/$contactId" params={{ contactId: entry.subject.id }}>
+                        {t('agents.activity.contact')}
                       </Link>
                     )}
                     {entry.subject?.kind === 'receipt' && (

@@ -86,6 +86,10 @@ export function ShortcutsHelp({ open, onClose, items }: { open: boolean; onClose
     { keys: ['r'], label: t('shortcuts.review.rotate') },
     { keys: ['PageUp', 'PageDown'], label: t('shortcuts.review.pages') },
   ];
+  const invoiceRows: { keys: string[]; label: string }[] = [
+    { keys: [modifier, 'S'], label: t('shortcuts.invoice.save') },
+    { keys: ['Alt', '↑ ↓'], label: t('shortcuts.invoice.move') },
+  ];
   return (
     <Dialog open={open} onClose={onClose} labelledBy={titleId}>
       <div className="stack">
@@ -122,6 +126,24 @@ export function ShortcutsHelp({ open, onClose, items }: { open: boolean; onClose
                   {row.keys.map((key, index) => (
                     <span key={key}>
                       {index > 0 && <span className="muted"> {row.keys.length === 2 && row.keys[0] === modifier ? '+' : '/'} </span>}
+                      <kbd>{key}</kbd>
+                    </span>
+                  ))}
+                </td>
+                <td>{row.label}</td>
+              </tr>
+            ))}
+            <tr>
+              <th scope="colgroup" colSpan={2}>
+                {t('shortcuts.invoice.title')}
+              </th>
+            </tr>
+            {invoiceRows.map((row) => (
+              <tr key={row.label}>
+                <td>
+                  {row.keys.map((key, index) => (
+                    <span key={key}>
+                      {index > 0 && <span className="muted"> + </span>}
                       <kbd>{key}</kbd>
                     </span>
                   ))}

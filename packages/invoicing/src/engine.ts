@@ -112,7 +112,7 @@ export function supplyContextOf(environment: TaxEnvironment, contact: ContactRec
     sellerScheme: environment.scheme.key,
     supplyDate,
     buyerCountry: contact.country ?? organizationCountry,
-    buyerIsBusiness: contact.kind === 'company',
+    buyerIsBusiness: contact.isBusiness,
     buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
     kind: 'service' as SupplyKind,
   };
@@ -235,7 +235,7 @@ export async function checkDocument(
   context: HandlerContext,
   countries: CountryRegistry,
   view: DocumentView,
-  contact: Pick<ContactRecord, 'name' | 'addressLine1' | 'addressLine2' | 'postalCode' | 'city' | 'country' | 'vatId' | 'kind'> & { archivedAt?: string | null },
+  contact: Pick<ContactRecord, 'name' | 'addressLine1' | 'addressLine2' | 'postalCode' | 'city' | 'country' | 'vatId' | 'kind' | 'isBusiness'> & { archivedAt?: string | null },
   profile: OrganizationProfileFields | undefined,
 ): Promise<Checked> {
   const environment = await taxEnvironment(context, countries, view.serviceTo);
@@ -289,7 +289,7 @@ export async function checkDocument(
     sellerScheme: environment.scheme.key,
     supplyDate: view.serviceTo,
     buyerCountry: contact.country ?? environment.organization.country,
-    buyerIsBusiness: contact.kind === 'company',
+    buyerIsBusiness: contact.isBusiness,
     buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
     kind: 'service',
   });

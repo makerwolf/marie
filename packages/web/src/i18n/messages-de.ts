@@ -6,12 +6,14 @@
  */
 import { receiptsDe } from './messages-receipts-de';
 import { agentsDe } from './messages-agents-de';
+import { invoicesDe } from './messages-invoices-de';
 import { vatDe } from './messages-vat-de';
 
 export const de = {
   ...receiptsDe,
   ...vatDe,
   ...agentsDe,
+  ...invoicesDe,
   // --- common
   'common.close': 'Schließen',
   'common.loading': 'Wird geladen …',

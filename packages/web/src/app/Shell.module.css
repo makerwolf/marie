@@ -99,15 +99,21 @@
 }
 
 .nav ul {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  display: flex;
+  overflow-x: auto;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.nav ul:has(li:nth-child(4):last-child) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* Eight areas do not fit a phone's width: the bar scrolls, each area keeps a readable width. */
+.nav li {
+  flex: 1 0 4.75rem;
+  min-width: 0;
+}
+
+.groupStart {
+  border-left: 1px solid var(--line);
 }
 
 .link {
@@ -219,11 +225,23 @@
     padding: 0;
   }
 
-  .nav ul,
-  .nav ul:has(li:nth-child(4):last-child) {
+  .nav ul {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    overflow: visible;
+  }
+
+  .nav li {
+    flex: none;
+  }
+
+  /* On the side, the groups are told apart by space and a hairline. */
+  .groupStart {
+    border-left: 0;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
   }
 
   .link {

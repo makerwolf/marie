@@ -146,7 +146,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
-    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
     expect(byName).toEqual({
       'organization_profile.get': ['invoices:read', 'read'],
       'organization_profile.set': ['invoices:write', 'draft'],
@@ -155,8 +155,11 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'contact.archive': ['contacts:write', 'draft'],
       'contact.list': ['contacts:read', 'read'],
       'contact.get': ['contacts:read', 'read'],
+      'identifier.check': ['contacts:read', 'read'],
+      'invoice.tax_suggestion': ['invoices:read', 'read'],
       'number_sequence.list': ['invoices:read', 'read'],
       'number_sequence.set': ['invoices:issue', 'irreversible'],
+      'number_sequence.preview': ['invoices:read', 'read'],
       'invoice.draft.create': ['invoices:write', 'draft'],
       'invoice.draft.update': ['invoices:write', 'draft'],
       'invoice.draft.discard': ['invoices:write', 'draft'],
@@ -288,6 +291,36 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect(refusal.details).toContain('identifier_format@buyer.vatId');
       const issued = await run(env, 'invoice.issue', { id: out['id'], acknowledgedWarnings: ['identifier_format@buyer.vatId'] });
       expect(issued['acknowledgedWarnings']).toEqual(['identifier_format@buyer.vatId']);
+    });
+
+    it('reads the business flag of the contact, not its kind: a sole proprietor is a person and a business', async () => {
+      const sole = await newContact({ kind: 'person', isBusiness: true, name: 'Einzelunternehmer Lorenz', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' });
+      expect(sole).toMatchObject({ kind: 'person', isBusiness: true });
+      expect((await draft(sole['id']))['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', tax: 0 });
+      // Without the flag a person is a private customer; the flag follows the kind by default.
+      const privateOne = await newContact({ kind: 'person', name: 'Privat Pierre', country: 'FR', vatId: null });
+      expect(privateOne['isBusiness']).toBe(false);
+      const company = await newContact({ name: 'Firma GmbH' });
+      expect(company['isBusiness']).toBe(true);
+      const suggestion = await run(env, 'invoice.tax_suggestion', { contactId: sole['id'], serviceTo: '2026-05-10' });
+      expect(suggestion['suggestions'][0]).toMatchObject({ taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', isDefault: true });
+      expect(suggestion['allowedCodes'].map((code: { key: string }) => code.key)).toContain('AT:vat.standard');
+      const none = await run(env, 'invoice.tax_suggestion', { contactId: privateOne['id'], serviceTo: '2026-05-10' });
+      expect(none['suggestions']).toEqual([]);
+      expect(none['noSuggestionReason']['en']).toContain('No verified rule');
+    });
+
+    it('checks identifiers by format only, and previews number patterns with the server warning', async () => {
+      const bad = await run(env, 'identifier.check', { kind: 'vat_id', value: 'ATU1234' });
+      expect(bad).toMatchObject({ looksRight: false, formatVerified: false });
+      const good = await run(env, 'identifier.check', { kind: 'vat_id', value: 'atu 12345678' });
+      expect(good).toMatchObject({ looksRight: true, normalized: 'ATU12345678', formatVerified: false });
+      const ok = await run(env, 'number_sequence.preview', { scope: 'invoice', pattern: 'RE-{YYYY}-{seq:5}', reset: 'yearly', nextValue: 7 });
+      expect(ok).toMatchObject({ valid: true, example: 'RE-2026-00007', alreadyIssued: false });
+      expect(ok['warning']['de-AT']).toContain('lückenlos');
+      const wrong = await run(env, 'number_sequence.preview', { scope: 'invoice', pattern: '{seq:4}', reset: 'yearly', nextValue: 1 });
+      expect(wrong).toMatchObject({ valid: false, example: null });
+      expect(wrong['problem']['de-AT']).toContain('jährlichem Neubeginn');
     });
 
     it('a service to an EU business: no Austrian tax, the recipient-liability note with the recipient VAT ID, category AE in the XML', async () => {

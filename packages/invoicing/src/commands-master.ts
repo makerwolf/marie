@@ -8,7 +8,7 @@ import { defineCommand, type CommandRegistry, type CountryRegistry, type Handler
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
-import { parsePattern } from './numbering.js';
+import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
   DOCUMENT_STORE,
@@ -42,7 +42,7 @@ async function normalizedVatId(context: HandlerContext, countries: CountryRegist
   return check.valid && check.normalized !== undefined ? check.normalized : value.trim();
 }
 
-const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input });
+const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input, isBusiness: input.isBusiness ?? input.kind === 'company' });
 
 const sequenceOutput = z.object({
   id,
@@ -63,6 +63,17 @@ export const DEFAULT_SEQUENCES: Readonly<Record<IssuableType, { pattern: string;
 async function sequenceView(context: HandlerContext, sequence: NumberSequence): Promise<z.output<typeof sequenceOutput>> {
   const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber(sequence.scope, context.now.toISOString().slice(0, 10));
   return sequenceOutput.parse({ ...sequence, example: peeked?.number ?? null });
+}
+
+/** The reasons `parsePattern` gives, in both languages (the screens show the one of the person's language). */
+function localizedPatternProblem(message: string): Record<string, string> {
+  const longer = /longer than (\d+) characters/u.exec(message);
+  if (/may only contain/u.test(message)) return { 'de-AT': 'Ein Muster darf zwischen Klammern nur {YYYY}, {YY} und {seq:N} enthalten.', en: message };
+  if (/exactly one counter/u.test(message)) return { 'de-AT': 'Ein Muster braucht genau einen Zähler wie {seq:4}.', en: message };
+  if (/restarts every year/u.test(message)) return { 'de-AT': 'Ein Muster mit jährlichem Neubeginn muss {YYYY} oder {YY} enthalten, sonst würden Nummern doppelt vergeben.', en: message };
+  if (longer !== null) return { 'de-AT': `Eine Nummer wäre länger als ${longer[1]} Zeichen.`, en: message };
+  if (/characters a number may not contain/u.test(message)) return { 'de-AT': 'Das Muster druckt Zeichen, die eine Nummer nicht enthalten darf.', en: message };
+  return { 'de-AT': message, en: message };
 }
 
 export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -172,6 +183,23 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
 
   registry.register(
     defineCommand({
+      name: 'identifier.check',
+      description:
+        'Read only: does a VAT ID or a tax number have the format the country module knows? A format check only: `formatVerified` says whether the module could check the format against an official source (not yet), and nothing here says that an identifier is valid or assigned.',
+      input: z.object({ kind: z.enum(['vat_id', 'tax_number']), value: z.string().max(60), country: z.string().length(2).optional() }),
+      output: z.object({ looksRight: z.boolean(), normalized: z.string().nullable(), message: z.record(z.string(), z.string()).nullable(), formatVerified: z.boolean() }),
+      scope: 'contacts:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const organization = await organizationOf(context);
+        const check = countries.get(organization.country).identifiers.validate(input.kind, input.value, input.country ?? organization.country);
+        return { looksRight: check.valid, normalized: check.normalized ?? null, message: check.message === undefined ? null : { ...check.message }, formatVerified: check.formatVerified };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'contact.get',
       description: 'One contact, with whether any document uses it.',
       input: z.object({ id }),
@@ -227,6 +255,40 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       handler: async (_input, context) => {
         const sequences = await context.tx.get(DOCUMENT_STORE).sequences();
         return { sequences: await Promise.all(sequences.map((sequence) => sequenceView(context, sequence))), defaults: { ...DEFAULT_SEQUENCES } };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'number_sequence.preview',
+      description:
+        'Read only: what a pattern, restart rule and next value would print (an example for an issue date today), whether the country module accepts them, and the warning to read before they are set: numbers that were issued stay as they are, ' +
+        'and the series must continue without gaps.',
+      input: z.object({ scope: z.enum(['invoice', 'cancellation']), pattern: z.string().max(60), reset: z.enum(['never', 'yearly']), nextValue: z.int().min(1).max(999_999_999) }),
+      output: z.object({ valid: z.boolean(), problem: z.record(z.string(), z.string()).nullable(), example: z.string().nullable(), alreadyIssued: z.boolean(), warning: z.record(z.string(), z.string()) }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const organization = await organizationOf(context);
+        const constraints = countries.get(organization.country).invoiceRules.numbering();
+        const sequences = await context.tx.get(DOCUMENT_STORE).sequences();
+        const alreadyIssued = sequences.some((sequence) => sequence.scope === input.scope && sequence.lastYear !== null);
+        const warning = {
+          'de-AT': alreadyIssued
+            ? 'In dieser Reihe wurden schon Rechnungsnummern vergeben. Sie bleiben unverändert. Ändern Sie Muster oder Zähler nur, wenn die Reihe lückenlos weiterläuft, etwa um die Nummern eines früheren Systems fortzusetzen; ein Zähler auf oder unter einer vergebenen Nummer wird abgelehnt.'
+            : 'Mit der ersten Rechnung bekommt die Reihe ihre Nummer. Danach lässt sich das Muster nur so ändern, dass die Reihe lückenlos weiterläuft; vergebene Nummern werden nie wiederverwendet.',
+          en: alreadyIssued
+            ? 'Invoice numbers have already been issued in this series. They stay as they are. Change the pattern or the counter only if the series continues without gaps, for example to continue the numbers of an earlier system; a counter at or below an issued number is refused.'
+            : 'The series gets its first number with the first invoice. After that the pattern can only be changed so that the series continues without gaps; issued numbers are never reused.',
+        };
+        try {
+          parsePattern(input.pattern, input.reset, constraints);
+        } catch (error) {
+          if (error instanceof RangeError) return { valid: false, problem: localizedPatternProblem(error.message), example: null, alreadyIssued, warning };
+          throw error;
+        }
+        return { valid: true, problem: null, example: formatNumber(input.pattern, input.nextValue, Number(context.now.toISOString().slice(0, 4))), alreadyIssued, warning };
       },
     }),
   );

@@ -9,10 +9,15 @@ import { notifyUnauthenticated, type CommandOutput } from './client';
 export type ReceiptKind = 'invoice' | 'till_receipt' | 'credit_note' | 'other';
 export type CaptureResult = CommandOutput<'receipt.capture'>;
 
-export async function fetchFileBytes(fileId: string, signal?: AbortSignal): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+export function fetchFileBytes(fileId: string, signal?: AbortSignal): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+  return fetchBytes(`/api/files/${encodeURIComponent(fileId)}`, signal);
+}
+
+/** Bytes from an endpoint of this origin (a stored file, or the preview PDF of an invoice draft). */
+export async function fetchBytes(url: string, signal?: AbortSignal): Promise<{ bytes: ArrayBuffer; contentType: string }> {
   let response: Response;
   try {
-    response = await fetch(`/api/files/${encodeURIComponent(fileId)}`, {
+    response = await fetch(url, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',

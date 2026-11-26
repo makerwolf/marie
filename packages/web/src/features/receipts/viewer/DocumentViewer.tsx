@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchFileBytes } from '../../../api/files';
+import { fetchBytes } from '../../../api/files';
 import { useI18n } from '../../../i18n';
 import { downloadBlob } from '../../../lib/hooks';
 import { Alert, ErrorNotice } from '../../../ui/Alert';
@@ -42,7 +42,21 @@ function isTyping(target: EventTarget | null): boolean {
  * Keys (when the focus is not in a field): `h` fit height, `w` fit width, `+` and `-` zoom, `0` fit height, `r` rotate,
  * Page Up and Page Down turn the pages.
  */
-export function DocumentViewer({ fileId, mimeType, fileName }: { fileId: string; mimeType: string; fileName: string }) {
+export function DocumentViewer({
+  fileId,
+  mimeType,
+  fileName,
+  url,
+  version = 0,
+}: {
+  fileId: string;
+  mimeType: string;
+  fileName: string;
+  /** Where the bytes come from, when not the stored file `fileId` (the preview of an invoice draft). */
+  url?: string;
+  /** Changes when the bytes behind `url` changed: the document is fetched again, the page and the zoom stay. */
+  version?: number;
+}) {
   const { t } = useI18n();
   const kind = kindOf(mimeType);
   const [source, setSource] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer }>({ status: 'loading' });
@@ -61,23 +75,27 @@ export function DocumentViewer({ fileId, mimeType, fileName }: { fileId: string;
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const dpr = globalThis.devicePixelRatio || 1;
 
-  // The bytes: asked for once per file, dropped with the viewer.
+  // A new document starts at the first page, fitted; a new version of the same one (a refreshed preview) keeps the view.
   useEffect(() => {
-    const controller = new AbortController();
-    setSource({ status: 'loading' });
     setNatural(undefined);
     setPage(1);
     setRotation(0);
     setMode('height');
+  }, [fileId]);
+
+  // The bytes: asked for once per file (and version), dropped with the viewer.
+  useEffect(() => {
+    const controller = new AbortController();
     setRenderError(undefined);
-    fetchFileBytes(fileId, controller.signal).then(
+    setSource((current) => (current.status === 'ready' && url !== undefined ? current : { status: 'loading' }));
+    fetchBytes(url ?? `/api/files/${encodeURIComponent(fileId)}`, controller.signal).then(
       ({ bytes }) => setSource({ status: 'ready', bytes }),
       (error: unknown) => {
         if (!controller.signal.aborted) setSource({ status: 'error', error });
       },
     );
     return () => controller.abort();
-  }, [fileId]);
+  }, [fileId, url, version]);
 
   // A PDF document, or a blob URL for an image.
   useEffect(() => {

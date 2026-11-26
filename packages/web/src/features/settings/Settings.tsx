@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { authApi, type SessionListItem, type TotpEnrolment as Enrolment } from '../../api/auth';
@@ -292,12 +293,31 @@ function SessionsSection() {
   );
 }
 
+/** "Meine Firma": the data printed on invoices and the number series live on their own page. */
+function CompanyLink() {
+  const { t } = useI18n();
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-company">
+      <h2 id="settings-company" className="h3">
+        {t('company.title')}
+      </h2>
+      <p className="muted">{t('company.settingsLead')}</p>
+      <p>
+        <Link to="/settings/company" className="btn" data-testid="company-link">
+          {t('company.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { t } = useI18n();
   return (
     <>
       <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
       <div className="stack-lg">
+        <CompanyLink />
         <ProfileSection />
         <PreferencesSection />
         <SessionsSection />

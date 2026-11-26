@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './Dialog.module.css';
 
 /**
@@ -23,6 +23,16 @@ export function Dialog({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // A body that scrolls must be reachable by keyboard (WCAG 2.1.1): it takes a tab stop only when it overflows.
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const element = body.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setScrolls(element.scrollHeight > element.clientHeight + 1));
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
@@ -41,7 +51,9 @@ export function Dialog({
     >
       {open && (
         <>
-          <div className={styles['body']}>{children}</div>
+          <div ref={body} className={styles['body']} {...(scrolls && { tabIndex: 0 })}>
+            {children}
+          </div>
           {footer !== undefined && <div className={styles['footer']}>{footer}</div>}
         </>
       )}

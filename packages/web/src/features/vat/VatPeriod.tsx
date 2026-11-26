@@ -9,6 +9,8 @@ import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
 import { VatActions } from './VatActions';
 import styles from './Vat.module.css';
+import { invoicesOf } from '../journal/JournalDetail';
+import { useEntry } from '../journal/shared';
 import { VatState, commandPeriod, lineWording, periodName, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
 type Line = Computed['lines'][number];
@@ -44,6 +46,7 @@ function Contributions({ line }: { line: Line }) {
                 <Link to="/journal/$entryId" params={{ entryId: item.entryId }}>
                   {t('journal.detail.numbered', { number: item.sequenceNo })}
                 </Link>
+                <InvoiceOfEntry entryId={item.entryId} />
               </th>
               <td className="num">{date(item.taxPointDate)}</td>
               <td>{item.entryDescription}</td>
@@ -58,6 +61,22 @@ function Contributions({ line }: { line: Line }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** If the entry is the payment of an invoice, a second link goes to that invoice (the entry's lines carry its id). */
+function InvoiceOfEntry({ entryId }: { entryId: string }) {
+  const { t } = useI18n();
+  const entry = useEntry(entryId);
+  const invoiceId = entry.data === undefined ? undefined : invoicesOf(entry.data)[0];
+  if (invoiceId === undefined) return null;
+  return (
+    <>
+      {' · '}
+      <Link to="/invoices/$invoiceId" params={{ invoiceId }} data-testid="drill-invoice-link">
+        {t('vat.drill.invoice')}
+      </Link>
+    </>
   );
 }
 

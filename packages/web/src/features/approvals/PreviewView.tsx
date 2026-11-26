@@ -112,6 +112,118 @@ function ChartPreview({ preview }: { preview: NonNullable<ReturnType<typeof asCh
   );
 }
 
+const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+const num = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
+
+function InvoiceIssuePreview({ preview }: { preview: Json }) {
+  const { t, date, money, locale } = useI18n();
+  const recipient = isRecord(preview['recipient']) ? preview['recipient'] : {};
+  const totals = isRecord(preview['totals']) ? preview['totals'] : {};
+  const lines = Array.isArray(recipient['addressLines']) ? recipient['addressLines'].filter((line): line is string => typeof line === 'string') : [];
+  const notes = Array.isArray(preview['requiredNotes']) ? preview['requiredNotes'].filter(isRecord) : [];
+  const issues = Array.isArray(preview['issues']) ? preview['issues'].filter(isRecord) : [];
+  const issue = str(preview['issueDate']);
+  const from = str(preview['serviceFrom']);
+  const to = str(preview['serviceTo']);
+  const due = str(preview['dueDate']);
+  const language = str(preview['language']) === 'en' ? 'en' : 'de-AT';
+  const gross = num(totals['gross']);
+  const rows: [string, string][] = [
+    [t('approvals.invoice.number'), str(preview['numberToBe']) ?? '–'],
+    [t('approvals.invoice.recipient'), [str(recipient['name']), ...lines, str(recipient['vatId'])].filter(Boolean).join(', ')],
+  ];
+  if (issue !== undefined && from !== undefined && to !== undefined) rows.push([t('approvals.invoice.dates'), t('invoice.issue.datesValue', { issue: date(issue), service: from === to ? date(from) : `${date(from)} – ${date(to)}`, due: due === undefined ? '–' : date(due) })]);
+  if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, 'EUR')]);
+  const documentId = str(preview['documentId']);
+  return (
+    <div className="stack-sm" data-testid="invoice-issue-preview">
+      <p>{t('approvals.invoice.issue.lead')}</p>
+      <Facts rows={rows} />
+      {notes.length > 0 && (
+        <div className="stack-sm">
+          <h4 className={styles['subhead']}>{t('approvals.invoice.notes')}</h4>
+          {notes.map((note, index) => {
+            const texts = isRecord(note['texts']) ? note['texts'] : {};
+            return (
+              <p key={index} lang={language}>
+                {str(texts[language]) ?? str(texts['en'])}
+                {note['wordingNeedsReview'] === true && <span className="muted"> ({t('invoice.notes.review')})</span>}
+              </p>
+            );
+          })}
+        </div>
+      )}
+      <div className="stack-sm">
+        <h4 className={styles['subhead']}>{t('approvals.invoice.issues')}</h4>
+        <p>{preview['canIssue'] === true ? t('approvals.invoice.canIssue') : t('approvals.invoice.cannotIssue')}</p>
+        {issues.length > 0 && (
+          <ul className={styles['plain']}>
+            {issues.map((entry, index) => {
+              const message = isRecord(entry['message']) ? entry['message'] : {};
+              return (
+                <li key={index}>
+                  {entry['severity'] === 'error' ? t('invoice.issue.error') : t('invoice.issue.warning')}: {str(message[locale]) ?? str(message['en'])}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {documentId !== undefined && (
+        <p>
+          <Link to="/invoices/$invoiceId" params={{ invoiceId: documentId }}>
+            {t('approvals.invoice.open')}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function InvoiceCancelPreview({ preview, invoiceId }: { preview: Json; invoiceId: string | undefined }) {
+  const { t, date, money } = useI18n();
+  const would = isRecord(preview['wouldCancel']) ? preview['wouldCancel'] : {};
+  const totals = isRecord(would['totals']) ? would['totals'] : {};
+  const gross = num(totals['gross']);
+  const original = str(would['originalIssueDate']);
+  return (
+    <div className="stack-sm" data-testid="invoice-cancel-preview">
+      <p>{t('approvals.invoice.cancel.lead')}</p>
+      <Facts
+        rows={[
+          [t('approvals.invoice.cancel.original'), `${str(would['originalNumber']) ?? '–'}${original === undefined ? '' : ` · ${date(original)}`}`],
+          [t('approvals.invoice.cancel.number'), str(would['numberToBe']) ?? '–'],
+          ...(gross === undefined ? [] : [[t('approvals.invoice.total'), money(gross, 'EUR')] as [string, string]]),
+        ]}
+      />
+      {invoiceId !== undefined && (
+        <p>
+          <Link to="/invoices/$invoiceId" params={{ invoiceId }}>
+            {t('approvals.invoice.open')}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SequencePreview({ input }: { input: Json }) {
+  const { t } = useI18n();
+  return (
+    <div className="stack-sm" data-testid="sequence-preview">
+      <p>{t('approvals.sequence.lead')}</p>
+      <Facts
+        rows={[
+          [t('approvals.sequence.scope'), str(input['scope']) === 'cancellation' ? t('sequence.scope.cancellation') : t('sequence.scope.invoice')],
+          [t('approvals.sequence.pattern'), str(input['pattern']) ?? '–'],
+          [t('approvals.sequence.reset'), str(input['reset']) === 'never' ? t('sequence.reset.never') : t('sequence.reset.yearly')],
+          [t('approvals.sequence.next'), String(num(input['nextValue']) ?? '–')],
+        ]}
+      />
+    </div>
+  );
+}
+
 function FilingPreviewView({ command, filing }: { command: string; filing: NonNullable<ReturnType<typeof asFilingPreview>> }) {
   const { t, date, money } = useI18n();
   const period = `${date(filing.period.from)} – ${date(filing.period.to)}`;
@@ -157,11 +269,14 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
         const chart = asChartPreview(preview);
         if (chart !== undefined) return <ChartPreview preview={chart} />;
       }
+      if (command === 'invoice.issue' && isRecord(preview['wouldIssue'])) return <InvoiceIssuePreview preview={preview['wouldIssue']} />;
+      if (command === 'invoice.cancel' && isRecord(preview['wouldCancel'])) return <InvoiceCancelPreview preview={preview} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction') {
         const filing = asFilingPreview(command, preview);
         if (filing !== undefined) return <FilingPreviewView command={command} filing={filing} />;
       }
     }
+    if (command === 'number_sequence.set' && isRecord(input)) return <SequencePreview input={input} />;
     if (isRecord(input)) {
       return (
         <div className="stack-sm">

@@ -73,6 +73,8 @@ export interface OrganizationProfileRepository {
 
 export interface ContactFields {
   readonly kind: 'company' | 'person';
+  /** Acts as a business (decides the tax rules); independent of the kind. */
+  readonly isBusiness: boolean;
   readonly name: string;
   readonly addressLine1: string | null;
   readonly addressLine2: string | null;
@@ -163,6 +165,8 @@ export interface OrganizationSnapshot extends OrganizationProfileFields {
 export interface ContactSnapshot {
   readonly contactId: string;
   readonly kind: 'company' | 'person';
+  /** Absent on snapshots made before the flag existed: then the kind decides. */
+  readonly isBusiness?: boolean | undefined;
   readonly name: string;
   readonly addressLine1: string | null;
   readonly addressLine2: string | null;

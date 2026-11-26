@@ -1,0 +1,171 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { callCommand, type CommandOutput } from '../../api/client';
+import { useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import styles from './Invoices.module.css';
+
+export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue'] as const;
+export type InvoiceTab = (typeof INVOICE_TABS)[number];
+export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof value === 'string' && (INVOICE_TABS as readonly string[]).includes(value);
+
+type Row = CommandOutput<'invoice.list'>['documents'][number];
+
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Invoices by state; "Überfällig" is a filter the server derives from the due date, not a state. */
+export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }) {
+  const { t, money, date } = useI18n();
+  const navigate = useNavigate();
+  const canWrite = useCan('invoices:write');
+  const [query, setQuery] = useState(search);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const list = useInfiniteQuery({
+    queryKey: ['command', 'invoice.list', 'pages', tab],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    getNextPageParam: (last) => last.nextAfterId ?? undefined,
+    staleTime: 10_000,
+  });
+  const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
+  const words = fold(query).split(/\s+/u).filter(Boolean);
+  const rows = all.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.contactName}`).includes(word)));
+  // The sum of what is still open in the rows shown, per currency: the rows' own numbers, added for the eye.
+  const openByCurrency = new Map<string, number>();
+  for (const row of rows) if (row.status === 'issued' || row.status === 'partly_paid') openByCurrency.set(row.currency, (openByCurrency.get(row.currency) ?? 0) + row.openAmount);
+
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const current = INVOICE_TABS.indexOf((event.target as HTMLElement).id.replace('invoices-tab-', '') as InvoiceTab);
+    const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? INVOICE_TABS.length - 1 : (Math.max(current, 0) + delta + INVOICE_TABS.length) % INVOICE_TABS.length;
+    const value = INVOICE_TABS[next] as InvoiceTab;
+    void navigate({ to: '/invoices', search: value === 'issued' ? {} : { tab: value } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
+  };
+
+  // Arrows move between the invoices, as in the receipt list; Enter opens (they are links).
+  const onRowKey = (event: KeyboardEvent<HTMLTableSectionElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    const links = [...(body.current?.querySelectorAll<HTMLAnchorElement>('a[data-invoice-link]') ?? [])];
+    if (links.length === 0) return;
+    const index = links.findIndex((link) => link === document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 : Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), links.length - 1);
+    event.preventDefault();
+    links[next]?.focus();
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={t('invoices.title')}
+        lead={t('invoices.lead')}
+        actions={
+          canWrite ? (
+            <Link to="/invoices/new" className="btn btn-primary" data-testid="new-invoice">
+              {t('invoices.new')}
+            </Link>
+          ) : undefined
+        }
+      />
+      <div className="stack">
+        <div role="tablist" aria-label={t('invoices.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
+          {INVOICE_TABS.map((value) => (
+            <Link
+              key={value}
+              id={`invoices-tab-${value}`}
+              role="tab"
+              aria-selected={value === tab}
+              aria-controls="invoices-panel"
+              tabIndex={value === tab ? 0 : -1}
+              to="/invoices"
+              search={value === 'issued' ? {} : { tab: value }}
+              className={styles['tab']}
+              data-active={value === tab}
+            >
+              {t(`invoices.tab.${value}`)}
+            </Link>
+          ))}
+        </div>
+        <div id="invoices-panel" role="tabpanel" aria-labelledby={`invoices-tab-${tab}`} className="stack">
+          <div className="field">
+            <label htmlFor="invoice-search">{t('invoices.search')}</label>
+            <input id="invoice-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('invoices.search.placeholder')} autoComplete="off" />
+          </div>
+          {list.isError && <ErrorNotice error={list.error} />}
+          {list.data === undefined && !list.isError ? (
+            <p role="status" className="muted">
+              {t('common.loading')}
+            </p>
+          ) : rows.length === 0 ? (
+            <section className="card stack" aria-labelledby="invoices-empty">
+              <h2 id="invoices-empty" className="h3">
+                {t(`invoices.empty.${tab}`)}
+              </h2>
+              <p>{t('invoices.empty.text')}</p>
+            </section>
+          ) : (
+            <div className="table-wrap" role="region" tabIndex={0} aria-label={t(`invoices.tab.${tab}`)}>
+              <table data-testid="invoice-table">
+                <caption className="visually-hidden">{t(`invoices.tab.${tab}`)}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('invoices.col.number')}</th>
+                    <th scope="col">{t('invoices.col.customer')}</th>
+                    <th scope="col">{t('invoices.col.date')}</th>
+                    <th scope="col">{t('invoices.col.due')}</th>
+                    <th scope="col" className="num">
+                      {t('invoices.col.gross')}
+                    </th>
+                    <th scope="col" className="num">
+                      {t('invoices.col.open')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody ref={body} onKeyDown={onRowKey}>
+                  {rows.map((row) => (
+                    <tr key={row.id} className={styles['row']} data-invoice-id={row.id}>
+                      <th scope="row">
+                        <Link to="/invoices/$invoiceId" params={{ invoiceId: row.id }} data-invoice-link>
+                          {row.number ?? t('invoices.draft')}
+                        </Link>
+                        {row.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}
+                      </th>
+                      <td>{row.contactName}</td>
+                      <td>{date(row.issueDate)}</td>
+                      <td>{row.dueDate === null ? '–' : date(row.dueDate)}</td>
+                      <td className="num">{money(row.totals.gross, row.currency)}</td>
+                      <td className="num">{row.status === 'issued' || row.status === 'partly_paid' ? money(row.openAmount, row.currency) : '–'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {openByCurrency.size > 0 && (
+                  <tfoot>
+                    <tr className={styles['sum']}>
+                      <th scope="row" colSpan={5}>
+                        {t('invoices.openTotal')}
+                      </th>
+                      <td className="num" data-testid="open-total">
+                        {[...openByCurrency].map(([currency, amount]) => money(amount, currency)).join(' · ')}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          )}
+          {list.hasNextPage && (
+            <div>
+              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? t('common.loading') : t('invoices.more')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

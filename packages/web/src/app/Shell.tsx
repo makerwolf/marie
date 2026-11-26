@@ -199,8 +199,8 @@ function ShellFrame() {
         </div>
         <nav aria-label={t('shell.nav')} className={styles['nav']}>
           <ul>
-            {items.map((item) => (
-              <li key={item.id}>
+            {items.map((item, index) => (
+              <li key={item.id} className={index > 0 && items[index - 1]?.group !== item.group ? styles['groupStart'] : undefined}>
                 <Link to={item.to} className={styles['link']} activeProps={{ className: `${styles['link']} ${styles['active']}` }}>
                   <Icon name={item.icon} />
                   <span>{t(item.label)}</span>

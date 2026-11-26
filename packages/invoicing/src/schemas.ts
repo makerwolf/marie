@@ -39,6 +39,8 @@ export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string
 
 export const contactFieldsInput = z.object({
   kind: z.enum(['company', 'person']).default('company'),
+  /** Acts as a business towards this seller (decides the tax rules). Default: a company is, a person is not; a sole proprietor is a person and a business. */
+  isBusiness: z.boolean().optional(),
   name: z.string().trim().min(1).max(200),
   addressLine1: optionalText(200).default(null),
   addressLine2: optionalText(200).default(null),
@@ -58,6 +60,7 @@ export const contactFieldsInput = z.object({
 });
 
 export const contactOutput = contactFieldsInput.extend({
+  isBusiness: z.boolean(),
   id,
   archivedAt: z.string().nullable(),
   createdAt: z.string(),
@@ -163,6 +166,8 @@ const organizationSnapshotOutput = profileFieldsInput.extend({ profileId: id });
 const contactSnapshotOutput = z.object({
   contactId: id,
   kind: z.enum(['company', 'person']),
+  /** Absent on documents issued before the flag existed: then the kind decided. */
+  isBusiness: z.boolean().optional(),
   name: z.string(),
   addressLine1: z.string().nullable(),
   addressLine2: z.string().nullable(),

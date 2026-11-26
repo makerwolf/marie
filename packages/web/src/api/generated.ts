@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9631e3625c7d598b";
+export const GENERATED_COMMANDS_VERSION = "7b70812110b280e5";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -90,7 +90,7 @@ export interface CommandTypes {
         confirmedByUserId: string | null;
         pendingActionId: string | null;
         subject: {
-          kind: "journal_entry" | "receipt";
+          kind: "journal_entry" | "receipt" | "invoice" | "contact";
           id: string;
         } | null;
       }[];
@@ -293,6 +293,7 @@ export interface CommandTypes {
     };
     output: {
       kind: "company" | "person";
+      isBusiness: boolean;
       name: string;
       addressLine1: string | null;
       addressLine2: string | null;
@@ -319,6 +320,7 @@ export interface CommandTypes {
   "contact.create": {
     input: {
       kind?: "company" | "person";
+      isBusiness?: boolean;
       name: string;
       addressLine1?: string | null;
       addressLine2?: string | null;
@@ -339,6 +341,7 @@ export interface CommandTypes {
     output: {
       contact: {
         kind: "company" | "person";
+        isBusiness: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -377,6 +380,7 @@ export interface CommandTypes {
     output: {
       contact: {
         kind: "company" | "person";
+        isBusiness: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -417,6 +421,7 @@ export interface CommandTypes {
     output: {
       contacts: {
         kind: "company" | "person";
+        isBusiness: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -448,6 +453,7 @@ export interface CommandTypes {
   "contact.update": {
     input: {
       kind?: "company" | "person";
+      isBusiness?: boolean;
       name: string;
       addressLine1?: string | null;
       addressLine2?: string | null;
@@ -469,6 +475,7 @@ export interface CommandTypes {
     output: {
       contact: {
         kind: "company" | "person";
+        isBusiness: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -542,6 +549,22 @@ export interface CommandTypes {
         status: "open" | "closed";
         imported: boolean;
       }[];
+    };
+  };
+  /** Read only: does a VAT ID or a tax number have the format the country module knows? A format check only: `formatVerified` says whether the module could check the format against an official source (not yet), and nothing here says that an identifier is valid or assigned. */
+  "identifier.check": {
+    input: {
+      kind: "vat_id" | "tax_number";
+      value: string;
+      country?: string;
+    };
+    output: {
+      looksRight: boolean;
+      normalized: string | null;
+      message: {
+        [key: string]: string;
+      } | null;
+      formatVerified: boolean;
     };
   };
   /** Import an account of another system under its original name: created imported and hidden from the simple mode, with an external reference. If the source account was imported before, nothing changes and the existing account is returned. Archive it with account.set_active when the import is done. */
@@ -762,6 +785,7 @@ export interface CommandTypes {
         contactSnapshot: {
           contactId: string;
           kind: "company" | "person";
+          isBusiness?: boolean;
           name: string;
           addressLine1: string | null;
           addressLine2: string | null;
@@ -884,6 +908,7 @@ export interface CommandTypes {
         contactSnapshot: {
           contactId: string;
           kind: "company" | "person";
+          isBusiness?: boolean;
           name: string;
           addressLine1: string | null;
           addressLine2: string | null;
@@ -1033,6 +1058,7 @@ export interface CommandTypes {
       contactSnapshot: {
         contactId: string;
         kind: "company" | "person";
+        isBusiness?: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -1191,6 +1217,7 @@ export interface CommandTypes {
       contactSnapshot: {
         contactId: string;
         kind: "company" | "person";
+        isBusiness?: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -1320,6 +1347,7 @@ export interface CommandTypes {
         contactSnapshot: {
           contactId: string;
           kind: "company" | "person";
+          isBusiness?: boolean;
           name: string;
           addressLine1: string | null;
           addressLine2: string | null;
@@ -1480,6 +1508,7 @@ export interface CommandTypes {
       contactSnapshot: {
         contactId: string;
         kind: "company" | "person";
+        isBusiness?: boolean;
         name: string;
         addressLine1: string | null;
         addressLine2: string | null;
@@ -1683,6 +1712,7 @@ export interface CommandTypes {
         contactSnapshot: {
           contactId: string;
           kind: "company" | "person";
+          isBusiness?: boolean;
           name: string;
           addressLine1: string | null;
           addressLine2: string | null;
@@ -1775,6 +1805,40 @@ export interface CommandTypes {
         code: string;
         lineIndex: number;
         message: string;
+      }[];
+    };
+  };
+  /** Read only: which tax code the country module suggests for a customer and a date of supply, with the reason in each language, the notes it brings, and every tax code that may be used on an invoice that day. Without a verified rule `suggestions` is empty and `noSuggestionReason` says why: the user chooses a code by hand. */
+  "invoice.tax_suggestion": {
+    input: {
+      contactId: string;
+      serviceTo: string;
+    };
+    output: {
+      suggestions: {
+        taxCodeKey: string;
+        reason: {
+          [key: string]: string;
+        };
+        noteKeys: string[];
+        isDefault: boolean;
+        source: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        };
+      }[];
+      noSuggestionReason: {
+        [key: string]: string;
+      } | null;
+      allowedCodes: {
+        key: string;
+        rateBp: number;
+        category: string;
+        labels: {
+          [key: string]: string;
+        };
       }[];
     };
   };
@@ -2012,6 +2076,26 @@ export interface CommandTypes {
           pattern: string;
           reset: "never" | "yearly";
         };
+      };
+    };
+  };
+  /** Read only: what a pattern, restart rule and next value would print (an example for an issue date today), whether the country module accepts them, and the warning to read before they are set: numbers that were issued stay as they are, and the series must continue without gaps. */
+  "number_sequence.preview": {
+    input: {
+      scope: "invoice" | "cancellation";
+      pattern: string;
+      reset: "never" | "yearly";
+      nextValue: number;
+    };
+    output: {
+      valid: boolean;
+      problem: {
+        [key: string]: string;
+      } | null;
+      example: string | null;
+      alreadyIssued: boolean;
+      warning: {
+        [key: string]: string;
       };
     };
   };
@@ -3523,6 +3607,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.entry": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
@@ -3539,6 +3624,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.record_payment": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
+  "invoice.tax_suggestion": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.validate": { scope: "invoices:read", risk: "read", inverse: null },
   "journal.draft.create": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "journal.draft.discard": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.create" },
@@ -3547,6 +3633,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.post": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },

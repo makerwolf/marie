@@ -1,0 +1,130 @@
+/**
+ * What the invoice screens know about a draft that the server does not: the text of the inputs, and the reading of that text
+ * into what the commands take. No arithmetic on money happens here: the server computes every line and every total (the draft
+ * save returns them); this file only decides which number a person typed.
+ */
+import type { CommandInput, CommandOutput } from '../../api/client';
+import type { Locale } from '../../i18n';
+import { basisPointsToInput, isQuantityText, minorToInput, parseMoneyText, parsePercentText } from '../../lib/moneyInput';
+
+export type Doc = CommandOutput<'invoice.get'>['document'];
+export type DocLine = Doc['lines'][number];
+export type Issue = CommandOutput<'invoice.validate'>['issues'][number];
+export type Validation = CommandOutput<'invoice.validate'>;
+export type Suggestion = CommandOutput<'invoice.tax_suggestion'>;
+export type LineInput = NonNullable<CommandInput<'invoice.draft.update'>['lines']>[number];
+export type Unit = DocLine['unit'];
+
+export const UNITS: readonly Unit[] = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'];
+
+export type DiscountMode = 'none' | 'percent' | 'amount';
+
+/** One line as the person edits it: texts, not numbers. `key` is the identity of the row on the screen (it survives reordering). */
+export interface Row {
+  readonly key: string;
+  description: string;
+  quantity: string;
+  unit: Unit;
+  /** Net or gross, as the price mode of the draft says. */
+  price: string;
+  discountMode: DiscountMode;
+  discount: string;
+  /** '' = the server's default income account. */
+  accountId: string;
+  /** '' = the resolver's suggestion for this customer and date. */
+  taxCodeKey: string;
+}
+
+let counter = 0;
+export const newKey = (): string => `row-${(counter += 1)}`;
+
+export function blankRow(): Row {
+  return { key: newKey(), description: '', quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '' };
+}
+
+/** A stored line as an editable row. A tax code or account the person never chose stays automatic only if it equals the default. */
+export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKey: string | undefined; accountId: string | undefined }): Row {
+  return {
+    key: newKey(),
+    description: line.description,
+    quantity: line.quantity,
+    unit: line.unit,
+    price: minorToInput(line.unitPrice, locale),
+    discountMode: line.discountBp !== null ? 'percent' : line.discountAmount !== null ? 'amount' : 'none',
+    discount: line.discountBp !== null ? basisPointsToInput(line.discountBp, locale) : line.discountAmount !== null ? minorToInput(line.discountAmount, locale) : '',
+    accountId: line.accountId === defaults.accountId ? '' : line.accountId,
+    taxCodeKey: line.taxCodeKey === defaults.taxCodeKey ? '' : line.taxCodeKey,
+  };
+}
+
+export type RowProblem = 'description' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
+
+export interface ReadRow {
+  /** What goes to the server; undefined while the row cannot be saved. */
+  readonly input: LineInput | undefined;
+  readonly problems: readonly RowProblem[];
+  /** Nothing typed at all: such a row is dropped silently. */
+  readonly blank: boolean;
+}
+
+/** Reads one row: which fields are unreadable (they are marked), and the command's line when all are fine. */
+export function readRow(row: Row, suggestionDefault: string | undefined): ReadRow {
+  const problems: RowProblem[] = [];
+  const blank = row.description.trim() === '' && row.price.trim() === '' && row.taxCodeKey === '' && row.discount.trim() === '' && row.accountId === '';
+  if (row.description.trim() === '') problems.push('description');
+  if (!isQuantityText(row.quantity)) problems.push('quantity');
+  // An empty price is zero: a free item, or one whose price comes later; the validation of the server says what it thinks.
+  const price = row.price.trim() === '' ? ({ ok: true, minor: 0 } as const) : parseMoneyText(row.price);
+  if (!price.ok) problems.push(price.code === 'ambiguous' ? 'priceAmbiguous' : 'price');
+  let discount: { bp?: number; amount?: number } = {};
+  if (row.discountMode === 'percent') {
+    const parsed = parsePercentText(row.discount);
+    if (!parsed.ok) problems.push('discount');
+    else discount = { bp: parsed.basisPoints };
+  } else if (row.discountMode === 'amount') {
+    const parsed = parseMoneyText(row.discount);
+    if (!parsed.ok || parsed.minor < 1) problems.push('discount');
+    else discount = { amount: parsed.minor };
+  }
+  if (row.taxCodeKey === '' && suggestionDefault === undefined) problems.push('taxCode');
+  if (problems.length > 0 || !price.ok) return { input: undefined, problems, blank };
+  return {
+    blank,
+    problems,
+    input: {
+      description: row.description.trim(),
+      quantity: row.quantity.trim().replace(',', '.'),
+      unit: row.unit,
+      unitPrice: price.minor,
+      ...(discount.bp !== undefined && { discountBp: discount.bp }),
+      ...(discount.amount !== undefined && { discountAmount: discount.amount }),
+      ...(row.accountId !== '' && { accountId: row.accountId }),
+      ...(row.taxCodeKey !== '' && { taxCodeKey: row.taxCodeKey }),
+    },
+  };
+}
+
+export function issueText(issue: Pick<Issue, 'message'>, locale: Locale): string {
+  return issue.message[locale] ?? issue.message['en'] ?? Object.values(issue.message)[0] ?? '';
+}
+
+/**
+ * Where a validation issue belongs: a field of the draft (the editor focuses it), the organization's own data (Meine Firma),
+ * or the contact. `path` is the server's own: `issueDate`, `service`, `lines[1].description`, `buyer.vatId`, `seller.address`.
+ */
+export type IssueTarget = { readonly kind: 'field'; readonly id: string } | { readonly kind: 'line'; readonly index: number; readonly field: 'description' | 'taxCode' } | { readonly kind: 'company' } | { readonly kind: 'contact' } | { readonly kind: 'none' };
+
+export function issueTarget(path: string): IssueTarget {
+  if (path === 'issueDate') return { kind: 'field', id: 'invoice-issueDate' };
+  if (path === 'service' || path.startsWith('service.')) return { kind: 'field', id: 'invoice-serviceFrom' };
+  if (path === 'dueDate') return { kind: 'field', id: 'invoice-dueDate' };
+  if (path === 'contactId') return { kind: 'field', id: 'invoice-contact' };
+  if (path.startsWith('seller.') || path === 'organization') return { kind: 'company' };
+  if (path.startsWith('buyer.')) return { kind: 'contact' };
+  const line = /^lines\[(\d+)\]\.(\w+)/u.exec(path);
+  if (line !== null) return { kind: 'line', index: Number(line[1]), field: line[2] === 'tax' || line[2] === 'taxCode' ? 'taxCode' : 'description' };
+  if (path.startsWith('taxCode:')) return { kind: 'line', index: -1, field: 'taxCode' };
+  return { kind: 'none' };
+}
+
+export const STATES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled'] as const;
