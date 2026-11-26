@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "license": "EUPL-1.2",
   "type": "module",
-  "description": "MARIE \u2013 Money, Accounting, Receipts, Invoices, Estimates",
+  "description": "MARIE – Money, Accounting, Receipts, Invoices, Estimates",
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=24"
@@ -20,6 +20,8 @@
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:migrate": "tsc -b && MARIE_DATABASE_OWNER_URL=${MARIE_DATABASE_OWNER_URL:-postgres://marie_owner:marie-dev-only@localhost:54329/marie} node packages/db/dist/cli.js migrate",
     "dev:server": "tsc -b && MARIE_DATABASE_URL=${MARIE_DATABASE_URL:-postgres://marie_app:marie-dev-only@localhost:54329/marie} node --env-file-if-exists=.env packages/server/dist/main.js",
+    "server": "tsc -b && node --env-file-if-exists=.env packages/server/dist/serve.js",
+    "auth:reset": "tsc -b && node --env-file-if-exists=.env packages/server/dist/admin-main.js reset",
     "import:sevdesk": "tsc -b && node packages/server/dist/import-sevdesk-main.js",
     "test:db": "tsc -b && MARIE_TEST_DATABASE_URL=${MARIE_TEST_DATABASE_URL:-postgres://marie_admin:marie-dev-only@localhost:54329/postgres} vitest run packages/db packages/ledger packages/server",
     "check:db": "pnpm check && pnpm test:db"

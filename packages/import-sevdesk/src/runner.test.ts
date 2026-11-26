@@ -15,7 +15,7 @@ import {
   type UnitOfWork,
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef } from '@marie/country-api';
-import { FILE_STORE, InMemoryFileStore } from '@marie/files';
+import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore } from '@marie/files';
 import {
   FILING_STORE,
   InMemoryFilingRepository,
@@ -97,6 +97,7 @@ function setup() {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [FILE_STORE, files],
+          [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
         ]),
         newId: () => crypto.randomUUID(),
         actAs: () => undefined,

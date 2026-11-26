@@ -4,7 +4,7 @@
   "private": true,
   "license": "EUPL-1.2",
   "type": "module",
-  "description": "Development server (composition root): PostgreSQL, the Austrian country module, the ledger commands, the MCP endpoint and the embedded authorization server in one process. Single user, no sign-in, no UI.",
+  "description": "Composition root: PostgreSQL, the Austrian country module, the ledger commands, the HTTP API with human sign-in (pnpm server), and the single-user development server with MCP and the embedded authorization server (pnpm dev:server).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -24,7 +24,8 @@
     "@marie/import-sevdesk": "workspace:*",
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",
-    "@marie/storage-disk": "workspace:*"
+    "@marie/storage-disk": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@marie/demo": "workspace:*",

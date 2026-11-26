@@ -20,8 +20,8 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import {
+  FILE_ACCESS_LOG,
   FILE_STORE,
-  FileError,
   base64Length,
   checkUpload,
   decodeBase64,
@@ -34,6 +34,7 @@ import { OutsideKnowledgeError } from '@marie/country-api';
 import { IMPORT_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
+import { readStoredFile } from './file-content.js';
 import {
   FILE_SOURCES,
   RECEIPT_KINDS,
@@ -644,20 +645,61 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.get_file',
       description:
         'The original document as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, ' +
-        'and the model it runs on) sees everything on it, including personal data of third parties.',
+        'and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log.',
       input: z.object({ receiptId: id, fileId: id.optional() }),
       output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
       scope: 'files:read',
       risk: 'read',
       handler: async (input, context) => {
-        const file = await repository(context).getFile(input.receiptId, input.fileId);
-        if (file === undefined) throw new ReceiptError('file_not_found', 'No such file on this receipt.');
-        const bytes = await context.tx.get(FILE_STORE).read(context.organizationId, file.storageKey);
-        // The database and the store must agree: the hash recorded when the file came in is the one that counts.
-        if (sha256Hex(bytes) !== file.sha256 || bytes.length !== file.size) {
-          throw new FileError('blob_corrupt', 'The stored file does not match what was recorded when it was captured.');
-        }
+        // Reads the bytes and writes the access log entry in this unit of work (see file-content.ts).
+        const { file, bytes } = await readStoredFile(context, { receiptId: input.receiptId, fileId: input.fileId });
         return { fileId: file.id, name: file.originalName, mimeType: file.mimeType, sha256: file.sha256, size: file.size, contentBase64: encodeBase64(bytes) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'file_access.list',
+      description:
+        'The file access log, newest first: who read the content of which file, when, on which channel. Page with beforeId. ' +
+        'Reading the log is not itself logged.',
+      input: z.object({ limit: z.int().min(1).max(200).default(50), beforeId: id.optional() }),
+      output: z.object({
+        entries: z.array(
+          z.object({
+            id,
+            occurredAt: z.string(),
+            actorType: z.enum(['user', 'agent', 'system']),
+            actorId: z.string(),
+            onBehalfOfUserId: z.string().nullable(),
+            grantId: z.string().nullable(),
+            channel: z.enum(['ui', 'api', 'mcp', 'mail', 'job']),
+            fileId: id,
+            receiptId: id,
+          }),
+        ),
+        nextBeforeId: id.nullable(),
+      }),
+      // A scope of its own so that it can be given to owners only (and to no agent by accident).
+      scope: 'file_access:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId });
+        return {
+          entries: records.map((record) => ({
+            id: record.id,
+            occurredAt: record.occurredAt,
+            actorType: record.actorType,
+            actorId: record.actorId,
+            onBehalfOfUserId: record.onBehalfOfUserId ?? null,
+            grantId: record.grantId ?? null,
+            channel: record.channel,
+            fileId: record.fileId,
+            receiptId: record.receiptId,
+          })),
+          nextBeforeId: records.length === input.limit ? (records.at(-1)?.id ?? null) : null,
+        };
       },
     }),
   );

@@ -264,6 +264,12 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return this.#files.get(wanted);
   }
 
+  async getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined> {
+    const file = this.#files.get(fileId);
+    const stored = this.#receipts.find((candidate) => candidate.fileIds.includes(fileId));
+    return file === undefined || stored === undefined ? undefined : { file, receiptId: stored.record.id };
+  }
+
   async extendRetention(receiptId: string, retainUntil: string): Promise<void> {
     const stored = this.#receipts.find((candidate) => candidate.record.id === receiptId);
     for (const fileId of stored?.fileIds ?? []) {

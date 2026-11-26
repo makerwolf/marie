@@ -379,6 +379,17 @@ export class PgReceiptRepository implements ReceiptRepository {
     return row === undefined ? undefined : toFile(row);
   }
 
+  async getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined> {
+    const row = await this.#db
+      .selectFrom('receipt_file as rf')
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+      .selectAll('f')
+      .select('rf.receipt_id')
+      .where('f.id', '=', fileId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : { file: toFile(row), receiptId: row.receipt_id };
+  }
+
   async extendRetention(receiptId: string, retainUntil: string): Promise<void> {
     await this.#db
       .updateTable('file')

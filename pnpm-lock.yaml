@@ -275,6 +275,9 @@ importers:
       '@marie/core':
         specifier: workspace:*
         version: link:../core
+      '@marie/files':
+        specifier: workspace:*
+        version: link:../files
       '@marie/ledger':
         specifier: workspace:*
         version: link:../ledger
@@ -291,9 +294,6 @@ importers:
       '@marie/country-at':
         specifier: workspace:*
         version: link:../country-at
-      '@marie/files':
-        specifier: workspace:*
-        version: link:../files
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -469,6 +469,9 @@ importers:
       '@marie/storage-disk':
         specifier: workspace:*
         version: link:../storage-disk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@marie/demo':
         specifier: workspace:*

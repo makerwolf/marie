@@ -1,0 +1,448 @@
+/**
+ * The HTTP API for the web app: command endpoint, sign-in, sessions, setup, bytes. A request listener over `node:http`,
+ * no framework. The full description for clients is docs/spikes/0018-http-api-sign-in-notes.md.
+ *
+ * Order of checks for every request under /api: security headers on the response, then (state-changing methods) the
+ * cross-site rule, then routing, then authentication where the route needs it, then the body (bounded), then the work.
+ * An unauthenticated caller never makes the server read a large body.
+ */
+import { CommandExecutor, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { FileError, base64Length } from '@marie/files';
+import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
+
+type Db = ReturnType<typeof createDatabase>;
+import { ReceiptError, readStoredFile } from '@marie/receipts';
+import { sniffMimeType } from '@marie/files';
+import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
+import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
+import { HttpError, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
+import {
+  REQUEST_HEADER,
+  allowedOriginsOf,
+  apiSecurityHeaders,
+  checkCrossSite,
+  clearedSessionCookie,
+  clientAddress,
+  contentDisposition,
+  isSecureRequest,
+  sessionCookie,
+  sessionTokenOf,
+  STATE_CHANGING_METHODS,
+  type TransportOptions,
+} from './security.js';
+
+export interface ApiOptions {
+  readonly db: Db;
+  readonly registry: CommandRegistry;
+  readonly countries: CountryRegistry;
+  readonly executor: CommandExecutor;
+  readonly unitOfWork: PgUnitOfWork;
+  readonly auth: AuthService;
+  /** Where the app is served, e.g. `https://marie.example`; undefined on a plain-http first start (the Host header decides). */
+  readonly publicOrigin?: string | undefined;
+  /** Reverse proxies in front of the server (for the client address and the scheme). Default 0. */
+  readonly trustedProxies?: number | undefined;
+  /** Must be the limit the receipt commands were registered with. Default 20 MB. */
+  readonly maxFileBytes: number;
+  readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
+  readonly log?: ((line: string) => void) | undefined;
+}
+
+/** Largest body of the auth, setup and pending-action endpoints. */
+export const SMALL_BODY_LIMIT = 16 * 1024;
+const COMMAND_EXTRA_BYTES = 256 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const INLINE_TYPES: ReadonlySet<string> = new Set(['application/pdf', 'image/png', 'image/jpeg']);
+
+interface Signed extends SignedInContext {
+  readonly role: MembershipRole;
+  readonly scopes: ReadonlySet<string>;
+}
+
+type Handler = (req: IncomingMessage, res: ServerResponse, request: RequestInfo) => Promise<void>;
+
+interface RequestInfo {
+  readonly method: string;
+  readonly path: string;
+  readonly segments: readonly string[];
+  readonly url: URL;
+  readonly secure: boolean;
+  readonly address: string;
+}
+
+export interface ApiHandler {
+  /** Handles the request if its path is under /api and resolves true; resolves false for any other path. */
+  (req: IncomingMessage, res: ServerResponse): Promise<boolean>;
+}
+
+export function createApiHandler(options: ApiOptions): ApiHandler {
+  const transport: TransportOptions = { trustedProxies: options.trustedProxies ?? 0, publicOrigin: options.publicOrigin };
+  const { auth, executor, unitOfWork } = options;
+  const roles = roleScopes(options.registry);
+  const catalogs = new Map<MembershipRole, Catalog>();
+  const log = options.log ?? (() => undefined);
+  const commandBodyLimit = base64Length(options.maxFileBytes) + COMMAND_EXTRA_BYTES;
+
+  const catalogFor = (role: MembershipRole, scopes: ReadonlySet<string>): Catalog => {
+    let catalog = catalogs.get(role);
+    if (catalog === undefined) {
+      catalog = buildCatalog(options.registry, scopes);
+      catalogs.set(role, catalog);
+    }
+    return catalog;
+  };
+
+  function internalError(res: ServerResponse, label: string, error: unknown): void {
+    const ref = newErrorRef();
+    const failure = error instanceof Error ? error : new Error(String(error));
+    // The one place with detail: the operator's log. The caller gets the reference only.
+    if (options.onCommandError !== undefined) options.onCommandError({ command: label, ref, error: failure });
+    else log(`[error] ref ${ref} ${label}: ${failure.name}: ${failure.message}`);
+    sendJson(res, 500, {
+      error: { reason: 'internal_error', ref, message: `The request failed unexpectedly (ref ${ref}). Nothing was changed. Tell the operator the reference.` },
+    });
+  }
+
+  async function authenticate(req: IncomingMessage): Promise<Signed> {
+    const token = sessionTokenOf(req.headers.cookie);
+    const context = token === undefined ? undefined : await auth.resolve(token);
+    if (context === undefined) throw new HttpError(401, 'unauthenticated', 'Sign in first.');
+    if (context.organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
+    const role = context.organization.role;
+    return { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
+  }
+
+  const commandContext = (signed: Signed): CommandContext => {
+    const actor: Actor = { type: 'user', id: signed.userId, scopes: signed.scopes };
+    return { actor, channel: 'ui', organizationId: (signed.organization as { organizationId: string }).organizationId, now: auth.now() };
+  };
+
+  const sessionView = (signed: Signed): unknown => ({
+    user: { id: signed.userId, email: signed.email, displayName: signed.displayName },
+    organization: organizationView(signed.organization as NonNullable<Signed['organization']>),
+    organizations: signed.memberships.map(organizationView),
+    scopes: [...signed.scopes].sort(),
+    session: {
+      id: signed.sessionId,
+      expiresAt: signed.expiresAt.toISOString(),
+      idleTimeoutSeconds: auth.config.idleSeconds,
+    },
+    commandsVersion: catalogFor(signed.role, signed.scopes).version,
+  });
+
+  const setSessionCookie = (res: ServerResponse, token: string, secure: boolean): void => {
+    res.setHeader('Set-Cookie', sessionCookie(token, { secure, maxAgeSeconds: auth.config.absoluteSeconds }));
+  };
+
+  // --- routes --------------------------------------------------------------------------------------
+
+  const routes: Array<{ method: string; pattern: RegExp; handler: Handler }> = [];
+  const route = (method: string, pattern: string, handler: Handler): void => {
+    routes.push({ method, pattern: new RegExp(`^${pattern}$`, 'u'), handler });
+  };
+
+  route('GET', '/api/health', async (_req, res) => sendJson(res, 200, { status: 'ok' }));
+
+  // Setup ----------------------------------------------------------------------------------------
+  route('GET', '/api/setup', async (_req, res) => {
+    const stage = await auth.setupStage();
+    sendJson(res, 200, { needed: stage !== 'complete', stage });
+  });
+  route('POST', '/api/setup', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const created = await auth.setup({
+      setupToken: stringField(body, 'setupToken'),
+      email: stringField(body, 'email', 320),
+      displayName: stringField(body, 'displayName', 200),
+      password: stringField(body, 'password', 1024),
+      organizationName: stringField(body, 'organizationName', 200),
+      country: stringField(body, 'country', 2),
+      address: info.address,
+    });
+    sendJson(res, 201, { totp: created.totp, baseCurrency: created.baseCurrency, next: 'POST /api/setup/confirm' });
+  });
+  route('POST', '/api/setup/confirm', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const done = await auth.confirmSetup({
+      setupToken: stringField(body, 'setupToken'),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    });
+    sendJson(res, 200, { recoveryCodes: done.recoveryCodes, next: 'POST /api/auth/sign-in' });
+  });
+
+  // Sign-in --------------------------------------------------------------------------------------
+  route('POST', '/api/auth/sign-in', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const result = await auth.signIn({
+      email: stringField(body, 'email', 320),
+      password: stringField(body, 'password', 1024),
+      address: info.address,
+    });
+    sendJson(res, 200, { status: 'second_factor_required', pendingToken: result.pendingToken, expiresInSeconds: result.expiresInSeconds, methods: ['totp', 'recovery_code'] });
+  });
+  route('POST', '/api/auth/second-factor', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const { token, context } = await auth.secondFactor({
+      pendingToken: stringField(body, 'pendingToken', 200),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+      userAgent: req.headers['user-agent'] ?? null,
+    });
+    setSessionCookie(res, token, info.secure);
+    const role = (context.organization as NonNullable<typeof context.organization>).role;
+    const signed: Signed = { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
+    sendJson(res, 200, sessionView(signed));
+  });
+  route('POST', '/api/auth/sign-out', async (req, res, info) => {
+    const token = sessionTokenOf(req.headers.cookie);
+    const context = token === undefined ? undefined : await auth.resolve(token);
+    if (context !== undefined) await auth.signOut(context);
+    // Always clears the cookie and always answers 204, signed in or not.
+    res.writeHead(204, { 'Set-Cookie': clearedSessionCookie({ secure: info.secure }) });
+    res.end();
+  });
+  route('GET', '/api/auth/session', async (req, res) => sendJson(res, 200, sessionView(await authenticate(req))));
+  route('POST', '/api/auth/organization', async (req, res) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    await auth.switchOrganization(signed, stringField(body, 'organizationId', 64));
+    sendJson(res, 200, sessionView(await authenticate(req)));
+  });
+  route('GET', '/api/auth/sessions', async (req, res) => {
+    sendJson(res, 200, { sessions: await auth.listSessions(await authenticate(req)) });
+  });
+  route('DELETE', '/api/auth/sessions', async (req, res) => {
+    sendJson(res, 200, { ended: await auth.endOtherSessions(await authenticate(req)) });
+  });
+  route('DELETE', '/api/auth/sessions/([0-9a-f-]{36})', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const sessionId = info.segments[4] as string;
+    await auth.endSession(signed, sessionId);
+    if (sessionId === signed.sessionId) res.setHeader('Set-Cookie', clearedSessionCookie({ secure: info.secure }));
+    sendJson(res, 200, { ended: 1 });
+  });
+  route('POST', '/api/auth/password', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const result = await auth.changePassword(signed, {
+      currentPassword: stringField(body, 'currentPassword', 1024),
+      newPassword: stringField(body, 'newPassword', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    });
+    sendJson(res, 200, result);
+  });
+  route('POST', '/api/auth/totp/begin', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    sendJson(res, 200, await auth.beginTotpEnrolment(signed, {
+      currentPassword: stringField(body, 'currentPassword', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    }));
+  });
+  route('POST', '/api/auth/totp/confirm', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    sendJson(res, 200, await auth.confirmTotpEnrolment(signed, { code: stringField(body, 'code', 64), address: info.address }));
+  });
+  route('POST', '/api/auth/recovery-codes', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    sendJson(res, 200, await auth.regenerateRecoveryCodes(signed, {
+      currentPassword: stringField(body, 'currentPassword', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    }));
+  });
+
+  // Commands -------------------------------------------------------------------------------------
+  route('GET', '/api/commands', async (req, res) => {
+    const signed = await authenticate(req);
+    const catalog = catalogFor(signed.role, signed.scopes);
+    const etag = `"${catalog.version}"`;
+    // Cache-Control: no-store is on every response; the ETag still lets a client skip the transfer when it asks.
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag });
+      res.end();
+      return;
+    }
+    sendJson(res, 200, catalog, { ETag: etag });
+  });
+  route('POST', '/api/commands/([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+)', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const name = info.segments[3] as string;
+    const input = await readJson(req, commandBodyLimit);
+    let result;
+    try {
+      result = await executor.execute(name, input, commandContext(signed));
+    } catch (error) {
+      return internalError(res, name, error);
+    }
+    const mapped = toHttpResult(result);
+    sendJson(res, mapped.status, mapped.body, mapped.headers);
+  });
+
+  // Pending actions (agents' commands waiting for a human) -----------------------------------------
+  const humanOnly = (signed: Signed): void => {
+    if (signed.role === 'accountant_readonly') throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+  };
+  route('GET', '/api/pending-actions', async (req, res) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    const context = commandContext(signed);
+    const status = new URL(req.url ?? '/', 'http://x').searchParams.get('status') ?? 'pending';
+    if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
+      throw new HttpError(400, 'invalid_input', 'status must be pending, approved or rejected.');
+    }
+    const actions = await unitOfWork.run(context, async (scope) => scope.pending.list(context.organizationId, { status }));
+    // Only the actions of agents that act for this user: they are the only ones this user may decide.
+    sendJson(res, 200, {
+      pendingActions: actions
+        .filter((action) => action.requestedBy.onBehalfOfUserId === signed.userId)
+        .map((action) => ({
+          id: action.id,
+          command: action.command,
+          input: action.input,
+          preview: action.preview ?? null,
+          status: action.status,
+          requestedAt: action.requestedAt,
+          channel: action.channel,
+          requestedBy: { type: action.requestedBy.type, id: action.requestedBy.id, grantId: action.requestedBy.grantId ?? null },
+        })),
+    });
+  });
+  route('POST', '/api/pending-actions/([0-9a-f-]{36})/(approve|decline)', async (req, res, info) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    await readJson(req, SMALL_BODY_LIMIT);
+    const id = info.segments[3] as string;
+    const verb = info.segments[4];
+    const context = commandContext(signed);
+    let result;
+    try {
+      result = verb === 'approve' ? await executor.approve(id, context) : await executor.decline(id, context);
+    } catch (error) {
+      return internalError(res, `pending-actions.${verb}`, error);
+    }
+    const mapped = toHttpResult(result);
+    sendJson(res, mapped.status, mapped.body, mapped.headers);
+  });
+
+  // Bytes ----------------------------------------------------------------------------------------
+  route('POST', '/api/files/receipts', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
+      throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
+    }
+    let fileName: string;
+    try {
+      fileName = decodeURIComponent(String(req.headers['x-marie-file-name'] ?? 'upload'));
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
+    }
+    if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
+    // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
+    const bytes = await readBody(req, options.maxFileBytes);
+    if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
+    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
+    const kind = info.url.searchParams.get('kind');
+    if (kind !== null) input['kind'] = kind;
+    let result;
+    try {
+      result = await executor.execute('receipt.capture', input, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'receipt.capture', error);
+    }
+    const mapped = toHttpResult(result);
+    const created = result.status === 'executed' && (result.output as { created?: boolean }).created === true;
+    sendJson(res, mapped.status === 200 && created ? 201 : mapped.status, mapped.body, mapped.headers);
+  });
+  route('GET', '/api/files/([0-9a-f-]{36})', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const fileId = info.segments[3] as string;
+    if (!signed.scopes.has('files:read')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    const context = commandContext(signed);
+    let content;
+    try {
+      // Authorised, read and logged in one transaction: no bytes leave without an entry in the file access log.
+      content = await unitOfWork.run(context, (scope) => readStoredFile({ ...context, tx: scope.tx }, { fileId }));
+    } catch (error) {
+      if (error instanceof ReceiptError && error.code === 'file_not_found') throw new HttpError(404, 'file_not_found', 'No such file.');
+      return internalError(res, 'GET /api/files', error instanceof FileError ? new Error(`${error.code}: ${error.message}`) : error);
+    }
+    // The type was decided from the bytes when the file came in; decide again from the bytes, and serve anything
+    // that no longer agrees as an opaque download.
+    const sniffed = sniffMimeType(content.bytes);
+    const type = sniffed !== undefined && sniffed === content.file.mimeType ? sniffed : 'application/octet-stream';
+    const inline = INLINE_TYPES.has(type);
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Length': content.bytes.length,
+      'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', content.file.originalName),
+      'X-Content-Type-Options': 'nosniff',
+      // A file can never run script in this origin: no script, no network, a sandbox without any allowance.
+      // It may be framed by the app itself (the document viewer), by nobody else.
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      ETag: `"${content.file.sha256}"`,
+      // Private data: never stored by a shared cache; the browser may keep it for this session only.
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(content.bytes));
+  });
+
+  // --- dispatch -----------------------------------------------------------------------------------
+
+  return async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return false;
+    const method = (req.method ?? 'GET').toUpperCase();
+    const secure = isSecureRequest(req, transport);
+    for (const [name, value] of Object.entries(apiSecurityHeaders({ secure }))) res.setHeader(name, value);
+    try {
+      const verdict = checkCrossSite({
+        method,
+        origin: firstHeader(req.headers.origin),
+        secFetchSite: firstHeader(req.headers['sec-fetch-site']),
+        customHeader: firstHeader(req.headers[REQUEST_HEADER]),
+        hasSessionCookie: sessionTokenOf(req.headers.cookie) !== undefined,
+        allowedOrigins: allowedOriginsOf(req, transport),
+      });
+      if (!verdict.ok) throw new HttpError(403, 'cross_site_request', verdict.why, { headers: { Connection: 'close' } });
+
+      const path = url.pathname.replace(/\/+$/u, '');
+      const matches = routes.filter((candidate) => candidate.pattern.test(path));
+      const found = matches.find((candidate) => candidate.method === method);
+      if (found === undefined) {
+        if (matches.length > 0) {
+          throw new HttpError(405, 'method_not_allowed', 'This method is not allowed here.', { headers: { Allow: matches.map((m) => m.method).join(', ') } });
+        }
+        throw new HttpError(404, 'not_found', 'No such endpoint.');
+      }
+      if (STATE_CHANGING_METHODS.has(method) === false && req.headers['content-length'] !== undefined && Number(req.headers['content-length']) > 0) {
+        throw new HttpError(400, 'invalid_input', 'A GET request has no body.');
+      }
+      await found.handler(req, res, { method, path, segments: path.split('/'), url, secure, address: clientAddress(req, transport.trustedProxies) });
+    } catch (error) {
+      if (res.headersSent) {
+        res.destroy();
+        return true;
+      }
+      if (error instanceof HttpError) {
+        for (const [name, value] of Object.entries(error.headers)) res.setHeader(name, value);
+        sendJson(res, error.status, error.body());
+      } else {
+        internalError(res, `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ':id')}`, error);
+      }
+    }
+    return true;
+  };
+}
+
+const firstHeader = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
+

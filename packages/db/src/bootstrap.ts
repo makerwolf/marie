@@ -1,4 +1,4 @@
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
 
 export interface NewOrganization {
@@ -28,7 +28,12 @@ export interface CreatedOrganization {
  * database triggers.
  */
 export async function createOrganization(db: Kysely<Database>, input: NewOrganization): Promise<CreatedOrganization> {
-  return db.transaction().execute(async (trx) => {
+  return db.transaction().execute((trx) => insertOrganizationWithOwner(trx, input));
+}
+
+/** The body of `createOrganization`, for callers that need more in the same transaction (the first-run setup). */
+export async function insertOrganizationWithOwner(trx: Transaction<Database>, input: NewOrganization): Promise<CreatedOrganization> {
+  {
     const ids = (await sql<{ organization_id: string; user_id: string; membership_id: string }>`
       SELECT uuidv7()::text AS organization_id, uuidv7()::text AS user_id, uuidv7()::text AS membership_id`.execute(trx))
       .rows[0];
@@ -59,7 +64,7 @@ export async function createOrganization(db: Kysely<Database>, input: NewOrganiz
       .values({ id: ids.membership_id, organization_id: ids.organization_id, user_id: ids.user_id, role: 'owner' })
       .execute();
     return { organizationId: ids.organization_id, ownerUserId: ids.user_id };
-  });
+  }
 }
 
 /** Whether the organization exists. Row-level security hides every other organization, so the id has to be known. */
