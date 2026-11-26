@@ -1,0 +1,195 @@
+/**
+ * What the receipt commands need from persistence. The database package
+ * implements these interfaces inside a transaction; `memory.ts` implements
+ * them for fast tests. Amounts are integer minor units.
+ */
+import { DomainError, storeKey } from '@marie/core';
+
+export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected'] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
+
+export const RECEIPT_KINDS = ['invoice', 'till_receipt', 'credit_note', 'other'] as const;
+export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
+
+export const FILE_SOURCES = ['upload', 'mail', 'camera', 'watched_folder', 'mcp', 'generated', 'import'] as const;
+export type FileSource = (typeof FILE_SOURCES)[number];
+
+export interface ActorRef {
+  readonly type: string;
+  readonly id: string;
+}
+
+/** A stored file (`file` table). Write-once; only `retainUntil` moves, and only later. */
+export interface FileRecord {
+  readonly id: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly mimeType: string;
+  readonly originalName: string;
+  /** Where the store keeps the bytes. Internal: never part of a command output. */
+  readonly storageKey: string;
+  readonly source: FileSource;
+  readonly retainUntil: string;
+  readonly createdAt: string;
+  readonly createdBy: ActorRef;
+}
+
+export interface PaymentHints {
+  readonly iban?: string | undefined;
+  readonly reference?: string | undefined;
+  /** The document says it was paid already (card, cash). */
+  readonly alreadyPaid?: boolean | undefined;
+  readonly note?: string | undefined;
+}
+
+export interface ReceiptLineRecord {
+  readonly position: number;
+  readonly description: string;
+  /** The category (expense account). Null until a human or agent chooses it. */
+  readonly accountId: string | null;
+  readonly taxCodeKey: string | null;
+  /** As on the document. For a credit note, the amount credited (positive). */
+  readonly net: number;
+  readonly tax: number;
+  /** The rate the booking applied, in basis points; null until the receipt is booked. */
+  readonly rateBpSnapshot: number | null;
+}
+
+/** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
+export interface ReceiptEntryRef {
+  readonly id: string;
+  readonly entryDate: string;
+  readonly status: 'draft' | 'posted';
+  readonly sequenceNo: number | null;
+  readonly reversesEntryId: string | null;
+}
+
+export interface ReceiptRecord {
+  readonly id: string;
+  readonly status: ReceiptStatus;
+  readonly kind: ReceiptKind;
+  /** Free text until contacts exist. */
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly documentNumber: string | null;
+  readonly issueDate: string | null;
+  readonly serviceDateFrom: string | null;
+  readonly serviceDateTo: string | null;
+  readonly dueDate: string | null;
+  readonly currency: string | null;
+  readonly netTotal: number | null;
+  readonly taxTotal: number | null;
+  readonly grossTotal: number | null;
+  readonly paymentHints: PaymentHints;
+  readonly rejectedReason: string | null;
+  readonly reviewedAt: string | null;
+  readonly reviewedBy: ActorRef | null;
+  readonly createdAt: string;
+  readonly createdBy: ActorRef;
+  /** The entry made by `receipt.book`: a draft while the receipt is `ready`, posted when it is `booked`. Null otherwise. */
+  readonly journalEntryId: string | null;
+}
+
+export interface ReceiptDetail extends ReceiptRecord {
+  /** Original first. */
+  readonly files: readonly FileRecord[];
+  readonly lines: readonly ReceiptLineRecord[];
+  /** Every entry whose lines carry this receipt, oldest first: the booking and its reversal. */
+  readonly entries: readonly ReceiptEntryRef[];
+}
+
+/** Header fields a human or agent can set. `null` clears a field; absent leaves it. */
+export interface ReceiptPatch {
+  readonly kind?: ReceiptKind | undefined;
+  readonly supplierName?: string | null | undefined;
+  readonly supplierVatId?: string | null | undefined;
+  readonly documentNumber?: string | null | undefined;
+  readonly issueDate?: string | null | undefined;
+  readonly serviceDateFrom?: string | null | undefined;
+  readonly serviceDateTo?: string | null | undefined;
+  readonly dueDate?: string | null | undefined;
+  readonly currency?: string | null | undefined;
+  readonly netTotal?: number | null | undefined;
+  readonly taxTotal?: number | null | undefined;
+  readonly grossTotal?: number | null | undefined;
+  readonly paymentHints?: PaymentHints | undefined;
+}
+
+export interface NewReceiptLine {
+  readonly description: string;
+  readonly accountId: string | null;
+  readonly taxCodeKey: string | null;
+  readonly net: number;
+  readonly tax: number;
+}
+
+export interface NewFileRecord {
+  readonly sha256: string;
+  readonly size: number;
+  readonly mimeType: string;
+  readonly originalName: string;
+  readonly storageKey: string;
+  readonly source: FileSource;
+  readonly retainUntil: string;
+}
+
+export interface ReceiptFilter {
+  readonly status?: ReceiptStatus | undefined;
+  readonly limit: number;
+  /** Keyset cursor: only receipts created after this one. */
+  readonly afterId?: string | undefined;
+}
+
+export type ReceiptErrorCode =
+  | 'not_found'
+  | 'file_not_found'
+  | 'wrong_status'
+  | 'frozen'
+  | 'not_ready'
+  | 'already_booked'
+  | 'unknown_account'
+  | 'inactive_account'
+  | 'invalid_input'
+  | 'file_changed';
+
+/** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
+export class ReceiptError extends DomainError<ReceiptErrorCode> {
+  constructor(code: ReceiptErrorCode, message: string) {
+    super(code, message);
+    this.name = 'ReceiptError';
+  }
+}
+
+/** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
+export interface ReceiptRepository {
+  /** The receipt a file with these bytes belongs to, with that file; undefined if the bytes are new to the organization. */
+  findByContent(sha256: string): Promise<ReceiptDetail | undefined>;
+  /**
+   * Stores the file record, a receipt in `inbox` and the link between them, or,
+   * when the bytes exist already (also when another transaction stored them an
+   * instant ago), changes nothing and returns the existing receipt.
+   */
+  createFromFile(input: { readonly file: NewFileRecord; readonly kind: ReceiptKind }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;
+  get(id: string): Promise<ReceiptDetail | undefined>;
+  /** Without lines and entries, oldest first. */
+  list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
+  /** Changes header fields of a receipt that is not frozen (booked or with a booking draft). */
+  updateHeader(id: string, patch: ReceiptPatch): Promise<void>;
+  /** Replaces all lines of a receipt that is not frozen. */
+  replaceLines(id: string, lines: readonly NewReceiptLine[]): Promise<void>;
+  /** Review state: `reviewedBy` and `rejectedReason` are stored with the status; pass null to clear. */
+  setStatus(
+    id: string,
+    change: { readonly status: Extract<ReceiptStatus, 'inbox' | 'needs_review' | 'ready' | 'rejected'>; readonly reviewedBy: ActorRef | null; readonly rejectedReason: string | null },
+  ): Promise<void>;
+  /** Records the rate each line was booked with (positions from 1), before the receipt is linked to its entry. */
+  snapshotRates(id: string, rates: readonly number[]): Promise<void>;
+  /** Links the receipt to the draft entry `receipt.book` made. From then on the receipt is frozen. */
+  linkEntry(id: string, entryId: string): Promise<void>;
+  /** The file of a receipt (default: the original) with the key the store needs. */
+  getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined>;
+  /** Moves `retain_until` of the receipt's files later; never earlier. */
+  extendRetention(receiptId: string, retainUntil: string): Promise<void>;
+}
+
+export const RECEIPT_STORE = storeKey<ReceiptRepository>('receipt');

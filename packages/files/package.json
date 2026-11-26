@@ -1,0 +1,27 @@
+{
+  "name": "@marie/files",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Country-neutral file handling: the storage port, an in-memory store, type sniffing and name sanitising for hostile uploads",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}

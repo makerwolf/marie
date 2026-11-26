@@ -45,6 +45,7 @@ function toSummary(row: EntryRow): JournalEntrySummary {
     sequenceNo: row.sequence_no,
     postedAt: row.posted_at === null ? null : row.posted_at.toISOString(),
     reversesEntryId: row.reverses_entry_id,
+    ...(row.source_id !== null && { sourceId: row.source_id }),
   };
 }
 
@@ -151,7 +152,7 @@ export class PgLedgerRepository implements LedgerRepository {
           entry_date: input.entryDate,
           description: input.description,
           source_type: input.sourceType,
-          source_id: null,
+          source_id: input.sourceId ?? null,
           reverses_entry_id: reversesEntryId,
           fiscal_period_id: null,
           sequence_no: null,
@@ -302,6 +303,7 @@ export class PgLedgerRepository implements LedgerRepository {
         entryDate: options.entryDate ?? original.entry_date,
         description: options.description ?? `Reversal: ${original.description}`.slice(0, 500),
         sourceType: original.source_type as JournalEntry['sourceType'],
+        ...(original.source_id !== null && { sourceId: original.source_id }),
         lines: (
           await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute()
         )

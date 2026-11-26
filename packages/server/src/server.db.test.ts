@@ -4,7 +4,13 @@
  * MARIE_TEST_DATABASE_URL (pnpm db:up, pnpm test:db); skipped otherwise.
  */
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
+import { encodeBase64, sha256Hex } from '@marie/files';
+import { samplePdf } from '@marie/files/testing';
+import { DiskFileStore } from '@marie/storage-disk';
 import { Browser, authorize, pkcePair, tokenRequest } from '@marie/demo/browser';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -14,6 +20,14 @@ import { DEV_LOGIN_NAME } from './bootstrap.js';
 // Created at runtime, never written down anywhere.
 const PASSWORD = randomBytes(12).toString('hex');
 const REDIRECT = 'http://127.0.0.1:43111/callback';
+
+/** A throw-away directory for the receipt files of these tests, removed afterwards. */
+const files = { dir: '', store: undefined as unknown as DiskFileStore };
+async function openFiles(): Promise<void> {
+  files.dir = await mkdtemp(join(tmpdir(), 'marie-server-files-'));
+  files.store = new DiskFileStore({ root: join(files.dir, 'files') });
+  await files.store.ensureRoot();
+}
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -66,18 +80,20 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
   let t: TestDatabase;
   let app: DevServer;
   let lines: string[];
-  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'audit:read'];
+  const ALL = ['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'audit:read', 'receipts:read', 'receipts:write', 'files:read'];
   const approveHeaders = { [APPROVE_HEADER]: 'yes' };
   const count = async (sql: string) => (await t.admin.query<{ n: number }>(sql)).rows[0]?.n as number;
 
   beforeAll(async () => {
     t = await createTestDatabase();
+    await openFiles();
     lines = [];
-    app = await startDevServer({ db: t.db, userPassword: PASSWORD, log: (line) => lines.push(line) });
+    app = await startDevServer({ db: t.db, userPassword: PASSWORD, fileStore: files.store, log: (line) => lines.push(line) });
   });
   afterAll(async () => {
     await app.stop();
     await t.drop();
+    await rm(files.dir, { recursive: true, force: true });
   });
 
   it('bootstraps the organization, the chart and the tax profile, and offers the scopes of the registry', async () => {
@@ -94,7 +110,7 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
   it('is idempotent: a second server on the same database creates and audits nothing', async () => {
     const audit = await count(`SELECT count(*)::int AS n FROM audit_event`);
     const accounts = await count(`SELECT count(*)::int AS n FROM account`);
-    const second = await startDevServer({ db: t.db, userPassword: PASSWORD });
+    const second = await startDevServer({ db: t.db, userPassword: PASSWORD, fileStore: files.store });
     await second.stop();
     expect(await count(`SELECT count(*)::int AS n FROM audit_event`)).toBe(audit);
     expect(await count(`SELECT count(*)::int AS n FROM account`)).toBe(accounts);
@@ -239,6 +255,69 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
     expect(structured(await agent.callTool({ name: 'journal.get', arguments: { id: late.id } }))).toMatchObject({ status: 'draft' });
   });
 
+  it('lets an agent with receipts:write capture and book a receipt, and without files:read it can neither see nor fetch the document', async () => {
+    const pdf = samplePdf('mcp');
+    const writer = await connectAgent(app, ['ledger:read', 'receipts:read', 'receipts:write']);
+    const names = (await writer.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['receipt.capture', 'receipt.update', 'receipt.mark_ready', 'receipt.book', 'receipt.reject', 'receipt.list', 'receipt.get']));
+    expect(names).not.toContain('receipt.get_file');
+    expect(names).not.toContain('journal.post');
+
+    const accounts = structured(await writer.callTool({ name: 'account.list', arguments: {} }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
+    const supplies = accounts.find((account) => account.templateKey === 'AT:ea.office_supplies');
+    const captured = structured(await writer.callTool({ name: 'receipt.capture', arguments: { fileName: 'paper.pdf', contentBase64: encodeBase64(pdf) } }));
+    expect(captured).toMatchObject({ created: true, duplicateOf: null, receipt: { status: 'inbox', files: [{ mimeType: 'application/pdf', source: 'mcp', sha256: sha256Hex(pdf) }] } });
+    const receiptId = captured['receipt'].id as string;
+    // the same document again points to the first receipt
+    expect(structured(await writer.callTool({ name: 'receipt.capture', arguments: { fileName: 'again.pdf', contentBase64: encodeBase64(pdf) } }))).toMatchObject({ created: false, duplicateOf: receiptId });
+    // an executable disguised as a PDF is refused, with a code
+    const hostile = await writer.callTool({ name: 'receipt.capture', arguments: { fileName: 'invoice.pdf', contentBase64: Buffer.from('MZ\u0090\u0000 not a pdf').toString('base64') } });
+    expect(hostile.isError).toBe(true);
+    expect(text(hostile)).toContain('unsupported_file_type');
+
+    await writer.callTool({
+      name: 'receipt.update',
+      arguments: {
+        id: receiptId,
+        supplierName: 'Papier GmbH',
+        documentNumber: 'M-1',
+        issueDate: '2026-04-10',
+        currency: 'EUR',
+        lines: [{ description: 'Printer paper', accountId: supplies?.id, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+      },
+    });
+    expect(structured(await writer.callTool({ name: 'receipt.mark_ready', arguments: { id: receiptId } }))).toMatchObject({ status: 'ready', reviewedBy: { type: 'agent' } });
+    const booked = await writer.callTool({ name: 'receipt.book', arguments: { id: receiptId, paymentDate: '2026-04-15', paymentAccount: 'bank' } });
+    expect(booked.isError).toBeFalsy();
+    const entry = structured(booked)['entry'];
+    expect(entry).toMatchObject({ status: 'draft', sourceType: 'receipt' });
+    expect(entry.lines.every((line: { receiptId: string }) => line.receiptId === receiptId)).toBe(true);
+    expect(structured(await writer.callTool({ name: 'receipt.get', arguments: { id: receiptId } }))).toMatchObject({ status: 'ready', journalEntryId: entry.id });
+
+    // The document itself needs files:read. The endpoint answers a missing scope with a step-up challenge (403).
+    await expect(writer.callTool({ name: 'receipt.get_file', arguments: { receiptId } })).rejects.toThrow();
+
+    // The bytes are on disk, under the organization, owner-only, and nowhere in the database.
+    const onDisk = join(files.dir, 'files', app.organizationId, sha256Hex(pdf).slice(0, 2), sha256Hex(pdf));
+    expect(new Uint8Array(await readFile(onDisk))).toEqual(pdf);
+    expect(await readdir(join(files.dir, 'files', app.organizationId))).toEqual([sha256Hex(pdf).slice(0, 2)]);
+    const stored = await t.admin.query(`SELECT count(*)::int AS n FROM audit_event WHERE entry::text LIKE '%' || $1 || '%'`, [encodeBase64(pdf).slice(0, 30)]);
+    expect(stored.rows[0]).toEqual({ n: 0 });
+
+    // With files:read the agent gets the document; posting is held for a human and books the receipt.
+    const reader = await connectAgent(app, ALL);
+    const file = structured(await reader.callTool({ name: 'receipt.get_file', arguments: { receiptId } }));
+    expect(file).toMatchObject({ mimeType: 'application/pdf', sha256: sha256Hex(pdf), name: 'paper.pdf' });
+    expect(new Uint8Array(Buffer.from(file['contentBase64'], 'base64'))).toEqual(pdf);
+    const held = structured(await reader.callTool({ name: 'journal.post', arguments: { id: entry.id } }));
+    expect(held['status']).toBe('confirmation_required');
+    expect(structured(await reader.callTool({ name: 'receipt.get', arguments: { id: receiptId } }))).toMatchObject({ status: 'ready' });
+    const approved = await fetch(`${app.origin}/dev/approve/${held['pendingActionId'] as string}`, { method: 'POST', headers: approveHeaders });
+    expect(approved.status).toBe(200);
+    expect(structured(await reader.callTool({ name: 'receipt.get', arguments: { id: receiptId } }))).toMatchObject({ status: 'booked', entries: [{ id: entry.id, status: 'posted' }] });
+    expect(structured(await reader.callTool({ name: 'audit.verify', arguments: {} }))).toMatchObject({ intact: true });
+  });
+
   it('logs an unexpected command error for the operator with command, name, message and stack, and shows the agent only the reference', async () => {
     const agent = await connectAgent(app, ALL);
     const failure = new TypeError('relation "filing" does not exist');
@@ -293,15 +372,17 @@ describe.skipIf(!databaseTestsEnabled)('development server start-up schema check
   let t: TestDatabase;
   beforeAll(async () => {
     t = await createTestDatabase();
+    await openFiles();
   });
   afterAll(async () => {
     await t.drop();
+    await rm(files.dir, { recursive: true, force: true });
   });
 
   it('refuses to start while a migration is pending, names it and the command to run', async () => {
     const removed = (await t.admin.query<{ checksum: string }>(`DELETE FROM schema_migration WHERE name = '0006_filing.sql' RETURNING checksum`)).rows[0];
     try {
-      const error = await startDevServer({ db: t.db, userPassword: PASSWORD }).then(
+      const error = await startDevServer({ db: t.db, userPassword: PASSWORD, fileStore: files.store }).then(
         () => undefined,
         (reason: unknown) => reason as Error,
       );
@@ -312,14 +393,14 @@ describe.skipIf(!databaseTestsEnabled)('development server start-up schema check
       await t.admin.query(`INSERT INTO schema_migration (name, checksum) VALUES ('0006_filing.sql', $1)`, [removed?.checksum]);
     }
     // Once applied, the server starts.
-    const app = await startDevServer({ db: t.db, userPassword: PASSWORD });
+    const app = await startDevServer({ db: t.db, userPassword: PASSWORD, fileStore: files.store });
     await app.stop();
   });
 
   it('refuses to start against a database that is ahead of the code', async () => {
     await t.admin.query(`INSERT INTO schema_migration (name, checksum) VALUES ('9999_from_the_future.sql', repeat('0', 64))`);
     try {
-      await expect(startDevServer({ db: t.db, userPassword: PASSWORD })).rejects.toThrow(/9999_from_the_future\.sql/);
+      await expect(startDevServer({ db: t.db, userPassword: PASSWORD, fileStore: files.store })).rejects.toThrow(/9999_from_the_future\.sql/);
     } finally {
       await t.admin.query(`DELETE FROM schema_migration WHERE name = '9999_from_the_future.sql'`);
     }

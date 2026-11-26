@@ -1,0 +1,72 @@
+/**
+ * Plausibility checks of a receipt before it is booked. Pure: no I/O, no clock,
+ * no country knowledge. An `error` stops `receipt.mark_ready` (the booking could
+ * not be made or would be nonsense); a `warning` is shown and never stops
+ * anything, like the warnings of the posting policy: a person decides.
+ */
+import type { ReceiptDetail } from './repository.js';
+
+export interface ReceiptCheck {
+  readonly code: string;
+  readonly severity: 'error' | 'warning';
+  readonly message: string;
+  /** Position of the line the check is about, from 1; absent for the header. */
+  readonly line?: number;
+}
+
+export interface CheckContext {
+  /** Currency of the organization; the only one the booking supports for now. */
+  readonly baseCurrency: string;
+}
+
+/** A difference of one minor unit per line is rounding; more is reported (as in the posting policy). */
+const TOLERANCE_PER_LINE = 1;
+
+export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): ReceiptCheck[] {
+  const checks: ReceiptCheck[] = [];
+  const error = (code: string, message: string, line?: number) => checks.push({ code, severity: 'error', message, ...(line !== undefined && { line }) });
+  const warning = (code: string, message: string, line?: number) => checks.push({ code, severity: 'warning', message, ...(line !== undefined && { line }) });
+
+  if (receipt.issueDate === null) error('missing_issue_date', 'The issue date of the document is missing.');
+  if (receipt.currency === null) {
+    error('missing_currency', 'The currency is missing.');
+  } else if (receipt.currency !== context.baseCurrency) {
+    error('unsupported_currency', `The document is in ${receipt.currency}; only ${context.baseCurrency} (the currency of the organization) can be booked for now.`);
+  }
+  if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
+
+  for (const line of receipt.lines) {
+    if (line.accountId === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
+    if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
+    if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
+    if (line.tax !== 0 && Math.sign(line.tax) !== Math.sign(line.net)) {
+      error('line_sign_mismatch', `Line ${line.position}: net and tax must have the same sign.`, line.position);
+    }
+    if (receipt.kind === 'credit_note' && (line.net < 0 || line.tax < 0)) {
+      error('credit_note_negative', `Line ${line.position}: enter the amounts of a credit note as the positive amounts credited; booking reverses them.`, line.position);
+    }
+  }
+
+  if (receipt.supplierName === null) warning('missing_supplier', 'The supplier is missing.');
+  if (receipt.documentNumber === null && receipt.kind !== 'till_receipt') warning('missing_document_number', 'The document number is missing.');
+  if (receipt.dueDate !== null && receipt.issueDate !== null && receipt.dueDate < receipt.issueDate) {
+    warning('due_before_issue', 'The due date is before the issue date.');
+  }
+
+  const tolerance = Math.max(receipt.lines.length, 1) * TOLERANCE_PER_LINE;
+  const sum = (pick: (line: ReceiptDetail['lines'][number]) => number) => receipt.lines.reduce((total, line) => total + pick(line), 0);
+  const lineNet = sum((line) => line.net);
+  const lineTax = sum((line) => line.tax);
+  if (receipt.lines.length > 0) {
+    if (receipt.netTotal !== null && Math.abs(receipt.netTotal - lineNet) > tolerance) {
+      warning('net_total_differs', `The net total ${receipt.netTotal} differs from the sum of the lines ${lineNet} by more than ${tolerance} minor unit(s).`);
+    }
+    if (receipt.taxTotal !== null && Math.abs(receipt.taxTotal - lineTax) > tolerance) {
+      warning('tax_total_differs', `The tax total ${receipt.taxTotal} differs from the sum of the lines ${lineTax} by more than ${tolerance} minor unit(s).`);
+    }
+    if (receipt.grossTotal !== null && Math.abs(receipt.grossTotal - (lineNet + lineTax)) > tolerance) {
+      warning('gross_total_differs', `The gross total ${receipt.grossTotal} differs from net plus tax of the lines ${lineNet + lineTax} by more than ${tolerance} minor unit(s).`);
+    }
+  }
+  return checks;
+}

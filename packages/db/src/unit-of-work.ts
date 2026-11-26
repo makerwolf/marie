@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { AUDIT_VERIFIER, FILING_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAuditLog } from './audit-log.js';
 import { PgFilingRepository } from './filing-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
+import { PgReceiptRepository } from './receipt-repository.js';
 import { PgOrganizationRepository, PgTaxProfileRepository } from './tax-profile-repository.js';
 import type { Database } from './schema.js';
 
@@ -24,9 +26,16 @@ export async function bindTransaction(trx: Transaction<Database> | Kysely<Databa
  */
 export class PgUnitOfWork implements UnitOfWork {
   readonly #db: Kysely<Database>;
+  readonly #extraStores: ReadonlyArray<readonly [{ readonly name: string }, unknown]>;
 
-  constructor(db: Kysely<Database>) {
+  /**
+   * `extraStores`: stores that are not transactional and not database-backed,
+   * shared by every unit of work: today the file store (an adapter the
+   * composition root chooses; this package knows no storage).
+   */
+  constructor(db: Kysely<Database>, extraStores: ReadonlyArray<readonly [{ readonly name: string }, unknown]> = []) {
     this.#db = db;
+    this.#extraStores = extraStores;
   }
 
   run<T>(context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
@@ -39,9 +48,11 @@ export class PgUnitOfWork implements UnitOfWork {
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
           [FILING_STORE, new PgFilingRepository(trx, context.organizationId)],
+          [RECEIPT_STORE, new PgReceiptRepository(trx, context.organizationId)],
           [AUDIT_VERIFIER, audit],
           [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
+          ...this.#extraStores,
         ]),
         // Pending actions get database-generated UUIDv7 ids.
         newId: async () => {

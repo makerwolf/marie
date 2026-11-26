@@ -1,0 +1,525 @@
+/**
+ * Receipt commands (docs/DATA_MODEL.md 6, docs/spikes/0016-receipts-files-notes.md).
+ * Country-neutral: the retention period, the tax codes and the posting rules come
+ * from the country module of the organization through the `CountryRegistry`; the
+ * bytes of files live behind the `FileStore` port.
+ *
+ * Scopes: `receipts:read` (list, get), `receipts:write` (capture, update, review,
+ * book), `files:read` (the original document itself). The last one is separate on
+ * purpose: giving an agent the document means giving it to whatever model the agent
+ * runs on (docs/AI.md), which is a different decision from letting it see the
+ * extracted fields.
+ *
+ *   inbox --update--> needs_review --mark_ready--> ready --book (draft entry)--> ready + draft
+ *      \                  \                           \--journal.post--> booked
+ *       \-----------------\--reject--> rejected --reopen--> needs_review | inbox
+ *
+ * The step from `ready` to `booked` is not a command: it is the posting of the
+ * entry (see the migration), and it is undone by discarding the draft or
+ * reversing the posted entry.
+ */
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import {
+  FILE_STORE,
+  FileError,
+  base64Length,
+  checkUpload,
+  decodeBase64,
+  DEFAULT_MAX_FILE_BYTES,
+  encodeBase64,
+  sanitizeFileName,
+  sha256Hex,
+} from '@marie/files';
+import { LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
+import { z } from 'zod';
+import { checkReceipt, type ReceiptCheck } from './checks.js';
+import {
+  FILE_SOURCES,
+  RECEIPT_KINDS,
+  RECEIPT_STATUSES,
+  RECEIPT_STORE,
+  ReceiptError,
+  type FileSource,
+  type NewReceiptLine,
+  type ReceiptDetail,
+  type ReceiptPatch,
+  type ReceiptRecord,
+  type ReceiptRepository,
+} from './repository.js';
+
+const id = z.uuid();
+const isoDate = z.iso.date();
+const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
+const minorUnits = z.int();
+const actorOutput = z.object({ type: z.string(), id: z.string() });
+
+const status = z.enum(RECEIPT_STATUSES);
+const kind = z.enum(RECEIPT_KINDS);
+
+const paymentHints = z
+  .object({
+    iban: z.string().min(1).max(34),
+    reference: z.string().min(1).max(140),
+    alreadyPaid: z.boolean(),
+    note: z.string().min(1).max(300),
+  })
+  .partial()
+  .strict();
+
+const fileOutput = z.object({
+  id,
+  sha256: z.string(),
+  size: z.int(),
+  /** Decided from the content, never from the claim of the client. */
+  mimeType: z.string(),
+  originalName: z.string(),
+  source: z.enum(FILE_SOURCES),
+  retainUntil: isoDate,
+  createdAt: z.string(),
+});
+
+const lineOutput = z.object({
+  position: z.int(),
+  description: z.string(),
+  accountId: id.nullable(),
+  taxCodeKey: z.string().nullable(),
+  net: minorUnits,
+  tax: minorUnits,
+  rateBpSnapshot: z.int().nullable(),
+});
+
+const entryRefOutput = z.object({
+  id,
+  entryDate: isoDate,
+  status: z.enum(['draft', 'posted']),
+  sequenceNo: z.int().nullable(),
+  reversesEntryId: id.nullable(),
+});
+
+const checkOutput = z.object({ code: z.string(), severity: z.enum(['error', 'warning']), message: z.string(), line: z.int().optional() });
+
+const receiptOutput = z.object({
+  id,
+  status,
+  kind,
+  supplierName: z.string().nullable(),
+  supplierVatId: z.string().nullable(),
+  documentNumber: z.string().nullable(),
+  issueDate: isoDate.nullable(),
+  serviceDateFrom: isoDate.nullable(),
+  serviceDateTo: isoDate.nullable(),
+  dueDate: isoDate.nullable(),
+  currency: currency.nullable(),
+  netTotal: minorUnits.nullable(),
+  taxTotal: minorUnits.nullable(),
+  grossTotal: minorUnits.nullable(),
+  paymentHints,
+  rejectedReason: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  reviewedBy: actorOutput.nullable(),
+  createdAt: z.string(),
+  createdBy: actorOutput,
+  /** The entry `receipt.book` made: a draft while the receipt is `ready`, posted once it is `booked`. */
+  journalEntryId: id.nullable(),
+});
+
+const receiptDetailOutput = receiptOutput.extend({
+  files: z.array(fileOutput),
+  lines: z.array(lineOutput),
+  /** The booking and, if it was reversed, the reversal: every entry whose lines carry this receipt. */
+  entries: z.array(entryRefOutput),
+  /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
+  checks: z.array(checkOutput),
+});
+
+type DetailOutput = z.output<typeof receiptDetailOutput>;
+
+const lineInput = z.object({
+  description: z.string().min(1).max(300),
+  /** The category: an expense account. Needed before the receipt is marked ready. */
+  accountId: id.nullable().default(null),
+  /** Needed before the receipt is marked ready. */
+  taxCodeKey: z.string().min(1).max(100).nullable().default(null),
+  /** Net amount as on the document, minor units (a credit note: the positive amount credited). */
+  net: minorUnits,
+  /** Tax as shown on the document; 0 where there is none. Under reverse charge the document shows none. */
+  tax: minorUnits.default(0),
+});
+
+function repository(context: HandlerContext): ReceiptRepository {
+  return context.tx.get(RECEIPT_STORE);
+}
+
+async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): Promise<DetailOutput> {
+  const organization = await organizationOf(context);
+  const checks: ReceiptCheck[] = checkReceipt(detail, { baseCurrency: organization.baseCurrency });
+  return receiptDetailOutput.parse({ ...detail, checks });
+}
+
+function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOutput> {
+  return receiptOutput.parse(record);
+}
+
+const today = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
+
+/** Receipts that may still be edited, reviewed or rejected: not booked, no booking draft. */
+function assertEditable(receipt: ReceiptDetail): void {
+  if (receipt.status === 'booked' || receipt.journalEntryId !== null) {
+    throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
+  }
+  if (receipt.status === 'rejected' || receipt.status === 'duplicate') {
+    throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; reopen it first.`);
+  }
+}
+
+async function requireReceipt(context: HandlerContext, receiptId: string): Promise<ReceiptDetail> {
+  const receipt = await repository(context).get(receiptId);
+  if (receipt === undefined) throw new ReceiptError('not_found', `No receipt ${receiptId}.`);
+  return receipt;
+}
+
+/** The last day the country module says the record must be kept, for a record that relates to this date. */
+function retainUntil(countries: CountryRegistry, country: string, date: string): string {
+  return countries.get(country).retention.retainUntil('receipt', date);
+}
+
+export interface ReceiptCommandOptions {
+  /** Largest file accepted, in bytes. Default 20 MB. */
+  readonly maxFileBytes?: number;
+}
+
+export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
+  const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.capture',
+      description:
+        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, ' +
+        'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
+        'No values are extracted: enter them with receipt.update.',
+      input: z.object({
+        /** Metadata only: shortened and cleaned, never used as a path. */
+        fileName: z.string().min(1).max(1000),
+        contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
+        /** Defaults from the channel the call came in on. */
+        source: z.enum(FILE_SOURCES).optional(),
+        kind: kind.default('invoice'),
+      }),
+      output: z.object({
+        /** False when the bytes existed already. */
+        created: z.boolean(),
+        /** The receipt that holds these bytes already, if any. Then `receipt` is that one. */
+        duplicateOf: id.nullable(),
+        receipt: receiptDetailOutput,
+      }),
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.reject',
+      // The audit log says what was offered, not the document again.
+      auditInput: (input) => {
+        const bytes = Buffer.from(input.contentBase64, 'base64');
+        return { fileName: input.fileName, source: input.source ?? null, kind: input.kind, size: bytes.length, sha256: sha256Hex(bytes) };
+      },
+      handler: async (input, context) => {
+        const bytes = decodeBase64(input.contentBase64, maxFileBytes);
+        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
+        const sha256 = sha256Hex(bytes);
+        const repo = repository(context);
+
+        const existing = await repo.findByContent(sha256);
+        if (existing !== undefined) {
+          // Nothing new is recorded. But if the store lost the bytes (a disk that was restored from an old backup),
+          // this upload is the chance to put them back: the same hash, the same key, written without overwriting.
+          const store = context.tx.get(FILE_STORE);
+          const known = existing.files.find((file) => file.sha256 === sha256);
+          if (known !== undefined && !(await store.exists(context.organizationId, known.storageKey))) {
+            await store.put(context.organizationId, bytes);
+          }
+          return { created: false, duplicateOf: existing.id, receipt: await toDetailOutput(context, existing) };
+        }
+
+        const organization = await organizationOf(context);
+        const source: FileSource = input.source ?? (context.channel === 'mcp' ? 'mcp' : context.channel === 'mail' ? 'mail' : 'upload');
+        // Bytes first: the database refuses nothing about them, and a rolled-back command leaves at most a harmless orphan.
+        const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+        const { receipt, duplicate } = await repo.createFromFile({
+          file: {
+            sha256: blob.sha256,
+            size: blob.size,
+            mimeType,
+            originalName: sanitizeFileName(input.fileName),
+            storageKey: blob.storageKey,
+            source,
+            retainUntil: retainUntil(countries, organization.country, today(context)),
+          },
+          kind: input.kind,
+        });
+        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await toDetailOutput(context, receipt) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.update',
+      description:
+        'Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). ' +
+        'Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked.',
+      input: z
+        .object({
+          id,
+          kind: kind.optional(),
+          supplierName: z.string().min(1).max(300).nullable().optional(),
+          supplierVatId: z.string().min(1).max(50).nullable().optional(),
+          documentNumber: z.string().min(1).max(100).nullable().optional(),
+          issueDate: isoDate.nullable().optional(),
+          serviceDateFrom: isoDate.nullable().optional(),
+          serviceDateTo: isoDate.nullable().optional(),
+          dueDate: isoDate.nullable().optional(),
+          currency: currency.nullable().optional(),
+          netTotal: minorUnits.nullable().optional(),
+          taxTotal: minorUnits.nullable().optional(),
+          grossTotal: minorUnits.nullable().optional(),
+          paymentHints: paymentHints.optional(),
+          lines: z.array(lineInput).max(100).optional(),
+        })
+        .refine((value) => Object.keys(value).some((key) => key !== 'id'), { message: 'Give at least one field to change.' }),
+      output: receiptDetailOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.update',
+      handler: async (input, context) => {
+        const repo = repository(context);
+        const receipt = await requireReceipt(context, input.id);
+        assertEditable(receipt);
+        const { id: receiptId, lines, ...fields } = input;
+
+        const from = fields.serviceDateFrom === undefined ? receipt.serviceDateFrom : fields.serviceDateFrom;
+        const to = fields.serviceDateTo === undefined ? receipt.serviceDateTo : fields.serviceDateTo;
+        if (from !== null && to !== null && to < from) throw new ReceiptError('invalid_input', 'The service period ends before it starts.');
+
+        if (lines !== undefined) {
+          const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          lines.forEach((line, index) => {
+            if (line.accountId === null) return;
+            const account = accounts.find((candidate) => candidate.id === line.accountId);
+            if (account === undefined) throw new ReceiptError('unknown_account', `Line ${index + 1}: no account ${line.accountId}.`);
+            if (!account.active) throw new ReceiptError('inactive_account', `Line ${index + 1}: account ${account.key} is archived.`);
+            if (account.kind !== 'expense') throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs an expense category.`);
+          });
+        }
+
+        const patch: ReceiptPatch = fields;
+        if (Object.values(patch).some((value) => value !== undefined)) await repo.updateHeader(receiptId, patch);
+        if (lines !== undefined) {
+          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }));
+          await repo.replaceLines(receiptId, newLines);
+        }
+        // Data changed: whatever review there was no longer covers it.
+        await repo.setStatus(receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+        if (fields.issueDate !== undefined && fields.issueDate !== null) {
+          const organization = await organizationOf(context);
+          await repo.extendRetention(receiptId, retainUntil(countries, organization.country, fields.issueDate));
+        }
+        return toDetailOutput(context, await requireReceipt(context, receiptId));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.mark_ready',
+      description:
+        'Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. ' +
+        'Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.',
+      input: z.object({ id }),
+      output: receiptDetailOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.update',
+      handler: async ({ id: receiptId }, context) => {
+        const receipt = await requireReceipt(context, receiptId);
+        if (receipt.status === 'ready') return toDetailOutput(context, receipt);
+        assertEditable(receipt);
+        const organization = await organizationOf(context);
+        const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+        if (errors.length > 0) {
+          throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
+        }
+        await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
+        return toDetailOutput(context, await requireReceipt(context, receiptId));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.reject',
+      description: 'Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back.',
+      input: z.object({ id, reason: z.string().min(1).max(500) }),
+      output: receiptDetailOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.reopen',
+      handler: async ({ id: receiptId, reason }, context) => {
+        assertEditable(await requireReceipt(context, receiptId));
+        await repository(context).setStatus(receiptId, { status: 'rejected', reviewedBy: null, rejectedReason: reason });
+        return toDetailOutput(context, await requireReceipt(context, receiptId));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.reopen',
+      description: 'Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered).',
+      input: z.object({ id }),
+      output: receiptDetailOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.reject',
+      handler: async ({ id: receiptId }, context) => {
+        const receipt = await requireReceipt(context, receiptId);
+        if (receipt.status !== 'rejected') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}, not rejected.`);
+        const touched = receipt.lines.length > 0 || receipt.issueDate !== null || receipt.supplierName !== null || receipt.documentNumber !== null;
+        await repository(context).setStatus(receiptId, { status: touched ? 'needs_review' : 'inbox', reviewedBy: null, rejectedReason: null });
+        return toDetailOutput(context, await requireReceipt(context, receiptId));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.book',
+      description:
+        'Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) ' +
+        'whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready ' +
+        'if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used.',
+      input: z.object({
+        id,
+        /** The day the money moved; the entry date. */
+        paymentDate: isoDate,
+        paymentAccount: z.enum(['bank', 'cash', 'private']).describe('Where the money came from (a credit note: where it went).'),
+        supplyDate: isoDate.optional(),
+      }),
+      output: z.object({
+        receipt: receiptDetailOutput,
+        entry: entryOutput,
+        warnings: z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() })),
+      }),
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => {
+        const repo = repository(context);
+        const receipt = await requireReceipt(context, input.id);
+        if (receipt.status === 'booked') throw new ReceiptError('already_booked', 'The receipt is booked already; reverse its entry to book it again.');
+        if (receipt.journalEntryId !== null) {
+          throw new ReceiptError('already_booked', `The receipt already has a booking draft (entry ${receipt.journalEntryId}); post it, or discard it to book again.`);
+        }
+        if (receipt.status !== 'ready') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a ready receipt can be booked.`);
+
+        const organization = await organizationOf(context);
+        const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+        if (errors.length > 0) throw new ReceiptError('not_ready', `The receipt cannot be booked: ${errors.map((check) => check.message).join(' ')}`);
+
+        const sign = receipt.kind === 'credit_note' ? -1 : 1;
+        const supplyDate = input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? undefined;
+        const label = receipt.kind === 'credit_note' ? 'Credit note' : 'Receipt';
+        const description = [label, receipt.supplierName, receipt.documentNumber].filter((part) => part !== null).join(' ').slice(0, 500);
+        const lines: BookingLine[] = receipt.lines.map((line) => ({
+          accountId: line.accountId as string,
+          taxCodeKey: line.taxCodeKey as string,
+          net: sign * line.net,
+          tax: sign * line.tax,
+        }));
+
+        const plan = await planBooking(context, countries, {
+          kind: 'expense_paid',
+          paymentDate: input.paymentDate,
+          supplyDate,
+          paymentRole: input.paymentAccount,
+          currency: receipt.currency as string,
+          description,
+          lines,
+        });
+
+        const entry = await context.tx.get(LEDGER_STORE).createDraft({
+          entryDate: plan.result.entryDate,
+          description: plan.result.description,
+          sourceType: 'receipt',
+          sourceId: receipt.id,
+          lines: plan.result.lines.map((line) => ({ ...line, receiptId: receipt.id })),
+        });
+        // The category lines come first and in the order of the receipt's lines.
+        await repo.snapshotRates(
+          receipt.id,
+          receipt.lines.map((_line, index) => plan.result.lines[index]?.tax?.rateBp ?? 0),
+        );
+        await repo.linkEntry(receipt.id, entry.id);
+
+        // Retention runs from the end of the year of the record: the later of the dates this receipt relates to.
+        const dates = [input.paymentDate, receipt.issueDate, receipt.serviceDateTo].filter((date): date is string => date !== null);
+        const latest = dates.reduce((a, b) => (a > b ? a : b));
+        await repo.extendRetention(receipt.id, retainUntil(countries, organization.country, latest));
+
+        return {
+          receipt: await toDetailOutput(context, await requireReceipt(context, receipt.id)),
+          entry: entryOutput.parse(entry),
+          warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.list',
+      description: 'List receipts, oldest first, optionally by status. Page with afterId.',
+      input: z.object({ status: status.optional(), limit: z.int().min(1).max(200).default(50), afterId: id.optional() }),
+      output: z.object({ receipts: z.array(receiptOutput), nextAfterId: id.nullable() }),
+      scope: 'receipts:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const receipts = await repository(context).list({ limit: input.limit, status: input.status, afterId: input.afterId });
+        return { receipts: receipts.map(toRecordOutput), nextAfterId: receipts.length === input.limit ? (receipts.at(-1)?.id ?? null) : null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.get',
+      description: 'Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any).',
+      input: z.object({ id }),
+      output: receiptDetailOutput,
+      scope: 'receipts:read',
+      risk: 'read',
+      handler: async ({ id: receiptId }, context) => toDetailOutput(context, await requireReceipt(context, receiptId)),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.get_file',
+      description:
+        'The original document as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, ' +
+        'and the model it runs on) sees everything on it, including personal data of third parties.',
+      input: z.object({ receiptId: id, fileId: id.optional() }),
+      output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
+      scope: 'files:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const file = await repository(context).getFile(input.receiptId, input.fileId);
+        if (file === undefined) throw new ReceiptError('file_not_found', 'No such file on this receipt.');
+        const bytes = await context.tx.get(FILE_STORE).read(context.organizationId, file.storageKey);
+        // The database and the store must agree: the hash recorded when the file came in is the one that counts.
+        if (sha256Hex(bytes) !== file.sha256 || bytes.length !== file.size) {
+          throw new FileError('blob_corrupt', 'The stored file does not match what was recorded when it was captured.');
+        }
+        return { fileId: file.id, name: file.originalName, mimeType: file.mimeType, sha256: file.sha256, size: file.size, contentBase64: encodeBase64(bytes) };
+      },
+    }),
+  );
+}

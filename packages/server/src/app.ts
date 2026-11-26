@@ -25,6 +25,7 @@ import {
   type CommandRegistry,
   type ExecutionResult,
 } from '@marie/core';
+import { FILE_STORE, type FileStore } from '@marie/files';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, describeSchemaCheck, type createDatabase } from '@marie/db';
 import { createMarieMcpEndpoint, type CommandErrorReport, type McpHttpEndpoint } from '@marie/mcp-server';
 import {
@@ -57,6 +58,10 @@ export interface DevServerOptions {
   readonly host?: string;
   /** 0 picks a free port (tests). */
   readonly port?: number;
+  /** Where the bytes of receipts live. The caller chooses the adapter; nothing is stored in the database. */
+  readonly fileStore: FileStore;
+  /** Largest file a receipt may be captured from, in bytes. Default 20 MB. */
+  readonly maxFileBytes?: number;
   readonly dynamicClientRegistration?: AuthorizationServerOptions['dynamicClientRegistration'];
   readonly accessTokenTtlSeconds?: number;
   readonly staticClients?: readonly StaticClient[];
@@ -124,8 +129,8 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   const schemaProblem = describeSchemaCheck(await checkSchemaVersion(options.db));
   if (schemaProblem !== undefined) throw new Error(schemaProblem);
 
-  const { countries, registry } = createCommandRegistry();
-  const unitOfWork = new PgUnitOfWork(options.db);
+  const { countries, registry } = createCommandRegistry(options.maxFileBytes === undefined ? {} : { maxFileBytes: options.maxFileBytes });
+  const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore]]);
   let origin = '';
   const executor = new AnnouncingExecutor({ registry, unitOfWork }, (name, result) => {
     if (result.status === 'confirmation_required') {

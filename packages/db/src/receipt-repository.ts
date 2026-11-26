@@ -1,0 +1,316 @@
+import {
+  ReceiptError,
+  type ActorRef,
+  type FileRecord,
+  type NewFileRecord,
+  type NewReceiptLine,
+  type PaymentHints,
+  type ReceiptDetail,
+  type ReceiptEntryRef,
+  type ReceiptFilter,
+  type ReceiptKind,
+  type ReceiptLineRecord,
+  type ReceiptPatch,
+  type ReceiptRecord,
+  type ReceiptRepository,
+  type ReceiptStatus,
+} from '@marie/receipts';
+import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
+import type { Database, FileTable, ReceiptLineTable, ReceiptTable } from './schema.js';
+
+type FileRow = Selectable<FileTable>;
+type ReceiptRow = Selectable<ReceiptTable>;
+type LineRow = Selectable<ReceiptLineTable>;
+
+interface PgError extends Error {
+  code?: string;
+  constraint?: string;
+}
+
+/**
+ * Translates a rule the receipt triggers refused into a `ReceiptError`; anything
+ * else is returned unchanged. The transaction is already aborted, so the caller rethrows.
+ */
+export function translateReceiptDbError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const pgError = error as PgError;
+  if (pgError.code === '23503' && pgError.constraint === 'receipt_line_organization_id_account_id_fkey') {
+    return new ReceiptError('unknown_account', 'A line refers to an account that does not exist.');
+  }
+  const match = /^marie:([a-z_]+)/.exec(error.message);
+  const message = error.message.replace(/^marie:[a-z_]+:\s*/, '');
+  if (match?.[1] === 'receipt_frozen') return new ReceiptError('frozen', message);
+  if (match?.[1] === 'receipt_transition') return new ReceiptError('wrong_status', message);
+  return error;
+}
+
+const toActor = (type: string | null, id: string | null): ActorRef | null => (type === null || id === null ? null : { type, id });
+
+function toFile(row: FileRow): FileRecord {
+  return {
+    id: row.id,
+    sha256: row.sha256,
+    size: row.size_bytes,
+    mimeType: row.mime_type,
+    originalName: row.original_name,
+    storageKey: row.storage_key,
+    source: row.source,
+    retainUntil: row.retain_until,
+    createdAt: row.created_at.toISOString(),
+    createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
+  };
+}
+
+function toRecord(row: ReceiptRow): ReceiptRecord {
+  return {
+    id: row.id,
+    status: row.status,
+    kind: row.kind,
+    supplierName: row.supplier_name,
+    supplierVatId: row.supplier_vat_id,
+    documentNumber: row.document_number,
+    issueDate: row.issue_date,
+    serviceDateFrom: row.service_date_from,
+    serviceDateTo: row.service_date_to,
+    dueDate: row.due_date,
+    currency: row.currency === null ? null : row.currency.trim(),
+    netTotal: row.net_total,
+    taxTotal: row.tax_total,
+    grossTotal: row.gross_total,
+    paymentHints: (row.payment_hints ?? {}) as PaymentHints,
+    rejectedReason: row.rejected_reason,
+    reviewedAt: row.reviewed_at === null ? null : row.reviewed_at.toISOString(),
+    reviewedBy: toActor(row.reviewed_by_actor_type, row.reviewed_by_actor_id),
+    createdAt: row.created_at.toISOString(),
+    createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
+    journalEntryId: row.journal_entry_id,
+  };
+}
+
+function toLine(row: LineRow): ReceiptLineRecord {
+  return {
+    position: row.position,
+    description: row.description,
+    accountId: row.account_id,
+    taxCodeKey: row.tax_code,
+    net: row.net,
+    tax: row.tax,
+    rateBpSnapshot: row.rate_bp_snapshot,
+  };
+}
+
+const COLUMN: Record<keyof Omit<ReceiptPatch, 'paymentHints'>, keyof Updateable<ReceiptTable>> = {
+  kind: 'kind',
+  supplierName: 'supplier_name',
+  supplierVatId: 'supplier_vat_id',
+  documentNumber: 'document_number',
+  issueDate: 'issue_date',
+  serviceDateFrom: 'service_date_from',
+  serviceDateTo: 'service_date_to',
+  dueDate: 'due_date',
+  currency: 'currency',
+  netTotal: 'net_total',
+  taxTotal: 'tax_total',
+  grossTotal: 'gross_total',
+};
+
+/**
+ * Receipts and files inside one transaction. The tenant comes from the
+ * transaction's `app.organization_id`; `organizationId` is only what the rows
+ * are stamped with (row-level security rejects any other value). The status
+ * of a receipt follows its entry by triggers (0007_receipts.sql), not by this class.
+ */
+export class PgReceiptRepository implements ReceiptRepository {
+  readonly #db: Kysely<Database>;
+  readonly #organizationId: string;
+
+  constructor(db: Kysely<Database>, organizationId: string) {
+    this.#db = db;
+    this.#organizationId = organizationId;
+  }
+
+  async findByContent(sha256: string): Promise<ReceiptDetail | undefined> {
+    const row = await this.#db
+      .selectFrom('file as f')
+      .innerJoin('receipt_file as rf', (join) => join.onRef('rf.file_id', '=', 'f.id').onRef('rf.organization_id', '=', 'f.organization_id'))
+      .select('rf.receipt_id')
+      .where('f.sha256', '=', sha256)
+      .executeTakeFirst();
+    return row === undefined ? undefined : this.get(row.receipt_id);
+  }
+
+  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
+    try {
+      // ON CONFLICT waits for a concurrent transaction that stores the same bytes and then does nothing: no error, no aborted transaction.
+      const file = await this.#db
+        .insertInto('file')
+        .values({
+          organization_id: this.#organizationId,
+          sha256: input.file.sha256,
+          size_bytes: input.file.size,
+          mime_type: input.file.mimeType,
+          original_name: input.file.originalName,
+          storage_key: input.file.storageKey,
+          source: input.file.source,
+          retain_until: input.file.retainUntil,
+        })
+        .onConflict((conflict) => conflict.columns(['organization_id', 'sha256']).doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (file === undefined) {
+        const existing = await this.findByContent(input.file.sha256);
+        if (existing === undefined) throw new Error('A file with these bytes exists but belongs to no receipt.');
+        return { receipt: existing, duplicate: true };
+      }
+      const receipt = await this.#db
+        .insertInto('receipt')
+        .values({ organization_id: this.#organizationId, kind: input.kind, payment_hints: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await this.#db
+        .insertInto('receipt_file')
+        .values({ organization_id: this.#organizationId, receipt_id: receipt.id, file_id: file.id, position: 1 })
+        .execute();
+      return { receipt: (await this.get(receipt.id)) as ReceiptDetail, duplicate: false };
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async get(id: string): Promise<ReceiptDetail | undefined> {
+    const row = await this.#db.selectFrom('receipt').selectAll().where('id', '=', id).executeTakeFirst();
+    if (row === undefined) return undefined;
+    const files = await this.#db
+      .selectFrom('receipt_file as rf')
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+      .selectAll('f')
+      .where('rf.receipt_id', '=', id)
+      .orderBy('rf.position')
+      .execute();
+    const lines = await this.#db.selectFrom('receipt_line').selectAll().where('receipt_id', '=', id).orderBy('position').execute();
+    const entries = await this.#db
+      .selectFrom('journal_entry as e')
+      .select(['e.id', 'e.entry_date', 'e.status', 'e.sequence_no', 'e.reverses_entry_id'])
+      .where((eb) => eb.exists(eb.selectFrom('journal_line as l').select('l.id').whereRef('l.entry_id', '=', 'e.id').where('l.receipt_id', '=', id)))
+      .orderBy('e.id')
+      .execute();
+    const refs: ReceiptEntryRef[] = entries.map((entry) => ({
+      id: entry.id,
+      entryDate: entry.entry_date,
+      status: entry.status,
+      sequenceNo: entry.sequence_no,
+      reversesEntryId: entry.reverses_entry_id,
+    }));
+    return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs };
+  }
+
+  async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
+    let query = this.#db.selectFrom('receipt').selectAll().orderBy('id').limit(filter.limit);
+    if (filter.status !== undefined) query = query.where('status', '=', filter.status);
+    if (filter.afterId !== undefined) query = query.where('id', '>', filter.afterId);
+    return (await query.execute()).map(toRecord);
+  }
+
+  async updateHeader(id: string, patch: ReceiptPatch): Promise<void> {
+    const values: Updateable<ReceiptTable> = {};
+    for (const [key, column] of Object.entries(COLUMN) as Array<[keyof typeof COLUMN, keyof Updateable<ReceiptTable>]>) {
+      const value = patch[key];
+      if (value !== undefined) (values as Record<string, unknown>)[column] = value;
+    }
+    if (patch.paymentHints !== undefined) values.payment_hints = JSON.stringify(patch.paymentHints);
+    if (Object.keys(values).length === 0) return;
+    try {
+      const result = await this.#db.updateTable('receipt').set(values).where('id', '=', id).executeTakeFirst();
+      if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async replaceLines(id: string, lines: readonly NewReceiptLine[]): Promise<void> {
+    try {
+      await this.#db.deleteFrom('receipt_line').where('receipt_id', '=', id).execute();
+      if (lines.length === 0) return;
+      await this.#db
+        .insertInto('receipt_line')
+        .values(
+          lines.map((line, index) => ({
+            organization_id: this.#organizationId,
+            receipt_id: id,
+            position: index + 1,
+            description: line.description,
+            account_id: line.accountId,
+            tax_code: line.taxCodeKey,
+            net: line.net,
+            tax: line.tax,
+          })),
+        )
+        .execute();
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async setStatus(
+    id: string,
+    change: { status: Extract<ReceiptStatus, 'inbox' | 'needs_review' | 'ready' | 'rejected'>; reviewedBy: ActorRef | null; rejectedReason: string | null },
+  ): Promise<void> {
+    try {
+      const result = await this.#db
+        .updateTable('receipt')
+        .set({
+          status: change.status,
+          reviewed_at: change.reviewedBy === null ? null : sql<Date>`now()`,
+          reviewed_by_actor_type: change.reviewedBy?.type ?? null,
+          reviewed_by_actor_id: change.reviewedBy?.id ?? null,
+          rejected_reason: change.rejectedReason,
+        })
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async snapshotRates(id: string, rates: readonly number[]): Promise<void> {
+    try {
+      for (const [index, rate] of rates.entries()) {
+        await this.#db.updateTable('receipt_line').set({ rate_bp_snapshot: rate }).where('receipt_id', '=', id).where('position', '=', index + 1).execute();
+      }
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async linkEntry(id: string, entryId: string): Promise<void> {
+    try {
+      const result = await this.#db.updateTable('receipt').set({ journal_entry_id: entryId }).where('id', '=', id).executeTakeFirst();
+      if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined> {
+    let query = this.#db
+      .selectFrom('receipt_file as rf')
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+      .selectAll('f')
+      .where('rf.receipt_id', '=', receiptId)
+      .orderBy('rf.position')
+      .limit(1);
+    if (fileId !== undefined) query = query.where('f.id', '=', fileId);
+    const row = await query.executeTakeFirst();
+    return row === undefined ? undefined : toFile(row);
+  }
+
+  async extendRetention(receiptId: string, retainUntil: string): Promise<void> {
+    await this.#db
+      .updateTable('file')
+      .set({ retain_until: retainUntil })
+      .where('id', 'in', this.#db.selectFrom('receipt_file').select('file_id').where('receipt_id', '=', receiptId))
+      .where('retain_until', '<', retainUntil)
+      .execute();
+  }
+}

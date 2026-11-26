@@ -1,17 +1,21 @@
 // Guards the rule that the core knows no country (docs/adr/0008-country-modules.md):
 // it may import the country interface, never a country module, and it may not
 // contain country-specific vocabulary or numbers. The same holds for the
-// country-neutral ledger package, which also must not touch SQL or a driver.
+// country-neutral ledger, files and receipts packages, which also must not touch SQL, a driver
+// or a storage adapter (@marie/files holds the storage port, @marie/storage-* the adapters).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const guardedPackages = ['core', 'ledger'];
+const guardedPackages = ['core', 'ledger', 'files', 'receipts'];
 
 const forbidden = [
   { pattern: /from\s+['"]@marie\/country-(?!api['"/])/, why: 'imports a country module' },
   { pattern: /['"](AT|DE|CH)['"]/, why: 'contains a country code literal' },
   { pattern: /\b(UVA|U30|E1a|E 1a|Kleinunternehmer|FinanzOnline|UStG|EStG|BAO|ELSTER)\b/, why: 'contains country-specific vocabulary' },
+  // Bytes of files live behind the FileStore port of @marie/files; adapters are chosen by @marie/server only.
+  { pattern: /from\s+['"]@marie\/storage-/, why: 'imports a storage adapter (only @marie/server composes adapters)' },
+  { pattern: /from\s+['"]node:(fs|fs\/promises|net|http|https|child_process)['"]/, why: 'touches the file system or the network directly (storage stays behind the port)' },
 ];
 
 function* sourceFiles(dir) {
@@ -44,6 +48,10 @@ for (const name of guardedPackages) {
     if (['pg', 'kysely', '@marie/db'].includes(dependency)) {
       problems.push(`packages/${name}/package.json depends on ${dependency} (persistence belongs in @marie/db)`);
     }
+    // Same for file storage: the port is @marie/files, adapters (@marie/storage-*, S3 SDKs) are for the composition root.
+    if (dependency.startsWith('@marie/storage-') || dependency.startsWith('@aws-sdk/') || dependency === 'minio') {
+      problems.push(`packages/${name}/package.json depends on ${dependency} (file storage adapters belong to @marie/server)`);
+    }
   }
 }
 // The dependency direction is db -> ledger -> core, never the other way round.
@@ -64,6 +72,11 @@ for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })
   if (dependencies.includes('@marie/db') && countries.length > 0) {
     problems.push(`packages/${entry.name}/package.json depends on @marie/db and ${countries.join(', ')}: only @marie/server composes them`);
   }
+  // A storage adapter is wired in by the composition root and by nobody else.
+  const adapters = dependencies.filter((name) => name.startsWith('@marie/storage-'));
+  if (adapters.length > 0) {
+    problems.push(`packages/${entry.name}/package.json depends on ${adapters.join(', ')}: only @marie/server composes storage adapters`);
+  }
   if (entry.name !== 'db' && dependencies.includes('@marie/db')) {
     problems.push(`packages/${entry.name}/package.json depends on @marie/db: only @marie/server uses the database package`);
   }
@@ -77,7 +90,7 @@ for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })
 }
 
 if (problems.length > 0) {
-  console.error('The core and the ledger must stay country-neutral and free of persistence; only @marie/server composes the database and a country module:\n' + problems.join('\n'));
+  console.error('The core, ledger, files and receipts packages must stay country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage adapters and a country module:\n' + problems.join('\n'));
   process.exit(1);
 }
-console.log('Boundaries ok: core and ledger are country-neutral and free of persistence; only @marie/server composes the database and a country module.');
+console.log('Boundaries ok: core, ledger, files and receipts are country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage and a country module.');

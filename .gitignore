@@ -17,3 +17,6 @@ coverage/
 
 # Benchmark result files (packages/bench).
 /packages/bench/results/
+
+# Receipt files (original documents) and local development data; never committed.
+/.data/

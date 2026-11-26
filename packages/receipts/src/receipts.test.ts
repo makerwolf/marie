@@ -1,0 +1,444 @@
+import {
+  CommandExecutor,
+  CommandRegistry,
+  CountryRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  StoreRegistryHandle,
+  type Actor,
+  type CommandContext,
+  type UnitOfWork,
+} from '@marie/core';
+import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
+import { FILE_STORE, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
+import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
+import {
+  InMemoryLedgerRepository,
+  InMemoryOrganizationRepository,
+  InMemoryTaxProfileRepository,
+  LEDGER_STORE,
+  ORGANIZATION_STORE,
+  TAX_PROFILE_STORE,
+  registerBookingCommands,
+  registerLedgerCommands,
+  registerTaxProfileCommands,
+  type Account,
+} from '@marie/ledger';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { registerReceiptCommands } from './commands.js';
+import { InMemoryReceiptRepository } from './memory.js';
+import { RECEIPT_STORE } from './repository.js';
+
+const ORG = '00000000-0000-7000-8000-000000000001';
+const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false };
+const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({ key, direction: 'both', category: 'taxable', rate: 1000, validFrom: '2026-01-01', source, ...extra });
+
+/** A country that is not any real one: ten percent VAT, and a retention period of seven years from the end of the year. */
+const toy: CountryModule = {
+  meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
+  taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
+  tax: {
+    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' })],
+    taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    rateDate: (input) => {
+      const date = input.supplyDate ?? input.paymentDate;
+      if (date < '2026-01-01' || date > '2030-12-31') throw new OutsideKnowledgeError('XX', date, '2026-01-01', '2030-12-31');
+      return { date, assumed: false, source };
+    },
+  },
+  chart: { template: () => [], systemAccounts: () => ({}) },
+  forms: { versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
+  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  retention: { retainUntil: (_type, relatesTo) => `${Number(relatesTo.slice(0, 4)) + 7}-12-31` },
+  conformance: { fixtures: () => [] },
+};
+
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read']);
+const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['ledger:read', 'receipts:read', 'receipts:write']) };
+const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-11-26T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
+
+function setup(options: { maxFileBytes?: number } = {}) {
+  const ledger = new InMemoryLedgerRepository();
+  const receipts = new InMemoryReceiptRepository(ledger);
+  const files = new InMemoryFileStore();
+  const audit = new InMemoryAuditLog();
+  const profiles = new InMemoryTaxProfileRepository();
+  const unitOfWork: UnitOfWork = {
+    run: (_context, work) =>
+      work({
+        audit,
+        pending: new InMemoryPendingActionStore(),
+        tx: new StoreRegistryHandle([
+          [LEDGER_STORE, ledger],
+          [TAX_PROFILE_STORE, profiles],
+          [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
+          [RECEIPT_STORE, receipts],
+          [FILE_STORE, files],
+        ]),
+        newId: () => crypto.randomUUID(),
+        actAs: () => undefined,
+      }),
+  };
+  const countries = new CountryRegistry();
+  countries.register(toy);
+  const registry = new CommandRegistry();
+  registerLedgerCommands(registry);
+  registerTaxProfileCommands(registry, countries);
+  registerBookingCommands(registry, countries);
+  registerReceiptCommands(registry, countries, options);
+  return { ledger, receipts, files, audit, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
+}
+type Env = ReturnType<typeof setup>;
+
+const run = async (env: Env, name: string, input: unknown, actor: Actor = user, channel: CommandContext['channel'] = 'api') => {
+  const result = await env.executor.execute(name, input, context(actor, channel));
+  if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+  return result.output as Record<string, any>;
+};
+const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
+  const result = await env.executor.execute(name, input, context(actor));
+  if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+  return result;
+};
+
+const capture = (env: Env, bytes: Uint8Array, extra: Record<string, unknown> = {}) =>
+  run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(bytes), ...extra });
+
+describe('receipt commands (in memory, toy country)', () => {
+  let env: Env;
+  const accounts: Record<string, Account> = {};
+  const id = (key: string) => (accounts[key] as Account).id;
+
+  beforeEach(async () => {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['sales', 'income', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+    ] as const) {
+      accounts[key] = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  /** A receipt with data for one line, ready to book. */
+  async function readyReceipt(extra: Record<string, unknown> = {}, bytes: Uint8Array = samplePdf(`r${Math.random()}`)) {
+    const captured = await capture(env, bytes);
+    const receiptId = captured['receipt'].id as string;
+    await run(env, 'receipt.update', {
+      id: receiptId,
+      supplierName: 'Paper Ltd',
+      documentNumber: 'R-1',
+      issueDate: '2026-03-10',
+      currency: 'EUR',
+      netTotal: 100_00,
+      taxTotal: 10_00,
+      grossTotal: 110_00,
+      lines: [{ description: 'Printer paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }],
+      ...extra,
+    });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    return receiptId;
+  }
+  const book = (receiptId: string, extra: Record<string, unknown> = {}) =>
+    run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', ...extra });
+  const get = async (receiptId: string) => run(env, 'receipt.get', { id: receiptId });
+
+  it('registers consistently with the scopes receipts:read, receipts:write and files:read', () => {
+    expect(env.registry.problems()).toEqual([]);
+    const byName = Object.fromEntries(env.registry.list().filter((c) => c.name.startsWith('receipt.')).map((c) => [c.name, [c.scope, c.risk]]));
+    expect(byName).toEqual({
+      'receipt.capture': ['receipts:write', 'draft'],
+      'receipt.update': ['receipts:write', 'draft'],
+      'receipt.mark_ready': ['receipts:write', 'draft'],
+      'receipt.reject': ['receipts:write', 'draft'],
+      'receipt.reopen': ['receipts:write', 'draft'],
+      'receipt.book': ['receipts:write', 'draft'],
+      'receipt.list': ['receipts:read', 'read'],
+      'receipt.get': ['receipts:read', 'read'],
+      'receipt.get_file': ['files:read', 'read'],
+    });
+  });
+
+  describe('capture', () => {
+    it('stores the bytes, decides the type from the content and keeps the name as metadata only', async () => {
+      const bytes = samplePng(3);
+      const out = await capture(env, bytes, { fileName: '../../etc/rechnung.pdf‮.exe' });
+      expect(out).toMatchObject({ created: true, duplicateOf: null });
+      const receipt = out['receipt'];
+      expect(receipt).toMatchObject({ status: 'inbox', kind: 'invoice', journalEntryId: null, lines: [], entries: [] });
+      expect(receipt.files).toHaveLength(1);
+      expect(receipt.files[0]).toMatchObject({ mimeType: 'image/png', originalName: 'rechnung.pdf.exe', sha256: sha256Hex(bytes), size: bytes.length, source: 'upload' });
+      expect(JSON.stringify(receipt)).not.toContain('storageKey');
+      expect(env.files.size).toBe(1);
+      // retention comes from the country module, relative to the capture date
+      expect(receipt.files[0].retainUntil).toBe('2033-12-31');
+    });
+
+    it('takes the source from the channel unless given', async () => {
+      expect((await run(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: encodeBase64(samplePdf('1')) }, agent, 'mcp'))['receipt'].files[0].source).toBe('mcp');
+      expect((await capture(env, samplePdf('2'), { source: 'camera' }))['receipt'].files[0].source).toBe('camera');
+      expect((await capture(env, samplePdf('3')))['receipt'].files[0].source).toBe('upload');
+    });
+
+    it('refuses what is not a PDF, JPEG, PNG or XML file, whatever the name says', async () => {
+      const hostile = [concatBytes(textBytes('MZ'), new Uint8Array(100)), textBytes('<html><script>1</script></html>'), concatBytes(textBytes('PK\u0003\u0004'), new Uint8Array(20))];
+      for (const bytes of hostile) {
+        expect(await refused(env, 'receipt.capture', { fileName: 'invoice.pdf', contentBase64: encodeBase64(bytes) })).toMatchObject({ reason: 'domain_error', code: 'unsupported_file_type' });
+      }
+      expect(env.files.size).toBe(0);
+      expect(await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: 'not base64!' })).toMatchObject({ code: 'invalid_encoding' });
+      expect(await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: '' })).toMatchObject({ reason: 'invalid_input' });
+      for (const bytes of [sampleJpeg(), sampleXml()]) expect((await capture(env, bytes))['created']).toBe(true);
+    });
+
+    it('refuses files over the configured limit', async () => {
+      const small = setup({ maxFileBytes: 200 });
+      const big = concatBytes(samplePdf(), new Uint8Array(500));
+      const result = await small.executor.execute('receipt.capture', { fileName: 'a.pdf', contentBase64: encodeBase64(big) }, context(user));
+      expect(result).toMatchObject({ status: 'rejected' });
+      expect(small.files.size).toBe(0);
+    });
+
+    it('does not store the same bytes twice: no second receipt, the result points to the first', async () => {
+      const bytes = samplePdf('same');
+      const first = await capture(env, bytes);
+      const again = await capture(env, bytes, { fileName: 'other-name.pdf', source: 'mail' });
+      expect(again).toMatchObject({ created: false, duplicateOf: first['receipt'].id });
+      expect(again['receipt'].id).toBe(first['receipt'].id);
+      expect(env.files.size).toBe(1);
+      expect((await run(env, 'receipt.list', {}))['receipts']).toHaveLength(1);
+      // the attempt is audited, with its outcome
+      const events = env.audit.events(ORG).filter((event) => event.command === 'receipt.capture');
+      expect(events).toHaveLength(2);
+      expect(events[1]?.output).toMatchObject({ created: false, duplicateOf: first['receipt'].id });
+    });
+
+    it('audits what was offered (hash, size), not the document', async () => {
+      const bytes = samplePdf('audit');
+      await capture(env, bytes);
+      const event = env.audit.events(ORG).find((candidate) => candidate.command === 'receipt.capture');
+      expect(event?.input).toMatchObject({ fileName: 'scan.pdf', size: bytes.length, sha256: sha256Hex(bytes) });
+      expect(JSON.stringify(event?.input)).not.toContain(encodeBase64(bytes));
+    });
+  });
+
+  describe('review', () => {
+    it('moves from inbox to needs_review when data is entered, and to ready when complete', async () => {
+      const captured = await capture(env, samplePdf('flow'));
+      const receiptId = captured['receipt'].id as string;
+      const updated = await run(env, 'receipt.update', { id: receiptId, supplierName: 'Paper Ltd', issueDate: '2026-03-10' });
+      expect(updated).toMatchObject({ status: 'needs_review', supplierName: 'Paper Ltd', issueDate: '2026-03-10' });
+      const problems = await refused(env, 'receipt.mark_ready', { id: receiptId });
+      expect(problems).toMatchObject({ reason: 'domain_error', code: 'not_ready' });
+      expect(problems.details).toMatch(/currency/i);
+      expect(problems.details).toMatch(/no lines/i);
+      expect((await get(receiptId))['status']).toBe('needs_review');
+
+      await run(env, 'receipt.update', { id: receiptId, currency: 'EUR', lines: [{ description: 'Paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] });
+      const ready = await run(env, 'receipt.mark_ready', { id: receiptId }, agent);
+      expect(ready).toMatchObject({ status: 'ready', reviewedBy: { type: 'agent', id: 'a1' } });
+      expect(ready['reviewedAt']).not.toBeNull();
+      // idempotent
+      expect(await run(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ status: 'ready', reviewedBy: { type: 'agent', id: 'a1' } });
+    });
+
+    it('a change after review needs a new review; sums that differ are a warning, not a block', async () => {
+      const receiptId = await readyReceipt();
+      const changed = await run(env, 'receipt.update', { id: receiptId, netTotal: 100_50, lines: [{ description: 'Paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] });
+      expect(changed).toMatchObject({ status: 'needs_review', reviewedAt: null, reviewedBy: null });
+      expect(changed['checks']).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'net_total_differs', severity: 'warning' })]));
+      expect(await run(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ status: 'ready' });
+      // within one minor unit per line is rounding
+      const rounded = await run(env, 'receipt.update', { id: receiptId, netTotal: 100_01 });
+      expect((rounded['checks'] as Array<{ code: string }>).map((check) => check.code)).not.toContain('net_total_differs');
+    });
+
+    it('checks accounts and dates when data is entered', async () => {
+      const receiptId = (await capture(env, samplePdf('checks')))['receipt'].id as string;
+      const line = (accountId: string) => ({ lines: [{ description: 'x', accountId, taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }] });
+      expect(await refused(env, 'receipt.update', { id: receiptId, ...line('00000000-0000-7000-8000-0000000000aa') })).toMatchObject({ code: 'unknown_account' });
+      expect(await refused(env, 'receipt.update', { id: receiptId, ...line(id('sales')) })).toMatchObject({ code: 'invalid_input' });
+      await env.ledger.setAccountActive(id('cost'), false);
+      expect(await refused(env, 'receipt.update', { id: receiptId, ...line(id('cost')) })).toMatchObject({ code: 'inactive_account' });
+      expect(await refused(env, 'receipt.update', { id: receiptId, serviceDateFrom: '2026-05-02', serviceDateTo: '2026-05-01' })).toMatchObject({ code: 'invalid_input' });
+      expect(await refused(env, 'receipt.update', { id: receiptId })).toMatchObject({ reason: 'invalid_input' });
+      expect(await refused(env, 'receipt.update', { id: '00000000-0000-7000-8000-0000000000aa', supplierName: 'x' })).toMatchObject({ code: 'not_found' });
+    });
+
+    it('lists and gets by status; reject keeps the receipt and reopen brings it back', async () => {
+      const a = (await capture(env, samplePdf('a')))['receipt'].id as string;
+      const b = (await capture(env, samplePdf('b')))['receipt'].id as string;
+      const rejected = await run(env, 'receipt.reject', { id: b, reason: 'not for us' });
+      expect(rejected).toMatchObject({ status: 'rejected', rejectedReason: 'not for us' });
+      expect((await run(env, 'receipt.list', { status: 'inbox' }))['receipts'].map((r: { id: string }) => r.id)).toEqual([a]);
+      expect((await run(env, 'receipt.list', { status: 'rejected' }))['receipts'].map((r: { id: string }) => r.id)).toEqual([b]);
+      expect(await refused(env, 'receipt.update', { id: b, supplierName: 'x' })).toMatchObject({ code: 'wrong_status' });
+      expect(await run(env, 'receipt.reopen', { id: b })).toMatchObject({ status: 'inbox', rejectedReason: null });
+      await run(env, 'receipt.update', { id: b, supplierName: 'x' });
+      await run(env, 'receipt.reject', { id: b, reason: 'again' });
+      expect(await run(env, 'receipt.reopen', { id: b })).toMatchObject({ status: 'needs_review' });
+      expect(await refused(env, 'receipt.reopen', { id: a })).toMatchObject({ code: 'wrong_status' });
+      const page = await run(env, 'receipt.list', { limit: 1 });
+      expect(page).toMatchObject({ nextAfterId: a });
+    });
+  });
+
+  describe('booking', () => {
+    it('makes a draft entry that points back to the receipt, and records the rate that was applied', async () => {
+      const receiptId = await readyReceipt();
+      const out = await book(receiptId);
+      expect(out['entry']).toMatchObject({ status: 'draft', sourceType: 'receipt', entryDate: '2026-03-15' });
+      expect(out['entry'].lines.every((line: { receiptId?: string }) => line.receiptId === receiptId)).toBe(true);
+      expect(out['entry'].lines.reduce((sum: number, line: { amount: number }) => sum + line.amount, 0)).toBe(0);
+      expect(out['entry'].lines).toHaveLength(3);
+      expect(out['receipt']).toMatchObject({ status: 'ready', journalEntryId: out['entry'].id });
+      expect(out['receipt'].lines[0]).toMatchObject({ rateBpSnapshot: 1000 });
+      expect(out['receipt'].entries).toEqual([expect.objectContaining({ id: out['entry'].id, status: 'draft' })]);
+      expect((await env.ledger.getEntry(out['entry'].id))?.sourceId).toBe(receiptId);
+    });
+
+    it('refuses a receipt that is not ready, and booking twice', async () => {
+      const captured = (await capture(env, samplePdf('early')))['receipt'].id as string;
+      expect(await refused(env, 'receipt.book', { id: captured, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'wrong_status' });
+      const receiptId = await readyReceipt();
+      await book(receiptId);
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ reason: 'domain_error', code: 'already_booked' });
+      expect(await env.ledger.listEntries({ limit: 10 })).toHaveLength(1);
+    });
+
+    it('is booked when its entry is posted, and then frozen', async () => {
+      const receiptId = await readyReceipt();
+      const { entry } = await book(receiptId);
+      expect(await refused(env, 'receipt.update', { id: receiptId, supplierName: 'changed' })).toMatchObject({ code: 'frozen' });
+      expect(await refused(env, 'receipt.reject', { id: receiptId, reason: 'no' })).toMatchObject({ code: 'frozen' });
+      await run(env, 'journal.post', { id: entry.id });
+      const booked = await get(receiptId);
+      expect(booked).toMatchObject({ status: 'booked', journalEntryId: entry.id });
+      expect(booked['entries']).toEqual([expect.objectContaining({ id: entry.id, status: 'posted', sequenceNo: 1 })]);
+      expect(await refused(env, 'receipt.update', { id: receiptId, supplierName: 'changed' })).toMatchObject({ code: 'frozen' });
+      expect(await refused(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'frozen' });
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-16', paymentAccount: 'bank' })).toMatchObject({ code: 'already_booked' });
+      expect((await run(env, 'receipt.list', { status: 'booked' }))['receipts']).toHaveLength(1);
+    });
+
+    it('returns to ready when the draft is discarded, and can be booked again', async () => {
+      const receiptId = await readyReceipt();
+      const first = await book(receiptId);
+      await run(env, 'journal.draft.discard', { id: first['entry'].id });
+      expect(await get(receiptId)).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+      // editable again, and bookable with another date
+      await run(env, 'receipt.update', { id: receiptId, supplierName: 'Paper Ltd (corrected)' });
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const second = await book(receiptId, { paymentDate: '2026-03-20' });
+      expect(second['entry'].entryDate).toBe('2026-03-20');
+      await run(env, 'journal.post', { id: second['entry'].id });
+      expect((await get(receiptId))['status']).toBe('booked');
+    });
+
+    it('returns to ready when the posted entry is reversed; the reversal stays visible', async () => {
+      const receiptId = await readyReceipt();
+      const { entry } = await book(receiptId);
+      await run(env, 'journal.post', { id: entry.id });
+      const reversal = await run(env, 'journal.reverse', { id: entry.id });
+      const after = await get(receiptId);
+      expect(after).toMatchObject({ status: 'ready', journalEntryId: null });
+      expect(after['entries']).toEqual([
+        expect.objectContaining({ id: entry.id, status: 'posted', reversesEntryId: null }),
+        expect.objectContaining({ id: reversal['id'], status: 'posted', reversesEntryId: entry.id }),
+      ]);
+      // booking it again makes a new entry; the old pair stays
+      await run(env, 'receipt.update', { id: receiptId, dueDate: '2026-04-10' });
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const again = await book(receiptId);
+      expect(again['entry'].id).not.toBe(entry.id);
+      expect((await get(receiptId))['entries']).toHaveLength(3);
+    });
+
+    it('books a credit note with reversed signs', async () => {
+      const receiptId = await readyReceipt({ kind: 'credit_note', netTotal: 50_00, taxTotal: 5_00, grossTotal: 55_00, lines: [{ description: 'Refund', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 50_00, tax: 5_00 }] });
+      const { entry, warnings } = await book(receiptId);
+      expect(warnings).toEqual([]);
+      const amounts = Object.fromEntries(entry.lines.map((line: { accountId: string; amount: number }) => [line.accountId, line.amount]));
+      expect(amounts[id('cost')]).toBe(-50_00);
+      expect(amounts[id('vat_input')]).toBe(-5_00);
+      expect(amounts[id('bank')]).toBe(55_00);
+      expect(entry.lines.find((line: { accountId: string }) => line.accountId === id('cost')).tax).toMatchObject({ baseAmount: -50_00, amount: -5_00 });
+      // amounts of a credit note are entered positive
+      const negative = (await capture(env, samplePdf('neg')))['receipt'].id as string;
+      await run(env, 'receipt.update', { id: negative, kind: 'credit_note', issueDate: '2026-03-10', currency: 'EUR', lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: -50_00, tax: -5_00 }] });
+      expect(await refused(env, 'receipt.mark_ready', { id: negative })).toMatchObject({ code: 'not_ready' });
+    });
+
+    it('applies the posting policy: unknown tax codes and foreign currency are refused and nothing is left behind', async () => {
+      const receiptId = await readyReceipt({ lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.nope', net: 100_00, tax: 0 }] });
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'tax_code_not_valid' });
+      expect(await get(receiptId)).toMatchObject({ status: 'ready', journalEntryId: null });
+      const foreign = (await capture(env, samplePdf('usd')))['receipt'].id as string;
+      await run(env, 'receipt.update', { id: foreign, issueDate: '2026-03-10', currency: 'USD', lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }] });
+      expect(await refused(env, 'receipt.mark_ready', { id: foreign })).toMatchObject({ code: 'not_ready' });
+    });
+
+    it('uses the end of the service period, else the issue date, as the supply date; and reports the posting warnings', async () => {
+      const receiptId = await readyReceipt({ serviceDateFrom: '2026-02-01', serviceDateTo: '2026-02-28', lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 20_00 }] });
+      const out = await book(receiptId);
+      expect(out['warnings']).toEqual([expect.objectContaining({ code: 'tax_differs_from_rate' })]);
+      expect(out['entry'].lines[0].tax.pointDate).toBe('2026-03-15');
+    });
+  });
+
+  describe('retention', () => {
+    it('only ever moves later: with the issue date and with the booking', async () => {
+      const receiptId = (await capture(env, samplePdf('ret')))['receipt'].id as string;
+      const retain = async () => (await get(receiptId))['files'][0].retainUntil as string;
+      expect(await retain()).toBe('2033-12-31'); // captured 2026
+      await run(env, 'receipt.update', { id: receiptId, issueDate: '2025-03-01' });
+      expect(await retain()).toBe('2033-12-31'); // an earlier issue date does not shorten it
+      await run(env, 'receipt.update', { id: receiptId, issueDate: '2027-03-01' });
+      expect(await retain()).toBe('2034-12-31');
+      await run(env, 'receipt.update', { id: receiptId, issueDate: '2026-03-10', currency: 'EUR', lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }] });
+      expect(await retain()).toBe('2034-12-31');
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      await book(receiptId, { paymentDate: '2028-01-15' });
+      expect(await retain()).toBe('2035-12-31'); // the booking date gives a later result
+    });
+  });
+
+  describe('the original file', () => {
+    it('returns the bytes with type and hash, and refuses damaged or missing files', async () => {
+      const bytes = samplePdf('file');
+      const captured = await capture(env, bytes);
+      const receiptId = captured['receipt'].id as string;
+      const fileId = captured['receipt'].files[0].id as string;
+      const out = await run(env, 'receipt.get_file', { receiptId });
+      expect(out).toMatchObject({ fileId, name: 'scan.pdf', mimeType: 'application/pdf', sha256: sha256Hex(bytes), size: bytes.length });
+      expect(new Uint8Array(Buffer.from(out['contentBase64'], 'base64'))).toEqual(bytes);
+      expect(await run(env, 'receipt.get_file', { receiptId, fileId })).toMatchObject({ fileId });
+      expect(await refused(env, 'receipt.get_file', { receiptId, fileId: '00000000-0000-7000-8000-0000000000aa' })).toMatchObject({ code: 'file_not_found' });
+      expect(await refused(env, 'receipt.get_file', { receiptId: '00000000-0000-7000-8000-0000000000aa' })).toMatchObject({ code: 'file_not_found' });
+      env.files.tamper(ORG, `${sha256Hex(bytes).slice(0, 2)}/${sha256Hex(bytes)}`, samplePdf('damaged'));
+      expect(await refused(env, 'receipt.get_file', { receiptId })).toMatchObject({ code: 'blob_corrupt' });
+    });
+
+    it('is put back by a repeated upload when the store lost it (no second receipt)', async () => {
+      const bytes = samplePdf('lost');
+      const receiptId = (await capture(env, bytes))['receipt'].id as string;
+      env.files.forget(ORG, `${sha256Hex(bytes).slice(0, 2)}/${sha256Hex(bytes)}`);
+      expect(await refused(env, 'receipt.get_file', { receiptId })).toMatchObject({ code: 'blob_missing' });
+      expect(await capture(env, bytes)).toMatchObject({ created: false, duplicateOf: receiptId });
+      expect(await run(env, 'receipt.get_file', { receiptId })).toMatchObject({ sha256: sha256Hex(bytes) });
+      expect((await run(env, 'receipt.list', {}))['receipts']).toHaveLength(1);
+    });
+
+    it('is a separate scope: receipts:read and receipts:write do not give the document', async () => {
+      const receiptId = (await capture(env, samplePdf('scope')))['receipt'].id as string;
+      expect(await refused(env, 'receipt.get_file', { receiptId }, agent)).toMatchObject({ reason: 'forbidden', details: 'missing scope files:read' });
+      expect(env.registry.listFor(agent.scopes).map((command) => command.name)).not.toContain('receipt.get_file');
+      expect(env.registry.listFor(agent.scopes).map((command) => command.name)).toEqual(expect.arrayContaining(['receipt.capture', 'receipt.book', 'receipt.get']));
+      expect(await run(env, 'receipt.get', { id: receiptId }, agent)).toMatchObject({ id: receiptId });
+    });
+  });
+});

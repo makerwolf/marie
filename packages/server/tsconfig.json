@@ -18,6 +18,15 @@
       "path": "../db"
     },
     {
+      "path": "../receipts"
+    },
+    {
+      "path": "../files"
+    },
+    {
+      "path": "../storage-disk"
+    },
+    {
       "path": "../country-at"
     },
     {

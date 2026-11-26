@@ -211,6 +211,70 @@ export interface FilingLineSourceTable {
   amount: number;
 }
 
+export interface FileTable {
+  id: Generated<string>;
+  organization_id: string;
+  sha256: string;
+  size_bytes: number;
+  mime_type: string;
+  original_name: string;
+  storage_key: string;
+  source: 'upload' | 'mail' | 'camera' | 'watched_folder' | 'mcp' | 'generated' | 'import';
+  retain_until: string;
+  created_at: Created;
+  /** Filled by the database from the actor of the transaction. */
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface ReceiptTable {
+  id: Generated<string>;
+  organization_id: string;
+  status: Generated<'inbox' | 'needs_review' | 'ready' | 'booked' | 'duplicate' | 'rejected'>;
+  kind: Generated<'invoice' | 'till_receipt' | 'credit_note' | 'other'>;
+  supplier_name: string | null;
+  supplier_vat_id: string | null;
+  document_number: string | null;
+  issue_date: string | null;
+  service_date_from: string | null;
+  service_date_to: string | null;
+  due_date: string | null;
+  currency: string | null;
+  net_total: number | null;
+  tax_total: number | null;
+  gross_total: number | null;
+  payment_hints: ColumnType<unknown, string, string>;
+  rejected_reason: string | null;
+  reviewed_at: Date | null;
+  reviewed_by_actor_type: string | null;
+  reviewed_by_actor_id: string | null;
+  journal_entry_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface ReceiptFileTable {
+  id: Generated<string>;
+  organization_id: string;
+  receipt_id: string;
+  file_id: string;
+  position: number;
+}
+
+export interface ReceiptLineTable {
+  id: Generated<string>;
+  organization_id: string;
+  receipt_id: string;
+  position: number;
+  description: string;
+  account_id: string | null;
+  tax_code: string | null;
+  net: number;
+  tax: Generated<number>;
+  rate_bp_snapshot: number | null;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -228,4 +292,8 @@ export interface Database {
   filing: FilingTable;
   filing_line: FilingLineTable;
   filing_line_source: FilingLineSourceTable;
+  file: FileTable;
+  receipt: ReceiptTable;
+  receipt_file: ReceiptFileTable;
+  receipt_line: ReceiptLineTable;
 }
