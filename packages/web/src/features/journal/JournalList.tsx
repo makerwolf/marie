@@ -1,0 +1,147 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useId, useState } from 'react';
+import { callCommand } from '../../api/client';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import styles from './Journal.module.css';
+import { StatusBadge, debitTotals, useEntry, type EntrySummary } from './shared';
+
+const PAGE_SIZE = 25;
+type StatusFilter = 'all' | 'posted' | 'draft';
+
+/** The amount of an entry is the sum of its debit lines. The list command returns entries without lines, so each row asks for its own (cached, shared with the detail page). */
+function EntryAmount({ id }: { id: string }) {
+  const { t, money } = useI18n();
+  const entry = useEntry(id);
+  if (entry.isError) return <span className="muted" title={t('journal.amount.failed')}>–</span>;
+  if (entry.data === undefined) return <span className="muted" aria-label={t('common.loading')}>…</span>;
+  const totals = debitTotals(entry.data.lines);
+  return <>{totals.length === 0 ? '–' : totals.map((total) => money(total.amount, total.currency)).join(' + ')}</>;
+}
+
+function Row({ entry }: { entry: EntrySummary }) {
+  const { t, date } = useI18n();
+  return (
+    <tr>
+      <td className={styles['date']} data-label={t('journal.col.date')}>
+        {date(entry.entryDate)}
+      </td>
+      <td className={`num ${styles['nr']}`} data-label={t('journal.col.number')}>
+        {entry.sequenceNo ?? <span className="muted">–</span>}
+      </td>
+      <th scope="row" className={styles['desc']}>
+        <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
+          {entry.description === '' ? t('journal.noDescription') : entry.description}
+        </Link>
+      </th>
+      <td className={styles['status']}>
+        <StatusBadge entry={entry} />
+      </td>
+      <td className={`num ${styles['amount']}`}>
+        <EntryAmount id={entry.id} />
+      </td>
+    </tr>
+  );
+}
+
+function EmptyState({ filtered }: { filtered: boolean }) {
+  const { t } = useI18n();
+  if (filtered) {
+    return (
+      <div className="card stack-sm" data-testid="journal-empty">
+        <p>{t('journal.empty.filtered')}</p>
+      </div>
+    );
+  }
+  return (
+    <section className="card stack" aria-labelledby="journal-empty-title" data-testid="journal-empty">
+      <h2 id="journal-empty-title" className="h3">
+        {t('journal.empty.title')}
+      </h2>
+      <p>{t('journal.empty.how')}</p>
+      <ul className={styles['ways']}>
+        <li>{t('journal.empty.way.receipt')}</li>
+        <li>{t('journal.empty.way.approval')}</li>
+        <li>{t('journal.empty.way.import')}</li>
+      </ul>
+      <p className="muted">{t('journal.empty.next')}</p>
+    </section>
+  );
+}
+
+export function JournalList() {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const filterId = useId();
+  const query = useInfiniteQuery({
+    queryKey: ['command', 'journal.list', 'pages', status],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      callCommand('journal.list', { limit: PAGE_SIZE, ...(status !== 'all' && { status }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    getNextPageParam: (last) => last.nextAfterId ?? undefined,
+    staleTime: 30_000,
+  });
+  const entries = query.data?.pages.flatMap((page) => page.entries) ?? [];
+
+  return (
+    <>
+      <PageHeader title={t('journal.title')} lead={t('journal.lead')} />
+      <div className={styles['toolbar']}>
+        <div className="field">
+          <label htmlFor={filterId}>{t('journal.filter.label')}</label>
+          <select id={filterId} className="select" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
+            <option value="all">{t('journal.filter.all')}</option>
+            <option value="posted">{t('journal.status.posted')}</option>
+            <option value="draft">{t('journal.status.draft')}</option>
+          </select>
+        </div>
+      </div>
+      {query.isError && <ErrorNotice error={query.error} />}
+      {query.isPending && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {query.isSuccess && entries.length === 0 && <EmptyState filtered={status !== 'all'} />}
+      {entries.length > 0 && (
+        <div className="stack">
+          <div className="table-wrap" role="region" tabIndex={0} aria-label={t('journal.caption')}>
+            <table className={styles['table']}>
+              <caption className="visually-hidden">{t('journal.caption')}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('journal.col.date')}</th>
+                  <th scope="col" className="num">
+                    {t('journal.col.number')}
+                  </th>
+                  <th scope="col">{t('journal.col.description')}</th>
+                  <th scope="col">{t('journal.col.status')}</th>
+                  <th scope="col" className="num">
+                    {t('journal.col.amount')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <Row key={entry.id} entry={entry} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="cluster-between">
+            <p className="muted" role="status">
+              {t('journal.shown', { count: entries.length })}
+            </p>
+            {query.hasNextPage && (
+              <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                {query.isFetchingNextPage ? t('common.loading') : t('journal.more')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

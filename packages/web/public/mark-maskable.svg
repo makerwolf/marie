@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>MARIE</title>
+  <rect width="64" height="64" fill="#4a3aa7"/>
+  <g transform="translate(32 32) scale(0.72) translate(-32 -32)">
+    <path d="M17 42V17l15 17 15-17v25" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M17 51h30" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+  </g>
+</svg>

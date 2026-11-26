@@ -1,0 +1,110 @@
+import { vi } from 'vitest';
+
+export interface Call {
+  readonly method: string;
+  readonly path: string;
+  readonly body: any;
+  readonly headers: Headers;
+}
+
+export type Reply = { status?: number; body?: unknown; headers?: Record<string, string> } | undefined;
+export type Handler = (call: Call) => Reply | Promise<Reply>;
+
+/**
+ * Replaces `fetch` with a table of handlers keyed by `"METHOD /path"`. A request without a handler fails the test:
+ * nothing in the app may talk to a server the test did not describe.
+ */
+export function mockApi(routes: Record<string, Handler>) {
+  const calls: Call[] = [];
+  const table = new Map(Object.entries(routes));
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(String(input), 'http://localhost');
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const key = `${method} ${url.pathname}`;
+    const call: Call = {
+      method,
+      path: url.pathname,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      headers: new Headers(init?.headers),
+    };
+    calls.push(call);
+    const handler = table.get(key);
+    if (handler === undefined) throw new Error(`Unexpected request: ${key}`);
+    const reply = await handler(call);
+    const status = reply?.status ?? 200;
+    const headers = { 'Content-Type': 'application/json', ...reply?.headers };
+    if (status === 204) return new Response(null, { status, headers });
+    return new Response(JSON.stringify(reply?.body ?? {}), { status, headers });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return {
+    calls,
+    /** Replace or add a handler during a test. */
+    on: (key: string, handler: Handler) => table.set(key, handler),
+    callsTo: (key: string) => calls.filter((call) => `${call.method} ${call.path}` === key),
+  };
+}
+
+export const ok = (body: unknown): Reply => ({ body });
+export const fail = (status: number, reason: string, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Reply => ({
+  status,
+  body: { error: { reason, message, ...extra } },
+  headers,
+});
+
+export interface Org {
+  id: string;
+  name: string;
+  country: string;
+  baseCurrency: string;
+  role: 'owner' | 'member' | 'accountant_readonly';
+}
+export const OWNER: Org = { id: 'org-1', name: 'Muster Beratung', country: 'AT', baseCurrency: 'EUR', role: 'owner' };
+
+export function sessionView(overrides: Partial<{ role: 'owner' | 'member' | 'accountant_readonly'; scopes: string[]; organizations: Org[] }> = {}) {
+  const role = overrides.role ?? 'owner';
+  const organization = { ...OWNER, role };
+  return {
+    user: { id: 'u-1', email: 'maria@example.test', displayName: 'Maria Muster' },
+    organization,
+    organizations: overrides.organizations ?? [organization],
+    scopes: overrides.scopes ?? (role === 'accountant_readonly' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write']),
+    session: { id: 's-1', expiresAt: '2026-12-03T10:00:00.000Z', idleTimeoutSeconds: 14_400 },
+    commandsVersion: 'abc',
+  };
+}
+
+export const ACCOUNTS = [
+  { id: 'a-exp', key: 'at:ea.advertising', name: 'Werbung und Marketing', kind: 'expense', active: true, templateKey: null, systemRole: null, defaultTaxCode: null, deductibleBp: 10000, visibleInSimpleMode: true, parentId: null, imported: false },
+  { id: 'a-bank', key: 'at:sys.bank', name: 'Bank', kind: 'asset', active: true, templateKey: null, systemRole: 'bank', defaultTaxCode: null, deductibleBp: 10000, visibleInSimpleMode: true, parentId: null, imported: false },
+];
+
+export const ENTRY = {
+  id: 'e-1',
+  entryDate: '2026-03-15',
+  description: 'Büromaterial März',
+  sourceType: 'receipt',
+  status: 'posted',
+  sequenceNo: 1,
+  postedAt: '2026-03-16T08:00:00.000Z',
+  reversesEntryId: null,
+  lines: [
+    { accountId: 'a-exp', amount: 12_000, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 10_000, amount: 2000 }, receiptId: 'r-1' },
+    { accountId: 'a-bank', amount: -12_000, currency: 'EUR' },
+  ],
+};
+
+export const PERIOD = { id: 'p-1', validFrom: '2026-01-01', validTo: null, vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net', flatRateScheme: null };
+
+/** The routes of a signed-in owner with a set-up organization and one posted entry. */
+export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<string, Handler> {
+  return {
+    'GET /api/auth/session': () => ok(sessionView()),
+    'POST /api/commands/tax_profile.list': () => ok({ periods: [PERIOD] }),
+    'POST /api/commands/journal.list': () => ok({ entries: [{ ...ENTRY, lines: undefined }], nextAfterId: null }),
+    'POST /api/commands/journal.get': () => ok(ENTRY),
+    'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
+    'GET /api/auth/sessions': () => ok({ sessions: [] }),
+    ...overrides,
+  };
+}

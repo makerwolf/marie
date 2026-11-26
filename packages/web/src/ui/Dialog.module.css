@@ -1,0 +1,21 @@
+.dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem);
+  margin: auto;
+  padding: var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+
+.wide {
+  width: min(40rem, calc(100vw - 2rem));
+}
+
+/* Palette-style dialogs sit in the upper third of the screen. */
+.dialog:has([data-top]) {
+  margin-top: 12vh;
+  padding: 0;
+}

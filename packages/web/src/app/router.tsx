@@ -1,0 +1,207 @@
+import { type QueryClient } from '@tanstack/react-query';
+import {
+  Link,
+  Outlet,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  redirect,
+  useNavigate,
+  type RouterHistory,
+} from '@tanstack/react-router';
+import { setupApi, type SessionView } from '../api/auth';
+import { ApiError } from '../api/errors';
+import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
+import { SetupPage } from '../features/auth/Setup';
+import { SignInPage } from '../features/auth/SignIn';
+import { JournalDetail } from '../features/journal/JournalDetail';
+import { JournalList } from '../features/journal/JournalList';
+import { ComingNext } from '../features/placeholders/ComingNext';
+import { SettingsPage } from '../features/settings/Settings';
+import { OrganizationStartPage } from '../features/start/OrganizationStart';
+import { useI18n } from '../i18n';
+import { ErrorNotice } from '../ui/Alert';
+import { PageHeader } from '../ui/PageHeader';
+import { Shell } from './Shell';
+
+export interface RouterContext {
+  readonly queryClient: QueryClient;
+}
+
+/** Only a path inside this app is a valid place to return to after signing in: never another site, never a sign-in page again. */
+export function safeRedirect(target: string | undefined): string {
+  if (target === undefined || !target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\')) return '/';
+  if (/^\/(sign-in|setup)(\/|\?|#|$)/u.test(target)) return '/';
+  return target;
+}
+
+async function loadSession(queryClient: QueryClient): Promise<SessionView | undefined> {
+  try {
+    return await queryClient.ensureQueryData(sessionQuery);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return undefined;
+    throw error;
+  }
+}
+
+/** Is there a tax profile? Only people who may change the books are sent to the first set-up. */
+async function needsOrganizationStart(queryClient: QueryClient, session: SessionView): Promise<boolean> {
+  if (!session.scopes.includes('ledger:write')) return false;
+  const { periods } = await queryClient.fetchQuery(commandQuery('tax_profile.list', {}, 5 * 60_000));
+  return periods.length === 0;
+}
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: () => <Outlet />,
+  notFoundComponent: NotFound,
+  errorComponent: ({ error, reset }) => <RouteError error={error} reset={reset} />,
+});
+
+function RouteError({ error, reset }: { error: unknown; reset: () => void }) {
+  const { t } = useI18n();
+  return (
+    <main id="main" className="stack route-error">
+      <PageHeader title={t('error.page.title')} />
+      <ErrorNotice error={error} />
+      <div>
+        <button type="button" className="btn" onClick={reset}>
+          {t('error.page.retry')}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function NotFound() {
+  const { t } = useI18n();
+  return (
+    <div className="stack">
+      <PageHeader title={t('notFound.title')} lead={t('notFound.lead')} />
+      <p>
+        <Link to="/journal" className="btn">
+          {t('coming.journal')}
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+// --- outside the shell ---------------------------------------------------------------------------------------------
+
+const signInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sign-in',
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => (typeof search['redirect'] === 'string' ? { redirect: search['redirect'] } : {}),
+  beforeLoad: async ({ context, search }) => {
+    const session = await loadSession(context.queryClient);
+    if (session !== undefined) throw redirect({ to: safeRedirect(search.redirect) });
+    const setup = await setupApi.status();
+    if (setup.needed) throw redirect({ to: '/setup' });
+  },
+  component: function SignInRoute() {
+    const { redirect: target } = signInRoute.useSearch();
+    const updater = useSessionUpdater();
+    const navigate = useNavigate();
+    return (
+      <SignInPage
+        onSignedIn={(session) => {
+          updater.set(session);
+          void navigate({ to: safeRedirect(target) });
+        }}
+      />
+    );
+  },
+});
+
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/setup',
+  beforeLoad: async () => {
+    const status = await setupApi.status();
+    if (!status.needed) throw redirect({ to: '/sign-in' });
+    return { stage: status.stage };
+  },
+  component: function SetupRoute() {
+    const { stage } = setupRoute.useRouteContext();
+    const updater = useSessionUpdater();
+    const navigate = useNavigate();
+    return (
+      <SetupPage
+        stage={stage}
+        onSignedIn={(session) => {
+          updater.set(session);
+          void navigate({ to: '/start' });
+        }}
+      />
+    );
+  },
+});
+
+const startRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/start',
+  beforeLoad: async ({ context, location }) => {
+    const session = await loadSession(context.queryClient);
+    if (session === undefined) throw redirect({ to: '/sign-in', search: { redirect: location.href } });
+    if (!(await needsOrganizationStart(context.queryClient, session))) throw redirect({ to: '/journal' });
+  },
+  component: function StartRoute() {
+    const navigate = useNavigate();
+    return <OrganizationStartPage onDone={() => void navigate({ to: '/journal' })} />;
+  },
+});
+
+// --- behind the sign-in, inside the shell ----------------------------------------------------------------------------
+
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'app',
+  beforeLoad: async ({ context, location }) => {
+    const session = await loadSession(context.queryClient);
+    if (session === undefined) {
+      const setup = await setupApi.status();
+      if (setup.needed) throw redirect({ to: '/setup' });
+      throw redirect({ to: '/sign-in', search: { redirect: location.href } });
+    }
+    if (await needsOrganizationStart(context.queryClient, session)) throw redirect({ to: '/start' });
+  },
+  component: Shell,
+  notFoundComponent: NotFound,
+});
+
+const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/journal' }); } });
+
+const receiptsRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts', component: () => <ComingNext title="nav.receipts" what="coming.receipts.what" step="coming.receipts.step" /> });
+const receiptRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/$receiptId', component: () => <ComingNext title="nav.receipts" what="coming.receipts.what" step="coming.receipts.step" /> });
+const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: 'approvals', component: () => <ComingNext title="nav.approvals" what="coming.approvals.what" step="coming.approvals.step" /> });
+const vatRoute = createRoute({ getParentRoute: () => appRoute, path: 'vat', component: () => <ComingNext title="nav.vat" what="coming.vat.what" step="coming.vat.step" /> });
+const journalRoute = createRoute({ getParentRoute: () => appRoute, path: 'journal', component: JournalList });
+const journalEntryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'journal/$entryId',
+  component: function JournalEntryRoute() {
+    const { entryId } = journalEntryRoute.useParams();
+    return <JournalDetail entryId={entryId} />;
+  },
+});
+const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings', component: SettingsPage });
+
+const routeTree = rootRoute.addChildren([
+  signInRoute,
+  setupRoute,
+  startRoute,
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, approvalsRoute, journalRoute, journalEntryRoute, vatRoute, settingsRoute]),
+]);
+
+export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
+  return createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true, ...(history !== undefined && { history }) });
+}
+
+export type AppRouter = ReturnType<typeof createAppRouter>;
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: AppRouter;
+  }
+}
+

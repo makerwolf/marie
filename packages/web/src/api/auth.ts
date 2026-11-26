@@ -1,0 +1,66 @@
+/** The endpoints that are not commands: sign-in, session, setup. Shapes as in docs/spikes/0018-http-api-sign-in-notes.md. */
+import { apiRequest } from './client';
+
+export type Role = 'owner' | 'member' | 'accountant_readonly';
+
+export interface OrganizationView {
+  readonly id: string;
+  readonly name: string;
+  readonly country: string;
+  readonly baseCurrency: string;
+  readonly role: Role;
+}
+
+export interface SessionView {
+  readonly user: { readonly id: string; readonly email: string; readonly displayName: string };
+  readonly organization: OrganizationView;
+  readonly organizations: readonly OrganizationView[];
+  readonly scopes: readonly string[];
+  readonly session: { readonly id: string; readonly expiresAt: string; readonly idleTimeoutSeconds: number };
+  readonly commandsVersion: string;
+}
+
+export interface SessionListItem {
+  readonly id: string;
+  readonly current: boolean;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly expiresAt: string;
+  readonly clientAddress: string | null;
+  readonly userAgent: string | null;
+}
+
+export interface TotpEnrolment {
+  readonly secret: string;
+  readonly otpauthUri: string;
+}
+
+export type SetupStage = 'none' | 'enrolment_pending' | 'complete';
+
+const quiet = { redirectOnUnauthenticated: false } as const;
+
+export const authApi = {
+  /** 401 is an answer here, not a reason to redirect: nobody is signed in yet. */
+  session: (signal?: AbortSignal) => apiRequest<SessionView>('GET', '/api/auth/session', undefined, { ...quiet, ...(signal !== undefined && { signal }) }),
+  signIn: (body: { email: string; password: string }) =>
+    apiRequest<{ status: 'second_factor_required'; pendingToken: string; expiresInSeconds: number; methods: readonly string[] }>('POST', '/api/auth/sign-in', body, quiet),
+  secondFactor: (body: { pendingToken: string; code: string }) => apiRequest<SessionView>('POST', '/api/auth/second-factor', body, quiet),
+  signOut: () => apiRequest<void>('POST', '/api/auth/sign-out', {}, quiet),
+  switchOrganization: (organizationId: string) => apiRequest<SessionView>('POST', '/api/auth/organization', { organizationId }),
+  sessions: () => apiRequest<{ sessions: readonly SessionListItem[] }>('GET', '/api/auth/sessions'),
+  endSession: (id: string) => apiRequest<{ ended: number }>('DELETE', `/api/auth/sessions/${encodeURIComponent(id)}`),
+  endOtherSessions: () => apiRequest<{ ended: number }>('DELETE', '/api/auth/sessions'),
+  changePassword: (body: { currentPassword: string; newPassword: string; code: string }) =>
+    apiRequest<{ endedSessions: number }>('POST', '/api/auth/password', body),
+  beginTotp: (body: { currentPassword: string; code: string }) => apiRequest<TotpEnrolment>('POST', '/api/auth/totp/begin', body),
+  confirmTotp: (body: { code: string }) => apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/auth/totp/confirm', body),
+  newRecoveryCodes: (body: { currentPassword: string; code: string }) =>
+    apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/auth/recovery-codes', body),
+};
+
+export const setupApi = {
+  status: () => apiRequest<{ needed: boolean; stage: SetupStage }>('GET', '/api/setup', undefined, quiet),
+  start: (body: { setupToken: string; email: string; displayName: string; password: string; organizationName: string; country: string }) =>
+    apiRequest<{ totp: TotpEnrolment; baseCurrency: string }>('POST', '/api/setup', body, quiet),
+  confirm: (body: { setupToken: string; code: string }) => apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/setup/confirm', body, quiet),
+};

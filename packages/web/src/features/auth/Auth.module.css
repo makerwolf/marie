@@ -1,0 +1,168 @@
+/* The centred page of sign-in and first-run setup (outside the app shell). */
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-6) var(--space-4) var(--space-7);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 34rem;
+  margin-bottom: var(--space-6);
+  font-weight: 650;
+  font-size: var(--text-lg);
+  letter-spacing: 0.02em;
+}
+
+.brand svg {
+  flex: none;
+}
+
+.tools {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.tools :global(.select) {
+  width: auto;
+  min-height: 2.25rem;
+  padding-block: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.panel {
+  width: 100%;
+  max-width: 34rem;
+}
+
+.panel > h1 {
+  margin-bottom: var(--space-2);
+}
+
+.lead {
+  color: var(--text-muted);
+  margin-bottom: var(--space-5);
+}
+
+/* Progress of the first-run setup: numbered, with the current step named, not only coloured. */
+.progress {
+  display: flex;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.progress li {
+  flex: 1;
+  padding-top: var(--space-2);
+  border-top: 3px solid var(--line);
+  color: var(--text-muted);
+}
+
+.progress li[aria-current='step'] {
+  border-top-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.progress li[data-done='true'] {
+  border-top-color: var(--ok);
+}
+
+.steps {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.enrol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+
+.enrol > :last-child {
+  flex: 1 1 14rem;
+}
+
+.key {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+}
+
+.meter {
+  display: flex;
+  gap: 3px;
+  margin-top: var(--space-1);
+}
+
+.meter > span {
+  flex: 1;
+  height: 0.35rem;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.meter > span[data-on='true'] {
+  background: var(--text);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.defaults {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.defaults dt {
+  color: var(--text-muted);
+}
+
+.defaults dd {
+  margin: 0;
+}
+
+@media (max-width: 30rem) {
+  .defaults {
+    grid-template-columns: 1fr;
+  }
+
+  .defaults dd {
+    margin-bottom: var(--space-2);
+  }
+}

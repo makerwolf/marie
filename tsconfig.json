@@ -45,6 +45,9 @@
     },
     {
       "path": "packages/server"
+    },
+    {
+      "path": "packages/web"
     }
   ]
 }

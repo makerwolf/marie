@@ -1,0 +1,236 @@
+import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { useMutation } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import { authApi, type Role } from '../api/auth';
+import { useSession, useSessionUpdater } from '../api/hooks';
+import { useI18n } from '../i18n';
+import { Icon } from '../ui/Icon';
+import { Mark } from '../ui/Mark';
+import { Popover } from '../ui/Popover';
+import { CommandPalette } from './CommandPalette';
+import { navItemsFor, type NavItem } from './nav';
+import { PaletteProvider, usePalette, usePaletteItems, type PaletteItem } from './palette';
+import styles from './Shell.module.css';
+import { ShortcutsHelp, isMac, useGlobalShortcuts } from './shortcuts';
+import { useTheme, type ThemeChoice } from './theme';
+
+function RoleBadge({ role }: { role: Role }) {
+  const { t } = useI18n();
+  if (role !== 'accountant_readonly') return null;
+  return <span className={styles['badge']}>{t('shell.role.readonly')}</span>;
+}
+
+function OrganizationSwitcher() {
+  const { t } = useI18n();
+  const session = useSession();
+  const updater = useSessionUpdater();
+  const navigate = useNavigate();
+  const mutation = useMutation({
+    mutationFn: (organizationId: string) => authApi.switchOrganization(organizationId),
+    onSuccess: async (next) => {
+      updater.set(next);
+      await navigate({ to: '/journal' });
+    },
+  });
+  const current = session.organization;
+  if (session.organizations.length < 2) {
+    return (
+      <p className={styles['org']}>
+        <Icon name="building" />
+        <span>{current.name}</span>
+      </p>
+    );
+  }
+  return (
+    <Popover
+      align="start"
+      label={t('shell.org.switch', { name: current.name })}
+      button={
+        <>
+          <Icon name="building" />
+          <span className={styles['orgName']}>{current.name}</span>
+          <Icon name="chevronDown" size={16} />
+        </>
+      }
+    >
+      {(close) => (
+        <div role="group" aria-label={t('shell.org.list')}>
+          {session.organizations.map((organization) => (
+            <button
+              key={organization.id}
+              type="button"
+              className="menu-item"
+              aria-current={organization.id === current.id}
+              onClick={() => {
+                close();
+                if (organization.id !== current.id) mutation.mutate(organization.id);
+              }}
+            >
+              <span>{organization.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+function UserMenu({ onShortcuts }: { onShortcuts: () => void }) {
+  const { t } = useI18n();
+  const session = useSession();
+  const updater = useSessionUpdater();
+  const navigate = useNavigate();
+  const { choice, setChoice } = useTheme();
+  const { locale, setLocale } = useI18n();
+  const signOut = useMutation({
+    mutationFn: () => authApi.signOut(),
+    // A sign-out that fails on the network still ends the page's session view: the cookie is HttpOnly, the server decides.
+    onSettled: async () => {
+      updater.clear();
+      await navigate({ to: '/sign-in' });
+    },
+  });
+  const nextTheme: Record<ThemeChoice, ThemeChoice> = { system: 'light', light: 'dark', dark: 'system' };
+  const themeLabel: Record<ThemeChoice, string> = { system: t('prefs.theme.system'), light: t('prefs.theme.light'), dark: t('prefs.theme.dark') };
+  return (
+    <Popover
+      label={t('shell.user.menu', { name: session.user.displayName })}
+      button={
+        <>
+          <Icon name="user" />
+          <span className={styles['userName']}>{session.user.displayName}</span>
+          <Icon name="chevronDown" size={16} />
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          <p className="menu-heading">
+            <strong>{session.user.displayName}</strong>
+            <br />
+            {session.user.email}
+          </p>
+          <hr className="menu-rule" />
+          <Link to="/settings" className="menu-item" onClick={close}>
+            <Icon name="settings" />
+            {t('nav.settings')}
+          </Link>
+          <button type="button" className="menu-item" onClick={() => setChoice(nextTheme[choice])}>
+            <Icon name={choice === 'dark' ? 'moon' : 'sun'} />
+            {t('shell.theme.cycle', { current: themeLabel[choice] })}
+          </button>
+          <button type="button" className="menu-item" onClick={() => setLocale(locale === 'en' ? 'de-AT' : 'en')}>
+            <Icon name="globe" />
+            {locale === 'en' ? 'Deutsch' : 'English'}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              close();
+              onShortcuts();
+            }}
+          >
+            <Icon name="keyboard" />
+            {t('shortcuts.title')}
+          </button>
+          <hr className="menu-rule" />
+          <button type="button" className="menu-item" onClick={() => signOut.mutate()}>
+            <Icon name="signOut" />
+            {t('shell.signOut')}
+          </button>
+        </>
+      )}
+    </Popover>
+  );
+}
+
+function ShellFrame() {
+  const { t } = useI18n();
+  const session = useSession();
+  const navigate = useNavigate();
+  const palette = usePalette();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const items = useMemo(() => navItemsFor(session.organization.role), [session.organization.role]);
+
+  const go = useCallback((item: NavItem) => void navigate({ to: item.to }), [navigate]);
+  const openPalette = useCallback(() => palette.setOpen(true), [palette]);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  useGlobalShortcuts({ openPalette, openHelp, go, items });
+
+  const { setChoice, choice } = useTheme();
+  const i18n = useI18n();
+  const paletteItems = useMemo<readonly PaletteItem[]>(
+    () => [
+      ...items.map((item): PaletteItem => ({ id: `nav:${item.id}`, group: 'navigate', label: t(item.label), hint: `g ${item.chord.toUpperCase()}`, keywords: `${item.id} ${item.to.slice(1)}`, run: () => go(item) })),
+      { id: 'action:theme', group: 'action', label: t('palette.action.theme'), keywords: 'theme dark light dunkel hell design', run: () => setChoice(choice === 'dark' ? 'light' : 'dark') },
+      { id: 'action:language', group: 'action', label: t('palette.action.language'), keywords: 'language english deutsch sprache', run: () => i18n.setLocale(i18n.locale === 'en' ? 'de-AT' : 'en') },
+      { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },
+    ],
+    // `t` changes with the locale; `choice` with the theme.
+    [items, t, go, setChoice, choice, i18n, openHelp],
+  );
+  usePaletteItems('shell', paletteItems);
+
+  return (
+    <div className={styles['shell']}>
+      <a className="skip-link" href="#main">
+        {t('shell.skip')}
+      </a>
+      <aside className={styles['side']}>
+        <div className={styles['brand']}>
+          <Mark />
+          <span>MARIE</span>
+        </div>
+        <nav aria-label={t('shell.nav')} className={styles['nav']}>
+          <ul>
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link to={item.to} className={styles['link']} activeProps={{ className: `${styles['link']} ${styles['active']}` }}>
+                  <Icon name={item.icon} />
+                  <span>{t(item.label)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className={styles['hintline']}>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={openPalette}>
+            <Icon name="search" size={16} />
+            <span>{t('palette.open')}</span>
+            <kbd>{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
+          </button>
+        </p>
+      </aside>
+      <header className={styles['top']}>
+        <div className={styles['topLeft']}>
+          <span className={styles['mobileMark']}>
+            <Mark size={28} />
+          </span>
+          <OrganizationSwitcher />
+          <RoleBadge role={session.organization.role} />
+        </div>
+        <div className={styles['topRight']}>
+          <button type="button" className={`btn btn-quiet ${styles['paletteButton']}`} onClick={openPalette} aria-label={t('palette.open')}>
+            <Icon name="search" />
+          </button>
+          <UserMenu onShortcuts={openHelp} />
+        </div>
+      </header>
+      <main id="main" className={styles['main']} tabIndex={-1}>
+        <Outlet />
+      </main>
+      <CommandPalette />
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} items={items} />
+    </div>
+  );
+}
+
+/** The frame of every screen behind the sign-in: navigation, organization, user menu, command palette, shortcuts. */
+export function Shell() {
+  return (
+    <PaletteProvider>
+      <ShellFrame />
+    </PaletteProvider>
+  );
+}
