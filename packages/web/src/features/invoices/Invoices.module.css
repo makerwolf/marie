@@ -1,0 +1,194 @@
+/* Invoices: the list, the draft editor with its preview, the issued invoice. */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  min-height: var(--tap);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[data-active='true'] {
+  color: var(--text);
+  font-weight: 650;
+  border-bottom-color: var(--accent);
+}
+
+.row a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sum {
+  font-weight: 650;
+}
+
+/* The editor: form and preview side by side on a wide window, two tabs on a phone. */
+.paneTabs {
+  display: none;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-4);
+}
+
+.paneTab {
+  padding: var(--space-3) var(--space-4);
+  min-height: var(--tap);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.paneTab[data-active='true'] {
+  color: var(--text);
+  font-weight: 650;
+  border-bottom-color: var(--accent);
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.formPane,
+.previewPane {
+  min-width: 0;
+}
+
+.previewPane {
+  height: 70vh;
+}
+
+@media (min-width: 64rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .previewPane {
+    position: sticky;
+    top: var(--space-4);
+    height: calc(100vh - 8rem);
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .paneTabs {
+    display: flex;
+  }
+
+  .formPane[data-active='false'],
+  .previewPane[data-active='false'] {
+    display: none;
+  }
+}
+
+.saveState {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.saveState[data-state='error'] {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.totals {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.totals > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+}
+
+.totals dt {
+  color: var(--text-muted);
+}
+
+.totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.grand {
+  border-top: 1px solid var(--line-strong);
+  padding-top: var(--space-2);
+  font-weight: 650;
+}
+
+.grand dt {
+  color: var(--text);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.issued {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .issued {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .issuedPdf {
+    position: sticky;
+    top: var(--space-4);
+    height: calc(100vh - 8rem);
+  }
+}
+
+.issuedPdf {
+  min-width: 0;
+  height: 70vh;
+}
+
+@media (max-width: 40rem) {
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

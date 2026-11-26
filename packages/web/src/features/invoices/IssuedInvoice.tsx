@@ -1,0 +1,578 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useId, useState } from 'react';
+import { fetchFileBytes } from '../../api/files';
+import { callCommand, type CommandOutput } from '../../api/client';
+import { ApiError } from '../../api/errors';
+import { commandQuery, useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { todayIso } from '../../i18n/format';
+import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { downloadBlob } from '../../lib/hooks';
+import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { DateField } from '../../ui/DateField';
+import { Dialog } from '../../ui/Dialog';
+import { Icon } from '../../ui/Icon';
+import { PageHeader } from '../../ui/PageHeader';
+import { addressLines } from '../contacts/model';
+import { EntryLines } from '../journal/JournalDetail';
+import { periodName, periodParams } from '../vat/vatModel';
+import { periodRefOf, useSubmittedFilings } from '../journal/lock';
+import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { type Doc } from './model';
+import styles from './Invoices.module.css';
+
+type Entry = CommandOutput<'journal.get'>;
+
+function StatusWord({ doc }: { doc: Doc }) {
+  const { t } = useI18n();
+  const key = doc.type === 'cancellation' ? 'invoices.type.cancellation' : `invoices.state.${doc.status}`;
+  const klass = doc.status === 'paid' ? 'status-posted' : doc.status === 'cancelled' ? 'status-r-rejected' : doc.status === 'partly_paid' ? 'status-v-prepared' : 'status-draft';
+  return (
+    <>
+      <span className={`status ${klass}`}>{t(key as 'invoices.state.paid')}</span>
+      {doc.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}
+    </>
+  );
+}
+
+// --- payment -----------------------------------------------------------------------------------------------------
+
+function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+  const i18n = useI18n();
+  const { t, locale, date } = i18n;
+  const client = useQueryClient();
+  const titleId = useId();
+  const [step, setStep] = useState<'form' | 'preview' | 'done'>('form');
+  const [dateText, setDateText] = useState(isoToInput(todayIso()));
+  const [amountText, setAmountText] = useState(minorToInput(doc.openAmount, locale));
+  const [account, setAccount] = useState<'bank' | 'cash'>('bank');
+  const [entry, setEntry] = useState<Entry | undefined>(undefined);
+  const [warnings, setWarnings] = useState<CommandOutput<'invoice.record_payment'>['warnings']>([]);
+  const when = parseDateText(dateText);
+  const amount = parseMoneyText(amountText);
+  const filings = useSubmittedFilings();
+
+  const refresh = async (): Promise<void> => {
+    for (const key of ['invoice.get', 'invoice.list', 'journal.list', 'journal.get', 'vat_return']) await client.invalidateQueries({ queryKey: ['command', key] });
+    await client.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'command' && String(query.queryKey[1]).startsWith('vat_return') });
+  };
+  const record = useMutation({
+    mutationFn: async () => {
+      const result = await callCommand('invoice.record_payment', { id: doc.id, paymentDate: when.ok ? when.iso : todayIso(), amount: amount.ok ? amount.minor : 0, account });
+      const drafted = await callCommand('journal.get', { id: result.entry.id });
+      return { result, drafted };
+    },
+    onSuccess: async ({ result, drafted }) => {
+      setEntry(drafted);
+      setWarnings(result.warnings);
+      setStep('preview');
+      await refresh();
+    },
+  });
+  const post = useMutation({
+    mutationFn: (entryId: string) => callCommand('journal.post', { id: entryId }),
+    onSuccess: async (posted) => {
+      setEntry(posted);
+      setStep('done');
+      await refresh();
+    },
+  });
+  const discard = useMutation({
+    mutationFn: (entryId: string) => callCommand('journal.draft.discard', { id: entryId }),
+    onSuccess: async () => {
+      setEntry(undefined);
+      setStep('form');
+      await refresh();
+    },
+  });
+
+  const error = record.error ?? post.error;
+  const periodLock = error instanceof ApiError && error.code === 'period_filed' && when.ok ? filings.data?.filings.find((filing) => filing.period.from <= when.iso && when.iso <= filing.period.to) : undefined;
+  const busy = record.isPending || post.isPending || discard.isPending;
+  const amountError = amount.ok ? undefined : amount.code === 'empty' ? t('form.required') : amount.code === 'ambiguous' ? t('invoice.line.price.ambiguous') : t('invoice.line.price.invalid');
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      labelledBy={titleId}
+      wide
+      footer={
+        step === 'form' ? (
+          <div className="cluster">
+            <button type="submit" form="payment-form" className="btn btn-primary" disabled={busy || !when.ok || !amount.ok}>
+              {t('payment.toPreview')}
+            </button>
+            <button type="button" className="btn" onClick={onClose}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        ) : step === 'preview' && entry !== undefined ? (
+          <div className="cluster">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post.mutate(entry.id)} data-testid="post-payment">
+              {t('payment.post')}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
+              {t('payment.discard')}
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={onClose}>
+              {t('book.later')}
+            </button>
+          </div>
+        ) : (
+          <div className="cluster">
+            {entry !== undefined && (
+              <Link to="/journal/$entryId" params={{ entryId: entry.id }} className="btn" onClick={onClose}>
+                {t('book.toEntry')}
+              </Link>
+            )}
+            <button type="button" className="btn btn-primary" onClick={onClose}>
+              {t('common.close')}
+            </button>
+          </div>
+        )
+      }
+    >
+      <div className="stack">
+        <h2 id={titleId}>{step === 'form' ? t('payment.title') : step === 'preview' ? t('payment.preview.title') : t('payment.done.title')}</h2>
+        {step === 'form' && (
+          <form
+            id="payment-form"
+            className="stack"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (when.ok && amount.ok) record.mutate();
+            }}
+          >
+            {record.error !== null && (
+              <div className="stack-sm">
+                <ErrorNotice error={record.error} />
+                {periodLock !== undefined && (
+                  <p data-testid="payment-period-link">
+                    <Link to="/vat/$kind/$year/$number" params={periodParams(periodRefOf(periodLock))} onClick={onClose}>
+                      {t('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
+                    </Link>
+                  </p>
+                )}
+              </div>
+            )}
+            <DateField label={t('payment.date')} text={dateText} onTextChange={setDateText} required />
+            <div className="field">
+              <label htmlFor="payment-amount">{t('payment.amount')}</label>
+              <input id="payment-amount" className="input" inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} aria-invalid={amountError === undefined ? undefined : true} style={{ maxWidth: '12rem' }} />
+              <div className="hint">{t('payment.amount.hint', { open: i18n.money(doc.openAmount, doc.currency) })}</div>
+              {amountError !== undefined && <div className="field-error">{amountError}</div>}
+            </div>
+            <fieldset>
+              <legend>{t('book.account')}</legend>
+              <div className="stack-sm">
+                {(['bank', 'cash'] as const).map((value) => (
+                  <label key={value} className="choice">
+                    <input type="radio" name="payment-account" checked={account === value} onChange={() => setAccount(value)} />
+                    <span>{t(`book.account.${value}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="hint">{t('payment.draftNote')}</p>
+          </form>
+        )}
+        {step === 'preview' && entry !== undefined && (
+          <div className="stack">
+            <Alert kind="info" live={false}>
+              <span>{t('payment.preview.lead')}</span>
+            </Alert>
+            {warnings.length > 0 && (
+              <Alert kind="warn" title={t('book.warnings.title')}>
+                <ul className="stack-sm" data-testid="payment-warnings">
+                  {warnings.map((warning, position) => (
+                    <li key={`${warning.code}-${position}`}>{i18n.has(`book.warning.${warning.code}`) ? t(`book.warning.${warning.code}` as 'book.warnings.title', { line: warning.lineIndex + 1 }) : warning.message}</li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+            <p>
+              <strong>{entry.description}</strong> · {date(entry.entryDate)}
+            </p>
+            <EntryLines entry={entry} />
+            {post.error !== null && (
+              <div className="stack-sm">
+                <Alert kind="error" title={t('book.postFailed.title')}>
+                  <span>{t('payment.postFailed.body')}</span>
+                </Alert>
+                <ErrorNotice error={post.error} />
+                {periodLock !== undefined && (
+                  <p data-testid="payment-period-link">
+                    <Link to="/vat/$kind/$year/$number" params={periodParams(periodRefOf(periodLock))} onClick={onClose}>
+                      {t('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
+                    </Link>
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {step === 'done' && entry !== undefined && (
+          <div className="stack">
+            <Alert kind="ok" live={false}>
+              <span>{t('payment.done.body')}</span>
+            </Alert>
+            <EntryLines entry={entry} />
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+// --- cancellation ------------------------------------------------------------------------------------------------
+
+function CancelDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const titleId = useId();
+  const [reason, setReason] = useState('');
+  const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  const cancel = useMutation({
+    mutationFn: () => callCommand('invoice.cancel', { id: doc.id, ...(reason.trim() !== '' && { reason: reason.trim() }), acknowledgedWarnings: acknowledged }),
+    onSuccess: async (result) => {
+      await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
+      await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
+      await client.invalidateQueries({ queryKey: ['command', 'number_sequence.list'] });
+      onClose();
+      await navigate({ to: '/invoices/$invoiceId', params: { invoiceId: result.cancellation.id } });
+    },
+  });
+  const error = cancel.error;
+  const needsAck = error instanceof ApiError && error.code === 'warnings_not_acknowledged';
+  const ids = needsAck ? [...new Set(error.message.match(/[\w.:-]+@[\w.[\]:-]+/gu) ?? [])] : [];
+  const hasPayments = error instanceof ApiError && error.code === 'has_payments';
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      labelledBy={titleId}
+      wide
+      footer={
+        <div className="cluster">
+          {needsAck && ids.length > 0 ? (
+            <button type="button" className="btn btn-danger" disabled={cancel.isPending} onClick={() => { setAcknowledged(ids); window.setTimeout(() => cancel.mutate(), 0); }}>
+              {t('cancel.acknowledgeAndCancel')}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-danger" disabled={cancel.isPending} onClick={() => cancel.mutate()} data-testid="confirm-cancel">
+              {t('cancel.confirm')}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </div>
+      }
+    >
+      <div className="stack">
+        <h2 id={titleId}>{t('cancel.title', { number: doc.number ?? '' })}</h2>
+        <Alert kind="warn" live={false} title={t('cancel.what.title')}>
+          <span>{t('cancel.what.body')}</span>
+        </Alert>
+        <label className="field" htmlFor="cancel-reason">
+          {t('cancel.reason')}
+        </label>
+        <textarea id="cancel-reason" className="input" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />
+        {hasPayments && (
+          <Alert kind="error" title={t('cancel.payments.title')}>
+            <span data-testid="cancel-has-payments">{t('cancel.payments.body')}</span>
+          </Alert>
+        )}
+        {error !== null && <ErrorNotice error={error} />}
+      </div>
+    </Dialog>
+  );
+}
+
+// --- the issued invoice ------------------------------------------------------------------------------------------
+
+export function IssuedInvoice({ doc }: { doc: Doc }) {
+  const i18n = useI18n();
+  const { t, money, date, dateTime, percentBp } = i18n;
+  const canPay = useCan('ledger:write');
+  const canIssue = useCan('invoices:issue');
+  const canWrite = useCan('invoices:write');
+  const navigate = useNavigate();
+  const [paying, setPaying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const contact = useQuery(commandQuery('contact.get', { id: doc.contactId }, 30_000));
+  const [downloading, setDownloading] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
+  const copy = useMutation({
+    mutationFn: () =>
+      callCommand('invoice.draft.create', {
+        contactId: doc.contactId,
+        language: doc.language,
+        priceMode: doc.priceMode,
+        ...(doc.headerText !== null && { headerText: doc.headerText }),
+        ...(doc.footerText !== null && { footerText: doc.footerText }),
+        ...(doc.paymentTerms !== null && { paymentTerms: doc.paymentTerms }),
+        lines: doc.lines.map((line) => ({
+          description: line.description,
+          quantity: line.quantity,
+          unit: line.unit,
+          unitPrice: line.unitPrice,
+          ...(line.discountBp !== null && { discountBp: line.discountBp }),
+          ...(line.discountAmount !== null && { discountAmount: line.discountAmount }),
+          accountId: line.accountId,
+          taxCodeKey: line.taxCodeKey,
+        })),
+      }),
+    onSuccess: (created) => navigate({ to: '/invoices/$invoiceId', params: { invoiceId: created.id } }),
+  });
+  const isCancellation = doc.type === 'cancellation';
+  const open = doc.status === 'issued' || doc.status === 'partly_paid';
+  const fileName = `${doc.number ?? 'rechnung'}.pdf`;
+  const download = async (): Promise<void> => {
+    if (doc.pdfFileId === null) return;
+    setDownloading(true);
+    setDownloadFailed(undefined);
+    try {
+      const { bytes } = await fetchFileBytes(doc.pdfFileId);
+      downloadBlob(fileName, new Blob([bytes], { type: 'application/pdf' }));
+    } catch (error) {
+      setDownloadFailed(error);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={doc.number ?? t('invoice.view.title')}
+        lead={<StatusWord doc={doc} />}
+        actions={
+          <>
+            {open && !isCancellation && canPay && (
+              <button type="button" className="btn btn-primary" onClick={() => setPaying(true)} data-testid="record-payment">
+                {t('payment.button')}
+              </button>
+            )}
+            {!isCancellation && doc.status !== 'cancelled' && canIssue && (
+              <button type="button" className="btn" onClick={() => setCancelling(true)} data-testid="cancel-invoice">
+                {t('cancel.button')}
+              </button>
+            )}
+            {!isCancellation && canWrite && (
+              <button type="button" className="btn" disabled={copy.isPending} onClick={() => copy.mutate()} data-testid="copy-invoice">
+                {t('invoice.copy')}
+              </button>
+            )}
+            <Link to="/invoices" className="btn btn-sm">
+              {t('invoice.back')}
+            </Link>
+          </>
+        }
+      />
+      {copy.error !== null && <ErrorNotice error={copy.error} />}
+      <div className={styles['issued']}>
+        <div className="stack-lg">
+          {doc.status === 'cancelled' && (
+            <Alert kind="warn" live={false} title={t('invoice.cancelled.title')}>
+              <span>{t('invoice.cancelled.body')}</span>
+            </Alert>
+          )}
+          {isCancellation && (
+            <Alert kind="info" live={false} title={t('invoice.cancellation.title')}>
+              <span>{t('invoice.cancellation.body')}</span>
+            </Alert>
+          )}
+          <section className="card stack" aria-labelledby="invoice-facts">
+            <h2 id="invoice-facts" className="h3">
+              {t('invoice.view.facts')}
+            </h2>
+            <dl className={styles['facts']}>
+              <div>
+                <dt>{t('invoice.customer')}</dt>
+                <dd>
+                  <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }}>
+                    {doc.contactSnapshot?.name ?? doc.contactName}
+                  </Link>
+                  {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}
+                  {doc.contactSnapshot?.vatId != null && <div className="mono">{doc.contactSnapshot.vatId}</div>}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('invoice.issueDate')}</dt>
+                <dd>{date(doc.issueDate, 'long')}</dd>
+              </div>
+              <div>
+                <dt>{t('invoice.view.service')}</dt>
+                <dd>{doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`}</dd>
+              </div>
+              <div>
+                <dt>{t('invoice.dueDate')}</dt>
+                <dd>{doc.dueDate === null ? '–' : date(doc.dueDate)}</dd>
+              </div>
+              <div>
+                <dt>{t('invoice.language')}</dt>
+                <dd>{t(doc.language === 'en' ? 'invoice.language.en' : 'invoice.language.de')}</dd>
+              </div>
+              {doc.issuedAt !== null && (
+                <div>
+                  <dt>{t('invoice.view.issuedAt')}</dt>
+                  <dd>{dateTime(doc.issuedAt)}</dd>
+                </div>
+              )}
+              {doc.links.map((link) => {
+                const otherId = link.fromDocumentId === doc.id ? link.toDocumentId : link.fromDocumentId;
+                const otherNumber = link.fromDocumentId === doc.id ? link.toNumber : link.fromNumber;
+                return (
+                  <div key={`${link.fromDocumentId}-${link.toDocumentId}`} data-testid="invoice-link">
+                    <dt>{t(link.fromDocumentId === doc.id ? 'invoice.link.cancels' : 'invoice.link.cancelledBy')}</dt>
+                    <dd>
+                      <Link to="/invoices/$invoiceId" params={{ invoiceId: otherId }}>
+                        {otherNumber ?? otherId}
+                      </Link>
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="muted">{t('invoice.view.frozen')}</p>
+          </section>
+
+          <section className="card stack" aria-labelledby="invoice-lines-title">
+            <h2 id="invoice-lines-title" className="h3">
+              {t('invoice.lines')}
+            </h2>
+            <div className="table-wrap" role="region" tabIndex={0} aria-label={t('invoice.lines')}>
+              <table data-testid="issued-lines">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('invoice.view.pos')}</th>
+                    <th scope="col">{t('invoice.line.description')}</th>
+                    <th scope="col" className="num">{t('invoice.line.quantity')}</th>
+                    <th scope="col" className="num">{t('invoices.col.net')}</th>
+                    <th scope="col" className="num">{t('invoice.totals.tax')}</th>
+                    <th scope="col" className="num">{t('invoices.col.gross')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {doc.lines.map((line) => (
+                    <tr key={line.position}>
+                      <td>{line.position}</td>
+                      <th scope="row" style={{ whiteSpace: 'pre-line' }}>{line.description}</th>
+                      <td className="num">{line.quantity} {t(`invoice.unit.${line.unit}`)}</td>
+                      <td className="num">{money(line.net, doc.currency)}</td>
+                      <td className="num">{money(line.tax, doc.currency)} ({percentBp(line.rateBp)})</td>
+                      <td className="num">{money(line.gross, doc.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <dl className={styles['totals']}>
+              {doc.totals.byRate.map((rate) => (
+                <div key={rate.taxCodeKey}>
+                  <dt>{t('invoice.totals.rateOnly', { rate: percentBp(rate.rateBp) })}</dt>
+                  <dd>{t('invoice.totals.rateValue', { net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</dd>
+                </div>
+              ))}
+              <div className={styles['grand']}>
+                <dt>{t('invoice.totals.gross')}</dt>
+                <dd className="num" data-testid="issued-gross">{money(doc.totals.gross, doc.currency)}</dd>
+              </div>
+              {!isCancellation && (
+                <>
+                  <div>
+                    <dt>{t('invoice.view.paid')}</dt>
+                    <dd className="num" data-testid="issued-paid">{money(doc.paidAmount, doc.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('invoices.col.open')}</dt>
+                    <dd className="num" data-testid="issued-open">{money(doc.openAmount, doc.currency)}</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+            {(doc.legalNotes ?? []).length > 0 && (
+              <div className="stack-sm">
+                {(doc.legalNotes ?? []).map((note) => (
+                  <p key={note.key} lang={doc.language === 'en' ? 'en' : 'de-AT'}>
+                    {note.texts[doc.language] ?? Object.values(note.texts)[0]}
+                    {note.wordingNeedsReview && <span className="muted"> ({t('invoice.notes.review')})</span>}
+                  </p>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {!isCancellation && (
+            <section className="card stack" aria-labelledby="payments-title">
+              <h2 id="payments-title" className="h3">
+                {t('payment.list.title')}
+              </h2>
+              {doc.payments.length === 0 ? (
+                <p className="muted">{t('payment.list.none')}</p>
+              ) : (
+                <div className="table-wrap" role="region" tabIndex={0} aria-label={t('payment.list.title')}>
+                  <table data-testid="payments">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('payment.date')}</th>
+                        <th scope="col" className="num">{t('payment.amount')}</th>
+                        <th scope="col">{t('book.account')}</th>
+                        <th scope="col">{t('invoices.col.status')}</th>
+                        <th scope="col">{t('payment.entry')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {doc.payments.map((payment) => (
+                        <tr key={payment.id} data-payment-state={payment.state}>
+                          <td>{date(payment.paymentDate)}</td>
+                          <td className="num">{money(payment.amount, doc.currency)}</td>
+                          <td>{t(`book.account.${payment.role}`)}</td>
+                          <td>{t(`payment.state.${payment.state}`)}</td>
+                          <td>
+                            <Link to="/journal/$entryId" params={{ entryId: payment.journalEntryId }}>
+                              {t('payment.entry.open')}
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+          {contact.isError && <ErrorNotice error={contact.error} />}
+        </div>
+
+        <div className={styles['issuedPdf']}>
+          {doc.pdfFileId === null ? (
+            <p className="muted">{t('invoice.view.noPdf')}</p>
+          ) : (
+            <div className="stack-sm" style={{ height: '100%' }}>
+              <div className="cluster">
+                <button type="button" className="btn" disabled={downloading} onClick={() => void download()} data-testid="download-pdf">
+                  <Icon name="download" />
+                  <span>{t('invoice.view.download')}</span>
+                </button>
+                <span className="muted">{doc.embeddedXml ? t('invoice.view.xml') : (doc.xmlSkippedReason ?? t('invoice.view.noXml'))}</span>
+              </div>
+              {downloadFailed !== undefined && <ErrorNotice error={downloadFailed} />}
+              <div style={{ flex: 1, minHeight: 0 }}>
+                <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {paying && <PaymentDialog doc={doc} onClose={() => setPaying(false)} />}
+      {cancelling && <CancelDialog doc={doc} onClose={() => setCancelling(false)} />}
+    </>
+  );
+}

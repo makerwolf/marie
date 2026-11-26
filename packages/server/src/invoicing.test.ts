@@ -146,7 +146,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
-    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
     expect(byName).toEqual({
       'organization_profile.get': ['invoices:read', 'read'],
       'organization_profile.set': ['invoices:write', 'draft'],
@@ -155,8 +155,11 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'contact.archive': ['contacts:write', 'draft'],
       'contact.list': ['contacts:read', 'read'],
       'contact.get': ['contacts:read', 'read'],
+      'identifier.check': ['contacts:read', 'read'],
+      'invoice.tax_suggestion': ['invoices:read', 'read'],
       'number_sequence.list': ['invoices:read', 'read'],
       'number_sequence.set': ['invoices:issue', 'irreversible'],
+      'number_sequence.preview': ['invoices:read', 'read'],
       'invoice.draft.create': ['invoices:write', 'draft'],
       'invoice.draft.update': ['invoices:write', 'draft'],
       'invoice.draft.discard': ['invoices:write', 'draft'],

@@ -1,6 +1,7 @@
 import type { de } from './messages-de';
 import { receiptsEn } from './messages-receipts-en';
 import { agentsEn } from './messages-agents-en';
+import { invoicesEn } from './messages-invoices-en';
 import { vatEn } from './messages-vat-en';
 
 /**
@@ -11,6 +12,7 @@ export const en: Record<keyof typeof de, string> = {
   ...receiptsEn,
   ...vatEn,
   ...agentsEn,
+  ...invoicesEn,
   // --- common
   'common.close': 'Close',
   'common.loading': 'Loading …',

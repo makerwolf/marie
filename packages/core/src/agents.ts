@@ -36,7 +36,7 @@ export interface AgentActivityEntry {
 
 /** What a command acted on, as far as the audit entry's output tells: enough to link to the entry or the receipt. */
 export interface ActivitySubject {
-  readonly kind: 'journal_entry' | 'receipt';
+  readonly kind: 'journal_entry' | 'receipt' | 'invoice' | 'contact';
   readonly id: string;
 }
 
@@ -50,6 +50,8 @@ const idOf = (value: unknown): string | undefined => (isRecord(value) && typeof 
 export function activitySubject(command: string, output: unknown): ActivitySubject | null {
   if (!isRecord(output)) return null;
   const entry = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'journal_entry', id });
+  const invoice = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'invoice', id });
+  const contact = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'contact', id });
   const receipt = (id: string | undefined): ActivitySubject | null => (id === undefined ? null : { kind: 'receipt', id });
   switch (command) {
     case 'journal.post':
@@ -61,6 +63,16 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
       return entry(idOf(output['entry']));
     case 'receipt.book':
       return entry(idOf(output['entry'])) ?? receipt(idOf(output['receipt']));
+    case 'invoice.draft.create':
+    case 'invoice.draft.update':
+    case 'invoice.issue':
+    case 'invoice.cancel':
+      return invoice(command === 'invoice.cancel' ? idOf(output['original']) : idOf(output));
+    case 'invoice.record_payment':
+      return invoice(idOf(output['document']));
+    case 'contact.create':
+    case 'contact.update':
+      return contact(idOf(output['contact']));
     case 'receipt.capture':
       return receipt(idOf(output['receipt']));
     case 'receipt.update':
@@ -162,7 +174,7 @@ export function registerAgentCommands(registry: CommandRegistry): void {
             channel: z.string(),
             confirmedByUserId: z.string().nullable(),
             pendingActionId: z.string().nullable(),
-            subject: z.object({ kind: z.enum(['journal_entry', 'receipt']), id: z.string() }).nullable(),
+            subject: z.object({ kind: z.enum(['journal_entry', 'receipt', 'invoice', 'contact']), id: z.string() }).nullable(),
           }),
         ),
         nextBeforeSeq: z.int().nullable(),

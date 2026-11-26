@@ -26,6 +26,7 @@ import {
   profileOf,
   requireContact,
   requireDocument,
+  supplyContextOf,
   taxEnvironment,
   todayOf,
   toDocumentOutput,
@@ -48,7 +49,7 @@ import {
   type OrganizationProfileFields,
   type OrganizationSnapshot,
 } from './repository.js';
-import { documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
 import { en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
@@ -427,6 +428,36 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
 
   registry.register(
     defineCommand({
+      name: 'invoice.tax_suggestion',
+      description:
+        'Read only: which tax code the country module suggests for a customer and a date of supply, with the reason in each language, the notes it brings, and every tax code that may be used on an invoice that day. ' +
+        'Without a verified rule `suggestions` is empty and `noSuggestionReason` says why: the user chooses a code by hand.',
+      input: z.object({ contactId: id, serviceTo: isoDate }),
+      output: z.object({
+        suggestions: z.array(z.object({ taxCodeKey: z.string(), reason: z.record(z.string(), z.string()), noteKeys: z.array(z.string()), isDefault: z.boolean(), source: sourceOutput })),
+        noSuggestionReason: z.record(z.string(), z.string()).nullable(),
+        allowedCodes: z.array(z.object({ key: z.string(), rateBp: z.int(), category: z.string(), labels: z.record(z.string(), z.string()) })),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const contact = await requireContact(context, input.contactId, { allowArchived: true });
+        const environment = await taxEnvironment(context, countries, input.serviceTo);
+        const resolution = environment.module.tax.resolve(supplyContextOf(environment, contact, input.serviceTo, environment.organization.country));
+        const allowedCodes = environment.codes
+          .filter((code) => code.direction !== 'input' && !['reverse_charge', 'intra_community'].includes(code.category) && (environment.scheme.chargesVat || code.category !== 'taxable'))
+          .map((code) => ({ key: code.key, rateBp: code.rate, category: code.category, labels: { ...(code.labels ?? {}) } }));
+        return {
+          suggestions: resolution.suggestions.map((suggestion) => ({ taxCodeKey: suggestion.taxCodeKey, reason: { ...suggestion.reason }, noteKeys: [...suggestion.noteKeys], isDefault: suggestion.isDefault, source: { ...suggestion.source } })),
+          noSuggestionReason: resolution.noSuggestionReason === undefined ? null : { ...resolution.noSuggestionReason },
+          allowedCodes,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'invoice.preview',
       description:
         'Render a draft as a PDF marked DRAFT, without a number. Nothing is stored: every call renders again, so there is nothing to clean up. ' +
@@ -499,7 +530,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const issued = await issueDraft(context, draft, {
           scope: 'invoice',
           organization: { ...profileFields(profile), profileId: profile.id },
-          contact: { contactId: contact.id, kind: contact.kind, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent },
+          contact: { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent },
           notes: evaluated.requiredNotes,
           cancels: null,
           acknowledged: input.acknowledgedWarnings,
@@ -627,7 +658,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       lines,
       cancels: { number: original.number, issueDate: original.issueDate },
     };
-    const checked = await checkDocument(context, countries, view, { ...original.contactSnapshot, kind: original.contactSnapshot.kind }, original.organizationSnapshot);
+    const checked = await checkDocument(context, countries, view, { ...original.contactSnapshot, isBusiness: original.contactSnapshot.isBusiness ?? original.contactSnapshot.kind === 'company' }, original.organizationSnapshot);
     return { original, draft, checked, organization: original.organizationSnapshot, contact: original.contactSnapshot };
   }
 
