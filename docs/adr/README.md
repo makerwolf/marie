@@ -25,6 +25,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0014](0014-receipt-benchmark.md) | Receipt benchmark as release gate | Accepted |
 | [0015](0015-tech-stack.md) | Tech stack | Accepted |
 | [0016](0016-persistence.md) | Persistence on PostgreSQL with integrity rules in the database | Accepted |
+| [0017](0017-rules-by-date-and-imported-years.md) | Rules by date, form mappings by form version, earlier years imported as booked | Accepted |
 
 ## Template
 

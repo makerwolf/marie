@@ -90,6 +90,12 @@ export interface AccountTable {
   kind: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
   active: Generated<boolean>;
   created_at: Created;
+  template_key: string | null;
+  system_role: string | null;
+  default_tax_code: string | null;
+  deductible_bp: Generated<number>;
+  visible_in_simple_mode: Generated<boolean>;
+  parent_id: string | null;
 }
 
 export interface FiscalPeriodTable {

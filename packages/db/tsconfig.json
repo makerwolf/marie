@@ -13,6 +13,9 @@
     },
     {
       "path": "../ledger"
+    },
+    {
+      "path": "../country-at"
     }
   ]
 }

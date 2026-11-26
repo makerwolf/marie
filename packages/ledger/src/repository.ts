@@ -15,6 +15,30 @@ export interface Account {
   readonly name: string;
   readonly kind: AccountKind;
   readonly active: boolean;
+  /** Key in the chart template the account was installed from; null for accounts the user made. */
+  readonly templateKey: string | null;
+  /** What the posting rules look for (e.g. the bank account); at most one account per role. */
+  readonly systemRole: string | null;
+  /** Tax code proposed for bookings on this account. The ledger never interprets it. */
+  readonly defaultTaxCode: string | null;
+  /** Share of the expense that is deductible for income tax, in basis points; 10000 is fully. */
+  readonly deductibleBp: number;
+  /** System accounts are hidden from cash-basis users. */
+  readonly visibleInSimpleMode: boolean;
+  readonly parentId: string | null;
+}
+
+/** What `createAccount` takes; everything but key, name and kind has a default. */
+export interface NewAccount {
+  readonly key: string;
+  readonly name: string;
+  readonly kind: AccountKind;
+  readonly templateKey?: string | undefined;
+  readonly systemRole?: string | undefined;
+  readonly defaultTaxCode?: string | undefined;
+  readonly deductibleBp?: number | undefined;
+  readonly visibleInSimpleMode?: boolean | undefined;
+  readonly parentId?: string | undefined;
 }
 
 export interface TaxSnapshot {
@@ -71,6 +95,8 @@ export interface EntryFilter {
 
 export type LedgerErrorCode =
   | 'duplicate_account_key'
+  | 'duplicate_template_key'
+  | 'duplicate_system_role'
   | 'unknown_account'
   | 'inactive_account'
   | 'not_found'
@@ -93,7 +119,8 @@ export class LedgerError extends Error {
 
 /** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
 export interface LedgerRepository {
-  createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account>;
+  createAccount(input: NewAccount): Promise<Account>;
+  /** Sorted by key. */
   listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]>;
   setAccountActive(id: string, active: boolean): Promise<Account>;
 

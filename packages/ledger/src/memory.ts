@@ -3,7 +3,7 @@ import { balancedPerCurrency } from './balance.js';
 import {
   LedgerError,
   type Account,
-  type AccountKind,
+  type NewAccount,
   type EntryFilter,
   type JournalEntry,
   type JournalEntrySummary,
@@ -21,11 +21,32 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   readonly #entries: JournalEntry[] = [];
   #lastSequenceNo = 0;
 
-  async createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account> {
+  async createAccount(input: NewAccount): Promise<Account> {
     if (this.#accounts.some((account) => account.key === input.key)) {
       throw new LedgerError('duplicate_account_key', `Account key "${input.key}" already exists.`);
     }
-    const account: Account = { id: randomUUID(), ...input, active: true };
+    if (input.templateKey !== undefined && this.#accounts.some((account) => account.templateKey === input.templateKey)) {
+      throw new LedgerError('duplicate_template_key', `Template key "${input.templateKey}" is already installed.`);
+    }
+    if (input.systemRole !== undefined && this.#accounts.some((account) => account.systemRole === input.systemRole)) {
+      throw new LedgerError('duplicate_system_role', `System role "${input.systemRole}" is already taken.`);
+    }
+    if (input.parentId !== undefined && !this.#accounts.some((account) => account.id === input.parentId)) {
+      throw new LedgerError('unknown_account', `No parent account ${input.parentId}.`);
+    }
+    const account: Account = {
+      id: randomUUID(),
+      key: input.key,
+      name: input.name,
+      kind: input.kind,
+      active: true,
+      templateKey: input.templateKey ?? null,
+      systemRole: input.systemRole ?? null,
+      defaultTaxCode: input.defaultTaxCode ?? null,
+      deductibleBp: input.deductibleBp ?? 10_000,
+      visibleInSimpleMode: input.visibleInSimpleMode ?? true,
+      parentId: input.parentId ?? null,
+    };
     this.#accounts.push(account);
     return account;
   }

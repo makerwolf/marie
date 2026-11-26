@@ -35,6 +35,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - **Started 2026-11-26:** persistence slice with tenancy, audit log, ledger
   entries and pending actions on PostgreSQL ([ADR-0016](adr/0016-persistence.md),
   [notes](spikes/0010-persistence-notes.md))
+- **Started 2026-11-26:** Austrian chart template for cash-basis accounting
+  (every category feeds one E 1a line), tax codes with their U 30 lines
+  (reverse charge, intra-community acquisition, services to EU businesses,
+  non-deductible input tax) and the command that installs a template
+  ([notes](spikes/0011-at-chart-tax-codes-notes.md)). Open: resolver, posting
+  rules, form computation, review by the tax advisor
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

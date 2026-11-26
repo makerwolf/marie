@@ -891,6 +891,14 @@ as fallback); imported entries are marked `source = import`; a mapping
 screen from sevdesk accounts to MARIE categories. The first step is a test
 export from the first user's real account.
 
+Decided on 2026-11-26 ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md)):
+closed years are imported as booked, with their sevdesk accounts as archived
+accounts and without recomputing filings; the switch happens at a year
+boundary with fixed assets, open items and the last VAT period taken over
+explicitly; the mapping to MARIE categories becomes optional. Whether the
+import alone satisfies the retention duty is a question for the tax advisor;
+until then the unchanged export is kept as well. **[?]**
+
 ---
 
 ## 12. Consolidated list of unverified points
