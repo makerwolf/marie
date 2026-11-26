@@ -68,9 +68,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([notes](spikes/0018-http-api-sign-in-notes.md)). Step 1b done: the React
   app with first-run setup, sign-in, shell with command palette, journal and
   settings, in German (Austria) and English, light and dark, tested in a
-  real browser ([notes](spikes/0019-web-shell-notes.md)). Open: receipt
-  inbox and review, approvals, VAT screens, passkeys, MCP and OAuth on the
-  real sign-in with stored grants
+  real browser ([notes](spikes/0019-web-shell-notes.md)). Step 2 done:
+  receipt inbox with upload, review screen with the document beside the
+  fields and the amount block computed on the server, booking with a preview
+  ([notes](spikes/0020-web-receipts-notes.md)). Open: approvals, VAT
+  screens, passkeys, MCP and OAuth on the real sign-in with stored grants
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided
