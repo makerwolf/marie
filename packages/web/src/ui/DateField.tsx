@@ -18,6 +18,7 @@ export function DateField({
   min,
   max,
   name,
+  id: idProp,
 }: {
   label: string;
   text: string;
@@ -31,9 +32,12 @@ export function DateField({
   min?: string;
   max?: string;
   name?: string;
+  /** A fixed id, for a place that links to the field (the validation panel). */
+  id?: string;
 }) {
   const { t, date } = useI18n();
-  const id = useId();
+  const generated = useId();
+  const id = idProp ?? generated;
   const parsed = parseDateText(text);
   let problem: string | undefined;
   if (parsed.ok) {

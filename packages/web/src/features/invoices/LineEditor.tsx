@@ -78,7 +78,7 @@ export function LineEditor({
   };
 
   return (
-    <li className="card stack-sm" data-line-index={index} data-dragging={dragging} onKeyDown={onKeyDown} {...dragProps} style={{ opacity: dragging ? 0.6 : 1 }}>
+    <li className="card stack-sm" data-line-index={index} data-dragging={dragging} onKeyDown={onKeyDown} {...dragProps}>
       <div className="cluster-between">
         <h3 className="h3" id={`${base}-title`}>
           {t('invoice.line.title', { number })}

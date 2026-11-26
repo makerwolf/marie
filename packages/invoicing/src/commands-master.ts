@@ -65,6 +65,17 @@ async function sequenceView(context: HandlerContext, sequence: NumberSequence): 
   return sequenceOutput.parse({ ...sequence, example: peeked?.number ?? null });
 }
 
+/** The reasons `parsePattern` gives, in both languages (the screens show the one of the person's language). */
+function localizedPatternProblem(message: string): Record<string, string> {
+  const longer = /longer than (\d+) characters/u.exec(message);
+  if (/may only contain/u.test(message)) return { 'de-AT': 'Ein Muster darf zwischen Klammern nur {YYYY}, {YY} und {seq:N} enthalten.', en: message };
+  if (/exactly one counter/u.test(message)) return { 'de-AT': 'Ein Muster braucht genau einen Zähler wie {seq:4}.', en: message };
+  if (/restarts every year/u.test(message)) return { 'de-AT': 'Ein Muster mit jährlichem Neubeginn muss {YYYY} oder {YY} enthalten, sonst würden Nummern doppelt vergeben.', en: message };
+  if (longer !== null) return { 'de-AT': `Eine Nummer wäre länger als ${longer[1]} Zeichen.`, en: message };
+  if (/characters a number may not contain/u.test(message)) return { 'de-AT': 'Das Muster druckt Zeichen, die eine Nummer nicht enthalten darf.', en: message };
+  return { 'de-AT': message, en: message };
+}
+
 export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -255,7 +266,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         'Read only: what a pattern, restart rule and next value would print (an example for an issue date today), whether the country module accepts them, and the warning to read before they are set: numbers that were issued stay as they are, ' +
         'and the series must continue without gaps.',
       input: z.object({ scope: z.enum(['invoice', 'cancellation']), pattern: z.string().max(60), reset: z.enum(['never', 'yearly']), nextValue: z.int().min(1).max(999_999_999) }),
-      output: z.object({ valid: z.boolean(), problem: z.string().nullable(), example: z.string().nullable(), alreadyIssued: z.boolean(), warning: z.record(z.string(), z.string()) }),
+      output: z.object({ valid: z.boolean(), problem: z.record(z.string(), z.string()).nullable(), example: z.string().nullable(), alreadyIssued: z.boolean(), warning: z.record(z.string(), z.string()) }),
       scope: 'invoices:read',
       risk: 'read',
       handler: async (input, context) => {
@@ -274,7 +285,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         try {
           parsePattern(input.pattern, input.reset, constraints);
         } catch (error) {
-          if (error instanceof RangeError) return { valid: false, problem: error.message, example: null, alreadyIssued, warning };
+          if (error instanceof RangeError) return { valid: false, problem: localizedPatternProblem(error.message), example: null, alreadyIssued, warning };
           throw error;
         }
         return { valid: true, problem: null, example: formatNumber(input.pattern, input.nextValue, Number(context.now.toISOString().slice(0, 4))), alreadyIssued, warning };

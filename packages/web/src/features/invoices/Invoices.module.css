@@ -83,8 +83,8 @@
 
   .previewPane {
     position: sticky;
-    top: var(--space-4);
-    height: calc(100vh - 8rem);
+    top: 5rem;
+    height: calc(100vh - 7rem);
   }
 }
 
@@ -177,8 +177,8 @@
 
   .issuedPdf {
     position: sticky;
-    top: var(--space-4);
-    height: calc(100vh - 8rem);
+    top: 5rem;
+    height: calc(100vh - 7rem);
   }
 }
 

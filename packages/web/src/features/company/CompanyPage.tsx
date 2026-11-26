@@ -252,7 +252,7 @@ function SequenceEditor({ sequence, onClose }: { sequence: Sequence; onClose: ()
               {t('sequence.example')} <strong className="mono">{preview.data.example}</strong>
             </>
           ) : preview.data?.valid === false && !unsettled ? (
-            <span className="field-error">{preview.data.problem}</span>
+            <span className="field-error">{preview.data.problem === null ? '' : localized(preview.data.problem, locale)}</span>
           ) : (
             <span className="muted">{t('common.loading')}</span>
           )}

@@ -347,12 +347,12 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
                 <ContactPicker value={header.contactId} current={{ id: doc.contactId, name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
               </div>
               <div className="cluster">
-                <DateField label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setH({ issueDate: text })} required readOnly={!canWrite} />
-                <DateField label={t('invoice.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} hint={t('invoice.service.hint')} />
+                <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setH({ issueDate: text })} required readOnly={!canWrite} />
+                <DateField id="invoice-serviceFrom" label={t('invoice.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} hint={t('invoice.service.hint')} />
                 <DateField label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />
               </div>
               <div className="cluster">
-                <DateField label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date', paymentDays: '' })} readOnly={!canWrite} hint={t('invoice.dueDate.hint')} />
+                <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date', paymentDays: '' })} readOnly={!canWrite} hint={t('invoice.dueDate.hint')} />
                 <div className="field">
                   <label htmlFor="invoice-paymentDays">{t('invoice.paymentDays')}</label>
                   <input id="invoice-paymentDays" className="input" inputMode="numeric" value={header.paymentDays} disabled={!canWrite} onChange={(event) => setH({ paymentDays: event.target.value, dueSource: 'days' })} style={{ maxWidth: '7rem' }} />

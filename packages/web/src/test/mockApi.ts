@@ -70,7 +70,7 @@ export function sessionView(overrides: Partial<{ role: 'owner' | 'member' | 'acc
     user: { id: 'u-1', email: 'maria@example.test', displayName: 'Maria Muster' },
     organization,
     organizations: overrides.organizations ?? [organization],
-    scopes: overrides.scopes ?? (role === 'accountant_readonly' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write']),
+    scopes: overrides.scopes ?? (role === 'accountant_readonly' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write']),
     session: { id: 's-1', expiresAt: '2026-12-03T10:00:00.000Z', idleTimeoutSeconds: 14_400 },
     commandsVersion: 'abc',
   };

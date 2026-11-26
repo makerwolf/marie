@@ -14,6 +14,11 @@ export function receiptsOf(entry: Pick<Entry, 'lines'>): string[] {
   return [...new Set(entry.lines.flatMap((line) => (line.receiptId === undefined ? [] : [line.receiptId])))];
 }
 
+/** The invoices an entry's lines belong to (the payment of an invoice carries its id on every line). */
+export function invoicesOf(entry: Pick<Entry, 'lines'>): string[] {
+  return [...new Set(entry.lines.flatMap((line) => (line.documentId === undefined ? [] : [line.documentId])))];
+}
+
 function TaxCell({ line, entryDate, nameOf }: { line: Line; entryDate: string; nameOf: (key: string, date: string) => string | undefined }) {
   const { t, percentBp, money, date } = useI18n();
   if (line.tax === undefined) return <span className="muted">–</span>;
@@ -196,6 +201,18 @@ export function JournalDetail({ entryId }: { entryId: string }) {
             </>
           )}
         </dd>
+        {invoicesOf(data).length > 0 && (
+          <>
+            <dt>{t('journal.invoice.label')}</dt>
+            <dd>
+              {invoicesOf(data).map((invoiceId) => (
+                <Link key={invoiceId} to="/invoices/$invoiceId" params={{ invoiceId }} data-testid="entry-invoice-link">
+                  {t('journal.invoice.open')}
+                </Link>
+              ))}
+            </dd>
+          </>
+        )}
         {data.postedAt !== null && (
           <>
             <dt>{t('journal.fact.postedAt')}</dt>

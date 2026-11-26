@@ -130,7 +130,7 @@ export function ValidationPanel({
   const errors = validation.issues.filter((issue) => issue.severity === 'error');
   const warnings = validation.issues.filter((issue) => issue.severity === 'warning');
   return (
-    <section className="card stack" aria-labelledby="validation-title" aria-busy={stale} data-testid="validation-panel" style={{ opacity: stale ? 0.7 : 1 }}>
+    <section className="card stack" aria-labelledby="validation-title" aria-busy={stale} data-testid="validation-panel">
       <h2 id="validation-title" className="h3">
         {t('invoice.validation.title')}
       </h2>
