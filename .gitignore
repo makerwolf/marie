@@ -17,3 +17,6 @@ coverage/
 
 # Benchmark result files (packages/bench).
 /packages/bench/results/
+
+# Worktrees of coding agents.
+/.claude/worktrees/
