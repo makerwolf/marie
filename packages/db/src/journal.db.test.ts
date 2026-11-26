@@ -274,6 +274,20 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       const second = await run((repo) => repo.listEntries({ limit: 2, order: 'newest', ...(first[1] !== undefined && { afterId: first[1].id }) }));
       expect(second.map((entry) => entry.id)).toEqual(newest.slice(2, 4).map((entry) => entry.id));
 
+      // By entry date, newest first; equal dates by creation, newest first; the cursor is stable across pages.
+      const byDate = await run((repo) => repo.listEntries({ limit: 200, order: 'date' }));
+      const expectedByDate = [...oldest].sort((a, b) => (a.entryDate === b.entryDate ? (a.id < b.id ? 1 : -1) : a.entryDate < b.entryDate ? 1 : -1));
+      expect(byDate.map((entry) => entry.id)).toEqual(expectedByDate.map((entry) => entry.id));
+      const paged: string[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await run((repo) => repo.listEntries({ limit: 3, order: 'date', ...(cursor !== undefined && { afterId: cursor }) }));
+        paged.push(...page.map((entry) => entry.id));
+        if (page.length < 3) break;
+        cursor = page[page.length - 1]?.id;
+      }
+      expect(paged).toEqual(expectedByDate.map((entry) => entry.id));
+
       const totals = await run((repo) => repo.debitTotals(oldest.map((entry) => entry.id)));
       expect(await run((repo) => repo.debitTotals([]))).toEqual(new Map());
       for (const entry of oldest) {

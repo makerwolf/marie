@@ -1,4 +1,4 @@
-import type { AgentActivityEntry, AgentGrantRecord, AgentGrantStore } from '@marie/core';
+import { activitySubject, type AgentActivityEntry, type AgentGrantRecord, type AgentGrantStore } from '@marie/core';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { bindTransaction } from './unit-of-work.js';
 import type { Database } from './schema.js';
@@ -90,6 +90,7 @@ export class PgAgentGrantStore implements AgentGrantStore {
       channel: String(row.entry['channel']),
       confirmedByUserId: typeof row.entry['confirmedByUserId'] === 'string' ? row.entry['confirmedByUserId'] : null,
       pendingActionId: typeof row.entry['pendingActionId'] === 'string' ? row.entry['pendingActionId'] : null,
+      subject: activitySubject(String(row.entry['command']), row.entry['output']),
     }));
   }
 }

@@ -25,6 +25,8 @@ export type FilingContribution = Omit<Contribution, 'lineId'> & { readonly journ
 export interface FilingLineData {
   readonly lineKey: string;
   readonly label?: string | undefined;
+  /** Wording by locale; resolved from the country module when a filing is read, not stored. */
+  readonly labels?: Readonly<Record<string, string>> | undefined;
   /** Minor units. */
   readonly amount: number;
   readonly origin: 'ledger' | 'derived';
@@ -39,6 +41,7 @@ export interface FilingSummaryItem {
   readonly estimate: boolean;
   readonly lineKey?: string | undefined;
   readonly note?: string | undefined;
+  readonly noteKey?: string | undefined;
 }
 
 /** What the computation said besides the figures; errors never get this far, so these are warnings. */

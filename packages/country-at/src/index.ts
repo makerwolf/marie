@@ -28,7 +28,7 @@ import {
   returnPeriodDates,
 } from '@marie/country-api';
 import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
-import { exportU30, finalizeU30 } from './uva/form.js';
+import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 
 export { E1A } from './chart.js';
@@ -663,6 +663,7 @@ export const austria: CountryModule = {
       assertKnown(to);
       return finalizeU30(input);
     },
+    lineLabels: (formKey, formVersion) => (formKey === U30_FORM_KEY && formVersion === '2026' ? u30LineLabels() : {}),
     exportFile(input) {
       const { from, to } = returnPeriodDates(input.period);
       assertKnown(from);

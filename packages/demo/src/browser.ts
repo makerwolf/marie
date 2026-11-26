@@ -13,6 +13,8 @@ interface Cookie {
 
 export class Browser {
   readonly cookies: Cookie[] = [];
+  /** The `Accept-Language` of every request, English unless a test says otherwise (the pages are read in one language). */
+  acceptLanguage = 'en';
 
   #store(url: URL, setCookie: string): void {
     const [pair = '', ...attributes] = setCookie.split(';').map((part) => part.trim());
@@ -42,6 +44,7 @@ export class Browser {
       .join('; ');
     const headers = new Headers(init.headers);
     if (header !== '') headers.set('cookie', header);
+    if (!headers.has('accept-language')) headers.set('accept-language', this.acceptLanguage);
     const response = await fetch(target, { ...init, headers, redirect: 'manual' });
     for (const cookie of response.headers.getSetCookie()) this.#store(target, cookie);
     return response;

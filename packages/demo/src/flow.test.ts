@@ -491,20 +491,76 @@ describe('token verification at the MCP endpoint', () => {
 });
 
 describe('interaction pages', () => {
-  it('sets anti-framing and no-store headers on login and consent pages and a per-response CSP nonce', async () => {
+  it('sets anti-framing and no-store headers on login and consent pages, and allows only stylesheets from its own origin', async () => {
     const app = await start();
     const login = await runAuthorization(app, { password: 'wrong-password-123' });
     const headers = login.result.page?.headers;
     expect(headers?.get('x-frame-options')).toBe('DENY');
     expect(headers?.get('content-security-policy')).toMatch(/frame-ancestors 'none'/);
     expect(headers?.get('content-security-policy')).toMatch(/default-src 'none'/);
-    expect(headers?.get('content-security-policy')).toMatch(/style-src 'nonce-[\w-]+'/);
+    expect(headers?.get('content-security-policy')).toMatch(/style-src 'self'(;|$)/);
+    expect(headers?.get('content-security-policy')).not.toMatch(/unsafe-inline|nonce-/);
     expect(headers?.get('cache-control')).toBe('no-store');
     expect(headers?.get('x-content-type-options')).toBe('nosniff');
     expect(login.result.page?.html).not.toContain('<script');
+    expect(login.result.page?.html).not.toContain('<style');
+    expect(login.result.page?.html).not.toMatch(/\sstyle=/);
     // Library-rendered error pages and endpoints carry the framing headers too.
     const bad = await fetch(`${app.issuer}/auth?client_id=nobody`);
     expect(bad.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('speaks German by default, English on request or by the browser language, remembers a manual choice, and serves its stylesheets itself', async () => {
+    const app = await start();
+    const { metadata } = await discover(app);
+    const { challenge } = pkcePair();
+    const authorizeUrl = `${metadata.authorization_endpoint}?${new URLSearchParams({
+      response_type: 'code',
+      client_id: DEMO_CLIENT.clientId,
+      redirect_uri: REDIRECT,
+      scope: 'notes:read',
+      resource: app.resourceUrl,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    }).toString()}`;
+    const page = async (browser: Browser, url = authorizeUrl): Promise<{ html: string; url: string }> => {
+      const step = await browser.follow(url, REDIRECT);
+      return { html: (await step.response?.text()) ?? '', url: step.url };
+    };
+
+    const german = new Browser();
+    german.acceptLanguage = 'fr-CH, de-AT;q=0.8, en;q=0.5';
+    const first = await page(german);
+    expect(first.html).toContain('<html lang="de-AT">');
+    expect(first.html).toContain('Anmelden');
+    expect(first.html).toContain('Benutzername');
+    expect(first.html).toContain('href="/oauth/assets/tokens.css"');
+
+    // No language we know: German, the first language of the product.
+    const other = new Browser();
+    other.acceptLanguage = 'fr-FR';
+    expect((await page(other)).html).toContain('<html lang="de-AT">');
+
+    // The manual switch is a link on the page; the choice is kept in a cookie for the rest of the flow.
+    const switched = await page(german, `${first.url}?lang=en`);
+    expect(switched.html).toContain('<html lang="en">');
+    expect(switched.html).toContain('Sign in to MARIE');
+    expect(german.cookies.some((cookie) => cookie.name === 'marie_lang' && cookie.value === 'en')).toBe(true);
+    expect((await page(german, first.url)).html).toContain('<html lang="en">');
+    // A made-up language is ignored.
+    expect((await page(german, `${first.url}?lang=xx`)).html).toContain('<html lang="en">');
+
+    // Both stylesheets come from this origin, as text/css, with a validator; nothing is inline.
+    for (const name of ['tokens.css', 'pages.css']) {
+      const response = await fetch(`${app.issuer}/assets/${name}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toMatch(/^text\/css/);
+      const etag = response.headers.get('etag') ?? '';
+      expect(etag).not.toBe('');
+      expect((await fetch(`${app.issuer}/assets/${name}`, { headers: { 'if-none-match': etag } })).status).toBe(304);
+      expect(await response.text()).toContain('--accent');
+    }
+    expect((await fetch(`${app.issuer}/assets/nothing.css`)).status).toBe(404);
   });
 
   async function reachConsent(app: DemoApp) {

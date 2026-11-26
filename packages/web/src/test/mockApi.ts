@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 export interface Call {
   readonly method: string;
   readonly path: string;
+  readonly query: URLSearchParams;
   readonly body: any;
   readonly headers: Headers;
 }
@@ -24,6 +25,7 @@ export function mockApi(routes: Record<string, Handler>) {
     const call: Call = {
       method,
       path: url.pathname,
+      query: url.searchParams,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       headers: new Headers(init?.headers),
     };
@@ -111,6 +113,8 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
     'GET /api/auth/sessions': () => ok({ sessions: [] }),
+    'POST /api/commands/vat_return.list': () => ok({ filings: [], nextAfterId: null }),
+    'GET /api/pending-actions': () => ok({ pendingActions: [], nextBefore: null }),
     'POST /api/commands/tax_code.list': () =>
       ok({ codes: [{ key: 'AT:vat.standard', direction: 'both', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } }] }),
     ...overrides,

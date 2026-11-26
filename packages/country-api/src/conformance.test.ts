@@ -31,7 +31,7 @@ function moduleWith(options: { accounts?: readonly ChartTemplateAccount[]; codes
       rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: input.supplyDate === undefined, source }),
     },
     chart: { template: () => options.accounts ?? [account('XX:a')], systemAccounts: () => (options.roles ?? {}) as never },
-    forms: { finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); }, versions: () => options.forms ?? [{ formKey: 'XX:F', version: '1', validFrom: '2026-01-01', validUntil: '2026-12-31', status: 'published', source }] },
+    forms: { lineLabels: () => ({}), finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); }, versions: () => options.forms ?? [{ formKey: 'XX:F', version: '1', validFrom: '2026-01-01', validUntil: '2026-12-31', status: 'published', source }] },
     thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
     retention: { retainUntil: () => '2030-12-31' },
     conformance: { fixtures: () => [{ kind: 'retention', name: 'r', recordType: 'journal', relatesTo: '2026-01-01', expectRetainUntil: '2030-12-31', source }] },

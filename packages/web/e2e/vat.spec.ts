@@ -84,6 +84,12 @@ test('overview: the periods of the year with their state', async () => {
   await expect(july).toContainText('Zahlen vorhanden');
   await expect(july).toContainText(/Guthaben 30,00\s€/u);
   await expect(table.getByRole('row', { name: /August 2026/u })).toContainText('Nichts gebucht');
+  // The "Hinweise" cell is a real table cell in every row, so the row dividers run through the whole table.
+  const cells = await table.getByTestId('notes-cell').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).display));
+  expect(cells).toHaveLength(12);
+  expect(new Set(cells)).toEqual(new Set(['table-cell']));
+  const borders = await table.locator('tbody tr').evaluateAll((rows) => rows.slice(0, -1).map((row) => Array.from(row.children).map((cell) => getComputedStyle(cell).borderBottomWidth)));
+  for (const row of borders) expect(new Set(row), 'every cell of a row has the same divider').toEqual(new Set(['1px']));
   await captureScreen(page, '40-vat-overview');
   await page.getByRole('radio', { name: 'Quartale' }).check();
   await expect(page.getByRole('table', { name: 'Meldezeiträume des Jahres' }).getByRole('row')).toHaveCount(5);
@@ -179,6 +185,17 @@ test('the lock: a booking into July is refused in plain words; a reversal does n
   await page.goto('/vat/month/2026/7');
   await expect(page.getByTestId('vat-lines').locator('tr[data-line="060"]')).toContainText(/30,00\s€/u);
   await expect(page.getByTestId('vat-compare')).toHaveCount(0);
+
+  // The lock is said where the entry and its receipt are shown, with a link to the period.
+  await page.goto(`/journal/${entries['first']}`);
+  const lock = page.getByTestId('entry-lock');
+  await expect(lock).toContainText('Juli 2026');
+  await expect(lock).toContainText('kann nicht storniert werden');
+  await captureScreen(page, '47-entry-locked');
+  await lock.getByRole('link', { name: /Zum Zeitraum Juli 2026/u }).click();
+  await expect(page.getByRole('heading', { name: 'Juli 2026', level: 1 })).toBeVisible();
+  await page.goto(`/receipts/${receipts['first']}`);
+  await expect(page.getByTestId('entry-lock-note').first()).toContainText('gesperrt (Zeitraum Juli 2026 eingereicht)');
 });
 
 test('start a correction: the period is open again, the state shows it', async () => {

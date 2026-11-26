@@ -1,8 +1,9 @@
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { authApi, type Role } from '../api/auth';
 import { useSession, useSessionUpdater } from '../api/hooks';
+import { pendingListQuery } from '../api/pending';
 import { useI18n } from '../i18n';
 import { Icon } from '../ui/Icon';
 import { Mark } from '../ui/Mark';
@@ -145,6 +146,20 @@ function UserMenu({ onShortcuts }: { onShortcuts: () => void }) {
   );
 }
 
+/** The number of open approvals, asked again every 30 seconds while the window is in front and whenever it gets focus. */
+function ApprovalsBadge() {
+  const { t } = useI18n();
+  const { data } = useQuery(pendingListQuery);
+  const count = data?.pendingActions.length ?? 0;
+  if (count === 0) return null;
+  return (
+    <span className={styles['count']} role="status" data-testid="approvals-badge">
+      <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+      <span className="visually-hidden">{t('approvals.badge', { count })}</span>
+    </span>
+  );
+}
+
 function ShellFrame() {
   const { t } = useI18n();
   const session = useSession();
@@ -189,6 +204,7 @@ function ShellFrame() {
                 <Link to={item.to} className={styles['link']} activeProps={{ className: `${styles['link']} ${styles['active']}` }}>
                   <Icon name={item.icon} />
                   <span>{t(item.label)}</span>
+                  {item.id === 'approvals' && <ApprovalsBadge />}
                 </Link>
               </li>
             ))}

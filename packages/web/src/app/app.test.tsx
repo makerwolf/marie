@@ -171,7 +171,7 @@ describe('the shell', () => {
     mockApi(signedInRoutes());
     renderApp('/journal');
     const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Belege', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Einstellungen']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Belege', 'Freigaben', 'Agenten', 'Journal', 'Umsatzsteuer', 'Einstellungen']);
     expect(within(nav).getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -180,7 +180,8 @@ describe('the shell', () => {
     const user = userEvent.setup();
     renderApp('/journal');
     await user.click(await screen.findByRole('link', { name: 'Freigaben' }));
-    expect(await screen.findByTestId('coming-next')).toHaveTextContent('Kommt mit dem nächsten Schritt');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Freigaben' })).toBeInTheDocument();
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
   });
 
   it('a read-only accountant sees no approvals and is told why in the settings', async () => {
@@ -356,7 +357,7 @@ describe('journal', () => {
     await user.click(await screen.findByRole('button', { name: 'Weitere laden' }));
     expect(await screen.findByRole('link', { name: 'Zweite Seite' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
-    expect(api.callsTo('POST /api/commands/journal.list').map((call) => call.body)).toEqual([{ limit: 25, order: 'newest' }, { limit: 25, order: 'newest', afterId: 'e-1' }]);
+    expect(api.callsTo('POST /api/commands/journal.list').map((call) => call.body)).toEqual([{ limit: 25, order: 'date' }, { limit: 25, order: 'date', afterId: 'e-1' }]);
   });
 
   it('the detail shows the lines with account names, tax fields and the link to the receipt', async () => {

@@ -1,0 +1,61 @@
+/** What the approvals screen needs to know about a pending action, kept apart from the components so it can be tested on its own. */
+import type { Translator } from '../../i18n';
+import type { Entry } from '../journal/shared';
+
+export type Json = Record<string, unknown>;
+
+export const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The title of a command in plain words; a command without a title (a new one) is shown by its name, not hidden. */
+export function commandTitle(i18n: Pick<Translator, 't' | 'has'>, command: string): string {
+  const key = `approvals.cmd.${command}`;
+  return i18n.has(key) ? i18n.t(key) : i18n.t('approvals.cmd.unknown', { command });
+}
+
+/** An entry as `journal.get` returns it. The preview of a posting carries one; anything else is shown generically, never guessed at. */
+export function asEntry(value: unknown): Entry | undefined {
+  if (!isRecord(value) || typeof value['entryDate'] !== 'string' || !Array.isArray(value['lines'])) return undefined;
+  const lines = value['lines'];
+  const valid = lines.every((line) => isRecord(line) && typeof line['accountId'] === 'string' && typeof line['amount'] === 'number' && typeof line['currency'] === 'string');
+  return valid ? (value as unknown as Entry) : undefined;
+}
+
+export interface ChartPreview {
+  readonly wouldCreate: readonly { readonly key: string; readonly name: string; readonly kind: string }[];
+  readonly existing: number;
+}
+
+export function asChartPreview(value: unknown): ChartPreview | undefined {
+  if (!isRecord(value) || !Array.isArray(value['wouldCreate']) || typeof value['existing'] !== 'number') return undefined;
+  const items = value['wouldCreate'];
+  if (!items.every((item) => isRecord(item) && typeof item['name'] === 'string' && typeof item['key'] === 'string')) return undefined;
+  return value as unknown as ChartPreview;
+}
+
+export interface FilingPreview {
+  readonly period: { readonly from: string; readonly to: string };
+  readonly submittedOn?: string;
+  readonly payable?: number;
+}
+
+/** The period, and for a submission the date and the estimated amount, from the preview of the two VAT commands. */
+export function asFilingPreview(command: string, preview: unknown): FilingPreview | undefined {
+  if (!isRecord(preview)) return undefined;
+  const filing = preview[command === 'vat_return.mark_submitted' ? 'wouldSubmit' : 'wouldSupersede'];
+  if (!isRecord(filing) || !isRecord(filing['period'])) return undefined;
+  const { from, to } = filing['period'];
+  if (typeof from !== 'string' || typeof to !== 'string') return undefined;
+  const summary = Array.isArray(preview['summary']) ? preview['summary'].find((item) => isRecord(item) && item['key'] === 'payable') : undefined;
+  return {
+    period: { from, to },
+    ...(typeof preview['submittedOn'] === 'string' && { submittedOn: preview['submittedOn'] }),
+    ...(isRecord(summary) && typeof summary['amount'] === 'number' && { payable: summary['amount'] }),
+  };
+}
+
+/** Where to look at what an approved command did: the entry it posted or reversed, or the VAT screen. */
+export function resultLink(command: string, output: unknown): { readonly kind: 'entry'; readonly id: string } | { readonly kind: 'vat' } | undefined {
+  if ((command === 'journal.post' || command === 'journal.reverse') && isRecord(output) && typeof output['id'] === 'string') return { kind: 'entry', id: output['id'] };
+  if (command.startsWith('vat_return.')) return { kind: 'vat' };
+  return undefined;
+}

@@ -153,6 +153,8 @@ export interface PendingAction {
   readonly channel: Channel;
   readonly status: PendingStatus;
   readonly decidedByUserId?: string;
+  /** When the decision was made (ISO timestamp); set together with `decidedByUserId`. */
+  readonly decidedAt?: string;
   /**
    * What the command would do, computed by MARIE from the stored input when
    * the action was queued. Never taken from the agent.
@@ -351,7 +353,7 @@ export class CommandExecutor {
         { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
         { confirmedByUserId: context.actor.id, pendingActionId: action.id },
       );
-      await scope.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id });
+      await scope.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
       return result;
     });
   }
@@ -360,7 +362,7 @@ export class CommandExecutor {
     return this.#unit.run(context, async (scope): Promise<DecisionResult> => {
       const checked = await this.#checkDecision(scope, pendingActionId, context);
       if ('status' in checked) return checked;
-      await scope.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id });
+      await scope.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
       return { status: 'declined', pendingActionId };
     });
   }

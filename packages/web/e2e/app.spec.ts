@@ -89,17 +89,18 @@ test('first run: account, authenticator, recovery codes, first sign-in, tax sett
   await captureScreen(page, '06-journal-empty');
 });
 
-test('shell: navigation, honest placeholders, command palette, shortcuts help', async () => {
+test('shell: navigation, command palette, shortcuts help', async () => {
   await page.goto('/journal');
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
-  for (const name of ['Belege', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
+  for (const name of ['Belege', 'Freigaben', 'Agenten', 'Journal', 'Umsatzsteuer', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
 
   await nav.getByRole('link', { name: 'Belege' }).click();
   await expect(page.getByRole('heading', { name: 'Belege', level: 1 })).toBeVisible();
   await nav.getByRole('link', { name: 'Freigaben' }).click();
-  await expect(page.getByTestId('coming-next')).toContainText('Kommt mit dem nächsten Schritt');
-  await captureScreen(page, '07-approvals-coming');
+  await expect(page.getByRole('heading', { name: 'Freigaben', level: 1 })).toBeVisible();
+  await expect(page.getByText('Keine offenen Freigaben')).toBeVisible();
+  await captureScreen(page, '07-approvals-empty');
   await page.goto('/vat');
   await expect(page.getByRole('heading', { name: 'Umsatzsteuer', level: 1 })).toBeVisible();
 

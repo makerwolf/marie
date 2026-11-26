@@ -54,6 +54,7 @@ const toy: CountryModule = {
   chart: { template: () => [], systemAccounts: () => ({}) },
   // the toy module knows the periods of 2025 and 2026, as the real one knows 2026: a computation for 2024 would be refused anyway
   forms: {
+    lineLabels: () => ({}),
     versions: (date) => {
       if (date < '2024-01-01') throw new OutsideKnowledgeError('XX', date, '2024-01-01', '2030-12-31');
       return [{ formKey: 'XX:vat', version: '1', purpose: 'periodic_vat_return', validFrom: '2024-01-01', validTo: null, status: 'published', source }] as never;

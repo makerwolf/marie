@@ -23,6 +23,7 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import type { ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
+import { organizationOf } from './tax-profile.js';
 import {
   FILING_STORE,
   type Filing,
@@ -81,6 +82,15 @@ export function toFilingOutput(filing: Filing): z.output<typeof filingOutput> {
     discardedAt: filing.discardedAt,
     correctsFilingId: filing.correctsFilingId,
   });
+}
+
+/**
+ * The wording of the lines by locale is not stored with a filing (the stored line keeps the form's own text): it comes from the
+ * country module whenever a filing is read, so a stored filing shows in every language the module has.
+ */
+async function withWording(filing: FilingDetail, context: HandlerContext, countries: CountryRegistry): Promise<FilingDetail> {
+  const labels = countries.get((await organizationOf(context)).country).forms.lineLabels(filing.formKey, filing.formVersion);
+  return { ...filing, lines: filing.lines.map((line) => (labels[line.lineKey] === undefined ? line : { ...line, labels: labels[line.lineKey] })) };
 }
 
 export function toFilingDetailOutput(filing: FilingDetail): z.output<typeof filingDetailOutput> {
@@ -275,7 +285,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
           correctsFilingId: corrects?.id ?? null,
           actor: { type: context.actor.type, id: context.actor.id },
         });
-        return { ...toFilingDetailOutput(created), replacedFilingId: replaced };
+        return { ...toFilingDetailOutput(await withWording(created, context, countries)), replacedFilingId: replaced };
       },
     }),
   );
@@ -411,7 +421,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
       handler: async ({ filingId }, context) => {
         const filing = await filings(context).get(filingId);
         if (filing === undefined) throw new VatReturnError('filing_not_found', `No filing ${filingId}.`);
-        return toFilingDetailOutput(filing);
+        return toFilingDetailOutput(await withWording(filing, context, countries));
       },
     }),
   );

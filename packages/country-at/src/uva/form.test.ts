@@ -27,6 +27,16 @@ describe('forms.finalize for the U 30', () => {
     expect(Object.fromEntries(result.summary.map((s) => [s.key, s.amount]))).toEqual({ output_tax: 240_00, input_tax: 160_00, payable: 80_00 });
   });
 
+  it('words every line in German and in English, and gives the estimate note a key', () => {
+    const result = finalize({ '000': 1000_00, '022': 1000_00 });
+    expect(result.lines.find((l) => l.lineKey === '022')?.labels).toEqual({ 'de-AT': '20% Normalsteuersatz', en: 'Standard rate 20%' });
+    const wording = austria.forms.lineLabels('AT:U30', '2026');
+    expect(Object.keys(wording)).toHaveLength(45);
+    expect(Object.values(wording).every((byLocale) => (byLocale['de-AT'] ?? '') !== '' && (byLocale['en'] ?? '') !== '')).toBe(true);
+    expect(austria.forms.lineLabels('AT:U30', 'nope')).toEqual({});
+    expect(result.summary.find((s) => s.key === 'payable')).toMatchObject({ noteKey: 'estimate_inferred' });
+  });
+
   it('moves a negative base to line 090 and out of line 000, and says so', () => {
     const result = finalize({ '000': 600_00, '022': 700_00, '029': -100_00 });
     expect(lineOf(result)).toEqual({ '000': 700_00, '022': 700_00, '090': -10_00 });

@@ -23,6 +23,7 @@ import {
 } from '@marie/country-api';
 import { checkU30 } from './checks.js';
 import { type Kz, U30_LINES, isKz, lineOf } from './lines.js';
+import { U30_LABELS_EN } from './lines-en.js';
 import { type Cents, UvaError, type U30Return, assertSupportedPeriod, estimatePayable, taxOn } from './u30.js';
 import { UvaValidationError, writeU30 } from './xml.js';
 
@@ -78,6 +79,16 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
   return { lines, derived, problems };
 }
 
+/** German is the form's own wording; English is the module's unofficial translation. */
+export function labelsOf(kz: Kz): Readonly<Record<string, string>> {
+  return { 'de-AT': lineOf(kz).label, en: U30_LABELS_EN[kz] };
+}
+
+/** The wording of every line of the form, by line key and locale. */
+export function u30LineLabels(): Readonly<Record<string, Readonly<Record<string, string>>>> {
+  return Object.fromEntries(U30_LINES.map((line) => [line.kz, labelsOf(line.kz)]));
+}
+
 const summaryLabels = {
   output: 'Tax owed (sum of the tax of lines 022 to 088 and of the tax lines)',
   input: 'Input tax deducted (lines 060 to 064 less line 062)',
@@ -109,6 +120,7 @@ export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
         amount: estimate.payable,
         estimate: true,
         lineKey: '095',
+        noteKey: 'estimate_inferred',
         note: 'FinanzOnline computes line 095 and the file does not carry it; the formula and the rounding are inferred, not documented by the BMF.',
       },
     );
@@ -121,6 +133,7 @@ export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
     lineKey: kz,
     amount: lines[kz] ?? 0,
     label: lineOf(kz).label,
+    labels: labelsOf(kz),
     origin: derived.has(kz) ? 'derived' : 'ledger',
   }));
   return { lines: result, problems, summary };

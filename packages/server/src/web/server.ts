@@ -16,7 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { createCommandRegistry } from '../commands.js';
 import { createAgentLogin } from './agent-login.js';
-import { createApiHandler } from './api.js';
+import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
 import { roleScopes } from './catalog.js';
 import { ensureSigningKeys, sealTotpSecrets } from './keys.js';
@@ -113,6 +113,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const stage = await auth.setupStage();
   const setupToken = stage === 'complete' ? undefined : await auth.issueSetupToken();
 
+  let connection: AgentConnectionInfo | undefined;
   const transport = { trustedProxies: options.trustedProxies ?? 0, publicOrigin: options.publicOrigin };
   const api = createApiHandler({
     db: options.db,
@@ -124,6 +125,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,
+    agentConnection: () => connection,
     onCommandError: (report) => log(formatCommandError(report)),
     log,
   });
@@ -161,6 +163,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     // Native client: loopback redirects may use any port (RFC 8252, honoured by oidc-provider).
     redirectUris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
   };
+  connection = { mcpUrl: resourceUrl, issuer, clientId: client.clientId };
 
   const authorizationServer = await createAuthorizationServer({
     issuer,

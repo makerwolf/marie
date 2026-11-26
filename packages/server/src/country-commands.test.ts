@@ -171,6 +171,20 @@ describe('commands of the receipt review screen', () => {
     expect(oldest[1]).toMatchObject({ debitTotals: [{ currency: 'EUR', amount: 2500 }], sourceId: null });
     const page = await run(env, 'journal.list', { order: 'newest', limit: 2 });
     expect((page['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-03', 'E 2026-03-02']);
+    // A late-booked entry with an older date still sorts by its date.
+    const late = await run(env, 'journal.draft.create', {
+      entryDate: '2026-02-15',
+      description: 'E late',
+      lines: [
+        { accountId: expense['id'], amount: 100, currency: 'EUR' },
+        { accountId: asset['id'], amount: -100, currency: 'EUR' },
+      ],
+    });
+    await run(env, 'journal.post', { id: late['id'] });
+    const byDate = await run(env, 'journal.list', { order: 'date', limit: 2 });
+    expect((byDate['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-03', 'E 2026-03-02']);
+    const byDateNext = await run(env, 'journal.list', { order: 'date', limit: 2, afterId: byDate['nextAfterId'] });
+    expect((byDateNext['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-01', 'E late']);
     const next = await run(env, 'journal.list', { order: 'newest', limit: 2, afterId: page['nextAfterId'] });
     expect((next['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-01']);
   });

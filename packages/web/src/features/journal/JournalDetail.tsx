@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Journal.module.css';
+import { EntryLock } from './lock';
 import { StatusBadge, useAccounts, useEntry, type Entry } from './shared';
 import { useTaxCodeNames } from './taxNames';
 
@@ -212,6 +213,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
           </>
         )}
       </dl>
+      <EntryLock entry={data} />
       <EntryLines entry={data} />
       <TechnicalDetails entry={data} />
     </>

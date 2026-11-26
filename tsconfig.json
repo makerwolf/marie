@@ -5,6 +5,9 @@
       "path": "packages/country-api"
     },
     {
+      "path": "packages/shared-ui"
+    },
+    {
       "path": "packages/core"
     },
     {

@@ -132,8 +132,12 @@ export interface EntryFilter {
   readonly limit: number;
   /** Keyset cursor: only entries after this one in the chosen order. */
   readonly afterId?: string;
-  /** `oldest` (default): by creation, oldest first. `newest`: the reverse; the cursor then pages towards older entries. */
-  readonly order?: 'oldest' | 'newest';
+  /**
+   * `oldest` (default): by creation, oldest first. `newest`: the reverse; the cursor then pages towards older entries.
+   * `date`: by entry date, newest first, equal dates by creation, newest first; the cursor is the last entry of the
+   * previous page and the position is the stable pair (entry date, id).
+   */
+  readonly order?: 'oldest' | 'newest' | 'date';
 }
 
 /** What an entry is worth: the sum of its debit lines per currency. */

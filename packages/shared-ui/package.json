@@ -1,0 +1,26 @@
+{
+  "name": "@marie/shared-ui",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "What the browser app and the server-rendered sign-in and consent pages share: the design tokens (one stylesheet) and the plain-language wording of scopes and risk classes, in German and English",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./tokens.css": "./tokens.css"
+  },
+  "files": [
+    "dist",
+    "tokens.css"
+  ],
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}
