@@ -1,0 +1,275 @@
+/**
+ * Ledger commands (docs/ARCHITECTURE.md, docs/adr/0011). Country-neutral:
+ * tax codes are opaque keys, accounts have no chart template yet.
+ *
+ * Scopes: `ledger:read`, `ledger:write` (accounts and drafts), `ledger:post`
+ * (posting and reversing), `audit:read`.
+ */
+import { CommandRegistry, defineCommand, type HandlerContext } from '@marie/core';
+import { z } from 'zod';
+import { balancedPerCurrency } from './balance.js';
+import {
+  AUDIT_VERIFIER,
+  LEDGER_STORE,
+  LedgerError,
+  type JournalEntry,
+  type JournalEntrySummary,
+  type LedgerRepository,
+} from './repository.js';
+
+const id = z.uuid();
+const isoDate = z.iso.date();
+const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
+const minorUnits = z.int();
+
+const accountKind = z.enum(['asset', 'liability', 'equity', 'income', 'expense']);
+const accountOutput = z.object({ id, key: z.string(), name: z.string(), kind: accountKind, active: z.boolean() });
+
+const taxSnapshot = z.object({
+  code: z.string().min(1).max(100),
+  rateBp: z.int().min(0).max(100_000),
+  baseAmount: minorUnits,
+  amount: minorUnits,
+  pointDate: isoDate.optional(),
+});
+
+const lineInput = z.object({
+  accountId: id,
+  /** Signed minor units: positive = debit, negative = credit. */
+  amount: minorUnits.refine((amount) => amount !== 0, 'A line amount cannot be zero.'),
+  currency,
+  tax: taxSnapshot.optional(),
+  contactId: id.optional(),
+  receiptId: id.optional(),
+  documentId: id.optional(),
+});
+
+const sourceType = z.enum(['manual', 'allocation', 'receipt', 'document', 'fixed_asset', 'opening', 'import']);
+const entryStatus = z.enum(['draft', 'posted']);
+
+const summaryOutput = z.object({
+  id,
+  entryDate: isoDate,
+  description: z.string(),
+  sourceType,
+  status: entryStatus,
+  sequenceNo: z.int().nullable(),
+  postedAt: z.string().nullable(),
+  reversesEntryId: id.nullable(),
+});
+const entryOutput = summaryOutput.extend({ lines: z.array(lineInput) });
+
+/** Zod may run object-level checks next to field errors; malformed or overflowing lines count as unbalanced, not as a crash. */
+function balancesOrInvalid(lines: readonly { amount: number; currency: string }[]): boolean {
+  try {
+    return balancedPerCurrency(lines);
+  } catch {
+    return false;
+  }
+}
+
+function repository(context: HandlerContext): LedgerRepository {
+  return context.tx.get(LEDGER_STORE);
+}
+
+/** Validates a repository result and strips it down to the command output shape. */
+function toEntryOutput(entry: JournalEntry): z.output<typeof entryOutput> {
+  return entryOutput.parse(entry);
+}
+function toSummary(entry: JournalEntrySummary): z.output<typeof summaryOutput> {
+  return summaryOutput.parse(entry);
+}
+
+export function registerLedgerCommands(registry: CommandRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'account.create',
+      description: 'Create an account (a category in simple mode). The key is unique per organization.',
+      input: z.object({
+        key: z.string().regex(/^[a-z0-9][a-z0-9_.:-]{0,63}$/, 'lower case letters, digits, "_", ".", ":" or "-"'),
+        name: z.string().min(1).max(200),
+        kind: accountKind,
+      }),
+      output: accountOutput,
+      scope: 'ledger:write',
+      risk: 'draft',
+      inverse: 'account.set_active',
+      handler: (input, context) => repository(context).createAccount(input),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'account.set_active',
+      description: 'Archive (active = false) or restore (active = true) an account. Accounts are never deleted.',
+      input: z.object({ id, active: z.boolean() }),
+      output: accountOutput,
+      scope: 'ledger:write',
+      risk: 'draft',
+      inverse: 'account.set_active',
+      handler: ({ id: accountId, active }, context) => repository(context).setAccountActive(accountId, active),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'account.list',
+      description: 'List accounts of the organization, sorted by key.',
+      input: z.object({ activeOnly: z.boolean().default(true) }),
+      output: z.object({ accounts: z.array(accountOutput) }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async ({ activeOnly }, context) => ({ accounts: [...(await repository(context).listAccounts({ activeOnly }))] }),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.draft.create',
+      description:
+        'Create a draft journal entry. Lines are signed integer minor units (debit positive, credit negative) ' +
+        'and must sum to zero per currency; at least two lines.',
+      input: z
+        .object({
+          entryDate: isoDate,
+          description: z.string().min(1).max(500),
+          sourceType: sourceType.default('manual'),
+          lines: z.array(lineInput).min(2).max(200),
+        })
+        .refine((value) => balancesOrInvalid(value.lines), {
+          message: 'Lines must sum to zero for every currency.',
+          path: ['lines'],
+        }),
+      output: entryOutput,
+      scope: 'ledger:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => toEntryOutput(await repository(context).createDraft(input)),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.draft.discard',
+      description: 'Delete a draft journal entry. Posted entries cannot be deleted; reverse them instead.',
+      input: z.object({ id }),
+      output: z.object({ id }),
+      scope: 'ledger:write',
+      risk: 'draft',
+      inverse: 'journal.draft.create',
+      handler: ({ id: entryId }, context) => repository(context).discardDraft(entryId),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.post',
+      description: 'Post a draft entry: it gets its gapless sequence number and can never be changed again.',
+      input: z.object({ id }),
+      output: entryOutput,
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'journal.reverse',
+      handler: async ({ id: entryId }, context) => toEntryOutput(await repository(context).postEntry(entryId)),
+      // Read-only: shows the draft as it would be posted. Throws when posting would fail.
+      preview: async ({ id: entryId }, context) => {
+        const entry = await repository(context).getEntry(entryId);
+        if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${entryId}.`);
+        if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
+        if (!balancedPerCurrency(entry.lines)) throw new LedgerError('unbalanced', 'The draft does not balance.');
+        return { wouldPost: toEntryOutput(entry) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.reverse',
+      description:
+        'Reverse a posted entry by posting a mirrored entry that points at it. An entry can be reversed only once. ' +
+        'The reversal is dated like the original unless entryDate is given.',
+      input: z.object({ id, entryDate: isoDate.optional(), description: z.string().min(1).max(500).optional() }),
+      output: entryOutput,
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'journal.reverse',
+      handler: async ({ id: entryId, entryDate, description }, context) =>
+        toEntryOutput(
+          await repository(context).reverseEntry(entryId, {
+            ...(entryDate !== undefined && { entryDate }),
+            ...(description !== undefined && { description }),
+          }),
+        ),
+      preview: async ({ id: entryId }, context) => {
+        const entry = await repository(context).getEntry(entryId);
+        if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${entryId}.`);
+        if (entry.status !== 'posted') throw new LedgerError('not_posted', 'Only posted entries can be reversed.');
+        return {
+          wouldReverse: toEntryOutput(entry),
+          mirroredLines: entry.lines.map((line) => ({ accountId: line.accountId, amount: -line.amount, currency: line.currency })),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.list',
+      description: 'List journal entries without lines, oldest first. Page with afterId.',
+      input: z.object({
+        status: entryStatus.optional(),
+        from: isoDate.optional(),
+        to: isoDate.optional(),
+        limit: z.int().min(1).max(200).default(50),
+        afterId: id.optional(),
+      }),
+      output: z.object({ entries: z.array(summaryOutput), nextAfterId: id.nullable() }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const entries = await repository(context).listEntries({
+          limit: input.limit,
+          ...(input.status !== undefined && { status: input.status }),
+          ...(input.from !== undefined && { from: input.from }),
+          ...(input.to !== undefined && { to: input.to }),
+          ...(input.afterId !== undefined && { afterId: input.afterId }),
+        });
+        return {
+          entries: entries.map(toSummary),
+          nextAfterId: entries.length === input.limit ? (entries.at(-1)?.id ?? null) : null,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'journal.get',
+      description: 'Get one journal entry with its lines.',
+      input: z.object({ id }),
+      output: entryOutput,
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async ({ id: entryId }, context) => {
+        const entry = await repository(context).getEntry(entryId);
+        if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${entryId}.`);
+        return toEntryOutput(entry);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'audit.verify',
+      description: 'Walk the audit hash chain of the organization and report the first broken link, if any.',
+      input: z.object({}),
+      output: z.object({ intact: z.boolean(), eventCount: z.int(), firstBrokenSeq: z.int().nullable() }),
+      scope: 'audit:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const result = await context.tx.get(AUDIT_VERIFIER).verifyChain();
+        return { intact: result.firstBrokenSeq === null, ...result };
+      },
+    }),
+  );
+}

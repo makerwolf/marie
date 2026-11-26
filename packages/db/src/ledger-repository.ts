@@ -1,0 +1,235 @@
+import {
+  LedgerError,
+  balancedPerCurrency,
+  type Account,
+  type AccountKind,
+  type EntryFilter,
+  type JournalEntry,
+  type JournalEntrySummary,
+  type JournalLine,
+  type LedgerRepository,
+  type NewDraft,
+} from '@marie/ledger';
+import { type Kysely, type Selectable } from 'kysely';
+import { translateDbError } from './errors.js';
+import type { Database, JournalEntryTable, JournalLineTable } from './schema.js';
+
+type EntryRow = Selectable<JournalEntryTable>;
+type LineRow = Selectable<JournalLineTable>;
+
+function toSummary(row: EntryRow): JournalEntrySummary {
+  return {
+    id: row.id,
+    entryDate: row.entry_date,
+    description: row.description,
+    sourceType: row.source_type as JournalEntry['sourceType'],
+    status: row.status,
+    sequenceNo: row.sequence_no,
+    postedAt: row.posted_at === null ? null : row.posted_at.toISOString(),
+    reversesEntryId: row.reverses_entry_id,
+  };
+}
+
+function toLine(row: LineRow): JournalLine {
+  return {
+    accountId: row.account_id,
+    amount: row.amount,
+    currency: row.currency.trim(),
+    ...(row.tax_code !== null &&
+      row.tax_rate_bp !== null &&
+      row.tax_base_amount !== null &&
+      row.tax_amount !== null && {
+        tax: {
+          code: row.tax_code,
+          rateBp: row.tax_rate_bp,
+          baseAmount: row.tax_base_amount,
+          amount: row.tax_amount,
+          ...(row.tax_point_date !== null && { pointDate: row.tax_point_date }),
+        },
+      }),
+    ...(row.contact_id !== null && { contactId: row.contact_id }),
+    ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
+    ...(row.document_id !== null && { documentId: row.document_id }),
+  };
+}
+
+function mirror(line: JournalLine): JournalLine {
+  const { tax, ...rest } = line;
+  return {
+    ...rest,
+    amount: -line.amount,
+    ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
+  };
+}
+
+/**
+ * Accounts and journal entries inside one transaction. The tenant comes from
+ * the transaction's `app.organization_id`; `organizationId` is only what the
+ * rows are stamped with (row-level security rejects any other value).
+ */
+export class PgLedgerRepository implements LedgerRepository {
+  readonly #db: Kysely<Database>;
+  readonly #organizationId: string;
+
+  constructor(db: Kysely<Database>, organizationId: string) {
+    this.#db = db;
+    this.#organizationId = organizationId;
+  }
+
+  async createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account> {
+    try {
+      const row = await this.#db
+        .insertInto('account')
+        .values({ organization_id: this.#organizationId, ...input })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return { id: row.id, key: row.key, name: row.name, kind: row.kind, active: row.active };
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]> {
+    let query = this.#db.selectFrom('account').selectAll().orderBy('key');
+    if (filter.activeOnly) query = query.where('active', '=', true);
+    return (await query.execute()).map((row) => ({
+      id: row.id,
+      key: row.key,
+      name: row.name,
+      kind: row.kind,
+      active: row.active,
+    }));
+  }
+
+  async setAccountActive(id: string, active: boolean): Promise<Account> {
+    const row = await this.#db.updateTable('account').set({ active }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return { id: row.id, key: row.key, name: row.name, kind: row.kind, active: row.active };
+  }
+
+  async createDraft(input: NewDraft): Promise<JournalEntry> {
+    return this.#insertDraft(input, null);
+  }
+
+  async #insertDraft(input: NewDraft, reversesEntryId: string | null): Promise<JournalEntry> {
+    if (!balancedPerCurrency(input.lines)) throw new LedgerError('unbalanced', 'Lines must sum to zero per currency.');
+    const accountIds = [...new Set(input.lines.map((line) => line.accountId))];
+    const accounts = await this.#db.selectFrom('account').select(['id', 'key', 'active']).where('id', 'in', accountIds).execute();
+    for (const accountId of accountIds) {
+      const account = accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) throw new LedgerError('unknown_account', `No account ${accountId}.`);
+      if (!account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
+    }
+    try {
+      const entry = await this.#db
+        .insertInto('journal_entry')
+        .values({
+          organization_id: this.#organizationId,
+          entry_date: input.entryDate,
+          description: input.description,
+          source_type: input.sourceType,
+          source_id: null,
+          reverses_entry_id: reversesEntryId,
+          fiscal_period_id: null,
+          sequence_no: null,
+          posted_at: null,
+          posted_by_actor_type: null,
+          posted_by_actor_id: null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.#db
+        .insertInto('journal_line')
+        .values(
+          input.lines.map((line, index) => ({
+            organization_id: this.#organizationId,
+            entry_id: entry.id,
+            position: index + 1,
+            account_id: line.accountId,
+            amount: line.amount,
+            currency: line.currency,
+            tax_code: line.tax?.code ?? null,
+            tax_rate_bp: line.tax?.rateBp ?? null,
+            tax_base_amount: line.tax?.baseAmount ?? null,
+            tax_amount: line.tax?.amount ?? null,
+            tax_point_date: line.tax?.pointDate ?? null,
+            contact_id: line.contactId ?? null,
+            receipt_id: line.receiptId ?? null,
+            document_id: line.documentId ?? null,
+          })),
+        )
+        .execute();
+      return { ...toSummary(entry), lines: input.lines };
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async discardDraft(id: string): Promise<{ id: string }> {
+    const entry = await this.#db.selectFrom('journal_entry').select('status').where('id', '=', id).forUpdate().executeTakeFirst();
+    if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
+    if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be discarded.');
+    await this.#db.deleteFrom('journal_entry').where('id', '=', id).execute();
+    return { id };
+  }
+
+  async getEntry(id: string): Promise<JournalEntry | undefined> {
+    const entry = await this.#db.selectFrom('journal_entry').selectAll().where('id', '=', id).executeTakeFirst();
+    if (entry === undefined) return undefined;
+    const lines = await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute();
+    return { ...toSummary(entry), lines: lines.map(toLine) };
+  }
+
+  async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
+    let query = this.#db.selectFrom('journal_entry').selectAll().orderBy('id').limit(filter.limit);
+    if (filter.status !== undefined) query = query.where('status', '=', filter.status);
+    if (filter.from !== undefined) query = query.where('entry_date', '>=', filter.from);
+    if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
+    if (filter.afterId !== undefined) query = query.where('id', '>', filter.afterId);
+    return (await query.execute()).map(toSummary);
+  }
+
+  async postEntry(id: string): Promise<JournalEntry> {
+    const entry = await this.getEntryForUpdate(id);
+    if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
+    const lines = await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute();
+    if (!balancedPerCurrency(lines)) throw new LedgerError('unbalanced', 'The draft does not balance.');
+    try {
+      const posted = await this.#db
+        .updateTable('journal_entry')
+        .set({ status: 'posted' })
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return { ...toSummary(posted), lines: lines.map(toLine) };
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry> {
+    const original = await this.getEntryForUpdate(id);
+    if (original.status !== 'posted') throw new LedgerError('not_posted', 'Only posted entries can be reversed.');
+    const draft = await this.#insertDraft(
+      {
+        entryDate: options.entryDate ?? original.entry_date,
+        description: options.description ?? `Reversal: ${original.description}`.slice(0, 500),
+        sourceType: original.source_type as JournalEntry['sourceType'],
+        lines: (
+          await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute()
+        )
+          .map(toLine)
+          .map(mirror),
+      },
+      id,
+    );
+    return this.postEntry(draft.id);
+  }
+
+  /** Locks the entry row so concurrent posts or reversals of the same entry queue up. */
+  private async getEntryForUpdate(id: string): Promise<EntryRow> {
+    const entry = await this.#db.selectFrom('journal_entry').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
+    if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
+    return entry;
+  }
+}

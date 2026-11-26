@@ -1,0 +1,51 @@
+import { randomUUID } from 'node:crypto';
+import { StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
+import { AUDIT_VERIFIER, LEDGER_STORE } from '@marie/ledger';
+import { sql, type Kysely, type Transaction } from 'kysely';
+import { PgAuditLog } from './audit-log.js';
+import { PgLedgerRepository } from './ledger-repository.js';
+import { PgPendingActionStore } from './pending-store.js';
+import type { Database } from './schema.js';
+
+/** Binds the transaction to a tenant and an actor. Transaction-local, like SET LOCAL, but parameterised. */
+export async function bindTransaction(trx: Transaction<Database> | Kysely<Database>, organizationId: string, actor: Actor): Promise<void> {
+  await sql`
+    SELECT set_config('app.organization_id', ${organizationId}, true),
+           set_config('app.actor_type', ${actor.type}, true),
+           set_config('app.actor_id', ${actor.id}, true)`.execute(trx);
+}
+
+/**
+ * One PostgreSQL transaction per command: the handler's writes, the audit
+ * event and a pending-action status change commit together or not at all.
+ * The connection must use the application role (not the owner, no BYPASSRLS).
+ */
+export class PgUnitOfWork implements UnitOfWork {
+  readonly #db: Kysely<Database>;
+
+  constructor(db: Kysely<Database>) {
+    this.#db = db;
+  }
+
+  run<T>(context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
+    return this.#db.transaction().execute(async (trx) => {
+      await bindTransaction(trx, context.organizationId, context.actor);
+      const audit = new PgAuditLog(trx);
+      const scope: UnitScope = {
+        audit,
+        pending: new PgPendingActionStore(trx),
+        tx: new StoreRegistryHandle([
+          [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
+          [AUDIT_VERIFIER, audit],
+        ]),
+        // Pending actions get database-generated UUIDv7 ids.
+        newId: async () => {
+          const row = (await sql<{ id: string }>`SELECT uuidv7()::text AS id`.execute(trx)).rows[0];
+          return row?.id ?? randomUUID();
+        },
+        actAs: async (actor) => bindTransaction(trx, context.organizationId, actor),
+      };
+      return work(scope);
+    });
+  }
+}

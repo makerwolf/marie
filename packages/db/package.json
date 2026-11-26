@@ -1,0 +1,33 @@
+{
+  "name": "@marie/db",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "PostgreSQL persistence: migrations, tenant isolation, audit log, unit of work and repositories",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "bootstrap"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*",
+    "@marie/ledger": "workspace:*",
+    "kysely": "0.29.9",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "migrate": "node dist/cli.js migrate"
+  }
+}

@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import { balancedPerCurrency } from './balance.js';
+import {
+  LedgerError,
+  type Account,
+  type AccountKind,
+  type EntryFilter,
+  type JournalEntry,
+  type JournalEntrySummary,
+  type LedgerRepository,
+  type NewDraft,
+} from './repository.js';
+
+/**
+ * Repository over plain arrays for fast unit tests and demos. It applies the
+ * same business rules as the database (balance, post once, reverse once) but
+ * has no transactions, no tenants and no closed periods.
+ */
+export class InMemoryLedgerRepository implements LedgerRepository {
+  readonly #accounts: Account[] = [];
+  readonly #entries: JournalEntry[] = [];
+  #lastSequenceNo = 0;
+
+  async createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account> {
+    if (this.#accounts.some((account) => account.key === input.key)) {
+      throw new LedgerError('duplicate_account_key', `Account key "${input.key}" already exists.`);
+    }
+    const account: Account = { id: randomUUID(), ...input, active: true };
+    this.#accounts.push(account);
+    return account;
+  }
+
+  async listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]> {
+    return this.#accounts
+      .filter((account) => !filter.activeOnly || account.active)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
+  async setAccountActive(id: string, active: boolean): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, active };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
+  async createDraft(input: NewDraft, reversesEntryId: string | null = null): Promise<JournalEntry> {
+    for (const line of input.lines) {
+      const account = this.#accounts.find((candidate) => candidate.id === line.accountId);
+      if (account === undefined) throw new LedgerError('unknown_account', `No account ${line.accountId}.`);
+      if (!account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
+    }
+    if (!balancedPerCurrency(input.lines)) throw new LedgerError('unbalanced', 'Lines must sum to zero per currency.');
+    const entry: JournalEntry = {
+      id: randomUUID(),
+      entryDate: input.entryDate,
+      description: input.description,
+      sourceType: input.sourceType,
+      status: 'draft',
+      sequenceNo: null,
+      postedAt: null,
+      reversesEntryId,
+      lines: input.lines,
+    };
+    this.#entries.push(entry);
+    return entry;
+  }
+
+  async discardDraft(id: string): Promise<{ id: string }> {
+    const index = this.#entries.findIndex((entry) => entry.id === id);
+    const entry = this.#entries[index];
+    if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
+    if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be discarded.');
+    this.#entries.splice(index, 1);
+    return { id };
+  }
+
+  async getEntry(id: string): Promise<JournalEntry | undefined> {
+    return this.#entries.find((entry) => entry.id === id);
+  }
+
+  async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
+    const start = filter.afterId === undefined ? 0 : this.#entries.findIndex((entry) => entry.id === filter.afterId) + 1;
+    return this.#entries
+      .slice(start)
+      .filter(
+        (entry) =>
+          (filter.status === undefined || entry.status === filter.status) &&
+          (filter.from === undefined || entry.entryDate >= filter.from) &&
+          (filter.to === undefined || entry.entryDate <= filter.to),
+      )
+      .slice(0, filter.limit)
+      .map(({ lines: _lines, ...summary }) => summary);
+  }
+
+  async postEntry(id: string): Promise<JournalEntry> {
+    const index = this.#entries.findIndex((entry) => entry.id === id);
+    const entry = this.#entries[index];
+    if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
+    if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
+    const posted: JournalEntry = {
+      ...entry,
+      status: 'posted',
+      sequenceNo: ++this.#lastSequenceNo,
+      postedAt: new Date().toISOString(),
+    };
+    this.#entries[index] = posted;
+    return posted;
+  }
+
+  async reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry> {
+    const original = await this.getEntry(id);
+    if (original === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
+    if (original.status !== 'posted') throw new LedgerError('not_posted', 'Only posted entries can be reversed.');
+    if (this.#entries.some((entry) => entry.reversesEntryId === id)) {
+      throw new LedgerError('already_reversed', 'This entry was already reversed.');
+    }
+    const draft = await this.createDraft(
+      {
+        entryDate: options.entryDate ?? original.entryDate,
+        description: options.description ?? `Reversal: ${original.description}`,
+        sourceType: original.sourceType,
+        lines: original.lines.map(mirror),
+      },
+      id,
+    );
+    return this.postEntry(draft.id);
+  }
+}
+
+function mirror(line: JournalEntry['lines'][number]): JournalEntry['lines'][number] {
+  const { tax, ...rest } = line;
+  return {
+    ...rest,
+    amount: -line.amount,
+    ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
+  };
+}

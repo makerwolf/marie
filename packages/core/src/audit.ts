@@ -26,12 +26,17 @@ export interface AuditEvent extends AuditEntry {
   readonly hash: string;
 }
 
-/** The port the command layer writes to. A database adapter replaces the in-memory log. */
+/**
+ * The port the command layer writes to. A database adapter replaces the
+ * in-memory log; it may be asynchronous, and inside a unit of work it appends
+ * in the same transaction as the command's effect.
+ */
 export interface AuditSink {
-  append(entry: AuditEntry): AuditEvent;
+  append(entry: AuditEntry): AuditEvent | Promise<AuditEvent>;
 }
 
-const GENESIS_HASH = '0'.repeat(64);
+/** The `prevHash` of the first event of every chain. */
+export const GENESIS_HASH = '0'.repeat(64);
 
 /** JSON with object keys sorted, so equal content always hashes equally. */
 export function canonicalJson(value: unknown): string {
@@ -44,7 +49,8 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
 }
 
-function hashEvent(seq: number, prevHash: string, entry: AuditEntry): string {
+/** The hash of one event. Database adapters call this too, so every store uses the same scheme. */
+export function computeEventHash(seq: number, prevHash: string, entry: AuditEntry): string {
   return createHash('sha256').update(`${seq}\n${prevHash}\n${canonicalJson(entry)}`).digest('hex');
 }
 
@@ -59,7 +65,7 @@ export class InMemoryAuditLog implements AuditSink {
     const chain = this.#chains.get(entry.organizationId) ?? [];
     const seq = chain.length + 1;
     const prevHash = chain.at(-1)?.hash ?? GENESIS_HASH;
-    const event: AuditEvent = Object.freeze({ ...entry, seq, prevHash, hash: hashEvent(seq, prevHash, entry) });
+    const event: AuditEvent = Object.freeze({ ...entry, seq, prevHash, hash: computeEventHash(seq, prevHash, entry) });
     chain.push(event);
     this.#chains.set(entry.organizationId, chain);
     return event;
@@ -75,7 +81,7 @@ export function findBrokenLink(events: readonly AuditEvent[]): number | null {
   let prevHash = GENESIS_HASH;
   for (const [index, event] of events.entries()) {
     const { seq, prevHash: storedPrev, hash, ...entry } = event;
-    if (seq !== index + 1 || storedPrev !== prevHash || hash !== hashEvent(seq, prevHash, entry)) {
+    if (seq !== index + 1 || storedPrev !== prevHash || hash !== computeEventHash(seq, prevHash, entry)) {
       return seq;
     }
     prevHash = hash;

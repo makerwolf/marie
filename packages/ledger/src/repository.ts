@@ -1,0 +1,123 @@
+/**
+ * What the ledger commands need from persistence. The database package
+ * implements these interfaces inside a transaction; `memory.ts` implements
+ * them for fast tests. Amounts are integer minor units (docs/DATA_MODEL.md 1).
+ */
+import { storeKey } from '@marie/core';
+
+export type AccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+export type EntryStatus = 'draft' | 'posted';
+export type EntrySourceType = 'manual' | 'allocation' | 'receipt' | 'document' | 'fixed_asset' | 'opening' | 'import';
+
+export interface Account {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+  readonly kind: AccountKind;
+  readonly active: boolean;
+}
+
+export interface TaxSnapshot {
+  /** Stable key owned by a country module; the ledger never interprets it. */
+  readonly code: string;
+  /** Rate applied, in basis points (2000 = 20 %). */
+  readonly rateBp: number;
+  readonly baseAmount: number;
+  readonly amount: number;
+  readonly pointDate?: string | undefined;
+}
+
+export interface JournalLine {
+  readonly accountId: string;
+  /** Signed minor units: positive = debit, negative = credit. */
+  readonly amount: number;
+  readonly currency: string;
+  readonly tax?: TaxSnapshot | undefined;
+  readonly contactId?: string | undefined;
+  readonly receiptId?: string | undefined;
+  readonly documentId?: string | undefined;
+}
+
+export interface JournalEntry {
+  readonly id: string;
+  readonly entryDate: string;
+  readonly description: string;
+  readonly sourceType: EntrySourceType;
+  readonly status: EntryStatus;
+  /** Gapless per organization, set when posted. */
+  readonly sequenceNo: number | null;
+  readonly postedAt: string | null;
+  readonly reversesEntryId: string | null;
+  readonly lines: readonly JournalLine[];
+}
+
+export type JournalEntrySummary = Omit<JournalEntry, 'lines'>;
+
+export interface NewDraft {
+  readonly entryDate: string;
+  readonly description: string;
+  readonly sourceType: EntrySourceType;
+  readonly lines: readonly JournalLine[];
+}
+
+export interface EntryFilter {
+  readonly status?: EntryStatus;
+  readonly from?: string;
+  readonly to?: string;
+  readonly limit: number;
+  /** Keyset cursor: only entries created after this one. */
+  readonly afterId?: string;
+}
+
+export type LedgerErrorCode =
+  | 'duplicate_account_key'
+  | 'unknown_account'
+  | 'inactive_account'
+  | 'not_found'
+  | 'not_a_draft'
+  | 'not_posted'
+  | 'unbalanced'
+  | 'already_reversed'
+  | 'period_closed';
+
+/** A business rule refused the command. The unit of work rolls back and the error propagates. */
+export class LedgerError extends Error {
+  readonly code: LedgerErrorCode;
+
+  constructor(code: LedgerErrorCode, message: string) {
+    super(message);
+    this.name = 'LedgerError';
+    this.code = code;
+  }
+}
+
+/** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
+export interface LedgerRepository {
+  createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account>;
+  listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]>;
+  setAccountActive(id: string, active: boolean): Promise<Account>;
+
+  /** Stores a draft; every referenced account must exist and be active. */
+  createDraft(input: NewDraft): Promise<JournalEntry>;
+  discardDraft(id: string): Promise<{ id: string }>;
+  getEntry(id: string): Promise<JournalEntry | undefined>;
+  listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]>;
+  /** Draft to posted: assigns the gapless sequence number. */
+  postEntry(id: string): Promise<JournalEntry>;
+  /** Creates the mirrored entry and posts it. An entry can be reversed only once. */
+  reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry>;
+}
+
+export interface AuditVerification {
+  readonly eventCount: number;
+  /** Sequence number of the first event that breaks the chain, or null if intact. */
+  readonly firstBrokenSeq: number | null;
+}
+
+/** Walks the audit chain of the current organization. */
+export interface AuditVerifier {
+  verifyChain(): Promise<AuditVerification>;
+}
+
+export const LEDGER_STORE = storeKey<LedgerRepository>('ledger');
+export const AUDIT_VERIFIER = storeKey<AuditVerifier>('audit-verifier');

@@ -1,0 +1,33 @@
+import { LedgerError, type LedgerErrorCode } from '@marie/ledger';
+
+/** Postgres error as thrown by `pg`. */
+interface PgError extends Error {
+  code?: string;
+  constraint?: string;
+}
+
+const KNOWN: ReadonlySet<string> = new Set<LedgerErrorCode>(['period_closed', 'unbalanced', 'not_a_draft']);
+
+/**
+ * Translates a rule that the database refused into a `LedgerError`; anything
+ * else is returned unchanged. Triggers raise messages starting with
+ * `marie:<code>`. The surrounding transaction is already aborted, so the
+ * caller rethrows.
+ */
+export function translateDbError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const pgError = error as PgError;
+  if (pgError.code === '23505') {
+    if (pgError.constraint === 'journal_entry_reverses_once') {
+      return new LedgerError('already_reversed', 'This entry was already reversed.');
+    }
+    if (pgError.constraint === 'account_organization_id_key_key') {
+      return new LedgerError('duplicate_account_key', 'An account with this key already exists.');
+    }
+  }
+  const match = /^marie:([a-z_]+)/.exec(error.message);
+  if (match?.[1] !== undefined && KNOWN.has(match[1])) {
+    return new LedgerError(match[1] as LedgerErrorCode, error.message.replace(/^marie:[a-z_]+:\s*/, ''));
+  }
+  return error;
+}
