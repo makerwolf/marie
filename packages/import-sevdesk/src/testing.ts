@@ -1,0 +1,382 @@
+/**
+ * A synthetic sevdesk export for tests: clearly invented data (every name carries a marker such as "Zzyzx"), built from
+ * code, with tiny generated file bytes (the repository holds no documents or images, scripts/check-files.mjs). It has
+ * the shape of what `scripts/sevdesk-export.mjs` writes, including fields the importer does not know.
+ *
+ * Not part of the public API; tests of this package and of the server import it as `@marie/import-sevdesk/testing`.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { samplePdf, samplePng, sampleJpeg } from '@marie/files/testing';
+import { RESOURCE_FILES, checkFileBytes, type ExportData, type FileCheck, type ResourceName } from './export-reader.js';
+
+/** Values that must never show up in a report or on the console. */
+export const FIXTURE_SECRETS = [
+  'Zzyzx Papier',
+  'Quux Beratung',
+  'Plugh Reisen',
+  'Fixture Bank Alpha',
+  'Fixture Cash Desk',
+  'Xyzzy Lieferant',
+  'ATU99887766',
+  'AT611904300234573201',
+  'RN-2024-0042',
+  'Bürobedarf Marke Foo',
+  '5001',
+  '99911',
+  '120.00',
+  '600.00',
+  '1200.00',
+] as const;
+
+export interface SyntheticExport {
+  readonly resources: Record<ResourceName, unknown[]>;
+  /** File name under `files/` to bytes. */
+  readonly files: Map<string, Uint8Array>;
+}
+
+const cents = (value: number): string => `${value < 0 ? '-' : ''}${Math.floor(Math.abs(value) / 100)}.${String(Math.abs(value) % 100).padStart(2, '0')}`;
+const ref = (id: number | string, objectName: string): { id: string; objectName: string } => ({ id: String(id), objectName });
+const at = (date: string): string => `${date}T00:00:00+01:00`;
+
+interface PositionSpec {
+  readonly account: number;
+  readonly rate: number;
+  readonly net: number;
+  readonly comment?: string;
+}
+const taxOf = (net: number, rate: number): number => Math.round((net * rate) / 100);
+
+export class ExportBuilder {
+  readonly resources = Object.fromEntries(Object.keys(RESOURCE_FILES).map((name) => [name, [] as unknown[]])) as Record<ResourceName, unknown[]>;
+  readonly files = new Map<string, Uint8Array>();
+  #position = 0;
+  #log = 0;
+
+  accountingType(id: number, name: string, number: string): this {
+    this.resources.accountingTypes.push({ id: String(id), objectName: 'AccountingType', name, skrAt: number, skr03: '1234', hidden: '0', futureField: { nested: true } });
+    return this;
+  }
+
+  checkAccount(id: number, name: string): this {
+    this.resources.checkAccounts.push({ id: String(id), objectName: 'CheckAccount', name, type: 'offline', currency: 'EUR', surprise: [1, 2, 3] });
+    return this;
+  }
+
+  transaction(id: number, checkAccount: number, valueDate: string): this {
+    this.resources.checkAccountTransactions.push({
+      id: String(id),
+      objectName: 'CheckAccountTransaction',
+      checkAccount: ref(checkAccount, 'CheckAccount'),
+      valueDate: at(valueDate),
+      entryDate: at(valueDate),
+      amount: '-1.00',
+      payeePayerName: 'Xyzzy Lieferant',
+      payeePayerAcctNo: 'AT611904300234573201',
+    });
+    return this;
+  }
+
+  /**
+   * A payment link, as the real ones look: `amountPaid` is a JSON number signed from the bank's point of view (negative
+   * for an expense voucher, positive for a revenue voucher and an invoice). `amount` is the size in cents; it is signed
+   * by the document it pays unless `raw` is set, in which case it is written as given (a string stays a string).
+   * `object` is `Voucher` or `Invoice` (or anything else, for an unsupported one).
+   */
+  link(spec: {
+    readonly object: string;
+    readonly documentId: number | string;
+    readonly transaction: number | null;
+    readonly amount: number | string;
+    readonly date: string | null;
+    readonly raw?: boolean;
+    readonly toStatus?: string;
+  }): this {
+    this.#log += 1;
+    const document = spec.object === 'Voucher' ? this.resources.vouchers.find((row) => (row as { id: string }).id === String(spec.documentId)) : undefined;
+    const outgoing = (document as { creditDebit?: string } | undefined)?.creditDebit === 'C';
+    const amountPaid = typeof spec.amount !== 'number' ? spec.amount : spec.raw === true ? spec.amount / 100 : ((outgoing ? -1 : 1) * spec.amount) / 100;
+    this.resources.transactionLog.push({
+      id: String(9000 + this.#log),
+      objectName: 'CheckAccountTransactionLog',
+      object: ref(spec.documentId, spec.object),
+      ...(spec.transaction !== null && { checkAccountTransaction: ref(spec.transaction, 'CheckAccountTransaction') }),
+      amountPaid,
+      ...(spec.date !== null && { bookingDate: at(spec.date) }),
+      fromStatus: 100,
+      toStatus: Number(spec.toStatus ?? '400'),
+    });
+    return this;
+  }
+
+  voucher(spec: {
+    readonly id: number;
+    readonly date: string | null;
+    readonly direction?: 'C' | 'D';
+    readonly status?: string;
+    readonly currency?: string | null;
+    readonly supplier?: string;
+    readonly description?: string;
+    readonly positions: readonly PositionSpec[];
+    readonly file?: Uint8Array | 'missing' | null;
+    readonly payDate?: string;
+    readonly paidAmount?: number;
+    readonly extra?: Record<string, unknown>;
+  }): this {
+    const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
+    const tax = spec.positions.reduce((sum, p) => sum + taxOf(p.net, p.rate), 0);
+    const hasDocument = spec.file !== null && spec.file !== undefined;
+    const row: Record<string, unknown> = {
+      id: String(spec.id),
+      objectName: 'Voucher',
+      voucherDate: spec.date === null ? null : at(spec.date),
+      supplierName: spec.supplier ?? 'Zzyzx Papier',
+      description: spec.description ?? `RN-${spec.id}`,
+      vatNumber: 'ATU99887766',
+      iban: 'AT611904300234573201',
+      status: spec.status ?? '1000',
+      creditDebit: spec.direction ?? 'C',
+      voucherType: 'VOU',
+      currency: spec.currency === undefined ? 'EUR' : spec.currency,
+      taxType: 'custom',
+      sumNet: cents(net),
+      sumTax: cents(tax),
+      sumGross: cents(net + tax),
+      ...(hasDocument && { document: ref(900000 + spec.id, 'Document') }),
+      ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
+      ...(spec.paidAmount !== undefined && { paidAmount: cents(spec.paidAmount) }),
+      mysteryField: { a: 1 },
+      ...spec.extra,
+    };
+    this.resources.vouchers.push(row);
+    spec.positions.forEach((p) => this.#voucherPosition(spec.id, p));
+    if (spec.file instanceof Uint8Array) this.files.set(`voucher-${spec.id}.${spec.file[0] === 0x25 ? 'pdf' : spec.file[0] === 0x89 ? 'png' : 'jpg'}`, spec.file);
+    return this;
+  }
+
+  #voucherPosition(voucherId: number, p: PositionSpec): void {
+    this.#position += 1;
+    const tax = taxOf(p.net, p.rate);
+    this.resources.voucherPositions.push({
+      id: String(70000 + this.#position),
+      objectName: 'VoucherPos',
+      voucher: ref(voucherId, 'Voucher'),
+      accountingType: ref(p.account, 'AccountingType'),
+      taxRate: String(p.rate),
+      net: '0',
+      sumNet: cents(p.net),
+      sumTax: cents(tax),
+      sumGross: cents(p.net + tax),
+      comment: p.comment ?? 'Bürobedarf Marke Foo',
+      isAsset: '0',
+    });
+  }
+
+  /** A voucher position that points at a voucher that is not in the export. */
+  orphanPosition(): this {
+    this.resources.voucherPositions.push({ id: '79999', voucher: ref(99911, 'Voucher'), accountingType: ref(101, 'AccountingType'), taxRate: '20', sumNet: '1.00', sumTax: '0.20', sumGross: '1.20' });
+    return this;
+  }
+
+  invoice(spec: {
+    readonly id: number;
+    readonly date: string;
+    readonly status?: string;
+    readonly taxType?: string;
+    readonly positions: readonly { readonly rate: number; readonly net: number }[];
+    readonly payDate?: string;
+  }): this {
+    const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
+    const tax = spec.positions.reduce((sum, p) => sum + taxOf(p.net, p.rate), 0);
+    this.resources.invoices.push({
+      id: String(spec.id),
+      objectName: 'Invoice',
+      invoiceNumber: `RE-${spec.id}`,
+      invoiceDate: at(spec.date),
+      status: spec.status ?? '1000',
+      invoiceType: 'RE',
+      currency: 'EUR',
+      taxType: spec.taxType ?? 'default',
+      sumNet: cents(net),
+      sumTax: cents(tax),
+      sumGross: cents(net + tax),
+      taxRate: '0',
+      ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
+      contact: ref(33, 'Contact'),
+      unknownColumn: null,
+    });
+    spec.positions.forEach((p) => {
+      this.#position += 1;
+      const tax = taxOf(p.net, p.rate);
+      this.resources.invoicePositions.push({
+        id: String(80000 + this.#position),
+        invoice: ref(spec.id, 'Invoice'),
+        taxRate: String(p.rate),
+        priceNet: cents(p.net),
+        quantity: '1',
+        sumNet: cents(p.net),
+        sumTax: cents(tax),
+        sumGross: cents(p.net + tax),
+        text: 'Quux Beratung',
+      });
+    });
+    return this;
+  }
+
+  build(): SyntheticExport {
+    return { resources: this.resources, files: this.files };
+  }
+}
+
+/**
+ * The small export that exercises every rule: see the comments for what each record is for. Cut-over 2026-01-01;
+ * years 2023 to 2025.
+ */
+export function syntheticExport(): SyntheticExport {
+  const b = new ExportBuilder();
+  b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Quux Beratung', '4000').accountingType(103, 'Plugh Reisen', '7000');
+  b.checkAccount(201, 'Fixture Bank Alpha').checkAccount(202, 'Fixture Cash Desk');
+  b.transaction(301, 201, '2024-03-10').transaction(302, 201, '2025-03-20').transaction(303, 202, '2025-02-01').transaction(304, 201, '2024-05-10').transaction(305, 201, '2024-06-12');
+  b.transaction(306, 201, '2026-01-15').transaction(307, 201, '2023-11-05');
+  const pdf = (salt: string) => samplePdf(salt);
+
+  // 2023: one voucher paid in full
+  b.voucher({ id: 5000, date: '2023-11-02', positions: [{ account: 101, rate: 20, net: 5000 }], file: pdf('v5000') });
+  b.link({ object: 'Voucher', documentId: 5000, transaction: 307, amount: 6000, date: '2023-11-05' });
+
+  // 2024: paid in full, with a file
+  b.voucher({ id: 5001, date: '2024-03-05', positions: [{ account: 101, rate: 20, net: 10000 }], file: pdf('v5001') });
+  b.link({ object: 'Voucher', documentId: 5001, transaction: 301, amount: 12000, date: '2024-03-10' });
+  // partial payments in two steps; two positions with different rates; the first part needs rounding
+  b.voucher({
+    id: 5002,
+    date: '2024-05-02',
+    status: '750',
+    positions: [
+      { account: 101, rate: 20, net: 4167 },
+      { account: 103, rate: 10, net: 4000 },
+    ],
+    file: samplePng(2),
+  });
+  b.link({ object: 'Voucher', documentId: 5002, transaction: 304, amount: 3100, date: '2024-05-10' });
+  b.link({ object: 'Voucher', documentId: 5002, transaction: 305, amount: 6300, date: '2024-06-12' });
+  // two rates, paid in full by one payment
+  b.voucher({
+    id: 5003,
+    date: '2024-06-01',
+    positions: [
+      { account: 101, rate: 20, net: 2000 },
+      { account: 103, rate: 13, net: 1000 },
+    ],
+    file: sampleJpeg(3),
+  });
+  b.link({ object: 'Voucher', documentId: 5003, transaction: 305, amount: 3530, date: '2024-06-12' });
+  // paid, but no payment link: pay date and "payment account unknown"
+  b.voucher({ id: 5004, date: '2024-07-01', positions: [{ account: 103, rate: 20, net: 9900 }], file: pdf('v5004'), payDate: '2024-07-03' });
+  // unpaid, and a draft
+  b.voucher({ id: 5005, date: '2024-08-01', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5005') });
+  b.voucher({ id: 5006, date: '2024-08-02', status: '50', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5006') });
+
+  // 2025: a revenue voucher paid on the cash desk; an invoice paid by bank; an overpaid voucher
+  b.voucher({ id: 5007, date: '2025-01-20', direction: 'D', positions: [{ account: 102, rate: 20, net: 50000 }], file: pdf('v5007') });
+  b.link({ object: 'Voucher', documentId: 5007, transaction: 303, amount: 60000, date: '2025-02-01' });
+  b.invoice({ id: 6001, date: '2025-03-01', positions: [{ rate: 20, net: 100000 }] });
+  b.link({ object: 'Invoice', documentId: 6001, transaction: 302, amount: 120000, date: '2025-03-20' });
+  b.invoice({ id: 6002, date: '2025-04-01', status: '200', positions: [{ rate: 20, net: 1000 }] });
+  b.invoice({ id: 6003, date: '2025-04-02', status: '100', positions: [{ rate: 20, net: 1000 }] });
+  b.voucher({ id: 5017, date: '2025-05-05', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5017') });
+  b.link({ object: 'Voucher', documentId: 5017, transaction: 301, amount: 5000, date: '2025-05-06' });
+
+  // not imported, for a reason: foreign currency, no positions, an orphan position, an implausible date, no currency, after the cut-over
+  b.voucher({ id: 5008, date: '2025-02-02', currency: 'USD', positions: [{ account: 101, rate: 0, net: 1000 }], file: pdf('v5008') });
+  b.voucher({ id: 5010, date: '2025-02-03', positions: [], file: pdf('v5010') });
+  b.orphanPosition();
+  b.voucher({ id: 5011, date: '1899-01-01', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5011') });
+  b.voucher({ id: 5016, date: '2025-06-01', currency: null, positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5016') });
+  b.voucher({ id: 5012, date: '2026-02-01', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5012') });
+  // dated before the cut-over, paid after it: the receipt comes in, the payment does not
+  b.voucher({ id: 5013, date: '2025-12-20', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5013') });
+  b.link({ object: 'Voucher', documentId: 5013, transaction: 306, amount: 1200, date: '2026-01-15' });
+
+  // files: none at all, referenced but not in the export, the same bytes as another voucher, not a document
+  b.voucher({ id: 5014, date: '2025-07-01', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: null });
+  b.voucher({ id: 5015, date: '2025-07-02', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: 'missing' });
+  b.voucher({ id: 5018, date: '2025-07-03', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5001') });
+  b.voucher({ id: 5019, date: '2025-07-04', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: new TextEncoder().encode('<html>not a document</html>') });
+
+  // links that point nowhere or at something else
+  b.link({ object: 'Voucher', documentId: 424242, transaction: 301, amount: 100, date: '2025-01-01' });
+  b.link({ object: 'CreditNote', documentId: 1, transaction: 301, amount: 100, date: '2025-01-01' });
+
+  const exported = b.build();
+  // a record that the paginated export listed twice
+  exported.resources.vouchers.push(structuredClone(exported.resources.vouchers[0]));
+  return exported;
+}
+
+export async function writeExport(directory: string, exported: SyntheticExport): Promise<void> {
+  await mkdir(join(directory, 'files'), { recursive: true });
+  for (const [name, file] of Object.entries(RESOURCE_FILES)) {
+    const rows = exported.resources[name as ResourceName];
+    await writeFile(join(directory, file), JSON.stringify({ total: rows.length, objects: rows }));
+  }
+  for (const [name, bytes] of exported.files) await writeFile(join(directory, 'files', name), bytes);
+}
+
+/**
+ * A larger export of the same shapes: `documents` vouchers and as many invoices over the years 2019 to 2025, a third
+ * of them paid in two parts, each with its own file bytes.
+ */
+export function largeSyntheticExport(documents: number): SyntheticExport {
+  const b = new ExportBuilder();
+  b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Quux Beratung', '4000').accountingType(103, 'Plugh Reisen', '7000');
+  b.checkAccount(201, 'Fixture Bank Alpha').checkAccount(202, 'Fixture Cash Desk');
+  for (let index = 0; index < documents; index += 1) {
+    const year = 2019 + (index % 7);
+    const month = String(1 + (index % 12)).padStart(2, '0');
+    const day = String(1 + (index % 27)).padStart(2, '0');
+    const date = `${year}-${month}-${day}`;
+    const id = 100000 + index;
+    const transaction = 400000 + index;
+    b.transaction(transaction, 201 + (index % 2), date);
+    const net = 1000 + (index % 97) * 137;
+    b.voucher({
+      id,
+      date,
+      status: index % 3 === 0 ? '750' : '1000',
+      positions: [
+        { account: 101 + (index % 3), rate: 20, net },
+        { account: 101, rate: index % 2 === 0 ? 10 : 13, net: 333 + (index % 11) },
+      ],
+      file: samplePdf(`large-${index}`),
+    });
+    const gross = net + taxOf(net, 20) + 333 + (index % 11) + taxOf(333 + (index % 11), index % 2 === 0 ? 10 : 13);
+    if (index % 3 === 0) {
+      const first = Math.floor(gross / 3);
+      b.link({ object: 'Voucher', documentId: id, transaction, amount: first, date });
+      b.link({ object: 'Voucher', documentId: id, transaction, amount: gross - first, date: `${year}-12-28` });
+    } else {
+      b.link({ object: 'Voucher', documentId: id, transaction, amount: gross, date });
+    }
+    const invoiceId = 200000 + index;
+    b.invoice({ id: invoiceId, date, positions: [{ rate: 20, net: 5000 + index }] });
+    b.link({ object: 'Invoice', documentId: invoiceId, transaction, amount: 5000 + index + taxOf(5000 + index, 20), date });
+  }
+  return b.build();
+}
+
+/** The export as the reader would load it from a directory, without a directory. */
+export function toExportData(exported: SyntheticExport): ExportData {
+  const voucherFiles = new Map<string, string>();
+  for (const name of exported.files.keys()) {
+    const match = /^voucher-([^.]+)\./.exec(name);
+    if (match?.[1] !== undefined) voucherFiles.set(match[1], name);
+  }
+  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles };
+}
+
+export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1024): Map<string, FileCheck> {
+  const checks = new Map<string, FileCheck>();
+  for (const [voucherId, name] of toExportData(exported).voucherFiles) checks.set(voucherId, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
+  return checks;
+}

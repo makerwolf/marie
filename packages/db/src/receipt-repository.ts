@@ -3,6 +3,7 @@ import {
   type ActorRef,
   type FileRecord,
   type NewFileRecord,
+  type NewImportedReceipt,
   type NewReceiptLine,
   type PaymentHints,
   type ReceiptDetail,
@@ -65,6 +66,7 @@ function toRecord(row: ReceiptRow): ReceiptRecord {
   return {
     id: row.id,
     status: row.status,
+    origin: row.origin,
     kind: row.kind,
     supplierName: row.supplier_name,
     supplierVatId: row.supplier_vat_id,
@@ -172,6 +174,78 @@ export class PgReceiptRepository implements ReceiptRepository {
         .values({ organization_id: this.#organizationId, receipt_id: receipt.id, file_id: file.id, position: 1 })
         .execute();
       return { receipt: (await this.get(receipt.id)) as ReceiptDetail, duplicate: false };
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async createImported(input: NewImportedReceipt): Promise<{ receipt: ReceiptDetail; fileShared: boolean }> {
+    try {
+      let fileId: string | undefined;
+      let fileShared = false;
+      if (input.file !== undefined) {
+        // A file belongs to one receipt: bytes that exist already stay where they are and this receipt has no file.
+        const file = await this.#db
+          .insertInto('file')
+          .values({
+            organization_id: this.#organizationId,
+            sha256: input.file.sha256,
+            size_bytes: input.file.size,
+            mime_type: input.file.mimeType,
+            original_name: input.file.originalName,
+            storage_key: input.file.storageKey,
+            source: input.file.source,
+            retain_until: input.file.retainUntil,
+          })
+          .onConflict((conflict) => conflict.columns(['organization_id', 'sha256']).doNothing())
+          .returning('id')
+          .executeTakeFirst();
+        fileId = file?.id;
+        fileShared = file === undefined;
+      }
+      // Born in the inbox as an imported receipt, written in full, then frozen by the move to `imported` (0008_import.sql).
+      const receipt = await this.#db
+        .insertInto('receipt')
+        .values({
+          organization_id: this.#organizationId,
+          origin: 'import',
+          kind: input.kind,
+          supplier_name: input.supplierName,
+          supplier_vat_id: input.supplierVatId,
+          document_number: input.documentNumber,
+          issue_date: input.issueDate,
+          due_date: input.dueDate,
+          currency: input.currency,
+          net_total: input.netTotal,
+          tax_total: input.taxTotal,
+          gross_total: input.grossTotal,
+          payment_hints: JSON.stringify(input.paymentHints),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      if (fileId !== undefined) {
+        await this.#db.insertInto('receipt_file').values({ organization_id: this.#organizationId, receipt_id: receipt.id, file_id: fileId, position: 1 }).execute();
+      }
+      if (input.lines.length > 0) {
+        await this.#db
+          .insertInto('receipt_line')
+          .values(
+            input.lines.map((line, index) => ({
+              organization_id: this.#organizationId,
+              receipt_id: receipt.id,
+              position: index + 1,
+              description: line.description,
+              account_id: line.accountId,
+              tax_code: null,
+              net: line.net,
+              tax: line.tax,
+              rate_bp_snapshot: line.rateBp,
+            })),
+          )
+          .execute();
+      }
+      await this.#db.updateTable('receipt').set({ status: 'imported' }).where('id', '=', receipt.id).execute();
+      return { receipt: (await this.get(receipt.id)) as ReceiptDetail, fileShared };
     } catch (error) {
       throw translateReceiptDbError(error);
     }

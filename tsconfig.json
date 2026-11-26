@@ -38,6 +38,9 @@
       "path": "packages/receipts"
     },
     {
+      "path": "packages/import-sevdesk"
+    },
+    {
       "path": "packages/db"
     },
     {

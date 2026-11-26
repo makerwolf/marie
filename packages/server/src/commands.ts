@@ -1,6 +1,6 @@
 import { CommandRegistry, CountryRegistry } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
 /**
@@ -18,6 +18,7 @@ export function createCommandRegistry(options: ReceiptCommandOptions = {}): { re
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
+  registerImportCommands(registry);
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);
   return { countries, registry };

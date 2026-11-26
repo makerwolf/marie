@@ -8,11 +8,13 @@ import {
   type FilingRepository,
   type NewFiling,
 } from './filing-repository.js';
+import type { ExternalReference, ImportRepository, ImportRun, NewExternalReference } from './imports.js';
 import {
   LedgerError,
   type Account,
   type NewAccount,
   type EntryFilter,
+  type FiscalYear,
   type JournalEntry,
   type JournalEntrySummary,
   type LedgerRepository,
@@ -36,6 +38,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   readonly #accounts: Account[] = [];
   readonly #entries: JournalEntry[] = [];
   readonly #filings: InMemoryFilingRepository | undefined;
+  readonly #years = new Map<number, FiscalYear>();
   #lastSequenceNo = 0;
 
   constructor(filings?: InMemoryFilingRepository) {
@@ -53,6 +56,27 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first.`);
       }
     }
+  }
+
+  /** The in-memory twin of the posting trigger: no posting into a closed fiscal year. */
+  #assertYearOpen(entryDate: string): void {
+    const year = Number(entryDate.slice(0, 4));
+    if (this.#years.get(year)?.status === 'closed') throw new LedgerError('period_closed', `Fiscal period ${year} is closed.`);
+  }
+
+  async listFiscalYears(): Promise<readonly FiscalYear[]> {
+    return [...this.#years.values()].sort((a, b) => a.year - b.year);
+  }
+
+  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+    const existing = this.#years.get(year);
+    if (existing?.status === 'closed') {
+      if (existing.imported === options.imported) return existing;
+      throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
+    }
+    const closed: FiscalYear = { year, status: 'closed', imported: options.imported };
+    this.#years.set(year, closed);
+    return closed;
   }
 
   async createAccount(input: NewAccount): Promise<Account> {
@@ -80,6 +104,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       deductibleBp: input.deductibleBp ?? 10_000,
       visibleInSimpleMode: input.visibleInSimpleMode ?? true,
       parentId: input.parentId ?? null,
+      imported: input.imported ?? false,
     };
     this.#accounts.push(account);
     return account;
@@ -152,7 +177,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
 
   async latestTaxedPostedEntryDate(): Promise<string | null> {
     const dates = this.#entries
-      .filter((entry) => entry.status === 'posted' && entry.lines.some((line) => line.tax !== undefined))
+      .filter((entry) => entry.status === 'posted' && entry.sourceType !== 'import' && entry.lines.some((line) => line.tax !== undefined))
       .map((entry) => entry.entryDate);
     return dates.length === 0 ? null : dates.reduce((a, b) => (a > b ? a : b));
   }
@@ -160,7 +185,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   async listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]> {
     const records: TaxLineRecord[] = [];
     for (const entry of this.#entries) {
-      if (entry.status !== 'posted' || entry.sequenceNo === null) continue;
+      // Imported entries keep their original tax information but never feed a filing.
+      if (entry.status !== 'posted' || entry.sequenceNo === null || entry.sourceType === 'import') continue;
       entry.lines.forEach((line, index) => {
         if (line.tax === undefined) return;
         const date = line.tax.pointDate ?? entry.entryDate;
@@ -195,6 +221,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
     if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
     this.#assertNotFiled(entry);
+    this.#assertYearOpen(entry.entryDate);
     const posted: JournalEntry = {
       ...entry,
       status: 'posted',
@@ -380,4 +407,77 @@ export class InMemoryFilingRepository implements FilingRepository {
 function withoutLines(filing: FilingDetail): Filing {
   const { lines: _lines, summary: _summary, diagnostics: _diagnostics, ...rest } = filing;
   return rest;
+}
+
+/** Import runs and external references over plain arrays; applies the same uniqueness rules as the database. */
+export class InMemoryImportRepository implements ImportRepository {
+  readonly #runs: ImportRun[] = [];
+  readonly #references: ExternalReference[] = [];
+  /** Who starts runs; tests set it. The database takes it from the transaction. */
+  actor: { type: string; id: string } = { type: 'user', id: 'in-memory-user' };
+
+  async startRun(input: { sourceSystem: string; cutoverDate: string }): Promise<ImportRun> {
+    this.#runs.forEach((run, index) => {
+      if (run.sourceSystem === input.sourceSystem && run.status === 'running') this.#runs[index] = { ...run, status: 'abandoned', finishedAt: new Date().toISOString() };
+    });
+    const run: ImportRun = {
+      id: randomUUID(),
+      sourceSystem: input.sourceSystem,
+      cutoverDate: input.cutoverDate,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      startedBy: this.actor,
+      finishedAt: null,
+      counts: {},
+    };
+    this.#runs.push(run);
+    return run;
+  }
+
+  async finishRun(id: string, input: { status: 'completed' | 'failed'; counts: Readonly<Record<string, unknown>> }): Promise<ImportRun> {
+    const index = this.#runs.findIndex((run) => run.id === id);
+    const found = this.#runs[index];
+    if (found === undefined) throw new LedgerError('unknown_import_run', `No import run ${id}.`);
+    if (found.status !== 'running') throw new LedgerError('import_conflict', 'A finished import run cannot be changed.');
+    const finished: ImportRun = { ...found, status: input.status, counts: input.counts, finishedAt: new Date().toISOString() };
+    this.#runs[index] = finished;
+    return finished;
+  }
+
+  async listRuns(filter: { sourceSystem?: string | undefined; limit: number }): Promise<readonly ImportRun[]> {
+    return this.#runs
+      .filter((run) => filter.sourceSystem === undefined || run.sourceSystem === filter.sourceSystem)
+      .slice()
+      .reverse()
+      .slice(0, filter.limit);
+  }
+
+  async findReference(ref: { sourceSystem: string; sourceKind: string; sourceId: string }): Promise<ExternalReference | undefined> {
+    return this.#references.find((r) => r.sourceSystem === ref.sourceSystem && r.sourceKind === ref.sourceKind && r.sourceId === ref.sourceId);
+  }
+
+  async addReference(input: NewExternalReference): Promise<ExternalReference> {
+    if ((await this.findReference(input)) !== undefined || this.#references.some((r) => r.targetType === input.targetType && r.targetId === input.targetId)) {
+      throw new LedgerError('import_conflict', 'This source record, or the record made from it, has an external reference already.');
+    }
+    const reference: ExternalReference = {
+      id: randomUUID(),
+      sourceSystem: input.sourceSystem,
+      sourceKind: input.sourceKind,
+      sourceId: input.sourceId,
+      sourceNumber: input.sourceNumber ?? null,
+      targetType: input.targetType,
+      targetId: input.targetId,
+    };
+    this.#references.push(reference);
+    return reference;
+  }
+
+  async listReferences(filter: { sourceSystem: string; sourceKind?: string | undefined; afterId?: string | undefined; limit: number }): Promise<readonly ExternalReference[]> {
+    const start = filter.afterId === undefined ? 0 : this.#references.findIndex((r) => r.id === filter.afterId) + 1;
+    return this.#references
+      .slice(start)
+      .filter((r) => r.sourceSystem === filter.sourceSystem && (filter.sourceKind === undefined || r.sourceKind === filter.sourceKind))
+      .slice(0, filter.limit);
+  }
 }

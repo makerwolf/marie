@@ -1,0 +1,32 @@
+{
+  "name": "@marie/import-sevdesk",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Import of the closed years of a sevdesk export as booked: a pure mapping from the export to an import plan, and a runner that applies the plan through the command layer",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*",
+    "@marie/files": "workspace:*",
+    "@marie/ledger": "workspace:*",
+    "@marie/receipts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@marie/country-api": "workspace:*",
+    "vitest": "^5.1.1"
+  }
+}

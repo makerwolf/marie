@@ -3,6 +3,7 @@ export * from './bootstrap.js';
 export * from './connection.js';
 export * from './errors.js';
 export * from './filing-repository.js';
+export * from './import-repository.js';
 export * from './ledger-repository.js';
 export * from './migrate.js';
 export * from './pending-store.js';

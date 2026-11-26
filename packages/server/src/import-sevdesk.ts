@@ -1,0 +1,218 @@
+/**
+ * The command line of the sevdesk import (docs/spikes/0017-import-sevdesk-notes.md). It lives in the composition root
+ * because it needs the database, the file store and the command registry together; the mapping and the runner are in
+ * `@marie/import-sevdesk`.
+ *
+ *   pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-MM-DD> [--dry-run] [--report <file>]
+ *
+ * `--dry-run` reads the export, builds and checks the plan and prints the report; it needs no database and writes
+ * nothing. Without it the plan is applied through the command layer as the importing user: the database URL
+ * (application role) comes from `--database-url` or MARIE_DATABASE_URL, the file store directory from `--file-dir` or
+ * MARIE_DEV_FILE_DIR, the organization and user from `--organization-id` and `--user-id` (default: the development
+ * ones). The schema must be up to date.
+ *
+ * Console output and report hold reason codes, record kinds, field names, counts and year labels only.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
+import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createDatabase, createPool, describeSchemaCheck, organizationExists } from '@marie/db';
+import { FILE_STORE, type FileStore } from '@marie/files';
+import {
+  PlanOptionsError,
+  applyPlan,
+  buildReport,
+  formatReport,
+  planFromDirectory,
+  readVoucherFile,
+  type ImportPlan,
+  type ImportReport,
+} from '@marie/import-sevdesk';
+import { DiskFileStore } from '@marie/storage-disk';
+import { DEV_ORGANIZATION_ID, DEV_USER_ID } from './bootstrap.js';
+import { createCommandRegistry } from './commands.js';
+
+export interface CliOptions {
+  readonly exportDir: string;
+  readonly until: string;
+  readonly dryRun: boolean;
+  readonly report: string | undefined;
+  readonly assumeBaseCurrency: boolean;
+  readonly databaseUrl: string | undefined;
+  readonly fileDir: string | undefined;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly maxFileMb: number;
+}
+
+export class UsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UsageError';
+  }
+}
+
+export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-01-01> [--dry-run] [--report <file>]
+  --export-dir <dir>               the directory scripts/sevdesk-export.mjs wrote
+  --until <YYYY-01-01>             cut-over date, the first of January: only bookings dated before it are imported
+  --dry-run                        build and check the plan, print the report, touch no database and no file store
+  --report <file>                  also write the report (counts and reason codes only) as JSON
+  --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
+  --database-url <url>             application role (default: MARIE_DATABASE_URL); not needed with --dry-run
+  --file-dir <dir>                 file store directory (default: MARIE_DEV_FILE_DIR or .data/files)
+  --organization-id <uuid>         default: the development organization
+  --user-id <uuid>                 the importing user, default: the development user
+  --max-file-mb <n>                largest file a receipt takes, default 20
+`;
+
+export function parseArguments(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): CliOptions {
+  const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
+  const values = new Map<string, string>();
+  const flags = new Set<string>();
+  const valued = new Set(['--export-dir', '--until', '--report', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing']);
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (boolean.has(arg)) flags.add(arg);
+    else if (valued.has(arg)) {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith('--')) throw new UsageError(`${arg} needs a value.`);
+      values.set(arg, value);
+      index += 1;
+    } else throw new UsageError(`Unknown argument ${arg.startsWith('--') ? arg : '(not an option)'}.`);
+  }
+  const exportDir = values.get('--export-dir');
+  const until = values.get('--until');
+  if (exportDir === undefined) throw new UsageError('--export-dir is required.');
+  if (until === undefined) throw new UsageError('--until is required.');
+  if (!/^\d{4}-01-01$/.test(until)) throw new UsageError('--until must be the first of January of a year (YYYY-01-01): the switch happens at a year boundary.');
+  const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
+  if (!Number.isFinite(maxFileMb) || maxFileMb <= 0 || maxFileMb > 200) throw new UsageError('--max-file-mb must be a number above 0, at most 200.');
+  return {
+    exportDir: resolve(exportDir),
+    until,
+    dryRun: flags.has('--dry-run'),
+    report: values.get('--report'),
+    assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
+    databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
+    fileDir: values.get('--file-dir') ?? env['MARIE_DEV_FILE_DIR'],
+    organizationId: values.get('--organization-id') ?? DEV_ORGANIZATION_ID,
+    userId: values.get('--user-id') ?? DEV_USER_ID,
+    maxFileMb,
+  };
+}
+
+export interface CliDeps {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
+  readonly today?: () => string;
+  /** For tests: a file store instead of the directory. */
+  readonly fileStore?: FileStore;
+}
+
+/** What may be said about an unexpected error: its class and code, never its message (it might carry a value). */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown error';
+  const code = (error as { code?: unknown }).code;
+  return `${error.name}${typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` [${code}]` : ''}`;
+}
+
+/** Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open. */
+export async function runImportCli(argv: readonly string[], deps: CliDeps): Promise<number> {
+  let options: CliOptions;
+  try {
+    options = parseArguments(argv, deps.env);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    deps.err(`${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+
+  let plan: ImportPlan;
+  try {
+    plan = await planFromDirectory(options.exportDir, {
+      cutover: options.until,
+      today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
+      assumeBaseCurrencyWhenMissing: options.assumeBaseCurrency,
+      maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024),
+    });
+  } catch (error) {
+    deps.err(error instanceof PlanOptionsError ? `${error.message}\n` : `The export could not be read (${describeError(error)}).\n`);
+    return 1;
+  }
+
+  const writeReport = async (report: ImportReport): Promise<void> => {
+    if (options.report === undefined) return;
+    await mkdir(dirname(resolve(options.report)), { recursive: true });
+    await writeFile(options.report, `${JSON.stringify(report, null, 2)}\n`);
+  };
+
+  if (options.dryRun) {
+    const report = buildReport(plan, 'dry_run');
+    deps.out(formatReport(report));
+    await writeReport(report);
+    return plan.blockingResources.length > 0 ? 1 : 0;
+  }
+
+  if (plan.blockingResources.length > 0) {
+    deps.out(formatReport(buildReport(plan, 'dry_run')));
+    deps.err(`Refusing to import: essential resources of the export are missing (${plan.blockingResources.join(', ')}).\n`);
+    return 1;
+  }
+  if (options.databaseUrl === undefined || options.databaseUrl === '') {
+    deps.err('The database URL (application role) is needed: --database-url or MARIE_DATABASE_URL. Use --dry-run to look at the plan without one.\n');
+    return 2;
+  }
+  const fileDirectory = resolve(options.fileDir ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '.data', 'files'));
+  const fileStore = deps.fileStore ?? new DiskFileStore({ root: fileDirectory });
+  if (deps.fileStore === undefined) {
+    try {
+      await (fileStore as DiskFileStore).ensureRoot();
+    } catch (error) {
+      deps.err(`The file directory cannot be used (${describeError(error)}).\n`);
+      return 1;
+    }
+  }
+
+  const pool = createPool(options.databaseUrl, { max: 4, applicationName: 'marie-import-sevdesk' });
+  try {
+    const db = createDatabase(pool);
+    await assertApplicationRole(db);
+    // Code and database must belong together: a command that expects a table of a migration that has not been applied fails on every record.
+    const schemaProblem = describeSchemaCheck(await checkSchemaVersion(db));
+    if (schemaProblem !== undefined) {
+      deps.err(`${schemaProblem}\n`);
+      return 1;
+    }
+    if (!(await organizationExists(db, options.organizationId))) {
+      deps.err('The organization does not exist in this database (--organization-id).\n');
+      return 1;
+    }
+
+    const { registry } = createCommandRegistry({ maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024) });
+    const executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(db, [[FILE_STORE, fileStore]]) });
+    const actor: Actor = { type: 'user', id: options.userId, scopes: new Set(registry.list().map((command) => command.scope)) };
+    const context = (): CommandContext => ({ actor, channel: 'job', organizationId: options.organizationId, now: new Date() });
+
+    const applied = await applyPlan(
+      plan,
+      {
+        execute: (name, input) => executor.execute(name, input, context()),
+        readFile: (name) => readVoucherFile(options.exportDir, name),
+      },
+      { log: (line) => deps.out(`${line}\n`) },
+    );
+    const report = buildReport(plan, 'applied', applied);
+    deps.out(formatReport(report));
+    await writeReport(report);
+    const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed');
+    return refused || applied.yearsLeftOpen.length > 0 ? 3 : 0;
+  } catch (error) {
+    deps.err(`The import stopped (${describeError(error)}). Everything imported so far is kept; run the same command again to continue.\n`);
+    return 1;
+  } finally {
+    await pool.end();
+  }
+}

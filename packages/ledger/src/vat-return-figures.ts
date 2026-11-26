@@ -26,7 +26,8 @@ export type VatReturnErrorCode =
   | 'period_already_filed'
   | 'changed_since_prepared'
   | 'invalid_submission_date'
-  | 'invalid_input';
+  | 'invalid_input'
+  | 'imported_year';
 
 /** The return cannot be computed or exported; the message says why. */
 export class VatReturnError extends DomainError<VatReturnErrorCode> {
@@ -115,6 +116,17 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
   const organization = await organizationOf(context);
   const module = countries.get(organization.country);
   const dates = returnPeriodDates(period);
+
+  // Years that came from another system are shown as booked and never filed from MARIE, whatever the module knows about them.
+  const firstYear = Number(dates.from.slice(0, 4));
+  const lastYear = Number(dates.to.slice(0, 4));
+  const imported = (await context.tx.get(LEDGER_STORE).listFiscalYears()).filter((year) => year.imported && year.year >= firstYear && year.year <= lastYear);
+  if (imported.length > 0) {
+    throw new VatReturnError(
+      'imported_year',
+      `Imported year: no filings are computed. The period ${dates.from} to ${dates.to} lies in the imported year ${imported.map((year) => year.year).join(', ')}, which is kept as booked in the old system; file and correct it where it was filed.`,
+    );
+  }
 
   let form: FormVersion | undefined;
   try {

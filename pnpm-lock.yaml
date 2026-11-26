@@ -352,6 +352,31 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2))
 
+  packages/import-sevdesk:
+    dependencies:
+      '@marie/core':
+        specifier: workspace:*
+        version: link:../core
+      '@marie/files':
+        specifier: workspace:*
+        version: link:../files
+      '@marie/ledger':
+        specifier: workspace:*
+        version: link:../ledger
+      '@marie/receipts':
+        specifier: workspace:*
+        version: link:../receipts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@marie/country-api':
+        specifier: workspace:*
+        version: link:../country-api
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2))
+
   packages/ledger:
     dependencies:
       '@marie/core':
@@ -429,6 +454,9 @@ importers:
       '@marie/files':
         specifier: workspace:*
         version: link:../files
+      '@marie/import-sevdesk':
+        specifier: workspace:*
+        version: link:../import-sevdesk
       '@marie/ledger':
         specifier: workspace:*
         version: link:../ledger

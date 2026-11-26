@@ -1,0 +1,406 @@
+/**
+ * The sevdesk import on the real stack: PostgreSQL (a throw-away database), the disk file store in a temp directory,
+ * the Austrian country module and the command line. Needs MARIE_TEST_DATABASE_URL (pnpm test:db); skipped otherwise.
+ * The data is invented (`@marie/import-sevdesk/testing`).
+ */
+import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CommandExecutor, type Actor, type CommandContext, type ExecutionResult } from '@marie/core';
+import { austria } from '@marie/country-at';
+import { MIGRATIONS_DIRECTORY, PgLedgerRepository, PgUnitOfWork, bindTransaction, createOrganization, migrate } from '@marie/db';
+import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from '@marie/db/testing';
+import { FILE_STORE } from '@marie/files';
+import { applyPlan, planFromDirectory } from '@marie/import-sevdesk';
+import { ExportBuilder, FIXTURE_SECRETS, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
+import { DiskFileStore } from '@marie/storage-disk';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createCommandRegistry } from './commands.js';
+import { runImportCli } from './import-sevdesk.js';
+
+interface Org {
+  readonly id: string;
+  readonly user: string;
+}
+interface Cli {
+  readonly code: number;
+  readonly out: string;
+  readonly err: string;
+}
+
+describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
+  let t: TestDatabase;
+  let work: string;
+  let exportDir: string;
+  const { registry } = createCommandRegistry();
+  const scopes = new Set(registry.list().map((command) => command.scope));
+  const user = (org: Org): Actor => ({ type: 'user', id: org.user, scopes });
+  const ctx = (org: Org): CommandContext => ({ actor: user(org), channel: 'job', organizationId: org.id, now: new Date() });
+  const store = () => new DiskFileStore({ root: join(work, 'files') });
+
+  const newOrg = async (name: string): Promise<Org> => {
+    const created = await createOrganization(t.db, { name, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${name.toLowerCase().replace(/\W/g, '')}@example.test`, ownerName: name });
+    return { id: created.organizationId, user: created.ownerUserId };
+  };
+  const executor = () => new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, store()]]) });
+  const run = async (org: Org, name: string, input: unknown = {}): Promise<Record<string, any>> => {
+    const result = await executor().execute(name, input, ctx(org));
+    if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+    return result.output as Record<string, any>;
+  };
+  const refused = async (org: Org, name: string, input: unknown) => {
+    const result = await executor().execute(name, input, ctx(org));
+    if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+    return result;
+  };
+  const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
+  const count = async (sql: string, params: unknown[] = []): Promise<number> => Number((await rows(sql, params))[0]?.n);
+
+  const cli = async (org: Org | null, extra: string[] = [], options: { dir?: string; until?: string; database?: TestDatabase } = {}): Promise<Cli> => {
+    let out = '';
+    let err = '';
+    const args = ['--export-dir', options.dir ?? exportDir, '--until', options.until ?? '2026-01-01', ...extra];
+    if (org !== null) args.push('--database-url', (options.database ?? t).appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
+    const code = await runImportCli(args, { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-26' });
+    return { code, out, err };
+  };
+  /** The entries of an organization as a comparable shape: date and the amounts of the lines. */
+  const shapeOf = async (org: Org) =>
+    (
+      await rows(
+        `SELECT e.entry_date::text AS date, array_agg(l.amount ORDER BY l.position) AS amounts
+         FROM journal_entry e JOIN journal_line l ON l.entry_id = e.id WHERE e.organization_id = $1 GROUP BY e.id`,
+        [org.id],
+      )
+    )
+      .map((row) => `${row.date}:${row.amounts.join(',')}`)
+      .sort();
+
+  beforeAll(async () => {
+    t = await createTestDatabase();
+    work = await mkdtemp(join(tmpdir(), 'marie-import-'));
+    exportDir = join(work, 'export');
+    await writeExport(exportDir, syntheticExport());
+  });
+  afterAll(async () => {
+    await t.drop();
+    await rm(work, { recursive: true, force: true });
+  });
+
+  describe('a complete import', () => {
+    let org: Org;
+    let first: Cli;
+
+    beforeAll(async () => {
+      org = await newOrg('Importing Org');
+      first = await cli(org, ['--report', join(work, 'report-first.json')]);
+    });
+
+    it('finishes and reports codes and counts only: nothing of the source on the console or in the report file', async () => {
+      expect(first.err).toBe('');
+      expect(first.code).toBe(0);
+      expect(first.out).toContain('Applied (completed)');
+      const report = await readFile(join(work, 'report-first.json'), 'utf8');
+      for (const secret of FIXTURE_SECRETS) {
+        expect(first.out, secret).not.toContain(secret);
+        expect(report, secret).not.toContain(secret);
+      }
+      expect(JSON.parse(report)).toMatchObject({ mode: 'applied', applied: { status: 'completed', accounts: { created: 9 }, receipts: { created: 13 }, entries: { created: 8 } } });
+    });
+
+    it('imports the entries as posted, balanced, from the import, with the tax information of the source and no tax code of a module', async () => {
+      const entries = await rows(`SELECT id, status, source_type, sequence_no, posted_by_actor_type FROM journal_entry WHERE organization_id = $1`, [org.id]);
+      expect(entries).toHaveLength(8);
+      for (const entry of entries) expect(entry).toMatchObject({ status: 'posted', source_type: 'import', posted_by_actor_type: 'user' });
+      expect(entries.map((entry) => Number(entry.sequence_no)).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(await count(`SELECT count(*) AS n FROM (SELECT entry_id FROM journal_line WHERE organization_id = $1 GROUP BY entry_id, currency HAVING sum(amount) <> 0) x`, [org.id])).toBe(0);
+      expect((await rows(`SELECT DISTINCT tax_code FROM journal_line WHERE organization_id = $1 AND tax_code IS NOT NULL`, [org.id])).map((row) => row.tax_code)).toEqual(['imported']);
+      // rate, base and tax stay on the lines
+      const line = (await rows(`SELECT tax_rate_bp, tax_base_amount, tax_amount, amount FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id WHERE l.organization_id = $1 AND e.entry_date = '2024-03-10' AND l.tax_code IS NOT NULL`, [org.id]))[0];
+      expect(line).toMatchObject({ tax_rate_bp: 2000, tax_base_amount: 10000, tax_amount: 2000, amount: 10000 });
+    });
+
+    it('imports the accounts under their original names, imported, archived and hidden, with the original number as external reference', async () => {
+      const accounts = await rows(`SELECT name, origin, active, visible_in_simple_mode FROM account WHERE organization_id = $1 ORDER BY key`, [org.id]);
+      expect(accounts).toHaveLength(9);
+      for (const account of accounts) expect(account).toMatchObject({ origin: 'import', active: false, visible_in_simple_mode: false });
+      expect(accounts.map((account) => account.name)).toEqual(expect.arrayContaining(['Zzyzx Papier', 'Quux Beratung', 'Plugh Reisen', 'Fixture Bank Alpha', 'Fixture Cash Desk']));
+      expect((await rows(`SELECT source_number FROM external_reference WHERE organization_id = $1 AND source_kind = 'booking_account' AND source_id = '101:expense'`, [org.id]))[0]?.source_number).toBe('6000');
+    });
+
+    it('imports every voucher as a receipt with its original file, frozen, linked to its entries (several, or none)', async () => {
+      const receipts = await rows(`SELECT id, status, origin, journal_entry_id, document_number FROM receipt WHERE organization_id = $1`, [org.id]);
+      expect(receipts).toHaveLength(13);
+      for (const receipt of receipts) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journal_entry_id: null });
+      expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(9);
+      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(9);
+      const twoStep = receipts.find((receipt) => receipt.document_number === 'RN-5002');
+      const detail = await run(org, 'receipt.get', { id: twoStep.id });
+      expect(detail['entries']).toHaveLength(2);
+      expect(detail['lines']).toHaveLength(2);
+      const unpaid = receipts.find((receipt) => receipt.document_number === 'RN-5005');
+      expect((await run(org, 'receipt.get', { id: unpaid.id }))['entries']).toEqual([]);
+      // the bytes are in the store, under the organization, and read back as they were
+      const file = await run(org, 'receipt.get_file', { receiptId: twoStep.id });
+      expect(Buffer.from(file['contentBase64'], 'base64')).toEqual(await readFile(join(exportDir, 'files', 'voucher-5002.png')));
+      expect((await readdir(join(work, 'files', org.id))).length).toBeGreaterThan(0);
+      // frozen for the commands too
+      expect((await refused(org, 'receipt.update', { id: twoStep.id, supplierName: 'Other' })).code).toBe('frozen');
+    });
+
+    it('closes the imported years, refuses posting into them, and refuses to compute a VAT return for them', async () => {
+      expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([2023, 2024, 2025].map((year) => ({ year, status: 'closed', imported: true })));
+      await run(org, 'account.create', { key: 'bank', name: 'Bank', kind: 'asset' });
+      await run(org, 'account.create', { key: 'sales', name: 'Sales', kind: 'income' });
+      const [bank, sales] = ((await run(org, 'account.list', { activeOnly: true }))['accounts'] as Array<{ id: string }>).map((account) => account.id);
+      const lines = [
+        { accountId: bank, amount: 100, currency: 'EUR' },
+        { accountId: sales, amount: -100, currency: 'EUR' },
+      ];
+      const late = await run(org, 'journal.draft.create', { entryDate: '2024-06-01', description: 'Late', lines });
+      expect((await refused(org, 'journal.post', { id: late['id'] })).code).toBe('period_closed');
+      await run(org, 'journal.draft.discard', { id: late['id'] });
+      for (const period of [{ kind: 'month', year: 2025, month: 3 }, { kind: 'quarter', year: 2024, quarter: 2 }]) {
+        const result = await refused(org, 'vat_return.compute', { period });
+        expect(result.code).toBe('imported_year');
+        expect(result.details).toMatch(/imported year: no filings are computed/i);
+        expect((await refused(org, 'vat_return.prepare', { period })).code).toBe('imported_year');
+        expect((await refused(org, 'vat_return.export', { period, taxNumber: '123456789' })).code).toBe('imported_year');
+      }
+    });
+
+    it('feeds no filing: the tax lines query leaves imported entries out, native entries stay in', async () => {
+      const taxLines = (): Promise<{ lines: unknown[]; latest: string | null }> =>
+        t.db.transaction().execute(async (trx) => {
+          await bindTransaction(trx, org.id, user(org));
+          const ledger = new PgLedgerRepository(trx, org.id);
+          return { lines: [...(await ledger.listTaxLines({ from: '2000-01-01', to: '2030-12-31' }))], latest: await ledger.latestTaxedPostedEntryDate() };
+        });
+      expect(await taxLines()).toEqual({ lines: [], latest: null });
+      const [bank, sales] = ((await run(org, 'account.list', { activeOnly: true }))['accounts'] as Array<{ id: string; key: string }>).filter((account) => ['bank', 'sales'].includes(account.key)).map((account) => account.id);
+      const draft = await run(org, 'journal.draft.create', {
+        entryDate: '2026-03-01',
+        description: 'Native entry with tax',
+        lines: [
+          { accountId: bank, amount: 120, currency: 'EUR' },
+          { accountId: sales, amount: -120, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 100, amount: 20, pointDate: '2026-03-01' } },
+        ],
+      });
+      await run(org, 'journal.post', { id: draft['id'] });
+      const after = await taxLines();
+      expect(after.lines).toHaveLength(1);
+      expect(after.latest).toBe('2026-03-01');
+    });
+
+    it('keeps the audit chain intact, with every record made by a command of the importing user', async () => {
+      expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
+      const commands = await rows(`SELECT command, count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND actor_id = $2 GROUP BY command`, [org.id, org.user]);
+      const by = Object.fromEntries(commands.map((row) => [row.command, row.n]));
+      expect(by).toMatchObject({ 'import.start_run': 1, 'import.finish_run': 1, 'import.account': 9, 'receipt.import': 13, 'import.entry': 8, 'fiscal_year.close': 3 });
+      // the document is in the store, not in the log
+      const logged = await rows(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'receipt.import' LIMIT 1`, [org.id]);
+      expect(JSON.stringify(logged[0]?.entry)).not.toContain('contentBase64');
+    });
+
+    it('records the run with its counts', async () => {
+      const [runRow] = await rows(`SELECT source_system, cutover_date::text AS cutover, status, started_by_actor_id, counts FROM import_run WHERE organization_id = $1`, [org.id]);
+      expect(runRow).toMatchObject({ source_system: 'sevdesk', cutover: '2026-01-01', status: 'completed', started_by_actor_id: org.user });
+      expect(runRow.counts).toMatchObject({ accounts: { created: 9, existing: 0 }, receipts: { created: 13 }, entries: { created: 8 }, yearsClosed: [2023, 2024, 2025] });
+    });
+
+    it('imports nothing twice on a second run, and writes nothing but its own run record', async () => {
+      const before = { entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id]), receipts: await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [org.id]), refs: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id]), files: await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1`, [org.id]), events: await count(`SELECT count(*) AS n FROM audit_event WHERE organization_id = $1`, [org.id]) };
+      const second = await cli(org);
+      expect(second).toMatchObject({ code: 0, err: '' });
+      expect(second.out).toContain('0 created, 9 already there');
+      expect(second.out).toContain('0 created, 13 already there');
+      expect(second.out).toContain('0 created, 8 already there');
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id])).toBe(before.entries);
+      expect(await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [org.id])).toBe(before.receipts);
+      expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id])).toBe(before.refs);
+      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1`, [org.id])).toBe(before.files);
+      expect(await count(`SELECT count(*) AS n FROM audit_event WHERE organization_id = $1`, [org.id])).toBe(before.events + 2);
+      expect(await count(`SELECT count(*) AS n FROM import_run WHERE organization_id = $1 AND status = 'completed'`, [org.id])).toBe(2);
+    });
+
+    it('enforces in SQL what the commands rely on', async () => {
+      const receipt = (await rows(`SELECT id FROM receipt WHERE organization_id = $1 AND origin = 'import' LIMIT 1`, [org.id]))[0]?.id as string;
+      // external references and finished runs never change
+      await expect(t.admin.query(`UPDATE external_reference SET source_id = 'x' WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`DELETE FROM external_reference WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`UPDATE import_run SET status = 'running', finished_at = NULL WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`TRUNCATE external_reference`)).rejects.toThrow(/import_kept/);
+      // an imported receipt is frozen: header, lines, files
+      await expect(t.admin.query(`UPDATE receipt SET supplier_name = 'x' WHERE id = $1`, [receipt])).rejects.toThrow(/receipt_frozen/);
+      await expect(t.admin.query(`UPDATE receipt SET status = 'ready' WHERE id = $1`, [receipt])).rejects.toThrow(/receipt_frozen/);
+      await expect(t.admin.query(`INSERT INTO receipt_line (organization_id, receipt_id, position, description, net) VALUES ($1, $2, 99, 'x', 1)`, [org.id, receipt])).rejects.toThrow(/receipt_frozen/);
+      await expect(t.admin.query(`DELETE FROM receipt_line WHERE receipt_id = $1`, [receipt])).rejects.toThrow(/receipt_frozen/);
+      await expect(t.admin.query(`DELETE FROM receipt WHERE id = $1`, [receipt])).rejects.toThrow(/receipt_kept/);
+      // only an imported receipt can become imported, and a captured one can not be made so
+      const captured = await run(org, 'receipt.capture', { fileName: 'x.pdf', contentBase64: Buffer.from('%PDF-1.7 something else').toString('base64') });
+      const capturedId = (captured['receipt'] as { id: string }).id;
+      await expect(t.admin.query(`UPDATE receipt SET status = 'imported' WHERE id = $1`, [capturedId])).rejects.toThrow(/receipt_transition|receipt_origin_status/);
+      await expect(t.admin.query(`UPDATE receipt SET origin = 'import' WHERE id = $1`, [capturedId])).rejects.toThrow(/receipt_frozen/);
+      await expect(t.admin.query(`INSERT INTO receipt (organization_id, status, origin) VALUES ($1, 'imported', 'import')`, [org.id])).rejects.toThrow(/receipt_transition/);
+      await expect(t.admin.query(`INSERT INTO receipt (organization_id, status, origin) VALUES ($1, 'imported', 'capture')`, [org.id])).rejects.toThrow(/receipt_origin_status|receipt_transition/);
+      // an imported year never opens again; posted entries stay posted
+      await expect(t.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE organization_id = $1 AND year = 2024`, [org.id])).rejects.toThrow(/period_closed/);
+      await expect(t.admin.query(`DELETE FROM fiscal_period WHERE organization_id = $1 AND year = 2024`, [org.id])).rejects.toThrow(/period_closed/);
+      await expect(t.admin.query(`UPDATE journal_entry SET description = 'x' WHERE organization_id = $1 AND source_type = 'import'`, [org.id])).rejects.toThrow(/journal_immutable/);
+    });
+  });
+
+  describe('a run that stops half-way', () => {
+    it('can be continued, imports nothing twice and ends in the state an uninterrupted run gives', async () => {
+      const interrupted = await newOrg('Interrupted Org');
+      const clean = await newOrg('Clean Org');
+      const plan = await planFromDirectory(exportDir, { cutover: '2026-01-01', today: '2026-11-26' });
+      let entries = 0;
+      const exec = executor();
+      const failing = {
+        execute: async (name: string, input: unknown): Promise<ExecutionResult> => {
+          if (name === 'import.entry' && (entries += 1) === 5) throw new Error('connection lost');
+          return exec.execute(name, input, ctx(interrupted));
+        },
+        readFile: (name: string) => readFile(join(exportDir, 'files', name)),
+      };
+      await expect(applyPlan(plan, failing)).rejects.toThrow('connection lost');
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [interrupted.id])).toBe(4);
+      expect(await count(`SELECT count(*) AS n FROM fiscal_period WHERE organization_id = $1`, [interrupted.id])).toBe(0);
+      expect((await rows(`SELECT status FROM import_run WHERE organization_id = $1`, [interrupted.id])).map((row) => row.status)).toEqual(['failed']);
+
+      const continued = await cli(interrupted);
+      expect(continued).toMatchObject({ code: 0, err: '' });
+      expect(continued.out).toContain('4 created, 4 already there');
+      expect(await count(`SELECT count(*) AS n FROM fiscal_period WHERE organization_id = $1 AND imported`, [interrupted.id])).toBe(3);
+
+      expect((await cli(clean)).code).toBe(0);
+      expect(await shapeOf(interrupted)).toEqual(await shapeOf(clean));
+      for (const table of ['account', 'receipt', 'receipt_file', 'external_reference']) {
+        expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [interrupted.id]), table).toBe(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [clean.id]));
+      }
+      expect(await count(`SELECT count(*) AS n FROM import_run WHERE organization_id = $1`, [interrupted.id])).toBe(2);
+    });
+  });
+
+  describe('tenants', () => {
+    it('keep their external references apart: the same source ids in two organizations do not collide', async () => {
+      const a = await newOrg('Tenant A');
+      const b = await newOrg('Tenant B');
+      expect((await cli(a)).code).toBe(0);
+      expect((await cli(b)).code).toBe(0);
+      const mine = (org: Org) => inOrganization(t.app, org.id, async (client) => Number((await client.query(`SELECT count(*) AS n FROM external_reference`)).rows[0].n));
+      expect(await mine(a)).toBe(30);
+      expect(await mine(b)).toBe(30);
+      // the other tenant's references are not visible, and cannot be written
+      await expect(
+        inOrganization(t.app, a.id, (client) =>
+          client.query(`INSERT INTO external_reference (organization_id, source_system, source_kind, source_id, target_type, target_id) VALUES ($1, 'sevdesk', 'voucher', 'other', 'receipt', uuidv7())`, [b.id]),
+        ),
+      ).rejects.toThrow(/row-level security/);
+      // and the composite unique index is per organization: the same source record twice in one organization is refused
+      await expect(
+        t.admin.query(`INSERT INTO external_reference (organization_id, source_system, source_kind, source_id, target_type, target_id) SELECT organization_id, source_system, source_kind, source_id, 'receipt', uuidv7() FROM external_reference WHERE organization_id = $1 LIMIT 1`, [a.id]),
+      ).rejects.toThrow(/external_reference_source_key/);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [a.id])).toBe(8);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [b.id])).toBe(8);
+    });
+  });
+
+  describe('a year the country module knows', () => {
+    it('is refused for filings all the same once it is imported', async () => {
+      const org = await newOrg('Module Knows Org');
+      const dir = join(work, 'export-2026');
+      const b = new ExportBuilder();
+      b.accountingType(101, 'Zzyzx Papier', '6000').checkAccount(201, 'Fixture Bank Alpha').transaction(301, 201, '2026-03-10');
+      b.voucher({ id: 1, date: '2026-02-10', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 module') });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 12000, date: '2026-03-10' });
+      await writeExport(dir, b.build());
+      expect(austria.meta.knowledgeFrom <= '2026-03-01' && '2026-03-31' <= austria.meta.knowledgeUntil).toBe(true);
+      expect(await cli(org, [], { dir, until: '2027-01-01' })).toMatchObject({ code: 0, err: '' });
+      const result = await refused(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 3 } });
+      expect(result.code).toBe('imported_year');
+      expect(await rows(`SELECT year, imported FROM fiscal_period WHERE organization_id = $1`, [org.id])).toEqual([{ year: 2026, imported: true }]);
+    });
+  });
+
+  describe('the command line', () => {
+    it('a dry run touches neither the database nor the file store, and prints the same report', async () => {
+      const org = await newOrg('Dry Org');
+      const before = await readdir(join(work, 'files')).catch(() => []);
+      const dry = await cli(org, ['--dry-run', '--report', join(work, 'report-dry.json')]);
+      expect(dry).toMatchObject({ code: 0, err: '' });
+      expect(dry.out).toContain('dry run: nothing was written');
+      expect(dry.out).toContain('receipts: 13 (9 with a file)');
+      expect(dry.out).toContain('entries: 8');
+      for (const table of ['journal_entry', 'receipt', 'account', 'external_reference', 'import_run', 'file', 'fiscal_period']) {
+        expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [org.id]), table).toBe(0);
+      }
+      expect(await readdir(join(work, 'files')).catch(() => [])).toEqual(before);
+      const report = await readFile(join(work, 'report-dry.json'), 'utf8');
+      for (const secret of FIXTURE_SECRETS) expect(dry.out + report, secret).not.toContain(secret);
+      // and it needs no database at all
+      expect(await cli(null, ['--dry-run'])).toMatchObject({ code: 0, err: '' });
+    });
+
+    it('refuses a database whose schema is not up to date', async () => {
+      const old = await createTestDatabase({ migrations: false });
+      const directory = await mkdtemp(join(tmpdir(), 'marie-0007-only-'));
+      try {
+        for (const name of (await readdir(MIGRATIONS_DIRECTORY)).filter((file) => file < '0008')) await cp(join(MIGRATIONS_DIRECTORY, name), join(directory, name));
+        await migrate({ connectionString: old.ownerUrl, directory });
+        const result = await cli({ id: '00000000-0000-7000-8000-0000000000aa', user: '00000000-0000-7000-8000-0000000000bb' }, [], { database: old });
+        expect(result.code).toBe(1);
+        expect(result.err).toMatch(/schema is behind this code.*0008_import\.sql/);
+        expect(result.out).toBe('');
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+        await old.drop();
+      }
+    });
+
+    it('refuses an organization that does not exist, a missing option and a cut-over that is not a year boundary', async () => {
+      expect(await cli({ id: '00000000-0000-7000-8000-0000000000aa', user: '00000000-0000-7000-8000-0000000000bb' })).toMatchObject({ code: 1 });
+      expect(await runImportCli(['--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
+      expect(await cli(null, ['--dry-run'], { until: '2026-07-01' })).toMatchObject({ code: 2 });
+      expect(await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
+    });
+  });
+
+  describe('migration 0008', () => {
+    it('applies on top of 0007 and keeps what is there', async () => {
+      const blank = await createTestDatabase({ migrations: false });
+      const directory = await mkdtemp(join(tmpdir(), 'marie-0008-'));
+      try {
+        for (const name of (await readdir(MIGRATIONS_DIRECTORY)).filter((file) => file < '0008')) await cp(join(MIGRATIONS_DIRECTORY, name), join(directory, name));
+        const upToSeven = await migrate({ connectionString: blank.ownerUrl, directory });
+        expect(upToSeven.applied.at(-1)).toBe('0007_receipts.sql');
+        const org = await seedOrganization(blank.admin);
+        await blank.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open')`, [org]);
+        await blank.admin.query(`INSERT INTO receipt (organization_id, created_by_actor_type, created_by_actor_id) VALUES ($1, 'user', 'u')`, [org]);
+        await blank.admin.query(`INSERT INTO account (organization_id, key, name, kind) VALUES ($1, 'a', 'A', 'asset')`, [org]);
+        expect((await migrate({ connectionString: blank.ownerUrl })).applied).toEqual(['0008_import.sql']);
+        expect((await blank.admin.query(`SELECT year, status, imported FROM fiscal_period ORDER BY year`)).rows).toEqual([
+          { year: 2024, status: 'closed', imported: false },
+          { year: 2026, status: 'open', imported: false },
+        ]);
+        expect((await blank.admin.query(`SELECT status, origin FROM receipt`)).rows).toEqual([{ status: 'inbox', origin: 'capture' }]);
+        expect((await blank.admin.query(`SELECT origin FROM account`)).rows).toEqual([{ origin: 'native' }]);
+        // the old transitions still work, the new tables are tenant tables
+        await blank.admin.query(`UPDATE receipt SET status = 'needs_review'`);
+        await expect(blank.admin.query(`UPDATE receipt SET status = 'imported'`)).rejects.toThrow(/receipt_transition|receipt_origin_status/);
+        for (const table of ['import_run', 'external_reference']) {
+          const flags = (await blank.admin.query(`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = $1`, [table])).rows[0];
+          expect(flags, table).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+        }
+        // a native closed year can be handled as before; an imported one cannot
+        await blank.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE year = 2024`);
+        await blank.admin.query(`UPDATE fiscal_period SET status = 'closed', imported = true WHERE year = 2026`);
+        await expect(blank.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE year = 2026`)).rejects.toThrow(/period_closed/);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+        await blank.drop();
+      }
+    });
+  });
+});

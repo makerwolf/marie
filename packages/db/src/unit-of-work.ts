@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, FILING_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, FILING_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAuditLog } from './audit-log.js';
 import { PgFilingRepository } from './filing-repository.js';
+import { PgImportRepository } from './import-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
 import { PgReceiptRepository } from './receipt-repository.js';
@@ -49,6 +50,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
           [FILING_STORE, new PgFilingRepository(trx, context.organizationId)],
           [RECEIPT_STORE, new PgReceiptRepository(trx, context.organizationId)],
+          [IMPORT_STORE, new PgImportRepository(trx, context.organizationId)],
           [AUDIT_VERIFIER, audit],
           [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],

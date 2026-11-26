@@ -157,6 +157,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.reject': ['receipts:write', 'draft'],
       'receipt.reopen': ['receipts:write', 'draft'],
       'receipt.book': ['receipts:write', 'draft'],
+      // an import is not undone and an agent never does it alone
+      'receipt.import': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],

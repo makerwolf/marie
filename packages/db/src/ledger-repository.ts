@@ -3,6 +3,7 @@ import {
   balancedPerCurrency,
   type Account,
   type EntryFilter,
+  type FiscalYear,
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
@@ -11,7 +12,7 @@ import {
   type NewDraft,
   type TaxLineRecord,
 } from '@marie/ledger';
-import { type Kysely, type Selectable } from 'kysely';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { AccountTable, Database, JournalEntryTable, JournalLineTable } from './schema.js';
 
@@ -32,6 +33,7 @@ function toAccount(row: AccountRow): Account {
     deductibleBp: row.deductible_bp,
     visibleInSimpleMode: row.visible_in_simple_mode,
     parentId: row.parent_id,
+    imported: row.origin === 'import',
   };
 }
 
@@ -110,6 +112,7 @@ export class PgLedgerRepository implements LedgerRepository {
           ...(input.deductibleBp !== undefined && { deductible_bp: input.deductibleBp }),
           ...(input.visibleInSimpleMode !== undefined && { visible_in_simple_mode: input.visibleInSimpleMode }),
           parent_id: input.parentId ?? null,
+          ...(input.imported === true && { origin: 'import' as const }),
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -123,6 +126,38 @@ export class PgLedgerRepository implements LedgerRepository {
     let query = this.#db.selectFrom('account').selectAll().orderBy('key');
     if (filter.activeOnly) query = query.where('active', '=', true);
     return (await query.execute()).map(toAccount);
+  }
+
+  async listFiscalYears(): Promise<readonly FiscalYear[]> {
+    const rows = await this.#db.selectFrom('fiscal_period').select(['year', 'status', 'imported']).orderBy('year').execute();
+    return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported }));
+  }
+
+  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+    const existing = await this.#db.selectFrom('fiscal_period').select(['id', 'year', 'status', 'imported']).where('year', '=', year).forUpdate().executeTakeFirst();
+    if (existing?.status === 'closed') {
+      if (existing.imported === options.imported) return { year, status: 'closed', imported: existing.imported };
+      throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
+    }
+    // Takes the same lock as posting, so no entry slips into the year while it is being closed.
+    await sql`SELECT ledger_lock()`.execute(this.#db);
+    const values = {
+      status: 'closed' as const,
+      imported: options.imported,
+      closed_at: sql<Date>`now()`,
+      closed_by_actor_type: sql<string>`app_actor_type()`,
+      closed_by_actor_id: sql<string>`app_actor_id()`,
+    };
+    try {
+      if (existing === undefined) {
+        await this.#db.insertInto('fiscal_period').values({ organization_id: this.#organizationId, year, ...values }).execute();
+      } else {
+        await this.#db.updateTable('fiscal_period').set(values).where('id', '=', existing.id).execute();
+      }
+    } catch (error) {
+      throw translateDbError(error);
+    }
+    return { year, status: 'closed', imported: options.imported };
   }
 
   async setAccountActive(id: string, active: boolean): Promise<Account> {
@@ -209,6 +244,8 @@ export class PgLedgerRepository implements LedgerRepository {
       .selectFrom('journal_entry as e')
       .select((eb) => eb.fn.max('e.entry_date').as('latest'))
       .where('e.status', '=', 'posted')
+      // Imported entries keep their original tax information but never take part in a filing.
+      .where('e.source_type', '<>', 'import')
       .where((eb) =>
         eb.exists(eb.selectFrom('journal_line as l').select('l.id').whereRef('l.entry_id', '=', 'e.id').where('l.tax_code', 'is not', null)),
       )
@@ -239,6 +276,8 @@ export class PgLedgerRepository implements LedgerRepository {
         'l.tax_point_date',
       ])
       .where('e.status', '=', 'posted')
+      // Imported entries keep their original tax information but never take part in a filing.
+      .where('e.source_type', '<>', 'import')
       .where('l.tax_code', 'is not', null)
       .where((eb) =>
         eb.or([

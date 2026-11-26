@@ -21,6 +21,7 @@
     "@marie/db": "workspace:*",
     "@marie/ledger": "workspace:*",
     "@marie/files": "workspace:*",
+    "@marie/import-sevdesk": "workspace:*",
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",
     "@marie/storage-disk": "workspace:*"
