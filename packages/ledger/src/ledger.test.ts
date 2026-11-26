@@ -81,7 +81,7 @@ describe('ledger commands (in memory)', () => {
   it('registers a consistent command set', () => {
     expect(s.registry.problems()).toEqual([]);
     expect(s.registry.list().map((c) => c.name)).toEqual([
-      'account.create', 'account.list', 'account.set_active', 'audit.verify', 'journal.draft.create',
+      'account.create', 'account.list', 'account.set_active', 'audit.verify', 'chart.install_template', 'journal.draft.create',
       'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse',
     ]);
   });
@@ -143,5 +143,101 @@ describe('ledger commands (in memory)', () => {
     expect(heldReversal).toMatchObject({ status: 'confirmation_required', preview: { mirroredLines: [{ amount: -1000 }, { amount: 1000 }] } });
     // a preview of an impossible posting is refused, not queued
     expect(await s.executor.execute('journal.post', { id: draft['id'] }, context(agent))).toMatchObject({ reason: 'preview_failed' });
+  });
+});
+
+describe('chart.install_template (in memory)', () => {
+  const template = () => ({
+    locale: 'en',
+    accounts: [
+      { key: 'XX:ea.bank', kind: 'asset', labels: { en: 'Bank', de: 'Bank' }, systemRole: 'bank', visibleInSimpleMode: false },
+      { key: 'XX:ea.travel_trains', kind: 'expense', labels: { en: 'Train tickets' }, parentKey: 'XX:ea.travel', visibleInSimpleMode: true },
+      { key: 'XX:ea.travel', kind: 'expense', labels: { en: 'Travel' }, defaultTaxCode: 'XX:vat.std', visibleInSimpleMode: true },
+      {
+        key: 'XX:ea.meals',
+        kind: 'expense',
+        labels: { en: 'Business meals' },
+        deductibleBasisPoints: 5000,
+        visibleInSimpleMode: true,
+        // fields the ledger does not store are accepted and dropped
+        reportLines: [{ formKey: 'XX:F1', formVersion: '1', lineKey: '7' }],
+      },
+    ],
+    systemAccounts: { bank: 'XX:ea.bank' },
+  });
+  let s: ReturnType<typeof setup>;
+  const install = async (input: unknown) => {
+    const result = await s.executor.execute('chart.install_template', input, context(user));
+    if (result.status !== 'executed') throw new Error(JSON.stringify(result));
+    return result.output as { created: Array<Record<string, any>>; existing: number };
+  };
+  beforeEach(() => {
+    s = setup();
+  });
+
+
+  it('holds an agent install for a human and shows what would be created', async () => {
+    const held = await s.executor.execute('chart.install_template', template(), context(agent));
+    expect(held).toMatchObject({ status: 'confirmation_required', preview: { existing: 0 } });
+    if (held.status !== 'confirmation_required') return;
+    expect((held.preview as { wouldCreate: Array<{ key: string }> }).wouldCreate.map((a) => a.key)).toEqual([
+      'xx:ea.bank', 'xx:ea.travel', 'xx:ea.travel_trains', 'xx:ea.meals',
+    ]);
+    expect(await s.repository.listAccounts({ activeOnly: false })).toHaveLength(0);
+    expect(await s.executor.approve(held.pendingActionId, context(user))).toMatchObject({ status: 'executed' });
+    expect(await s.repository.listAccounts({ activeOnly: false })).toHaveLength(4);
+  });
+  it('creates the accounts parents first, with their template fields, and audits the command', async () => {
+    const result = await install(template());
+    expect(result.existing).toBe(0);
+    expect(result.created.map((a) => a['templateKey'])).toEqual(['XX:ea.bank', 'XX:ea.travel', 'XX:ea.travel_trains', 'XX:ea.meals']);
+    const accounts = new Map(result.created.map((a) => [a['templateKey'], a]));
+    expect(accounts.get('XX:ea.bank')).toMatchObject({ key: 'xx:ea.bank', name: 'Bank', systemRole: 'bank', visibleInSimpleMode: false, deductibleBp: 10_000, parentId: null });
+    expect(accounts.get('XX:ea.travel')).toMatchObject({ defaultTaxCode: 'XX:vat.std', visibleInSimpleMode: true });
+    expect(accounts.get('XX:ea.travel_trains')?.['parentId']).toBe(accounts.get('XX:ea.travel')?.['id']);
+    expect(accounts.get('XX:ea.meals')).toMatchObject({ deductibleBp: 5000 });
+    expect(s.audit.events(ORG).map((e) => e.command)).toEqual(['chart.install_template']);
+  });
+
+  it('is idempotent: a second run creates nothing and never renames or reactivates', async () => {
+    const first = await install(template());
+    const bank = first.created.find((a) => a['templateKey'] === 'XX:ea.bank') as Record<string, any>;
+    await s.executor.execute('account.set_active', { id: bank['id'], active: false }, context(user));
+    const renamed = template();
+    renamed.accounts[0] = { ...renamed.accounts[0], labels: { en: 'Renamed' } } as (typeof renamed.accounts)[number];
+    const second = await install(renamed);
+    expect(second).toEqual({ created: [], existing: 4 });
+    const all = (await s.repository.listAccounts({ activeOnly: false })).filter((a) => a.templateKey === 'XX:ea.bank');
+    expect(all).toMatchObject([{ name: 'Bank', active: false }]);
+  });
+
+  it('adds only what is missing when the template grows', async () => {
+    await install(template());
+    const bigger = template();
+    bigger.accounts.push({ key: 'XX:ea.post', kind: 'expense', labels: { en: 'Postage' }, visibleInSimpleMode: true } as (typeof bigger.accounts)[number]);
+    const result = await install(bigger);
+    expect(result.created.map((a) => a['templateKey'])).toEqual(['XX:ea.post']);
+    expect(result.existing).toBe(4);
+  });
+
+  it('refuses inconsistent templates', async () => {
+    const reject = async (input: unknown) =>
+      expect(await s.executor.execute('chart.install_template', input, context(user))).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+    const base = template();
+    await reject({ ...base, locale: 'fr' });
+    await reject({ ...base, accounts: [...base.accounts, base.accounts[0]] });
+    await reject({ ...base, accounts: [{ ...base.accounts[1], parentKey: 'XX:ea.missing' }] });
+    await reject({ ...base, accounts: [{ ...base.accounts[2], kind: 'income' }, { ...base.accounts[1] }] });
+    await reject({ ...base, systemAccounts: {} });
+    await reject({ ...base, systemAccounts: { bank: 'XX:ea.meals' } });
+    await reject({ ...base, accounts: [{ ...base.accounts[2], parentKey: 'XX:ea.travel_trains' }, base.accounts[1]] });
+    await reject({ ...base, accounts: [{ ...base.accounts[3], deductibleBasisPoints: 10_001 }], systemAccounts: {} });
+    await reject({ ...base, accounts: [{ ...base.accounts[3], key: 'bad key' }], systemAccounts: {} });
+    expect(await s.repository.listAccounts({ activeOnly: false })).toEqual([]);
+  });
+
+  it('refuses a system role that another account already holds', async () => {
+    await s.repository.createAccount({ key: 'my-bank', name: 'Mine', kind: 'asset', systemRole: 'bank' });
+    await expect(s.executor.execute('chart.install_template', template(), context(user))).rejects.toMatchObject({ code: 'duplicate_system_role' });
   });
 });

@@ -24,6 +24,12 @@ export function translateDbError(error: unknown): unknown {
     if (pgError.constraint === 'account_organization_id_key_key') {
       return new LedgerError('duplicate_account_key', 'An account with this key already exists.');
     }
+    if (pgError.constraint === 'account_organization_id_template_key_key') {
+      return new LedgerError('duplicate_template_key', 'This template account is already installed.');
+    }
+    if (pgError.constraint === 'account_organization_id_system_role_key') {
+      return new LedgerError('duplicate_system_role', 'Another account already has this system role.');
+    }
   }
   const match = /^marie:([a-z_]+)/.exec(error.message);
   if (match?.[1] !== undefined && KNOWN.has(match[1])) {

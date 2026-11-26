@@ -5,9 +5,10 @@
  * imports this package and nothing from the core. See docs/ARCHITECTURE.md,
  * section 4, and docs/adr/0008-country-modules.md.
  *
- * This is the first slice of the interface: metadata, tax profile schemes, tax
- * codes, thresholds and retention. Invoice rules, chart templates, forms and
- * e-invoice formats are added as the features that need them are built.
+ * This is the second slice of the interface: metadata, tax profile schemes, tax
+ * codes (with the form lines they feed), thresholds, retention and chart
+ * templates. Invoice rules, forms and e-invoice formats are added as the
+ * features that need them are built.
  */
 
 /** A calendar date as `YYYY-MM-DD`. Business dates never carry a time. */
@@ -62,12 +63,50 @@ export type TaxCategory =
   | 'intra_community'
   | 'small_business';
 
+/** EN 16931 / UNCL5305 VAT category code of an e-invoice breakdown. */
+export type En16931Category = 'S' | 'Z' | 'E' | 'AE' | 'K' | 'G' | 'O' | 'L' | 'M';
+
+/**
+ * Which side of a return a booked amount lands on. `output` is tax owed
+ * (sales, and the owed half of a reverse charge); `input` is tax deducted.
+ */
+export type TaxReportSide = 'output' | 'input';
+
+/**
+ * One form line that receives an amount of a tax code: the net base or the tax.
+ * A code lists as many as it needs, so reverse charge (tax owed on one line and
+ * the same tax deducted on another) is plain data.
+ */
+export interface TaxReportLine {
+  /** Form key, prefixed with the country code, e.g. `AT:U30`. */
+  readonly formKey: string;
+  /** Version of the form the line number refers to, e.g. `2026`. Must be one `forms.versions(on)` returns. */
+  readonly formVersion: string;
+  readonly lineKey: string;
+  readonly side: TaxReportSide;
+  readonly amount: 'base' | 'tax';
+}
+
 export interface TaxCode {
   /** Stable key, e.g. `AT:vat.standard`. Stored on lines together with a rate snapshot. */
   readonly key: string;
   readonly direction: TaxDirection;
   readonly category: TaxCategory;
   readonly rate: BasisPoints;
+  /** VAT category on an e-invoice, where the module has verified one. */
+  readonly en16931Category?: En16931Category;
+  /** Key of the mandatory invoice text (the text itself lives in the module's messages). */
+  readonly invoiceNoteKey?: string;
+  /**
+   * Whether the tax of this code may be deducted as input tax, for codes that
+   * have an input side. Absent means `true`. Whether the taxpayer may deduct at
+   * all is decided separately by `VatScheme.mayDeductInputVat`; both must hold.
+   */
+  readonly inputDeductible?: boolean;
+  /** Form lines that receive this code's amounts. Empty or absent: none. */
+  readonly reportLines?: readonly TaxReportLine[];
+  /** Required when `reportLines` is not empty. */
+  readonly reportLinesSource?: SourceRef;
   readonly validFrom: IsoDate;
   /** Inclusive. Absent means open-ended within the module's knowledge range. */
   readonly validUntil?: IsoDate;
@@ -91,6 +130,63 @@ export interface ThresholdEvaluation {
   readonly messageKey: string;
 }
 
+export type ChartAccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+
+/**
+ * What the posting rules need to find without the user choosing: the module
+ * names the template account that plays each role. Minimal set for cash-basis
+ * accounting with VAT treated net (docs/spikes/0011-at-chart-tax-codes-notes.md).
+ */
+export type SystemRole = 'bank' | 'cash' | 'vat_payable' | 'vat_input' | 'private' | 'suspense';
+
+/** A line of an official form, e.g. `{ formKey: 'AT:E1a', lineKey: '9230' }`. */
+export interface ReportLineRef {
+  readonly formKey: string;
+  /** Version of the form the line number refers to, e.g. `2026`. */
+  readonly formVersion: string;
+  readonly lineKey: string;
+}
+
+/** One version of an official form and the period it covers. */
+export interface FormVersion {
+  /** Form key, prefixed with the country code, e.g. `AT:E1a`. */
+  readonly formKey: string;
+  readonly version: string;
+  readonly validFrom: IsoDate;
+  /** Inclusive. The last day the form covers. */
+  readonly validUntil: IsoDate;
+  /** `assumed`: no form was published yet and the lines of `assumedFrom` are carried over. */
+  readonly status: 'published' | 'assumed';
+  /** The version whose lines were carried over. Required when `status` is `assumed`, absent otherwise. */
+  readonly assumedFrom?: string;
+  readonly source: SourceRef;
+}
+
+export interface ChartTemplateAccount {
+  /** Stable key, prefixed with the country code, e.g. `AT:ea.office_supplies`. */
+  readonly key: string;
+  readonly kind: ChartAccountKind;
+  /** Display names by locale; the module's first locale is required. */
+  readonly labels: Readonly<Record<string, string>>;
+  readonly parentKey?: string;
+  readonly systemRole?: SystemRole;
+  /** Tax code proposed for bookings on this account (the user can change it). */
+  readonly defaultTaxCode?: string;
+  /**
+   * Share of the expense that is deductible for income tax, in basis points.
+   * Absent means fully deductible. The cap applies when its conditions are met.
+   */
+  readonly deductibleBasisPoints?: BasisPoints;
+  /** Cash-basis users see only these (system accounts are hidden). */
+  readonly visibleInSimpleMode: boolean;
+  /** Form lines the account's amounts feed. */
+  readonly reportLines?: readonly ReportLineRef[];
+  /** Citation of the form guide behind `reportLines`. Required when there are lines. */
+  readonly source?: SourceRef;
+  /** Citation of the law behind `deductibleBasisPoints`. Required when it is set. */
+  readonly deductibilitySource?: SourceRef;
+}
+
 export type RecordType = 'journal' | 'receipt' | 'issued_invoice' | 'bank_statement';
 
 export interface CountryModule {
@@ -105,10 +201,22 @@ export interface CountryModule {
     codes(on: IsoDate): readonly TaxCode[];
   };
 
+  readonly forms: {
+    /** The form versions covering the given date. Throws `OutsideKnowledgeError` outside the knowledge range. */
+    versions(on: IsoDate): readonly FormVersion[];
+  };
+
   readonly thresholds: {
     monitors(schemeKey: string): readonly ThresholdMonitor[];
     /** `amount` is the measured figure for the monitor's window that contains `on`. */
     evaluate(monitorKey: string, amount: MinorUnits, on: IsoDate): ThresholdEvaluation;
+  };
+
+  readonly chart: {
+    /** The accounts a new organization with this scheme starts from. Throws `OutsideKnowledgeError` outside the knowledge range. */
+    template(schemeKey: string, on: IsoDate): readonly ChartTemplateAccount[];
+    /** Which template account plays each system role. */
+    systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>>;
   };
 
   readonly retention: {
@@ -148,6 +256,61 @@ export type ConformanceFixture =
       readonly taxCodeKey: string;
       /** `null` means the code must not be offered on that date. */
       readonly expectRate: BasisPoints | null;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'tax_code_lines';
+      readonly name: string;
+      readonly on: IsoDate;
+      readonly taxCodeKey: string;
+      /** Compared as a set. */
+      readonly expectLines: readonly TaxReportLine[];
+      /** The code's own flag, defaulting to true when the module leaves it out. */
+      readonly expectInputDeductible: boolean;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'chart_account_line';
+      readonly name: string;
+      readonly schemeKey: string;
+      readonly on: IsoDate;
+      readonly accountKey: string;
+      /** Compared as a set. */
+      readonly expectLines: readonly ReportLineRef[];
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'chart_account_deductible';
+      readonly name: string;
+      readonly schemeKey: string;
+      readonly on: IsoDate;
+      readonly accountKey: string;
+      /** `null` means no cap (fully deductible). */
+      readonly expectBasisPoints: BasisPoints | null;
+      readonly source: SourceRef;
+    }
+  | {
+      /**
+       * Every account of the given kinds has exactly one line of the given
+       * form. This is a rule of a module's template, not of the interface:
+       * the core cannot know which forms need it.
+       */
+      readonly kind: 'chart_report_coverage';
+      readonly name: string;
+      readonly schemeKey: string;
+      readonly on: IsoDate;
+      readonly kinds: readonly ChartAccountKind[];
+      readonly formKey: string;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'form_version';
+      readonly name: string;
+      readonly on: IsoDate;
+      readonly formKey: string;
+      /** `null` means no version of the form covers that date. */
+      readonly expectVersion: string | null;
+      readonly expectStatus?: FormVersion['status'];
       readonly source: SourceRef;
     }
   | {
@@ -214,6 +377,12 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
     }
   }
 
+  if (isIsoDate(meta.knowledgeFrom)) {
+    for (const code of module.tax.codes(meta.knowledgeUntil)) checkTaxCodeLines(code, prefix, fail);
+    for (const scheme of module.taxProfile.schemes()) checkChart(module, scheme.key, meta.knowledgeFrom, fail);
+    for (const on of [meta.knowledgeFrom, meta.knowledgeUntil]) checkForms(module, on, prefix, fail);
+  }
+
   const fixtures = module.conformance.fixtures();
   if (fixtures.length === 0) fail('conformance', 'the module ships no fixtures');
 
@@ -225,6 +394,66 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
           const actual = code?.rate ?? null;
           if (actual !== fixture.expectRate) {
             fail(fixture.name, `expected rate ${fixture.expectRate}, got ${actual}`);
+          }
+          break;
+        }
+        case 'tax_code_lines': {
+          const code = module.tax.codes(fixture.on).find((c) => c.key === fixture.taxCodeKey);
+          if (code === undefined) {
+            fail(fixture.name, `tax code ${fixture.taxCodeKey} is not offered on ${fixture.on}`);
+            break;
+          }
+          const actual = (code.reportLines ?? []).map(taxLineId).sort();
+          const expected = fixture.expectLines.map(taxLineId).sort();
+          if (actual.join('|') !== expected.join('|')) {
+            fail(fixture.name, `expected lines [${expected.join(', ')}], got [${actual.join(', ')}]`);
+          }
+          if ((code.inputDeductible ?? true) !== fixture.expectInputDeductible) {
+            fail(fixture.name, `expected inputDeductible ${fixture.expectInputDeductible}`);
+          }
+          break;
+        }
+        case 'chart_account_line': {
+          const account = module.chart.template(fixture.schemeKey, fixture.on).find((a) => a.key === fixture.accountKey);
+          if (account === undefined) {
+            fail(fixture.name, `account ${fixture.accountKey} is not in the template`);
+            break;
+          }
+          const actual = (account.reportLines ?? []).map(lineId).sort();
+          const expected = fixture.expectLines.map(lineId).sort();
+          if (actual.join('|') !== expected.join('|')) {
+            fail(fixture.name, `expected lines [${expected.join(', ')}], got [${actual.join(', ')}]`);
+          }
+          break;
+        }
+        case 'chart_account_deductible': {
+          const account = module.chart.template(fixture.schemeKey, fixture.on).find((a) => a.key === fixture.accountKey);
+          if (account === undefined) {
+            fail(fixture.name, `account ${fixture.accountKey} is not in the template`);
+            break;
+          }
+          const actual = account.deductibleBasisPoints ?? null;
+          if (actual !== fixture.expectBasisPoints) {
+            fail(fixture.name, `expected ${fixture.expectBasisPoints}, got ${actual}`);
+          }
+          break;
+        }
+        case 'chart_report_coverage': {
+          for (const account of module.chart.template(fixture.schemeKey, fixture.on)) {
+            if (!fixture.kinds.includes(account.kind)) continue;
+            const matching = (account.reportLines ?? []).filter((l) => l.formKey === fixture.formKey);
+            if (matching.length !== 1) {
+              fail(fixture.name, `${account.key} has ${matching.length} lines of ${fixture.formKey}, expected exactly 1`);
+            }
+          }
+          break;
+        }
+        case 'form_version': {
+          const found = module.forms.versions(fixture.on).filter((v) => v.formKey === fixture.formKey);
+          const actual = found.length === 1 ? (found[0]?.version ?? null) : found.length === 0 ? null : `${found.length} versions`;
+          if (actual !== fixture.expectVersion) fail(fixture.name, `expected version ${fixture.expectVersion}, got ${actual}`);
+          else if (fixture.expectStatus !== undefined && found[0]?.status !== fixture.expectStatus) {
+            fail(fixture.name, `expected status ${fixture.expectStatus}, got ${found[0]?.status}`);
           }
           break;
         }
@@ -249,4 +478,151 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
   }
 
   return failures;
+}
+
+const lineId = (line: ReportLineRef): string => `${line.formKey}@${line.formVersion}/${line.lineKey}`;
+const taxLineId = (line: TaxReportLine): string => `${line.formKey}@${line.formVersion}/${line.lineKey}/${line.side}/${line.amount}`;
+
+type Fail = (fixture: string, message: string) => unknown;
+
+/** Form versions are well formed, and every report line on the date refers to one of them. */
+function checkForms(module: CountryModule, on: IsoDate, prefix: string, fail: Fail): void {
+  let versions: readonly FormVersion[];
+  try {
+    versions = module.forms.versions(on);
+  } catch (error) {
+    fail('forms', `versions(${on}) threw ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const known = new Set<string>();
+  const formKeys = new Set<string>();
+  for (const v of versions) {
+    const id = `${v.formKey} ${v.version}`;
+    if (!v.formKey.startsWith(prefix)) fail('forms', `form key "${v.formKey}" lacks the "${prefix}" prefix`);
+    if (formKeys.has(v.formKey)) fail('forms', `form ${v.formKey} has more than one version on ${on}`);
+    formKeys.add(v.formKey);
+    known.add(`${v.formKey}@${v.version}`);
+    if (!isIsoDate(v.validFrom) || !isIsoDate(v.validUntil)) fail('forms', `${id} has a date that is not an ISO date`);
+    else if (v.validFrom > v.validUntil) fail('forms', `${id} has validFrom after validUntil`);
+    if (v.status === 'assumed' && (v.assumedFrom ?? '') === '') fail('forms', `${id} is assumed but has no assumedFrom`);
+    if (v.status === 'published' && v.assumedFrom !== undefined) fail('forms', `${id} is published and must not have assumedFrom`);
+    if (!v.source.citation || !v.source.url) fail('forms', `${id} has no source`);
+  }
+  const check = (where: string, line: { formKey: string; formVersion: string }) => {
+    if (!known.has(`${line.formKey}@${line.formVersion}`)) {
+      fail(where, `report line refers to ${line.formKey} version ${line.formVersion}, which forms.versions(${on}) does not return`);
+    }
+  };
+  for (const code of module.tax.codes(on)) for (const line of code.reportLines ?? []) check(`tax ${code.key}`, line);
+  for (const scheme of module.taxProfile.schemes()) {
+    for (const account of module.chart.template(scheme.key, on)) {
+      for (const line of account.reportLines ?? []) check(`chart ${scheme.key}: ${account.key}`, line);
+    }
+  }
+}
+
+function checkTaxCodeLines(code: TaxCode, prefix: string, fail: Fail): void {
+  const lines = code.reportLines ?? [];
+  if (lines.length > 0 && code.reportLinesSource === undefined) {
+    fail('tax', `tax code "${code.key}" has report lines but no reportLinesSource`);
+  }
+  if (code.inputDeductible !== undefined && code.direction === 'output') {
+    fail('tax', `tax code "${code.key}" is output-only and cannot say whether input tax is deductible`);
+  }
+  for (const line of lines) {
+    if (!line.formKey.startsWith(prefix) || line.lineKey === '') {
+      fail('tax', `tax code "${code.key}" has a malformed report line ${lineId(line)}`);
+    }
+    if (line.side === 'output' && code.direction === 'input') {
+      fail('tax', `tax code "${code.key}" is input-only but feeds an output line`);
+    }
+    if (line.side === 'input' && code.direction === 'output') {
+      fail('tax', `tax code "${code.key}" is output-only but feeds an input line`);
+    }
+    if (line.side === 'input' && code.inputDeductible === false) {
+      fail('tax', `tax code "${code.key}" is not input-deductible but feeds an input line`);
+    }
+  }
+}
+
+/** Structural rules every module's chart template must satisfy. Which accounts need which form line is a module fixture. */
+function checkChart(module: CountryModule, schemeKey: string, on: IsoDate, fail: Fail): void {
+  const where = `chart ${schemeKey}`;
+  const prefix = `${module.meta.code}:`;
+  const requiredLocale = module.meta.locales[0];
+  let accounts: readonly ChartTemplateAccount[];
+  try {
+    accounts = module.chart.template(schemeKey, on);
+  } catch (error) {
+    fail(where, `template threw ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const byKey = new Map<string, ChartTemplateAccount>();
+  for (const account of accounts) {
+    if (!account.key.startsWith(prefix)) fail(where, `key "${account.key}" lacks the "${prefix}" prefix`);
+    if (byKey.has(account.key)) fail(where, `key "${account.key}" appears twice`);
+    byKey.set(account.key, account);
+  }
+  const lowerKeys = new Set(accounts.map((a) => a.key.toLowerCase()));
+  if (lowerKeys.size !== byKey.size) fail(where, 'two keys differ only in letter case');
+
+  const codes = new Map(module.tax.codes(on).map((c) => [c.key, c]));
+  const roles = new Map<string, string>();
+  for (const account of accounts) {
+    const id = `${where}: ${account.key}`;
+    if (requiredLocale !== undefined && (account.labels[requiredLocale] ?? '').trim() === '') {
+      fail(id, `no label for ${requiredLocale}`);
+    }
+    for (const [locale, text] of Object.entries(account.labels)) {
+      if (!module.meta.locales.includes(locale)) fail(id, `label locale "${locale}" is not one of the module's locales`);
+      if (text.trim() === '') fail(id, `empty label for ${locale}`);
+    }
+    if (account.parentKey !== undefined) {
+      const parent = byKey.get(account.parentKey);
+      if (parent === undefined) fail(id, `parent "${account.parentKey}" is not in the template`);
+      else if (parent.kind !== account.kind) fail(id, 'parent has a different kind');
+      const seen = new Set<string>([account.key]);
+      for (let at = parent; at?.parentKey !== undefined; at = byKey.get(at.parentKey)) {
+        if (seen.has(at.parentKey)) {
+          fail(id, 'parent chain has a cycle');
+          break;
+        }
+        seen.add(at.parentKey);
+      }
+    }
+    if (account.systemRole !== undefined) {
+      if (roles.has(account.systemRole)) fail(id, `system role "${account.systemRole}" is also on ${roles.get(account.systemRole)}`);
+      roles.set(account.systemRole, account.key);
+      if (account.visibleInSimpleMode) fail(id, 'system accounts must be hidden in simple mode');
+    }
+    if (account.defaultTaxCode !== undefined) {
+      const code = codes.get(account.defaultTaxCode);
+      if (code === undefined) fail(id, `default tax code "${account.defaultTaxCode}" is not offered on ${on}`);
+      else if (account.kind === 'income' && code.direction === 'input') fail(id, 'income account defaults to an input-only tax code');
+      else if (account.kind === 'expense' && code.direction === 'output') fail(id, 'expense account defaults to an output-only tax code');
+    }
+    if (account.deductibleBasisPoints !== undefined) {
+      const bp = account.deductibleBasisPoints;
+      if (!Number.isInteger(bp) || bp < 0 || bp > 10_000) fail(id, 'deductibleBasisPoints must be an integer from 0 to 10000');
+      if (account.kind !== 'expense') fail(id, 'only expense accounts can have a deductibility cap');
+      if (account.deductibilitySource === undefined) fail(id, 'deductibleBasisPoints without deductibilitySource');
+    }
+    const lines = account.reportLines ?? [];
+    if (lines.length > 0) {
+      if (account.kind !== 'income' && account.kind !== 'expense') fail(id, 'only income and expense accounts feed form lines');
+      if (account.source === undefined) fail(id, 'report lines without source');
+      for (const line of lines) {
+        if (!line.formKey.startsWith(prefix) || line.lineKey === '') fail(id, `malformed report line ${lineId(line)}`);
+      }
+    }
+  }
+
+  const system = module.chart.systemAccounts(schemeKey);
+  for (const [role, key] of Object.entries(system)) {
+    if (key === undefined) continue;
+    if (byKey.get(key)?.systemRole !== role) fail(where, `systemAccounts maps ${role} to ${key}, which does not carry that role`);
+  }
+  for (const [role, key] of roles) {
+    if (system[role as SystemRole] !== key) fail(where, `account ${key} has role ${role} that systemAccounts does not list`);
+  }
 }

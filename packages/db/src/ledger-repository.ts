@@ -2,20 +2,37 @@ import {
   LedgerError,
   balancedPerCurrency,
   type Account,
-  type AccountKind,
   type EntryFilter,
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
   type LedgerRepository,
+  type NewAccount,
   type NewDraft,
 } from '@marie/ledger';
 import { type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
-import type { Database, JournalEntryTable, JournalLineTable } from './schema.js';
+import type { AccountTable, Database, JournalEntryTable, JournalLineTable } from './schema.js';
 
 type EntryRow = Selectable<JournalEntryTable>;
+type AccountRow = Selectable<AccountTable>;
 type LineRow = Selectable<JournalLineTable>;
+
+function toAccount(row: AccountRow): Account {
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    kind: row.kind,
+    active: row.active,
+    templateKey: row.template_key,
+    systemRole: row.system_role,
+    defaultTaxCode: row.default_tax_code,
+    deductibleBp: row.deductible_bp,
+    visibleInSimpleMode: row.visible_in_simple_mode,
+    parentId: row.parent_id,
+  };
+}
 
 function toSummary(row: EntryRow): JournalEntrySummary {
   return {
@@ -76,14 +93,25 @@ export class PgLedgerRepository implements LedgerRepository {
     this.#organizationId = organizationId;
   }
 
-  async createAccount(input: { key: string; name: string; kind: AccountKind }): Promise<Account> {
+  async createAccount(input: NewAccount): Promise<Account> {
     try {
       const row = await this.#db
         .insertInto('account')
-        .values({ organization_id: this.#organizationId, ...input })
+        .values({
+          organization_id: this.#organizationId,
+          key: input.key,
+          name: input.name,
+          kind: input.kind,
+          template_key: input.templateKey ?? null,
+          system_role: input.systemRole ?? null,
+          default_tax_code: input.defaultTaxCode ?? null,
+          ...(input.deductibleBp !== undefined && { deductible_bp: input.deductibleBp }),
+          ...(input.visibleInSimpleMode !== undefined && { visible_in_simple_mode: input.visibleInSimpleMode }),
+          parent_id: input.parentId ?? null,
+        })
         .returningAll()
         .executeTakeFirstOrThrow();
-      return { id: row.id, key: row.key, name: row.name, kind: row.kind, active: row.active };
+      return toAccount(row);
     } catch (error) {
       throw translateDbError(error);
     }
@@ -92,19 +120,13 @@ export class PgLedgerRepository implements LedgerRepository {
   async listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]> {
     let query = this.#db.selectFrom('account').selectAll().orderBy('key');
     if (filter.activeOnly) query = query.where('active', '=', true);
-    return (await query.execute()).map((row) => ({
-      id: row.id,
-      key: row.key,
-      name: row.name,
-      kind: row.kind,
-      active: row.active,
-    }));
+    return (await query.execute()).map(toAccount);
   }
 
   async setAccountActive(id: string, active: boolean): Promise<Account> {
     const row = await this.#db.updateTable('account').set({ active }).where('id', '=', id).returningAll().executeTakeFirst();
     if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
-    return { id: row.id, key: row.key, name: row.name, kind: row.kind, active: row.active };
+    return toAccount(row);
   }
 
   async createDraft(input: NewDraft): Promise<JournalEntry> {

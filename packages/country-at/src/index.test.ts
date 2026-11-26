@@ -1,6 +1,7 @@
 import { OutsideKnowledgeError, runConformance } from '@marie/country-api';
 import { describe, expect, it } from 'vitest';
 import { austria } from './index.js';
+import { isKz, lineOf } from './uva/index.js';
 
 describe('country module AT', () => {
   it('passes the conformance suite', () => {
@@ -27,5 +28,88 @@ describe('country module AT', () => {
 
   it('rejects amounts that are not integer minor units', () => {
     expect(() => austria.thresholds.evaluate('AT:small_business_turnover', 100.5, '2026-05-01')).toThrow(RangeError);
+  });
+});
+
+describe('country module AT: chart template and form lines', () => {
+  const on = '2026-03-15';
+  const schemes = ['AT:standard', 'AT:small_business'] as const;
+
+  it.each(schemes)('gives every income and expense category of %s exactly one E 1a line and a source', (scheme) => {
+    const accounts = austria.chart.template(scheme, on);
+    const categories = accounts.filter((a) => a.kind === 'income' || a.kind === 'expense');
+    expect(categories.length).toBeGreaterThanOrEqual(25);
+    expect(categories.length).toBeLessThanOrEqual(40);
+    for (const account of categories) {
+      expect(account.reportLines?.filter((l) => l.formKey === 'AT:E1a'), account.key).toHaveLength(1);
+      expect(account.source?.url, account.key).toMatch(/^https:\/\//);
+      expect(account.visibleInSimpleMode).toBe(true);
+      expect(account.labels['de-AT']).toBeTruthy();
+    }
+    expect(accounts.filter((a) => a.systemRole !== undefined).every((a) => !a.visibleInSimpleMode)).toBe(true);
+  });
+
+  it('only uses E 1a lines of the 2025 guide for cash-basis taxpayers', () => {
+    const known = new Set(['9040', '9050', '9060', '9090', '9100', '9110', '9120', '9130', '9150', '9160', '9170', '9180', '9190', '9200', '9220', '9225', '9230']);
+    for (const account of austria.chart.template('AT:standard', on)) {
+      for (const line of account.reportLines ?? []) expect(known.has(line.lineKey), account.key).toBe(true);
+    }
+  });
+
+  it('differs between the profiles only in tax codes and the input-tax account', () => {
+    const standard = austria.chart.template('AT:standard', on);
+    const small = austria.chart.template('AT:small_business', on);
+    expect(standard.length - small.length).toBe(1);
+    expect(small.some((a) => a.systemRole === 'vat_input')).toBe(false);
+    expect(small.some((a) => a.systemRole === 'vat_payable')).toBe(true);
+    expect(small.filter((a) => a.kind === 'expense').every((a) => a.defaultTaxCode === undefined)).toBe(true);
+    expect(small.find((a) => a.key === 'AT:ea.revenue_services')?.defaultTaxCode).toBe('AT:vat.exempt.small_business');
+    expect(standard.find((a) => a.key === 'AT:ea.revenue_services')?.defaultTaxCode).toBe('AT:vat.standard');
+    expect(standard.find((a) => a.key === 'AT:ea.vehicle_costs')?.defaultTaxCode).toBe('AT:vat.input.non_deductible');
+  });
+
+  it('maps every system role to a template account and refuses unknown schemes and dates', () => {
+    expect(austria.chart.systemAccounts('AT:standard')).toEqual({
+      bank: 'AT:sys.bank',
+      cash: 'AT:sys.cash',
+      vat_payable: 'AT:sys.vat_payable',
+      vat_input: 'AT:sys.vat_input',
+      private: 'AT:sys.private',
+      suspense: 'AT:sys.suspense',
+    });
+    expect(() => austria.chart.template('AT:flat_rate', on)).toThrow(RangeError);
+    expect(() => austria.chart.systemAccounts('AT:flat_rate')).toThrow(RangeError);
+    expect(() => austria.chart.template('AT:standard', '2027-01-01')).toThrow(OutsideKnowledgeError);
+  });
+
+  it('caps business meals at half and marks the cap with its law source', () => {
+    const meals = austria.chart.template('AT:standard', on).find((a) => a.key === 'AT:ea.hospitality');
+    expect(meals?.deductibleBasisPoints).toBe(5000);
+    expect(meals?.deductibilitySource?.citation).toBe('§ 20 Abs 1 Z 3 EStG');
+  });
+
+  it('expresses reverse charge as one code with both sides', () => {
+    const code = austria.tax.codes(on).find((c) => c.key === 'AT:vat.reverse_charge.foreign_service');
+    expect(code?.direction).toBe('both');
+    expect(code?.reportLines?.map((l) => `${l.side}:${l.lineKey}:${l.amount}`).sort()).toEqual(['input:066:tax', 'output:057:tax']);
+  });
+
+  it('only references U 30 lines that exist in the verified line table', () => {
+    for (const code of austria.tax.codes('2026-12-01')) {
+      for (const line of code.reportLines ?? []) {
+        expect(line.formKey).toBe('AT:U30');
+        expect(isKz(line.lineKey), `${code.key} ${line.lineKey}`).toBe(true);
+        // a line fed with a tax amount must be a tax line, one fed with a base a base line
+        const kind = lineOf(line.lineKey).kind;
+        expect(line.amount === 'tax' ? ['tax', 'input_tax'] : ['base']).toContain(kind);
+      }
+    }
+  });
+
+  it('keeps every tax code with form lines on a source and flags none as reviewed', () => {
+    for (const code of austria.tax.codes('2026-12-01')) {
+      if ((code.reportLines ?? []).length > 0) expect(code.reportLinesSource?.url).toMatch(/^https:\/\//);
+      expect(code.source.reviewedByTaxAdvisor).toBe(false);
+    }
   });
 });

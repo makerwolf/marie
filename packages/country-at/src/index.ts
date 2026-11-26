@@ -10,15 +10,21 @@ import {
   OutsideKnowledgeError,
   type ConformanceFixture,
   type CountryModule,
+  type FormVersion,
   type IsoDate,
   type MinorUnits,
   type RecordType,
   type SourceRef,
   type TaxCode,
+  type TaxReportLine,
   type ThresholdEvaluation,
   type ThresholdMonitor,
   type VatScheme,
 } from '@marie/country-api';
+import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
+import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
+
+export { E1A } from './chart.js';
 
 const ris = (lawNumber: number, paragraph: string) =>
   `https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=${lawNumber}&Paragraf=${paragraph}`;
@@ -70,6 +76,41 @@ const schemes: readonly VatScheme[] = [
   },
 ];
 
+const formVersions: readonly FormVersion[] = [
+  {
+    formKey: E1A,
+    version: FORM_YEAR,
+    validFrom: '2026-01-01',
+    validUntil: '2026-12-31',
+    // No E 1a form for 2026 had been published on 2026-11-26: the line numbers of
+    // the 2025 guide are carried over. Re-check them when the BMF publishes the 2026 form.
+    status: 'assumed',
+    assumedFrom: '2025',
+    source: source26('E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025); no 2026 form published on 2026-11-26', E2_URL),
+  },
+  {
+    formKey: 'AT:U30',
+    version: FORM_YEAR,
+    validFrom: '2026-01-01',
+    validUntil: '2026-12-31',
+    status: 'published',
+    source: source26('U 30-PDF-2026 (Version 13.03.2026)', U30_URL),
+  },
+];
+
+const U30 = 'AT:U30';
+const out = (lineKey: string, amount: 'base' | 'tax'): TaxReportLine => ({ formKey: U30, formVersion: FORM_YEAR, lineKey, side: 'output', amount });
+const inp = (lineKey: string, amount: 'base' | 'tax'): TaxReportLine => ({ formKey: U30, formVersion: FORM_YEAR, lineKey, side: 'input', amount });
+
+/**
+ * Sales at a rate: the base is in line 000 (all taxable supplies, exempt ones
+ * included) and in the line of its rate; input tax from domestic invoices is
+ * in line 060. FinanzOnline computes the tax per rate line itself.
+ */
+const domesticLines = (rateLine: string): readonly TaxReportLine[] => [out('000', 'base'), out(rateLine, 'base'), inp('060', 'tax')];
+const domesticSource = (rateLine: string, item: string) =>
+  u30Item(`4.1 and ${item}; 5.1`, `000, ${rateLine}, 060`);
+
 const taxCodes: readonly TaxCode[] = [
   {
     key: 'AT:vat.standard',
@@ -78,6 +119,8 @@ const taxCodes: readonly TaxCode[] = [
     rate: 2000,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 1'),
+    reportLines: domesticLines('022'),
+    reportLinesSource: domesticSource('022', '4.14'),
   },
   {
     key: 'AT:vat.reduced_13',
@@ -86,6 +129,8 @@ const taxCodes: readonly TaxCode[] = [
     rate: 1300,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 3'),
+    reportLines: domesticLines('006'),
+    reportLinesSource: domesticSource('006', '4.17'),
   },
   {
     key: 'AT:vat.reduced_10',
@@ -94,6 +139,8 @@ const taxCodes: readonly TaxCode[] = [
     rate: 1000,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 2'),
+    reportLines: domesticLines('029'),
+    reportLinesSource: domesticSource('029', '4.16'),
   },
   {
     key: 'AT:vat.reduced_4_9',
@@ -102,6 +149,8 @@ const taxCodes: readonly TaxCode[] = [
     rate: 490,
     validFrom: '2026-07-01',
     source: ratesSource('Abs 1a'),
+    reportLines: domesticLines('124'),
+    reportLinesSource: domesticSource('124', '4.15'),
   },
   {
     key: 'AT:vat.special_19',
@@ -110,6 +159,8 @@ const taxCodes: readonly TaxCode[] = [
     rate: 1900,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 4'),
+    reportLines: domesticLines('037'),
+    reportLinesSource: domesticSource('037', '4.18'),
   },
   {
     key: 'AT:vat.exempt.small_business',
@@ -118,6 +169,62 @@ const taxCodes: readonly TaxCode[] = [
     rate: 0,
     validFrom: KNOWLEDGE_FROM,
     source: smallBusinessSource,
+    // Exempt supplies are taxable supplies (line 000) shown again as exempt without input-tax deduction (line 016).
+    reportLines: [out('000', 'base'), out('016', 'base')],
+    reportLinesSource: u1aNote('1 and 10 (lines 000 and 016); U 30-PDF-2026 Ziffer 4.1 and 4.11'),
+  },
+  {
+    // Input tax shown on an invoice that may not be deducted (passenger cars, expenses that
+    // are mostly not deductible for income tax). The tax is part of the cost. The rate is the
+    // standard rate; other rates on such invoices are an open point (notes, section "Open").
+    key: 'AT:vat.input.non_deductible',
+    direction: 'input',
+    category: 'taxable',
+    rate: 2000,
+    inputDeductible: false,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 12 Abs 2 Z 2 lit a und lit b UStG', USTG_URL('12')),
+  },
+  {
+    // Foreign supplier without a business seat or establishment in Austria, recipient a business:
+    // the recipient owes the tax (§ 19 Abs 1 zweiter Satz). The law and the U 30 make no difference
+    // between EU and third-country suppliers, so there is one code. Tax owed: line 057;
+    // the same tax deducted: line 066 (when the scheme and the code allow deduction).
+    // The base has no line: line 000 is for the taxpayer's own supplies.
+    key: 'AT:vat.reverse_charge.foreign_service',
+    direction: 'both',
+    category: 'reverse_charge',
+    rate: 2000,
+    inputDeductible: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 12 Abs 1 Z 3 UStG', `${USTG_URL('19')} ; ${USTG_URL('12')}`),
+    reportLines: [out('057', 'tax'), inp('066', 'tax')],
+    reportLinesSource: u1aNote('19 and 30 (lines 057 and 066); U 30-PDF-2026 Ziffer 4.22 and 5.5'),
+  },
+  {
+    // Goods delivered from another EU member state to a business (Art. 1 BMR). The base is in
+    // line 070 and in the line of its rate (072 at 20 %); the acquisition tax is deducted in line 065.
+    key: 'AT:vat.intra_community_acquisition',
+    direction: 'both',
+    category: 'intra_community',
+    rate: 2000,
+    inputDeductible: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('Art. 1 Abs. 1 und 2 BMR; Art. 12 Abs. 1 BMR', BMR_URL),
+    reportLines: [out('070', 'base'), out('072', 'base'), inp('065', 'tax')],
+    reportLinesSource: u1aNote('21, 22, 23 and 29 (lines 070, 072, 065); U 30-PDF-2026 Ziffer 4.26, 4.29 and 5.4'),
+  },
+  {
+    // Service to a business in another EU member state: the place of supply is the recipient's
+    // seat (§ 3a Abs 6), so the supply is not taxable in Austria and appears in no U 30 line.
+    // The invoice names the recipient's VAT ID and says the recipient owes the tax (§ 11 Abs 1a).
+    key: 'AT:vat.out_of_scope.eu_b2b_service',
+    direction: 'output',
+    category: 'outside_scope',
+    rate: 0,
+    invoiceNoteKey: 'AT:invoice_note.recipient_liable',
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 3a Abs 6 UStG; § 11 Abs 1a UStG', `${USTG_URL('3a')} ; ${USTG_URL('11')}`),
   },
 ];
 
@@ -181,6 +288,142 @@ const fixtures: readonly ConformanceFixture[] = [
     expectRate: 490,
     source: ratesSource('Abs 1a'),
   },
+  {
+    kind: 'tax_code_lines',
+    name: 'standard-rate sales feed lines 000 and 022, input tax line 060',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.standard',
+    expectLines: [out('000', 'base'), out('022', 'base'), inp('060', 'tax')],
+    expectInputDeductible: true,
+    source: u30Item('4.1, 4.14 and 5.1', '000, 022, 060'),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'reverse charge on a foreign service: tax owed in line 057, deducted in line 066, no base line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service',
+    expectLines: [out('057', 'tax'), inp('066', 'tax')],
+    expectInputDeductible: true,
+    source: u1aNote('19 and 30'),
+  },
+  {
+    kind: 'tax_code_rate',
+    name: 'reverse charge on a foreign service is at the standard rate',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service',
+    expectRate: 2000,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG', USTG_URL('19')),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'intra-community acquisition: bases in lines 070 and 072, tax deducted in line 065',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.intra_community_acquisition',
+    expectLines: [out('070', 'base'), out('072', 'base'), inp('065', 'tax')],
+    expectInputDeductible: true,
+    source: u1aNote('21, 22, 23 and 29'),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'a service to an EU business is not taxable in Austria and appears in no U 30 line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service',
+    expectLines: [],
+    expectInputDeductible: true,
+    source: u1aNote('3'),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'input tax that may not be deducted feeds no line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.input.non_deductible',
+    expectLines: [],
+    expectInputDeductible: false,
+    source: u1aNote('25'),
+  },
+  {
+    kind: 'form_version',
+    name: 'E 1a for 2026 is the 2025 guide carried over',
+    on: '2026-03-15',
+    formKey: E1A,
+    expectVersion: '2026',
+    expectStatus: 'assumed',
+    source: source26('E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025)', E2_URL),
+  },
+  {
+    kind: 'form_version',
+    name: 'U 30 for 2026 is published',
+    on: '2026-03-15',
+    formKey: 'AT:U30',
+    expectVersion: '2026',
+    expectStatus: 'published',
+    source: source26('U 30-PDF-2026 (Version 13.03.2026)', U30_URL),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'small-business supplies feed lines 000 and 016',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.exempt.small_business',
+    expectLines: [out('000', 'base'), out('016', 'base')],
+    expectInputDeductible: true,
+    source: u1aNote('1 and 10'),
+  },
+  ...(['AT:standard', 'AT:small_business'] as const).flatMap((schemeKey): readonly ConformanceFixture[] => [
+    {
+      kind: 'chart_report_coverage',
+      name: `${schemeKey}: every income and expense category feeds exactly one E 1a line`,
+      schemeKey,
+      on: '2026-03-15',
+      kinds: ['income', 'expense'],
+      formKey: E1A,
+      source: e2Note('17.5, 18 to 53', '9040 to 9230'),
+    },
+    {
+      kind: 'chart_account_line',
+      name: `${schemeKey}: revenue from services is E 1a line 9040`,
+      schemeKey,
+      on: '2026-03-15',
+      accountKey: 'AT:ea.revenue_services',
+      expectLines: [{ formKey: E1A, formVersion: FORM_YEAR, lineKey: '9040' }],
+      source: e2Note('18', '9040'),
+    },
+    {
+      kind: 'chart_account_line',
+      name: `${schemeKey}: licence fees are E 1a line 9190`,
+      schemeKey,
+      on: '2026-03-15',
+      accountKey: 'AT:ea.license_fees',
+      expectLines: [{ formKey: E1A, formVersion: FORM_YEAR, lineKey: '9190' }],
+      source: e2Note('38', '9190'),
+    },
+    {
+      kind: 'chart_account_line',
+      name: `${schemeKey}: expenses without a line of their own are E 1a line 9230`,
+      schemeKey,
+      on: '2026-03-15',
+      accountKey: 'AT:ea.software_subscriptions',
+      expectLines: [{ formKey: E1A, formVersion: FORM_YEAR, lineKey: '9230' }],
+      source: e2Note('17.5 and 53', '9230'),
+    },
+    {
+      kind: 'chart_account_deductible',
+      name: `${schemeKey}: business meals are deductible at most by half (§ 20 Abs 1 Z 3 EStG)`,
+      schemeKey,
+      on: '2026-03-15',
+      accountKey: 'AT:ea.hospitality',
+      expectBasisPoints: 5000,
+      source: source26('§ 20 Abs 1 Z 3 EStG', ESTG_URL('20')),
+    },
+    {
+      kind: 'chart_account_deductible',
+      name: `${schemeKey}: office supplies have no deductibility cap`,
+      schemeKey,
+      on: '2026-03-15',
+      accountKey: 'AT:ea.office_supplies',
+      expectBasisPoints: null,
+      source: e2Note('53', '9230'),
+    },
+  ]),
   {
     kind: 'threshold',
     name: 'exactly 55 000 Euro is within the small-business threshold',
@@ -249,6 +492,13 @@ export const austria: CountryModule = {
     },
   },
 
+  forms: {
+    versions(on) {
+      assertKnown(on);
+      return formVersions.filter((v) => v.validFrom <= on && on <= v.validUntil);
+    },
+  },
+
   thresholds: {
     monitors: (schemeKey) => (schemeKey === 'AT:small_business' ? monitors : []),
     evaluate(monitorKey, amount, on) {
@@ -258,6 +508,14 @@ export const austria: CountryModule = {
       }
       return evaluateSmallBusiness(amount);
     },
+  },
+
+  chart: {
+    template(schemeKey, on) {
+      assertKnown(on);
+      return chartTemplate(schemeKey);
+    },
+    systemAccounts,
   },
 
   retention: {

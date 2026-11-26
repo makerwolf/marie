@@ -8,6 +8,7 @@
 import { CommandRegistry, defineCommand, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { balancedPerCurrency } from './balance.js';
+import { installTemplate, installTemplateInput, previewInstall } from './chart.js';
 import {
   AUDIT_VERIFIER,
   LEDGER_STORE,
@@ -23,7 +24,19 @@ const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
 const minorUnits = z.int();
 
 const accountKind = z.enum(['asset', 'liability', 'equity', 'income', 'expense']);
-const accountOutput = z.object({ id, key: z.string(), name: z.string(), kind: accountKind, active: z.boolean() });
+const accountOutput = z.object({
+  id,
+  key: z.string(),
+  name: z.string(),
+  kind: accountKind,
+  active: z.boolean(),
+  templateKey: z.string().nullable(),
+  systemRole: z.string().nullable(),
+  defaultTaxCode: z.string().nullable(),
+  deductibleBp: z.int().min(0).max(10_000),
+  visibleInSimpleMode: z.boolean(),
+  parentId: id.nullable(),
+});
 
 const taxSnapshot = z.object({
   code: z.string().min(1).max(100),
@@ -95,6 +108,24 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
       risk: 'draft',
       inverse: 'account.set_active',
       handler: (input, context) => repository(context).createAccount(input),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'chart.install_template',
+      description:
+        'Install a chart template: create the template accounts the organization does not have yet (parents first). ' +
+        'Running it again creates nothing; existing accounts are not renamed or reactivated. ' +
+        'The template comes from the caller (normally the country module of the organization).',
+      input: installTemplateInput,
+      output: z.object({ created: z.array(accountOutput), existing: z.int() }),
+      scope: 'ledger:write',
+      // `book`, not `draft`: it sets up the whole chart at once, so an agent's install waits for a human.
+      risk: 'book',
+      inverse: 'account.set_active',
+      handler: (input, context) => installTemplate(repository(context), input),
+      preview: (input, context) => previewInstall(repository(context), input),
     }),
   );
 
