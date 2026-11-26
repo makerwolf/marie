@@ -94,6 +94,12 @@ export const ENTRY = {
   ],
 };
 
+/** An entry as `journal.list` returns it: no lines, but what it is worth and where it came from. */
+export function listItem(overrides: Record<string, unknown> = {}) {
+  const { lines: _lines, ...summary } = ENTRY;
+  return { ...summary, sourceId: null, debitTotals: [{ currency: 'EUR', amount: 12_000 }], ...overrides };
+}
+
 export const PERIOD = { id: 'p-1', validFrom: '2026-01-01', validTo: null, vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net', flatRateScheme: null };
 
 /** The routes of a signed-in owner with a set-up organization and one posted entry. */
@@ -101,7 +107,7 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
   return {
     'GET /api/auth/session': () => ok(sessionView()),
     'POST /api/commands/tax_profile.list': () => ok({ periods: [PERIOD] }),
-    'POST /api/commands/journal.list': () => ok({ entries: [{ ...ENTRY, lines: undefined }], nextAfterId: null }),
+    'POST /api/commands/journal.list': () => ok({ entries: [listItem()], nextAfterId: null }),
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
     'GET /api/auth/sessions': () => ok({ sessions: [] }),

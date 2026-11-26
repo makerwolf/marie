@@ -40,7 +40,7 @@ describe('the first organization settings', () => {
     render();
     expect(await screen.findByRole('radio', { name: /Regelbesteuerung/u })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Kleinunternehmer/u })).not.toBeChecked();
-    expect(screen.getByLabelText('Gilt ab')).toHaveValue('2026-01-01');
+    expect(screen.getByLabelText('Gilt ab')).toHaveValue('01.01.2026');
     expect(screen.getByText('Muster Beratung')).toBeInTheDocument();
     const defaults = screen.getByRole('region', { name: 'Voreinstellungen' });
     expect(within(defaults).getByText('Einnahmen-Ausgaben-Rechnung')).toBeInTheDocument();

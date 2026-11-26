@@ -265,6 +265,24 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       const dated = await run((repo) => repo.listEntries({ limit: 50, from: '2027-01-01', to: '2027-12-31' }));
       expect(dated.every((entry) => entry.entryDate.startsWith('2027'))).toBe(true);
     });
+
+    it('pages newest first with the same cursor, and gives the debit totals of many entries in one query', async () => {
+      const oldest = await run((repo) => repo.listEntries({ limit: 200 }));
+      const newest = await run((repo) => repo.listEntries({ limit: 200, order: 'newest' }));
+      expect(newest.map((entry) => entry.id)).toEqual([...oldest].reverse().map((entry) => entry.id));
+      const first = await run((repo) => repo.listEntries({ limit: 2, order: 'newest' }));
+      const second = await run((repo) => repo.listEntries({ limit: 2, order: 'newest', ...(first[1] !== undefined && { afterId: first[1].id }) }));
+      expect(second.map((entry) => entry.id)).toEqual(newest.slice(2, 4).map((entry) => entry.id));
+
+      const totals = await run((repo) => repo.debitTotals(oldest.map((entry) => entry.id)));
+      expect(await run((repo) => repo.debitTotals([]))).toEqual(new Map());
+      for (const entry of oldest) {
+        const full = await run((repo) => repo.getEntry(entry.id));
+        const expected = new Map<string, number>();
+        for (const line of full?.lines ?? []) if (line.amount > 0) expected.set(line.currency, (expected.get(line.currency) ?? 0) + line.amount);
+        expect(new Map((totals.get(entry.id) ?? []).map((total) => [total.currency, total.amount]))).toEqual(expected);
+      }
+    });
   });
 
   it('keeps tax fields all-or-none and account keys unique per organization', async () => {

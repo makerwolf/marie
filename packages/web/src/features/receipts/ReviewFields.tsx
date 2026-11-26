@@ -1,0 +1,337 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { ApiError } from '../../api/errors';
+import { callCommand, type CommandOutput } from '../../api/client';
+import { commandQuery, useSession } from '../../api/hooks';
+import { useI18n, type Translator } from '../../i18n';
+import { todayIso } from '../../i18n/format';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { DateField } from '../../ui/DateField';
+import { Dialog } from '../../ui/Dialog';
+import { TextField } from '../../ui/Field';
+import { AmountBlock } from './AmountBlock';
+import styles from './Review.module.css';
+import { frozenReason, type ReceiptDetail } from './receiptModel';
+import {
+  checksByField,
+  fieldOfValidationError,
+  formFromReceipt,
+  referenceDate,
+  toDeriveInput,
+  toUpdateInput,
+  type Check,
+  type FieldErrors,
+  type Kind,
+  type ReviewForm,
+} from './reviewForm';
+import { useTaxCodes } from './taxCodes';
+import { useDebounced } from './useDebounced';
+
+const KINDS: readonly Kind[] = ['invoice', 'till_receipt', 'credit_note', 'other'];
+
+/** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
+export function checkMessage(i18n: Translator, check: Check): string {
+  const key = `check.${check.code}`;
+  return i18n.has(key) ? i18n.t(key, { line: check.line ?? 0 }) : check.message;
+}
+
+/** A form-state signature that ignores the identity of rows: what the person would call "changed". */
+function signature(form: ReviewForm): string {
+  return JSON.stringify({ header: form.header, lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override });
+}
+
+export interface ReviewApi {
+  /** Saves (when there are changes); resolves true when the receipt is saved or there was nothing to save. */
+  readonly save: () => Promise<boolean>;
+  readonly markReady: () => void;
+  readonly book: () => void;
+  readonly dirty: boolean;
+  readonly canMarkReady: boolean;
+  readonly canBook: boolean;
+}
+
+/**
+ * The fields of the review: header, amount block, and the actions. All figures come from the server; this holds the text as
+ * typed. Editable while the receipt is not frozen (booked, with a booking draft, or imported) and not rejected.
+ */
+export function ReviewFields({
+  receipt,
+  onDirtyChange,
+  onApi,
+  onBook,
+  locked = false,
+}: {
+  /** The person may not change receipts (read-only role). */
+  locked?: boolean;
+  receipt: ReceiptDetail;
+  onDirtyChange: (dirty: boolean) => void;
+  onApi: (api: ReviewApi) => void;
+  onBook: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const client = useQueryClient();
+  const session = useSession();
+  const currency = session.organization.baseCurrency;
+  const today = todayIso();
+  const frozen = frozenReason(receipt);
+  const rejected = receipt.status === 'rejected';
+  const readOnly = locked || frozen !== undefined || rejected || receipt.origin === 'import';
+
+  const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), percentBp: (bp) => i18n.percentBp(bp) }));
+  const [baseline, setBaseline] = useState(() => signature(form));
+  const dirty = signature(form) !== baseline;
+  const [showMissing, setShowMissing] = useState(false);
+  const [serverErrors, setServerErrors] = useState<FieldErrors>({});
+  const [saved, setSaved] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (dirty) setSaved(false);
+  }, [dirty]);
+
+  // --- the server's calculation -------------------------------------------------------------------------------------
+  const on = referenceDate(form.header, today);
+  const taxCodes = useTaxCodes(on).codes;
+  const deriveText = JSON.stringify(toDeriveInput(form, on));
+  const debounced = useDebounced(deriveText, 300);
+  const derive = useQuery({
+    queryKey: ['command', 'receipt.derive_amounts', debounced],
+    queryFn: ({ signal }) => callCommand('receipt.derive_amounts', JSON.parse(debounced) as Parameters<typeof callCommand<'receipt.derive_amounts'>>[1], { signal }),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+  const pending = debounced !== deriveText || derive.isFetching;
+
+  const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
+  const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === 'expense').map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })), [accountsQuery.data]);
+
+  // --- errors by field ---------------------------------------------------------------------------------------------
+  const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
+  const errors: Record<string, string> = { ...serverErrors };
+  const warnings: Record<string, string> = {};
+  for (const [field, list] of Object.entries(checks)) {
+    for (const check of list) {
+      const text = checkMessage(i18n, check);
+      // Only what blocks "ready" is an error, and only once the person asked for it; the rest are hints.
+      if (check.severity === 'error' && (showMissing || receipt.status === 'ready' || receipt.status === 'needs_review')) errors[field] ??= text;
+      else if (check.severity === 'warning') warnings[field] ??= text;
+    }
+  }
+
+  const reload = useCallback(async () => {
+    await client.invalidateQueries({ queryKey: ['command', 'receipt.get', { id: receipt.id }] });
+    await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+  }, [client, receipt.id]);
+
+  // --- save ----------------------------------------------------------------------------------------------------------
+  const save = useMutation({
+    mutationFn: async (): Promise<CommandOutput<'receipt.update'>> => {
+      const built = toUpdateInput(receipt.id, form, derive.data, {
+        currency,
+        accountName: (id) => accounts.find((account) => account.id === id)?.name,
+      });
+      if ('problems' in built) {
+        const translated: FieldErrors = {};
+        for (const [field, key] of Object.entries(built.problems)) translated[field] = i18n.has(key) ? i18n.t(key) : i18n.has(`amounts.error.${key}`) ? i18n.t(`amounts.error.${key}` as 'amounts.error.invalidAmount') : key;
+        setServerErrors(translated);
+        throw new FormProblems();
+      }
+      return callCommand('receipt.update', built.input);
+    },
+    onSuccess: async (updated) => {
+      setServerErrors({});
+      setBaseline(signature(form));
+      setSaved(true);
+      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+    },
+    onError: (error) => {
+      if (error instanceof FormProblems) return;
+      if (error instanceof ApiError) {
+        const mapped = fieldOfValidationError(error);
+        if (mapped !== undefined) setServerErrors({ [mapped.field]: mapped.message });
+      }
+    },
+  });
+
+  const markReady = useMutation({
+    mutationFn: async () => {
+      setShowMissing(true);
+      if (dirty) await save.mutateAsync();
+      return callCommand('receipt.mark_ready', { id: receipt.id });
+    },
+    onSuccess: (updated) => client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated),
+    onError: () => void reload(),
+  });
+
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (readOnly) return true;
+    if (!dirty) return true;
+    try {
+      await save.mutateAsync();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [readOnly, dirty, save]);
+
+  const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
+  const canBook = !readOnly && receipt.status === 'ready' && !dirty;
+  useEffect(() => {
+    onApi({ save: saveNow, markReady: () => markReady.mutate(), book: onBook, dirty, canMarkReady, canBook });
+  }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook]);
+
+  const setHeader = (change: Partial<ReviewForm['header']>): void => setForm((current) => ({ ...current, header: { ...current.header, ...change } }));
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    void saveNow();
+  };
+
+  const kindId = useId();
+  const header = form.header;
+  const fieldError = (name: string): string | undefined => errors[name];
+  const fieldWarning = (name: string): string | undefined => (errors[name] === undefined ? warnings[name] : undefined);
+
+  return (
+    <>
+    <form className={styles['fields']} onSubmit={submit} noValidate data-testid="review-form">
+      {save.error !== null && !(save.error instanceof FormProblems) && <ErrorNotice error={save.error} />}
+      {markReady.error !== null && !(markReady.error instanceof FormProblems) && <ErrorNotice error={markReady.error} />}
+      {receipt.status === 'ready' && dirty && !readOnly && (
+        <Alert kind="warn" live={false}>
+          <span>{t('review.changeUnreadies')}</span>
+        </Alert>
+      )}
+
+      <fieldset className={styles['group']} disabled={readOnly}>
+        <legend className="h3">{t('review.header.title')}</legend>
+        <div className={styles['grid']}>
+          <div className="field">
+            <label htmlFor={kindId}>{t('review.kind')}</label>
+            <select id={kindId} className="select" value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
+              {KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(`kind.${kind}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <TextField label={t('review.supplier')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
+          <TextField label={t('review.supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
+          <TextField label={t('review.documentNumber')} value={header.documentNumber} onChange={(event) => setHeader({ documentNumber: event.target.value })} error={fieldError('documentNumber')} hint={fieldWarning('documentNumber')} autoComplete="off" name="documentNumber" />
+          <DateField label={t('review.issueDate')} text={header.issueDate} onTextChange={(text) => setHeader({ issueDate: text })} error={fieldError('issueDate')} readOnly={readOnly} name="issueDate" />
+          <div className={styles['pair']}>
+            <DateField label={t('review.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setHeader({ serviceFrom: text })} error={fieldError('serviceFrom')} readOnly={readOnly} hint={t('review.service.hint')} name="serviceFrom" />
+            <DateField label={t('review.serviceTo')} text={header.serviceTo} onTextChange={(text) => setHeader({ serviceTo: text })} error={fieldError('serviceTo')} readOnly={readOnly} hint={t('review.serviceTo.hint')} name="serviceTo" />
+          </div>
+          <DateField label={t('review.dueDate')} text={header.dueDate} onTextChange={(text) => setHeader({ dueDate: text })} error={fieldError('dueDate')} readOnly={readOnly} name="dueDate" />
+        </div>
+      </fieldset>
+
+      <fieldset className={styles['group']} disabled={readOnly}>
+        <legend className="visually-hidden">{t('amounts.title')}</legend>
+        <AmountBlock
+          lines={form.lines}
+          onLines={(lines) => setForm((current) => ({ ...current, lines }))}
+          override={form.override}
+          onOverride={(override) => setForm((current) => ({ ...current, override }))}
+          derived={derive.data}
+          pending={pending}
+          accounts={accounts}
+          taxCodes={taxCodes}
+          currency={currency}
+          disabled={readOnly}
+          showMissing={showMissing}
+          errors={errors}
+          warnings={warnings}
+        />
+      </fieldset>
+
+      {!readOnly && (
+        <div className={styles['actions']} role="group" aria-label={t('review.actions')}>
+          <div className={styles['actionsStatus']} role="status">
+            {save.isPending ? t('review.saving') : saved && !dirty ? t('review.saved') : dirty ? t('review.unsaved') : ''}
+          </div>
+          <div className="cluster">
+            <button type="submit" className="btn" disabled={save.isPending || !dirty} data-testid="save">
+              {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
+            </button>
+            {canMarkReady && (
+              <button type="button" className="btn btn-primary" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate()} data-testid="mark-ready">
+                {t('review.markReady')}
+              </button>
+            )}
+            {canBook && (
+              <button type="button" className="btn btn-primary" onClick={onBook} data-testid="book">
+                {t('review.book')}
+              </button>
+            )}
+            <button type="button" className="btn btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
+              {t('review.reject')}
+            </button>
+          </div>
+        </div>
+      )}
+
+    </form>
+    <RejectDialog open={rejectOpen} onClose={() => setRejectOpen(false)} receiptId={receipt.id} />
+    </>
+  );
+}
+
+class FormProblems extends Error {}
+
+function isMacKey(): boolean {
+  return /Mac|iPhone|iPad/u.test(globalThis.navigator?.platform ?? '');
+}
+
+function RejectDialog({ open, onClose, receiptId }: { open: boolean; onClose: () => void; receiptId: string }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const titleId = useId();
+  const [reason, setReason] = useState('');
+  const [missing, setMissing] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () => callCommand('receipt.reject', { id: receiptId, reason: reason.trim() }),
+    onSuccess: async (updated) => {
+      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open={open} onClose={onClose} labelledBy={titleId}>
+      <form
+        className="stack"
+        noValidate
+        onSubmit={(event) => {
+          // This form sits inside the review form's element tree only in React; the dialog is its own form.
+          event.preventDefault();
+          event.stopPropagation();
+          setMissing(reason.trim() === '');
+          if (reason.trim() !== '') mutation.mutate();
+        }}
+      >
+        <h2 id={titleId}>{t('reject.title')}</h2>
+        <p className="muted">{t('reject.lead')}</p>
+        {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+        <div className="field">
+          <label htmlFor={`${titleId}-reason`}>{t('reject.reason')}</label>
+          <textarea id={`${titleId}-reason`} className="input" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} {...(missing && { 'aria-invalid': true })} />
+          {missing && <div className="field-error">{t('form.required')}</div>}
+        </div>
+        <div className="cluster">
+          <button type="submit" className="btn btn-danger" disabled={mutation.isPending}>
+            {t('reject.submit')}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

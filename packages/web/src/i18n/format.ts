@@ -87,7 +87,7 @@ export function formatBasisPoints(bp: number, locale: Locale): string {
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 
 /** A calendar date (`2026-11-26`, no time, no zone): formatted as the same day everywhere. */
-export function formatDate(isoDate: string, locale: Locale, style: 'short' | 'medium' | 'long' = 'medium'): string {
+export function formatDate(isoDate: string, locale: Locale, style: 'short' | 'medium' | 'long' | 'full' = 'medium'): string {
   const match = ISO_DATE.exec(isoDate);
   if (match === null) return isoDate;
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));

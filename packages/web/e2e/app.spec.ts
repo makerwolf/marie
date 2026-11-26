@@ -96,10 +96,10 @@ test('shell: navigation, honest placeholders, command palette, shortcuts help', 
   await expect(nav.getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
 
   await nav.getByRole('link', { name: 'Belege' }).click();
+  await expect(page.getByRole('heading', { name: 'Belege', level: 1 })).toBeVisible();
+  await nav.getByRole('link', { name: 'Freigaben' }).click();
   await expect(page.getByTestId('coming-next')).toContainText('Kommt mit dem nächsten Schritt');
-  await captureScreen(page, '07-receipts-coming');
-  await page.goto('/approvals');
-  await expect(page.getByTestId('coming-next')).toBeVisible();
+  await captureScreen(page, '07-approvals-coming');
   await page.goto('/vat');
   await expect(page.getByTestId('coming-next')).toContainText('Umsatzsteuervoranmeldung');
 

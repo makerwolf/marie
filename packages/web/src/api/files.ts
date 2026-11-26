@@ -1,0 +1,78 @@
+/**
+ * The two endpoints that carry bytes (docs/spikes/0018, "Bytes"): the upload of a file (raw body, name in a header) and the
+ * download of a stored file. Every download is written to the file access log by the server; the browser keeps the bytes
+ * only for as long as the page that asked for them holds them (nothing is cached: `no-store`, no service worker).
+ */
+import { ApiError, NetworkError, parseErrorBody } from './errors';
+import { notifyUnauthenticated, type CommandOutput } from './client';
+
+export type ReceiptKind = 'invoice' | 'till_receipt' | 'credit_note' | 'other';
+export type CaptureResult = CommandOutput<'receipt.capture'>;
+
+export async function fetchFileBytes(fileId: string, signal?: AbortSignal): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/files/${encodeURIComponent(fileId)}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      ...(signal !== undefined && { signal }),
+    });
+  } catch (error) {
+    if (signal?.aborted === true) throw error;
+    throw new NetworkError({ cause: error });
+  }
+  if (!response.ok) {
+    if (response.status === 401) notifyUnauthenticated();
+    let parsed: unknown;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = undefined;
+    }
+    throw new ApiError(response.status, parseErrorBody(parsed, response.status, response.headers.get('Retry-After')));
+  }
+  return { bytes: await response.arrayBuffer(), contentType: response.headers.get('Content-Type') ?? 'application/octet-stream' };
+}
+
+/**
+ * Uploads one file with `XMLHttpRequest` (the only way to see the progress of a request body). Resolves with the capture
+ * result (`created: false` and `duplicateOf` when the bytes were there already); rejects with an `ApiError` the way
+ * `callCommand` does, so the same messages apply.
+ */
+export function uploadReceipt(file: File, options: { kind?: ReceiptKind; onProgress?: (fraction: number) => void; signal?: AbortSignal } = {}): Promise<CaptureResult> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const query = options.kind === undefined ? '' : `?kind=${options.kind}`;
+    request.open('POST', `/api/files/receipts${query}`);
+    request.withCredentials = true;
+    request.setRequestHeader('X-Marie-Request', '1');
+    request.setRequestHeader('X-Marie-File-Name', encodeURIComponent(file.name));
+    request.setRequestHeader('Content-Type', 'application/octet-stream');
+    request.setRequestHeader('Accept', 'application/json');
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
+    };
+    request.onerror = () => reject(new NetworkError());
+    request.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+    request.onload = () => {
+      let body: unknown;
+      try {
+        body = request.responseText === '' ? undefined : JSON.parse(request.responseText);
+      } catch {
+        body = undefined;
+      }
+      if (request.status >= 200 && request.status < 300) {
+        options.onProgress?.(1);
+        resolve(body as CaptureResult);
+      } else {
+        const error = new ApiError(request.status, parseErrorBody(body, request.status, request.getResponseHeader('Retry-After')));
+        if (request.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+        reject(error);
+      }
+    };
+    options.signal?.addEventListener('abort', () => request.abort(), { once: true });
+    request.send(file);
+  });
+}

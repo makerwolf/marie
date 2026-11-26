@@ -76,6 +76,16 @@ export function ShortcutsHelp({ open, onClose, items }: { open: boolean; onClose
     { keys: ['Esc'], label: t('shortcuts.close') },
     { keys: ['Tab'], label: t('shortcuts.tab') },
   ];
+  const reviewRows: { keys: string[]; label: string }[] = [
+    { keys: [modifier, 'S'], label: t('shortcuts.review.save') },
+    { keys: [modifier, 'Enter'], label: t('shortcuts.review.step') },
+    { keys: ['n'], label: t('shortcuts.review.next') },
+    { keys: ['h'], label: t('shortcuts.review.fitHeight') },
+    { keys: ['w'], label: t('shortcuts.review.fitWidth') },
+    { keys: ['+', '-'], label: t('shortcuts.review.zoom') },
+    { keys: ['r'], label: t('shortcuts.review.rotate') },
+    { keys: ['PageUp', 'PageDown'], label: t('shortcuts.review.pages') },
+  ];
   return (
     <Dialog open={open} onClose={onClose} labelledBy={titleId}>
       <div className="stack">
@@ -94,6 +104,24 @@ export function ShortcutsHelp({ open, onClose, items }: { open: boolean; onClose
                   {row.keys.map((key, index) => (
                     <span key={key}>
                       {index > 0 && <span className="muted"> {row.keys[0] === 'g' ? t('shortcuts.then') : '+'} </span>}
+                      <kbd>{key}</kbd>
+                    </span>
+                  ))}
+                </td>
+                <td>{row.label}</td>
+              </tr>
+            ))}
+            <tr>
+              <th scope="colgroup" colSpan={2}>
+                {t('shortcuts.review.title')}
+              </th>
+            </tr>
+            {reviewRows.map((row) => (
+              <tr key={row.label}>
+                <td>
+                  {row.keys.map((key, index) => (
+                    <span key={key}>
+                      {index > 0 && <span className="muted"> {row.keys.length === 2 && row.keys[0] === modifier ? '+' : '/'} </span>}
                       <kbd>{key}</kbd>
                     </span>
                   ))}

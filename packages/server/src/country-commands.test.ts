@@ -26,10 +26,11 @@ import {
   registerLedgerCommands,
   registerTaxProfileCommands,
 } from '@marie/ledger';
+import { registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 
 const ORG = 'org-1';
-const owner: Actor = { type: 'user', id: 'u1', scopes: new Set(['ledger:read', 'ledger:write', 'ledger:post']) };
+const owner: Actor = { type: 'user', id: 'u1', scopes: new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read']) };
 const context: CommandContext = { actor: owner, channel: 'ui', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') };
 
 function setup() {
@@ -53,6 +54,7 @@ function setup() {
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
+  registerReceiptCommands(registry, countries);
   return { registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 
@@ -109,5 +111,67 @@ describe('first-run commands from the country module', () => {
     const result = await setup().executor.execute('chart.install_country_template', { vatScheme: 'DE:standard', on: '2026-01-01' }, context);
     expect(result.status).toBe('rejected');
     expect(result).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+  });
+});
+
+describe('commands of the receipt review screen', () => {
+  it('tax_code.list gives the codes valid on a date, with rate and deductibility; empty outside the knowledge range', async () => {
+    const env = setup();
+    const { codes } = (await run(env, 'tax_code.list', { on: '2026-03-15' })) as { codes: Array<Record<string, any>> };
+    const standard = codes.find((code) => code['key'] === 'AT:vat.standard');
+    expect(standard).toMatchObject({ rateBp: 2000, inputDeductible: true });
+    expect(codes.every((code) => code['validFrom'] <= '2026-03-15')).toBe(true);
+    expect((await run(env, 'tax_code.list', { on: '1999-01-01' }))['codes']).toEqual([]);
+  });
+
+  it('receipt.derive_amounts: server numbers for two rates entered gross, a code warning, a total hint', async () => {
+    const env = setup();
+    const result = await run(env, 'receipt.derive_amounts', {
+      on: '2026-03-15',
+      lines: [
+        { amount: '12,00', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false, taxCodeKey: 'AT:vat.standard' },
+        { amount: '5,50', mode: 'gross', rate: '10', rateTyped: true, tax: '', taxTyped: false, taxCodeKey: 'AT:vat.standard' },
+      ],
+      override: { net: '', tax: '', gross: '20,00' },
+    });
+    expect(result['sums']).toEqual({ net: 1500, tax: 250, gross: 1750 });
+    expect(result['totals']).toMatchObject({ gross: 2000 });
+    expect(result['lines'][0]).toMatchObject({ net: 1000, tax: 200, rateBp: 2000, codeRateBp: 2000 });
+    expect(result['warnings']).toEqual(
+      expect.arrayContaining([{ code: 'rate_differs_from_code', line: 1 }, { code: 'total_differs', field: 'gross' }]),
+    );
+    expect(result['ok']).toBe(true);
+  });
+
+  it('receipt.derive_amounts changes nothing and refuses a bare 1.234 with a code', async () => {
+    const result = await run(setup(), 'receipt.derive_amounts', { lines: [{ amount: '1.234', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false }] });
+    expect(result['lines'][0]['errors']).toEqual({ amount: 'ambiguousAmount' });
+    expect(result['ok']).toBe(false);
+  });
+
+  it('journal.list: newest first on request, with debit totals and the source record', async () => {
+    const env = setup();
+    await run(env, 'chart.install_country_template', { vatScheme: 'AT:standard', on: austria.meta.knowledgeFrom });
+    const accounts = (await run(env, 'account.list', { activeOnly: true }))['accounts'] as Array<Record<string, any>>;
+    const expense = accounts.find((account) => account['kind'] === 'expense') as Record<string, any>;
+    const asset = accounts.find((account) => account['kind'] === 'asset') as Record<string, any>;
+    for (const [date, cents] of [['2026-03-01', 1000], ['2026-03-02', 2500], ['2026-03-03', 400]] as const) {
+      const draft = await run(env, 'journal.draft.create', {
+        entryDate: date,
+        description: `E ${date}`,
+        lines: [
+          { accountId: expense['id'], amount: cents, currency: 'EUR' },
+          { accountId: asset['id'], amount: -cents, currency: 'EUR' },
+        ],
+      });
+      await run(env, 'journal.post', { id: draft['id'] });
+    }
+    const oldest = (await run(env, 'journal.list', {}))['entries'] as Array<Record<string, any>>;
+    expect(oldest.map((entry) => entry['description'])).toEqual(['E 2026-03-01', 'E 2026-03-02', 'E 2026-03-03']);
+    expect(oldest[1]).toMatchObject({ debitTotals: [{ currency: 'EUR', amount: 2500 }], sourceId: null });
+    const page = await run(env, 'journal.list', { order: 'newest', limit: 2 });
+    expect((page['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-03', 'E 2026-03-02']);
+    const next = await run(env, 'journal.list', { order: 'newest', limit: 2, afterId: page['nextAfterId'] });
+    expect((next['entries'] as Array<Record<string, any>>).map((entry) => entry['description'])).toEqual(['E 2026-03-01']);
   });
 });

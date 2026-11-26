@@ -28,6 +28,11 @@ export function setUnauthenticatedHandler(handler: (() => void) | undefined): vo
   unauthenticatedHandler = handler;
 }
 
+/** For requests made outside `apiRequest` (the upload): the session ended. */
+export function notifyUnauthenticated(): void {
+  unauthenticatedHandler?.();
+}
+
 export async function apiRequest<T>(method: Method, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (method !== 'GET') headers['X-Marie-Request'] = '1';

@@ -203,8 +203,9 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
 
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
     for (const stored of this.#receipts) await this.#sync(stored);
-    const start = filter.afterId === undefined ? 0 : this.#receipts.findIndex((candidate) => candidate.record.id === filter.afterId) + 1;
-    return this.#receipts
+    const ordered = filter.order === 'newest' ? [...this.#receipts].reverse() : this.#receipts;
+    const start = filter.afterId === undefined ? 0 : ordered.findIndex((candidate) => candidate.record.id === filter.afterId) + 1;
+    return ordered
       .slice(start)
       .filter((stored) => filter.status === undefined || stored.record.status === filter.status)
       .slice(0, filter.limit)

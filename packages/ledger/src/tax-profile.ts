@@ -9,6 +9,7 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
+import { OutsideKnowledgeError } from '@marie/country-api';
 import { installTemplate, installTemplateInput } from './chart.js';
 import {
   LEDGER_STORE,
@@ -164,6 +165,53 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
             },
           })),
         };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'tax_code.list',
+      description:
+        "The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, " +
+        'whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows.',
+      input: z.object({ on: isoDate }),
+      output: z.object({
+        codes: z.array(
+          z.object({
+            key: z.string(),
+            direction: z.enum(['output', 'input', 'both']),
+            category: z.string(),
+            rateBp: z.int(),
+            inputDeductible: z.boolean(),
+            validFrom: isoDate,
+            validUntil: isoDate.nullable(),
+          }),
+        ),
+      }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async ({ on }, context) => {
+        const organization = await organizationOf(context);
+        try {
+          return {
+            codes: countries
+              .get(organization.country)
+              .tax.codes(on)
+              .map((code) => ({
+                key: code.key,
+                direction: code.direction,
+                category: code.category,
+                rateBp: code.rate,
+                inputDeductible: code.inputDeductible ?? true,
+                validFrom: code.validFrom,
+                validUntil: code.validUntil ?? null,
+              })),
+          };
+        } catch (error) {
+          if (error instanceof OutsideKnowledgeError) return { codes: [] };
+          throw error;
+        }
       },
     }),
   );

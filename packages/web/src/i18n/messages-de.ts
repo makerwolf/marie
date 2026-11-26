@@ -4,7 +4,10 @@
  * Austrian business German, formal "Sie": Beleg, Buchung, Umsatzsteuervoranmeldung, Anmelden.
  * ICU MessageFormat: `{name}` inserts, `{count, plural, one {...} other {...}}` counts.
  */
+import { receiptsDe } from './messages-receipts-de';
+
 export const de = {
+  ...receiptsDe,
   // --- common
   'common.close': 'Schließen',
   'common.loading': 'Wird geladen …',
@@ -168,7 +171,7 @@ export const de = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'Alle Buchungen in der Reihenfolge, in der sie angelegt wurden.',
+  'journal.lead': 'Alle Buchungen, die zuletzt angelegten zuerst.',
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
@@ -186,7 +189,7 @@ export const de = {
   'journal.more': 'Weitere laden',
   'journal.empty.title': 'Noch keine Buchungen',
   'journal.empty.how': 'Buchungen entstehen auf drei Wegen:',
-  'journal.empty.way.receipt': 'Sie buchen einen Beleg (Rechnung, Kassabon): Das Beleg-Eingangsfach und die Prüfansicht folgen im nächsten Schritt.',
+  'journal.empty.way.receipt': 'Sie buchen einen Beleg (Rechnung, Kassabon): laden Sie ihn unter Belege hoch, prüfen Sie ihn und buchen Sie ihn.',
   'journal.empty.way.approval': 'Ein angebundener Agent schlägt eine Buchung vor und Sie geben sie frei: Die Ansicht „Freigaben“ folgt.',
   'journal.empty.way.import': 'Sie übernehmen frühere Jahre aus einem anderen Programm (sevDesk-Import).',
   'journal.empty.next': 'Sobald es Buchungen gibt, sehen Sie sie hier mit Konten, Steuer und Beleg.',
@@ -267,12 +270,10 @@ export const de = {
   // --- placeholders of areas that are planned
   'coming.title': 'Kommt mit dem nächsten Schritt',
   'coming.journal': 'Zum Journal',
-  'coming.receipts.what': 'Hier landen Ihre Belege: hochladen, ansehen und prüfen, bis aus dem Beleg eine Buchung wird.',
-  'coming.receipts.step': 'Beleg-Eingangsfach und Prüfansicht: nächster Schritt der Einrichtung der Weboberfläche.',
   'coming.approvals.what': 'Hier sehen Sie, was ein angebundener Agent buchen möchte, samt Vorschau, und geben es frei oder lehnen es ab.',
-  'coming.approvals.step': 'Freigaben: übernächster Schritt.',
+  'coming.approvals.step': 'Freigaben: nächster Schritt der Weboberfläche.',
   'coming.vat.what': 'Hier entsteht Ihre Umsatzsteuervoranmeldung: Zahlen je Zeitraum, mit Einblick bis zur einzelnen Buchung und zum Beleg.',
-  'coming.vat.step': 'Umsatzsteuer: übernächster Schritt, nach den Freigaben.',
+  'coming.vat.step': 'Umsatzsteuer: der Schritt nach den Freigaben.',
   'notFound.title': 'Seite nicht gefunden',
   'notFound.lead': 'Diese Adresse gibt es in MARIE nicht.',
 

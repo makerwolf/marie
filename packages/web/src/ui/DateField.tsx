@@ -1,0 +1,86 @@
+import { useId } from 'react';
+import { parseDateText, isoToInput } from '../lib/dateInput';
+import { useI18n } from '../i18n';
+
+/**
+ * A date typed as text in the Austrian way (`15.3.2026`, `15.03.26`, `1503`), with the reading shown at once: "Sunday,
+ * 15 March 2026" or why it cannot be read. On leaving the field a readable date is written in full (`15.03.2026`).
+ * The value is the text; `parseDateText(text)` gives the ISO date for the server. One component for every date of the app.
+ */
+export function DateField({
+  label,
+  text,
+  onTextChange,
+  hint,
+  error,
+  required = false,
+  readOnly = false,
+  min,
+  max,
+  name,
+}: {
+  label: string;
+  text: string;
+  onTextChange: (text: string) => void;
+  hint?: string;
+  /** An error from elsewhere (the server, a rule between fields); the reading of the text itself is checked here. */
+  error?: string | undefined;
+  required?: boolean;
+  readOnly?: boolean;
+  /** ISO dates: the reading is refused outside them, with the range named. */
+  min?: string;
+  max?: string;
+  name?: string;
+}) {
+  const { t, date } = useI18n();
+  const id = useId();
+  const parsed = parseDateText(text);
+  let problem: string | undefined;
+  if (parsed.ok) {
+    if ((min !== undefined && parsed.iso < min) || (max !== undefined && parsed.iso > max)) {
+      problem = t('date.error.range', { from: min === undefined ? '…' : date(min), until: max === undefined ? '…' : date(max) });
+    }
+  } else if (parsed.code !== 'empty') {
+    problem = parsed.code === 'impossible' ? t('date.error.impossible') : t('date.error.invalid');
+  }
+  const shownError = error ?? problem;
+  const describedBy = [`${id}-hint`, `${id}-reading`, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        className="input"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={t('date.placeholder')}
+        value={text}
+        readOnly={readOnly}
+        {...(name !== undefined && { name })}
+        {...(shownError !== undefined && { 'aria-invalid': true })}
+        aria-describedby={describedBy}
+        aria-required={required}
+        onChange={(event) => onTextChange(event.target.value)}
+        onBlur={() => {
+          const result = parseDateText(text);
+          if (result.ok && text !== isoToInput(result.iso)) onTextChange(isoToInput(result.iso));
+        }}
+      />
+      <div className="hint" id={`${id}-hint`}>
+        {hint ?? t('date.hint')}
+      </div>
+      <div className="hint" id={`${id}-reading`} aria-live="polite">
+        {parsed.ok && shownError === undefined ? t('date.reads', { date: date(parsed.iso, 'full') }) : ''}
+      </div>
+      {shownError !== undefined && (
+        <div className="field-error" id={`${id}-error`}>
+          {shownError}
+        </div>
+      )}
+    </div>
+  );
+}

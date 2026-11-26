@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCOUNTS, ENTRY, fail, mockApi, ok, sessionView, signedInRoutes, type Org } from '../test/mockApi';
+import { ACCOUNTS, ENTRY, fail, listItem, mockApi, ok, sessionView, signedInRoutes, type Org } from '../test/mockApi';
 import { renderApp } from '../test/render';
 import { safeRedirect } from './router';
 
@@ -322,8 +322,8 @@ describe('journal', () => {
         'POST /api/commands/journal.list': () =>
           ok({
             entries: [
-              { ...ENTRY, id: 'e-d', status: 'draft', sequenceNo: null, postedAt: null, description: 'Entwurf', lines: undefined },
-              { ...ENTRY, id: 'e-r', reversesEntryId: 'e-1', description: 'Storno', lines: undefined },
+              listItem({ id: 'e-d', status: 'draft', sequenceNo: null, postedAt: null, description: 'Entwurf' }),
+              listItem({ id: 'e-r', reversesEntryId: 'e-1', description: 'Storno' }),
             ],
             nextAfterId: null,
           }),
@@ -347,8 +347,8 @@ describe('journal', () => {
       signedInRoutes({
         'POST /api/commands/journal.list': ({ body }) =>
           body.afterId === undefined
-            ? ok({ entries: [{ ...ENTRY, id: 'e-1', lines: undefined }], nextAfterId: 'e-1' })
-            : ok({ entries: [{ ...ENTRY, id: 'e-2', description: 'Zweite Seite', sequenceNo: 2, lines: undefined }], nextAfterId: null }),
+            ? ok({ entries: [listItem({ id: 'e-1' })], nextAfterId: 'e-1' })
+            : ok({ entries: [listItem({ id: 'e-2', description: 'Zweite Seite', sequenceNo: 2 })], nextAfterId: null }),
       }),
     );
     const user = userEvent.setup();
@@ -356,7 +356,7 @@ describe('journal', () => {
     await user.click(await screen.findByRole('button', { name: 'Weitere laden' }));
     expect(await screen.findByRole('link', { name: 'Zweite Seite' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
-    expect(api.callsTo('POST /api/commands/journal.list').map((call) => call.body)).toEqual([{ limit: 25 }, { limit: 25, afterId: 'e-1' }]);
+    expect(api.callsTo('POST /api/commands/journal.list').map((call) => call.body)).toEqual([{ limit: 25, order: 'newest' }, { limit: 25, order: 'newest', afterId: 'e-1' }]);
   });
 
   it('the detail shows the lines with account names, tax fields and the link to the receipt', async () => {

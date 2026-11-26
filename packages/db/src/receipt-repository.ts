@@ -279,9 +279,10 @@ export class PgReceiptRepository implements ReceiptRepository {
   }
 
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
-    let query = this.#db.selectFrom('receipt').selectAll().orderBy('id').limit(filter.limit);
+    const newest = filter.order === 'newest';
+    let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
-    if (filter.afterId !== undefined) query = query.where('id', '>', filter.afterId);
+    if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
     return (await query.execute()).map(toRecord);
   }
 

@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { iconsPlugin } from './build/icons.ts';
+import { pdfjsAssetsPlugin } from './build/pdfjs-assets.ts';
 
 const publicDir = fileURLToPath(new URL('./public', import.meta.url));
 
@@ -17,7 +18,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('../..', import.meta.url)), 'MARIE_');
   const api = env['MARIE_API_ORIGIN'] ?? `http://127.0.0.1:${env['MARIE_PORT'] ?? '3940'}`;
   return {
-    plugins: [react(), iconsPlugin(publicDir)],
+    plugins: [react(), iconsPlugin(publicDir), pdfjsAssetsPlugin()],
     build: {
       outDir: 'dist',
       emptyOutDir: true,

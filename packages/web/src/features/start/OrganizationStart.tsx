@@ -4,7 +4,8 @@ import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n, type Translator } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { Field } from '../../ui/Field';
+import { DateField } from '../../ui/DateField';
+import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { AuthPage } from '../auth/AuthPage';
 import authStyles from '../auth/Auth.module.css';
 import { SetupProgress } from '../auth/Setup';
@@ -59,8 +60,10 @@ function StartForm({ options, onDone }: { options: Options; onDone: () => void }
   const first = options.schemes[0];
   const [schemeKey, setSchemeKey] = useState(options.schemes.find((scheme) => scheme.key.endsWith(':standard'))?.key ?? first?.key ?? '');
   // The module's first valid day: the same start the development bootstrap uses.
-  const [validFrom, setValidFrom] = useState(options.knowledgeFrom);
+  const [dateText, setDateText] = useState(isoToInput(options.knowledgeFrom));
   const [dateError, setDateError] = useState<string | undefined>();
+  const read = parseDateText(dateText);
+  const validFrom = read.ok ? read.iso : options.knowledgeFrom;
   const scheme = options.schemes.find((candidate) => candidate.key === schemeKey);
 
   const mutation = useMutation({
@@ -78,6 +81,10 @@ function StartForm({ options, onDone }: { options: Options; onDone: () => void }
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
+    if (!read.ok) {
+      setDateError(t(read.code === 'impossible' ? 'date.error.impossible' : read.code === 'empty' ? 'form.required' : 'date.error.invalid'));
+      return;
+    }
     if (validFrom < options.knowledgeFrom || validFrom > options.knowledgeUntil) {
       setDateError(t('start.date.range', { from: i18n.date(options.knowledgeFrom), until: i18n.date(options.knowledgeUntil) }));
       return;
@@ -106,9 +113,20 @@ function StartForm({ options, onDone }: { options: Options; onDone: () => void }
           ))}
         </div>
       </fieldset>
-      <Field label={t('start.date.label')} hint={t('start.date.hint', { from: i18n.date(options.knowledgeFrom) })} error={dateError}>
-        {(aria) => <input className="input" type="date" name="validFrom" required min={options.knowledgeFrom} max={options.knowledgeUntil} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} {...aria} />}
-      </Field>
+      <DateField
+        label={t('start.date.label')}
+        text={dateText}
+        onTextChange={(text) => {
+          setDateText(text);
+          setDateError(undefined);
+        }}
+        hint={t('start.date.hint', { from: i18n.date(options.knowledgeFrom) })}
+        error={dateError}
+        required
+        min={options.knowledgeFrom}
+        max={options.knowledgeUntil}
+        name="validFrom"
+      />
       {scheme !== undefined && (
         <section className="stack-sm" aria-labelledby="start-defaults">
           <h2 id="start-defaults" className="h3">

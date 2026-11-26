@@ -1,0 +1,191 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { renderIn } from '../../test/render';
+import { AmountBlock } from './AmountBlock';
+import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import type { TaxCodeInfo } from './taxCodes';
+
+const CODES: TaxCodeInfo[] = [
+  { key: 'AT:vat.standard', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null },
+  { key: 'AT:vat.reduced_10', direction: 'input', category: 'taxable', rateBp: 1000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null },
+];
+const ACCOUNTS = [
+  { id: 'a-office', key: 'at:ea.office', name: 'Büromaterial', defaultTaxCode: 'AT:vat.standard' },
+  { id: 'a-food', key: 'at:ea.food', name: 'Bewirtung', defaultTaxCode: null },
+];
+
+/**
+ * A stand-in for the server's `receipt.derive_amounts`: the tests drive the block with the answers the real command gives
+ * (the arithmetic itself is tested on the server); what is tested here is what the block does with them.
+ */
+function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived {
+  const results = lines.map((line) => {
+    const amount = Number(line.amount.replace(',', '.')) * 100;
+    const rate = line.rateTyped ? Number(line.rate.replace(',', '.')) * 100 : line.taxTyped ? 2000 : null;
+    if (line.amount.trim() === '') return { blank: true, complete: false, errors: {}, rateBp: null, net: null, tax: null, gross: null, snappedFromBp: null, derived: [], codeRateBp: null };
+    if (line.amount === '1.234') return { blank: false, complete: false, errors: { amount: 'ambiguousAmount' }, rateBp: null, net: null, tax: null, gross: null, snappedFromBp: null, derived: [], codeRateBp: null };
+    if (rate === null || Number.isNaN(rate)) return { blank: false, complete: false, errors: { rate: 'rateOrTax' }, rateBp: null, net: null, tax: null, gross: null, snappedFromBp: null, derived: [], codeRateBp: null };
+    const net = Math.round(amount / (1 + rate / 10_000));
+    const code = CODES.find((candidate) => candidate.key === line.taxCodeKey);
+    return { blank: false, complete: true, errors: {}, rateBp: rate, net, tax: amount - net, gross: amount, snappedFromBp: null, derived: ['net' as const], codeRateBp: code?.rateBp ?? null };
+  });
+  const complete = results.filter((result) => result.complete);
+  const sum = (pick: (result: (typeof results)[number]) => number | null): number => complete.reduce((total, result) => total + (pick(result) ?? 0), 0);
+  const sums = complete.length === 0 ? null : { net: sum((result) => result.net), tax: sum((result) => result.tax), gross: sum((result) => result.gross) };
+  const printed = override.gross.trim() === '' ? null : Number(override.gross.replace(',', '.')) * 100;
+  return {
+    lines: results,
+    sums,
+    totals: sums === null ? null : { ...sums, ...(printed !== null && { gross: printed }) },
+    overrideDiff: { net: 0, tax: 0, gross: sums !== null && printed !== null ? printed - sums.gross : 0 },
+    overrideErrors: {},
+    warnings: [
+      ...results.flatMap((result, index) => (result.complete && result.codeRateBp !== null && result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [])),
+      ...(sums !== null && printed !== null && Math.abs(printed - sums.gross) > 1 ? [{ code: 'total_differs' as const, field: 'gross' as const }] : []),
+    ],
+    ok: complete.length === lines.length,
+  };
+}
+
+function Harness({ initial = [emptyLine()], disabled = false }: { initial?: LineForm[]; disabled?: boolean }) {
+  const [lines, setLines] = useState<readonly LineForm[]>(initial);
+  const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
+  return (
+    <AmountBlock
+      lines={lines}
+      onLines={setLines}
+      override={override}
+      onOverride={setOverride}
+      derived={fakeServer(lines, override)}
+      pending={false}
+      accounts={ACCOUNTS}
+      taxCodes={CODES}
+      currency="EUR"
+      disabled={disabled}
+      showMissing={false}
+      errors={{}}
+      warnings={{}}
+    />
+  );
+}
+
+const firstLine = () => within(screen.getAllByTestId('amount-line')[0] as HTMLElement);
+
+describe('the amount block', () => {
+  it('shows the server’s figures per line and as totals, and the totals are text, never inputs', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
+    await user.click(firstLine().getByRole('button', { name: /^20\s%$/u }));
+    expect(firstLine().getByTestId('line-result')).toHaveTextContent(/Netto 10,00\s€ · Steuer 2,00\s€ · Brutto 12,00\s€/u);
+    expect(screen.getByTestId('total-gross')).toHaveTextContent(/12,00\s€/u);
+    expect(screen.getByTestId('totals').querySelectorAll('input')).toHaveLength(0);
+  });
+
+  it('a rate chip sets the rate and the matching tax code', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '5,50');
+    await user.click(firstLine().getByRole('button', { name: /^10\s%$/u }));
+    expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('10');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.reduced_10');
+    expect(firstLine().getByRole('button', { name: /^10\s%$/u })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the linked pair: typing the tax makes the rate calculated, typing the rate makes the tax calculated', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
+    const taxInput = firstLine().getByLabelText(/^Steuer(?!satz|code)/u);
+    await user.type(taxInput, '2');
+    // The rate is not typed now: it is shown from the calculation and marked as such.
+    expect(firstLine().getByLabelText(/Steuersatz in %/u)).toHaveClass(/derived/u);
+    expect(firstLine().getByText('berechnet')).toBeInTheDocument();
+    const rateInput = firstLine().getByLabelText(/Steuersatz in %/u);
+    await user.clear(rateInput);
+    await user.type(rateInput, '20');
+    expect(firstLine().getByLabelText(/^Steuer(?!satz|code)/u)).toHaveClass(/derived/u);
+    expect(firstLine().getByLabelText(/^Steuer(?!satz|code)/u)).toHaveValue('2,00');
+  });
+
+  it('choosing a category brings its usual tax code (and rate), unless a code was chosen', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
+    await user.click(firstLine().getByRole('combobox', { name: 'Kategorie' }));
+    await user.type(firstLine().getByRole('combobox', { name: 'Kategorie' }), 'büro');
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(firstLine().getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Büromaterial');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.standard');
+    expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('20');
+  });
+
+  it('a bare 1.234 is refused with a hint', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '1.234');
+    expect(firstLine().getByText(/Nicht eindeutig/u)).toBeInTheDocument();
+    expect(firstLine().getByLabelText('Betrag laut Beleg')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('lines can be added and removed; the last one stays', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    expect(screen.queryByRole('button', { name: /Zeile 1 entfernen/u })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Zeile hinzufügen/u }));
+    expect(screen.getAllByTestId('amount-line')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Zeile 2 entfernen' }));
+    expect(screen.getAllByTestId('amount-line')).toHaveLength(1);
+  });
+
+  it('gross or net: the switch is a radio group', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    const group = firstLine().getByRole('group', { name: 'Zeile 1: Betrag ist' });
+    expect(within(group).getByRole('radio', { name: 'Brutto' })).toBeChecked();
+    await user.click(within(group).getByRole('radio', { name: 'Netto' }));
+    expect(within(group).getByRole('radio', { name: 'Netto' })).toBeChecked();
+  });
+
+  it('a printed total that differs is a hint with the difference, never a block', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
+    await user.click(firstLine().getByRole('button', { name: /^20\s%$/u }));
+    await user.click(screen.getByRole('button', { name: 'Gedruckte Summe weicht ab' }));
+    const brutto = within(screen.getByRole('button', { name: 'Gedruckte Summe weicht ab' }).parentElement as HTMLElement).getAllByLabelText('Brutto').find((element) => element.tagName === 'INPUT') as HTMLElement;
+    await user.type(brutto, '12,10');
+    expect(await screen.findByText(/Weicht um 0,10\s€ von der Summe der Zeilen ab/u)).toBeInTheDocument();
+    // The totals show the printed value; the lines are what they were.
+    expect(screen.getByTestId('total-gross')).toHaveTextContent(/12,10\s€/u);
+  });
+
+  it('a rate that differs from the tax code’s is a hint', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
+    await user.click(firstLine().getByRole('button', { name: /^20\s%$/u }));
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.reduced_10');
+    // The rate followed the code, so no hint; typing another rate makes one.
+    const rate = firstLine().getByLabelText('Steuersatz in %');
+    await user.clear(rate);
+    await user.type(rate, '13');
+    expect(await screen.findByTestId('amount-hints')).toHaveTextContent(/Zeile 1: Der Satz 13\s%.*\(10\s%\)/u);
+  });
+
+  it('read-only: no editing, no chips, no add button', () => {
+    renderIn(<Harness disabled initial={[emptyLine({ amount: '12,00', rate: '20', rateTyped: true })]} />);
+    expect(firstLine().getByLabelText('Betrag laut Beleg')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Zeile hinzufügen/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^20\s%$/u })).not.toBeInTheDocument();
+  });
+
+  it('English', () => {
+    renderIn(<Harness />, { locale: 'en' });
+    expect(screen.getByRole('heading', { name: 'Amounts' })).toBeInTheDocument();
+    expect(firstLine().getByLabelText('Amount as printed')).toBeInTheDocument();
+    expect(firstLine().getByRole('radio', { name: 'Gross' })).toBeInTheDocument();
+  });
+});

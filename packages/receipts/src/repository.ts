@@ -170,8 +170,10 @@ export interface NewImportedReceiptLine {
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
   readonly limit: number;
-  /** Keyset cursor: only receipts created after this one. */
+  /** Keyset cursor: only receipts after this one in the chosen order. */
   readonly afterId?: string | undefined;
+  /** `oldest` (default) or `newest` first; the cursor pages in the same direction. */
+  readonly order?: 'oldest' | 'newest' | undefined;
 }
 
 export type ReceiptErrorCode =
@@ -211,7 +213,7 @@ export interface ReceiptRepository {
    */
   createImported(input: NewImportedReceipt): Promise<{ readonly receipt: ReceiptDetail; readonly fileShared: boolean }>;
   get(id: string): Promise<ReceiptDetail | undefined>;
-  /** Without lines and entries, oldest first. */
+  /** Without lines and entries, oldest first unless the filter says otherwise. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
   /** Changes header fields of a receipt that is not frozen (booked or with a booking draft). */
   updateHeader(id: string, patch: ReceiptPatch): Promise<void>;

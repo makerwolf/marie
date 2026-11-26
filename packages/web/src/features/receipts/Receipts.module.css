@@ -1,0 +1,233 @@
+/* The inbox. */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  min-height: var(--tap);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+/* The open tab: a bar and heavier text, not only a colour. */
+.tab[data-active='true'] {
+  color: var(--text);
+  font-weight: 650;
+  border-bottom-color: var(--accent);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 7rem 8rem minmax(8rem, auto);
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--surface-sunken);
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+  background: var(--accent-soft);
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowMain strong,
+.rowMain span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowDate {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowMissing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+
+.chip {
+  padding: 0 0.5rem;
+  border: 1px dashed var(--warn);
+  border-radius: 999px;
+  color: var(--warn);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The file type is a word in a frame: PDF, PNG, JPG, XML. */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  width: max-content;
+}
+
+.ways {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+  pointer-events: none;
+}
+
+.drop p {
+  padding: var(--space-6) var(--space-7);
+  border: 3px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.uploads {
+  max-width: 52rem;
+}
+
+.uploadList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.uploadRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.uploadName {
+  min-width: 8rem;
+  overflow-wrap: anywhere;
+}
+
+/* A refusal comes with a sentence: it gets its own line under the name. */
+.uploadRow[data-state='refused'] .uploadResult {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.uploadResult {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.uploadResult progress {
+  width: 8rem;
+  accent-color: var(--accent);
+}
+
+.refused {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+@media (max-width: 48rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main amount'
+      'mark date'
+      'missing missing';
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .row .mark {
+    grid-area: mark;
+  }
+
+  .rowMain {
+    grid-area: main;
+  }
+
+  .rowDate {
+    grid-area: date;
+    text-align: right;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .rowAmount {
+    grid-area: amount;
+    font-weight: 600;
+  }
+
+  .rowMissing {
+    grid-area: missing;
+    justify-content: flex-start;
+  }
+
+  .uploadRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .uploadResult {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+}

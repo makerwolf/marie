@@ -374,6 +374,37 @@ legend {
   transform: rotate(45deg);
 }
 
+/* Receipt statuses: hollow circle = not yet looked at, half = ready, filled = booked, square = refused. */
+.status-r-inbox,
+.status-r-needs_review,
+.status-r-duplicate {
+  color: var(--text-muted);
+}
+.status-r-ready {
+  color: var(--accent);
+}
+.status-r-ready::before {
+  background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
+}
+.status-r-booked,
+.status-r-imported {
+  color: var(--ok);
+}
+.status-r-booked::before {
+  background: currentcolor;
+}
+.status-r-imported::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+  background: currentcolor;
+}
+.status-r-rejected {
+  color: var(--danger);
+}
+.status-r-rejected::before {
+  border-radius: 0;
+}
+
 /* Tables and numbers */
 .table-wrap {
   overflow-x: auto;

@@ -1,0 +1,256 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { callCommand } from '../../api/client';
+import { commandQuery, useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { Dialog } from '../../ui/Dialog';
+import { PageHeader } from '../../ui/PageHeader';
+import { BookDialog } from './BookDialog';
+import { frozenReason, type ReceiptDetail } from './receiptModel';
+import styles from './Review.module.css';
+import { ReviewFields, type ReviewApi } from './ReviewFields';
+import { DocumentViewer } from './viewer/DocumentViewer';
+
+/** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
+async function findNext(currentId: string): Promise<string | null> {
+  for (const status of ['needs_review', 'inbox'] as const) {
+    const { receipts } = await callCommand('receipt.list', { status, limit: 5, order: 'oldest' });
+    const hit = receipts.find((receipt) => receipt.id !== currentId);
+    if (hit !== undefined) return hit.id;
+  }
+  return null;
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+export function ReceiptStatus({ status }: { status: ReceiptDetail['status'] }) {
+  const { t } = useI18n();
+  return <span className={`status status-r-${status}`}>{t(`receipts.status.${status}`)}</span>;
+}
+
+/**
+ * The review: the document on the left, fitted to the height of its pane; the fields on the right. On a phone the two are tabs.
+ * Reading the document never leaves a copy behind and is in the access log; unsaved changes are never dropped silently.
+ */
+export function ReviewPage({ receiptId }: { receiptId: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const canWrite = useCan('receipts:write');
+  const canFiles = useCan('files:read');
+  const receipt = useQuery({ ...commandQuery('receipt.get', { id: receiptId }, 0), refetchOnMount: 'always' });
+  const next = useQuery({ queryKey: ['command', 'receipt.list', 'next', receiptId], queryFn: () => findNext(receiptId), staleTime: 0 });
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const api = useRef<ReviewApi | undefined>(undefined);
+  const [pane, setPane] = useState<'document' | 'fields'>('fields');
+  const [bookOpen, setBookOpen] = useState(false);
+
+  const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
+
+  const setApi = useCallback((value: ReviewApi) => {
+    api.current = value;
+  }, []);
+  const openBook = useCallback(() => setBookOpen(true), []);
+  const goNext = useCallback(() => {
+    setBookOpen(false);
+    if (next.data !== undefined && next.data !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: next.data } });
+    else void navigate({ to: '/receipts', search: { status: 'needs_review' } });
+  }, [navigate, next.data]);
+
+  // Keys of the review: Ctrl/Cmd+S saves, Ctrl/Cmd+Enter does the next step (ready, then book), `n` goes to the next receipt.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void api.current?.save();
+      } else if (modifier && event.key === 'Enter' && document.querySelector('dialog[open]') === null) {
+        event.preventDefault();
+        if (api.current?.canBook === true) api.current.book();
+        else if (api.current?.canMarkReady === true) api.current.markReady();
+      } else if (event.key === 'n' && !modifier && !event.altKey && !isTyping(event.target) && document.querySelector('dialog[open]') === null && next.data !== null && next.data !== undefined && !dirtyRef.current) {
+        event.preventDefault();
+        goNext();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [goNext, next.data]);
+
+  const reopen = useMutation({
+    mutationFn: () => callCommand('receipt.reopen', { id: receiptId }),
+    onSuccess: async (updated) => {
+      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+    },
+  });
+
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const target = event.key === 'ArrowLeft' ? 'document' : 'fields';
+      setPane(target);
+      document.getElementById(`review-tab-${target}`)?.focus();
+    }
+  };
+
+  if (receipt.isError) {
+    return (
+      <div className="stack">
+        <PageHeader title={t('review.title')} />
+        <ErrorNotice error={receipt.error} />
+        <p>
+          <Link to="/receipts" search={{ status: 'inbox' }}>
+            {t('review.back')}
+          </Link>
+        </p>
+      </div>
+    );
+  }
+  if (receipt.data === undefined) {
+    return (
+      <>
+        <PageHeader title={t('review.title')} />
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      </>
+    );
+  }
+
+  const data = receipt.data;
+  const file = data.files[0];
+  const frozen = frozenReason(data);
+  const draftEntry = data.entries.find((entry) => entry.status === 'draft' && entry.id === data.journalEntryId);
+  const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
+  const tab = data.status === 'booked' || data.status === 'imported' ? 'booked' : data.status === 'rejected' ? 'rejected' : data.status === 'ready' ? 'ready' : data.status === 'needs_review' ? 'needs_review' : 'inbox';
+
+  return (
+    <div className={styles['review']} data-review>
+      <header className={styles['bar']}>
+        <div className={styles['barText']}>
+          <Link to="/receipts" search={{ status: tab }} className={styles['back']}>
+            ‹ {t('review.back')}
+          </Link>
+          <PageHeader title={title} titleSuffix={t('review.title')} compact />
+          <p className={styles['barMeta']}>
+            <ReceiptStatus status={data.status} /> <span className="muted">{file?.originalName}</span>
+          </p>
+        </div>
+        <div className="cluster">
+          {next.data !== null && next.data !== undefined && (
+            <button type="button" className="btn btn-sm" onClick={goNext} disabled={dirty} title={dirty ? t('review.next.dirty') : undefined} data-testid="next">
+              {t('review.next')} <kbd>n</kbd>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div role="tablist" aria-label={t('review.panes')} className={styles['tabs']} onKeyDown={onTabKey}>
+        {(['document', 'fields'] as const).map((value) => (
+          <button key={value} id={`review-tab-${value}`} type="button" role="tab" aria-selected={pane === value} aria-controls={`review-pane-${value}`} tabIndex={pane === value ? 0 : -1} className={styles['tab']} data-active={pane === value} onClick={() => setPane(value)}>
+            {t(`review.pane.${value}`)}
+          </button>
+        ))}
+      </div>
+
+      <section id="review-pane-document" role="tabpanel" aria-labelledby="review-tab-document" className={styles['paneDocument']} data-active={pane === 'document'} aria-label={t('review.pane.document')}>
+        {file === undefined ? (
+          <div className="card">
+            <p>{t('review.noFile')}</p>
+          </div>
+        ) : canFiles ? (
+          <DocumentViewer fileId={file.id} mimeType={file.mimeType} fileName={file.originalName} />
+        ) : (
+          <div className="card">
+            <Alert kind="info" live={false}>
+              <span>{t('review.noFileAccess')}</span>
+            </Alert>
+          </div>
+        )}
+      </section>
+
+      <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
+        <div className="stack">
+          {frozen !== undefined && (
+            <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
+              <span>{t(`review.frozen.${frozen}.body`)}</span>
+              {data.entries.length > 0 && (
+                <ul className="stack-sm" data-testid="receipt-entries">
+                  {data.entries.map((entry) => (
+                    <li key={entry.id}>
+                      <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
+                        {entry.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: entry.sequenceNo })} · {i18n.date(entry.entryDate)}
+                        {entry.reversesEntryId !== null ? ` · ${t('journal.status.reversal')}` : ''}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {frozen === 'draft' && draftEntry !== undefined && canWrite && (
+                <p>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openBook} data-testid="open-draft">
+                    {t('review.frozen.draft.action')}
+                  </button>
+                </p>
+              )}
+            </Alert>
+          )}
+          {data.status === 'rejected' && (
+            <Alert kind="warn" title={t('review.rejected.title')}>
+              <span>{data.rejectedReason}</span>
+              {canWrite && (
+                <p>
+                  <button type="button" className="btn btn-sm" disabled={reopen.isPending} onClick={() => reopen.mutate()} data-testid="reopen">
+                    {t('review.reopen')}
+                  </button>
+                </p>
+              )}
+              {reopen.error !== null && <ErrorNotice error={reopen.error} />}
+            </Alert>
+          )}
+          {!canWrite && (
+            <Alert kind="info" live={false}>
+              <span>{t('review.readonly')}</span>
+            </Alert>
+          )}
+          <ReviewFields key={data.id} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+        </div>
+      </section>
+
+      <BookDialog open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+
+      <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
+        <div className="stack">
+          <h2 id="leave-title">{t('review.leave.title')}</h2>
+          <p>{t('review.leave.body')}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={async () => {
+                if (await api.current?.save()) blocker.proceed?.();
+                else blocker.reset?.();
+              }}
+            >
+              {t('review.leave.save')}
+            </button>
+            <button type="button" className="btn btn-danger" onClick={() => blocker.proceed?.()}>
+              {t('review.leave.discard')}
+            </button>
+            <button type="button" className="btn" onClick={() => blocker.reset?.()}>
+              {t('review.leave.stay')}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    </div>
+  );
+}

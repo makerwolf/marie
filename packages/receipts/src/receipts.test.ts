@@ -162,6 +162,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.import': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
+      // pure arithmetic for the review screen: changes nothing
+      'receipt.derive_amounts': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],
     });
   });

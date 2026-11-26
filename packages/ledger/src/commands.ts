@@ -72,6 +72,10 @@ const summaryOutput = z.object({
   reversesEntryId: id.nullable(),
 });
 export const entryOutput = summaryOutput.extend({ lines: z.array(lineInput) });
+const listItemOutput = summaryOutput.extend({
+  sourceId: id.nullable(),
+  debitTotals: z.array(z.object({ currency, amount: minorUnits })),
+});
 
 /** Zod may run object-level checks next to field errors; malformed or overflowing lines count as unbalanced, not as a crash. */
 function balancesOrInvalid(lines: readonly { amount: number; currency: string }[]): boolean {
@@ -247,15 +251,18 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
   registry.register(
     defineCommand({
       name: 'journal.list',
-      description: 'List journal entries without lines, oldest first. Page with afterId.',
+      description:
+        'List journal entries without lines, oldest first (order newest: newest first). Page with afterId. Each entry carries what it is worth ' +
+        '(debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).',
       input: z.object({
         status: entryStatus.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
+        order: z.enum(['oldest', 'newest']).default('oldest'),
       }),
-      output: z.object({ entries: z.array(summaryOutput), nextAfterId: id.nullable() }),
+      output: z.object({ entries: z.array(listItemOutput), nextAfterId: id.nullable() }),
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
@@ -265,9 +272,11 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
           ...(input.from !== undefined && { from: input.from }),
           ...(input.to !== undefined && { to: input.to }),
           ...(input.afterId !== undefined && { afterId: input.afterId }),
+          order: input.order,
         });
+        const totals = await repository(context).debitTotals(entries.map((entry) => entry.id));
         return {
-          entries: entries.map(toSummary),
+          entries: entries.map((entry) => ({ ...toSummary(entry), sourceId: entry.sourceId ?? null, debitTotals: [...(totals.get(entry.id) ?? [])] })),
           nextAfterId: entries.length === input.limit ? (entries.at(-1)?.id ?? null) : null,
         };
       },

@@ -34,6 +34,7 @@ import { OutsideKnowledgeError } from '@marie/country-api';
 import { IMPORT_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
+import { evalBlock } from './derive-amounts.js';
 import { readStoredFile } from './file-content.js';
 import {
   FILE_SOURCES,
@@ -616,14 +617,30 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   registry.register(
     defineCommand({
       name: 'receipt.list',
-      description: 'List receipts, oldest first, optionally by status. Page with afterId.',
-      input: z.object({ status: status.optional(), limit: z.int().min(1).max(200).default(50), afterId: id.optional() }),
-      output: z.object({ receipts: z.array(receiptOutput), nextAfterId: id.nullable() }),
+      description:
+        'List receipts, oldest first (order newest: newest first), optionally by status. Page with afterId. Each receipt carries the type and name of its ' +
+        'original file (fileMimeType, fileName; no bytes).',
+      input: z.object({
+        status: status.optional(),
+        limit: z.int().min(1).max(200).default(50),
+        afterId: id.optional(),
+        order: z.enum(['oldest', 'newest']).default('oldest'),
+      }),
+      output: z.object({
+        receipts: z.array(receiptOutput.extend({ fileMimeType: z.string().nullable(), fileName: z.string().nullable() })),
+        nextAfterId: id.nullable(),
+      }),
       scope: 'receipts:read',
       risk: 'read',
       handler: async (input, context) => {
-        const receipts = await repository(context).list({ limit: input.limit, status: input.status, afterId: input.afterId });
-        return { receipts: receipts.map(toRecordOutput), nextAfterId: receipts.length === input.limit ? (receipts.at(-1)?.id ?? null) : null };
+        const repo = repository(context);
+        const receipts = await repo.list({ limit: input.limit, status: input.status, afterId: input.afterId, order: input.order });
+        const listed = [];
+        for (const receipt of receipts) {
+          const file = await repo.getFile(receipt.id);
+          listed.push({ ...toRecordOutput(receipt), fileMimeType: file?.mimeType ?? null, fileName: file?.originalName ?? null });
+        }
+        return { receipts: listed, nextAfterId: receipts.length === input.limit ? (receipts.at(-1)?.id ?? null) : null };
       },
     }),
   );
@@ -637,6 +654,83 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'receipts:read',
       risk: 'read',
       handler: async ({ id: receiptId }, context) => toDetailOutput(context, await requireReceipt(context, receiptId)),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.derive_amounts',
+      description:
+        'Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed ' +
+        '(gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; ' +
+        'a printed total in override is only compared). Amounts are read in the Austrian way ("1.234,56"); a bare "1.234" is refused as ambiguous. ' +
+        'Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code\'s is reported as a warning.',
+      input: z.object({
+        on: isoDate.optional(),
+        lines: z
+          .array(
+            z.object({
+              amount: z.string().max(100),
+              mode: z.enum(['gross', 'net']),
+              rate: z.string().max(100),
+              rateTyped: z.boolean(),
+              tax: z.string().max(100),
+              taxTyped: z.boolean(),
+              taxCodeKey: z.string().max(100).nullable().optional(),
+            }),
+          )
+          .max(50),
+        override: z.object({ net: z.string().max(100), tax: z.string().max(100), gross: z.string().max(100) }).optional(),
+      }),
+      output: z.object({
+        lines: z.array(
+          z.object({
+            blank: z.boolean(),
+            complete: z.boolean(),
+            errors: z.object({ amount: z.string().optional(), rate: z.string().optional(), tax: z.string().optional() }),
+            rateBp: z.int().nullable(),
+            net: minorUnits.nullable(),
+            tax: minorUnits.nullable(),
+            gross: minorUnits.nullable(),
+            snappedFromBp: z.int().nullable(),
+            derived: z.array(z.enum(['net', 'rate', 'tax'])),
+            /** The rate of the line's tax code on the date, when both are known. */
+            codeRateBp: z.int().nullable(),
+          }),
+        ),
+        sums: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits }).nullable(),
+        totals: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits }).nullable(),
+        overrideDiff: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits }),
+        overrideErrors: z.object({ net: z.string().optional(), tax: z.string().optional(), gross: z.string().optional() }),
+        warnings: z.array(z.object({ code: z.enum(['rate_differs_from_code', 'rate_snapped', 'total_differs']), line: z.int().min(0).optional(), field: z.enum(['net', 'tax', 'gross']).optional() })),
+        ok: z.boolean(),
+      }),
+      scope: 'receipts:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const block = evalBlock({ lines: input.lines, override: input.override });
+        let codes = new Map<string, number>();
+        if (input.on !== undefined) {
+          const organization = await organizationOf(context);
+          try {
+            codes = new Map(countries.get(organization.country).tax.codes(input.on).map((code) => [code.key, code.rate]));
+          } catch (error) {
+            if (!(error instanceof OutsideKnowledgeError)) throw error;
+          }
+        }
+        const warnings: Array<{ code: 'rate_differs_from_code' | 'rate_snapped' | 'total_differs'; line?: number; field?: 'net' | 'tax' | 'gross' }> = [];
+        const lines = block.lines.map((line, index) => {
+          const key = input.lines[index]?.taxCodeKey;
+          const codeRateBp = key === undefined || key === null ? null : (codes.get(key) ?? null);
+          if (line.complete && codeRateBp !== null && line.rateBp !== codeRateBp) warnings.push({ code: 'rate_differs_from_code', line: index });
+          if (line.complete && line.snappedFromBp !== null) warnings.push({ code: 'rate_snapped', line: index });
+          return { ...line, derived: [...line.derived], errors: { ...line.errors }, codeRateBp };
+        });
+        // A printed total that does not equal the sum of the lines: a hint, never a block (real documents are sometimes inconsistent).
+        const tolerance = Math.max(block.lines.filter((line) => line.complete).length, 1);
+        for (const field of ['net', 'tax', 'gross'] as const) if (Math.abs(block.overrideDiff[field]) > tolerance) warnings.push({ code: 'total_differs', field });
+        return { lines, sums: block.sums, totals: block.totals, overrideDiff: block.overrideDiff, overrideErrors: block.overrideErrors, warnings, ok: block.ok };
+      },
     }),
   );
 
