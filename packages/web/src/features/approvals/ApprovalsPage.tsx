@@ -109,11 +109,9 @@ function PendingCard({
         <button type="button" className="btn btn-primary" disabled={busy} aria-keyshortcuts="a" aria-label={t('approvals.approve.label', { title })} onClick={() => onDecide(action, 'approve')}>
           <Icon name="check" />
           <span aria-hidden="true">{busy ? t('approvals.working') : t('approvals.approve')}</span>
-          <kbd aria-hidden="true">A</kbd>
         </button>
         <button type="button" className="btn" disabled={busy} aria-keyshortcuts="d" aria-label={t('approvals.decline.label', { title })} onClick={() => onDecide(action, 'decline')}>
           <span aria-hidden="true">{t('approvals.decline')}</span>
-          <kbd aria-hidden="true">D</kbd>
         </button>
       </div>
     </li>

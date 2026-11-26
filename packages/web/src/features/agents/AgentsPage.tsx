@@ -48,9 +48,11 @@ function highestRisk(commands: readonly { risk: RiskKey }[]): RiskKey {
 
 export function ScopeList({ scopes }: { scopes: readonly string[] }) {
   const { t, locale } = useI18n();
+  // Harmless first, what changes the books last: the order of the consent page.
+  const ordered = [...scopes].sort((a, b) => RISK_ORDER.indexOf(highestRisk(commandsOfScope(a))) - RISK_ORDER.indexOf(highestRisk(commandsOfScope(b))));
   return (
     <ul className={styles['scopes']}>
-      {scopes.map((scope) => {
+      {ordered.map((scope) => {
         const words = describeScope(scope, locale);
         const commands = commandsOfScope(scope);
         const risk = describeRisk(highestRisk(commands), locale);

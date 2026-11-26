@@ -335,8 +335,10 @@ ${csrfField(d.uid)}
     const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]> };
     const missing = new Set(details.missingResourceScopes?.[context.resource] ?? []);
     const allowedByRole = (scope: string): boolean => who === undefined || who.offerableScopes.has(scope);
+    // Harmless permissions first, the ones that change the books last; within a level by name.
     const rows = context.catalog
       .filter((info) => missing.has(info.scope))
+      .sort((a, b) => RISK_ORDER.indexOf(highestRisk(a)) - RISK_ORDER.indexOf(highestRisk(b)))
       .map((info, index) => {
         // Pre-tick only scopes that merely read. Anything that changes data
         // is the user's explicit choice.

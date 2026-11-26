@@ -25,6 +25,7 @@
     "@marie/db": "workspace:*",
     "@marie/files": "workspace:*",
     "@marie/server": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
     "@playwright/test": "1.65.1",
     "@resvg/resvg-js": "2.6.2",
     "@testing-library/jest-dom": "8.0.0",
