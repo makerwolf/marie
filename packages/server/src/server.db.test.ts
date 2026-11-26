@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { Browser, authorize, pkcePair, tokenRequest } from '@marie/demo/browser';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { APPROVE_HEADER, DEV_CLIENT, startDevServer, type DevServer } from './index.js';
 import { DEV_LOGIN_NAME } from './bootstrap.js';
 
@@ -239,6 +239,27 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
     expect(structured(await agent.callTool({ name: 'journal.get', arguments: { id: late.id } }))).toMatchObject({ status: 'draft' });
   });
 
+  it('logs an unexpected command error for the operator with command, name, message and stack, and shows the agent only the reference', async () => {
+    const agent = await connectAgent(app, ALL);
+    const failure = new TypeError('relation "filing" does not exist');
+    const spy = vi.spyOn(app.executor, 'execute').mockRejectedValue(failure);
+    const before = lines.length;
+    try {
+      const result = await agent.callTool({ name: 'account.list', arguments: {} });
+      expect(result.isError).toBe(true);
+      const shown = text(result);
+      const ref = /internal_error \(ref ([0-9a-f]{8})\)/.exec(shown)?.[1];
+      expect(ref).toBeDefined();
+      expect(shown).not.toMatch(/relation|filing|TypeError|at /);
+      const entry = lines.slice(before).find((line) => line.includes(`ref ${ref}`));
+      expect(entry).toContain('command account.list');
+      expect(entry).toContain('TypeError: relation "filing" does not exist');
+      expect(entry).toMatch(/\n\s+at /); // a stack trace
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('answers a booking with an invalid tax code with isError, the code and the message, and stores nothing', async () => {
     const agent = await connectAgent(app, ALL);
     const accounts = structured(await agent.callTool({ name: 'account.list', arguments: {} }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
@@ -265,5 +286,42 @@ describe.skipIf(!databaseTestsEnabled)('development server on PostgreSQL', () =>
     expect(broken.isError).toBe(true);
     expect(text(broken)).toContain('not_found');
     expect(text(broken)).not.toMatch(/select|insert|postgres|stack| at /i);
+  });
+});
+
+describe.skipIf(!databaseTestsEnabled)('development server start-up schema check', () => {
+  let t: TestDatabase;
+  beforeAll(async () => {
+    t = await createTestDatabase();
+  });
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  it('refuses to start while a migration is pending, names it and the command to run', async () => {
+    const removed = (await t.admin.query<{ checksum: string }>(`DELETE FROM schema_migration WHERE name = '0006_filing.sql' RETURNING checksum`)).rows[0];
+    try {
+      const error = await startDevServer({ db: t.db, userPassword: PASSWORD }).then(
+        () => undefined,
+        (reason: unknown) => reason as Error,
+      );
+      expect(error?.message).toContain('0006_filing.sql');
+      expect(error?.message).toContain('pnpm db:migrate');
+    } finally {
+      // As if the migration had been applied: the file itself is not run again.
+      await t.admin.query(`INSERT INTO schema_migration (name, checksum) VALUES ('0006_filing.sql', $1)`, [removed?.checksum]);
+    }
+    // Once applied, the server starts.
+    const app = await startDevServer({ db: t.db, userPassword: PASSWORD });
+    await app.stop();
+  });
+
+  it('refuses to start against a database that is ahead of the code', async () => {
+    await t.admin.query(`INSERT INTO schema_migration (name, checksum) VALUES ('9999_from_the_future.sql', repeat('0', 64))`);
+    try {
+      await expect(startDevServer({ db: t.db, userPassword: PASSWORD })).rejects.toThrow(/9999_from_the_future\.sql/);
+    } finally {
+      await t.admin.query(`DELETE FROM schema_migration WHERE name = '9999_from_the_future.sql'`);
+    }
   });
 });

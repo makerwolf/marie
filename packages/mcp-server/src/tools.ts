@@ -14,6 +14,7 @@ import {
   type ExecutionResult,
   type RiskClass,
 } from '@marie/core';
+import { randomBytes } from 'node:crypto';
 import { McpServer, fromJsonSchema, type CallToolResult, type ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { McpAuthInfo } from './auth.js';
@@ -25,11 +26,27 @@ export interface ToolServerOptions {
   readonly serverVersion: string;
   readonly clock: () => Date;
   /**
-   * Receives the unexpected errors of command handlers (reporting only). The
-   * agent never sees them: it gets a fixed `internal_error` text.
+   * Receives errors the SDK handled itself (reporting only).
    */
   readonly onError?: (error: Error) => void;
+  /**
+   * Receives the unexpected errors of command handlers (reporting only), with
+   * the command name and a short reference. The agent never sees the error: it
+   * gets a fixed `internal_error` text that carries the same reference, so a
+   * human can match the agent's report to this log entry. Without this
+   * callback `onError` receives the error.
+   */
+  readonly onCommandError?: (report: CommandErrorReport) => void;
 }
+
+export interface CommandErrorReport {
+  readonly command: string;
+  /** 8 hex characters, also in the agent's `internal_error (ref …)` text. Random, carries no information. */
+  readonly ref: string;
+  readonly error: Error;
+}
+
+export const newErrorRef = (): string => randomBytes(4).toString('hex');
 
 type JsonSchema = Record<string, unknown>;
 
@@ -155,10 +172,13 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
         } catch (error) {
           // Not a business rule: a bug or an outage. The message may name SQL or
           // internals, so it goes to the operator's log and never to the agent.
-          options.onError?.(error instanceof Error ? error : new Error(String(error)));
+          const ref = newErrorRef();
+          const failure = error instanceof Error ? error : new Error(String(error));
+          if (options.onCommandError !== undefined) options.onCommandError({ command: command.name, ref, error: failure });
+          else options.onError?.(failure);
           return {
             isError: true,
-            content: [{ type: 'text', text: 'internal_error: The command failed unexpectedly. Nothing was changed. Try again later or tell the user.' }],
+            content: [{ type: 'text', text: `internal_error (ref ${ref}): The command failed unexpectedly. Nothing was changed. Try again later or tell the user.` }],
           };
         }
         return toToolResult(result, command.name);
