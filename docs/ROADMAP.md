@@ -48,6 +48,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   Tax codes are chosen by the supply date (§ 28 Abs 69 UStG). Open:
   correcting a profile period, advance payments and service periods across
   a rate change, guided switch
+- **Started 2026-11-26:** development server that serves the real ledger
+  commands over MCP with OAuth against PostgreSQL; business-rule failures
+  reach agents as rejections with a stable code
+  ([notes](spikes/0013-dev-server-notes.md)). A preview: one user from the
+  environment, approvals through a loopback stand-in, grants in memory
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

@@ -17,5 +17,11 @@
   },
   "scripts": {
     "demo": "node dist/server.js"
+  },
+  "exports": {
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
   }
 }

@@ -24,6 +24,11 @@ export interface ToolServerOptions {
   readonly serverName: string;
   readonly serverVersion: string;
   readonly clock: () => Date;
+  /**
+   * Receives the unexpected errors of command handlers (reporting only). The
+   * agent never sees them: it gets a fixed `internal_error` text.
+   */
+  readonly onError?: (error: Error) => void;
 }
 
 type JsonSchema = Record<string, unknown>;
@@ -104,10 +109,17 @@ export function toToolResult(result: ExecutionResult, commandName: string): Call
     }
     case 'rejected': {
       const detail = result.details === undefined ? '' : `: ${result.details}`;
-      const text =
-        result.reason === 'forbidden'
-          ? `forbidden${detail}. The token lacks the scope this tool needs.`
-          : `${result.reason}${detail}`;
+      let text: string;
+      if (result.reason === 'forbidden') {
+        text = `forbidden${detail}. The token lacks the scope this tool needs.`;
+      } else if (result.reason === 'domain_error') {
+        // A business rule refused it: "<stable code>: <message>", so an agent can react to the code.
+        text = `${result.code ?? 'domain_error'}${detail}`;
+      } else if (result.reason === 'preview_failed' && result.code !== undefined) {
+        text = `preview_failed (${result.code})${detail}`;
+      } else {
+        text = `${result.reason}${detail}`;
+      }
       return { isError: true, content: [{ type: 'text', text }] };
     }
   }
@@ -132,12 +144,23 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
         annotations: annotationsFor(command.risk),
       },
       async (args): Promise<CallToolResult> => {
-        const result = await options.executor.execute(command.name, args, {
-          actor: auth.actor,
-          channel: 'mcp',
-          organizationId: auth.organizationId,
-          now: options.clock(),
-        });
+        let result: ExecutionResult;
+        try {
+          result = await options.executor.execute(command.name, args, {
+            actor: auth.actor,
+            channel: 'mcp',
+            organizationId: auth.organizationId,
+            now: options.clock(),
+          });
+        } catch (error) {
+          // Not a business rule: a bug or an outage. The message may name SQL or
+          // internals, so it goes to the operator's log and never to the agent.
+          options.onError?.(error instanceof Error ? error : new Error(String(error)));
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'internal_error: The command failed unexpectedly. Nothing was changed. Try again later or tell the user.' }],
+          };
+        }
         return toToolResult(result, command.name);
       },
     );

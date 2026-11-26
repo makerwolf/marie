@@ -2,7 +2,7 @@
  * DEMO ONLY. Toy commands over made-up data, to try the MCP server by hand.
  * Nothing here is bookkeeping.
  */
-import { CommandExecutor, CommandRegistry, InMemoryAuditLog, InMemoryPendingActionStore, defineCommand } from '@marie/core';
+import { CommandExecutor, CommandRegistry, InMemoryAuditLog, InMemoryPendingActionStore, DomainError, defineCommand } from '@marie/core';
 import { z } from 'zod';
 
 export const DEMO_ORG = 'demo-org';
@@ -23,7 +23,7 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
 
   const find = (id: number): Note => {
     const note = notes.find((candidate) => candidate.id === id);
-    if (note === undefined) throw new Error(`No note ${id}`);
+    if (note === undefined) throw new DomainError('not_found', `No note ${id}`);
     return note;
   };
 
@@ -65,7 +65,7 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
       inverse: 'demo.notes.add',
       handler: ({ id }) => {
         const note = find(id);
-        if (note.state !== 'draft') throw new Error('Only drafts can be removed');
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be removed');
         notes.splice(notes.indexOf(note), 1);
         return { id };
       },
@@ -82,7 +82,7 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
       inverse: 'demo.notes.reverse',
       handler: ({ id }) => {
         const note = find(id);
-        if (note.state !== 'draft') throw new Error('Only drafts can be posted');
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be posted');
         note.state = 'posted';
         return { id, state: 'posted' as const };
       },
@@ -90,7 +90,7 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
       // handler would, so an impossible action is never queued.
       preview: ({ id }) => {
         const note = find(id);
-        if (note.state !== 'draft') throw new Error('Only drafts can be posted');
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be posted');
         return { wouldPost: { id, text: note.text }, stateBefore: note.state, stateAfter: 'posted' };
       },
     }),
@@ -106,7 +106,7 @@ export function createDemoNotes(pending = new InMemoryPendingActionStore()) {
       inverse: 'demo.notes.post',
       handler: ({ id }) => {
         const note = find(id);
-        if (note.state !== 'posted') throw new Error('Only posted notes can be reversed');
+        if (note.state !== 'posted') throw new DomainError('not_posted', 'Only posted notes can be reversed');
         note.state = 'reversed';
         return { id, state: 'reversed' as const };
       },

@@ -11,6 +11,8 @@ export interface NewOrganization {
   readonly timeZone?: string;
   readonly ownerEmail: string;
   readonly ownerName: string;
+  /** Fixed ids instead of generated ones (the development server needs to find its organization again). */
+  readonly ids?: { readonly organizationId: string; readonly ownerUserId: string };
 }
 
 export interface CreatedOrganization {
@@ -31,6 +33,10 @@ export async function createOrganization(db: Kysely<Database>, input: NewOrganiz
       SELECT uuidv7()::text AS organization_id, uuidv7()::text AS user_id, uuidv7()::text AS membership_id`.execute(trx))
       .rows[0];
     if (ids === undefined) throw new Error('uuidv7() returned nothing.');
+    if (input.ids !== undefined) {
+      ids.organization_id = input.ids.organizationId;
+      ids.user_id = input.ids.ownerUserId;
+    }
     await sql`SELECT set_config('app.organization_id', ${ids.organization_id}, true)`.execute(trx);
     await trx
       .insertInto('organization')
@@ -54,4 +60,23 @@ export async function createOrganization(db: Kysely<Database>, input: NewOrganiz
       .execute();
     return { organizationId: ids.organization_id, ownerUserId: ids.user_id };
   });
+}
+
+/**
+ * Like `createOrganization` with fixed ids, but does nothing when the
+ * organization already exists. Row-level security hides every organization
+ * but the one the transaction is bound to, so the id has to be known: the
+ * application role cannot search for it.
+ */
+export async function ensureOrganization(
+  db: Kysely<Database>,
+  input: NewOrganization & { readonly ids: NonNullable<NewOrganization['ids']> },
+): Promise<CreatedOrganization & { readonly created: boolean }> {
+  const { organizationId, ownerUserId } = input.ids;
+  const existing = await db.transaction().execute(async (trx) => {
+    await sql`SELECT set_config('app.organization_id', ${organizationId}, true)`.execute(trx);
+    return trx.selectFrom('organization').select('id').where('id', '=', organizationId).executeTakeFirst();
+  });
+  if (existing !== undefined) return { organizationId, ownerUserId, created: false };
+  return { ...(await createOrganization(db, input)), created: true };
 }

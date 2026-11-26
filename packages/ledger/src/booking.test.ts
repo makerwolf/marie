@@ -97,6 +97,13 @@ const run = async (env: Env, name: string, input: unknown, actor: Actor = user) 
   return result.output as Record<string, any>;
 };
 
+/** A command a rule refused: the rejected result, not an exception. */
+const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
+  const result = await env.executor.execute(name, input, context(actor));
+  if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+  return result;
+};
+
 describe('tax profile and booking commands (in memory, toy country)', () => {
   let env: Env;
   const profile = { vatBasis: 'cash', vatFilingFrequency: 'quarterly' } as const;
@@ -127,14 +134,14 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
 
   it('rejects a period that does not start after the latest one, or inside a closed one', async () => {
     await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'XX:exempt' });
-    await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'XX:exempt' })).rejects.toMatchObject({ code: 'tax_profile_overlap' });
-    await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt' })).rejects.toMatchObject({ code: 'tax_profile_overlap' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'XX:exempt' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
   });
 
   it('checks the scheme against the country module and the forced treatment', async () => {
-    await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:nope' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
-    await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt', profitVatTreatment: 'net' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
-    await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:nope' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
     expect(await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt', profitVatTreatment: 'gross' })).toMatchObject({ profitVatTreatment: 'gross' });
   });
 
@@ -159,9 +166,7 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
     const id = (key: string) => (accounts[key] as Account).id;
 
     it('needs a tax profile for the payment date', async () => {
-      await expect(
-        run(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] }),
-      ).rejects.toMatchObject({ code: 'no_tax_profile' });
+      expect(await refused(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] })).toMatchObject({ reason: 'domain_error', code: 'no_tax_profile' });
     });
 
     it('records an expense as a draft with VAT lines and returns the warnings', async () => {
@@ -188,30 +193,27 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       expect(out['entry'].lines.map((l: { amount: number }) => l.amount)).toEqual([-100_00, -10_00, 110_00]);
 
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'XX:exempt' });
-      await expect(
-        run(env, 'booking.record_income', { paymentDate: '2026-08-01', paymentAccount: 'bank', description: 'Sale', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] }),
-      ).rejects.toMatchObject({ code: 'scheme_does_not_charge_vat' });
+      expect(await refused(env, 'booking.record_income', { paymentDate: '2026-08-01', paymentAccount: 'bank', description: 'Sale', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] })).toMatchObject({ reason: 'domain_error', code: 'scheme_does_not_charge_vat' });
     });
 
     describe('rate date', () => {
       const line = (taxCodeKey: string, tax: number) => [{ accountId: id('cost'), taxCodeKey, net: 100_00, tax }];
-      const expense = (extra: Record<string, unknown>, lines = line('XX:vat.low', 5_00)) =>
-        run(env, 'booking.record_expense', { paymentDate: '2026-07-05', paymentAccount: 'bank', description: 'x', lines, ...extra });
+      const expenseInput = (extra: Record<string, unknown>, lines: unknown) => ({ paymentDate: '2026-07-05', paymentAccount: 'bank', description: 'x', lines, ...extra });
+      const expense = (extra: Record<string, unknown>, lines = line('XX:vat.low', 5_00)) => run(env, 'booking.record_expense', expenseInput(extra, lines));
+      const refusedExpense = (extra: Record<string, unknown>, lines = line('XX:vat.low', 5_00)) => refused(env, 'booking.record_expense', expenseInput(extra, lines));
       beforeEach(async () => {
         await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
       });
 
       it('takes the tax codes of the supply date, not of the payment date', async () => {
-        await expect(expense({ supplyDate: '2026-06-30' })).rejects.toMatchObject({ code: 'tax_code_not_valid' });
+        expect(await refusedExpense({ supplyDate: '2026-06-30' })).toMatchObject({ reason: 'domain_error', code: 'tax_code_not_valid' });
         const out = await expense({ supplyDate: '2026-07-01' });
         expect(out['warnings']).toEqual([]);
         expect(out['entry']).toMatchObject({ entryDate: '2026-07-05' });
       });
 
       it('applies to income as well', async () => {
-        await expect(
-          run(env, 'booking.record_income', { paymentDate: '2026-07-05', supplyDate: '2026-06-30', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.low', net: 100_00, tax: 5_00 }] }),
-        ).rejects.toMatchObject({ code: 'tax_code_not_valid' });
+        expect(await refused(env, 'booking.record_income', { paymentDate: '2026-07-05', supplyDate: '2026-06-30', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.low', net: 100_00, tax: 5_00 }] })).toMatchObject({ reason: 'domain_error', code: 'tax_code_not_valid' });
       });
 
       it('falls back to the payment date and warns when that could matter', async () => {
@@ -226,22 +228,20 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       });
 
       it('returns the typed error when the supply date is outside the module knowledge', async () => {
-        await expect(expense({ supplyDate: '2025-12-31' }, line('XX:vat.std', 10_00))).rejects.toMatchObject({ code: 'outside_knowledge' });
-        await expect(expense({ paymentDate: '2026-01-10', supplyDate: '2025-12-20' }, line('XX:vat.std', 10_00))).rejects.toMatchObject({ code: 'outside_knowledge' });
+        expect(await refusedExpense({ supplyDate: '2025-12-31' }, line('XX:vat.std', 10_00))).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
+        expect(await refusedExpense({ paymentDate: '2026-01-10', supplyDate: '2025-12-20' }, line('XX:vat.std', 10_00))).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
       });
     });
 
     it('refuses foreign currency', async () => {
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
       const base = { paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] };
-      await expect(run(env, 'booking.record_expense', { ...base, paymentDate: '2026-03-15', currency: 'USD' })).rejects.toMatchObject({ code: 'foreign_currency_unsupported' });
+      expect(await refused(env, 'booking.record_expense', { ...base, paymentDate: '2026-03-15', currency: 'USD' })).toMatchObject({ reason: 'domain_error', code: 'foreign_currency_unsupported' });
     });
 
     it('does not touch the ledger when the booking fails', async () => {
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
-      await expect(
-        run(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:unknown', net: 100_00, tax: 0 }] }),
-      ).rejects.toMatchObject({ code: 'tax_code_not_valid' });
+      expect(await refused(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:unknown', net: 100_00, tax: 0 }] })).toMatchObject({ reason: 'domain_error', code: 'tax_code_not_valid' });
       expect(await env.ledger.listEntries({ limit: 10 })).toEqual([]);
     });
 
@@ -250,7 +250,7 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       const out = await run(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] });
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-10', vatScheme: 'XX:exempt' }); // the entry is still a draft: allowed
       await run(env, 'journal.post', { id: out['entry'].id });
-      await expect(run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'XX:standard', profitVatTreatment: 'net' })).rejects.toMatchObject({ code: 'tax_profile_invalid' });
+      expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'XX:standard', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-16', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
     });
   });

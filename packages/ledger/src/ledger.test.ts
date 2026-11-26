@@ -105,13 +105,13 @@ describe('ledger commands (in memory)', () => {
     expect(first).toMatchObject({ status: 'draft', sequenceNo: null });
     const posted = await exec('journal.post', { id: first['id'] });
     expect(posted).toMatchObject({ status: 'posted', sequenceNo: 1 });
-    await expect(s.executor.execute('journal.post', { id: first['id'] }, context(user))).rejects.toMatchObject({ code: 'not_a_draft' });
+    expect(await s.executor.execute('journal.post', { id: first['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'not_a_draft' });
 
     const reversal = await exec('journal.reverse', { id: first['id'], description: 'cancelled' });
     expect(reversal).toMatchObject({ sequenceNo: 2, reversesEntryId: first['id'], description: 'cancelled' });
     expect(reversal['lines'].map((l: { amount: number }) => l.amount)).toEqual([-1000, 1000]);
-    await expect(s.executor.execute('journal.reverse', { id: first['id'] }, context(user))).rejects.toMatchObject({ code: 'already_reversed' });
-    await expect(s.executor.execute('journal.reverse', { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }, context(user))).rejects.toBeInstanceOf(LedgerError);
+    expect(await s.executor.execute('journal.reverse', { id: first['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'already_reversed' });
+    expect(await s.executor.execute('journal.reverse', { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }, context(user))).toMatchObject({ reason: 'domain_error', code: 'not_found' });
 
     expect((await exec('journal.list', { status: 'posted' }))['entries']).toHaveLength(2);
     expect((await exec('journal.list', { limit: 1 }))['nextAfterId']).toBe(first['id']);
@@ -121,16 +121,16 @@ describe('ledger commands (in memory)', () => {
   it('discards drafts but not posted entries, and archives accounts', async () => {
     const draft = await exec('journal.draft.create', draftInput());
     expect(await exec('journal.draft.discard', { id: draft['id'] })).toEqual({ id: draft['id'] });
-    await expect(s.executor.execute('journal.get', { id: draft['id'] }, context(user))).rejects.toMatchObject({ code: 'not_found' });
+    expect(await s.executor.execute('journal.get', { id: draft['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'not_found' });
     const kept = await exec('journal.draft.create', draftInput());
     await exec('journal.post', { id: kept['id'] });
-    await expect(s.executor.execute('journal.draft.discard', { id: kept['id'] }, context(user))).rejects.toMatchObject({ code: 'not_a_draft' });
+    expect(await s.executor.execute('journal.draft.discard', { id: kept['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'not_a_draft' });
 
     await exec('account.set_active', { id: sales, active: false });
     expect((await exec('account.list', {}))['accounts']).toHaveLength(1);
     expect((await exec('account.list', { activeOnly: false }))['accounts']).toHaveLength(2);
-    await expect(s.executor.execute('journal.draft.create', draftInput(), context(user))).rejects.toMatchObject({ code: 'inactive_account' });
-    await expect(s.executor.execute('account.create', { key: 'bank', name: 'again', kind: 'asset' }, context(user))).rejects.toMatchObject({ code: 'duplicate_account_key' });
+    expect(await s.executor.execute('journal.draft.create', draftInput(), context(user))).toMatchObject({ reason: 'domain_error', code: 'inactive_account' });
+    expect(await s.executor.execute('account.create', { key: 'bank', name: 'again', kind: 'asset' }, context(user))).toMatchObject({ reason: 'domain_error', code: 'duplicate_account_key' });
   });
 
   it('holds an agent posting and reversal for a human, with a preview', async () => {
@@ -238,6 +238,6 @@ describe('chart.install_template (in memory)', () => {
 
   it('refuses a system role that another account already holds', async () => {
     await s.repository.createAccount({ key: 'my-bank', name: 'Mine', kind: 'asset', systemRole: 'bank' });
-    await expect(s.executor.execute('chart.install_template', template(), context(user))).rejects.toMatchObject({ code: 'duplicate_system_role' });
+    expect(await s.executor.execute('chart.install_template', template(), context(user))).toMatchObject({ reason: 'domain_error', code: 'duplicate_system_role' });
   });
 });

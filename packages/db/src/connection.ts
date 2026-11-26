@@ -1,4 +1,4 @@
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import type { Database } from './schema.js';
 
@@ -42,4 +42,20 @@ export function createPool(connectionString: string, options: PoolOptions = {}):
 
 export function createDatabase(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+}
+
+/**
+ * Refuses a connection that is not the application role: a superuser or a role
+ * with BYPASSRLS would silently disable tenant isolation. The product connects
+ * as `marie_app` (packages/db/bootstrap/roles.sql).
+ */
+export async function assertApplicationRole(db: Kysely<Database>): Promise<void> {
+  const row = (
+    await sql<{ name: string; super: boolean; bypass: boolean }>`
+      SELECT current_user::text AS name, rolsuper AS super, rolbypassrls AS bypass
+      FROM pg_roles WHERE rolname = current_user`.execute(db)
+  ).rows[0];
+  if (row === undefined || row.super || row.bypass) {
+    throw new Error(`The database role "${row?.name ?? 'unknown'}" is a superuser or bypasses row-level security. Connect as marie_app.`);
+  }
 }

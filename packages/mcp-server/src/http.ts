@@ -101,6 +101,7 @@ export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpo
         serverName: options.serverName ?? 'marie',
         serverVersion: options.serverVersion ?? '0.0.0',
         clock,
+        ...(options.onError !== undefined && { onError: options.onError }),
       }),
     // Modern only: ADR-0012 adds 2025-era support only when a host needs it.
     { legacy: 'reject', ...(options.onError !== undefined && { onerror: options.onError }) },

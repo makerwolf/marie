@@ -1,0 +1,33 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../ledger"
+    },
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../country-at"
+    },
+    {
+      "path": "../mcp-server"
+    },
+    {
+      "path": "../auth-server"
+    },
+    {
+      "path": "../demo"
+    }
+  ]
+}
