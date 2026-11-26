@@ -60,7 +60,10 @@ export function securityHeaders(nonce?: string): Record<string, string> {
     Pragma: 'no-cache',
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    // `same-origin`, not `no-referrer`: with `no-referrer` browsers send `Origin: null`
+    // on the page's own form post, which the cross-site check below would refuse.
+    // Other origins still get no referrer, so the interaction uid does not leak.
+    'Referrer-Policy': 'same-origin',
     // `form-action` is left out on purpose: Chromium also applies it to the
     // redirects that follow a form post, and those end at the client's own
     // redirect URI, which is by design on another origin.
@@ -133,8 +136,11 @@ async function readForm(req: IncomingMessage): Promise<URLSearchParams | undefin
 /** Rejects posts that did not come from our own pages. Missing headers are allowed (the token and cookie still apply). */
 function sameOrigin(req: IncomingMessage, origin: string): boolean {
   const { origin: sent, 'sec-fetch-site': site } = req.headers;
-  if (sent !== undefined && sent !== origin) return false;
   if (site !== undefined && site !== 'same-origin') return false;
+  // An opaque origin (`null`, e.g. under a `no-referrer` policy) is accepted only
+  // when the browser itself states that the request is same-origin.
+  if (sent === 'null') return site === 'same-origin';
+  if (sent !== undefined && sent !== origin) return false;
   return true;
 }
 

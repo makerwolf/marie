@@ -6,7 +6,7 @@ interface PgError extends Error {
   constraint?: string;
 }
 
-const KNOWN: ReadonlySet<string> = new Set<LedgerErrorCode>(['period_closed', 'unbalanced', 'not_a_draft']);
+const KNOWN: ReadonlySet<string> = new Set<LedgerErrorCode>(['period_closed', 'period_filed', 'unbalanced', 'not_a_draft']);
 
 /**
  * Translates a rule that the database refused into a `LedgerError`; anything

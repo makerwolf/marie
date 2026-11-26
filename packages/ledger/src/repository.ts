@@ -131,6 +131,8 @@ export type LedgerErrorCode =
   | 'unbalanced'
   | 'already_reversed'
   | 'period_closed'
+  | 'period_filed'
+  | 'filing_wrong_status'
   | 'tax_profile_overlap'
   | 'tax_profile_invalid'
   | 'tax_profile_missing'

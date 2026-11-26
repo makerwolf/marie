@@ -118,7 +118,9 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       await expect(inOrganization(owner, org, (client) => client.query(sql)), sql).rejects.toThrow(/marie:journal_immutable/);
     }
     await expect(inOrganization(owner, org, (client) => client.query('TRUNCATE journal_entry CASCADE'))).rejects.toThrow(/marie:journal_immutable/);
-    await expect(t.admin.query('TRUNCATE journal_line')).rejects.toThrow(/marie:journal_immutable/);
+    // Since 0006 filing_line_source references journal_line, so PostgreSQL itself refuses to truncate it without CASCADE.
+    await expect(t.admin.query('TRUNCATE journal_line')).rejects.toThrow(/marie:journal_immutable|cannot truncate a table referenced/);
+    await expect(t.admin.query('TRUNCATE journal_line CASCADE')).rejects.toThrow(/marie:(journal_immutable|filing_kept)/);
     const lines = await inTx((client) => client.query(`SELECT amount FROM journal_line WHERE entry_id = $1 ORDER BY position`, [id]));
     expect(lines.rows).toEqual([{ amount: 100 }, { amount: -100 }]);
   });
