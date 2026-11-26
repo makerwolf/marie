@@ -15,7 +15,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { OutsideKnowledgeError, type CountryModule, type FormVersion, type SourceRef, type TaxCode } from '@marie/country-api';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type FormVersion, type SourceRef, type TaxCode } from '@marie/country-api';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerLedgerCommands } from './commands.js';
 import { FILING_STORE } from './filing-repository.js';
@@ -40,6 +40,7 @@ const toy: CountryModule = {
       return [code(STD, { reportLines: [reportLine('BASE', 'output', 'base'), reportLine('TAX', 'output', 'tax'), reportLine('IN', 'input', 'tax')] })];
     },
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
@@ -60,6 +61,7 @@ const toy: CountryModule = {
     exportFile: (input) => ({ fileName: `RET-${input.period.year}.txt`, mediaType: 'text/plain', content: input.lines.map((line) => `${line.lineKey}=${line.amount}`).join(';') }),
   },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: { retainUntil: () => '2030-12-31' },
   conformance: { fixtures: () => [] },
 };

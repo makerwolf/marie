@@ -24,7 +24,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Provider } from 'oidc-provider';
 import { describeRisk, describeScope, isLocale, negotiateLocale, type Locale, type RiskKey, readTokensCss } from '@marie/shared-ui';
 import { PAGE_CSS } from './page-style.js';
-import { translator, type PageMessageKey, type Translate } from './page-messages.js';
+import { PAGE_MESSAGE_KEYS, translator, type PageMessageKey, type Translate } from './page-messages.js';
 import type { ScopeInfo } from './scopes.js';
 
 export interface DemoUser {
@@ -269,10 +269,37 @@ function emphasize(text: string, part: string): string {
   return `${escapeHtml(text.slice(0, index))}<strong>${escapeHtml(part)}</strong>${escapeHtml(text.slice(index + part.length))}`;
 }
 
+/** The role's translated name; a role this table does not know is shown by its key. */
+function roleLabel(t: Translate, role: string): string {
+  const key = `role.${role}`;
+  return (PAGE_MESSAGE_KEYS as readonly string[]).includes(key) ? t(key as PageMessageKey) : role;
+}
+
 function highestRisk(info: ScopeInfo): RiskKey {
   let highest = 0;
   for (const command of info.commands) highest = Math.max(highest, RISK_ORDER.indexOf(command.risk as RiskKey));
   return RISK_ORDER[highest] ?? 'read';
+}
+
+/** The risk level most of the scope's commands have (ties go to the lower level, so a scope is not painted worse than it is). */
+function majorityRisk(info: ScopeInfo): RiskKey {
+  const counts = new Map<RiskKey, number>();
+  for (const command of info.commands) counts.set(command.risk as RiskKey, (counts.get(command.risk as RiskKey) ?? 0) + 1);
+  let best: RiskKey = 'read';
+  let bestCount = -1;
+  for (const key of RISK_ORDER) {
+    const count = counts.get(key) ?? 0;
+    if (count > bestCount) {
+      best = key;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/** How many commands of the scope wait for the person's approval when an agent calls them. */
+function approvalCount(info: ScopeInfo): number {
+  return info.commands.filter((command) => command.risk === 'book' || command.risk === 'irreversible').length;
 }
 
 /** A failed sign-in step in the page's language: the known reasons get our words, anything else the server's text. */
@@ -345,12 +372,14 @@ ${csrfField(d.uid)}
         const readOnly = info.commands.every((command) => command.risk === 'read');
         const allowed = allowedByRole(info.scope);
         const words = describeScope(info.scope, locale);
-        const risk = describeRisk(highestRisk(info), locale);
+        const risk = describeRisk(majorityRisk(info), locale);
+        const approvals = approvalCount(info);
+        const approvalsText = approvals === 0 ? '' : ` ${approvals === 1 ? t('consent.approvalsOne') : t('consent.approvals', { count: approvals })}`;
         const id = `scope-${index}`;
         const commands = info.commands.map((c) => `<li><code>${escapeHtml(c.name)}</code> (${escapeHtml(describeRisk(c.risk as RiskKey, locale).title)})</li>`).join('');
         const note = allowed ? '' : `<span class="scope-risk"><strong>${escapeHtml(t('consent.notAllowed'))}</strong></span>`;
         return `<div class="scope${allowed ? '' : ' disabled'}">
-<label class="scope-head" for="${id}"><input type="checkbox" name="scope" value="${escapeHtml(info.scope)}"${readOnly && allowed ? ' checked' : ''}${allowed ? '' : ' disabled'} id="${id}"><span><span class="scope-title">${escapeHtml(words.title)}</span><span class="scope-text">${escapeHtml(words.text)}</span><span class="scope-risk">${escapeHtml(t('consent.riskLabel'))}: ${escapeHtml(risk.title)}, ${escapeHtml(risk.text)}.</span>${note}</span></label>
+<label class="scope-head" for="${id}"><input type="checkbox" name="scope" value="${escapeHtml(info.scope)}"${readOnly && allowed ? ' checked' : ''}${allowed ? '' : ' disabled'} id="${id}"><span><span class="scope-title">${escapeHtml(words.title)}</span><span class="scope-text">${escapeHtml(words.text)}</span><span class="scope-risk">${escapeHtml(t('consent.riskLabel'))}: ${escapeHtml(risk.title)}, ${escapeHtml(risk.text)}.${escapeHtml(approvalsText)}</span>${note}</span></label>
 <details><summary>${escapeHtml(t('consent.commands', { count: info.commands.length }))}</summary><ul>${commands}</ul></details>
 </div>`;
       })
@@ -358,7 +387,7 @@ ${csrfField(d.uid)}
     const identity =
       who === undefined
         ? `<p>${escapeHtml(t('consent.signedInDemo', { name: demoUser?.displayName ?? '' }))}</p>`
-        : `<p>${emphasize(t('consent.signedIn', { name: who.displayName, organization: who.organizationName, role: who.role }), who.organizationName)}</p>`;
+        : `<p>${emphasize(t('consent.signedIn', { name: who.displayName, organization: who.organizationName, role: roleLabel(t, who.role) }), who.organizationName)}</p>`;
     const body = `<h1>${escapeHtml(t('consent.h1'))}</h1>
 ${identity}
 ${clientSection(context, v, String(d.params['client_id']), clientName, String(first(d.params['redirect_uri']) ?? ''))}

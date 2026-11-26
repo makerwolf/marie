@@ -70,6 +70,16 @@ export function writeCii(invoice: Invoice): string {
                 el('ram:CategoryCode', line.vatCategory) +
                 el('ram:RateApplicablePercent', formatRate(line.vatRate)),
             ) +
+              (line.allowance === undefined || line.allowance === 0
+                ? ''
+                : el(
+                    'ram:SpecifiedTradeAllowanceCharge',
+                    el('ram:ChargeIndicator', '<udt:Indicator>false</udt:Indicator>') +
+                      el('ram:ActualAmount', formatAmount(line.allowance)) +
+                      // UNCL 5189 code 95: discount.
+                      el('ram:ReasonCode', '95') +
+                      el('ram:Reason', 'Discount'),
+                  )) +
               el(
                 'ram:SpecifiedTradeSettlementLineMonetarySummation',
                 el('ram:LineTotalAmount', formatAmount(totals.lineNets[index] ?? 0)),
@@ -131,6 +141,9 @@ export function writeCii(invoice: Invoice): string {
                     el('ram:PayeePartyCreditorFinancialAccount', text('ram:IBANID', invoice.iban.replace(/\s+/g, ''))),
                 )) +
             taxes +
+            (invoice.servicePeriod === undefined || invoice.servicePeriod.from === invoice.servicePeriod.to
+              ? ''
+              : el('ram:BillingSpecifiedPeriod', el('ram:StartDateTime', date(invoice.servicePeriod.from)) + el('ram:EndDateTime', date(invoice.servicePeriod.to)))) +
             el(
               'ram:SpecifiedTradePaymentTerms',
               text('ram:Description', invoice.paymentTerms) +
@@ -143,7 +156,14 @@ export function writeCii(invoice: Invoice): string {
                 el('ram:TaxTotalAmount', formatAmount(totals.taxTotal), ` currencyID="${currency}"`) +
                 el('ram:GrandTotalAmount', formatAmount(totals.grandTotal)) +
                 el('ram:DuePayableAmount', formatAmount(totals.duePayable)),
-            ),
+            ) +
+            (invoice.precedingInvoice === undefined
+              ? ''
+              : el(
+                  'ram:InvoiceReferencedDocument',
+                  text('ram:IssuerAssignedID', invoice.precedingInvoice.number) +
+                    el('ram:FormattedIssueDateTime', `<qdt:DateTimeString format="102">${invoice.precedingInvoice.issueDate.replace(/-/g, '')}</qdt:DateTimeString>`),
+                )),
         ),
     );
 

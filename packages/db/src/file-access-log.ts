@@ -12,7 +12,8 @@ interface Row {
   grant_id: string | null;
   channel: 'ui' | 'api' | 'mcp' | 'mail' | 'job';
   file_id: string;
-  receipt_id: string;
+  receipt_id: string | null;
+  document_id: string | null;
 }
 
 /** The file access log of one organization, inside the transaction of the unit of work (migration 0009). */
@@ -27,9 +28,9 @@ export class PgFileAccessLog implements FileAccessLog {
 
   async record(entry: FileAccessEntry): Promise<void> {
     await sql`
-      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id)
+      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id)
       VALUES (${this.#organizationId}, now(), ${entry.actorType}, ${entry.actorId}, ${entry.onBehalfOfUserId ?? null},
-              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId})`.execute(this.#db);
+              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId ?? null}, ${entry.documentId ?? null})`.execute(this.#db);
   }
 
   async list(options: { readonly limit: number; readonly beforeId?: string | undefined }): Promise<readonly FileAccessRecord[]> {
@@ -49,7 +50,8 @@ export class PgFileAccessLog implements FileAccessLog {
       ...(row.grant_id !== null && { grantId: row.grant_id }),
       channel: row.channel,
       fileId: row.file_id,
-      receiptId: row.receipt_id,
+      ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
+      ...(row.document_id !== null && { documentId: row.document_id }),
     }));
   }
 }

@@ -11,6 +11,8 @@
  * features that need them are built.
  */
 
+export { NO_INVOICING } from './no-invoicing.js';
+
 /** A calendar date as `YYYY-MM-DD`. Business dates never carry a time. */
 export type IsoDate = string;
 
@@ -371,6 +373,146 @@ export interface ChartTemplateAccount {
   readonly deductibilitySource?: SourceRef;
 }
 
+/** A text in each language the module offers; the module's first locale is always present. */
+export type LocalizedText = Readonly<Record<string, string>>;
+
+export type SupplyKind = 'service' | 'goods';
+
+/** What the tax-code resolver needs to know about one supply. */
+export interface SupplyContext {
+  /** Key of the seller's VAT scheme valid on the date of supply, e.g. `AT:standard`. */
+  readonly sellerScheme: string;
+  /** Date of supply, or the end of the service period. */
+  readonly supplyDate: IsoDate;
+  /** ISO 3166-1 alpha-2; absent when the buyer's country is unknown. */
+  readonly buyerCountry?: string | undefined;
+  /** The buyer is a business (or a legal person) acting as such. */
+  readonly buyerIsBusiness: boolean;
+  /** The buyer's VAT identification number is on record. */
+  readonly buyerHasVatId: boolean;
+  readonly kind: SupplyKind;
+}
+
+export interface TaxSuggestion {
+  readonly taxCodeKey: string;
+  /** Why this code, in each language. */
+  readonly reason: LocalizedText;
+  /** Notes the invoice must carry with this code (keys of `invoiceRules.requiredNotes`). */
+  readonly noteKeys: readonly string[];
+  /** The code the user gets without choosing; at most one suggestion is the default. */
+  readonly isDefault: boolean;
+  readonly source: SourceRef;
+}
+
+export interface TaxResolution {
+  /** Ranked, best first. Empty when the module has no verified rule for the case. */
+  readonly suggestions: readonly TaxSuggestion[];
+  /** Set when `suggestions` is empty: why nothing is suggested. The user picks a code by hand. */
+  readonly noSuggestionReason?: LocalizedText;
+}
+
+export type IssueSeverity = 'error' | 'warning';
+
+/** One finding of the invoice rules. `path` points into the document, e.g. `buyer.vatId` or `lines[2].description`. */
+export interface InvoiceIssue {
+  readonly severity: IssueSeverity;
+  readonly path: string;
+  /** Stable key, e.g. `AT:invoice.buyer_vat_id_missing`. */
+  readonly messageKey: string;
+  readonly message: LocalizedText;
+  readonly source: SourceRef;
+}
+
+export interface InvoiceParty {
+  readonly name: string;
+  readonly address: { readonly line1: string; readonly line2?: string | undefined; readonly postCode: string; readonly city: string; readonly countryCode: string };
+  readonly vatId?: string | undefined;
+  readonly taxNumber?: string | undefined;
+  /** Counterparty only: a business (or legal person); the seller is always one. */
+  readonly isBusiness?: boolean | undefined;
+}
+
+export interface InvoiceLineFacts {
+  readonly description: string;
+  readonly quantityMilli: number;
+  readonly taxCodeKey: string;
+  readonly rateBp: number;
+  readonly category: TaxCategory;
+  readonly net: MinorUnits;
+  readonly tax: MinorUnits;
+}
+
+/** The document as the country rules see it: a draft being checked, or the frozen snapshot being printed. */
+export interface InvoiceFacts {
+  readonly type: 'invoice' | 'cancellation';
+  readonly number?: string | undefined;
+  readonly issueDate?: IsoDate | undefined;
+  readonly serviceFrom?: IsoDate | undefined;
+  readonly serviceTo?: IsoDate | undefined;
+  readonly currency: string;
+  readonly seller: InvoiceParty;
+  readonly buyer: InvoiceParty;
+  readonly lines: readonly InvoiceLineFacts[];
+  readonly netTotal: MinorUnits;
+  readonly taxTotal: MinorUnits;
+  readonly grossTotal: MinorUnits;
+  /** A cancellation names the invoice it cancels. */
+  readonly cancels?: { readonly number: string; readonly issueDate: IsoDate } | undefined;
+}
+
+export interface InvoiceContext {
+  /** VAT scheme of the seller on the date of supply. */
+  readonly sellerScheme: string;
+  /** The date the rules are applied on (normally the date of issue). */
+  readonly on: IsoDate;
+}
+
+export interface InvoiceNote {
+  /** Stable key, e.g. `AT:invoice_note.recipient_liable`. */
+  readonly key: string;
+  /** The text to print, in each language. */
+  readonly texts: LocalizedText;
+  /** The wording is a proposal of MARIE that no tax advisor has confirmed; the law prescribes none. */
+  readonly wordingNeedsReview: boolean;
+  readonly source: SourceRef;
+}
+
+export interface NumberingConstraints {
+  /** Longest printed number MARIE accepts (a technical limit, not a legal one). */
+  readonly maxLength: number;
+  /** Characters allowed in a printed number. */
+  readonly allowedCharacters: RegExp;
+  /** The number must identify the invoice once and be consecutive within its series. */
+  readonly consecutiveWithinSeries: true;
+  /** Several series (prefixes, yearly restarts) are allowed when each number stays unique. */
+  readonly multipleSeriesAllowed: boolean;
+  readonly source: SourceRef;
+}
+
+export type IdentifierKind = 'vat_id' | 'tax_number';
+
+export interface IdentifierCheck {
+  readonly valid: boolean;
+  /** Only the syntax is checked. A check digit is verified only where the module found its algorithm in an official source. */
+  readonly level: 'format';
+  /** The normalised form (upper case, no spaces) when valid. */
+  readonly normalized?: string;
+  readonly message?: LocalizedText;
+  /** False where the module could not verify the format against an official source: callers show a hint, never an error. */
+  readonly formatVerified: boolean;
+}
+
+export const INVOICE_LABEL_KEYS = [
+  'title.invoice', 'title.cancellation', 'number', 'issueDate', 'serviceDate', 'servicePeriod', 'dueDate', 'customerVatId',
+  'sellerVatId', 'sellerTaxNumber', 'position', 'description', 'quantity', 'unit', 'unitPrice', 'discount', 'vatRate', 'amount',
+  'net', 'vat', 'gross', 'total', 'netByRate', 'paymentTerms', 'iban', 'bic', 'accountHolder', 'bank', 'paymentReference', 'page',
+  'carriedForward', 'carriedOver', 'cancelsInvoice', 'companyRegister', 'phone', 'email', 'web', 'draft', 'reference',
+  'unit.piece', 'unit.hour', 'unit.day', 'unit.month', 'unit.flat', 'unit.km', 'unit.set', 'priceNet', 'priceGross', 'issuedAs',
+] as const;
+export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
+/** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */
+export type InvoiceLabelTable = Readonly<Record<InvoiceLabelKey, string>>;
+
 export type RecordType = 'journal' | 'receipt' | 'issued_invoice' | 'bank_statement';
 
 export interface CountryModule {
@@ -395,6 +537,33 @@ export interface CountryModule {
      * is outside the knowledge range.
      */
     rateDate(input: RateDateInput): RateDateResult;
+    /**
+     * Ranked tax codes for a supply, with the reasons and the notes the invoice needs. Only cases whose rule the module
+     * has verified get a suggestion; for every other case `suggestions` is empty and says so.
+     * Throws `OutsideKnowledgeError` outside the knowledge range.
+     */
+    resolve(context: SupplyContext): TaxResolution;
+  };
+
+  readonly invoiceRules: {
+    /** What is missing or doubtful on an invoice. An `error` blocks issuing; a `warning` needs an acknowledgement. */
+    validate(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceIssue[];
+    /** The notes the invoice must print. */
+    requiredNotes(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceNote[];
+    /** Whether reduced contents suffice (a small-amount invoice, a small business). */
+    simplified(document: InvoiceFacts, context: InvoiceContext): boolean;
+    numbering(): NumberingConstraints;
+    /** Template key of the income account a new invoice line of this kind is booked on unless the user chooses another, if the chart has one. */
+    defaultIncomeAccount(schemeKey: string, kind: SupplyKind): string | undefined;
+  };
+
+  readonly identifiers: {
+    validate(kind: IdentifierKind, value: string, country: string): IdentifierCheck;
+  };
+
+  readonly invoiceTexts: {
+    /** The words printed on an issued invoice, by locale; no legal claim. An unknown locale gets the module's first. */
+    labels(locale: string): InvoiceLabelTable;
   };
 
   readonly forms: {
@@ -552,6 +721,35 @@ export type ConformanceFixture =
       readonly amount: MinorUnits;
       readonly on: IsoDate;
       readonly expectStatus: ThresholdStatus;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'tax_resolution';
+      readonly name: string;
+      readonly context: SupplyContext;
+      /** The default suggestion's key, or `null` when the module must offer none. */
+      readonly expectDefault: string | null;
+      readonly expectNoteKeys?: readonly string[];
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'invoice_rules';
+      readonly name: string;
+      readonly document: InvoiceFacts;
+      readonly context: InvoiceContext;
+      /** `severity path` pairs that must be reported, compared as a set. */
+      readonly expectIssues: readonly string[];
+      readonly expectNoteKeys: readonly string[];
+      readonly expectSimplified: boolean;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'identifier';
+      readonly name: string;
+      readonly identifierKind: IdentifierKind;
+      readonly value: string;
+      readonly country: string;
+      readonly expectValid: boolean;
       readonly source: SourceRef;
     }
   | {
@@ -723,6 +921,39 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
           if (actual !== fixture.expectStatus) {
             fail(fixture.name, `expected status ${fixture.expectStatus}, got ${actual}`);
           }
+          break;
+        }
+        case 'tax_resolution': {
+          const resolution = module.tax.resolve(fixture.context);
+          const chosen = resolution.suggestions.find((suggestion) => suggestion.isDefault)?.taxCodeKey ?? null;
+          if (chosen !== fixture.expectDefault) fail(fixture.name, `expected default ${fixture.expectDefault}, got ${chosen}`);
+          if (fixture.expectDefault === null && resolution.suggestions.length === 0 && resolution.noSuggestionReason === undefined) {
+            fail(fixture.name, 'no suggestion without a stated reason');
+          }
+          const notes = resolution.suggestions.find((suggestion) => suggestion.isDefault)?.noteKeys ?? [];
+          if (fixture.expectNoteKeys !== undefined && [...notes].sort().join('|') !== [...fixture.expectNoteKeys].sort().join('|')) {
+            fail(fixture.name, `expected notes [${fixture.expectNoteKeys.join(', ')}], got [${notes.join(', ')}]`);
+          }
+          break;
+        }
+        case 'invoice_rules': {
+          const issues = module.invoiceRules.validate(fixture.document, fixture.context).map((issue) => `${issue.severity} ${issue.path}`);
+          const seen = [...new Set(issues)].sort().join('|');
+          if (seen !== [...fixture.expectIssues].sort().join('|')) {
+            fail(fixture.name, `expected issues [${fixture.expectIssues.join(', ')}], got [${[...new Set(issues)].join(', ')}]`);
+          }
+          const notes = module.invoiceRules.requiredNotes(fixture.document, fixture.context).map((note) => note.key);
+          if ([...notes].sort().join('|') !== [...fixture.expectNoteKeys].sort().join('|')) {
+            fail(fixture.name, `expected notes [${fixture.expectNoteKeys.join(', ')}], got [${notes.join(', ')}]`);
+          }
+          if (module.invoiceRules.simplified(fixture.document, fixture.context) !== fixture.expectSimplified) {
+            fail(fixture.name, `expected simplified ${fixture.expectSimplified}`);
+          }
+          break;
+        }
+        case 'identifier': {
+          const actual = module.identifiers.validate(fixture.identifierKind, fixture.value, fixture.country).valid;
+          if (actual !== fixture.expectValid) fail(fixture.name, `expected valid ${fixture.expectValid}, got ${actual}`);
           break;
         }
         case 'retention': {

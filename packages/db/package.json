@@ -23,6 +23,7 @@
   "dependencies": {
     "@marie/core": "workspace:*",
     "@marie/files": "workspace:*",
+    "@marie/invoicing": "workspace:*",
     "@marie/ledger": "workspace:*",
     "@marie/receipts": "workspace:*",
     "kysely": "0.29.9",

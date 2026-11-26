@@ -1,0 +1,634 @@
+/**
+ * Invoice commands: drafts, checking, preview, issuing, cancelling, listing.
+ *
+ *   draft --issue--> issued --(payments posted)--> partly_paid --> paid
+ *     \                 \--cancel (no payment on it)--> cancelled   (a cancellation document is issued and linked)
+ *      \--discard (deleted; a draft has no number)
+ *
+ * Issuing is one unit of work: check, take the next number (the sequence row is locked until commit), freeze the
+ * snapshots, render, store the PDF write-once, freeze the row. If any step fails, everything rolls back, the number
+ * included, so numbers have no gaps. The bytes of the file are written before the commit; a rolled-back issue may leave
+ * a blob nobody refers to (harmless, content-addressed).
+ *
+ * Scopes: `invoices:read` (list, get, validate, preview), `invoices:write` (drafts), `invoices:issue` (issue, cancel:
+ * risk `irreversible`, so an agent always needs a human), `files:read` (the issued file).
+ */
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { FILE_STORE, encodeBase64, readFileContent, sanitizeFileName, sha256Hex } from '@marie/files';
+import { z } from 'zod';
+import {
+  addDays,
+  checkDocument,
+  describeIssues,
+  hasErrors,
+  inputOfLine,
+  materializeLines,
+  profileOf,
+  requireContact,
+  requireDocument,
+  taxEnvironment,
+  todayOf,
+  toDocumentOutput,
+  type Checked,
+  type HeaderFields,
+  type IssueOutput,
+} from './engine.js';
+import { InvoicingError } from './errors.js';
+import { DEFAULT_SEQUENCES } from './commands-master.js';
+import { formatNumber, parsePattern, yearOf } from './numbering.js';
+import {
+  DOCUMENT_STORE,
+  type ContactSnapshot,
+  type DocumentDetail,
+  type DocumentLineRecord,
+  type DocumentTotals,
+  type InvoiceRenderer,
+  type IssuableType,
+  type LegalNoteSnapshot,
+  type OrganizationProfileFields,
+  type OrganizationSnapshot,
+} from './repository.js';
+import { documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
+
+const issuePreviewOutput = z.object({
+  issues: z.array(issueOutput),
+  canIssue: z.boolean(),
+  requiredNotes: z.array(noteOutput),
+  simplified: z.boolean(),
+  /** What the next number of the series looks like. Another document issued first takes it. */
+  numberToBe: z.string().nullable(),
+  recipient: z.object({ name: z.string(), addressLines: z.array(z.string()), vatId: z.string().nullable() }),
+  totals: totalsOutput,
+  /** Whether the issued PDF will carry EN 16931 data, and why not. */
+  embeddedXml: z.boolean(),
+  xmlSkippedReason: z.string().nullable(),
+});
+
+export interface InvoiceCommandOptions {
+  readonly renderer: InvoiceRenderer;
+}
+
+const profileFields = (profile: OrganizationProfileFields): OrganizationProfileFields => ({
+  legalName: profile.legalName,
+  addressLine1: profile.addressLine1,
+  addressLine2: profile.addressLine2,
+  postalCode: profile.postalCode,
+  city: profile.city,
+  country: profile.country,
+  vatId: profile.vatId,
+  taxNumber: profile.taxNumber,
+  email: profile.email,
+  phone: profile.phone,
+  web: profile.web,
+  bankAccountHolder: profile.bankAccountHolder,
+  iban: profile.iban,
+  bic: profile.bic,
+  companyRegisterNumber: profile.companyRegisterNumber,
+  invoiceFooterText: profile.invoiceFooterText,
+  defaultPaymentDays: profile.defaultPaymentDays,
+  defaultIncomeAccountId: profile.defaultIncomeAccountId,
+});
+
+function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate'] }): DocumentTotals {
+  return { net: amounts.net, tax: amounts.tax, gross: amounts.gross, byRate: amounts.byRate };
+}
+
+function requireDraft(document: DocumentDetail): void {
+  if (document.status !== 'draft') throw new InvoicingError('frozen', `The document is ${document.status}; only a draft can be changed.`);
+  if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only invoice drafts can be changed here.');
+}
+
+const viewOfDraft = (document: DocumentDetail): DocumentView => viewOf(document, null);
+
+function recipientOf(contact: { name: string; addressLine1: string | null; addressLine2: string | null; postalCode: string | null; city: string | null; vatId: string | null }) {
+  return {
+    name: contact.name,
+    addressLines: [contact.addressLine1, contact.addressLine2, [contact.postalCode, contact.city].filter((part) => part !== null && part !== '').join(' ')].filter((line): line is string => line !== null && line !== ''),
+    vatId: contact.vatId,
+  };
+}
+
+export function registerDocumentCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
+  const { renderer } = options;
+
+  /** The issue-time check of a draft, with the notes, the number to be and what the PDF will contain. */
+  async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked }> {
+    const contact = await requireContact(context, document.contactId, { allowArchived: true });
+    const profile = await profileOf(context);
+    const view = viewOfDraft(document);
+    const checked = await checkDocument(context, countries, view, contact, profile);
+    const { module } = checked.environment;
+    const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
+    const notes: LegalNoteSnapshot[] =
+      profile === undefined ? [] : module.invoiceRules.requiredNotes(checked.facts, rulesContext).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
+    const simplified = profile === undefined ? false : module.invoiceRules.simplified(checked.facts, rulesContext);
+    const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber('invoice', document.issueDate).catch((error: unknown) => {
+      if (error instanceof InvoicingError) return undefined;
+      throw error;
+    });
+    const numberToBe = peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.invoice.pattern, 1, yearOf(document.issueDate));
+    let embedded = false;
+    let skipped: string | null = null;
+    if (profile !== undefined) {
+      const xml = en16931Of({ view: { ...view, number: numberToBe }, organization: profile, contact: { ...contact, contactId: contact.id, eInvoiceConsent: contact.eInvoiceConsent }, notes, labels: {}, isDraft: false }, checked.environment.codes);
+      embedded = xml.invoice !== undefined;
+      skipped = xml.skippedReason ?? null;
+    } else {
+      skipped = 'The organization profile is missing.';
+    }
+    return {
+      issues: [...checked.issues],
+      canIssue: !hasErrors(checked.issues),
+      requiredNotes: notes,
+      simplified,
+      numberToBe,
+      recipient: recipientOf(contact),
+      totals: { ...document.totals, byRate: [...document.totals.byRate] },
+      embeddedXml: embedded,
+      xmlSkippedReason: skipped,
+      checked,
+    };
+  }
+
+  /** Takes a number, renders, stores and freezes a draft document (invoice or cancellation). Everything inside the caller's unit of work. */
+  async function issueDraft(
+    context: HandlerContext,
+    draft: DocumentDetail,
+    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked },
+  ): Promise<DocumentDetail> {
+    const documents = context.tx.get(DOCUMENT_STORE);
+    const { environment } = args.checked;
+    const { module } = environment;
+    const constraints = module.invoiceRules.numbering();
+    const defaults = DEFAULT_SEQUENCES[args.scope];
+    await documents.ensureSequence(args.scope, defaults);
+    try {
+      const existing = (await documents.sequences()).find((sequence) => sequence.scope === args.scope);
+      if (existing !== undefined) parsePattern(existing.pattern, existing.reset, constraints);
+    } catch (error) {
+      if (error instanceof RangeError) throw new InvoicingError('number_sequence_invalid', `The number sequence is not usable: ${error.message}`);
+      throw error;
+    }
+    const allocation = await documents.allocateNumber(args.scope, draft.issueDate);
+
+    const view = { ...viewOf(draft, args.cancels), number: allocation.number };
+    const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
+    const xml = en16931Of(input, environment.codes);
+    let bytes: Uint8Array;
+    try {
+      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${draft.issueDate}T12:00:00Z`) });
+    } catch (error) {
+      if (error instanceof InvoicingError) throw error;
+      throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
+    }
+    const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+    const retainUntil = module.retention.retainUntil('issued_invoice', draft.issueDate);
+    return documents.freeze(draft.id, {
+      allocation,
+      organization: args.organization,
+      contact: args.contact,
+      taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
+      legalNotes: args.notes,
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null },
+      acknowledgedWarnings: [...args.acknowledged],
+      pdf: {
+        sha256: blob.sha256,
+        size: blob.size,
+        mimeType: 'application/pdf',
+        originalName: sanitizeFileName(`${args.scope === 'invoice' ? 'invoice' : 'cancellation'}-${allocation.number}.pdf`),
+        storageKey: blob.storageKey,
+        retainUntil,
+      },
+    });
+  }
+
+  function requireAcknowledged(issues: readonly IssueOutput[], acknowledged: readonly string[]): void {
+    if (hasErrors(issues)) {
+      throw new InvoicingError('validation_failed', `The document cannot be issued: ${describeIssues(issues.filter((issue) => issue.severity === 'error'))}`);
+    }
+    const open = issues.filter((issue) => issue.severity === 'warning' && !acknowledged.includes(issue.id));
+    if (open.length > 0) {
+      throw new InvoicingError(
+        'warnings_not_acknowledged',
+        `Warnings need to be acknowledged (acknowledgedWarnings): ${open.map((issue) => `${issue.id} (${issue.message['en'] ?? issue.messageKey})`).join('; ')}`,
+      );
+    }
+  }
+
+  // --- drafts ----------------------------------------------------------------------------------------------------
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.draft.create',
+      description:
+        'Create an invoice draft for a contact. Defaults: issue date today; service period = issue date; due date from the contact\'s or the organization\'s payment term; language from the contact; ' +
+        'per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: ' +
+        'unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number.',
+      input: draftHeaderInput.extend({ lines: z.array(lineInput).max(200).default([]) }),
+      output: documentOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'invoice.draft.discard',
+      handler: async (input, context) => {
+        const contact = await requireContact(context, input.contactId);
+        const profile = await profileOf(context);
+        const issueDate = input.issueDate ?? todayOf(context);
+        const serviceTo = input.serviceTo ?? input.serviceFrom ?? issueDate;
+        const serviceFrom = input.serviceFrom ?? serviceTo;
+        if (serviceTo < serviceFrom) throw new InvoicingError('invalid_input', 'The service period ends before it starts.');
+        const days = input.paymentDays ?? contact.defaultPaymentDays ?? profile?.defaultPaymentDays ?? null;
+        const dueDate = input.dueDate !== undefined ? input.dueDate : days === null ? null : addDays(issueDate, days);
+        if (dueDate !== null && dueDate < issueDate) throw new InvoicingError('invalid_input', 'The due date is before the issue date.');
+        const priceMode = input.priceMode ?? 'net';
+        const environment = await taxEnvironment(context, countries, serviceTo);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile);
+        const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
+          type: 'invoice',
+          contactId: contact.id,
+          issueDate,
+          serviceFrom,
+          serviceTo,
+          dueDate,
+          currency: environment.organization.baseCurrency,
+          language: input.language ?? contact.defaultLanguage ?? 'de-AT',
+          priceMode,
+          headerText: input.headerText ?? null,
+          footerText: input.footerText ?? null,
+          paymentTerms: input.paymentTerms ?? null,
+          totals: totalsOf(totals),
+          lines,
+        });
+        return toDocumentOutput(context, draft);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.draft.update',
+      description:
+        'Change a draft: any header field, and the lines (give all lines; they replace the earlier ones). Amounts, rates and totals are computed again. ' +
+        'Not possible once the invoice is issued.',
+      input: draftHeaderInput
+        .partial()
+        .extend({ id, lines: z.array(lineInput).max(200).optional() })
+        .refine((value) => Object.keys(value).some((key) => key !== 'id'), { message: 'Give at least one field to change.' }),
+      output: documentOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'invoice.draft.update',
+      handler: async (input, context) => {
+        const draft = await requireDocument(context, input.id, { forUpdate: true });
+        requireDraft(draft);
+        const contactId = input.contactId ?? draft.contactId;
+        const contact = await requireContact(context, contactId);
+        const profile = await profileOf(context);
+        const issueDate = input.issueDate ?? draft.issueDate;
+        const serviceTo = input.serviceTo ?? (input.serviceFrom !== undefined && input.serviceFrom > draft.serviceTo ? input.serviceFrom : draft.serviceTo);
+        const serviceFrom = input.serviceFrom ?? (draft.serviceFrom > serviceTo ? serviceTo : draft.serviceFrom);
+        if (serviceTo < serviceFrom) throw new InvoicingError('invalid_input', 'The service period ends before it starts.');
+        let dueDate: string | null;
+        if (input.dueDate !== undefined) dueDate = input.dueDate;
+        else if (input.paymentDays !== undefined) dueDate = addDays(issueDate, input.paymentDays);
+        else if (draft.dueDate !== null && issueDate !== draft.issueDate) {
+          const offset = Math.round((Date.parse(draft.dueDate) - Date.parse(draft.issueDate)) / 86_400_000);
+          dueDate = addDays(issueDate, offset);
+        } else dueDate = draft.dueDate;
+        const priceMode = input.priceMode ?? draft.priceMode;
+        const environment = await taxEnvironment(context, countries, serviceTo);
+        const lineInputs = input.lines ?? draft.lines.map(inputOfLine);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile);
+        const header: HeaderFields = {
+          contactId,
+          issueDate,
+          serviceFrom,
+          serviceTo,
+          dueDate,
+          language: input.language ?? draft.language,
+          priceMode,
+          headerText: input.headerText !== undefined ? input.headerText : draft.headerText,
+          footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
+          paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
+        };
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, currency: draft.currency, totals: totalsOf(totals), lines });
+        return toDocumentOutput(context, updated);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.draft.discard',
+      description: 'Delete an invoice draft. A draft has no number, so nothing is lost from the number series. An issued invoice can never be deleted: cancel it instead.',
+      input: z.object({ id }),
+      output: z.object({ id }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'invoice.draft.create',
+      handler: async (input, context) => {
+        const draft = await requireDocument(context, input.id, { forUpdate: true });
+        requireDraft(draft);
+        await context.tx.get(DOCUMENT_STORE).discardDraft(draft.id);
+        return { id: draft.id };
+      },
+    }),
+  );
+
+  // --- reading ---------------------------------------------------------------------------------------------------
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.get',
+      description:
+        'One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. ' +
+        'The status follows the posted payments; `overdue` is derived from the due date.',
+      input: z.object({ id }),
+      output: z.object({ document: documentOutput, issues: z.array(issueOutput), numberToBe: z.string().nullable() }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const document = await requireDocument(context, input.id);
+        let issues: readonly IssueOutput[] = [];
+        let numberToBe: string | null = null;
+        if (document.status === 'draft' && document.type === 'invoice') {
+          try {
+            const evaluated = await evaluateDraft(context, document);
+            issues = evaluated.issues;
+            numberToBe = evaluated.numberToBe;
+          } catch (error) {
+            if (!(error instanceof InvoicingError)) throw error;
+            issues = [{ id: `${error.code}@document`, severity: 'error', path: 'document', messageKey: error.code, message: { en: error.message }, source: null }];
+          }
+        }
+        return { document: await toDocumentOutput(context, document), issues: [...issues], numberToBe };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.list',
+      description:
+        'List documents, newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), ' +
+        'contact and issue period. Page with afterId.',
+      input: z.object({
+        status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue']).optional(),
+        type: z.enum(['invoice', 'cancellation']).optional(),
+        contactId: id.optional(),
+        from: isoDate.optional(),
+        to: isoDate.optional(),
+        limit: z.int().min(1).max(200).default(50),
+        afterId: id.optional(),
+      }),
+      output: z.object({ documents: z.array(documentOutput.omit({ lines: true, payments: true, links: true, organizationSnapshot: true, contactSnapshot: true, legalNotes: true, acknowledgedWarnings: true })), nextAfterId: id.nullable() }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const overdue = input.status === 'overdue';
+        const rows = await context.tx.get(DOCUMENT_STORE).list({
+          status: input.status === 'overdue' ? undefined : input.status,
+          overdueOn: overdue ? todayOf(context) : undefined,
+          type: input.type,
+          contactId: input.contactId,
+          from: input.from,
+          to: input.to,
+          limit: input.limit,
+          afterId: input.afterId,
+        });
+        const documents = [];
+        for (const row of rows) {
+          const { lines: _lines, payments: _payments, links: _links, organizationSnapshot: _o, contactSnapshot: _c, legalNotes: _n, acknowledgedWarnings: _a, ...rest } = await toDocumentOutput(context, row);
+          documents.push(rest);
+        }
+        return { documents, nextAfterId: rows.length === input.limit ? (rows.at(-1)?.id ?? null) : null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.validate',
+      description:
+        'Read only: the problems issuing this draft would raise (errors block; warnings need acknowledging by their id in invoice.issue), the notes the invoice will carry, ' +
+        'whether the simplified form suffices, the number it would get, and whether the PDF will contain EN 16931 data.',
+      input: z.object({ id }),
+      output: issuePreviewOutput.omit({ recipient: true, totals: true }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const document = await requireDocument(context, input.id);
+        if (document.status !== 'draft' || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft can be validated.');
+        const { checked: _checked, recipient: _recipient, totals: _totals, ...rest } = await evaluateDraft(context, document);
+        return rest;
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.preview',
+      description:
+        'Render a draft as a PDF marked DRAFT, without a number. Nothing is stored: every call renders again, so there is nothing to clean up. ' +
+        'Returns the bytes (base64); the web app fetches the same PDF from GET /api/invoices/<id>/preview.pdf.',
+      input: z.object({ id }),
+      output: z.object({ fileName: z.string(), mimeType: z.literal('application/pdf'), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const document = await requireDocument(context, input.id);
+        if (document.status !== 'draft' || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft has a preview; an issued invoice has its stored PDF (invoice.get_file).');
+        const contact = await requireContact(context, document.contactId, { allowArchived: true });
+        const profile = await profileOf(context);
+        if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
+        const checked = await checkDocument(context, countries, viewOfDraft(document), contact, profile);
+        const { module } = checked.environment;
+        const notes = module.invoiceRules.requiredNotes(checked.facts, { sellerScheme: checked.environment.scheme.key, on: document.issueDate }).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
+        const printable = printableOf({ view: viewOfDraft(document), organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
+        let bytes: Uint8Array;
+        try {
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now });
+        } catch (error) {
+          throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
+        }
+        return { fileName: `preview-${document.id}.pdf`, mimeType: 'application/pdf' as const, sha256: sha256Hex(bytes), size: bytes.length, contentBase64: encodeBase64(bytes) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.get_file',
+      description:
+        'The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. ' +
+        'The web app downloads the same file from GET /api/files/<pdfFileId>.',
+      input: z.object({ id }),
+      output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
+      scope: 'files:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const file = await context.tx.get(DOCUMENT_STORE).getFile(input.id);
+        if (file === undefined) throw new InvoicingError('file_not_found', 'This document has no issued file (a draft has none).');
+        const { file: located, bytes } = await readFileContent(context, file.id);
+        return { fileId: located.id, name: located.originalName, mimeType: located.mimeType, sha256: located.sha256, size: located.size, contentBase64: encodeBase64(bytes) };
+      },
+    }),
+  );
+
+  // --- issuing ---------------------------------------------------------------------------------------------------
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.issue',
+      description:
+        'Issue a draft: check it against the country module\'s invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, ' +
+        'freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; ' +
+        'the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued invoice never changes: cancel it to correct it.',
+      input: z.object({ id, acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
+      output: documentOutput,
+      scope: 'invoices:issue',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const draft = await requireDocument(context, input.id, { forUpdate: true });
+        requireDraft(draft);
+        const contact = await requireContact(context, draft.contactId);
+        const profile = await profileOf(context);
+        const evaluated = await evaluateDraft(context, draft);
+        requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
+        if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
+        const issued = await issueDraft(context, draft, {
+          scope: 'invoice',
+          organization: { ...profileFields(profile), profileId: profile.id },
+          contact: { contactId: contact.id, kind: contact.kind, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent },
+          notes: evaluated.requiredNotes,
+          cancels: null,
+          acknowledged: input.acknowledgedWarnings,
+          checked: evaluated.checked,
+        });
+        return toDocumentOutput(context, issued);
+      },
+      // What a human sees before releasing an agent's request: the number to be, the recipient, the totals, the legal notes.
+      preview: async (input, context) => {
+        const draft = await requireDocument(context, input.id);
+        requireDraft(draft);
+        const { checked: _checked, ...evaluated } = await evaluateDraft(context, draft);
+        return { wouldIssue: { ...evaluated, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
+      },
+    }),
+  );
+
+  // --- cancelling ------------------------------------------------------------------------------------------------
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.cancel',
+      description:
+        'Cancel an issued invoice: issues a cancellation document with its own number (series "cancellation") that names the original number and date, mirrors the lines with negated amounts, ' +
+        'is linked both ways and has its own PDF. The original becomes cancelled. Refused while payments are recorded on the invoice: reverse them first (journal.reverse for a posted payment, ' +
+        'journal.draft.discard for a draft), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing.',
+      input: z.object({ id, reason: z.string().trim().min(1).max(500).optional(), issueDate: isoDate.optional(), acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
+      output: z.object({ cancellation: documentOutput, original: documentOutput }),
+      scope: 'invoices:issue',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const plan = await planCancellation(context, input);
+        requireAcknowledged(plan.checked.issues, [...input.acknowledgedWarnings, ...(plan.original.acknowledgedWarnings ?? [])]);
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const draft = await documents.createDraft(plan.draft);
+        const issued = await issueDraft(context, draft, {
+          scope: 'cancellation',
+          organization: plan.organization,
+          contact: plan.contact,
+          notes: plan.original.legalNotes ?? [],
+          cancels: { number: plan.original.number as string, issueDate: plan.original.issueDate },
+          acknowledged: [...input.acknowledgedWarnings],
+          checked: plan.checked,
+        });
+        await documents.linkCancellation(issued.id, plan.original.id);
+        return { cancellation: await toDocumentOutput(context, issued), original: await toDocumentOutput(context, await requireDocument(context, plan.original.id)) };
+      },
+      preview: async (input, context) => {
+        const plan = await planCancellation(context, input);
+        const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber('cancellation', plan.draft.issueDate);
+        return {
+          wouldCancel: {
+            originalNumber: plan.original.number,
+            originalIssueDate: plan.original.issueDate,
+            numberToBe: peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.cancellation.pattern, 1, yearOf(plan.draft.issueDate)),
+            recipient: { name: plan.contact.name, vatId: plan.contact.vatId },
+            totals: plan.draft.totals,
+            issues: plan.checked.issues,
+          },
+        };
+      },
+    }),
+  );
+
+  async function planCancellation(context: HandlerContext, input: { id: string; reason?: string | undefined; issueDate?: string | undefined }) {
+    const original = await requireDocument(context, input.id, { forUpdate: true });
+    if (original.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only an invoice can be cancelled.');
+    if (original.status === 'draft') throw new InvoicingError('wrong_status', 'A draft is discarded (invoice.draft.discard), not cancelled.');
+    if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
+    if (original.payments.some((payment) => payment.state !== 'reversed')) {
+      throw new InvoicingError(
+        'has_payments',
+        'Payments are recorded on this invoice. Reverse the posted payment entries (journal.reverse) or discard the draft ones (journal.draft.discard) first; then cancel the invoice.',
+      );
+    }
+    if (original.organizationSnapshot === null || original.contactSnapshot === null || original.number === null) {
+      throw new InvoicingError('nothing_to_cancel', 'The invoice has no issued snapshot.');
+    }
+    const issueDate = input.issueDate ?? todayOf(context);
+    const lines: DocumentLineRecord[] = original.lines.map((line) => ({
+      ...line,
+      quantityMilli: -line.quantityMilli,
+      discountAmount: line.discountAmount === null ? null : -line.discountAmount,
+      discountNet: -line.discountNet,
+      net: -line.net,
+      tax: -line.tax,
+      gross: -line.gross,
+    }));
+    const totals: DocumentTotals = {
+      net: -original.totals.net,
+      tax: -original.totals.tax,
+      gross: -original.totals.gross,
+      byRate: original.totals.byRate.map((rate) => ({ ...rate, net: -rate.net, tax: -rate.tax })),
+    };
+    const draft = {
+      type: 'cancellation' as const,
+      contactId: original.contactId,
+      issueDate,
+      serviceFrom: original.serviceFrom,
+      serviceTo: original.serviceTo,
+      dueDate: null,
+      currency: original.currency,
+      language: original.language,
+      priceMode: original.priceMode,
+      headerText: input.reason ?? null,
+      footerText: original.footerText,
+      paymentTerms: null,
+      totals,
+      lines,
+    };
+    const view: DocumentView = {
+      type: 'cancellation',
+      number: null,
+      issueDate,
+      serviceFrom: draft.serviceFrom,
+      serviceTo: draft.serviceTo,
+      dueDate: null,
+      currency: draft.currency,
+      language: draft.language,
+      priceMode: draft.priceMode,
+      headerText: draft.headerText,
+      footerText: draft.footerText,
+      paymentTerms: null,
+      totals,
+      lines,
+      cancels: { number: original.number, issueDate: original.issueDate },
+    };
+    const checked = await checkDocument(context, countries, view, { ...original.contactSnapshot, kind: original.contactSnapshot.kind }, original.organizationSnapshot);
+    return { original, draft, checked, organization: original.organizationSnapshot, contact: original.contactSnapshot };
+  }
+
+}

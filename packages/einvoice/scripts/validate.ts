@@ -9,31 +9,40 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { labelsDeAt, samples } from '../samples/invoices.js';
-import { renderHybridInvoice, writeCii } from '../src/index.js';
+import type { Invoice } from '../src/index.js';
+import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
+import { longInvoice, toPrintable } from '../samples/printable.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
-const tools = join(root, '.tools');
+// MARIE_TOOLS_DIR points at a directory with the Mustang CLI jar (default: .tools at the repository root).
+const tools = process.env['MARIE_TOOLS_DIR'] ?? join(root, '.tools');
 const jar = existsSync(tools) ? readdirSync(tools).find((name) => /^Mustang-CLI-.*\.jar$/.test(name)) : undefined;
 if (jar === undefined) {
   console.error(`No Mustang-CLI jar found in ${tools}.`);
   process.exit(2);
 }
 
-const out = join(tools, 'out');
+const out = process.env['MARIE_VALIDATE_OUT'] ?? join(tools, 'out');
 mkdirSync(out, { recursive: true });
 
+// The spike's plain layout, and the invoice layout of the product (window envelope, page breaks, footer) for the same data.
+const cases: Array<[string, Invoice, 'spike' | 'layout']> = [
+  ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [name, invoice, 'spike']),
+  ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [`layout-${name}`, invoice, 'layout']),
+  ['layout-long', longInvoice(64), 'layout'],
+];
+
 let failed = false;
-for (const [name, invoice] of Object.entries(samples)) {
+for (const [name, invoice, kind] of cases) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);
   writeFileSync(xmlPath, writeCii(invoice));
+  const createdAt = new Date('2026-11-25T12:00:00Z');
   writeFileSync(
     pdfPath,
-    await renderHybridInvoice(invoice, {
-      labels: labelsDeAt,
-      createdAt: new Date('2026-11-25T12:00:00Z'),
-      producer: 'MARIE (spike)',
-    }),
+    kind === 'spike'
+      ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
+      : await renderInvoicePdf(toPrintable(invoice), { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice) }),
   );
 
   let report: string;

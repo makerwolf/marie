@@ -18,6 +18,7 @@ import { createCommandRegistry } from '../commands.js';
 import { createAgentLogin } from './agent-login.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
+import { portInUseError } from './port-in-use.js';
 import { roleScopes } from './catalog.js';
 import { ensureSigningKeys, sealTotpSecrets } from './keys.js';
 import { formatCommandError } from './log.js';
@@ -145,7 +146,9 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   });
   const host = options.host ?? '127.0.0.1';
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      reject(error.code === 'EADDRINUSE' && options.port !== undefined && options.port !== 0 ? portInUseError(host, options.port) : error);
+    });
     server.listen(options.port ?? 0, host, resolve);
   });
   const { port } = server.address() as AddressInfo;

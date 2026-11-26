@@ -13,7 +13,9 @@ export interface FileAccessEntry {
   readonly grantId?: string | undefined;
   readonly channel: Channel;
   readonly fileId: string;
-  readonly receiptId: string;
+  /** The record the file belongs to: exactly one of the two is set. */
+  readonly receiptId?: string | undefined;
+  readonly documentId?: string | undefined;
 }
 
 export interface FileAccessRecord extends FileAccessEntry {

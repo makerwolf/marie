@@ -1,13 +1,13 @@
 // Guards the rule that the core knows no country (docs/adr/0008-country-modules.md):
 // it may import the country interface, never a country module, and it may not
 // contain country-specific vocabulary or numbers. The same holds for the
-// country-neutral ledger, files and receipts packages, which also must not touch SQL, a driver
+// country-neutral ledger, files, receipts and invoicing packages, which also must not touch SQL, a driver
 // or a storage adapter (@marie/files holds the storage port, @marie/storage-* the adapters).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const guardedPackages = ['core', 'ledger', 'files', 'receipts'];
+const guardedPackages = ['core', 'ledger', 'files', 'receipts', 'invoicing'];
 
 const forbidden = [
   { pattern: /from\s+['"]@marie\/country-(?!api['"/])/, why: 'imports a country module' },
@@ -90,7 +90,7 @@ for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })
 }
 
 if (problems.length > 0) {
-  console.error('The core, ledger, files and receipts packages must stay country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage adapters and a country module:\n' + problems.join('\n'));
+  console.error('The core, ledger, files, receipts and invoicing packages must stay country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage adapters and a country module:\n' + problems.join('\n'));
   process.exit(1);
 }
-console.log('Boundaries ok: core, ledger, files and receipts are country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage and a country module.');
+console.log('Boundaries ok: core, ledger, files, receipts and invoicing are country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage and a country module.');

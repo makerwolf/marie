@@ -21,6 +21,12 @@
       "path": "../receipts"
     },
     {
+      "path": "../invoicing"
+    },
+    {
+      "path": "../einvoice"
+    },
+    {
       "path": "../files"
     },
     {

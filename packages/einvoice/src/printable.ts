@@ -1,0 +1,78 @@
+/**
+ * What the printed invoice shows, fed only from the frozen snapshot of an issued document (or, for a preview, from a
+ * draft). The renderer reads nothing else: no database, no country knowledge. All words arrive resolved in `labels`
+ * and `notes`; all addresses arrive as lines.
+ */
+import type { IsoDate } from './model.js';
+
+/** The fixed words of the page, by key (see `InvoiceLabelKey` in the country interface). A missing key prints as the key itself. */
+export type PrintLabels = Readonly<Record<string, string>>;
+
+export interface PrintableParty {
+  readonly name: string;
+  /** Address lines in postal order, the country last when it differs from the sender's. */
+  readonly addressLines: readonly string[];
+  readonly vatId?: string | undefined;
+}
+
+export interface PrintableSeller extends PrintableParty {
+  readonly taxNumber?: string | undefined;
+  readonly email?: string | undefined;
+  readonly phone?: string | undefined;
+  readonly web?: string | undefined;
+  readonly companyRegister?: string | undefined;
+  readonly bank?: { readonly accountHolder?: string | undefined; readonly iban: string; readonly bic?: string | undefined } | undefined;
+}
+
+export interface PrintableLine {
+  readonly position: number;
+  readonly description: string;
+  readonly quantityMilli: number;
+  /** The printed unit, already in the document's language. */
+  readonly unitLabel: string;
+  /** Minor units, as entered (net or gross according to the document's price mode). */
+  readonly unitPrice: number;
+  /** A discount as text, e.g. `-10 %` or `-5,00 €`; printed under the description. */
+  readonly discountText?: string | undefined;
+  readonly rateBp: number;
+  /** The line amount in minor units; net, or gross when the document's prices are gross. */
+  readonly amount: number;
+}
+
+export interface PrintableRateTotal {
+  readonly rateBp: number;
+  readonly net: number;
+  readonly tax: number;
+}
+
+export interface PrintableInvoice {
+  /** Resolved heading, e.g. `Rechnung`. */
+  readonly title: string;
+  /** Absent on a draft preview: a draft has no number. */
+  readonly number?: string | undefined;
+  readonly isDraft: boolean;
+  /** `de-AT` or `en`: decides number and date formats. */
+  readonly locale: string;
+  readonly currency: string;
+  readonly labels: PrintLabels;
+  readonly issueDate: IsoDate;
+  readonly serviceFrom: IsoDate;
+  readonly serviceTo: IsoDate;
+  readonly dueDate?: IsoDate | undefined;
+  readonly seller: PrintableSeller;
+  readonly buyer: PrintableParty;
+  /** E.g. `Storno zu Rechnung 2026-0001 vom 10.05.2026`. */
+  readonly reference?: string | undefined;
+  /** A line under the title, e.g. `Preise netto`. */
+  readonly priceModeText?: string | undefined;
+  readonly headerText?: string | undefined;
+  readonly lines: readonly PrintableLine[];
+  readonly byRate: readonly PrintableRateTotal[];
+  readonly netTotal: number;
+  readonly taxTotal: number;
+  readonly grossTotal: number;
+  /** Legal notes (exemption, recipient liability), printed below the totals. */
+  readonly notes: readonly string[];
+  readonly paymentTerms?: string | undefined;
+  readonly footerText?: string | undefined;
+}

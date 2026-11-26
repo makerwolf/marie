@@ -772,7 +772,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             grantId: z.string().nullable(),
             channel: z.enum(['ui', 'api', 'mcp', 'mail', 'job']),
             fileId: id,
-            receiptId: id,
+            /** The file belongs to a receipt or to an issued document: exactly one of the two is set. */
+            receiptId: id.nullable(),
+            documentId: id.nullable(),
           }),
         ),
         nextBeforeId: id.nullable(),
@@ -792,7 +794,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             grantId: record.grantId ?? null,
             channel: record.channel,
             fileId: record.fileId,
-            receiptId: record.receiptId,
+            receiptId: record.receiptId ?? null,
+            documentId: record.documentId ?? null,
           })),
           nextBeforeId: records.length === input.limit ? (records.at(-1)?.id ?? null) : null,
         };

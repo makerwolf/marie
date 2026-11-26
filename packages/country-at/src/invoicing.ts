@@ -1,0 +1,468 @@
+/**
+ * Austria: what an outgoing invoice must contain, which notes it carries, which tax code a supply gets, how numbers and
+ * identifiers look. Every rule below cites a provision of the consolidated UStG that was opened at RIS on the
+ * `checkedOn` date (docs/spikes/0024-invoices-notes.md quotes the decisive sentences). Nothing is reviewed by a tax
+ * advisor. What could not be verified is not a rule here: it is at most a warning, and listed under "Unverified" in the notes.
+ */
+import type {
+  IdentifierCheck,
+  IdentifierKind,
+  InvoiceContext,
+  InvoiceFacts,
+  InvoiceIssue,
+  InvoiceLabelTable,
+  InvoiceNote,
+  IsoDate,
+  IssueSeverity,
+  LocalizedText,
+  NumberingConstraints,
+  SourceRef,
+  SupplyContext,
+  SupplyKind,
+  TaxResolution,
+  TaxSuggestion,
+} from '@marie/country-api';
+import { OutsideKnowledgeError } from '@marie/country-api';
+import { USTG_URL, source } from './sources.js';
+
+const KNOWLEDGE_FROM: IsoDate = '2026-01-01';
+const KNOWLEDGE_UNTIL: IsoDate = '2026-12-31';
+
+const text = (de: string, en: string): LocalizedText => ({ 'de-AT': de, en });
+
+export const AT_TAX_CODES = {
+  standard: 'AT:vat.standard',
+  reduced13: 'AT:vat.reduced_13',
+  reduced10: 'AT:vat.reduced_10',
+  reduced49: 'AT:vat.reduced_4_9',
+  special19: 'AT:vat.special_19',
+  smallBusiness: 'AT:vat.exempt.small_business',
+  euB2bService: 'AT:vat.out_of_scope.eu_b2b_service',
+} as const;
+
+export const NOTE_SMALL_BUSINESS = 'AT:invoice_note.small_business';
+export const NOTE_RECIPIENT_LIABLE = 'AT:invoice_note.recipient_liable';
+
+/**
+ * The 27 member states by ISO 3166-1 alpha-2 code. Read on 2026-11-26 at
+ * https://european-union.europa.eu/principles-countries-history/eu-countries_en (both pages of the list).
+ */
+export const EU_MEMBER_STATES: readonly string[] = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+];
+
+// --- sources ---------------------------------------------------------------------------------------------------------
+
+const ustg = (citation: string, paragraph = '11'): SourceRef => source(citation, USTG_URL(paragraph));
+
+const SRC = {
+  nameAddressSeller: ustg('§ 11 Abs 1 Z 3 lit a UStG ("den Namen und die Anschrift des liefernden oder leistenden Unternehmers")'),
+  nameAddressBuyer: ustg('§ 11 Abs 1 Z 3 lit b UStG ("den Namen und die Anschrift des Abnehmers der Lieferung oder des Empfängers der sonstigen Leistung")'),
+  buyerVatId10000: ustg('§ 11 Abs 1 Z 3 lit b UStG ("Bei Rechnungen, deren Gesamtbetrag 10 000 Euro übersteigt, ist weiters die dem Leistungsempfänger vom Finanzamt erteilte Umsatzsteuer-Identifikationsnummer anzugeben")'),
+  description: ustg('§ 11 Abs 1 Z 3 lit c UStG ("die Menge und die handelsübliche Bezeichnung der gelieferten Gegenstände oder die Art und den Umfang der sonstigen Leistung")'),
+  serviceDate: ustg('§ 11 Abs 1 Z 3 lit d UStG ("den Tag der Lieferung oder der sonstigen Leistung oder den Zeitraum, über den sich die sonstige Leistung erstreckt")'),
+  netAndRate: ustg('§ 11 Abs 1 Z 3 lit e UStG ("das Entgelt für die Lieferung oder sonstige Leistung (§ 4) und den anzuwendenden Steuersatz, im Falle einer Steuerbefreiung einen Hinweis, dass für diese Lieferung oder sonstige Leistung eine Steuerbefreiung gilt")'),
+  issueDate: ustg('§ 11 Abs 1 Z 3 lit g UStG ("das Ausstellungsdatum")'),
+  number: ustg('§ 11 Abs 1 Z 3 lit h UStG ("eine fortlaufende Nummer mit einer oder mehreren Zahlenreihen, die zur Identifizierung der Rechnung einmalig vergeben wird")'),
+  sellerVatId: ustg('§ 11 Abs 1 Z 3 lit i UStG ("soweit der Unternehmer im Inland Lieferungen oder sonstige Leistungen erbringt, für die das Recht auf Vorsteuerabzug besteht, die dem Unternehmer vom Finanzamt erteilte Umsatzsteuer-Identifikationsnummer")'),
+  deadline: ustg('§ 11 Abs 1 Z 1 UStG ("Der Unternehmer hat seiner Verpflichtung zur Rechnungsausstellung innerhalb von sechs Monaten nach Ausführung des Umsatzes nachzukommen.")'),
+  deadlineEu: ustg('§ 11 Abs 1 Z 2 UStG ("spätestens am fünfzehnten Tag des Kalendermonates, der auf den Kalendermonat folgt, in dem die sonstige Leistung ausgeführt worden ist")'),
+  recipientLiable: ustg('§ 11 Abs 1a UStG ("hat er in den Rechnungen die Umsatzsteuer-Identifikationsnummer des Leistungsempfängers anzugeben und auf die Steuerschuldnerschaft des Leistungsempfängers hinzuweisen. Die Vorschrift über den gesonderten Steuerausweis in einer Rechnung ist nicht anzuwenden.")'),
+  recipientLiableEu: ustg('§ 11 Abs 1a UStG ("Dies gilt auch, wenn der Unternehmer Lieferungen oder sonstige Leistungen im übrigen Gemeinschaftsgebiet ausführt, für die eine Verpflichtung zur Rechnungsausstellung nach Abs. 1 besteht.")'),
+  simplified: ustg('§ 11 Abs 6 UStG ("Bei Rechnungen, deren Gesamtbetrag 400 Euro nicht übersteigt oder die von einem Unternehmer ausgestellt werden, der die Steuerbefreiung in § 6 Abs. 1 Z 27 in Anspruch nimmt, genügen neben dem Ausstellungsdatum folgende Angaben")'),
+  simplifiedExcluded: ustg('§ 11 Abs 6 UStG ("Besteht nach Abs. 1 eine Verpflichtung zur Rechnungsausstellung für im übrigen Gemeinschaftsgebiet ausgeführte Lieferungen und sonstige Leistungen, ist eine vereinfachte Rechnungsausstellung ausgeschlossen.")'),
+  perRate: ustg('§ 11 Abs 5 UStG ("sind die Entgelte und Steuerbeträge nach Steuersätzen zu trennen")'),
+  taxShownNotOwed: ustg('§ 11 Abs 12 UStG ("so schuldet er diesen Betrag auf Grund der Rechnung, ausgenommen er berichtigt die Rechnung")'),
+  smallBusiness: ustg('§ 6 Abs 1 Z 27 UStG ("die Umsätze der Kleinunternehmer")', '6'),
+  placeOfService: ustg('§ 3a Abs 6 UStG ("wird vorbehaltlich der Abs. 8 bis 16 und Art. 3a an dem Ort ausgeführt, von dem aus der Empfänger sein Unternehmen betreibt")', '3a'),
+  retention: ustg('§ 11 Abs 2 UStG ("eine Durchschrift oder Abschrift anzufertigen und sieben Jahre aufzubewahren"); § 132 Abs 1 BAO (Frist läuft "vom Schluß des Kalenderjahres")'),
+  rates: ustg('§ 10 UStG', '10'),
+  electronic: ustg('§ 11 Abs 2 UStG ("Als Rechnung gilt auch eine elektronische Rechnung, sofern der Empfänger dieser Art der Rechnungsausstellung zustimmt.")'),
+} as const;
+
+const NOT_VERIFIED: SourceRef = source(
+  'Format der Umsatzsteuer-Identifikationsnummer: kein offizieller Text in dieser Sitzung geöffnet (WKO/USP nennen ATU und 8 Ziffern)',
+  'https://www.usp.gv.at/themen/steuern-finanzen/umsatzsteuer-ueberblick/weitere-informationen-zur-umsatzsteuer/umsaetze-mit-auslandsbezug/umsatzsteuer-identifikationsnummer.html',
+);
+
+// --- helpers ---------------------------------------------------------------------------------------------------------
+
+function assertKnown(on: IsoDate): void {
+  if (on < KNOWLEDGE_FROM || on > KNOWLEDGE_UNTIL) throw new OutsideKnowledgeError('AT', on, KNOWLEDGE_FROM, KNOWLEDGE_UNTIL);
+}
+
+const isSmallBusiness = (context: InvoiceContext): boolean => context.sellerScheme === 'AT:small_business';
+const hasEuReverseCharge = (document: InvoiceFacts): boolean => document.lines.some((line) => line.category === 'outside_scope');
+
+function addMonthsEnd(date: IsoDate, months: number): IsoDate {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, last));
+  return target.toISOString().slice(0, 10);
+}
+
+/** The 15th of the month after the date's month. */
+function fifteenthOfNextMonth(date: IsoDate): IsoDate {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 15)).toISOString().slice(0, 10);
+}
+
+const blank = (value: string | undefined): boolean => value === undefined || value.trim() === '';
+
+// --- simplified invoice ----------------------------------------------------------------------------------------------
+
+/** § 11 Abs 6: 400 Euro (gross total, as the USP describes it) or a small business; not for supplies the recipient is liable for in another member state. */
+export function simplified(document: InvoiceFacts, context: InvoiceContext): boolean {
+  assertKnown(context.on);
+  if (hasEuReverseCharge(document)) return false;
+  return isSmallBusiness(context) || Math.abs(document.grossTotal) <= 400_00;
+}
+
+// --- notes -----------------------------------------------------------------------------------------------------------
+
+function notesFor(document: InvoiceFacts, context: InvoiceContext): InvoiceNote[] {
+  assertKnown(context.on);
+  const notes: InvoiceNote[] = [];
+  if (document.lines.some((line) => line.category === 'small_business')) {
+    notes.push({
+      key: NOTE_SMALL_BUSINESS,
+      texts: text('Umsatzsteuerfrei aufgrund der Kleinunternehmerregelung.', 'Exempt from VAT under the small-business scheme.'),
+      wordingNeedsReview: true,
+      source: SRC.netAndRate,
+    });
+  }
+  if (hasEuReverseCharge(document)) {
+    const vatId = document.buyer.vatId ?? '';
+    notes.push({
+      key: NOTE_RECIPIENT_LIABLE,
+      texts: text(
+        `Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge). USt-IdNr. des Leistungsempfängers: ${vatId}`,
+        `Reverse charge: the recipient is liable for the VAT. Recipient's VAT ID: ${vatId}`,
+      ),
+      wordingNeedsReview: true,
+      source: SRC.recipientLiable,
+    });
+  }
+  return notes;
+}
+
+// --- validation ------------------------------------------------------------------------------------------------------
+
+export function validateInvoice(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceIssue[] {
+  assertKnown(context.on);
+  const issues: InvoiceIssue[] = [];
+  const add = (severity: IssueSeverity, path: string, messageKey: string, message: LocalizedText, source: SourceRef): void => {
+    issues.push({ severity, path, messageKey: `AT:invoice.${messageKey}`, message, source });
+  };
+  const reduced = simplified(document, context);
+  const small = isSmallBusiness(context);
+  const euCase = hasEuReverseCharge(document);
+
+  // lit a, c, d, e, g are needed in the full and in the simplified invoice alike (Abs 6).
+  if (blank(document.seller.name) || blank(document.seller.address.line1) || blank(document.seller.address.city) || blank(document.seller.address.postCode)) {
+    add('error', 'seller.address', 'seller_address_missing', text('Name und Anschrift des leistenden Unternehmers fehlen (Stammdaten der Organisation).', 'The name and address of the supplier are missing (organization profile).'), SRC.nameAddressSeller);
+  }
+  if (document.lines.length === 0) {
+    add('error', 'lines', 'no_lines', text('Die Rechnung hat keine Position.', 'The invoice has no line.'), SRC.description);
+  }
+  document.lines.forEach((line, index) => {
+    if (blank(line.description)) {
+      add('error', `lines[${index}].description`, 'description_missing', text('Art und Umfang der Leistung fehlen.', 'The kind and scope of the supply are missing.'), SRC.description);
+    }
+    if (small && line.tax !== 0) {
+      add('error', `lines[${index}].tax`, 'tax_shown_by_small_business', text('Ein Kleinunternehmer darf keine Umsatzsteuer ausweisen; ausgewiesene Steuer würde aufgrund der Rechnung geschuldet.', 'A small business must not show VAT; tax shown on an invoice is owed because of it.'), SRC.taxShownNotOwed);
+    }
+    if (line.category === 'outside_scope' && line.tax !== 0) {
+      add('error', `lines[${index}].tax`, 'tax_shown_reverse_charge', text('Bei Steuerschuld des Leistungsempfängers darf keine Umsatzsteuer ausgewiesen werden.', 'No VAT may be shown when the recipient is liable.'), SRC.recipientLiable);
+    }
+  });
+  if (document.serviceFrom === undefined || document.serviceTo === undefined) {
+    add('error', 'service', 'service_date_missing', text('Leistungsdatum oder Leistungszeitraum fehlt.', 'The date or period of the supply is missing.'), SRC.serviceDate);
+  } else if (document.serviceTo < document.serviceFrom) {
+    add('error', 'service', 'service_period_reversed', text('Das Leistungsende liegt vor dem Leistungsbeginn.', 'The service period ends before it starts.'), SRC.serviceDate);
+  }
+  if (document.issueDate === undefined) {
+    add('error', 'issueDate', 'issue_date_missing', text('Das Ausstellungsdatum fehlt.', 'The issue date is missing.'), SRC.issueDate);
+  }
+
+  if (!reduced) {
+    // lit b: recipient name and address, in the full invoice.
+    if (blank(document.buyer.name) || blank(document.buyer.address.line1) || blank(document.buyer.address.city) || blank(document.buyer.address.postCode)) {
+      add('error', 'buyer.address', 'buyer_address_missing', text('Name und Anschrift des Leistungsempfängers fehlen.', 'The name and address of the recipient are missing.'), SRC.nameAddressBuyer);
+    }
+  }
+  if (euCase) {
+    if (blank(document.buyer.vatId)) {
+      add('error', 'buyer.vatId', 'buyer_vat_id_missing_reverse_charge', text('Bei Steuerschuld des Leistungsempfängers ist dessen UID-Nummer anzugeben.', 'The recipient\'s VAT ID must be stated when the recipient is liable for the tax.'), SRC.recipientLiable);
+    }
+    if (document.buyer.address.countryCode === 'AT') {
+      add('error', 'buyer.address', 'buyer_country_domestic', text('Der Empfänger sitzt im Inland; der Code „EU-Leistung“ passt nicht.', 'The recipient is domestic; the EU-service code does not fit.'), SRC.placeOfService);
+    }
+  } else if (!reduced && Math.abs(document.grossTotal) > 10_000_00 && document.buyer.isBusiness === true && blank(document.buyer.vatId)) {
+    // The law demands the UID "die dem Leistungsempfänger ... erteilt" — MARIE cannot know whether the recipient has one.
+    add('warning', 'buyer.vatId', 'buyer_vat_id_over_10000', text('Bei einem Gesamtbetrag über 10 000 Euro an einen Unternehmer ist dessen UID-Nummer anzugeben, sofern er eine hat.', 'For a total above 10,000 euro to a business, its VAT ID must be stated if it has one.'), SRC.buyerVatId10000);
+  }
+
+  // lit i: the supplier's own UID where the recipient may deduct input tax.
+  const taxable = document.lines.some((line) => line.category === 'taxable');
+  if (!small && taxable && blank(document.seller.vatId)) {
+    add(document.buyer.isBusiness === true ? 'error' : 'warning', 'seller.vatId', 'seller_vat_id_missing', text('Die UID-Nummer des Unternehmers fehlt (Stammdaten der Organisation); sie ist anzugeben, wenn der Empfänger zum Vorsteuerabzug berechtigt ist.', 'The supplier\'s VAT ID is missing (organization profile); it is required where the recipient may deduct input tax.'), SRC.sellerVatId);
+  }
+  if (euCase && blank(document.seller.vatId)) {
+    add('warning', 'seller.vatId', 'seller_vat_id_missing_eu', text('Für Leistungen an EU-Unternehmer ist die eigene UID-Nummer üblich und für die Zusammenfassende Meldung nötig; sie fehlt.', 'Your own VAT ID is missing; it is normally needed for supplies to EU businesses.'), SRC.recipientLiableEu);
+  }
+
+  // Deadlines (informational; the document may be a late issue by choice).
+  if (document.issueDate !== undefined && document.serviceTo !== undefined) {
+    if (euCase && document.issueDate > fifteenthOfNextMonth(document.serviceTo)) {
+      add('warning', 'issueDate', 'late_eu_invoice', text('Rechnungen über Leistungen im übrigen Gemeinschaftsgebiet sind spätestens am 15. des Folgemonats auszustellen.', 'Invoices for supplies in other member states are due by the 15th of the following month.'), SRC.deadlineEu);
+    } else if (!euCase && document.issueDate > addMonthsEnd(document.serviceTo, 6)) {
+      add('warning', 'issueDate', 'late_invoice', text('Die Rechnung wird später als sechs Monate nach der Leistung ausgestellt.', 'The invoice is issued more than six months after the supply.'), SRC.deadline);
+    }
+  }
+  return issues;
+}
+
+// --- numbering -------------------------------------------------------------------------------------------------------
+
+export function numbering(): NumberingConstraints {
+  return {
+    maxLength: 40,
+    allowedCharacters: /^[A-Za-z0-9][A-Za-z0-9/._-]*$/,
+    consecutiveWithinSeries: true,
+    multipleSeriesAllowed: true,
+    source: SRC.number,
+  };
+}
+
+// --- resolver --------------------------------------------------------------------------------------------------------
+
+const RATE_CODES: ReadonlyArray<{ key: string; from: IsoDate; label: LocalizedText }> = [
+  { key: AT_TAX_CODES.standard, from: '2026-01-01', label: text('20 % Normalsteuersatz', '20% standard rate') },
+  { key: AT_TAX_CODES.reduced13, from: '2026-01-01', label: text('13 % ermäßigter Satz', '13% reduced rate') },
+  { key: AT_TAX_CODES.reduced10, from: '2026-01-01', label: text('10 % ermäßigter Satz', '10% reduced rate') },
+  { key: AT_TAX_CODES.reduced49, from: '2026-07-01', label: text('4,9 % Sondersatz', '4.9% special rate') },
+  { key: AT_TAX_CODES.special19, from: '2026-01-01', label: text('19 % Sondersatz', '19% special rate') },
+];
+
+function noSuggestion(de: string, en: string): TaxResolution {
+  return { suggestions: [], noSuggestionReason: text(`Keine verifizierte Regel für diesen Fall: ${de} Wählen Sie den Steuercode von Hand.`, `No verified rule for this case: ${en} Choose the tax code by hand.`) };
+}
+
+export function resolveTax(context: SupplyContext): TaxResolution {
+  assertKnown(context.supplyDate);
+  const suggestion = (taxCodeKey: string, reason: LocalizedText, source: SourceRef, isDefault: boolean, noteKeys: readonly string[] = []): TaxSuggestion => ({
+    taxCodeKey,
+    reason,
+    noteKeys,
+    isDefault,
+    source,
+  });
+
+  if (context.sellerScheme === 'AT:small_business') {
+    return {
+      suggestions: [
+        suggestion(AT_TAX_CODES.smallBusiness, text('Kleinunternehmerregelung: die Umsätze sind steuerfrei, es wird keine Umsatzsteuer ausgewiesen.', 'Small-business scheme: the supplies are exempt, no VAT is shown.'), SRC.smallBusiness, true, [NOTE_SMALL_BUSINESS]),
+      ],
+    };
+  }
+  if (context.sellerScheme !== 'AT:standard') {
+    return noSuggestion(`Das Steuerschema „${context.sellerScheme}“ ist dem Modul unbekannt.`, `the VAT scheme "${context.sellerScheme}" is unknown to the module.`);
+  }
+  if (context.buyerCountry === undefined) {
+    return noSuggestion('Das Land des Empfängers ist nicht erfasst.', 'the recipient\'s country is not recorded.');
+  }
+  if (context.buyerCountry === 'AT') {
+    const rates = RATE_CODES.filter((code) => code.from <= context.supplyDate);
+    return {
+      suggestions: rates.map((code, index) =>
+        suggestion(
+          code.key,
+          index === 0
+            ? text('Inlandsleistung: Normalsteuersatz 20 %. Ein anderer Satz ist nur bei einer entsprechenden Leistung zu wählen.', 'Domestic supply: standard rate 20%. Choose another rate only for a supply that qualifies.')
+            : text(`Alternative für Leistungen, die dem Satz unterliegen: ${code.label['de-AT']}.`, `Alternative for supplies subject to this rate: ${code.label['en']}.`),
+          SRC.rates,
+          index === 0,
+        ),
+      ),
+    };
+  }
+  if (EU_MEMBER_STATES.includes(context.buyerCountry)) {
+    if (context.kind === 'service' && context.buyerIsBusiness && context.buyerHasVatId) {
+      return {
+        suggestions: [
+          suggestion(
+            AT_TAX_CODES.euB2bService,
+            text('Sonstige Leistung an einen Unternehmer in einem anderen EU-Mitgliedstaat: Leistungsort ist der Sitz des Empfängers, der Empfänger schuldet die Steuer; Rechnung ohne Umsatzsteuer mit UID des Empfängers und Hinweis auf die Steuerschuldnerschaft.', 'Service to a business in another EU member state: the place of supply is the recipient\'s seat, the recipient owes the tax; invoice without VAT, with the recipient\'s VAT ID and a note on its liability.'),
+            SRC.placeOfService,
+            true,
+            [NOTE_RECIPIENT_LIABLE],
+          ),
+        ],
+      };
+    }
+    if (context.kind === 'service' && context.buyerIsBusiness) {
+      return noSuggestion('Für einen Unternehmer in einem anderen EU-Staat fehlt die UID-Nummer.', 'the business customer in another EU state has no VAT ID on record. Add it to the contact.');
+    }
+    if (context.kind === 'goods') return noSuggestion('Lieferungen von Gegenständen in andere EU-Staaten.', 'goods supplied to other EU states.');
+    return noSuggestion('Leistung an einen Nichtunternehmer (Privatkunden) in einem anderen EU-Staat.', 'service to a private customer in another EU state.');
+  }
+  return noSuggestion('Empfänger außerhalb der EU.', 'recipient outside the EU.');
+}
+
+// --- identifiers -----------------------------------------------------------------------------------------------------
+
+const FORMAT_UNVERIFIED = text('Das Format wurde nicht an einer amtlichen Quelle geprüft; es ist nur ein Hinweis.', 'The format was not checked against an official source; this is only a hint.');
+
+/**
+ * Syntax only. No check digit is verified: no official source for the Austrian algorithm was found, and the formats
+ * below come from non-official pages (WKO, USP summaries), so `formatVerified` is false and callers show hints.
+ */
+export function validateIdentifier(kind: IdentifierKind, value: string, country: string): IdentifierCheck {
+  if (kind === 'vat_id') {
+    const normalized = value.toUpperCase().replace(/[\s.-]/g, '');
+    const prefix = country === 'GR' ? 'EL' : country;
+    if (country === 'AT') {
+      const valid = /^ATU\d{8}$/.test(normalized);
+      return valid
+        ? { valid, level: 'format', normalized, formatVerified: false }
+        : { valid, level: 'format', formatVerified: false, message: text('Eine österreichische UID-Nummer lautet ATU und acht Ziffern.', 'An Austrian VAT ID is ATU followed by eight digits.') };
+    }
+    const general = /^[A-Z]{2}[A-Z0-9+*]{2,12}$/.test(normalized) && normalized.startsWith(prefix);
+    return general
+      ? { valid: true, level: 'format', normalized, formatVerified: false }
+      : { valid: false, level: 'format', formatVerified: false, message: text(`Eine UID-Nummer beginnt mit dem Länderpräfix (${prefix}) und hat 2 bis 12 Zeichen.`, `A VAT ID starts with the country prefix (${prefix}) and has 2 to 12 more characters.`) };
+  }
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  const valid = /^[0-9A-Za-z][0-9A-Za-z /.-]{2,29}$/.test(normalized);
+  return valid
+    ? { valid, level: 'format', normalized, formatVerified: false, message: FORMAT_UNVERIFIED }
+    : { valid, level: 'format', formatVerified: false, message: FORMAT_UNVERIFIED };
+}
+
+export { NOT_VERIFIED as identifierSourceNote };
+
+// --- texts printed on the invoice ------------------------------------------------------------------------------------
+
+const LABELS_DE: InvoiceLabelTable = {
+  'title.invoice': 'Rechnung',
+  'title.cancellation': 'Stornorechnung',
+  number: 'Rechnungsnummer',
+  issueDate: 'Rechnungsdatum',
+  serviceDate: 'Leistungsdatum',
+  servicePeriod: 'Leistungszeitraum',
+  dueDate: 'Zahlbar bis',
+  customerVatId: 'UID Kunde',
+  sellerVatId: 'UID',
+  sellerTaxNumber: 'Steuernr.',
+  position: 'Pos.',
+  description: 'Bezeichnung',
+  quantity: 'Menge',
+  unit: 'Einheit',
+  unitPrice: 'Einzelpreis',
+  discount: 'Rabatt',
+  vatRate: 'USt',
+  amount: 'Betrag',
+  net: 'Nettobetrag',
+  vat: 'Umsatzsteuer',
+  gross: 'Bruttobetrag',
+  total: 'Gesamtbetrag',
+  netByRate: 'Entgelt',
+  paymentTerms: 'Zahlungsbedingungen',
+  iban: 'IBAN',
+  bic: 'BIC',
+  accountHolder: 'Kontoinhaber',
+  bank: 'Bankverbindung',
+  paymentReference: 'Zahlungsreferenz',
+  page: 'Seite',
+  carriedForward: 'Übertrag',
+  carriedOver: 'Übertrag von Seite',
+  cancelsInvoice: 'Storno zu Rechnung',
+  companyRegister: 'Firmenbuchnr.',
+  phone: 'Tel.',
+  email: 'E-Mail',
+  web: 'Web',
+  draft: 'ENTWURF',
+  reference: 'Bezug',
+  'unit.piece': 'Stk.',
+  'unit.hour': 'Std.',
+  'unit.day': 'Tag(e)',
+  'unit.month': 'Monat(e)',
+  'unit.flat': 'pauschal',
+  'unit.km': 'km',
+  'unit.set': 'Set',
+  priceNet: 'Preise netto',
+  priceGross: 'Preise brutto',
+  issuedAs: 'Ausgestellt als',
+};
+
+const LABELS_EN: InvoiceLabelTable = {
+  'title.invoice': 'Invoice',
+  'title.cancellation': 'Cancellation invoice',
+  number: 'Invoice no.',
+  issueDate: 'Invoice date',
+  serviceDate: 'Date of supply',
+  servicePeriod: 'Service period',
+  dueDate: 'Due date',
+  customerVatId: 'Customer VAT ID',
+  sellerVatId: 'VAT ID',
+  sellerTaxNumber: 'Tax no.',
+  position: 'No.',
+  description: 'Description',
+  quantity: 'Qty',
+  unit: 'Unit',
+  unitPrice: 'Unit price',
+  discount: 'Discount',
+  vatRate: 'VAT',
+  amount: 'Amount',
+  net: 'Net amount',
+  vat: 'VAT',
+  gross: 'Gross amount',
+  total: 'Total',
+  netByRate: 'Net',
+  paymentTerms: 'Payment terms',
+  iban: 'IBAN',
+  bic: 'BIC',
+  accountHolder: 'Account holder',
+  bank: 'Bank details',
+  paymentReference: 'Payment reference',
+  page: 'Page',
+  carriedForward: 'Carried forward',
+  carriedOver: 'Brought forward from page',
+  cancelsInvoice: 'Cancels invoice',
+  companyRegister: 'Company register no.',
+  phone: 'Tel.',
+  email: 'Email',
+  web: 'Web',
+  draft: 'DRAFT',
+  reference: 'Reference',
+  'unit.piece': 'pcs',
+  'unit.hour': 'h',
+  'unit.day': 'day(s)',
+  'unit.month': 'month(s)',
+  'unit.flat': 'flat',
+  'unit.km': 'km',
+  'unit.set': 'set',
+  priceNet: 'Prices net',
+  priceGross: 'Prices gross',
+  issuedAs: 'Issued as',
+};
+
+export function invoiceLabels(locale: string): InvoiceLabelTable {
+  return locale === 'en' ? LABELS_EN : LABELS_DE;
+}
+
+export const invoiceRules = {
+  defaultIncomeAccount: (_schemeKey: string, kind: SupplyKind): string | undefined => (kind === 'service' ? 'AT:ea.revenue_services' : undefined),
+  validate: validateInvoice,
+  requiredNotes: notesFor,
+  simplified,
+  numbering,
+};
+
+export const invoiceRetentionSource = SRC.retention;
+export const electronicInvoiceSource = SRC.electronic;
+export const perRateSource = SRC.perRate;
+export const simplifiedExclusionSource = SRC.simplifiedExcluded;
+export { SRC as invoiceSources };

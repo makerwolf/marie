@@ -9,11 +9,11 @@ import { writeCii } from './cii.js';
 import { computeTotals, formatAmount, formatQuantity, formatRate, type Invoice, type Party } from './model.js';
 
 const require = createRequire(import.meta.url);
-const FONT_REGULAR = require.resolve('@fontsource/inter/files/inter-latin-400-normal.woff');
-const FONT_BOLD = require.resolve('@fontsource/inter/files/inter-latin-700-normal.woff');
+export const FONT_REGULAR = require.resolve('@fontsource/inter/files/inter-latin-400-normal.woff');
+export const FONT_BOLD = require.resolve('@fontsource/inter/files/inter-latin-700-normal.woff');
 
 /** The file name the Factur-X specification prescribes for the embedded XML. */
-const XML_FILE_NAME = 'factur-x.xml';
+export const XML_FILE_NAME = 'factur-x.xml';
 
 /** Texts printed on the PDF. They come from the country module and the user's language. */
 export interface InvoiceLabels {
@@ -47,7 +47,7 @@ export interface RenderOptions {
  * XMP block that declares the embedded XML to PDF/A validators and to
  * Factur-X readers: an extension schema description plus the four properties.
  */
-function facturXMetadata(): string {
+export function facturXMetadata(): string {
   const property = (name: string, description: string) => `
           <rdf:li rdf:parseType="Resource">
             <pdfaProperty:name>${name}</pdfaProperty:name>
