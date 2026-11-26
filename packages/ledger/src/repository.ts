@@ -104,7 +104,11 @@ export type LedgerErrorCode =
   | 'not_posted'
   | 'unbalanced'
   | 'already_reversed'
-  | 'period_closed';
+  | 'period_closed'
+  | 'tax_profile_overlap'
+  | 'tax_profile_invalid'
+  | 'tax_profile_missing'
+  | 'organization_missing';
 
 /** A business rule refused the command. The unit of work rolls back and the error propagates. */
 export class LedgerError extends Error {
@@ -129,6 +133,11 @@ export interface LedgerRepository {
   discardDraft(id: string): Promise<{ id: string }>;
   getEntry(id: string): Promise<JournalEntry | undefined>;
   listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]>;
+  /**
+   * Date of the latest posted entry that has a line with tax fields, or null.
+   * A tax profile may not start on or before it: those entries were booked under the old profile.
+   */
+  latestTaxedPostedEntryDate(): Promise<string | null>;
   /** Draft to posted: assigns the gapless sequence number. */
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */
@@ -148,3 +157,52 @@ export interface AuditVerifier {
 
 export const LEDGER_STORE = storeKey<LedgerRepository>('ledger');
 export const AUDIT_VERIFIER = storeKey<AuditVerifier>('audit-verifier');
+
+export type VatBasis = 'cash' | 'accrual';
+export type VatFilingFrequency = 'monthly' | 'quarterly' | 'none';
+export type ProfitMethod = 'cash_basis' | 'double_entry';
+export type ProfitVatTreatment = 'gross' | 'net';
+
+/** The tax status of an organization for a range of dates: `[validFrom, validTo)`, validTo null = open end. */
+export interface TaxProfilePeriod {
+  readonly id: string;
+  readonly validFrom: string;
+  readonly validTo: string | null;
+  /** Key owned by the country module of the organization. */
+  readonly vatScheme: string;
+  readonly vatBasis: VatBasis;
+  readonly vatFilingFrequency: VatFilingFrequency;
+  readonly profitMethod: ProfitMethod;
+  readonly profitVatTreatment: ProfitVatTreatment;
+  readonly flatRateScheme: string | null;
+}
+
+export type NewTaxProfilePeriod = Omit<TaxProfilePeriod, 'id' | 'validTo'>;
+
+/** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
+export interface TaxProfileRepository {
+  /** All periods, oldest first. */
+  list(): Promise<readonly TaxProfilePeriod[]>;
+  /** The period that contains the date, if any. */
+  at(date: string): Promise<TaxProfilePeriod | undefined>;
+  /** Inserts an open-ended period. Throws `tax_profile_overlap` if it overlaps an existing one. */
+  insert(period: NewTaxProfilePeriod): Promise<TaxProfilePeriod>;
+  /** Sets the end (exclusive) of an open period. */
+  close(id: string, validTo: string): Promise<TaxProfilePeriod>;
+}
+
+/** What the booking commands need to know about the organization itself. */
+export interface OrganizationInfo {
+  readonly id: string;
+  /** Selects the country module. */
+  readonly country: string;
+  readonly baseCurrency: string;
+}
+
+export interface OrganizationRepository {
+  /** The organization of the unit of work; undefined if it does not exist. */
+  get(): Promise<OrganizationInfo | undefined>;
+}
+
+export const TAX_PROFILE_STORE = storeKey<TaxProfileRepository>('tax-profile');
+export const ORGANIZATION_STORE = storeKey<OrganizationRepository>('organization');

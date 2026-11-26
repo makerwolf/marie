@@ -1,4 +1,4 @@
-import type { MinorUnits } from '@marie/country-api';
+import type { BasisPoints, MinorUnits } from '@marie/country-api';
 
 /**
  * Money is an integer number of minor units plus a currency. There is no
@@ -40,4 +40,20 @@ export function isBalanced(lines: readonly Money[]): boolean {
     total += line.amount;
   }
   return total === 0;
+}
+
+/**
+ * `amount` times `basisPoints` / 10 000, rounded half away from zero, in
+ * integer arithmetic (BigInt inside, so a large amount cannot lose precision).
+ * 20 % of 1 005 is 201, of -1 005 is -201; 4.9 % of 10 is 0.
+ */
+export function applyBasisPoints(amount: MinorUnits, basisPoints: BasisPoints): MinorUnits {
+  if (!Number.isSafeInteger(amount)) throw new RangeError(`Amount must be a safe integer in minor units, got ${amount}.`);
+  if (!Number.isSafeInteger(basisPoints)) throw new RangeError(`Basis points must be an integer, got ${basisPoints}.`);
+  const negative = amount < 0 !== basisPoints < 0;
+  const magnitude = BigInt(Math.abs(amount)) * BigInt(Math.abs(basisPoints));
+  const rounded = (magnitude * 2n + 10_000n) / 20_000n;
+  const result = Number(negative ? -rounded : rounded);
+  if (!Number.isSafeInteger(result)) throw new RangeError('Result is not a safe integer.');
+  return result;
 }

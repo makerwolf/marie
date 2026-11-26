@@ -7,6 +7,7 @@
  * says so on every rule and must only be changed after that review.
  */
 import {
+  NotSupportedYetError,
   OutsideKnowledgeError,
   type ConformanceFixture,
   type CountryModule,
@@ -16,6 +17,8 @@ import {
   type RecordType,
   type SourceRef,
   type TaxCode,
+  type TaxPointInput,
+  type TaxPointResult,
   type TaxReportLine,
   type ThresholdEvaluation,
   type ThresholdMonitor,
@@ -72,6 +75,11 @@ const schemes: readonly VatScheme[] = [
     key: 'AT:small_business',
     chargesVat: false,
     mayDeductInputVat: false,
+    // docs/REQUIREMENTS_AT.md 2.3: if all turnover is exempt without input-tax deduction, the gross method must be ticked.
+    forcedProfitVatTreatment: {
+      value: 'gross',
+      source: source26('E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025), Anm. 4', E2_URL),
+    },
     source: smallBusinessSource,
   },
 ];
@@ -244,6 +252,42 @@ function assertKnown(on: IsoDate): void {
   }
 }
 
+/** Last day of the month of an ISO date, e.g. 2026-02-10 gives 2026-02-28. */
+function endOfMonth(date: IsoDate): IsoDate {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${date.slice(0, 8)}${String(last).padStart(2, '0')}`;
+}
+
+const cashTaxPointSource = source26(
+  '§ 17 Abs 1 und 2 UStG; § 12 UStG',
+  `${USTG_URL('17')} ; ${USTG_URL('12')}`,
+);
+const reverseChargeTaxPointSource = u1aNote('19');
+
+/**
+ * docs/REQUIREMENTS_AT.md 3.3: on the cash basis the tax point of ordinary sales
+ * and purchases is the payment date; tax owed by the recipient under reverse
+ * charge arises at the end of the month of the supply. Intra-community
+ * acquisitions are not covered by that section: the payment date is returned
+ * and flagged as assumed until the rule is verified.
+ */
+function taxPointDate(input: TaxPointInput): TaxPointResult {
+  assertKnown(input.paymentDate);
+  if (input.vatBasis === 'accrual') {
+    throw new NotSupportedYetError('AT: the tax point under the accrual basis is not supported yet.');
+  }
+  if (input.category === 'reverse_charge') {
+    return input.supplyDate === undefined
+      ? { date: input.paymentDate, assumed: true, source: reverseChargeTaxPointSource }
+      : { date: endOfMonth(input.supplyDate), assumed: false, source: reverseChargeTaxPointSource };
+  }
+  if (input.category === 'intra_community') {
+    return { date: input.paymentDate, assumed: true, source: cashTaxPointSource };
+  }
+  return { date: input.paymentDate, assumed: false, source: cashTaxPointSource };
+}
+
 function evaluateSmallBusiness(amount: MinorUnits): ThresholdEvaluation {
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new RangeError(`Turnover must be a non-negative integer in minor units, got ${amount}.`);
@@ -340,6 +384,54 @@ const fixtures: readonly ConformanceFixture[] = [
     expectLines: [],
     expectInputDeductible: false,
     source: u1aNote('25'),
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis: an ordinary purchase falls on the payment date',
+    input: { category: 'taxable', vatBasis: 'cash', paymentDate: '2026-03-15', supplyDate: '2026-02-10', invoiceDate: '2026-02-12' },
+    expectDate: '2026-03-15',
+    expectAssumed: false,
+    source: cashTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis: exempt and small-business supplies also follow the payment date',
+    input: { category: 'small_business', vatBasis: 'cash', paymentDate: '2026-05-02' },
+    expectDate: '2026-05-02',
+    expectAssumed: false,
+    source: cashTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge: the end of the month of the supply, whatever the payment date',
+    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-02-10' },
+    expectDate: '2026-02-28',
+    expectAssumed: false,
+    source: reverseChargeTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge: the end of a 31-day month',
+    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-03-31' },
+    expectDate: '2026-03-31',
+    expectAssumed: false,
+    source: reverseChargeTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge without a supply date: the payment date, flagged as assumed',
+    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03' },
+    expectDate: '2026-04-03',
+    expectAssumed: true,
+    source: reverseChargeTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition: not covered by the recorded sources, payment date flagged as assumed',
+    input: { category: 'intra_community', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-03-20' },
+    expectDate: '2026-04-03',
+    expectAssumed: true,
+    source: cashTaxPointSource,
   },
   {
     kind: 'form_version',
@@ -490,6 +582,7 @@ export const austria: CountryModule = {
       assertKnown(on);
       return taxCodes.filter((code) => code.validFrom <= on && (code.validUntil === undefined || on <= code.validUntil));
     },
+    taxPointDate,
   },
 
   forms: {

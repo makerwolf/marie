@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, LEDGER_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAuditLog } from './audit-log.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
+import { PgOrganizationRepository, PgTaxProfileRepository } from './tax-profile-repository.js';
 import type { Database } from './schema.js';
 
 /** Binds the transaction to a tenant and an actor. Transaction-local, like SET LOCAL, but parameterised. */
@@ -37,6 +38,8 @@ export class PgUnitOfWork implements UnitOfWork {
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
           [AUDIT_VERIFIER, audit],
+          [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
+          [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
         ]),
         // Pending actions get database-generated UUIDv7 ids.
         newId: async () => {

@@ -40,7 +40,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   (reverse charge, intra-community acquisition, services to EU businesses,
   non-deductible input tax) and the command that installs a template
   ([notes](spikes/0011-at-chart-tax-codes-notes.md)). Open: resolver, posting
-  rules, form computation, review by the tax advisor
+  form computation, review by the tax advisor
+- **Started 2026-11-26:** tax profile as dated history (commands, validated
+  against the country module) and the cash-basis posting policy: a paid
+  expense or received income becomes a balanced draft entry with its VAT
+  lines and tax point ([notes](spikes/0012-cash-basis-posting-notes.md)).
+  Open: correcting a profile period, tax codes by supply date, guided switch
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

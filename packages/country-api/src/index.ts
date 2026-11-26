@@ -50,6 +50,12 @@ export interface VatScheme {
   readonly key: string;
   readonly chargesVat: boolean;
   readonly mayDeductInputVat: boolean;
+  /**
+   * Set when the scheme leaves no choice for the gross or net presentation of
+   * VAT in the profit calculation. The core rejects a tax profile that says
+   * otherwise. Absent: the taxpayer chooses.
+   */
+  readonly forcedProfitVatTreatment?: { readonly value: 'gross' | 'net'; readonly source: SourceRef };
   readonly source: SourceRef;
 }
 
@@ -111,6 +117,37 @@ export interface TaxCode {
   /** Inclusive. Absent means open-ended within the module's knowledge range. */
   readonly validUntil?: IsoDate;
   readonly source: SourceRef;
+}
+
+/** On what the tax of a supply falls due: payments (`cash`) or the invoice / supply (`accrual`). */
+export type VatBasis = 'cash' | 'accrual';
+
+export interface TaxPointInput {
+  readonly category: TaxCategory;
+  readonly vatBasis: VatBasis;
+  readonly paymentDate: IsoDate;
+  /** Date of the supply, or the end of the service period. */
+  readonly supplyDate?: IsoDate;
+  readonly invoiceDate?: IsoDate;
+}
+
+export interface TaxPointResult {
+  /** The date the tax belongs to (`tax_point_date` on a journal line). */
+  readonly date: IsoDate;
+  /**
+   * True when the rule needs a date the caller did not give and the module
+   * used a stand-in (for example the payment date). The caller should tell the user.
+   */
+  readonly assumed: boolean;
+  readonly source: SourceRef;
+}
+
+/** Thrown for a case the module knows exists but does not implement yet (for example the accrual basis). */
+export class NotSupportedYetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NotSupportedYetError';
+  }
 }
 
 export interface ThresholdMonitor {
@@ -199,6 +236,11 @@ export interface CountryModule {
   readonly tax: {
     /** Tax codes valid on the given date. Throws `OutsideKnowledgeError` outside the knowledge range. */
     codes(on: IsoDate): readonly TaxCode[];
+    /**
+     * The tax point of a booked supply. Throws `OutsideKnowledgeError` outside
+     * the knowledge range and `NotSupportedYetError` for bases it cannot handle.
+     */
+    taxPointDate(input: TaxPointInput): TaxPointResult;
   };
 
   readonly forms: {
@@ -304,6 +346,14 @@ export type ConformanceFixture =
       readonly source: SourceRef;
     }
   | {
+      readonly kind: 'tax_point_date';
+      readonly name: string;
+      readonly input: TaxPointInput;
+      readonly expectDate: IsoDate;
+      readonly expectAssumed: boolean;
+      readonly source: SourceRef;
+    }
+  | {
       readonly kind: 'form_version';
       readonly name: string;
       readonly on: IsoDate;
@@ -363,6 +413,9 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
   const prefix = `${meta.code}:`;
   for (const scheme of module.taxProfile.schemes()) {
     if (!scheme.key.startsWith(prefix)) fail('taxProfile', `scheme key "${scheme.key}" lacks the "${prefix}" prefix`);
+    if (scheme.forcedProfitVatTreatment !== undefined && !scheme.forcedProfitVatTreatment.source.citation) {
+      fail('taxProfile', `scheme "${scheme.key}" forces a profit VAT treatment without a source`);
+    }
   }
 
   for (const on of [meta.knowledgeFrom, meta.knowledgeUntil]) {
@@ -445,6 +498,13 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
             if (matching.length !== 1) {
               fail(fixture.name, `${account.key} has ${matching.length} lines of ${fixture.formKey}, expected exactly 1`);
             }
+          }
+          break;
+        }
+        case 'tax_point_date': {
+          const actual = module.tax.taxPointDate(fixture.input);
+          if (actual.date !== fixture.expectDate || actual.assumed !== fixture.expectAssumed) {
+            fail(fixture.name, `expected ${fixture.expectDate} (assumed ${fixture.expectAssumed}), got ${actual.date} (assumed ${actual.assumed})`);
           }
           break;
         }

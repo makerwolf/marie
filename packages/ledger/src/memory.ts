@@ -9,6 +9,11 @@ import {
   type JournalEntrySummary,
   type LedgerRepository,
   type NewDraft,
+  type NewTaxProfilePeriod,
+  type OrganizationInfo,
+  type OrganizationRepository,
+  type TaxProfilePeriod,
+  type TaxProfileRepository,
 } from './repository.js';
 
 /**
@@ -115,6 +120,13 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       .map(({ lines: _lines, ...summary }) => summary);
   }
 
+  async latestTaxedPostedEntryDate(): Promise<string | null> {
+    const dates = this.#entries
+      .filter((entry) => entry.status === 'posted' && entry.lines.some((line) => line.tax !== undefined))
+      .map((entry) => entry.entryDate);
+    return dates.length === 0 ? null : dates.reduce((a, b) => (a > b ? a : b));
+  }
+
   async postEntry(id: string): Promise<JournalEntry> {
     const index = this.#entries.findIndex((entry) => entry.id === id);
     const entry = this.#entries[index];
@@ -157,4 +169,49 @@ function mirror(line: JournalEntry['lines'][number]): JournalEntry['lines'][numb
     amount: -line.amount,
     ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
   };
+}
+
+/** Tax profile periods over a plain array; applies the same overlap rule as the exclusion constraint of the database. */
+export class InMemoryTaxProfileRepository implements TaxProfileRepository {
+  #periods: TaxProfilePeriod[] = [];
+
+  async list(): Promise<readonly TaxProfilePeriod[]> {
+    return [...this.#periods].sort((a, b) => (a.validFrom < b.validFrom ? -1 : a.validFrom > b.validFrom ? 1 : 0));
+  }
+
+  async at(date: string): Promise<TaxProfilePeriod | undefined> {
+    return this.#periods.find((p) => p.validFrom <= date && (p.validTo === null || date < p.validTo));
+  }
+
+  async insert(period: NewTaxProfilePeriod): Promise<TaxProfilePeriod> {
+    // The new period is open-ended, so it overlaps every period that has not ended before it starts.
+    if (this.#periods.some((p) => p.validTo === null || p.validTo > period.validFrom)) {
+      throw new LedgerError('tax_profile_overlap', 'The tax profile period overlaps an existing one.');
+    }
+    const created: TaxProfilePeriod = { ...period, id: randomUUID(), validTo: null };
+    this.#periods.push(created);
+    return created;
+  }
+
+  async close(id: string, validTo: string): Promise<TaxProfilePeriod> {
+    const index = this.#periods.findIndex((p) => p.id === id);
+    const found = this.#periods[index];
+    if (found === undefined) throw new LedgerError('not_found', `No tax profile period ${id}.`);
+    if (validTo <= found.validFrom) throw new LedgerError('tax_profile_invalid', 'A period must end after it starts.');
+    const closed = { ...found, validTo };
+    this.#periods[index] = closed;
+    return closed;
+  }
+}
+
+export class InMemoryOrganizationRepository implements OrganizationRepository {
+  readonly #info: OrganizationInfo;
+
+  constructor(info: OrganizationInfo) {
+    this.#info = info;
+  }
+
+  async get(): Promise<OrganizationInfo> {
+    return this.#info;
+  }
 }
