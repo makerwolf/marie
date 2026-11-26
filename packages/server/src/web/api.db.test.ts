@@ -851,7 +851,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organization.role).toBe('accountant_readonly');
-      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'files:read', 'ledger:read', 'receipts:read']);
+      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'contacts:read', 'files:read', 'invoices:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
       expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual(['agent.revoke_grant']);

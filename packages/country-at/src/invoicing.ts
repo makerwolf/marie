@@ -76,7 +76,7 @@ const SRC = {
   smallBusiness: ustg('§ 6 Abs 1 Z 27 UStG ("die Umsätze der Kleinunternehmer")', '6'),
   placeOfService: ustg('§ 3a Abs 6 UStG ("wird vorbehaltlich der Abs. 8 bis 16 und Art. 3a an dem Ort ausgeführt, von dem aus der Empfänger sein Unternehmen betreibt")', '3a'),
   retention: ustg('§ 11 Abs 2 UStG ("eine Durchschrift oder Abschrift anzufertigen und sieben Jahre aufzubewahren"); § 132 Abs 1 BAO (Frist läuft "vom Schluß des Kalenderjahres")'),
-  rates: ustg('§ 10 UStG', '10'),
+  rates: ustg('§ 10 Abs 1 UStG ("Die Steuer beträgt für jeden steuerpflichtigen Umsatz 20% der Bemessungsgrundlage"); ermäßigte Sätze: Abs 1a, 2, 3', '10'),
   electronic: ustg('§ 11 Abs 2 UStG ("Als Rechnung gilt auch eine elektronische Rechnung, sofern der Empfänger dieser Art der Rechnungsausstellung zustimmt.")'),
 } as const;
 
