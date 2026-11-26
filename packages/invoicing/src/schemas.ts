@@ -1,0 +1,237 @@
+import { z } from 'zod';
+import { LANGUAGES, UNITS } from './repository.js';
+
+export const id = z.uuid();
+export const isoDate = z.iso.date();
+export const minorUnits = z.int();
+export const language = z.enum(LANGUAGES);
+export const country = z.string().regex(/^[A-Z]{2}$/, 'ISO 3166-1 alpha-2 code, upper case');
+const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable();
+
+export const actorOutput = z.object({ type: z.string(), id: z.string() });
+
+// --- organization profile ----------------------------------------------------------------------------------------
+
+export const profileFieldsInput = z.object({
+  legalName: z.string().trim().min(1).max(200),
+  addressLine1: z.string().trim().min(1).max(200),
+  addressLine2: optionalText(200).default(null),
+  postalCode: z.string().trim().min(1).max(20),
+  city: z.string().trim().min(1).max(100),
+  country,
+  vatId: optionalText(30).default(null),
+  taxNumber: optionalText(30).default(null),
+  email: optionalText(200).default(null),
+  phone: optionalText(50).default(null),
+  web: optionalText(200).default(null),
+  bankAccountHolder: optionalText(200).default(null),
+  iban: z.string().trim().min(15).max(34).nullable().default(null),
+  bic: z.string().trim().min(8).max(11).nullable().default(null),
+  companyRegisterNumber: optionalText(50).default(null),
+  invoiceFooterText: optionalText(500).default(null),
+  defaultPaymentDays: z.int().min(0).max(365).nullable().default(null),
+  defaultIncomeAccountId: id.nullable().default(null),
+});
+
+export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string(), createdBy: actorOutput });
+
+// --- contacts ----------------------------------------------------------------------------------------------------
+
+export const contactFieldsInput = z.object({
+  kind: z.enum(['company', 'person']).default('company'),
+  name: z.string().trim().min(1).max(200),
+  addressLine1: optionalText(200).default(null),
+  addressLine2: optionalText(200).default(null),
+  postalCode: optionalText(20).default(null),
+  city: optionalText(100).default(null),
+  country: country.nullable().default(null),
+  email: optionalText(200).default(null),
+  phone: optionalText(50).default(null),
+  vatId: optionalText(30).default(null),
+  isCustomer: z.boolean().default(true),
+  isSupplier: z.boolean().default(false),
+  defaultPaymentDays: z.int().min(0).max(365).nullable().default(null),
+  defaultLanguage: language.nullable().default(null),
+  eInvoiceConsent: z.boolean().default(false),
+  eInvoiceConsentDate: isoDate.nullable().default(null),
+  notes: optionalText(2000).default(null),
+});
+
+export const contactOutput = contactFieldsInput.extend({
+  id,
+  archivedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+/** What the identifier check has to say about a value; a hint, never a refusal. */
+export const hintOutput = z.object({ path: z.string(), message: z.record(z.string(), z.string()), verified: z.boolean() });
+
+// --- documents ---------------------------------------------------------------------------------------------------
+
+export const quantityText = z.string().regex(/^\d{1,9}([.,]\d{1,3})?$/, 'A positive decimal number with up to 3 decimal places, e.g. "1.5"');
+
+/** "1,5" or "1.5" to thousandths: 1500. */
+export function parseQuantity(text: string): number {
+  const [whole = '0', fraction = ''] = text.replace(',', '.').split('.');
+  return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
+}
+
+export function quantityString(milli: number): string {
+  const sign = milli < 0 ? '-' : '';
+  const abs = Math.abs(milli);
+  const fraction = String(abs % 1000).padStart(3, '0').replace(/0+$/, '');
+  return `${sign}${Math.trunc(abs / 1000)}${fraction === '' ? '' : `.${fraction}`}`;
+}
+
+export const lineInput = z.object({
+  description: z.string().trim().min(1).max(2000),
+  quantity: quantityText.default('1'),
+  unit: z.enum(UNITS).default('piece'),
+  /** Minor units per unit: net or gross according to the document's price mode. */
+  unitPrice: z.int().min(0),
+  /** A discount in basis points (1000 is 10 %), or an absolute amount in minor units; not both. */
+  discountBp: z.int().min(1).max(10_000).optional(),
+  discountAmount: z.int().min(1).optional(),
+  /** Income account; default: the country module's account for services, or the organization's default. */
+  accountId: id.optional(),
+  /** Tax code; default: the resolver's suggestion for this customer and date. */
+  taxCodeKey: z.string().min(1).max(100).optional(),
+});
+
+export const lineOutput = z.object({
+  position: z.int(),
+  description: z.string(),
+  quantity: z.string(),
+  quantityMilli: z.int(),
+  unit: z.enum(UNITS),
+  unitPrice: minorUnits,
+  discountBp: z.int().nullable(),
+  discountAmount: minorUnits.nullable(),
+  accountId: id,
+  taxCodeKey: z.string(),
+  rateBp: z.int(),
+  unitPriceNet: minorUnits,
+  discountNet: minorUnits,
+  net: minorUnits,
+  tax: minorUnits,
+  gross: minorUnits,
+});
+
+export const totalsOutput = z.object({
+  net: minorUnits,
+  tax: minorUnits,
+  gross: minorUnits,
+  byRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: minorUnits, tax: minorUnits })),
+});
+
+export const sourceOutput = z.object({ citation: z.string(), url: z.string(), checkedOn: z.string(), reviewedByTaxAdvisor: z.boolean() });
+
+export const issueOutput = z.object({
+  /** `messageKey@path`: what to pass in `acknowledgedWarnings`. */
+  id: z.string(),
+  severity: z.enum(['error', 'warning']),
+  path: z.string(),
+  messageKey: z.string(),
+  /** By locale. */
+  message: z.record(z.string(), z.string()),
+  /** The provision behind a rule of the country module; null for a technical check of MARIE. */
+  source: sourceOutput.nullable(),
+});
+
+export const noteOutput = z.object({ key: z.string(), texts: z.record(z.string(), z.string()), wordingNeedsReview: z.boolean() });
+
+export const paymentOutput = z.object({
+  id,
+  journalEntryId: id,
+  paymentDate: isoDate,
+  amount: minorUnits,
+  role: z.enum(['bank', 'cash']),
+  state: z.enum(['draft', 'posted', 'reversed']),
+  allocation: z.array(z.object({ position: z.int(), net: minorUnits, tax: minorUnits, gross: minorUnits })),
+});
+
+export const linkOutput = z.object({
+  fromDocumentId: id,
+  toDocumentId: id,
+  relation: z.enum(['cancels', 'converted_to', 'corrects', 'deposit_for', 'final_for']),
+  fromNumber: z.string().nullable(),
+  toNumber: z.string().nullable(),
+});
+
+const organizationSnapshotOutput = profileFieldsInput.extend({ profileId: id });
+const contactSnapshotOutput = z.object({
+  contactId: id,
+  kind: z.enum(['company', 'person']),
+  name: z.string(),
+  addressLine1: z.string().nullable(),
+  addressLine2: z.string().nullable(),
+  postalCode: z.string().nullable(),
+  city: z.string().nullable(),
+  country: z.string().nullable(),
+  vatId: z.string().nullable(),
+  eInvoiceConsent: z.boolean(),
+});
+
+export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled']);
+
+export const documentOutput = z.object({
+  id,
+  type: z.enum(['estimate', 'invoice', 'deposit_invoice', 'final_invoice', 'credit_note', 'cancellation']),
+  status: documentStatus,
+  /** Derived at read time from the due date: unpaid or partly paid and past due. Not stored. */
+  overdue: z.boolean(),
+  number: z.string().nullable(),
+  contactId: id,
+  contactName: z.string(),
+  issueDate: isoDate,
+  serviceFrom: isoDate,
+  serviceTo: isoDate,
+  dueDate: isoDate.nullable(),
+  currency: z.string(),
+  language,
+  priceMode: z.enum(['net', 'gross']),
+  headerText: z.string().nullable(),
+  footerText: z.string().nullable(),
+  paymentTerms: z.string().nullable(),
+  totals: totalsOutput,
+  /** Sum of the posted payments. */
+  paidAmount: minorUnits,
+  /** What is still to be paid: the total less the posted payments (0 for a cancelled invoice and for a draft). */
+  openAmount: minorUnits,
+  lines: z.array(lineOutput),
+  // Frozen at issue; null on a draft.
+  organizationSnapshot: organizationSnapshotOutput.nullable(),
+  contactSnapshot: contactSnapshotOutput.nullable(),
+  taxProfileSnapshot: z.object({ scheme: z.string(), vatBasis: z.string() }).nullable(),
+  legalNotes: z.array(noteOutput).nullable(),
+  acknowledgedWarnings: z.array(z.string()).nullable(),
+  /** The issued PDF (with the EN 16931 data inside when `embeddedXml`); fetch it with GET /api/files/<id>. */
+  pdfFileId: id.nullable(),
+  contentHash: z.string().nullable(),
+  embeddedXml: z.boolean().nullable(),
+  xmlSkippedReason: z.string().nullable(),
+  issuedAt: z.string().nullable(),
+  payments: z.array(paymentOutput),
+  links: z.array(linkOutput),
+  createdAt: z.string(),
+});
+
+export const draftHeaderInput = z.object({
+  contactId: id,
+  /** Default: today. */
+  issueDate: isoDate.optional(),
+  /** Default: the issue date. */
+  serviceFrom: isoDate.optional(),
+  /** Default: `serviceFrom`, or the issue date. */
+  serviceTo: isoDate.optional(),
+  /** Default: issue date plus `paymentDays`, the contact's or the organization's payment term. `null`: no due date. */
+  dueDate: isoDate.nullable().optional(),
+  paymentDays: z.int().min(0).max(365).optional(),
+  /** Default: the contact's language, else German. */
+  language: language.optional(),
+  priceMode: z.enum(['net', 'gross']).optional(),
+  headerText: z.string().trim().max(2000).nullable().optional(),
+  footerText: z.string().trim().max(2000).nullable().optional(),
+  paymentTerms: z.string().trim().max(500).nullable().optional(),
+});

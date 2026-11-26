@@ -7,6 +7,7 @@ export * from './errors.js';
 export * from './file-access-log.js';
 export * from './filing-repository.js';
 export * from './import-repository.js';
+export * from './invoicing-repository.js';
 export * from './ledger-repository.js';
 export * from './migrate.js';
 export * from './oauth-adapter.js';

@@ -63,6 +63,8 @@ export interface InvoiceLine {
   readonly vatCategory: VatCategory;
   /** BT-152 in basis points; 0 for categories without tax. */
   readonly vatRate: number;
+  /** BG-27 (BT-136): a discount on the line as an absolute amount in minor units, positive. Reduces the line net. */
+  readonly allowance?: number;
 }
 
 export interface Invoice {
@@ -74,6 +76,10 @@ export interface Invoice {
   readonly issueDate: IsoDate;
   /** BT-72. */
   readonly deliveryDate: IsoDate;
+  /** BG-14: the service period, when it is longer than a day. */
+  readonly servicePeriod?: { readonly from: IsoDate; readonly to: IsoDate };
+  /** BG-3: the invoice this one corrects or cancels (BT-25, BT-26). */
+  readonly precedingInvoice?: { readonly number: string; readonly issueDate: IsoDate };
   /** BT-9. */
   readonly dueDate?: IsoDate;
   /** BT-5. */
@@ -136,11 +142,13 @@ function assertInteger(value: number, what: string): void {
   if (!Number.isSafeInteger(value)) throw new RangeError(`${what} must be a safe integer, got ${value}.`);
 }
 
-/** BT-131: quantity times unit price, rounded to the minor unit. */
+/** BT-131: quantity times unit price, rounded to the minor unit, less the line allowance. */
 export function lineNet(line: InvoiceLine): number {
   assertInteger(line.quantityMilli, 'quantityMilli');
   assertInteger(line.unitPrice, 'unitPrice');
-  return Number(divRound(BigInt(line.quantityMilli) * BigInt(line.unitPrice), 1000n));
+  const allowance = line.allowance ?? 0;
+  assertInteger(allowance, 'allowance');
+  return Number(divRound(BigInt(line.quantityMilli) * BigInt(line.unitPrice), 1000n)) - allowance;
 }
 
 /**

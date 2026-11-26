@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "6f0369711114190f";
+export const GENERATED_COMMANDS_VERSION = "9631e3625c7d598b";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -285,6 +285,220 @@ export interface CommandTypes {
       existing: number;
     };
   };
+  /** Archive a contact (or bring it back with archived: false). Contacts are never deleted: documents refer to them. */
+  "contact.archive": {
+    input: {
+      id: string;
+      archived?: boolean;
+    };
+    output: {
+      kind: "company" | "person";
+      name: string;
+      addressLine1: string | null;
+      addressLine2: string | null;
+      postalCode: string | null;
+      city: string | null;
+      country: string | null;
+      email: string | null;
+      phone: string | null;
+      vatId: string | null;
+      isCustomer: boolean;
+      isSupplier: boolean;
+      defaultPaymentDays: number | null;
+      defaultLanguage: ("de-AT" | "en") | null;
+      eInvoiceConsent: boolean;
+      eInvoiceConsentDate: string | null;
+      notes: string | null;
+      id: string;
+      archivedAt: string | null;
+      createdAt: string;
+      updatedAt: string;
+    };
+  };
+  /** Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record. */
+  "contact.create": {
+    input: {
+      kind?: "company" | "person";
+      name: string;
+      addressLine1?: string | null;
+      addressLine2?: string | null;
+      postalCode?: string | null;
+      city?: string | null;
+      country?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      vatId?: string | null;
+      isCustomer?: boolean;
+      isSupplier?: boolean;
+      defaultPaymentDays?: number | null;
+      defaultLanguage?: ("de-AT" | "en") | null;
+      eInvoiceConsent?: boolean;
+      eInvoiceConsentDate?: string | null;
+      notes?: string | null;
+    };
+    output: {
+      contact: {
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        email: string | null;
+        phone: string | null;
+        vatId: string | null;
+        isCustomer: boolean;
+        isSupplier: boolean;
+        defaultPaymentDays: number | null;
+        defaultLanguage: ("de-AT" | "en") | null;
+        eInvoiceConsent: boolean;
+        eInvoiceConsentDate: string | null;
+        notes: string | null;
+        id: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+      hints: {
+        path: string;
+        message: {
+          [key: string]: string;
+        };
+        verified: boolean;
+      }[];
+    };
+  };
+  /** One contact, with whether any document uses it. */
+  "contact.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      contact: {
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        email: string | null;
+        phone: string | null;
+        vatId: string | null;
+        isCustomer: boolean;
+        isSupplier: boolean;
+        defaultPaymentDays: number | null;
+        defaultLanguage: ("de-AT" | "en") | null;
+        eInvoiceConsent: boolean;
+        eInvoiceConsentDate: string | null;
+        notes: string | null;
+        id: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+      inUse: boolean;
+    };
+  };
+  /** List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page). */
+  "contact.list": {
+    input: {
+      search?: string;
+      isCustomer?: boolean;
+      isSupplier?: boolean;
+      includeArchived?: boolean;
+      limit?: number;
+      after?: {
+        name: string;
+        id: string;
+      };
+    };
+    output: {
+      contacts: {
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        email: string | null;
+        phone: string | null;
+        vatId: string | null;
+        isCustomer: boolean;
+        isSupplier: boolean;
+        defaultPaymentDays: number | null;
+        defaultLanguage: ("de-AT" | "en") | null;
+        eInvoiceConsent: boolean;
+        eInvoiceConsentDate: string | null;
+        notes: string | null;
+        id: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }[];
+      next: {
+        name: string;
+        id: string;
+      } | null;
+    };
+  };
+  /** Change a contact. Give the whole contact as it should be (as contact.create); documents already issued keep the data they were issued with. */
+  "contact.update": {
+    input: {
+      kind?: "company" | "person";
+      name: string;
+      addressLine1?: string | null;
+      addressLine2?: string | null;
+      postalCode?: string | null;
+      city?: string | null;
+      country?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      vatId?: string | null;
+      isCustomer?: boolean;
+      isSupplier?: boolean;
+      defaultPaymentDays?: number | null;
+      defaultLanguage?: ("de-AT" | "en") | null;
+      eInvoiceConsent?: boolean;
+      eInvoiceConsentDate?: string | null;
+      notes?: string | null;
+      id: string;
+    };
+    output: {
+      contact: {
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        email: string | null;
+        phone: string | null;
+        vatId: string | null;
+        isCustomer: boolean;
+        isSupplier: boolean;
+        defaultPaymentDays: number | null;
+        defaultLanguage: ("de-AT" | "en") | null;
+        eInvoiceConsent: boolean;
+        eInvoiceConsentDate: string | null;
+        notes: string | null;
+        id: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+      hints: {
+        path: string;
+        message: {
+          [key: string]: string;
+        };
+        verified: boolean;
+      }[];
+    };
+  };
   /** The file access log, newest first: who read the content of which file, when, on which channel. Page with beforeId. Reading the log is not itself logged. */
   "file_access.list": {
     input: {
@@ -301,7 +515,8 @@ export interface CommandTypes {
         grantId: string | null;
         channel: "ui" | "api" | "mcp" | "mail" | "job";
         fileId: string;
-        receiptId: string;
+        receiptId: string | null;
+        documentId: string | null;
       }[];
       nextBeforeId: string | null;
     };
@@ -463,6 +678,1139 @@ export interface CommandTypes {
       counts: {
         [key: string]: unknown;
       };
+    };
+  };
+  /** Cancel an issued invoice: issues a cancellation document with its own number (series "cancellation") that names the original number and date, mirrors the lines with negated amounts, is linked both ways and has its own PDF. The original becomes cancelled. Refused while payments are recorded on the invoice: reverse them first (journal.reverse for a posted payment, journal.draft.discard for a draft), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing. */
+  "invoice.cancel": {
+    input: {
+      id: string;
+      reason?: string;
+      issueDate?: string;
+      acknowledgedWarnings?: string[];
+    };
+    output: {
+      cancellation: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        overdue: boolean;
+        number: string | null;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      original: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        overdue: boolean;
+        number: string | null;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+    };
+  };
+  /** Create an invoice draft for a contact. Defaults: issue date today; service period = issue date; due date from the contact's or the organization's payment term; language from the contact; per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number. */
+  "invoice.draft.create": {
+    input: {
+      contactId: string;
+      issueDate?: string;
+      serviceFrom?: string;
+      serviceTo?: string;
+      dueDate?: string | null;
+      paymentDays?: number;
+      language?: "de-AT" | "en";
+      priceMode?: "net" | "gross";
+      headerText?: string | null;
+      footerText?: string | null;
+      paymentTerms?: string | null;
+      lines?: {
+        description: string;
+        quantity?: string;
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp?: number;
+        discountAmount?: number;
+        accountId?: string;
+        taxCodeKey?: string;
+      }[];
+    };
+    output: {
+      id: string;
+      type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      overdue: boolean;
+      number: string | null;
+      contactId: string;
+      contactName: string;
+      issueDate: string;
+      serviceFrom: string;
+      serviceTo: string;
+      dueDate: string | null;
+      currency: string;
+      language: "de-AT" | "en";
+      priceMode: "net" | "gross";
+      headerText: string | null;
+      footerText: string | null;
+      paymentTerms: string | null;
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      };
+      paidAmount: number;
+      openAmount: number;
+      lines: {
+        position: number;
+        description: string;
+        quantity: string;
+        quantityMilli: number;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp: number | null;
+        discountAmount: number | null;
+        accountId: string;
+        taxCodeKey: string;
+        rateBp: number;
+        unitPriceNet: number;
+        discountNet: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      organizationSnapshot: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        profileId: string;
+      } | null;
+      contactSnapshot: {
+        contactId: string;
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        vatId: string | null;
+        eInvoiceConsent: boolean;
+      } | null;
+      taxProfileSnapshot: {
+        scheme: string;
+        vatBasis: string;
+      } | null;
+      legalNotes: {
+        key: string;
+        texts: {
+          [key: string]: string;
+        };
+        wordingNeedsReview: boolean;
+      }[] | null;
+      acknowledgedWarnings: string[] | null;
+      pdfFileId: string | null;
+      contentHash: string | null;
+      embeddedXml: boolean | null;
+      xmlSkippedReason: string | null;
+      issuedAt: string | null;
+      payments: {
+        id: string;
+        journalEntryId: string;
+        paymentDate: string;
+        amount: number;
+        role: "bank" | "cash";
+        state: "draft" | "posted" | "reversed";
+        allocation: {
+          position: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+      }[];
+      links: {
+        fromDocumentId: string;
+        toDocumentId: string;
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        fromNumber: string | null;
+        toNumber: string | null;
+      }[];
+      createdAt: string;
+    };
+  };
+  /** Delete an invoice draft. A draft has no number, so nothing is lost from the number series. An issued invoice can never be deleted: cancel it instead. */
+  "invoice.draft.discard": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+    };
+  };
+  /** Change a draft: any header field, and the lines (give all lines; they replace the earlier ones). Amounts, rates and totals are computed again. Not possible once the invoice is issued. */
+  "invoice.draft.update": {
+    input: {
+      contactId?: string;
+      issueDate?: string;
+      serviceFrom?: string;
+      serviceTo?: string;
+      dueDate?: string | null;
+      paymentDays?: number;
+      language?: "de-AT" | "en";
+      priceMode?: "net" | "gross";
+      headerText?: string | null;
+      footerText?: string | null;
+      paymentTerms?: string | null;
+      id: string;
+      lines?: {
+        description: string;
+        quantity?: string;
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp?: number;
+        discountAmount?: number;
+        accountId?: string;
+        taxCodeKey?: string;
+      }[];
+    };
+    output: {
+      id: string;
+      type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      overdue: boolean;
+      number: string | null;
+      contactId: string;
+      contactName: string;
+      issueDate: string;
+      serviceFrom: string;
+      serviceTo: string;
+      dueDate: string | null;
+      currency: string;
+      language: "de-AT" | "en";
+      priceMode: "net" | "gross";
+      headerText: string | null;
+      footerText: string | null;
+      paymentTerms: string | null;
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      };
+      paidAmount: number;
+      openAmount: number;
+      lines: {
+        position: number;
+        description: string;
+        quantity: string;
+        quantityMilli: number;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp: number | null;
+        discountAmount: number | null;
+        accountId: string;
+        taxCodeKey: string;
+        rateBp: number;
+        unitPriceNet: number;
+        discountNet: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      organizationSnapshot: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        profileId: string;
+      } | null;
+      contactSnapshot: {
+        contactId: string;
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        vatId: string | null;
+        eInvoiceConsent: boolean;
+      } | null;
+      taxProfileSnapshot: {
+        scheme: string;
+        vatBasis: string;
+      } | null;
+      legalNotes: {
+        key: string;
+        texts: {
+          [key: string]: string;
+        };
+        wordingNeedsReview: boolean;
+      }[] | null;
+      acknowledgedWarnings: string[] | null;
+      pdfFileId: string | null;
+      contentHash: string | null;
+      embeddedXml: boolean | null;
+      xmlSkippedReason: string | null;
+      issuedAt: string | null;
+      payments: {
+        id: string;
+        journalEntryId: string;
+        paymentDate: string;
+        amount: number;
+        role: "bank" | "cash";
+        state: "draft" | "posted" | "reversed";
+        allocation: {
+          position: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+      }[];
+      links: {
+        fromDocumentId: string;
+        toDocumentId: string;
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        fromNumber: string | null;
+        toNumber: string | null;
+      }[];
+      createdAt: string;
+    };
+  };
+  /** One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. The status follows the posted payments; `overdue` is derived from the due date. */
+  "invoice.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      document: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        overdue: boolean;
+        number: string | null;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      issues: {
+        id: string;
+        severity: "error" | "warning";
+        path: string;
+        messageKey: string;
+        message: {
+          [key: string]: string;
+        };
+        source: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        } | null;
+      }[];
+      numberToBe: string | null;
+    };
+  };
+  /** The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
+  "invoice.get_file": {
+    input: {
+      id: string;
+    };
+    output: {
+      fileId: string;
+      name: string;
+      mimeType: string;
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued invoice never changes: cancel it to correct it. */
+  "invoice.issue": {
+    input: {
+      id: string;
+      acknowledgedWarnings?: string[];
+    };
+    output: {
+      id: string;
+      type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      overdue: boolean;
+      number: string | null;
+      contactId: string;
+      contactName: string;
+      issueDate: string;
+      serviceFrom: string;
+      serviceTo: string;
+      dueDate: string | null;
+      currency: string;
+      language: "de-AT" | "en";
+      priceMode: "net" | "gross";
+      headerText: string | null;
+      footerText: string | null;
+      paymentTerms: string | null;
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      };
+      paidAmount: number;
+      openAmount: number;
+      lines: {
+        position: number;
+        description: string;
+        quantity: string;
+        quantityMilli: number;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp: number | null;
+        discountAmount: number | null;
+        accountId: string;
+        taxCodeKey: string;
+        rateBp: number;
+        unitPriceNet: number;
+        discountNet: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      organizationSnapshot: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        profileId: string;
+      } | null;
+      contactSnapshot: {
+        contactId: string;
+        kind: "company" | "person";
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        vatId: string | null;
+        eInvoiceConsent: boolean;
+      } | null;
+      taxProfileSnapshot: {
+        scheme: string;
+        vatBasis: string;
+      } | null;
+      legalNotes: {
+        key: string;
+        texts: {
+          [key: string]: string;
+        };
+        wordingNeedsReview: boolean;
+      }[] | null;
+      acknowledgedWarnings: string[] | null;
+      pdfFileId: string | null;
+      contentHash: string | null;
+      embeddedXml: boolean | null;
+      xmlSkippedReason: string | null;
+      issuedAt: string | null;
+      payments: {
+        id: string;
+        journalEntryId: string;
+        paymentDate: string;
+        amount: number;
+        role: "bank" | "cash";
+        state: "draft" | "posted" | "reversed";
+        allocation: {
+          position: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+      }[];
+      links: {
+        fromDocumentId: string;
+        toDocumentId: string;
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        fromNumber: string | null;
+        toNumber: string | null;
+      }[];
+      createdAt: string;
+    };
+  };
+  /** List documents, newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), contact and issue period. Page with afterId. */
+  "invoice.list": {
+    input: {
+      status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "overdue";
+      type?: "invoice" | "cancellation";
+      contactId?: string;
+      from?: string;
+      to?: string;
+      limit?: number;
+      afterId?: string;
+    };
+    output: {
+      documents: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        overdue: boolean;
+        number: string | null;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        createdAt: string;
+      }[];
+      nextAfterId: string | null;
+    };
+  };
+  /** Render a draft as a PDF marked DRAFT, without a number. Nothing is stored: every call renders again, so there is nothing to clean up. Returns the bytes (base64); the web app fetches the same PDF from GET /api/invoices/<id>/preview.pdf. */
+  "invoice.preview": {
+    input: {
+      id: string;
+    };
+    output: {
+      fileName: string;
+      mimeType: "application/pdf";
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines' accounts, VAT owed where the tax code charges it, the money on the bank or cash account), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. */
+  "invoice.record_payment": {
+    input: {
+      id: string;
+      paymentDate: string;
+      /** Minor units, gross, as received. */
+      amount: number;
+      account: "bank" | "cash";
+    };
+    output: {
+      document: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        overdue: boolean;
+        number: string | null;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      payment: {
+        id: string;
+        journalEntryId: string;
+        paymentDate: string;
+        amount: number;
+        role: "bank" | "cash";
+        state: "draft" | "posted" | "reversed";
+        allocation: {
+          position: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+      };
+      entry: {
+        id: string;
+        entryDate: string;
+        description: string;
+        sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        postedAt: string | null;
+        reversesEntryId: string | null;
+        lines: {
+          accountId: string;
+          amount: number;
+          currency: string;
+          tax?: {
+            code: string;
+            rateBp: number;
+            baseAmount: number;
+            amount: number;
+            pointDate?: string;
+          };
+          contactId?: string;
+          receiptId?: string;
+          documentId?: string;
+        }[];
+      };
+      warnings: {
+        code: string;
+        lineIndex: number;
+        message: string;
+      }[];
+    };
+  };
+  /** Read only: the problems issuing this draft would raise (errors block; warnings need acknowledging by their id in invoice.issue), the notes the invoice will carry, whether the simplified form suffices, the number it would get, and whether the PDF will contain EN 16931 data. */
+  "invoice.validate": {
+    input: {
+      id: string;
+    };
+    output: {
+      issues: {
+        id: string;
+        severity: "error" | "warning";
+        path: string;
+        messageKey: string;
+        message: {
+          [key: string]: string;
+        };
+        source: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        } | null;
+      }[];
+      canIssue: boolean;
+      requiredNotes: {
+        key: string;
+        texts: {
+          [key: string]: string;
+        };
+        wordingNeedsReview: boolean;
+      }[];
+      simplified: boolean;
+      numberToBe: string | null;
+      embeddedXml: boolean;
+      xmlSkippedReason: string | null;
     };
   };
   /** Create a draft journal entry. Lines are signed integer minor units (debit positive, credit negative) and must sum to zero per currency; at least two lines. */
@@ -643,6 +1991,164 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
+      }[];
+    };
+  };
+  /** The number sequences of invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued. */
+  "number_sequence.list": {
+    input: Record<string, unknown>;
+    output: {
+      sequences: {
+        id: string;
+        scope: "invoice" | "cancellation";
+        pattern: string;
+        nextValue: number;
+        reset: "never" | "yearly";
+        lastYear: number | null;
+        example: string | null;
+      }[];
+      defaults: {
+        [key: string]: {
+          pattern: string;
+          reset: "never" | "yearly";
+        };
+      };
+    };
+  };
+  /** Set the pattern, restart rule and next value of a number sequence, e.g. to continue the numbers of an earlier system. A pattern has literal characters, {YYYY} or {YY} and exactly one counter {seq:N}. The next value cannot be set at or below a number already issued in the series (numbers are never reused). The country module limits length and characters. */
+  "number_sequence.set": {
+    input: {
+      scope: "invoice" | "cancellation";
+      pattern: string;
+      reset: "never" | "yearly";
+      nextValue: number;
+    };
+    output: {
+      id: string;
+      scope: "invoice" | "cancellation";
+      pattern: string;
+      nextValue: number;
+      reset: "never" | "yearly";
+      lastYear: number | null;
+      example: string | null;
+    };
+  };
+  /** The organization's own data as printed on invoices: legal name, address, VAT ID, tax number, contact data, bank details, footer text. `current` is null until it is set. `missing` lists what an invoice needs and the profile lacks. */
+  "organization_profile.get": {
+    input: {
+      includeHistory?: boolean;
+    };
+    output: {
+      current: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        id: string;
+        validFrom: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+      } | null;
+      history: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        id: string;
+        validFrom: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+      }[];
+      missing: string[];
+    };
+  };
+  /** Set the organization's data as printed on invoices. The previous version is kept as history; invoices already issued keep their own snapshot and never change. Give every field you want to keep. Identifier formats are checked as hints (hints in the result). */
+  "organization_profile.set": {
+    input: {
+      legalName: string;
+      addressLine1: string;
+      addressLine2?: string | null;
+      postalCode: string;
+      city: string;
+      country: string;
+      vatId?: string | null;
+      taxNumber?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      web?: string | null;
+      bankAccountHolder?: string | null;
+      iban?: string | null;
+      bic?: string | null;
+      companyRegisterNumber?: string | null;
+      invoiceFooterText?: string | null;
+      defaultPaymentDays?: number | null;
+      defaultIncomeAccountId?: string | null;
+    };
+    output: {
+      profile: {
+        legalName: string;
+        addressLine1: string;
+        addressLine2: string | null;
+        postalCode: string;
+        city: string;
+        country: string;
+        vatId: string | null;
+        taxNumber: string | null;
+        email: string | null;
+        phone: string | null;
+        web: string | null;
+        bankAccountHolder: string | null;
+        iban: string | null;
+        bic: string | null;
+        companyRegisterNumber: string | null;
+        invoiceFooterText: string | null;
+        defaultPaymentDays: number | null;
+        defaultIncomeAccountId: string | null;
+        id: string;
+        validFrom: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+      };
+      hints: {
+        path: string;
+        message: {
+          [key: string]: string;
+        };
+        verified: boolean;
       }[];
     };
   };
@@ -2009,6 +3515,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "booking.record_income": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "chart.install_country_template": { scope: "ledger:write", risk: "book", inverse: "account.set_active" },
   "chart.install_template": { scope: "ledger:write", risk: "book", inverse: "account.set_active" },
+  "contact.archive": { scope: "contacts:write", risk: "draft", inverse: "contact.archive" },
+  "contact.create": { scope: "contacts:write", risk: "draft", inverse: "contact.archive" },
+  "contact.get": { scope: "contacts:read", risk: "read", inverse: null },
+  "contact.list": { scope: "contacts:read", risk: "read", inverse: null },
+  "contact.update": { scope: "contacts:write", risk: "draft", inverse: "contact.update" },
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
@@ -2018,12 +3529,27 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
+  "invoice.cancel": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "invoice.draft.create": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },
+  "invoice.draft.discard": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.create" },
+  "invoice.draft.update": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.update" },
+  "invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
+  "invoice.issue": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.preview": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.record_payment": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
+  "invoice.validate": { scope: "invoices:read", risk: "read", inverse: null },
   "journal.draft.create": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "journal.draft.discard": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.create" },
   "journal.get": { scope: "ledger:read", risk: "read", inverse: null },
   "journal.list": { scope: "ledger:read", risk: "read", inverse: null },
   "journal.post": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
+  "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },

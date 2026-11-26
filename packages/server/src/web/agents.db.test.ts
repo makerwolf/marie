@@ -274,12 +274,15 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       // the consent names the organization and the role, lists the scopes with their commands, read-only scopes ticked
       const consent = flow.consentHtml as string;
       expect(consent).toContain('Alpha GmbH');
-      expect(consent).toContain('your role there: owner');
+      expect(consent).toContain('your role there: Owner');
       expect(consent).toMatch(/value="ledger:read" checked/u);
       expect(consent).toMatch(/value="ledger:write"(?! checked)/u);
       // The words come first, the commands behind a scope are there on demand, each with its risk.
       expect(consent).toContain('Post entries');
       expect(consent).toContain('<code>journal.post</code> (Post)');
+      // the level of a scope is what most of its commands have; the ones that wait for approval are counted, not painted over the whole scope
+      expect(consent).toMatch(/Contains \d+ actions? that waits? for your approval/u);
+      expect(consent).not.toContain('Highest level');
       // human-only scopes are not on offer at all
       for (const scope of ['agents:read', 'agents:write', 'file_access:read']) expect(consent).not.toContain(scope);
 
@@ -403,6 +406,105 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     });
   });
 
+  describe('invoices', () => {
+    it('lets an agent draft an invoice, holds issuing for the human with number, recipient, totals and legal notes, and issues it once approved', async () => {
+      const grant = ['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue'];
+      const { client } = await agent(app, owner, grant);
+      const names = await toolNames(client);
+      expect(names).toEqual(expect.arrayContaining(['contact.create', 'invoice.draft.create', 'invoice.preview', 'invoice.issue', 'invoice.cancel']));
+      expect(names).not.toContain('invoice.record_payment'); // ledger:write was not granted
+      expect(names).not.toContain('invoice.get_file'); // files:read was not granted
+
+      await client.callTool({
+        name: 'organization_profile.set',
+        arguments: { legalName: 'Alpha GmbH', addressLine1: 'Hauptplatz 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', iban: 'AT611904300234573201' },
+      });
+      const contact = structured(
+        await client.callTool({ name: 'contact.create', arguments: { name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' } }),
+      )['contact'];
+      const drafted = structured(
+        await client.callTool({ name: 'invoice.draft.create', arguments: { contactId: contact.id, issueDate: '2026-04-10', serviceFrom: '2026-04-08', serviceTo: '2026-04-08', lines: [{ description: 'Reportage', unitPrice: 950_00 }] } }),
+      );
+      expect(drafted).toMatchObject({ status: 'draft', number: null });
+      // the agent may look at the draft as a PDF
+      const preview = structured(await client.callTool({ name: 'invoice.preview', arguments: { id: drafted['id'] } }));
+      expect(Buffer.from(preview['contentBase64'], 'base64').toString('latin1').startsWith('%PDF-1.7')).toBe(true);
+
+      const held = structured(await client.callTool({ name: 'invoice.issue', arguments: { id: drafted['id'] } }));
+      expect(held['status']).toBe('confirmation_required');
+      expect(held['preview'].wouldIssue).toMatchObject({
+        numberToBe: expect.stringMatching(/^2026-\d{4}$/u),
+        recipient: { name: 'Client SARL', vatId: 'FR12345678901' },
+        totals: { net: 950_00, tax: 0, gross: 950_00 },
+        canIssue: true,
+      });
+      expect(held['preview'].wouldIssue.requiredNotes[0].key).toBe('AT:invoice_note.recipient_liable');
+      expect(structured(await client.callTool({ name: 'invoice.get', arguments: { id: drafted['id'] } }))['document'].status).toBe('draft');
+
+      const api = new Api(app.origin);
+      await signIn(api, owner);
+      const pending = (await api.get('/api/pending-actions')).json.pendingActions;
+      expect(pending.find((action: { id: string }) => action.id === held['pendingActionId'])).toMatchObject({ command: 'invoice.issue', preview: { wouldIssue: { recipient: { name: 'Client SARL' } } } });
+      const approved = await api.post(`/api/pending-actions/${held['pendingActionId']}/approve`);
+      expect(approved.status).toBe(200);
+      expect(approved.json).toMatchObject({ status: 'issued', type: 'invoice' });
+      expect(approved.json.number).toBe(held['preview'].wouldIssue.numberToBe);
+      // an agent never cancels alone either
+      const cancel = structured(await client.callTool({ name: 'invoice.cancel', arguments: { id: drafted['id'] } }));
+      expect(cancel['status']).toBe('confirmation_required');
+    });
+
+    it('serves the draft preview and the issued PDF to the web app, logs the read, and keeps the roles apart', async () => {
+      const api = new Api(app.origin);
+      await signIn(api, owner);
+      const created = (await api.command('contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' })).json.contact;
+      const draft = (await api.command('invoice.draft.create', { contactId: created.id, issueDate: '2026-04-11', serviceFrom: '2026-04-09', serviceTo: '2026-04-09', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] })).json;
+      expect(draft).toMatchObject({ status: 'draft', totals: { net: 1000_00, tax: 200_00, gross: 1200_00 } });
+
+      const fetchBytes = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });
+      const preview = await fetchBytes(`/api/invoices/${draft.id}/preview.pdf`);
+      expect(preview.status).toBe(200);
+      expect(preview.headers.get('content-type')).toBe('application/pdf');
+      expect(preview.headers.get('cache-control')).toContain('no-store');
+      expect(preview.headers.get('content-security-policy')).toContain('sandbox');
+      expect(Buffer.from(await preview.arrayBuffer()).subarray(0, 8).toString('latin1')).toBe('%PDF-1.7');
+      expect((await fetch(app.origin + `/api/invoices/${draft.id}/preview.pdf`)).status).toBe(401);
+
+      const validated = (await api.command('invoice.validate', { id: draft.id })).json;
+      expect(validated).toMatchObject({ canIssue: true, embeddedXml: true });
+      const issued = (await api.command('invoice.issue', { id: draft.id })).json;
+      expect(issued).toMatchObject({ status: 'issued', embeddedXml: true });
+      const late = await api.get(`/api/invoices/${draft.id}/preview.pdf`);
+      expect([late.status, late.json.error.code]).toEqual([422, 'wrong_status']);
+
+      const pdf = await fetchBytes(`/api/files/${issued.pdfFileId}`);
+      expect(pdf.status).toBe(200);
+      expect(pdf.headers.get('content-type')).toBe('application/pdf');
+      const bytes = Buffer.from(await pdf.arrayBuffer());
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(issued.contentHash);
+      expect(bytes.toString('latin1')).toContain('factur-x.xml');
+      const log = (await api.command('file_access.list', {})).json.entries;
+      expect(log[0]).toMatchObject({ documentId: draft.id, receiptId: null, actorId: owner.userId, channel: 'ui' });
+
+      // roles: the read-only accountant lists invoices but can neither draft nor issue; a member can draft and issue
+      const accountant = await addAccount('invoice-accountant@example.test', { organizationId: owner.organizationId, role: 'accountant_readonly' });
+      const reader = new Api(app.origin);
+      await signIn(reader, accountant);
+      expect((await reader.command('invoice.list', {})).status).toBe(200);
+      expect((await reader.command('invoice.draft.create', { contactId: created.id, lines: [] })).status).toBe(403);
+      expect((await reader.command('invoice.issue', { id: draft.id })).status).toBe(403);
+      // reading the issued PDF is a read (files:read): allowed, and logged like every other read
+      expect((await fetch(app.origin + `/api/files/${issued.pdfFileId}`, { headers: { cookie: reader.cookie as string, 'x-forwarded-for': reader.address } })).status).toBe(200);
+    });
+  });
+
+  describe('start-up', () => {
+    it('refuses a port that is taken with a message that names the likely cause', async () => {
+      const port = Number(new URL(app.origin).port);
+      await expect(start({ port })).rejects.toThrow(/Another MARIE server is probably running/u);
+    });
+  });
+
   describe('stored grants', () => {
     it('keeps an agent connected across a restart: the access token still works, the refresh token rotates, a reused one ends the grant', async () => {
       const first = await start();
@@ -495,7 +597,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     it('lets a read-only accountant grant read scopes only, whatever the form says', async () => {
       const accountant = await addAccount('accountant@example.test', { organizationId: owner.organizationId, role: 'accountant_readonly' });
       const flow = await authorize(app, accountant, ['ledger:read', 'ledger:write', 'ledger:post'], { scope: 'ledger:read ledger:write ledger:post' });
-      expect(flow.consentHtml).toContain('your role there: accountant_readonly');
+      expect(flow.consentHtml).toContain('your role there: Accountant (read only)');
       expect(flow.consentHtml).toMatch(/value="ledger:write" disabled/u);
       expect(flow.consentHtml).toMatch(/value="ledger:post" disabled/u);
       expect(flow.consentHtml).toMatch(/value="ledger:read" checked/u);

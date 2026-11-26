@@ -21,7 +21,13 @@
       "path": "../files"
     },
     {
+      "path": "../invoicing"
+    },
+    {
       "path": "../country-at"
+    },
+    {
+      "path": "../einvoice"
     }
   ]
 }

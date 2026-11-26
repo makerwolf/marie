@@ -142,4 +142,23 @@ export const smallBusiness: Invoice = {
   ],
 };
 
-export const samples = { domesticStandard, euReverseCharge, smallBusiness };
+/** Two rates, a line discount and a service period: what the invoice commands produce for a mixed order. */
+export const discountedWithPeriod: Invoice = {
+  ...domesticStandard,
+  number: '2026-0044',
+  servicePeriod: { from: '2026-11-02', to: '2026-11-20' },
+  lines: [
+    { id: '1', name: 'Reportage', description: 'Drei Tage, mit Nachbearbeitung', quantityMilli: 3000, unitCode: 'DAY', unitPrice: 333_33, vatCategory: 'S', vatRate: 2000, allowance: 99_99 },
+    { id: '2', name: 'Fotobuch', quantityMilli: 2000, unitCode: 'C62', unitPrice: 45_45, vatCategory: 'S', vatRate: 1000 },
+  ],
+};
+
+/** The cancellation of the first sample: a credit note (381) with positive amounts that names the invoice it cancels. */
+export const cancellation: Invoice = {
+  ...domesticStandard,
+  number: 'ST-2026-0001',
+  typeCode: '381',
+  precedingInvoice: { number: domesticStandard.number, issueDate: domesticStandard.issueDate },
+};
+
+export const samples = { domesticStandard, euReverseCharge, smallBusiness, discountedWithPeriod, cancellation };

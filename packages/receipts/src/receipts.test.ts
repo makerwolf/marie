@@ -9,7 +9,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
 import {
@@ -40,6 +40,7 @@ const toy: CountryModule = {
   tax: {
     codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' })],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    resolve: NO_INVOICING.resolve,
     rateDate: (input) => {
       const date = input.supplyDate ?? input.paymentDate;
       if (date < '2026-01-01' || date > '2030-12-31') throw new OutsideKnowledgeError('XX', date, '2026-01-01', '2030-12-31');
@@ -49,6 +50,7 @@ const toy: CountryModule = {
   chart: { template: () => [], systemAccounts: () => ({}) },
   forms: { lineLabels: () => ({}), versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: { retainUntil: (_type, relatesTo) => `${Number(relatesTo.slice(0, 4)) + 7}-12-31` },
   conformance: { fixtures: () => [] },
 };

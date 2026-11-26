@@ -1,0 +1,28 @@
+{
+  "name": "@marie/invoicing",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "Country-neutral invoicing: contacts, the organization profile, invoice drafts, issuing with gapless numbers, cancellation and payments, over repository, file store and renderer interfaces",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/core": "workspace:*",
+    "@marie/country-api": "workspace:*",
+    "@marie/einvoice": "workspace:*",
+    "@marie/files": "workspace:*",
+    "@marie/ledger": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}

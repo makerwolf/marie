@@ -1,0 +1,328 @@
+/**
+ * In-memory implementations of the invoicing repositories, for fast tests of the commands. They keep the rules the
+ * database enforces by trigger where a command can reach them (drafts only are edited, issued documents are frozen,
+ * numbers are consecutive), but have no transactions: a failing command can leave earlier writes behind. The status of
+ * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
+ */
+import { InvoicingError } from './errors.js';
+import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
+import type {
+  ActorRef,
+  AllocatedNumber,
+  ContactFields,
+  ContactRecord,
+  ContactRepository,
+  DocumentDetail,
+  DocumentLineRecord,
+  DocumentPayment,
+  DocumentRecord,
+  DocumentRepository,
+  DocumentStatus,
+  DocumentSummary,
+  IssuableType,
+  NumberSequence,
+  OrganizationProfile,
+  OrganizationProfileRepository,
+  PaymentState,
+} from './repository.js';
+
+export interface MemoryOptions {
+  /** Where an entry stands in the journal; the in-memory tests wire the in-memory ledger in here. */
+  readonly entryState: (entryId: string) => Promise<PaymentState | 'gone'>;
+  readonly actor?: ActorRef;
+  readonly clock?: () => Date;
+  /** A generator for ids; the default makes ordered UUID-shaped strings. */
+  readonly newId?: () => string;
+  /** What the numbering of a pattern is checked against; the country module's constraints. */
+  readonly constraints: Parameters<typeof parsePattern>[2];
+}
+
+let counter = 0;
+const defaultId = (): string => {
+  counter += 1;
+  return `00000000-0000-7000-8000-${String(counter).padStart(12, '0')}`;
+};
+
+interface StoredDocument {
+  record: DocumentRecord;
+  lines: DocumentLineRecord[];
+  payments: Array<Omit<DocumentPayment, 'state'>>;
+  file: { id: string; sha256: string; size: number; mimeType: string; originalName: string; storageKey: string } | undefined;
+}
+
+interface StoredSequence extends NumberSequence {
+  issued: Array<{ year: number; value: number }>;
+}
+
+export interface InMemoryInvoicing {
+  readonly profiles: OrganizationProfileRepository;
+  readonly contacts: ContactRepository;
+  readonly documents: DocumentRepository;
+}
+
+export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoicing {
+  const id = options.newId ?? defaultId;
+  const now = options.clock ?? (() => new Date());
+  const actor = options.actor ?? { type: 'user', id: 'test-user' };
+  const profileRows: OrganizationProfile[] = [];
+  const contactRows = new Map<string, ContactRecord>();
+  const documentRows = new Map<string, StoredDocument>();
+  const sequenceRows = new Map<IssuableType, StoredSequence>();
+  const links: Array<{ from: string; to: string; relation: 'cancels' }> = [];
+
+  const profiles: OrganizationProfileRepository = {
+    current: async () => profileRows.at(-1),
+    replace: async (fields) => {
+      const profile: OrganizationProfile = { ...fields, id: id(), validFrom: now().toISOString(), createdBy: actor };
+      profileRows.push(profile);
+      return profile;
+    },
+    history: async () => [...profileRows].reverse(),
+  };
+
+  const contacts: ContactRepository = {
+    async create(fields: ContactFields) {
+      const stamp = now().toISOString();
+      const record: ContactRecord = { ...fields, id: id(), archivedAt: null, createdAt: stamp, updatedAt: stamp };
+      contactRows.set(record.id, record);
+      return record;
+    },
+    async update(contactId, fields) {
+      const existing = contactRows.get(contactId);
+      if (existing === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+      const record: ContactRecord = { ...existing, ...fields, updatedAt: now().toISOString() };
+      contactRows.set(contactId, record);
+      return record;
+    },
+    get: async (contactId) => contactRows.get(contactId),
+    async setArchived(contactId, archived) {
+      const existing = contactRows.get(contactId);
+      if (existing === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+      const record: ContactRecord = { ...existing, archivedAt: archived ? now().toISOString() : null };
+      contactRows.set(contactId, record);
+      return record;
+    },
+    async list(filter) {
+      const needle = filter.search?.toLowerCase();
+      return [...contactRows.values()]
+        .filter((contact) => filter.includeArchived || contact.archivedAt === null)
+        .filter((contact) => filter.isCustomer === undefined || contact.isCustomer === filter.isCustomer)
+        .filter((contact) => filter.isSupplier === undefined || contact.isSupplier === filter.isSupplier)
+        .filter((contact) => needle === undefined || contact.name.toLowerCase().includes(needle) || (contact.vatId ?? '').toLowerCase().includes(needle))
+        .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
+        .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
+        .slice(0, filter.limit);
+    },
+  };
+
+  async function paymentsOf(stored: StoredDocument): Promise<DocumentPayment[]> {
+    const payments: DocumentPayment[] = [];
+    for (const payment of stored.payments) {
+      const state = await options.entryState(payment.journalEntryId);
+      if (state === 'gone') continue;
+      payments.push({ ...payment, state });
+    }
+    return payments;
+  }
+
+  const paidOf = (payments: readonly DocumentPayment[]): number => payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
+
+  async function statusOf(stored: StoredDocument, payments: readonly DocumentPayment[]): Promise<DocumentStatus> {
+    const { record } = stored;
+    if (record.status === 'draft' || record.status === 'cancelled') return record.status;
+    const paid = paidOf(payments);
+    return paid === 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
+  }
+
+  async function detail(stored: StoredDocument): Promise<DocumentDetail> {
+    const payments = await paymentsOf(stored);
+    const status = await statusOf(stored, payments);
+    const documentId = stored.record.id;
+    return {
+      ...stored.record,
+      status,
+      lines: stored.lines,
+      payments,
+      links: links
+        .filter((link) => link.from === documentId || link.to === documentId)
+        .map((link) => ({
+          fromDocumentId: link.from,
+          toDocumentId: link.to,
+          relation: link.relation,
+          fromNumber: documentRows.get(link.from)?.record.number ?? null,
+          toNumber: documentRows.get(link.to)?.record.number ?? null,
+        })),
+    };
+  }
+
+  function draftOf(documentId: string): StoredDocument {
+    const stored = documentRows.get(documentId);
+    if (stored === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
+    if (stored.record.status !== 'draft') throw new InvoicingError('frozen', 'An issued document cannot be changed.');
+    return stored;
+  }
+
+  function nextOf(sequence: StoredSequence, issueDate: string): { value: number; year: number } {
+    const year = yearOf(issueDate);
+    if (sequence.reset === 'yearly' && sequence.lastYear !== null) {
+      if (year < sequence.lastYear) throw new InvoicingError('number_sequence_invalid', `The issue date is in ${year}, but numbers of ${sequence.lastYear} were given out already in this series.`);
+      if (year > sequence.lastYear) return { value: 1, year };
+    }
+    return { value: sequence.nextValue, year };
+  }
+
+  const documents: DocumentRepository = {
+    async createDraft(input) {
+      if (!contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
+      const { lines, totals, ...header } = input;
+      const record: DocumentRecord = {
+        ...header,
+        id: id(),
+        status: 'draft',
+        number: null,
+        netTotal: totals.net,
+        taxTotal: totals.tax,
+        grossTotal: totals.gross,
+        totals,
+        organizationSnapshot: null,
+        contactSnapshot: null,
+        taxProfileSnapshot: null,
+        legalNotes: null,
+        rendering: null,
+        acknowledgedWarnings: null,
+        renderedPdfFileId: null,
+        contentHash: null,
+        issuedAt: null,
+        issuedBy: null,
+        createdAt: now().toISOString(),
+        createdBy: actor,
+      };
+      const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined };
+      documentRows.set(record.id, stored);
+      return detail(stored);
+    },
+
+    async updateDraft(documentId, patch) {
+      const stored = draftOf(documentId);
+      const { lines, totals, ...header } = patch;
+      if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
+      stored.record = { ...stored.record, ...header, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      if (lines !== undefined) stored.lines = [...lines];
+      return detail(stored);
+    },
+
+    async discardDraft(documentId) {
+      draftOf(documentId);
+      documentRows.delete(documentId);
+    },
+
+    async get(documentId) {
+      const stored = documentRows.get(documentId);
+      return stored === undefined ? undefined : detail(stored);
+    },
+
+    async list(filter) {
+      const rows: DocumentSummary[] = [];
+      const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));
+      for (const stored of sorted) {
+        const payments = await paymentsOf(stored);
+        const status = await statusOf(stored, payments);
+        const { record } = stored;
+        if (filter.status !== undefined && status !== filter.status) continue;
+        if (filter.overdueOn !== undefined && !((status === 'issued' || status === 'partly_paid') && record.dueDate !== null && record.dueDate < filter.overdueOn)) continue;
+        if (filter.type !== undefined && record.type !== filter.type) continue;
+        if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
+        if (filter.from !== undefined && record.issueDate < filter.from) continue;
+        if (filter.to !== undefined && record.issueDate > filter.to) continue;
+        if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
+        rows.push({ ...record, status, paidAmount: paidOf(payments) });
+        if (rows.length === filter.limit) break;
+      }
+      return rows;
+    },
+
+    async ensureSequence(scope, defaults: { pattern: string; reset: SequenceReset }) {
+      const existing = sequenceRows.get(scope);
+      if (existing !== undefined) return existing;
+      parsePattern(defaults.pattern, defaults.reset, options.constraints);
+      const sequence: StoredSequence = { id: id(), scope, pattern: defaults.pattern, nextValue: 1, reset: defaults.reset, lastYear: null, issued: [] };
+      sequenceRows.set(scope, sequence);
+      return sequence;
+    },
+
+    sequences: async () => [...sequenceRows.values()],
+
+    async setSequence(scope, change) {
+      const sequence = sequenceRows.get(scope);
+      if (sequence === undefined) throw new InvoicingError('number_sequence_invalid', 'The sequence does not exist yet.');
+      const highest = sequence.issued.filter((entry) => change.reset === 'never' || entry.year === sequence.lastYear).reduce((max, entry) => Math.max(max, entry.value), 0);
+      if (change.nextValue <= highest) {
+        throw new InvoicingError('number_sequence_invalid', `The next value must be above the last number issued (${highest}).`);
+      }
+      const next: StoredSequence = { ...sequence, pattern: change.pattern, reset: change.reset, nextValue: change.nextValue };
+      sequenceRows.set(scope, next);
+      return next;
+    },
+
+    async peekNumber(scope, issueDate) {
+      const sequence = sequenceRows.get(scope);
+      if (sequence === undefined) return undefined;
+      const { value, year } = nextOf(sequence, issueDate);
+      return { sequenceId: sequence.id, number: formatNumber(sequence.pattern, value, year), value, year };
+    },
+
+    async allocateNumber(scope, issueDate): Promise<AllocatedNumber> {
+      const sequence = sequenceRows.get(scope);
+      if (sequence === undefined) throw new InvoicingError('number_sequence_invalid', 'The sequence does not exist yet.');
+      const { value, year } = nextOf(sequence, issueDate);
+      const number = formatNumber(sequence.pattern, value, year);
+      sequenceRows.set(scope, { ...sequence, issued: [...sequence.issued, { year, value }], nextValue: value + 1, lastYear: year });
+      return { sequenceId: sequence.id, number, value, year };
+    },
+
+    async freeze(documentId, input) {
+      const stored = draftOf(documentId);
+      const fileId = id();
+      stored.file = { id: fileId, ...input.pdf };
+      stored.record = {
+        ...stored.record,
+        status: 'issued',
+        number: input.allocation.number,
+        organizationSnapshot: { ...input.organization },
+        contactSnapshot: input.contact,
+        taxProfileSnapshot: input.taxProfile,
+        legalNotes: input.legalNotes,
+        rendering: input.rendering,
+        acknowledgedWarnings: input.acknowledgedWarnings,
+        renderedPdfFileId: fileId,
+        contentHash: input.pdf.sha256,
+        issuedAt: now().toISOString(),
+        issuedBy: actor,
+      };
+      return detail(stored);
+    },
+
+    async linkCancellation(cancellationId, invoiceId) {
+      const original = documentRows.get(invoiceId);
+      if (original === undefined) throw new InvoicingError('not_found', `No document ${invoiceId}.`);
+      links.push({ from: cancellationId, to: invoiceId, relation: 'cancels' });
+      original.record = { ...original.record, status: 'cancelled' };
+    },
+
+    async addPayment(input) {
+      const stored = documentRows.get(input.documentId);
+      if (stored === undefined) throw new InvoicingError('not_found', `No document ${input.documentId}.`);
+      const payment = { id: id(), documentId: input.documentId, journalEntryId: input.journalEntryId, paymentDate: input.paymentDate, amount: input.amount, role: input.role, allocation: input.allocation, createdAt: now().toISOString() };
+      stored.payments.push(payment);
+      return { ...payment, state: 'draft' as const };
+    },
+
+    getFile: async (documentId) => documentRows.get(documentId)?.file,
+
+    async contactInUse(contactId) {
+      return [...documentRows.values()].some((stored) => stored.record.contactId === contactId);
+    },
+  };
+
+  return { profiles, contacts, documents };
+}

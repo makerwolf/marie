@@ -1,0 +1,362 @@
+/**
+ * The shared logic of the document commands: the country module and tax environment of a date, turning what a person
+ * typed into stored lines with amounts, checking a document (the country rules plus MARIE's own technical checks),
+ * and turning a stored document into command output.
+ */
+import type { CountryRegistry, HandlerContext } from '@marie/core';
+import {
+  OutsideKnowledgeError,
+  type CountryModule,
+  type InvoiceIssue,
+  type IsoDate,
+  type SupplyKind,
+  type TaxCode,
+  type VatScheme,
+} from '@marie/country-api';
+import { LEDGER_STORE, TAX_PROFILE_STORE, organizationOf, type Account, type OrganizationInfo, type TaxProfilePeriod } from '@marie/ledger';
+import type { z } from 'zod';
+import { InvoicingError } from './errors.js';
+import {
+  CONTACT_STORE,
+  DOCUMENT_STORE,
+  ORGANIZATION_PROFILE_STORE,
+  type ContactRecord,
+  type DocumentDetail,
+  type DocumentLineRecord,
+  type DocumentSummary,
+  type Language,
+  type NewDocumentLine,
+  type OrganizationProfile,
+  type OrganizationProfileFields,
+} from './repository.js';
+import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
+import { computeDocumentAmounts, type LineInput, type PriceMode } from './totals.js';
+import { documentOutput, lineInput, parseQuantity, quantityString, type issueOutput } from './schemas.js';
+
+export type LineInputData = z.output<typeof lineInput>;
+export type DocumentOutput = z.output<typeof documentOutput>;
+export type IssueOutput = z.output<typeof issueOutput>;
+
+export const todayOf = (context: HandlerContext): IsoDate => context.now.toISOString().slice(0, 10);
+
+export function addDays(date: IsoDate, days: number): IsoDate {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export interface TaxEnvironment {
+  readonly organization: OrganizationInfo;
+  readonly module: CountryModule;
+  readonly taxPeriod: TaxProfilePeriod;
+  readonly scheme: VatScheme;
+  /** The tax codes valid on the date of supply. */
+  readonly codes: readonly TaxCode[];
+}
+
+/** The country module and the tax profile of the organization for a date of supply. */
+export async function taxEnvironment(context: HandlerContext, countries: CountryRegistry, supplyDate: IsoDate): Promise<TaxEnvironment> {
+  const organization = await organizationOf(context);
+  const module = countries.get(organization.country);
+  const taxPeriod = await context.tx.get(TAX_PROFILE_STORE).at(supplyDate);
+  if (taxPeriod === undefined) {
+    throw new InvoicingError('profile_missing', `No tax profile period covers ${supplyDate}; set one with tax_profile.set.`);
+  }
+  const scheme = module.taxProfile.schemes().find((candidate) => candidate.key === taxPeriod.vatScheme);
+  if (scheme === undefined) throw new InvoicingError('profile_missing', `The VAT scheme ${taxPeriod.vatScheme} is not offered by the country module.`);
+  try {
+    const rateDate = module.tax.rateDate({ paymentDate: supplyDate, supplyDate });
+    return { organization, module, taxPeriod, scheme, codes: module.tax.codes(rateDate.date) };
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
+    throw error;
+  }
+}
+
+export interface HeaderFields {
+  readonly contactId: string;
+  readonly issueDate: IsoDate;
+  readonly serviceFrom: IsoDate;
+  readonly serviceTo: IsoDate;
+  readonly dueDate: IsoDate | null;
+  readonly language: Language;
+  readonly priceMode: PriceMode;
+  readonly headerText: string | null;
+  readonly footerText: string | null;
+  readonly paymentTerms: string | null;
+}
+
+export async function requireContact(context: HandlerContext, contactId: string, options: { allowArchived?: boolean } = {}): Promise<ContactRecord> {
+  const contact = await context.tx.get(CONTACT_STORE).get(contactId);
+  if (contact === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+  if (contact.archivedAt !== null && options.allowArchived !== true) throw new InvoicingError('contact_archived', `The contact "${contact.name}" is archived; unarchive it first.`);
+  return contact;
+}
+
+export async function requireDocument(context: HandlerContext, documentId: string, options: { forUpdate?: boolean } = {}): Promise<DocumentDetail> {
+  const document = await context.tx.get(DOCUMENT_STORE).get(documentId, options);
+  if (document === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
+  return document;
+}
+
+/** The income account new lines are booked on: the organization's choice, else the country module's account for the kind of supply. */
+async function defaultIncomeAccount(context: HandlerContext, environment: TaxEnvironment, profile: OrganizationProfileFields | undefined, kind: SupplyKind, accounts: readonly Account[]): Promise<Account | undefined> {
+  if (profile?.defaultIncomeAccountId !== null && profile?.defaultIncomeAccountId !== undefined) {
+    return accounts.find((account) => account.id === profile.defaultIncomeAccountId);
+  }
+  const templateKey = environment.module.invoiceRules.defaultIncomeAccount(environment.scheme.key, kind);
+  return templateKey === undefined ? undefined : accounts.find((account) => account.templateKey === templateKey && account.active);
+}
+
+export function supplyContextOf(environment: TaxEnvironment, contact: ContactRecord, supplyDate: IsoDate, organizationCountry: string) {
+  return {
+    sellerScheme: environment.scheme.key,
+    supplyDate,
+    buyerCountry: contact.country ?? organizationCountry,
+    buyerIsBusiness: contact.kind === 'company',
+    buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
+    kind: 'service' as SupplyKind,
+  };
+}
+
+const NOT_FOR_INVOICES: ReadonlySet<string> = new Set(['reverse_charge', 'intra_community']);
+
+/** Turns what a person typed into stored lines: defaults filled, rates fixed for the date of supply, amounts computed. */
+export async function materializeLines(
+  context: HandlerContext,
+  environment: TaxEnvironment,
+  contact: ContactRecord,
+  header: Pick<HeaderFields, 'serviceTo' | 'priceMode'>,
+  inputs: readonly LineInputData[],
+  profile: OrganizationProfileFields | undefined,
+): Promise<{ lines: NewDocumentLine[]; totals: ReturnType<typeof computeDocumentAmounts> }> {
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  const resolution = environment.module.tax.resolve(supplyContextOf(environment, contact, header.serviceTo, environment.organization.country));
+  const suggested = resolution.suggestions.find((suggestion) => suggestion.isDefault)?.taxCodeKey;
+  const fallbackAccount = await defaultIncomeAccount(context, environment, profile, 'service', accounts);
+
+  const prepared = inputs.map((input, index) => {
+    const at = `Line ${index + 1}`;
+    const taxCodeKey = input.taxCodeKey ?? suggested;
+    if (taxCodeKey === undefined) {
+      const reason = resolution.noSuggestionReason?.['en'] ?? 'no suggestion';
+      throw new InvoicingError('tax_code_not_allowed', `${at}: the country module suggests no tax code (${reason}). Choose taxCodeKey yourself.`);
+    }
+    const code = environment.codes.find((candidate) => candidate.key === taxCodeKey);
+    if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${taxCodeKey} is not valid on ${header.serviceTo}.`);
+    if (code.direction === 'input' || NOT_FOR_INVOICES.has(code.category)) {
+      throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${taxCodeKey} is for purchases and cannot be used on an invoice.`);
+    }
+    if (!environment.scheme.chargesVat && code.category === 'taxable') {
+      throw new InvoicingError('tax_code_not_allowed', `${at}: the scheme ${environment.scheme.key} charges no VAT; ${taxCodeKey} is a taxable code.`);
+    }
+    const account = input.accountId === undefined ? fallbackAccount : accounts.find((candidate) => candidate.id === input.accountId);
+    if (account === undefined) {
+      throw new InvoicingError('account_not_found', input.accountId === undefined ? `${at}: there is no default income account; give accountId.` : `${at}: no account ${input.accountId}.`);
+    }
+    if (account.kind !== 'income' || !account.active) throw new InvoicingError('invalid_line', `${at}: account ${account.key} must be an active income account.`);
+    const quantityMilli = parseQuantity(input.quantity);
+    if (quantityMilli <= 0) throw new InvoicingError('invalid_line', `${at}: the quantity must be above zero.`);
+    if (input.discountBp !== undefined && input.discountAmount !== undefined) {
+      throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
+    }
+    const amountInput: LineInput = { quantityMilli, unitPrice: input.unitPrice, discountBp: input.discountBp ?? null, discountAmount: input.discountAmount ?? null, taxCodeKey, rateBp: code.rate };
+    return { input, account, quantityMilli, amountInput };
+  });
+
+  let totals: ReturnType<typeof computeDocumentAmounts>;
+  try {
+    totals = computeDocumentAmounts(
+      prepared.map((line) => line.amountInput),
+      header.priceMode,
+    );
+  } catch (error) {
+    if (error instanceof RangeError) throw new InvoicingError('invalid_line', error.message);
+    throw error;
+  }
+  const lines = prepared.map((line, index): NewDocumentLine => {
+    const amounts = totals.lines[index] as (typeof totals.lines)[number];
+    return {
+      position: index + 1,
+      description: line.input.description,
+      quantityMilli: line.quantityMilli,
+      unit: line.input.unit,
+      unitPrice: line.input.unitPrice,
+      discountBp: line.input.discountBp ?? null,
+      discountAmount: line.input.discountAmount ?? null,
+      accountId: line.account.id,
+      taxCodeKey: line.amountInput.taxCodeKey,
+      rateBp: line.amountInput.rateBp,
+      ...amounts,
+    };
+  });
+  return { lines, totals };
+}
+
+/** The line inputs that would recreate a stored draft line (used to recompute when the header changes). */
+export function inputOfLine(line: DocumentLineRecord): LineInputData {
+  return {
+    description: line.description,
+    quantity: quantityString(line.quantityMilli),
+    unit: line.unit,
+    unitPrice: line.unitPrice,
+    ...(line.discountBp !== null && { discountBp: line.discountBp }),
+    ...(line.discountAmount !== null && { discountAmount: line.discountAmount }),
+    accountId: line.accountId,
+    taxCodeKey: line.taxCodeKey,
+  };
+}
+
+const issueId = (messageKey: string, path: string): string => `${messageKey}@${path}`;
+
+function fromCountry(issue: InvoiceIssue): IssueOutput {
+  return { id: issueId(issue.messageKey, issue.path), severity: issue.severity, path: issue.path, messageKey: issue.messageKey, message: { ...issue.message }, source: { ...issue.source } };
+}
+
+const technical = (severity: 'error' | 'warning', path: string, messageKey: string, de: string, en: string): IssueOutput => ({
+  id: issueId(messageKey, path),
+  severity,
+  path,
+  messageKey,
+  message: { 'de-AT': de, en },
+  source: null,
+});
+
+export interface Checked {
+  readonly issues: readonly IssueOutput[];
+  readonly environment: TaxEnvironment;
+  readonly facts: ReturnType<typeof factsOf>;
+}
+
+/**
+ * Everything the issue step checks, for a draft or a document being issued: the country module's invoice rules and
+ * MARIE's technical checks. Read-only.
+ */
+export async function checkDocument(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  view: DocumentView,
+  contact: Pick<ContactRecord, 'name' | 'addressLine1' | 'addressLine2' | 'postalCode' | 'city' | 'country' | 'vatId' | 'kind'> & { archivedAt?: string | null },
+  profile: OrganizationProfileFields | undefined,
+): Promise<Checked> {
+  const environment = await taxEnvironment(context, countries, view.serviceTo);
+  const { module } = environment;
+  const issues: IssueOutput[] = [];
+  const seller = profile === undefined ? undefined : sellerParty(profile);
+  if (profile === undefined || seller === undefined) {
+    issues.push(technical('error', 'organization', 'profile_missing', 'Die Stammdaten der Organisation (Name, Anschrift, UID, Bankverbindung) sind nicht erfasst.', 'The organization profile (name, address, VAT ID, bank details) has not been entered.'));
+  }
+  const buyer = buyerParty(contact);
+  const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null }), buyer, environment.codes);
+  if (profile !== undefined) {
+    try {
+      for (const issue of module.invoiceRules.validate(facts, { sellerScheme: environment.scheme.key, on: view.issueDate })) issues.push(fromCountry(issue));
+    } catch (error) {
+      if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
+      throw error;
+    }
+  }
+  if (contact.archivedAt !== null && contact.archivedAt !== undefined) {
+    issues.push(technical('error', 'contactId', 'contact_archived', 'Der Kontakt ist archiviert.', 'The contact is archived.'));
+  }
+  if (view.currency !== environment.organization.baseCurrency) {
+    issues.push(technical('error', 'currency', 'foreign_currency_unsupported', 'Fremdwährungen werden noch nicht unterstützt.', 'Foreign currencies are not supported yet.'));
+  }
+  if (view.type === 'invoice' && view.totals.gross <= 0) {
+    issues.push(technical('error', 'lines', 'total_not_positive', 'Der Gesamtbetrag muss größer als null sein.', 'The total must be above zero.'));
+  }
+  if (view.dueDate !== null && view.dueDate < view.issueDate) {
+    issues.push(technical('error', 'dueDate', 'due_before_issue', 'Das Zahlungsziel liegt vor dem Rechnungsdatum.', 'The due date is before the issue date.'));
+  }
+  // Identifiers: syntax hints. Never an error: the formats are not verified against an official source.
+  const identifierHints: Array<[string, string | null | undefined, 'vat_id' | 'tax_number', string]> = [
+    ['seller.vatId', profile?.vatId, 'vat_id', environment.organization.country],
+    ['seller.taxNumber', profile?.taxNumber, 'tax_number', environment.organization.country],
+    ['buyer.vatId', contact.vatId, 'vat_id', contact.country ?? environment.organization.country],
+  ];
+  for (const [path, value, kind, countryCode] of identifierHints) {
+    if (value === null || value === undefined || value.trim() === '') continue;
+    const check = module.identifiers.validate(kind, value, countryCode);
+    if (!check.valid) {
+      issues.push({ id: issueId('identifier_format', path), severity: 'warning', path, messageKey: 'identifier_format', message: { ...(check.message ?? { en: 'The identifier does not look right.' }) }, source: null });
+    }
+  }
+  // E-invoice data needs a seller identifier (EN 16931 BR-CO-26): without it the invoice is a plain PDF.
+  if (profile !== undefined && (profile.vatId ?? '').trim() === '' && (profile.taxNumber ?? '').trim() === '') {
+    issues.push(technical('warning', 'seller.taxNumber', 'einvoice_seller_identifier_missing', 'Ohne UID und ohne Steuernummer enthält die Rechnung keine E-Rechnungs-Daten (reines PDF).', 'Without a VAT ID and a tax number the invoice carries no e-invoice data (plain PDF).'));
+  }
+  // The chosen tax codes against what the module can verify.
+  const resolution = module.tax.resolve({
+    sellerScheme: environment.scheme.key,
+    supplyDate: view.serviceTo,
+    buyerCountry: contact.country ?? environment.organization.country,
+    buyerIsBusiness: contact.kind === 'company',
+    buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
+    kind: 'service',
+  });
+  const known = new Set(resolution.suggestions.map((suggestion) => suggestion.taxCodeKey));
+  const codes = [...new Set(view.lines.map((line) => line.taxCodeKey))];
+  for (const code of codes) {
+    if (known.has(code)) continue;
+    const path = `taxCode:${code}`;
+    if (resolution.suggestions.length === 0) {
+      issues.push(technical('warning', path, 'tax_code_without_verified_rule', `Für diesen Fall gibt es keine verifizierte Regel; der Steuercode ${code} wurde von Hand gewählt.`, `There is no verified rule for this case; tax code ${code} was chosen by hand.`));
+    } else {
+      issues.push(technical('warning', path, 'tax_code_differs_from_suggestion', `Der Steuercode ${code} entspricht nicht dem Vorschlag für diesen Kunden.`, `Tax code ${code} is not what is suggested for this customer.`));
+    }
+  }
+  return { issues, environment, facts };
+}
+
+export const hasErrors = (issues: readonly IssueOutput[]): boolean => issues.some((issue) => issue.severity === 'error');
+
+export function describeIssues(issues: readonly IssueOutput[]): string {
+  return issues.map((issue) => `${issue.path}: ${issue.message['en'] ?? Object.values(issue.message)[0] ?? issue.messageKey}`).join(' ');
+}
+
+export async function toDocumentOutput(context: HandlerContext, document: DocumentDetail | (DocumentSummary & { lines?: readonly DocumentLineRecord[] })): Promise<DocumentOutput> {
+  const detail = document as DocumentDetail;
+  const contact = await context.tx.get(CONTACT_STORE).get(document.contactId);
+  const payments = detail.payments ?? [];
+  const paid = 'paidAmount' in document ? document.paidAmount : payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
+  const today = todayOf(context);
+  const open = document.status === 'draft' || document.status === 'cancelled' ? 0 : document.grossTotal - paid;
+  const link = (detail.links ?? []).map((entry) => ({ ...entry }));
+  return documentOutput.parse({
+    id: document.id,
+    type: document.type,
+    status: document.status,
+    overdue: (document.status === 'issued' || document.status === 'partly_paid') && document.dueDate !== null && document.dueDate < today,
+    number: document.number,
+    contactId: document.contactId,
+    contactName: document.contactSnapshot?.name ?? contact?.name ?? '',
+    issueDate: document.issueDate,
+    serviceFrom: document.serviceFrom,
+    serviceTo: document.serviceTo,
+    dueDate: document.dueDate,
+    currency: document.currency,
+    language: document.language,
+    priceMode: document.priceMode,
+    headerText: document.headerText,
+    footerText: document.footerText,
+    paymentTerms: document.paymentTerms,
+    totals: document.totals,
+    paidAmount: paid,
+    openAmount: open,
+    lines: (detail.lines ?? []).map((line) => ({ ...line, quantity: quantityString(line.quantityMilli) })),
+    organizationSnapshot: document.organizationSnapshot,
+    contactSnapshot: document.contactSnapshot,
+    taxProfileSnapshot: document.taxProfileSnapshot,
+    legalNotes: document.legalNotes === null ? null : document.legalNotes.map((note) => ({ ...note })),
+    acknowledgedWarnings: document.acknowledgedWarnings === null ? null : [...document.acknowledgedWarnings],
+    pdfFileId: document.renderedPdfFileId,
+    contentHash: document.contentHash,
+    embeddedXml: document.rendering?.embeddedXml ?? null,
+    xmlSkippedReason: document.rendering?.xmlSkippedReason ?? null,
+    issuedAt: document.issuedAt,
+    payments: payments.map((payment) => ({ ...payment })),
+    links: link,
+    createdAt: document.createdAt,
+  });
+}
+
+export const profileOf = async (context: HandlerContext): Promise<OrganizationProfile | undefined> => context.tx.get(ORGANIZATION_PROFILE_STORE).current();

@@ -1,0 +1,505 @@
+/**
+ * The invoicing commands over in-memory stores with the real Austrian module and the real renderer: defaults, the legal
+ * check, issuing, cancelling, payments and the risk classes. The database rules (triggers, gapless numbers under
+ * concurrency, tenant isolation) and the HTTP and MCP paths are in invoicing.db.test.ts.
+ */
+import {
+  CommandExecutor,
+  CommandRegistry,
+  CountryRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  StoreRegistryHandle,
+  type Actor,
+  type CommandContext,
+  type UnitOfWork,
+} from '@marie/core';
+import { austria } from '@marie/country-at';
+import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
+import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type PaymentState } from '@marie/invoicing';
+import {
+  FILING_STORE,
+  InMemoryFilingRepository,
+  InMemoryLedgerRepository,
+  InMemoryOrganizationRepository,
+  InMemoryTaxProfileRepository,
+  LEDGER_STORE,
+  ORGANIZATION_STORE,
+  TAX_PROFILE_STORE,
+  registerLedgerCommands,
+  registerTaxProfileCommands,
+  registerBookingCommands,
+  type Account,
+} from '@marie/ledger';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { einvoiceRenderer } from './commands.js';
+
+const ORG = '00000000-0000-7000-8000-000000000001';
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read']);
+const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'ledger:write']) };
+const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
+
+function setup(options: { failRender?: boolean } = {}) {
+  const ledger = new InMemoryLedgerRepository();
+  const filings = new InMemoryFilingRepository();
+  const files = new InMemoryFileStore();
+  const accessLog = new InMemoryFileAccessLog(ORG);
+  const audit = new InMemoryAuditLog();
+  const pending = new InMemoryPendingActionStore();
+  const countries = new CountryRegistry();
+  countries.register(austria);
+  const entryState = async (entryId: string): Promise<PaymentState | 'gone'> => {
+    const entry = await ledger.getEntry(entryId);
+    if (entry === undefined) return 'gone';
+    if (entry.status === 'draft') return 'draft';
+    const all = await ledger.listEntries({ limit: 1000 });
+    return all.some((candidate) => candidate.reversesEntryId === entryId && candidate.status === 'posted') ? 'reversed' : 'posted';
+  };
+  const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering() });
+  const tx = new StoreRegistryHandle([
+    [LEDGER_STORE, ledger],
+    [FILING_STORE, filings],
+    [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
+    [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
+    [ORGANIZATION_PROFILE_STORE, stores.profiles],
+    [CONTACT_STORE, stores.contacts],
+    [DOCUMENT_STORE, stores.documents],
+    [FILE_STORE, files],
+    [FILE_ACCESS_LOG, accessLog],
+    [
+      FILE_LOCATOR,
+      {
+        locate: async (fileId: string) => {
+          for (const document of await stores.documents.list({ limit: 100 })) {
+            const file = await stores.documents.getFile(document.id);
+            if (file?.id === fileId) return { ...file, owner: { kind: 'document' as const, id: document.id } };
+          }
+          return undefined;
+        },
+      },
+    ],
+  ]);
+  const unitOfWork: UnitOfWork = {
+    run: (_context, work) => work({ audit, pending, tx, newId: () => crypto.randomUUID(), actAs: () => undefined }),
+  };
+  const registry = new CommandRegistry();
+  registerLedgerCommands(registry);
+  registerTaxProfileCommands(registry, countries);
+  registerBookingCommands(registry, countries);
+  registerInvoicingCommands(registry, countries, {
+    renderer: options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer,
+  });
+  return { ledger, files, accessLog, registry, stores, executor: new CommandExecutor({ registry, unitOfWork }) };
+}
+type Env = ReturnType<typeof setup>;
+
+const run = async (env: Env, name: string, input: unknown, actor: Actor = user, now?: string) => {
+  const result = await env.executor.execute(name, input, context(actor, 'api', now));
+  if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+  return result.output as Record<string, any>;
+};
+const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
+  const result = await env.executor.execute(name, input, context(actor));
+  if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+  return result;
+};
+
+const PROFILE = {
+  legalName: 'Muster Fotografie e.U.',
+  addressLine1: 'Beispielgasse 1',
+  postalCode: '5020',
+  city: 'Salzburg',
+  country: 'AT',
+  vatId: 'ATU12345678',
+  taxNumber: '91 123/4567',
+  email: 'office@muster.example',
+  iban: 'AT611904300234573201',
+  bic: 'BKAUATWW',
+  bankAccountHolder: 'Muster Fotografie e.U.',
+  defaultPaymentDays: 14,
+};
+
+describe('invoice commands (in memory, Austrian module, real renderer)', () => {
+  let env: Env;
+  let incomeId: string;
+  const accounts: Record<string, Account> = {};
+
+  async function install(scheme: 'AT:standard' | 'AT:small_business') {
+    await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template(scheme, '2026-03-15'), systemAccounts: austria.chart.systemAccounts(scheme) });
+    const list = await env.ledger.listAccounts({ activeOnly: false });
+    for (const account of list) accounts[account.templateKey ?? account.key] = account;
+    incomeId = (accounts['AT:ea.revenue_services'] as Account).id;
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: scheme, vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: scheme === 'AT:standard' ? 'net' : 'gross' });
+  }
+
+  const newContact = async (extra: Record<string, unknown> = {}) =>
+    (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'] as Record<string, any>;
+  const draft = async (contactId: string, extra: Record<string, unknown> = {}) =>
+    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }], ...extra });
+
+  beforeEach(async () => {
+    env = setup();
+    await install('AT:standard');
+    await run(env, 'organization_profile.set', PROFILE);
+  });
+
+  it('registers consistently, with the scopes and risk classes of the brief', () => {
+    expect(env.registry.problems()).toEqual([]);
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    expect(byName).toEqual({
+      'organization_profile.get': ['invoices:read', 'read'],
+      'organization_profile.set': ['invoices:write', 'draft'],
+      'contact.create': ['contacts:write', 'draft'],
+      'contact.update': ['contacts:write', 'draft'],
+      'contact.archive': ['contacts:write', 'draft'],
+      'contact.list': ['contacts:read', 'read'],
+      'contact.get': ['contacts:read', 'read'],
+      'number_sequence.list': ['invoices:read', 'read'],
+      'number_sequence.set': ['invoices:issue', 'irreversible'],
+      'invoice.draft.create': ['invoices:write', 'draft'],
+      'invoice.draft.update': ['invoices:write', 'draft'],
+      'invoice.draft.discard': ['invoices:write', 'draft'],
+      'invoice.get': ['invoices:read', 'read'],
+      'invoice.list': ['invoices:read', 'read'],
+      'invoice.validate': ['invoices:read', 'read'],
+      'invoice.preview': ['invoices:read', 'read'],
+      'invoice.get_file': ['files:read', 'read'],
+      'invoice.issue': ['invoices:issue', 'irreversible'],
+      'invoice.cancel': ['invoices:issue', 'irreversible'],
+      'invoice.record_payment': ['ledger:write', 'draft'],
+    });
+  });
+
+  describe('drafts', () => {
+    it('fills the defaults: due date from the organization term, language, 20 % from the resolver, the services income account', async () => {
+      const contact = await newContact();
+      const out = await draft(contact['id']);
+      expect(out).toMatchObject({ status: 'draft', number: null, dueDate: '2026-05-24', language: 'de-AT', priceMode: 'net', overdue: false, openAmount: 0 });
+      expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.standard', rateBp: 2000, accountId: incomeId, net: 1000_00, tax: 200_00, gross: 1200_00, quantity: '1' });
+      expect(out['totals']).toMatchObject({ net: 1000_00, tax: 200_00, gross: 1200_00 });
+    });
+
+    it('takes the payment term and language from the contact, and the service period from the dates given', async () => {
+      const contact = await newContact({ defaultPaymentDays: 30, defaultLanguage: 'en' });
+      const out = await draft(contact['id'], { serviceFrom: '2026-05-01', serviceTo: '2026-05-05' });
+      expect(out).toMatchObject({ dueDate: '2026-06-09', language: 'en', serviceFrom: '2026-05-01', serviceTo: '2026-05-05' });
+    });
+
+    it('suggests no code for a private customer abroad and says to choose by hand; a code chosen by hand needs an acknowledgement', async () => {
+      const contact = await newContact({ kind: 'person', name: 'Jean Dupont', country: 'FR', vatId: null });
+      const refusal = await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'Porträt', unitPrice: 100_00 }] });
+      expect(refusal).toMatchObject({ reason: 'domain_error', code: 'tax_code_not_allowed' });
+      expect(refusal.details).toContain('No verified rule');
+      const out = await draft(contact['id'], { lines: [{ description: 'Porträt', unitPrice: 100_00, taxCodeKey: 'AT:vat.standard' }] });
+      const issues = (await run(env, 'invoice.validate', { id: out['id'] }))['issues'] as Array<{ id: string; severity: string }>;
+      expect(issues.some((issue) => issue.severity === 'warning' && issue.id.startsWith('tax_code_without_verified_rule'))).toBe(true);
+    });
+
+    it('computes gross prices, a percentage and an absolute discount on the server', async () => {
+      const contact = await newContact();
+      const out = await draft(contact['id'], {
+        priceMode: 'gross',
+        lines: [
+          { description: 'A', quantity: '1,5', unit: 'hour', unitPrice: 120_00, discountBp: 1000 },
+          { description: 'B', quantity: '2', unitPrice: 60_00, discountAmount: 5_00 },
+        ],
+      });
+      // gross 120.00 -> net 100.00; 1.5 x 100.00 = 150.00 less 10 % = 135.00. gross 60.00 -> net 50.00; 100.00 less 4.17 (5.00 gross -> 4.17 net) = 95.83.
+      expect(out['lines'].map((l: any) => [l.unitPriceNet, l.discountNet, l.net])).toEqual([[100_00, 15_00, 135_00], [50_00, 4_17, 95_83]]);
+      expect(out['totals']).toMatchObject({ net: 230_83, tax: 46_17 });
+      expect(out['totals']['gross']).toBe(277_00);
+    });
+
+    it('updates (the lines replace the earlier ones), refuses a bad line, and discards without touching the numbers', async () => {
+      const contact = await newContact();
+      const out = await draft(contact['id']);
+      const updated = await run(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'Zwei', unitPrice: 50_00 }, { description: 'Drei', unitPrice: 25_00 }] });
+      expect(updated['lines']).toHaveLength(2);
+      expect(updated['totals']['net']).toBe(75_00);
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.reverse_charge.foreign_service' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', quantity: '0', unitPrice: 100 }] })).toMatchObject({ code: 'invalid_line' });
+      expect(await run(env, 'invoice.draft.discard', { id: out['id'] })).toEqual({ id: out['id'] });
+      expect(await refused(env, 'invoice.get', { id: out['id'] })).toMatchObject({ code: 'not_found' });
+    });
+  });
+
+  describe('checking', () => {
+    it('reports what is missing: no profile, no address, no VAT ID', async () => {
+      const bare = setup();
+      await run(bare, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+      await run(bare, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      const contact = (await run(bare, 'contact.create', { name: 'Kunde', country: 'AT', kind: 'company' }))['contact'];
+      const out = await run(bare, 'invoice.draft.create', { contactId: contact.id, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 1000_00 }] });
+      const checked = await run(bare, 'invoice.validate', { id: out['id'] });
+      expect(checked['canIssue']).toBe(false);
+      expect(checked['issues'].map((i: any) => `${i.severity} ${i.path}`)).toEqual(['error organization']);
+      expect((await refused(bare, 'invoice.issue', { id: out['id'] })).code).toBe('validation_failed');
+
+      await run(bare, 'organization_profile.set', { ...PROFILE, vatId: null, taxNumber: null });
+      const second = await run(bare, 'invoice.validate', { id: out['id'] });
+      const paths = second['issues'].map((i: any) => `${i.severity} ${i.path}`);
+      expect(paths).toContain('error buyer.address');
+      expect(paths).toContain('error seller.vatId');
+      expect(paths).toContain('warning seller.taxNumber');
+    });
+
+    it('cites the provision behind every rule of the country module', async () => {
+      const contact = await newContact({ addressLine1: null, city: null, postalCode: null });
+      const out = await draft(contact['id'], { lines: [{ description: 'x', unitPrice: 1000_00 }] });
+      const checked = await run(env, 'invoice.validate', { id: out['id'] });
+      const issue = checked['issues'].find((i: any) => i.path === 'buyer.address');
+      expect(issue.source).toMatchObject({ reviewedByTaxAdvisor: false, checkedOn: '2026-11-26' });
+      expect(issue.source.url).toContain('Gesetzesnummer=10004873');
+      expect(issue.source.citation).toContain('§ 11 Abs 1 Z 3 lit b UStG');
+    });
+  });
+
+  describe('issuing', () => {
+    it('takes the next number, freezes the snapshots, stores the PDF with the e-invoice inside, and keeps it unchanged', async () => {
+      const contact = await newContact();
+      const first = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      expect(first).toMatchObject({ status: 'issued', number: '2026-0001', embeddedXml: true, xmlSkippedReason: null });
+      expect(first['organizationSnapshot']).toMatchObject({ legalName: 'Muster Fotografie e.U.', vatId: 'ATU12345678' });
+      expect(first['contactSnapshot']).toMatchObject({ name: 'Beispiel Handels GmbH', vatId: 'ATU87654321' });
+      expect(first['taxProfileSnapshot']).toEqual({ scheme: 'AT:standard', vatBasis: 'cash' });
+      expect(first['legalNotes']).toEqual([]);
+
+      const bytes = decodeBase64((await run(env, 'invoice.get_file', { id: first['id'] }))['contentBase64'], 10_000_000);
+      expect(sha256Hex(bytes)).toBe(first['contentHash']);
+      const text = Buffer.from(bytes).toString('latin1');
+      expect(text).toContain('factur-x.xml');
+      expect(text).toContain('<pdfaid:part>3</pdfaid:part>');
+      expect(env.accessLog.entries).toHaveLength(1);
+      expect(env.accessLog.entries[0]).toMatchObject({ documentId: first['id'] });
+
+      const second = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      expect(second['number']).toBe('2026-0002');
+      expect(await refused(env, 'invoice.draft.update', { id: first['id'], headerText: 'x' })).toMatchObject({ code: 'frozen' });
+      expect(await refused(env, 'invoice.draft.discard', { id: first['id'] })).toMatchObject({ code: 'frozen' });
+      expect(await refused(env, 'invoice.issue', { id: first['id'] })).toMatchObject({ code: 'frozen' });
+    });
+
+    it('needs warnings to be acknowledged by id, and records which were', async () => {
+      const contact = await newContact({ vatId: 'ATU1234' });
+      const out = await draft(contact['id']);
+      const refusal = await refused(env, 'invoice.issue', { id: out['id'] });
+      expect(refusal).toMatchObject({ code: 'warnings_not_acknowledged' });
+      expect(refusal.details).toContain('identifier_format@buyer.vatId');
+      const issued = await run(env, 'invoice.issue', { id: out['id'], acknowledgedWarnings: ['identifier_format@buyer.vatId'] });
+      expect(issued['acknowledgedWarnings']).toEqual(['identifier_format@buyer.vatId']);
+    });
+
+    it('a service to an EU business: no Austrian tax, the recipient-liability note with the recipient VAT ID, category AE in the XML', async () => {
+      const contact = await newContact({ name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901', defaultLanguage: 'en' });
+      const out = await draft(contact['id']);
+      expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', rateBp: 0, tax: 0, gross: 1000_00 });
+      const issued = await run(env, 'invoice.issue', { id: out['id'] });
+      expect(issued['legalNotes'][0]).toMatchObject({ key: 'AT:invoice_note.recipient_liable', wordingNeedsReview: true });
+      expect(issued['legalNotes'][0]['texts']['en']).toContain('FR12345678901');
+      expect(issued['embeddedXml']).toBe(true);
+      expect(issued['totals']['tax']).toBe(0);
+    });
+
+    it('a small business: exemption code and note, no tax, and a seller without VAT ID still gets the e-invoice data from its tax number', async () => {
+      env = setup();
+      await install('AT:small_business');
+      await run(env, 'organization_profile.set', { ...PROFILE, vatId: null });
+      const contact = await newContact({ vatId: null });
+      const out = await draft(contact['id']);
+      expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.exempt.small_business', tax: 0 });
+      const issued = await run(env, 'invoice.issue', { id: out['id'] });
+      expect(issued['legalNotes'][0]['key']).toBe('AT:invoice_note.small_business');
+      expect(issued['embeddedXml']).toBe(true);
+      expect(issued['totals']).toMatchObject({ tax: 0, gross: 1000_00 });
+    });
+
+    it('a code without an EN 16931 category still issues: a plain PDF, and the result says so', async () => {
+      // Without a tax number and VAT ID the seller cannot be written as an e-invoice either.
+      await run(env, 'organization_profile.set', { ...PROFILE, taxNumber: null });
+      const contact = await newContact();
+      const first = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'], acknowledgedWarnings: [] });
+      expect(first['embeddedXml']).toBe(true);
+      await run(env, 'organization_profile.set', { ...PROFILE, vatId: null, taxNumber: null });
+      // seller VAT ID missing is an error for a business buyer: use a private buyer, where it is a warning
+      const person = await newContact({ kind: 'person', name: 'Erika Muster', vatId: null });
+      const second = await run(env, 'invoice.issue', { id: (await draft(person['id']))['id'], acknowledgedWarnings: ['seller_vat_id_missing@seller.vatId', 'AT:invoice.seller_vat_id_missing@seller.vatId', 'einvoice_seller_identifier_missing@seller.taxNumber'] });
+      expect(second['embeddedXml']).toBe(false);
+      expect(second['xmlSkippedReason']).toContain('neither a VAT ID nor a tax number');
+    });
+
+    it('a failed render issues nothing and takes no number', async () => {
+      const failing = setup({ failRender: true });
+      env = failing;
+      await install('AT:standard');
+      await run(env, 'organization_profile.set', PROFILE);
+      const contact = await newContact();
+      const out = await draft(contact['id']);
+      expect(await refused(env, 'invoice.issue', { id: out['id'] })).toMatchObject({ code: 'render_failed' });
+      expect((await run(env, 'invoice.get', { id: out['id'] }))['document']['status']).toBe('draft');
+    });
+
+    it('numbers restart every year and never go backwards in time', async () => {
+      const contact = await newContact();
+      await run(env, 'number_sequence.set', { scope: 'invoice', pattern: 'RE-{YY}/{seq:3}', reset: 'yearly', nextValue: 43 });
+      const a = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      const b = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      expect([a['number'], b['number']]).toEqual(['RE-26/043', 'RE-26/044']);
+      expect(await refused(env, 'number_sequence.set', { scope: 'invoice', pattern: 'RE-{YY}/{seq:3}', reset: 'yearly', nextValue: 44 })).toMatchObject({ code: 'number_sequence_invalid' });
+      expect(await refused(env, 'number_sequence.set', { scope: 'invoice', pattern: '{seq:3}', reset: 'yearly', nextValue: 100 })).toMatchObject({ code: 'number_sequence_invalid' });
+    });
+  });
+
+  describe('payments', () => {
+    async function issueTwoLines() {
+      const contact = await newContact();
+      const out = await draft(contact['id'], {
+        lines: [
+          { description: 'Reportage', unitPrice: 333_33, quantity: '3' },
+          { description: 'Nutzungsrechte', unitPrice: 77_77 },
+        ],
+      });
+      return run(env, 'invoice.issue', { id: out['id'] });
+    }
+    const pay = (invoiceId: string, amount: number, paymentDate = '2026-06-03') => run(env, 'invoice.record_payment', { id: invoiceId, paymentDate, amount, account: 'bank' });
+    const entryLines = (entry: Record<string, any>) => entry['lines'] as Array<{ accountId: string; amount: number; tax?: { code: string; baseAmount: number; amount: number; pointDate: string }; documentId?: string }>;
+
+    it('records a draft entry per payment, links the invoice on every line, and the status follows the posting', async () => {
+      const invoice = await issueTwoLines();
+      const gross = invoice['totals']['gross'] as number;
+      const first = await pay(invoice['id'], 500_00);
+      expect(first['document']).toMatchObject({ status: 'issued', paidAmount: 0 });
+      expect(first['entry']).toMatchObject({ status: 'draft', sourceType: 'document' });
+      expect(entryLines(first['entry']).every((line) => line.documentId === invoice['id'])).toBe(true);
+      // tax point = the payment date (cash basis), supply date = the end of the service period
+      expect(entryLines(first['entry']).find((line) => line.tax !== undefined)?.tax?.pointDate).toBe('2026-06-03');
+
+      await run(env, 'journal.post', { id: first['entry'].id });
+      expect(await run(env, 'invoice.get', { id: invoice['id'] }).then((r) => r['document'])).toMatchObject({ status: 'partly_paid', paidAmount: 500_00, openAmount: gross - 500_00 });
+
+      const rest = gross - 500_00;
+      expect(await refused(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-10', amount: rest + 1, account: 'bank' })).toMatchObject({ code: 'overpayment' });
+      const second = await pay(invoice['id'], rest, '2026-06-10');
+      await run(env, 'journal.post', { id: second['entry'].id });
+      const paid = (await run(env, 'invoice.get', { id: invoice['id'] }))['document'];
+      expect(paid).toMatchObject({ status: 'paid', openAmount: 0, paidAmount: gross });
+      expect(await refused(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-11', amount: 1, account: 'bank' })).toMatchObject({ code: 'overpayment' });
+
+      // the two payments add up to the document: income net per line, VAT owed, the money
+      const posted = [first['entry'], second['entry']].flatMap(entryLines);
+      const taxed = posted.filter((line) => line.tax !== undefined);
+      expect(taxed.reduce((sum, line) => sum + (line.tax?.baseAmount ?? 0), 0)).toBe(invoice['totals']['net']);
+      expect(taxed.reduce((sum, line) => sum + (line.tax?.amount ?? 0), 0)).toBe(invoice['totals']['tax']);
+    });
+
+    it('goes back when the draft is discarded or the posted entry reversed', async () => {
+      const invoice = await issueTwoLines();
+      const gross = invoice['totals']['gross'] as number;
+      const one = await pay(invoice['id'], gross);
+      await run(env, 'journal.post', { id: one['entry'].id });
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['status']).toBe('paid');
+      await run(env, 'journal.reverse', { id: one['entry'].id });
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['status']).toBe('issued');
+      const two = await pay(invoice['id'], 100_00);
+      await run(env, 'journal.draft.discard', { id: two['entry'].id });
+      const after = (await run(env, 'invoice.get', { id: invoice['id'] }))['document'];
+      expect(after['payments'].filter((p: any) => p.state !== 'reversed')).toHaveLength(0);
+    });
+
+    it('refuses to pay a draft or a cancelled invoice', async () => {
+      const contact = await newContact();
+      const out = await draft(contact['id']);
+      expect(await refused(env, 'invoice.record_payment', { id: out['id'], paymentDate: '2026-06-03', amount: 100, account: 'bank' })).toMatchObject({ code: 'wrong_status' });
+    });
+  });
+
+  describe('cancelling', () => {
+    it('issues a cancellation with its own number that names the original and mirrors its lines; the original becomes cancelled', async () => {
+      const contact = await newContact();
+      const invoice = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      const result = await run(env, 'invoice.cancel', { id: invoice['id'], reason: 'Falsche Anschrift' });
+      expect(result['cancellation']).toMatchObject({ type: 'cancellation', status: 'issued', number: 'ST-2026-0001', headerText: 'Falsche Anschrift' });
+      expect(result['cancellation']['totals']).toMatchObject({ net: -1000_00, tax: -200_00, gross: -1200_00 });
+      expect(result['cancellation']['lines'][0]).toMatchObject({ quantityMilli: -1000, net: -1000_00 });
+      expect(result['original']).toMatchObject({ status: 'cancelled', openAmount: 0 });
+      expect(result['original']['links']).toEqual([expect.objectContaining({ relation: 'cancels', fromNumber: 'ST-2026-0001', toNumber: '2026-0001' })]);
+      expect(await refused(env, 'invoice.cancel', { id: invoice['id'] })).toMatchObject({ code: 'already_cancelled' });
+      const bytes = decodeBase64((await run(env, 'invoice.get_file', { id: result['cancellation']['id'] }))['contentBase64'], 10_000_000);
+      expect(Buffer.from(bytes).toString('latin1')).toContain('factur-x.xml');
+    });
+
+    it('is refused while a payment is recorded, with the order in the message; allowed again after it was reversed', async () => {
+      const contact = await newContact();
+      const invoice = await run(env, 'invoice.issue', { id: (await draft(contact['id']))['id'] });
+      const paid = await run(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-03', amount: 1200_00, account: 'bank' });
+      const refusal = await refused(env, 'invoice.cancel', { id: invoice['id'] });
+      expect(refusal).toMatchObject({ code: 'has_payments' });
+      expect(refusal.details).toContain('journal.reverse');
+      await run(env, 'journal.post', { id: paid['entry'].id });
+      expect(await refused(env, 'invoice.cancel', { id: invoice['id'] })).toMatchObject({ code: 'has_payments' });
+      await run(env, 'journal.reverse', { id: paid['entry'].id });
+      expect((await run(env, 'invoice.cancel', { id: invoice['id'] }))['original']['status']).toBe('cancelled');
+    });
+  });
+
+  describe('listing', () => {
+    it('filters by status, contact and period, derives overdue, and pages newest first', async () => {
+      const a = await newContact({ name: 'Alpha' });
+      const b = await newContact({ name: 'Beta' });
+      const one = await run(env, 'invoice.issue', { id: (await draft(a['id'], { issueDate: '2026-03-01', dueDate: '2026-03-15' }))['id'] });
+      await run(env, 'invoice.issue', { id: (await draft(b['id'], { issueDate: '2026-04-01', dueDate: '2026-04-15' }))['id'] });
+      await draft(a['id']);
+      const all = await run(env, 'invoice.list', {});
+      expect(all['documents']).toHaveLength(3);
+      expect((await run(env, 'invoice.list', { status: 'draft' }))['documents']).toHaveLength(1);
+      expect((await run(env, 'invoice.list', { contactId: b['id'] }))['documents']).toHaveLength(1);
+      expect((await run(env, 'invoice.list', { from: '2026-03-01', to: '2026-03-31' }))['documents'].map((d: any) => d.number)).toEqual([one['number']]);
+      const overdue = await run(env, 'invoice.list', { status: 'overdue' });
+      expect(overdue['documents'].map((d: any) => [d.number, d.overdue, d.openAmount])).toEqual([['2026-0002', true, 1200_00], ['2026-0001', true, 1200_00]]);
+      const page = await run(env, 'invoice.list', { limit: 2 });
+      expect(page['documents']).toHaveLength(2);
+      expect(page['nextAfterId']).toBe(page['documents'][1].id);
+      expect((await run(env, 'invoice.list', { limit: 2, afterId: page['nextAfterId'] }))['documents']).toHaveLength(1);
+    });
+  });
+
+  describe('contacts', () => {
+    it('searches by name and VAT ID, archives instead of deleting, hints at a malformed VAT ID', async () => {
+      const created = await run(env, 'contact.create', { name: 'Zeta Verlag', vatId: 'atu 1234 5678', country: 'AT' });
+      expect(created['contact']['vatId']).toBe('ATU12345678');
+      const hinted = await run(env, 'contact.create', { name: 'Omega', vatId: 'ATU12', country: 'AT' });
+      expect(hinted['hints']).toEqual([expect.objectContaining({ path: 'vatId', verified: false })]);
+      expect((await run(env, 'contact.list', { search: 'zeta' }))['contacts']).toHaveLength(1);
+      expect((await run(env, 'contact.list', { search: '12345678' }))['contacts']).toHaveLength(1);
+      await run(env, 'contact.archive', { id: created['contact'].id });
+      expect((await run(env, 'contact.list', { search: 'zeta' }))['contacts']).toHaveLength(0);
+      expect((await run(env, 'contact.list', { search: 'zeta', includeArchived: true }))['contacts']).toHaveLength(1);
+      expect(await refused(env, 'invoice.draft.create', { contactId: created['contact'].id, lines: [] })).toMatchObject({ code: 'contact_archived' });
+    });
+  });
+
+  describe('agents', () => {
+    it('may draft, but issuing waits for a human and shows the number to be, the recipient, the totals and the legal notes', async () => {
+      const contact = await newContact({ name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' });
+      const out = await run(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-05-10', lines: [{ description: 'Reportage', unitPrice: 950_00 }] }, agent);
+      const held = await env.executor.execute('invoice.issue', { id: out['id'] }, context(agent, 'mcp'));
+      expect(held.status).toBe('confirmation_required');
+      const preview = (held as { preview: any }).preview.wouldIssue;
+      expect(preview).toMatchObject({
+        numberToBe: '2026-0001',
+        recipient: { name: 'Client SARL', vatId: 'FR12345678901' },
+        totals: { net: 950_00, tax: 0, gross: 950_00 },
+        canIssue: true,
+        embeddedXml: true,
+      });
+      expect(preview.requiredNotes[0].key).toBe('AT:invoice_note.recipient_liable');
+      expect(preview.requiredNotes[0].texts['de-AT']).toContain('FR12345678901');
+      // nothing was issued
+      expect((await run(env, 'invoice.get', { id: out['id'] }))['document']['status']).toBe('draft');
+      // a human releases it
+      const approved = await env.executor.approve((held as { pendingActionId: string }).pendingActionId, context(user));
+      expect(approved, JSON.stringify(approved)).toMatchObject({ status: 'executed' });
+      expect((await run(env, 'invoice.get', { id: out['id'] }))['document']).toMatchObject({ status: 'issued', number: '2026-0001' });
+    });
+  });
+});

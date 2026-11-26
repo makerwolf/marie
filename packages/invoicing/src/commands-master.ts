@@ -1,0 +1,266 @@
+/**
+ * Master data commands: the organization's own data as printed on invoices, contacts, and the number sequences.
+ *
+ * Scopes: `invoices:read` / `invoices:write` for the profile, `contacts:read` / `contacts:write` for contacts,
+ * `invoices:issue` for changing a number sequence (it decides what legal numbers look like).
+ */
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { LEDGER_STORE, organizationOf } from '@marie/ledger';
+import { z } from 'zod';
+import { InvoicingError } from './errors.js';
+import { parsePattern } from './numbering.js';
+import {
+  CONTACT_STORE,
+  DOCUMENT_STORE,
+  ORGANIZATION_PROFILE_STORE,
+  type ContactFields,
+  type ContactRecord,
+  type IssuableType,
+  type NumberSequence,
+} from './repository.js';
+import { contactFieldsInput, contactOutput, hintOutput, id, profileFieldsInput, profileOutput } from './schemas.js';
+
+type Hint = z.output<typeof hintOutput>;
+
+/** Syntax hints for the identifiers of a contact or of the organization. Never a refusal. */
+async function identifierHints(context: HandlerContext, countries: CountryRegistry, entries: ReadonlyArray<{ path: string; kind: 'vat_id' | 'tax_number'; value: string | null; country: string | null }>): Promise<Hint[]> {
+  const organization = await organizationOf(context);
+  const module = countries.get(organization.country);
+  const hints: Hint[] = [];
+  for (const entry of entries) {
+    if (entry.value === null || entry.value.trim() === '') continue;
+    const check = module.identifiers.validate(entry.kind, entry.value, entry.country ?? organization.country);
+    if (!check.valid) hints.push({ path: entry.path, message: { ...(check.message ?? { en: 'The identifier does not look right.' }) }, verified: check.formatVerified });
+  }
+  return hints;
+}
+
+async function normalizedVatId(context: HandlerContext, countries: CountryRegistry, value: string | null, countryCode: string | null): Promise<string | null> {
+  if (value === null) return null;
+  const organization = await organizationOf(context);
+  const check = countries.get(organization.country).identifiers.validate('vat_id', value, countryCode ?? organization.country);
+  return check.valid && check.normalized !== undefined ? check.normalized : value.trim();
+}
+
+const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input });
+
+const sequenceOutput = z.object({
+  id,
+  scope: z.enum(['invoice', 'cancellation']),
+  pattern: z.string(),
+  nextValue: z.int(),
+  reset: z.enum(['never', 'yearly']),
+  lastYear: z.int().nullable(),
+  /** What the next number of this series would look like (for an issue date today). */
+  example: z.string().nullable(),
+});
+
+export const DEFAULT_SEQUENCES: Readonly<Record<IssuableType, { pattern: string; reset: 'never' | 'yearly' }>> = {
+  invoice: { pattern: '{YYYY}-{seq:4}', reset: 'yearly' },
+  cancellation: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly' },
+};
+
+async function sequenceView(context: HandlerContext, sequence: NumberSequence): Promise<z.output<typeof sequenceOutput>> {
+  const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber(sequence.scope, context.now.toISOString().slice(0, 10));
+  return sequenceOutput.parse({ ...sequence, example: peeked?.number ?? null });
+}
+
+export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'organization_profile.get',
+      description:
+        'The organization\'s own data as printed on invoices: legal name, address, VAT ID, tax number, contact data, bank details, ' +
+        'footer text. `current` is null until it is set. `missing` lists what an invoice needs and the profile lacks.',
+      input: z.object({ includeHistory: z.boolean().default(false) }),
+      output: z.object({ current: profileOutput.nullable(), history: z.array(profileOutput), missing: z.array(z.string()) }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const repo = context.tx.get(ORGANIZATION_PROFILE_STORE);
+        const current = (await repo.current()) ?? null;
+        const missing =
+          current === null
+            ? ['legalName', 'address', 'vatIdOrTaxNumber', 'iban']
+            : [
+                ...((current.vatId ?? '') === '' && (current.taxNumber ?? '') === '' ? ['vatIdOrTaxNumber'] : []),
+                ...((current.iban ?? '') === '' ? ['iban'] : []),
+              ];
+        return { current: current === null ? null : profileOutput.parse(current), history: input.includeHistory ? (await repo.history()).map((p) => profileOutput.parse(p)) : [], missing };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'organization_profile.set',
+      description:
+        'Set the organization\'s data as printed on invoices. The previous version is kept as history; invoices already issued keep ' +
+        'their own snapshot and never change. Give every field you want to keep. Identifier formats are checked as hints (hints in the result).',
+      input: profileFieldsInput,
+      output: z.object({ profile: profileOutput, hints: z.array(hintOutput) }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'organization_profile.set',
+      handler: async (input, context) => {
+        const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        if (input.defaultIncomeAccountId !== null) {
+          const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          const account = accounts.find((candidate) => candidate.id === input.defaultIncomeAccountId);
+          if (account === undefined || account.kind !== 'income') throw new InvoicingError('account_not_found', 'defaultIncomeAccountId must be an income account.');
+        }
+        const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).replace({ ...input, vatId });
+        const hints = await identifierHints(context, countries, [
+          { path: 'vatId', kind: 'vat_id', value: vatId, country: input.country },
+          { path: 'taxNumber', kind: 'tax_number', value: input.taxNumber, country: input.country },
+        ]);
+        return { profile: profileOutput.parse(profile), hints };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact.create',
+      description: 'Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record.',
+      input: contactFieldsInput,
+      output: z.object({ contact: contactOutput, hints: z.array(hintOutput) }),
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact.archive',
+      handler: async (input, context) => {
+        const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        const contact = await context.tx.get(CONTACT_STORE).create(contactFields({ ...input, vatId }));
+        const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: input.country }]);
+        return { contact: contactOutput.parse(contact), hints };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact.update',
+      description: 'Change a contact. Give the whole contact as it should be (as contact.create); documents already issued keep the data they were issued with.',
+      input: contactFieldsInput.extend({ id }),
+      output: z.object({ contact: contactOutput, hints: z.array(hintOutput) }),
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact.update',
+      handler: async ({ id: contactId, ...fields }, context) => {
+        const repo = context.tx.get(CONTACT_STORE);
+        if ((await repo.get(contactId)) === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+        const vatId = await normalizedVatId(context, countries, fields.vatId, fields.country);
+        const contact = await repo.update(contactId, contactFields({ ...fields, vatId }));
+        const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: fields.country }]);
+        return { contact: contactOutput.parse(contact), hints };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact.archive',
+      description: 'Archive a contact (or bring it back with archived: false). Contacts are never deleted: documents refer to them.',
+      input: z.object({ id, archived: z.boolean().default(true) }),
+      output: contactOutput,
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact.archive',
+      handler: async (input, context) => contactOutput.parse(await context.tx.get(CONTACT_STORE).setArchived(input.id, input.archived)),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact.get',
+      description: 'One contact, with whether any document uses it.',
+      input: z.object({ id }),
+      output: z.object({ contact: contactOutput, inUse: z.boolean() }),
+      scope: 'contacts:read',
+      risk: 'read',
+      handler: async ({ id: contactId }, context) => {
+        const contact = await context.tx.get(CONTACT_STORE).get(contactId);
+        if (contact === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+        return { contact: contactOutput.parse(contact), inUse: await context.tx.get(DOCUMENT_STORE).contactInUse(contactId) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact.list',
+      description: 'List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).',
+      input: z.object({
+        search: z.string().trim().min(1).max(200).optional(),
+        isCustomer: z.boolean().optional(),
+        isSupplier: z.boolean().optional(),
+        includeArchived: z.boolean().default(false),
+        limit: z.int().min(1).max(200).default(50),
+        after: z.object({ name: z.string(), id }).optional(),
+      }),
+      output: z.object({ contacts: z.array(contactOutput), next: z.object({ name: z.string(), id }).nullable() }),
+      scope: 'contacts:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const rows: readonly ContactRecord[] = await context.tx.get(CONTACT_STORE).list({
+          search: input.search,
+          isCustomer: input.isCustomer,
+          isSupplier: input.isSupplier,
+          includeArchived: input.includeArchived,
+          limit: input.limit,
+          after: input.after,
+        });
+        const last = rows.at(-1);
+        return { contacts: rows.map((row) => contactOutput.parse(row)), next: rows.length === input.limit && last !== undefined ? { name: last.name, id: last.id } : null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'number_sequence.list',
+      description: 'The number sequences of invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued.',
+      input: z.object({}),
+      output: z.object({ sequences: z.array(sequenceOutput), defaults: z.record(z.string(), z.object({ pattern: z.string(), reset: z.enum(['never', 'yearly']) })) }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const sequences = await context.tx.get(DOCUMENT_STORE).sequences();
+        return { sequences: await Promise.all(sequences.map((sequence) => sequenceView(context, sequence))), defaults: { ...DEFAULT_SEQUENCES } };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'number_sequence.set',
+      description:
+        'Set the pattern, restart rule and next value of a number sequence, e.g. to continue the numbers of an earlier system. A pattern has literal characters, ' +
+        '{YYYY} or {YY} and exactly one counter {seq:N}. The next value cannot be set at or below a number already issued in the series (numbers are never reused). ' +
+        'The country module limits length and characters.',
+      input: z.object({
+        scope: z.enum(['invoice', 'cancellation']),
+        pattern: z.string().min(3).max(60),
+        reset: z.enum(['never', 'yearly']),
+        nextValue: z.int().min(1).max(999_999_999),
+      }),
+      output: sequenceOutput,
+      scope: 'invoices:issue',
+      // Legal numbers: what is issued with them cannot be taken back.
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const organization = await organizationOf(context);
+        const constraints = countries.get(organization.country).invoiceRules.numbering();
+        try {
+          parsePattern(input.pattern, input.reset, constraints);
+        } catch (error) {
+          if (error instanceof RangeError) throw new InvoicingError('number_sequence_invalid', error.message);
+          throw error;
+        }
+        const repo = context.tx.get(DOCUMENT_STORE);
+        await repo.ensureSequence(input.scope, DEFAULT_SEQUENCES[input.scope]);
+        return sequenceView(context, await repo.setSequence(input.scope, { pattern: input.pattern, reset: input.reset, nextValue: input.nextValue }));
+      },
+    }),
+  );
+}

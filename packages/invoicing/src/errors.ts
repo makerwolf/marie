@@ -1,0 +1,36 @@
+import { DomainError } from '@marie/core';
+
+export type InvoicingErrorCode =
+  | 'not_found'
+  | 'contact_not_found'
+  | 'contact_archived'
+  | 'account_not_found'
+  | 'wrong_status'
+  | 'frozen'
+  | 'invalid_input'
+  | 'invalid_line'
+  | 'tax_code_not_allowed'
+  | 'profile_missing'
+  | 'validation_failed'
+  | 'warnings_not_acknowledged'
+  | 'render_failed'
+  | 'number_sequence_invalid'
+  | 'number_conflict'
+  | 'has_payments'
+  | 'already_cancelled'
+  | 'nothing_to_cancel'
+  | 'overpayment'
+  | 'invalid_payment'
+  | 'period_filed'
+  | 'foreign_currency_unsupported'
+  | 'outside_knowledge'
+  | 'preview_not_found'
+  | 'file_not_found';
+
+/** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
+export class InvoicingError extends DomainError<InvoicingErrorCode> {
+  constructor(code: InvoicingErrorCode, message: string) {
+    super(code, message);
+    this.name = 'InvoicingError';
+  }
+}

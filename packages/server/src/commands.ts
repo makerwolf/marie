@@ -1,15 +1,25 @@
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
+import { renderIssuedInvoice } from '@marie/einvoice';
+import { registerInvoicingCommands, type InvoiceRenderer } from '@marie/invoicing';
 import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
+/** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
+export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssuedInvoice(input) };
+
+export interface CommandRegistryOptions extends ReceiptCommandOptions {
+  /** Replaces the renderer (a test makes it fail to see that nothing is issued). */
+  readonly renderer?: InvoiceRenderer;
+}
+
 /**
  * The country modules and the command registry of this installation: every
- * ledger command and every receipt command, with the country modules they
- * resolve through the registry. This is the one place that knows both the
- * country module and the ledger.
+ * ledger command, every receipt command and every invoicing command, with the
+ * country modules they resolve through the registry. This is the one place
+ * that knows both the country module and the ledger.
  */
-export function createCommandRegistry(options: ReceiptCommandOptions = {}): { readonly countries: CountryRegistry; readonly registry: CommandRegistry } {
+export function createCommandRegistry(options: CommandRegistryOptions = {}): { readonly countries: CountryRegistry; readonly registry: CommandRegistry } {
   const countries = new CountryRegistry();
   countries.register(austria);
   const registry = new CommandRegistry();
@@ -18,6 +28,7 @@ export function createCommandRegistry(options: ReceiptCommandOptions = {}): { re
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
+  registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer });
   registerImportCommands(registry);
   registerAgentCommands(registry);
   const problems = registry.problems();

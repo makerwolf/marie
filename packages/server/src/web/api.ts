@@ -7,11 +7,10 @@
  * An unauthenticated caller never makes the server read a large body.
  */
 import { CommandExecutor, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
-import { FileError, base64Length } from '@marie/files';
+import { FileError, base64Length, decodeBase64, readFileContent } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
 type Db = ReturnType<typeof createDatabase>;
-import { ReceiptError, readStoredFile } from '@marie/receipts';
 import { sniffMimeType } from '@marie/files';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -413,9 +412,9 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     let content;
     try {
       // Authorised, read and logged in one transaction: no bytes leave without an entry in the file access log.
-      content = await unitOfWork.run(context, (scope) => readStoredFile({ ...context, tx: scope.tx }, { fileId }));
+      content = await unitOfWork.run(context, (scope) => readFileContent({ ...context, tx: scope.tx }, fileId));
     } catch (error) {
-      if (error instanceof ReceiptError && error.code === 'file_not_found') throw new HttpError(404, 'file_not_found', 'No such file.');
+      if (error instanceof FileError && error.code === 'file_not_found') throw new HttpError(404, 'file_not_found', 'No such file.');
       return internalError(res, 'GET /api/files', error instanceof FileError ? new Error(`${error.code}: ${error.message}`) : error);
     }
     // The type was decided from the bytes when the file came in; decide again from the bytes, and serve anything
@@ -437,6 +436,34 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     res.end(Buffer.from(content.bytes));
+  });
+
+  // A draft invoice as a PDF, rendered on demand and never stored: nothing to clean up, nothing outlives the request.
+  route('GET', '/api/invoices/([0-9a-f-]{36})/preview\\.pdf', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const invoiceId = info.segments[3] as string;
+    let result;
+    try {
+      result = await executor.execute('invoice.preview', { id: invoiceId }, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'invoice.preview', error);
+    }
+    if (result.status !== 'executed') {
+      const mapped = toHttpResult(result);
+      sendJson(res, mapped.status, mapped.body, mapped.headers);
+      return;
+    }
+    const bytes = decodeBase64((result.output as { contentBase64: string }).contentBase64, 64 * 1024 * 1024);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': bytes.length,
+      'Content-Disposition': contentDisposition('inline', 'draft-preview.pdf'),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(bytes));
   });
 
   // --- dispatch -----------------------------------------------------------------------------------

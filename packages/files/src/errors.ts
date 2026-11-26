@@ -11,7 +11,9 @@ export type FileErrorCode =
   /** The bytes under the key do not hash to what the key and the database say. */
   | 'blob_corrupt'
   /** The store holds different bytes under a key that must be unique to these bytes. Never overwritten. */
-  | 'blob_conflict';
+  | 'blob_conflict'
+  /** No stored file has this id in the organization. */
+  | 'file_not_found';
 
 /** A file was refused or cannot be read. The message never contains a path. */
 export class FileError extends DomainError<FileErrorCode> {

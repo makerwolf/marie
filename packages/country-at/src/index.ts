@@ -30,8 +30,11 @@ import {
 import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
+import { NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
+import { invoiceFixtures } from './invoicing-fixtures.js';
 
 export { E1A } from './chart.js';
+export { AT_TAX_CODES, EU_MEMBER_STATES, invoiceSources } from './invoicing.js';
 
 const ris = (lawNumber: number, paragraph: string) =>
   `https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=${lawNumber}&Paragraf=${paragraph}`;
@@ -127,6 +130,8 @@ const domesticSource = (rateLine: string, item: string) =>
 const taxCodes: readonly TaxCode[] = [
   {
     key: 'AT:vat.standard',
+    // Rate-based supply: category S ("Standard rate" of the EN 16931 code list, used for every rate above zero).
+    en16931Category: 'S',
     labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' },
     direction: 'both',
     category: 'taxable',
@@ -138,6 +143,8 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_13',
+    // Rate-based supply: category S ("Standard rate" of the EN 16931 code list, used for every rate above zero).
+    en16931Category: 'S',
     labels: { 'de-AT': '13 % ermäßigter Satz', en: '13% reduced rate' },
     direction: 'both',
     category: 'taxable',
@@ -149,6 +156,8 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_10',
+    // Rate-based supply: category S ("Standard rate" of the EN 16931 code list, used for every rate above zero).
+    en16931Category: 'S',
     labels: { 'de-AT': '10 % ermäßigter Satz', en: '10% reduced rate' },
     direction: 'both',
     category: 'taxable',
@@ -160,6 +169,8 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_4_9',
+    // Rate-based supply: category S ("Standard rate" of the EN 16931 code list, used for every rate above zero).
+    en16931Category: 'S',
     labels: { 'de-AT': '4,9 % Sondersatz', en: '4.9% special rate' },
     direction: 'both',
     category: 'taxable',
@@ -171,6 +182,8 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.special_19',
+    // Rate-based supply: category S ("Standard rate" of the EN 16931 code list, used for every rate above zero).
+    en16931Category: 'S',
     labels: { 'de-AT': '19 % Sondersatz', en: '19% special rate' },
     direction: 'both',
     category: 'taxable',
@@ -182,6 +195,9 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.exempt.small_business',
+    // Validated technically in docs/spikes/0001-hybrid-invoice.md (sample 3); the tax classification is to be confirmed (Q-13).
+    en16931Category: 'E',
+    invoiceNoteKey: NOTE_SMALL_BUSINESS,
     labels: { 'de-AT': 'Steuerfrei – Kleinunternehmer', en: 'Exempt – small business' },
     direction: 'output',
     category: 'small_business',
@@ -245,7 +261,9 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'output',
     category: 'outside_scope',
     rate: 0,
-    invoiceNoteKey: 'AT:invoice_note.recipient_liable',
+    invoiceNoteKey: NOTE_RECIPIENT_LIABLE,
+    // Validated technically in docs/spikes/0001-hybrid-invoice.md (sample 2); the tax classification is to be confirmed (Q-13).
+    en16931Category: 'AE',
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 11 Abs 1a UStG', `${USTG_URL('3a')} ; ${USTG_URL('11')}`),
   },
@@ -650,7 +668,14 @@ export const austria: CountryModule = {
     },
     taxPointDate,
     rateDate,
+    resolve: resolveTax,
   },
+
+  invoiceRules,
+
+  identifiers: { validate: validateIdentifier },
+
+  invoiceTexts: { labels: invoiceLabels },
 
   forms: {
     versions(on) {
@@ -696,7 +721,7 @@ export const austria: CountryModule = {
   },
 
   conformance: {
-    fixtures: () => fixtures,
+    fixtures: () => [...fixtures, ...invoiceFixtures],
   },
 };
 export * from "./uva/index.js";

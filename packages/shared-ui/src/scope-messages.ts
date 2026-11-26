@@ -34,8 +34,28 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     en: { title: 'Capture and edit receipts', text: 'Add and change receipts, mark them ready, reject them and prepare draft entries from them.' },
   },
   'files:read': {
-    'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },
-    en: { title: 'Read receipt files', text: 'Fetch the content of receipt files (PDF, images). Every access is recorded in the access log.' },
+    'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien und der ausgestellten Rechnungen (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },
+    en: { title: 'Read receipt files', text: 'Fetch the content of receipt files and issued invoices (PDF, images). Every access is recorded in the access log.' },
+  },
+  'contacts:read': {
+    'de-AT': { title: 'Kontakte ansehen', text: 'Kunden und Lieferanten mit Anschrift, UID und Zahlungsbedingungen lesen.' },
+    en: { title: 'View contacts', text: 'Read customers and suppliers with address, VAT ID and payment terms.' },
+  },
+  'contacts:write': {
+    'de-AT': { title: 'Kontakte anlegen und ändern', text: 'Kontakte anlegen, ändern und archivieren. Bereits ausgestellte Rechnungen behalten ihre Daten.' },
+    en: { title: 'Create and edit contacts', text: 'Create, change and archive contacts. Invoices already issued keep their data.' },
+  },
+  'invoices:read': {
+    'de-AT': { title: 'Rechnungen ansehen', text: 'Rechnungen mit Positionen, Beträgen, Status und Zahlungen lesen, Entwürfe prüfen und als Vorschau ansehen, eigene Firmendaten und Nummernkreise lesen.' },
+    en: { title: 'View invoices', text: 'Read invoices with lines, amounts, status and payments, check drafts and preview them, read your own business data and number series.' },
+  },
+  'invoices:write': {
+    'de-AT': { title: 'Rechnungsentwürfe vorbereiten', text: 'Rechnungsentwürfe anlegen, ändern und verwerfen und die Firmendaten für Rechnungen pflegen. Ausstellen und Stornieren sind eine eigene Berechtigung.' },
+    en: { title: 'Prepare invoice drafts', text: 'Create, change and discard invoice drafts and maintain your business data for invoices. Issuing and cancelling are a permission of their own.' },
+  },
+  'invoices:issue': {
+    'de-AT': { title: 'Rechnungen ausstellen und stornieren', text: 'Rechnungen mit fortlaufender Nummer ausstellen, stornieren und Nummernkreise einstellen. Eine ausgestellte Rechnung lässt sich nicht mehr ändern; jede dieser Handlungen wartet auf Ihre Freigabe.' },
+    en: { title: 'Issue and cancel invoices', text: 'Issue invoices with a consecutive number, cancel them and set number series. An issued invoice can no longer be changed; each of these actions waits for your approval.' },
   },
   'filings:write': {
     'de-AT': { title: 'Voranmeldungen vorbereiten', text: 'Umsatzsteuervoranmeldungen als Entwurf berechnen und verwerfen. „Als eingereicht markieren“ und Korrekturen warten auf Ihre Freigabe.' },

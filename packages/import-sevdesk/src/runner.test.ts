@@ -14,7 +14,7 @@ import {
   type ExecutionResult,
   type UnitOfWork,
 } from '@marie/core';
-import { OutsideKnowledgeError, type CountryModule, type SourceRef } from '@marie/country-api';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore } from '@marie/files';
 import {
   FILING_STORE,
@@ -49,6 +49,7 @@ const toy: CountryModule = {
   tax: {
     codes: () => [],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
@@ -65,6 +66,7 @@ const toy: CountryModule = {
     },
   },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: {
     retainUntil: (_type, relatesTo) => {
       if (relatesTo < '2024-01-01') throw new OutsideKnowledgeError('XX', relatesTo, '2024-01-01', '2030-12-31');
