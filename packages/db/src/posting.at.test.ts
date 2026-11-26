@@ -26,6 +26,7 @@ function chart(schemeKey: string, without: readonly string[] = []): Account[] {
       deductibleBp: spec.deductibleBasisPoints ?? 10_000,
       visibleInSimpleMode: spec.visibleInSimpleMode,
       parentId: null,
+      imported: false,
     }));
 }
 

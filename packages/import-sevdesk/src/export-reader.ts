@@ -1,0 +1,118 @@
+/**
+ * Reading an export directory as `scripts/sevdesk-export.mjs` writes it: one JSON file per resource (`{total, objects}`)
+ * and, under `files/`, `voucher-<voucher id>.<ext>`. This is the only part of the import that touches the file system
+ * besides the runner reading file bytes. Nothing here prints or returns record values in a message: failures are
+ * reported by resource name only.
+ */
+import { createHash } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { FileError, checkUpload } from '@marie/files';
+
+/** Resource name to the file the export script writes it to. */
+export const RESOURCE_FILES = {
+  vouchers: 'vouchers.json',
+  voucherPositions: 'voucherPositions.json',
+  invoices: 'invoices.json',
+  invoicePositions: 'invoicePositions.json',
+  checkAccounts: 'checkAccounts.json',
+  checkAccountTransactions: 'checkAccountTransactions.json',
+  transactionLog: 'undocumented_CheckAccountTransactionLog.json',
+  accountingTypes: 'undocumented_AccountingType.json',
+} as const;
+export type ResourceName = keyof typeof RESOURCE_FILES;
+export const RESOURCE_NAMES = Object.keys(RESOURCE_FILES) as ResourceName[];
+
+/**
+ * Without these the import would silently produce something different from what sevdesk reported (no payments, no
+ * positions): a run that applies a plan refuses to start when one is missing. The accounting types only give names.
+ */
+export const ESSENTIAL_RESOURCES: readonly ResourceName[] = ['vouchers', 'voucherPositions', 'invoices', 'invoicePositions', 'checkAccounts', 'checkAccountTransactions', 'transactionLog'];
+
+export interface ExportData {
+  readonly rows: Readonly<Record<ResourceName, readonly unknown[]>>;
+  /** Resources whose file is not in the directory. */
+  readonly missing: readonly ResourceName[];
+  /** Resources whose file is there but not of the shape `{objects: [...]}` or `[...]`. */
+  readonly unreadable: readonly ResourceName[];
+  /** Voucher id to the name of its file under `files/`. */
+  readonly voucherFiles: ReadonlyMap<string, string>;
+}
+
+function isMissing(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'ENOENT';
+}
+
+export async function loadExport(exportDir: string): Promise<ExportData> {
+  const rows = {} as Record<ResourceName, unknown[]>;
+  const missing: ResourceName[] = [];
+  const unreadable: ResourceName[] = [];
+  for (const name of RESOURCE_NAMES) {
+    rows[name] = [];
+    let text: string;
+    try {
+      text = await readFile(join(exportDir, RESOURCE_FILES[name]), 'utf8');
+    } catch (error) {
+      if (isMissing(error)) missing.push(name);
+      else unreadable.push(name);
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(text);
+      const objects = Array.isArray(parsed) ? parsed : (parsed as { objects?: unknown } | null)?.objects;
+      if (Array.isArray(objects)) rows[name] = objects;
+      else unreadable.push(name);
+    } catch {
+      unreadable.push(name);
+    }
+  }
+
+  const voucherFiles = new Map<string, string>();
+  try {
+    for (const entry of await readdir(join(exportDir, 'files'))) {
+      const match = /^voucher-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
+      if (match?.[1] !== undefined && !voucherFiles.has(match[1])) voucherFiles.set(match[1], entry);
+    }
+  } catch {
+    // no files folder: every voucher is imported without a file and counted so
+  }
+  return { rows, missing, unreadable, voucherFiles };
+}
+
+export type FileCheck =
+  | { readonly ok: true; readonly sha256: string; readonly size: number; readonly mimeType: string }
+  | { readonly ok: false; readonly reason: 'file_empty' | 'file_type_unsupported' | 'file_too_large' | 'file_unreadable' };
+
+/** Type from the first bytes (never from the name), size, SHA-256. */
+export function checkFileBytes(bytes: Uint8Array, maxBytes: number): FileCheck {
+  try {
+    const mimeType = checkUpload(bytes, { maxBytes });
+    return { ok: true, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, mimeType };
+  } catch (error) {
+    const code = error instanceof FileError ? error.code : undefined;
+    return { ok: false, reason: code === 'empty_file' ? 'file_empty' : code === 'file_too_large' ? 'file_too_large' : 'file_type_unsupported' };
+  }
+}
+
+/**
+ * Looks at every voucher file once. The result is what the plan needs to decide which vouchers get a file; the bytes
+ * are read again when the file is stored.
+ */
+export async function inspectFiles(exportDir: string, files: ReadonlyMap<string, string>, maxBytes: number): Promise<Map<string, FileCheck>> {
+  const checks = new Map<string, FileCheck>();
+  for (const [voucherId, name] of files) {
+    let bytes: Uint8Array;
+    try {
+      bytes = await readFile(join(exportDir, 'files', name));
+    } catch {
+      checks.set(voucherId, { ok: false, reason: 'file_unreadable' });
+      continue;
+    }
+    checks.set(voucherId, checkFileBytes(bytes, maxBytes));
+  }
+  return checks;
+}
+
+export async function readVoucherFile(exportDir: string, fileName: string): Promise<Uint8Array> {
+  return readFile(join(exportDir, 'files', fileName));
+}

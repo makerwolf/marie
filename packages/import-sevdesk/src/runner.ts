@@ -1,0 +1,298 @@
+/**
+ * Applies a plan through MARIE's command layer, as the human actor the caller supplies: every account, receipt and
+ * entry is made by a command (validated, audited, one transaction each, external reference written with the record).
+ * The runner knows no database and no file system path: it talks to an `execute` function and a file reader.
+ *
+ * Order: accounts, receipts (with their files), entries, then the accounts are archived and the years closed. A run
+ * that stops half-way leaves consistent records (each command is atomic) and no closed year; running again skips
+ * what exists (the plan is matched to the external references) and continues. A year is closed only when nothing
+ * in it failed.
+ */
+import type { ExecutionResult } from '@marie/core';
+import { encodeBase64 } from '@marie/files';
+import { Problems, rejectedReason, type RecordKind } from './reasons.js';
+import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
+import type { AppliedSummary } from './report.js';
+
+export interface RunnerPorts {
+  /** Runs one command as the importing user. */
+  execute(name: string, input: unknown): Promise<ExecutionResult>;
+  /** The bytes of a voucher file of the export, by the name the plan holds. */
+  readFile(fileName: string): Promise<Uint8Array>;
+}
+
+export interface RunnerOptions {
+  /** Progress, counts only. */
+  readonly log?: (line: string) => void;
+}
+
+export class RunnerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RunnerError';
+  }
+}
+
+type Output = Record<string, any>;
+
+/** A command refused something: the code of the refusal, never its text. */
+class Refused extends Error {
+  constructor(readonly code: string | undefined) {
+    super('A command was refused.');
+  }
+}
+
+export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: RunnerOptions = {}): Promise<AppliedSummary> {
+  const log = options.log ?? (() => undefined);
+  if (plan.blockingResources.length > 0) {
+    throw new RunnerError(`The export lacks essential resources (${plan.blockingResources.join(', ')}); refusing to import a plan built without them.`);
+  }
+  const problems = new Problems();
+  const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 } };
+  let filesStored = 0;
+  let archived = 0;
+  const failedYears = new Set<number>();
+  const yearsClosed: number[] = [];
+
+  const call = async (name: string, input: unknown): Promise<Output> => {
+    const result = await ports.execute(name, input);
+    if (result.status === 'executed') return result.output as Output;
+    if (result.status === 'rejected') throw new Refused(result.code ?? result.reason);
+    throw new RunnerError(`${name} was held for confirmation; the import must run as a person.`);
+  };
+
+  const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover });
+  const runId = run['id'] as string;
+
+  try {
+    // what an earlier run made
+    const known = new Map<string, Map<string, string>>();
+    const refsOf = async (kind: string): Promise<Map<string, string>> => {
+      const found = new Map<string, string>();
+      let afterId: string | undefined;
+      for (;;) {
+        const page = await call('import.list_refs', { sourceSystem: SOURCE_SYSTEM, sourceKind: kind, limit: 1000, ...(afterId !== undefined && { afterId }) });
+        for (const reference of page['references'] as Array<{ sourceId: string; targetId: string }>) found.set(reference.sourceId, reference.targetId);
+        afterId = (page['nextAfterId'] as string | null) ?? undefined;
+        if (afterId === undefined) return found;
+      }
+    };
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment']) known.set(kind, await refsOf(kind));
+
+    // accounts
+    const accountIds = new Map<string, string>();
+    for (const account of plan.accounts) {
+      const existing = known.get(account.ref.kind)?.get(account.ref.id);
+      if (existing !== undefined) {
+        accountIds.set(refKey(account.ref), existing);
+        counts.accounts.existing += 1;
+        continue;
+      }
+      try {
+        const output = await call('import.account', {
+          runId,
+          sourceSystem: SOURCE_SYSTEM,
+          sourceKind: account.ref.kind,
+          sourceId: account.ref.id,
+          ...(account.sourceNumber !== null && { sourceNumber: account.sourceNumber }),
+          key: account.key,
+          name: account.name,
+          kind: account.accountKind,
+        });
+        accountIds.set(refKey(account.ref), output['id'] as string);
+        counts.accounts[output['created'] === true ? 'created' : 'existing'] += 1;
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), 'account');
+      }
+    }
+    log(`accounts: ${counts.accounts.created} created, ${counts.accounts.existing} already there`);
+
+    // receipts
+    const receiptIds = new Map<string, string>();
+    const receiptsKnown = known.get('voucher') as Map<string, string>;
+    const yearOfReceipt = (receipt: PlannedReceipt): number => Number(receipt.issueDate.slice(0, 4));
+    let done = 0;
+    for (const receipt of plan.receipts) {
+      done += 1;
+      if (done % 500 === 0) log(`receipts: ${done} of ${plan.receipts.length}`);
+      const existing = receiptsKnown.get(receipt.sourceId);
+      if (existing !== undefined) {
+        receiptIds.set(receipt.sourceId, existing);
+        counts.receipts.existing += 1;
+        continue;
+      }
+      const lineAccounts = receipt.lines.map((line) => accountIds.get(refKey(line.accountRef)));
+      if (lineAccounts.some((id) => id === undefined)) {
+        problems.add('dependency_failed', 'receipt');
+        failedYears.add(yearOfReceipt(receipt));
+        continue;
+      }
+      try {
+        const file = receipt.fileName === null ? undefined : { fileName: receipt.fileName, contentBase64: encodeBase64(await ports.readFile(receipt.fileName)) };
+        const output = await call('receipt.import', {
+          runId,
+          sourceSystem: SOURCE_SYSTEM,
+          sourceKind: 'voucher',
+          sourceId: receipt.sourceId,
+          kind: receipt.kind,
+          supplierName: receipt.supplierName,
+          supplierVatId: receipt.supplierVatId,
+          documentNumber: receipt.documentNumber,
+          issueDate: receipt.issueDate,
+          dueDate: receipt.dueDate,
+          currency: receipt.currency,
+          netTotal: receipt.netTotal,
+          taxTotal: receipt.taxTotal,
+          grossTotal: receipt.grossTotal,
+          paymentHints: receipt.iban === null ? {} : { iban: receipt.iban },
+          lines: receipt.lines.map((line, index) => ({
+            description: line.description,
+            accountId: lineAccounts[index] as string,
+            net: line.net,
+            tax: line.tax,
+            rateBp: line.rateBp,
+          })),
+          relatesTo: receipt.relatesTo,
+          ...(file !== undefined && { file }),
+        });
+        receiptIds.set(receipt.sourceId, output['id'] as string);
+        counts.receipts[output['created'] === true ? 'created' : 'existing'] += 1;
+        if (output['fileStored'] === true) filesStored += 1;
+        if (output['fileShared'] === true) problems.add('file_content_shared', 'file');
+        if (output['retentionBasis'] === 'capture_date') problems.add('retention_capture_date_used', 'file');
+        if (output['retentionExpired'] === true) problems.add('retention_already_expired', 'file');
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), 'receipt');
+        failedYears.add(yearOfReceipt(receipt));
+      }
+    }
+    log(`receipts: ${counts.receipts.created} created, ${counts.receipts.existing} already there`);
+
+    // entries; accounts that an earlier run archived are reopened for the entries that need them
+    const closed = new Set(((await call('fiscal_year.list', {}))['years'] as Array<{ year: number; status: string }>).filter((year) => year.status === 'closed').map((year) => year.year));
+    const accountState = new Map(
+      ((await call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean }>).map((account) => [account.id, account.active] as const),
+    );
+    const entriesKnown = new Map<string, Map<string, string>>([
+      ['payment_link', known.get('payment_link') as Map<string, string>],
+      ['unlinked_payment', known.get('unlinked_payment') as Map<string, string>],
+    ]);
+    const kindOfEntry = (_entry: PlannedEntry): RecordKind => 'entry';
+    done = 0;
+    for (const entry of plan.entries) {
+      done += 1;
+      if (done % 500 === 0) log(`entries: ${done} of ${plan.entries.length}`);
+      const year = Number(entry.entryDate.slice(0, 4));
+      if (entriesKnown.get(entry.sourceKind)?.has(entry.sourceId) === true) {
+        counts.entries.existing += 1;
+        continue;
+      }
+      if (closed.has(year)) {
+        problems.add('year_already_closed', kindOfEntry(entry));
+        continue;
+      }
+      const lines = entry.lines.map((line) => ({ line, accountId: accountIds.get(refKey(line.accountRef)) }));
+      const receiptId = entry.receiptSourceId === null ? undefined : receiptIds.get(entry.receiptSourceId);
+      if (lines.some(({ accountId }) => accountId === undefined) || (entry.receiptSourceId !== null && receiptId === undefined)) {
+        problems.add('dependency_failed', kindOfEntry(entry));
+        failedYears.add(year);
+        continue;
+      }
+      try {
+        for (const { accountId } of lines) {
+          if (accountState.get(accountId as string) === false) {
+            await call('account.set_active', { id: accountId, active: true });
+            accountState.set(accountId as string, true);
+          }
+        }
+        const output = await call('import.entry', {
+          runId,
+          sourceSystem: SOURCE_SYSTEM,
+          sourceKind: entry.sourceKind,
+          sourceId: entry.sourceId,
+          entryDate: entry.entryDate,
+          description: entry.description,
+          lines: lines.map(({ line, accountId }) => ({
+            accountId,
+            amount: line.amount,
+            currency: 'EUR',
+            ...(line.tax !== undefined && { tax: line.tax }),
+            ...(receiptId !== undefined && { receiptId }),
+          })),
+        });
+        counts.entries[output['created'] === true ? 'created' : 'existing'] += 1;
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), kindOfEntry(entry));
+        failedYears.add(year);
+      }
+    }
+    log(`entries: ${counts.entries.created} created, ${counts.entries.existing} already there`);
+
+    // nobody books on imported accounts
+    const accounts = (await call('account.list', { activeOnly: true }))['accounts'] as Array<{ id: string; imported: boolean }>;
+    for (const account of accounts) {
+      if (!account.imported) continue;
+      await call('account.set_active', { id: account.id, active: false });
+      archived += 1;
+    }
+
+    // the imported years are closed, and no filings are computed for them
+    for (const year of plan.closeYears) {
+      if (closed.has(year)) continue;
+      if (failedYears.has(year)) {
+        problems.add('year_left_open', 'year');
+        continue;
+      }
+      try {
+        await call('fiscal_year.close', { year, imported: true });
+        yearsClosed.push(year);
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), 'year');
+      }
+    }
+    const left = plan.closeYears.filter((year) => !closed.has(year) && !yearsClosed.includes(year));
+
+    const summary: AppliedSummary = {
+      status: 'completed',
+      accounts: counts.accounts,
+      receipts: counts.receipts,
+      entries: counts.entries,
+      receiptsWithFileStored: filesStored,
+      accountsArchived: archived,
+      yearsClosed,
+      yearsLeftOpen: left,
+      problems: problems.list(),
+    };
+    await call('import.finish_run', { id: runId, status: 'completed', counts: summaryCounts(summary) });
+    return summary;
+  } catch (error) {
+    // best effort: the run is recorded as failed; a second run continues where this one stopped
+    await call('import.finish_run', {
+      id: runId,
+      status: 'failed',
+      counts: { ...counts, filesStored, accountsArchived: archived, yearsClosed, problems: summaryProblems(problems) },
+    }).catch(() => undefined);
+    throw error;
+  }
+}
+
+function summaryProblems(problems: Problems): Record<string, number> {
+  return Object.fromEntries(problems.list().map((problem) => [`${problem.reason}:${problem.kind}`, problem.count]));
+}
+
+function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
+  return {
+    accounts: summary.accounts,
+    receipts: summary.receipts,
+    entries: summary.entries,
+    filesStored: summary.receiptsWithFileStored,
+    accountsArchived: summary.accountsArchived,
+    yearsClosed: summary.yearsClosed,
+    yearsLeftOpen: summary.yearsLeftOpen,
+    problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
+  };
+}

@@ -36,6 +36,7 @@ const accountOutput = z.object({
   deductibleBp: z.int().min(0).max(10_000),
   visibleInSimpleMode: z.boolean(),
   parentId: id.nullable(),
+  imported: z.boolean(),
 });
 
 const taxSnapshot = z.object({

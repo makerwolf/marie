@@ -96,6 +96,7 @@ export interface AccountTable {
   deductible_bp: Generated<number>;
   visible_in_simple_mode: Generated<boolean>;
   parent_id: string | null;
+  origin: Generated<'native' | 'import'>;
 }
 
 export interface FiscalPeriodTable {
@@ -103,6 +104,10 @@ export interface FiscalPeriodTable {
   organization_id: string;
   year: number;
   status: Generated<'open' | 'closed'>;
+  imported: Generated<boolean>;
+  closed_at: Date | null;
+  closed_by_actor_type: string | null;
+  closed_by_actor_id: string | null;
   created_at: Created;
 }
 
@@ -230,7 +235,8 @@ export interface FileTable {
 export interface ReceiptTable {
   id: Generated<string>;
   organization_id: string;
-  status: Generated<'inbox' | 'needs_review' | 'ready' | 'booked' | 'duplicate' | 'rejected'>;
+  status: Generated<'inbox' | 'needs_review' | 'ready' | 'booked' | 'duplicate' | 'rejected' | 'imported'>;
+  origin: Generated<'capture' | 'import'>;
   kind: Generated<'invoice' | 'till_receipt' | 'credit_note' | 'other'>;
   supplier_name: string | null;
   supplier_vat_id: string | null;
@@ -275,6 +281,32 @@ export interface ReceiptLineTable {
   rate_bp_snapshot: number | null;
 }
 
+export interface ImportRunTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_system: string;
+  cutover_date: string;
+  status: Generated<'running' | 'completed' | 'failed' | 'abandoned'>;
+  started_at: Created;
+  started_by_actor_type: Generated<string>;
+  started_by_actor_id: Generated<string>;
+  finished_at: Date | null;
+  counts: ColumnType<unknown, string, string>;
+}
+
+export interface ExternalReferenceTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_system: string;
+  source_kind: string;
+  source_id: string;
+  source_number: string | null;
+  target_type: 'account' | 'receipt' | 'journal_entry';
+  target_id: string;
+  import_run_id: string | null;
+  created_at: Created;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -296,4 +328,6 @@ export interface Database {
   receipt: ReceiptTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
+  import_run: ImportRunTable;
+  external_reference: ExternalReferenceTable;
 }

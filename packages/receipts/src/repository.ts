@@ -5,7 +5,7 @@
  */
 import { DomainError, storeKey } from '@marie/core';
 
-export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected'] as const;
+export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected', 'imported'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 
 export const RECEIPT_KINDS = ['invoice', 'till_receipt', 'credit_note', 'other'] as const;
@@ -64,9 +64,15 @@ export interface ReceiptEntryRef {
   readonly reversesEntryId: string | null;
 }
 
+/** Where a receipt comes from: captured by a person or an agent, or imported as booked from another system. */
+export const RECEIPT_ORIGINS = ['capture', 'import'] as const;
+export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
+
 export interface ReceiptRecord {
   readonly id: string;
   readonly status: ReceiptStatus;
+  /** An imported receipt has status `imported` and is frozen from the start; its entries carry it on their lines. */
+  readonly origin: ReceiptOrigin;
   readonly kind: ReceiptKind;
   /** Free text until contacts exist. */
   readonly supplierName: string | null;
@@ -133,6 +139,34 @@ export interface NewFileRecord {
   readonly retainUntil: string;
 }
 
+/** A receipt as another system booked it. Everything is given at once; nothing of it changes afterwards. */
+export interface NewImportedReceipt {
+  readonly kind: ReceiptKind;
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly documentNumber: string | null;
+  readonly issueDate: string | null;
+  readonly dueDate: string | null;
+  readonly currency: string | null;
+  readonly netTotal: number | null;
+  readonly taxTotal: number | null;
+  readonly grossTotal: number | null;
+  readonly paymentHints: PaymentHints;
+  readonly lines: readonly NewImportedReceiptLine[];
+  /** The original file; absent when the source had none (or the same bytes belong to another receipt already). */
+  readonly file?: NewFileRecord | undefined;
+}
+
+export interface NewImportedReceiptLine {
+  readonly description: string;
+  /** The imported account the line was booked on. */
+  readonly accountId: string | null;
+  readonly net: number;
+  readonly tax: number;
+  /** The rate of the source, in basis points. */
+  readonly rateBp: number | null;
+}
+
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
   readonly limit: number;
@@ -170,6 +204,12 @@ export interface ReceiptRepository {
    * instant ago), changes nothing and returns the existing receipt.
    */
   createFromFile(input: { readonly file: NewFileRecord; readonly kind: ReceiptKind }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;
+  /**
+   * Stores an imported receipt: the header, the lines and (if given) the file, then marks it `imported`, all at once.
+   * When the file bytes exist already (they belong to another receipt: a file belongs to one receipt) the receipt is
+   * stored without a file and `fileShared` is true. Does not create entries.
+   */
+  createImported(input: NewImportedReceipt): Promise<{ readonly receipt: ReceiptDetail; readonly fileShared: boolean }>;
   get(id: string): Promise<ReceiptDetail | undefined>;
   /** Without lines and entries, oldest first. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;

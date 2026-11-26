@@ -1,0 +1,129 @@
+/**
+ * Everything the import has to say about a record it cannot take as it is is said with a reason code and a record
+ * kind. These are the only things a report may name besides counts, field names and year labels: never a name,
+ * an amount, an IBAN, a document number, a description, a file name or an id of the source.
+ */
+
+/** What a record is, in the words of the export. */
+export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year'] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+
+/**
+ * `skipped`: the record (or the part of it the code is about) is not imported. `flagged`: it is imported, and the
+ * code says what to look at. `info`: a fact about the run, not a problem.
+ */
+export type Disposition = 'skipped' | 'flagged' | 'info';
+
+export interface ReasonInfo {
+  readonly disposition: Disposition;
+  readonly text: string;
+}
+
+export const REASONS = {
+  // the export itself
+  resource_missing: { disposition: 'flagged', text: 'A resource file of the export is not there (the import needs it for the part it feeds).' },
+  resource_unreadable: { disposition: 'flagged', text: 'A resource file of the export is not valid JSON of the expected shape.' },
+  row_unreadable: { disposition: 'skipped', text: 'A row has no usable id.' },
+  row_conflicting_duplicate: { disposition: 'skipped', text: 'Two different rows claim the same id; all of them are skipped.' },
+  row_duplicate_merged: { disposition: 'info', text: 'Identical rows with the same id (the paginated export listed a record twice) were merged.' },
+  // documents (vouchers and invoices)
+  document_draft: { disposition: 'skipped', text: 'A draft is not a booking.' },
+  document_after_cutover: { disposition: 'skipped', text: 'The document is dated on or after the cut-over date and no payment of it before that date is known.' },
+  date_missing: { disposition: 'skipped', text: 'The date is missing or is not a calendar date.' },
+  date_implausible: { disposition: 'skipped', text: 'The date lies outside the plausible range (before the year 2000 or after next year).' },
+  currency_missing: { disposition: 'skipped', text: 'The document has no currency; it is not assumed to be the base currency unless the run is told to.' },
+  currency_assumed_base_currency: { disposition: 'flagged', text: 'The document has no currency and the run was told to take the base currency.' },
+  currency_foreign: { disposition: 'skipped', text: 'The document is in a currency other than the base currency; foreign currency is not imported.' },
+  document_without_positions: { disposition: 'skipped', text: 'The document has no positions in the export, so its split over accounts is unknown.' },
+  position_parent_missing: { disposition: 'skipped', text: 'A position refers to a voucher or invoice that is not in the export (or to none).' },
+  position_empty: { disposition: 'info', text: 'A position with net, tax and gross all zero was left out.' },
+  position_amount_unreadable: { disposition: 'skipped', text: 'A position amount is not a decimal number with at most two decimals; the document is skipped.' },
+  position_amount_inconsistent: { disposition: 'skipped', text: 'On a position net plus tax is not gross; the document is skipped.' },
+  position_rate_unreadable: { disposition: 'skipped', text: 'A position tax rate cannot be read; the document is skipped.' },
+  position_account_missing: { disposition: 'skipped', text: 'A voucher position names no booking account; the voucher is skipped.' },
+  sums_mismatch: { disposition: 'skipped', text: 'The totals of the document differ from the sum of its positions; the document is skipped.' },
+  document_direction_unknown: { disposition: 'skipped', text: 'A voucher is neither an expense (C) nor a revenue (D) voucher.' },
+  voucher_recurring: { disposition: 'flagged', text: 'The voucher is of the recurring type (RV); it is imported like any voucher. Check whether such records are bookings or templates.' },
+  position_asset: { disposition: 'flagged', text: 'A voucher position is marked as an asset; it is imported as booked, without depreciation or an asset record.' },
+  document_total_zero: { disposition: 'flagged', text: 'The gross total is zero: no entry can be derived.' },
+  document_unpaid: { disposition: 'flagged', text: 'No payment of the document is known; under cash basis sevdesk booked nothing for it. A voucher still comes in as a receipt without entries.' },
+  invoice_document_not_stored: { disposition: 'flagged', text: 'The issued invoice is imported through its payment entries only; its PDF has no home in MARIE yet (the unchanged export is the archive).' },
+  field_truncated: { disposition: 'flagged', text: 'A text of the voucher was longer than MARIE stores and was cut.' },
+  // payments
+  payment_link_document_missing: { disposition: 'skipped', text: 'A payment link points at a voucher or invoice that is not in the export (or has been skipped for another reason).' },
+  payment_link_unsupported_object: { disposition: 'skipped', text: 'A payment link points at something other than a voucher or an invoice (a credit note, for example).' },
+  payment_link_duplicate_merged: { disposition: 'info', text: 'Payment links with the same transaction, document, amount and date were merged.' },
+  payment_amount_invalid: { disposition: 'skipped', text: 'The paid amount is missing, zero, not a decimal number, or has another sign than the document.' },
+  payment_exceeds_document: { disposition: 'skipped', text: 'The payment is larger than what is still open of the document; it is not imported.' },
+  payment_mixed_sign_partial: { disposition: 'skipped', text: 'A partial payment of a document whose positions have different signs cannot be split.' },
+  payment_after_cutover: { disposition: 'skipped', text: 'The payment is dated on or after the cut-over date: it belongs to the first MARIE year (open items at the cut-over).' },
+  payment_without_link: { disposition: 'flagged', text: 'The document is marked paid but no payment link exists: the entry uses the pay date and the "payment account unknown" account.' },
+  payment_transaction_unresolved: { disposition: 'flagged', text: 'The bank transaction of a payment link, or its check account, is not in the export: the entry uses the "payment account unknown" account.' },
+  paid_amount_not_linked: { disposition: 'flagged', text: 'The document says more was paid than its payment links add up to; only the links are imported.' },
+  // accounts
+  account_name_missing: { disposition: 'flagged', text: 'An account has no name in the export; it gets a neutral label.' },
+  account_unresolved: { disposition: 'flagged', text: 'A booking account that positions use is not in the accounting types of the export; it gets a neutral label.' },
+  // files
+  file_no_document_reference: { disposition: 'flagged', text: 'The voucher has no file reference: it is imported without a file.' },
+  file_not_in_export: { disposition: 'flagged', text: 'The voucher refers to a file that is not in the export: it is imported without a file.' },
+  file_empty: { disposition: 'flagged', text: 'The exported file is empty: the voucher is imported without a file.' },
+  file_type_unsupported: { disposition: 'flagged', text: 'The exported file is not a PDF, JPEG, PNG or XML: the voucher is imported without a file.' },
+  file_too_large: { disposition: 'flagged', text: 'The exported file is larger than the limit: the voucher is imported without a file.' },
+  file_unreadable: { disposition: 'flagged', text: 'The exported file cannot be read: the voucher is imported without a file.' },
+  file_content_shared: { disposition: 'flagged', text: 'Another voucher has exactly the same file; a file belongs to one receipt, so this voucher is imported without it.' },
+  retention_capture_date_used: { disposition: 'flagged', text: 'The country module could not give a retention period for the date of the record; the file keeps the period of the day of the import. Needs the tax advisor.' },
+  retention_already_expired: { disposition: 'flagged', text: 'The retention period given for the file had ended before the import.' },
+  // applying the plan
+  year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
+  dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },
+  year_left_open: { disposition: 'flagged', text: 'A year was not closed because something in it could not be imported.' },
+} as const satisfies Record<string, ReasonInfo>;
+
+export type ReasonCode = keyof typeof REASONS;
+
+/** A command of MARIE refused a record: the reason is `rejected:` plus the code of the refusal (never its text). */
+export type RejectedReason = `rejected:${string}`;
+
+export interface ProblemCount {
+  readonly reason: ReasonCode | RejectedReason;
+  readonly kind: RecordKind;
+  readonly count: number;
+}
+
+/** Counts by reason and kind. Nothing else is kept: no value of any record ever gets in. */
+export class Problems {
+  readonly #counts = new Map<string, number>();
+
+  add(reason: ReasonCode | RejectedReason, kind: RecordKind, count = 1): void {
+    if (count <= 0) return;
+    const key = `${reason}\u0000${kind}`;
+    this.#counts.set(key, (this.#counts.get(key) ?? 0) + count);
+  }
+
+  count(reason: ReasonCode | RejectedReason, kind?: RecordKind): number {
+    let total = 0;
+    for (const [key, count] of this.#counts) {
+      const [r, k] = key.split('\u0000');
+      if (r === reason && (kind === undefined || k === kind)) total += count;
+    }
+    return total;
+  }
+
+  merge(other: readonly ProblemCount[]): void {
+    for (const problem of other) this.add(problem.reason, problem.kind, problem.count);
+  }
+
+  list(): ProblemCount[] {
+    return [...this.#counts]
+      .map(([key, count]) => {
+        const [reason, kind] = key.split('\u0000') as [ReasonCode | RejectedReason, RecordKind];
+        return { reason, kind, count };
+      })
+      .sort((a, b) => (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  }
+}
+
+/** The code of a refusal as it may appear in a report: only lower-case letters and underscores, else `unknown`. */
+export function rejectedReason(code: string | undefined): RejectedReason {
+  return `rejected:${code !== undefined && /^[a-z_]{1,60}$/.test(code) ? code : 'unknown'}`;
+}

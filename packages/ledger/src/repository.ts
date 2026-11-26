@@ -26,6 +26,8 @@ export interface Account {
   /** System accounts are hidden from cash-basis users. */
   readonly visibleInSimpleMode: boolean;
   readonly parentId: string | null;
+  /** True for an account that came in with an import: it keeps its original name and is archived after the import. */
+  readonly imported: boolean;
 }
 
 /** What `createAccount` takes; everything but key, name and kind has a default. */
@@ -39,6 +41,8 @@ export interface NewAccount {
   readonly deductibleBp?: number | undefined;
   readonly visibleInSimpleMode?: boolean | undefined;
   readonly parentId?: string | undefined;
+  /** Only an import sets this. */
+  readonly imported?: boolean | undefined;
 }
 
 export interface TaxSnapshot {
@@ -75,6 +79,13 @@ export interface JournalEntry {
   /** The record the entry was made from; for `sourceType` `receipt` the receipt's id. */
   readonly sourceId?: string | undefined;
   readonly lines: readonly JournalLine[];
+}
+
+export interface FiscalYear {
+  readonly year: number;
+  readonly status: 'open' | 'closed';
+  /** The year was imported as booked and closed at once; no filings are computed for it. */
+  readonly imported: boolean;
 }
 
 /**
@@ -141,7 +152,10 @@ export type LedgerErrorCode =
   | 'tax_profile_overlap'
   | 'tax_profile_invalid'
   | 'tax_profile_missing'
-  | 'organization_missing';
+  | 'organization_missing'
+  | 'year_already_closed'
+  | 'import_conflict'
+  | 'unknown_import_run';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {
@@ -174,6 +188,14 @@ export interface LedgerRepository {
    * date does, ordered by entry sequence number and position.
    */
   listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]>;
+  /** The fiscal years that have a row, oldest first. A year without a row is open. */
+  listFiscalYears(): Promise<readonly FiscalYear[]>;
+  /**
+   * Closes a year for good: nothing can be posted into it any more, and it never opens again. `imported` marks a year
+   * that came from another system, for which no filings are computed. Closing a closed year again with the same mark
+   * changes nothing; with another mark it is refused (`year_already_closed`).
+   */
+  closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear>;
   /** Draft to posted: assigns the gapless sequence number. */
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */

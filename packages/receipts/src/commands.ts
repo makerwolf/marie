@@ -30,12 +30,14 @@ import {
   sanitizeFileName,
   sha256Hex,
 } from '@marie/files';
-import { LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
+import { OutsideKnowledgeError } from '@marie/country-api';
+import { IMPORT_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
 import {
   FILE_SOURCES,
   RECEIPT_KINDS,
+  RECEIPT_ORIGINS,
   RECEIPT_STATUSES,
   RECEIPT_STORE,
   ReceiptError,
@@ -54,6 +56,7 @@ const minorUnits = z.int();
 const actorOutput = z.object({ type: z.string(), id: z.string() });
 
 const status = z.enum(RECEIPT_STATUSES);
+const origin = z.enum(RECEIPT_ORIGINS);
 const kind = z.enum(RECEIPT_KINDS);
 
 const paymentHints = z
@@ -101,6 +104,8 @@ const checkOutput = z.object({ code: z.string(), severity: z.enum(['error', 'war
 const receiptOutput = z.object({
   id,
   status,
+  /** `import`: brought in as booked from another system; frozen, with any number of entries (also none). */
+  origin,
   kind,
   supplierName: z.string().nullable(),
   supplierVatId: z.string().nullable(),
@@ -152,7 +157,8 @@ function repository(context: HandlerContext): ReceiptRepository {
 
 async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): Promise<DetailOutput> {
   const organization = await organizationOf(context);
-  const checks: ReceiptCheck[] = checkReceipt(detail, { baseCurrency: organization.baseCurrency });
+  // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
+  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : checkReceipt(detail, { baseCurrency: organization.baseCurrency });
   return receiptDetailOutput.parse({ ...detail, checks });
 }
 
@@ -164,6 +170,9 @@ const today = (context: HandlerContext): string => context.now.toISOString().sli
 
 /** Receipts that may still be edited, reviewed or rejected: not booked, no booking draft. */
 function assertEditable(receipt: ReceiptDetail): void {
+  if (receipt.status === 'imported') {
+    throw new ReceiptError('frozen', 'The receipt was imported as booked from another system and cannot be changed.');
+  }
   if (receipt.status === 'booked' || receipt.journalEntryId !== null) {
     throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
   }
@@ -468,6 +477,136 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           receipt: await toDetailOutput(context, await requireReceipt(context, receipt.id)),
           entry: entryOutput.parse(entry),
           warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.import',
+      description:
+        'Import one receipt of another system as booked: its header data, its lines (on the imported accounts they were booked on) and its original file, ' +
+        'stored once and never changed (status imported, origin import). It is not booked or reviewed by MARIE and has no entry of its own: the imported ' +
+        'entries carry it on their lines, any number of them, also none. If the source receipt was imported before, nothing changes. ' +
+        'The retention period comes from the country module for the date the record relates to; where the module cannot answer for that date, the ' +
+        'file keeps the period of today and the result says so (retentionBasis capture_date).',
+      input: z.object({
+        runId: id.optional(),
+        sourceSystem: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+        sourceKind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+        sourceId: z.string().min(1).max(200),
+        kind,
+        supplierName: z.string().min(1).max(300).nullable(),
+        supplierVatId: z.string().min(1).max(50).nullable(),
+        documentNumber: z.string().min(1).max(100).nullable(),
+        issueDate: isoDate.nullable(),
+        dueDate: isoDate.nullable(),
+        currency: currency.nullable(),
+        netTotal: minorUnits.nullable(),
+        taxTotal: minorUnits.nullable(),
+        grossTotal: minorUnits.nullable(),
+        paymentHints,
+        lines: z
+          .array(
+            z.object({
+              description: z.string().min(1).max(300),
+              accountId: id.nullable(),
+              net: minorUnits,
+              tax: minorUnits,
+              rateBp: z.int().min(0).max(100_000).nullable(),
+            }),
+          )
+          .max(200),
+        /** The date the record relates to, for the retention period: the latest of its own date and its payments. */
+        relatesTo: isoDate,
+        file: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(maxFileBytes)) }).optional(),
+      }),
+      output: z.object({
+        id,
+        /** False when the source receipt was imported before. */
+        created: z.boolean(),
+        fileStored: z.boolean(),
+        /** The bytes belong to another receipt already; this one has no file. */
+        fileShared: z.boolean(),
+        /** Whether the retention period came from the date of the record or, where the country module could not answer for it, from today. */
+        retentionBasis: z.enum(['record_date', 'capture_date']).nullable(),
+        /** The period ended before the import. */
+        retentionExpired: z.boolean(),
+      }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      auditInput: (input) => {
+        const { file, ...rest } = input;
+        const bytes = file === undefined ? undefined : Buffer.from(file.contentBase64, 'base64');
+        return { ...rest, file: file === undefined || bytes === undefined ? null : { fileName: file.fileName, size: bytes.length, sha256: sha256Hex(bytes) } };
+      },
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const existing = await imports.findReference(input);
+        if (existing !== undefined) {
+          return { id: existing.targetId, created: false, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
+        }
+        let file;
+        let retentionBasis: 'record_date' | 'capture_date' | null = null;
+        let retentionExpired = false;
+        if (input.file !== undefined) {
+          const bytes = decodeBase64(input.file.contentBase64, maxFileBytes);
+          const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
+          const organization = await organizationOf(context);
+          let until: string;
+          try {
+            until = retainUntil(countries, organization.country, input.relatesTo);
+            retentionBasis = 'record_date';
+          } catch (error) {
+            // Never invent a rule: where the module cannot answer, the file keeps what a capture today would get.
+            if (!(error instanceof OutsideKnowledgeError)) throw error;
+            until = retainUntil(countries, organization.country, today(context));
+            retentionBasis = 'capture_date';
+          }
+          retentionExpired = until < today(context);
+          const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+          file = {
+            sha256: blob.sha256,
+            size: blob.size,
+            mimeType,
+            originalName: sanitizeFileName(input.file.fileName),
+            storageKey: blob.storageKey,
+            source: 'import' as const,
+            retainUntil: until,
+          };
+        }
+        const { receipt, fileShared } = await repository(context).createImported({
+          kind: input.kind,
+          supplierName: input.supplierName,
+          supplierVatId: input.supplierVatId,
+          documentNumber: input.documentNumber,
+          issueDate: input.issueDate,
+          dueDate: input.dueDate,
+          currency: input.currency,
+          netTotal: input.netTotal,
+          taxTotal: input.taxTotal,
+          grossTotal: input.grossTotal,
+          paymentHints: input.paymentHints,
+          lines: input.lines,
+          ...(file !== undefined && { file }),
+        });
+        await imports.addReference({
+          sourceSystem: input.sourceSystem,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          targetType: 'receipt',
+          targetId: receipt.id,
+          importRunId: input.runId ?? null,
+        });
+        const fileStored = file !== undefined && !fileShared;
+        return {
+          id: receipt.id,
+          created: true,
+          fileStored,
+          fileShared,
+          retentionBasis: fileStored ? retentionBasis : null,
+          retentionExpired: fileStored && retentionExpired,
         };
       },
     }),

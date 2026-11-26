@@ -62,6 +62,15 @@ export async function createOrganization(db: Kysely<Database>, input: NewOrganiz
   });
 }
 
+/** Whether the organization exists. Row-level security hides every other organization, so the id has to be known. */
+export async function organizationExists(db: Kysely<Database>, organizationId: string): Promise<boolean> {
+  const row = await db.transaction().execute(async (trx) => {
+    await sql`SELECT set_config('app.organization_id', ${organizationId}, true)`.execute(trx);
+    return trx.selectFrom('organization').select('id').where('id', '=', organizationId).executeTakeFirst();
+  });
+  return row !== undefined;
+}
+
 /**
  * Like `createOrganization` with fixed ids, but does nothing when the
  * organization already exists. Row-level security hides every organization

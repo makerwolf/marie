@@ -20,6 +20,7 @@
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:migrate": "tsc -b && MARIE_DATABASE_OWNER_URL=${MARIE_DATABASE_OWNER_URL:-postgres://marie_owner:marie-dev-only@localhost:54329/marie} node packages/db/dist/cli.js migrate",
     "dev:server": "tsc -b && MARIE_DATABASE_URL=${MARIE_DATABASE_URL:-postgres://marie_app:marie-dev-only@localhost:54329/marie} node --env-file-if-exists=.env packages/server/dist/main.js",
+    "import:sevdesk": "tsc -b && node packages/server/dist/import-sevdesk-main.js",
     "test:db": "tsc -b && MARIE_TEST_DATABASE_URL=${MARIE_TEST_DATABASE_URL:-postgres://marie_admin:marie-dev-only@localhost:54329/postgres} vitest run packages/db packages/ledger packages/server",
     "check:db": "pnpm check && pnpm test:db"
   },

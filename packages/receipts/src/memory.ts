@@ -5,6 +5,7 @@ import {
   type ActorRef,
   type FileRecord,
   type NewFileRecord,
+  type NewImportedReceipt,
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptEntryRef,
@@ -99,6 +100,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   }
 
   #assertNotFrozen(stored: Stored): void {
+    if (stored.record.status === 'imported') throw new ReceiptError('frozen', 'An imported receipt cannot be changed.');
     if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
       throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
     }
@@ -122,6 +124,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       record: {
         id: randomUUID(),
         status: 'inbox',
+        origin: 'capture',
         kind: input.kind,
         supplierName: null,
         supplierVatId: null,
@@ -147,6 +150,50 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), duplicate: false };
+  }
+
+  async createImported(input: NewImportedReceipt): Promise<{ receipt: ReceiptDetail; fileShared: boolean }> {
+    let fileId: string | undefined;
+    let fileShared = false;
+    if (input.file !== undefined) {
+      if ([...this.#files.values()].some((candidate) => candidate.sha256 === input.file?.sha256)) {
+        fileShared = true;
+      } else {
+        const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
+        this.#files.set(file.id, file);
+        fileId = file.id;
+      }
+    }
+    const stored: Stored = {
+      record: {
+        id: randomUUID(),
+        status: 'imported',
+        origin: 'import',
+        kind: input.kind,
+        supplierName: input.supplierName,
+        supplierVatId: input.supplierVatId,
+        documentNumber: input.documentNumber,
+        issueDate: input.issueDate,
+        serviceDateFrom: null,
+        serviceDateTo: null,
+        dueDate: input.dueDate,
+        currency: input.currency,
+        netTotal: input.netTotal,
+        taxTotal: input.taxTotal,
+        grossTotal: input.grossTotal,
+        paymentHints: input.paymentHints,
+        rejectedReason: null,
+        reviewedAt: null,
+        reviewedBy: null,
+        createdAt: new Date().toISOString(),
+        createdBy: this.actor,
+        journalEntryId: null,
+      },
+      fileIds: fileId === undefined ? [] : [fileId],
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp })),
+    };
+    this.#receipts.push(stored);
+    return { receipt: await this.#detail(stored), fileShared };
   }
 
   async get(id: string): Promise<ReceiptDetail | undefined> {
@@ -187,6 +234,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   ): Promise<void> {
     const stored = this.#require(await this.#find(id), id);
     // A receipt with a booking draft stays `ready`; only its entry moves it on.
+    if (stored.record.status === 'imported') throw new ReceiptError('frozen', 'An imported receipt cannot be changed.');
     if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
       throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
     }
