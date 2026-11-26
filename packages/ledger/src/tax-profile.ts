@@ -9,6 +9,7 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
+import { installTemplate, installTemplateInput } from './chart.js';
 import {
   LEDGER_STORE,
   LedgerError,
@@ -113,6 +114,85 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
           profitVatTreatment: treatment,
           flatRateScheme: null,
         });
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'tax_profile.options',
+      description:
+        "What the organization's country module offers when a tax profile is first set: the VAT schemes with their " +
+        'consequences and the suggested defaults, and the date range the module has rules for. Read only.',
+      input: z.object({}),
+      output: z.object({
+        country: z.string(),
+        knowledgeFrom: isoDate,
+        knowledgeUntil: isoDate,
+        schemes: z.array(
+          z.object({
+            key: z.string(),
+            chargesVat: z.boolean(),
+            mayDeductInputVat: z.boolean(),
+            /** Null: the taxpayer chooses; the default below is only a suggestion then. */
+            forcedProfitVatTreatment: profitVatTreatment.nullable(),
+            defaults: z.object({ vatBasis, vatFilingFrequency, profitMethod, profitVatTreatment }),
+          }),
+        ),
+      }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const organization = await organizationOf(context);
+        const module = countries.get(organization.country);
+        return {
+          country: module.meta.code,
+          knowledgeFrom: module.meta.knowledgeFrom,
+          knowledgeUntil: module.meta.knowledgeUntil,
+          schemes: module.taxProfile.schemes().map((scheme) => ({
+            key: scheme.key,
+            chargesVat: scheme.chargesVat,
+            mayDeductInputVat: scheme.mayDeductInputVat,
+            forcedProfitVatTreatment: scheme.forcedProfitVatTreatment?.value ?? null,
+            // The defaults of the first set-up (the same as the development bootstrap's): VAT after payment, monthly
+            // filing where the scheme charges VAT, cash basis, net treatment unless the scheme forces one.
+            defaults: {
+              vatBasis: 'cash' as const,
+              vatFilingFrequency: scheme.chargesVat ? ('monthly' as const) : ('none' as const),
+              profitMethod: 'cash_basis' as const,
+              profitVatTreatment: scheme.forcedProfitVatTreatment?.value ?? ('net' as const),
+            },
+          })),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'chart.install_country_template',
+      description:
+        "Install the chart template of the organization's country module for a VAT scheme, as chart.install_template does " +
+        'with a template the caller supplies. Running it again creates nothing. The labels are in the first locale of the module unless one is given.',
+      input: z.object({ vatScheme: z.string().min(1).max(100), on: isoDate, locale: z.string().min(2).max(35).optional() }),
+      output: z.object({ created: z.int(), existing: z.int() }),
+      scope: 'ledger:write',
+      risk: 'book',
+      inverse: 'account.set_active',
+      handler: async (input, context) => {
+        const organization = await organizationOf(context);
+        const module = countries.get(organization.country);
+        if (!module.taxProfile.schemes().some((scheme) => scheme.key === input.vatScheme)) {
+          throw new LedgerError('tax_profile_invalid', `"${input.vatScheme}" is not a VAT scheme of country ${organization.country}.`);
+        }
+        const locale = input.locale ?? module.meta.locales[0] ?? 'en';
+        const template = installTemplateInput.parse({
+          locale,
+          accounts: module.chart.template(input.vatScheme, input.on),
+          systemAccounts: module.chart.systemAccounts(input.vatScheme),
+        });
+        const result = await installTemplate(context.tx.get(LEDGER_STORE), template);
+        return { created: result.created.length, existing: result.existing };
       },
     }),
   );

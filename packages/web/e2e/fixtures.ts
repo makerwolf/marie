@@ -1,0 +1,115 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { startHarness, type Harness } from './harness.ts';
+
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+/** Screenshots go outside everything git tracks (.data/ is ignored); the path is printed at the end of the run. */
+export const SCREENSHOT_DIR = process.env['MARIE_E2E_SCREENSHOTS'] ?? join(REPOSITORY_ROOT, '.data', 'e2e-screenshots');
+
+interface WorkerFixtures {
+  readonly harness: Harness;
+}
+
+export const test = base.extend<object, WorkerFixtures>({
+  harness: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if ((process.env['MARIE_TEST_DATABASE_URL'] ?? '') === '') throw new Error('MARIE_TEST_DATABASE_URL is not set (see .env.example): the end-to-end tests need PostgreSQL.');
+      const harness = await startHarness();
+      await use(harness);
+      await harness.stop();
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ harness }, use) => {
+    await use(harness.origin);
+  },
+});
+
+export { expect };
+
+/** A browser for a whole story: one context (its cookies are the session), one page, and the list of every URL the pages requested. */
+export async function openApp(browser: Browser, harness: Harness): Promise<{ context: BrowserContext; page: Page; requests: string[] }> {
+  const context = await browser.newContext({
+    baseURL: harness.origin,
+    locale: 'de-AT',
+    timezoneId: 'Europe/Vienna',
+    colorScheme: 'light',
+    viewport: { width: 1280, height: 800 },
+  });
+  const requests: string[] = [];
+  context.on('request', (request) => requests.push(request.url()));
+  return { context, page: await context.newPage(), requests };
+}
+
+/** The built app talks to its own origin and to nobody else: no fonts, no analytics, no CDN. */
+export function expectNoForeignRequests(requests: readonly string[], origin: string): void {
+  expect(requests.length, 'the pages made requests at all').toBeGreaterThan(20);
+  const foreign = requests.filter((url) => !url.startsWith(`${origin}/`) && !url.startsWith('data:') && !url.startsWith('blob:') && !url.startsWith('about:'));
+  expect(foreign, 'requests to another origin').toEqual([]);
+}
+
+/** The contrast of the page's colours is checked in a real browser: zero serious or critical violations, whatever the theme. */
+export async function expectAccessible(page: Page, label: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const serious = results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical');
+  const summary = serious.map((violation) => `${violation.id} (${violation.impact}): ${violation.nodes.map((node) => node.target.join(' ')).slice(0, 3).join(' | ')}`);
+  expect(summary, `serious accessibility violations on ${label}`).toEqual([]);
+}
+
+type Locale = 'de-AT' | 'en';
+type Theme = 'light' | 'dark';
+export const COMBOS: readonly { locale: Locale; theme: Theme }[] = [
+  { locale: 'de-AT', theme: 'light' },
+  { locale: 'de-AT', theme: 'dark' },
+  { locale: 'en', theme: 'light' },
+  { locale: 'en', theme: 'dark' },
+];
+
+/** Applies language and theme to the open page the way the app does: stored choice, then the `storage` event other tabs would send. */
+async function applyPreferences(page: Page, locale: Locale, theme: Theme): Promise<void> {
+  await page.evaluate(
+    ([nextLocale, nextTheme]) => {
+      localStorage.setItem('marie.locale', nextLocale as string);
+      localStorage.setItem('marie.theme', nextTheme as string);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'marie.locale', newValue: nextLocale as string }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'marie.theme', newValue: nextTheme as string }));
+    },
+    [locale, theme],
+  );
+  await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+}
+
+/**
+ * The page as it is now, in both languages and both themes: one screenshot each, and the accessibility check in each.
+ * Afterwards the page is back in German, light.
+ */
+export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean } = {}): Promise<void> {
+  for (const { locale, theme } of COMBOS) {
+    await applyPreferences(page, locale, theme);
+    const dir = join(SCREENSHOT_DIR, `${locale}-${theme}`);
+    mkdirSync(dir, { recursive: true });
+    // Let the colours settle (transitions are 120 ms) and the focus ring of a just-clicked control go away.
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(dir, `${name}.png`), fullPage: options.fullPage ?? true });
+    if (options.accessibility !== false) await expectAccessible(page, `${name} (${locale}, ${theme})`);
+  }
+  await applyPreferences(page, 'de-AT', 'light');
+  // Colours fade for 120 ms; a check right after the switch would measure the middle of the fade.
+  await page.waitForTimeout(300);
+}
+
+/** A request with what the API requires of a client that is not the page itself (it holds the page's session cookie). */
+export async function api<T>(context: BrowserContext, origin: string, path: string, body: unknown): Promise<T> {
+  const response = await context.request.post(`${origin}${path}`, {
+    headers: { 'X-Marie-Request': '1', Origin: origin, 'Sec-Fetch-Site': 'same-origin' },
+    data: body,
+  });
+  expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBe(true);
+  return (await response.json()) as T;
+}

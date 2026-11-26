@@ -1,0 +1,31 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import styles from './PageHeader.module.css';
+
+let firstPageShown = false;
+
+/**
+ * The heading of a screen. It sets the document title, and after a navigation inside the app it takes focus, so that a
+ * screen reader reads the new page from its start and a keyboard user continues from there (a single-page app has no
+ * page load to do this).
+ */
+export function PageHeader({ title, lead, actions, titleSuffix }: { title: string; lead?: ReactNode; actions?: ReactNode; titleSuffix?: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    document.title = `${titleSuffix === undefined ? title : `${title} ${titleSuffix}`} – MARIE`;
+  }, [title, titleSuffix]);
+  useEffect(() => {
+    if (firstPageShown) heading.current?.focus({ preventScroll: true });
+    firstPageShown = true;
+  }, []);
+  return (
+    <header className={styles['header']}>
+      <div className={styles['text']}>
+        <h1 ref={heading} tabIndex={-1} className="page-title">
+          {title}
+        </h1>
+        {lead !== undefined && <p className="muted">{lead}</p>}
+      </div>
+      {actions !== undefined && <div className="cluster">{actions}</div>}
+    </header>
+  );
+}

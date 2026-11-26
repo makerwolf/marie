@@ -23,3 +23,7 @@ coverage/
 
 # Receipt files (original documents) and local development data; never committed.
 /.data/
+
+# Playwright output of the web package (screenshots of the end-to-end run go to /.data/e2e-screenshots).
+/packages/web/test-results/
+/packages/web/playwright-report/

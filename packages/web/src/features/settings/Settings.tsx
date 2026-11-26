@@ -1,0 +1,310 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { authApi, type SessionListItem, type TotpEnrolment as Enrolment } from '../../api/auth';
+import { useSession } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { CodeField, PasswordField } from '../../ui/Field';
+import { PageHeader } from '../../ui/PageHeader';
+import { LanguageSelect, ThemeSelect } from '../../ui/Preferences';
+import { PASSWORD_MAX, PASSWORD_MIN, normalizeCode, passwordProblem, passwordStrength } from '../auth/code';
+import { RecoveryCodes } from '../auth/RecoveryCodes';
+import { TotpEnrolment } from '../auth/TotpEnrolment';
+import styles from './Settings.module.css';
+
+function Section({ id, title, lead, children }: { id: string; title: string; lead?: string; children: ReactNode }) {
+  return (
+    <section className={`card stack ${styles['section']}`} aria-labelledby={id}>
+      <div className="stack-sm">
+        <h2 id={id} className="h3">
+          {title}
+        </h2>
+        {lead !== undefined && <p className="muted">{lead}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Password and a code: the re-authentication every change of the sign-in asks for. */
+function useReauthFields() {
+  const { t } = useI18n();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [errors, setErrors] = useState<{ password?: string; code?: string }>({});
+  const validate = (): boolean => {
+    const next = { ...(currentPassword === '' && { password: t('form.required') }), ...(normalizeCode(code) === '' && { code: t('form.required') }) };
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+  const reset = (): void => {
+    setCurrentPassword('');
+    setCode('');
+    setErrors({});
+  };
+  const fields = (
+    <>
+      <PasswordField label={t('settings.reauth.password')} name="currentPassword" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.password} />
+      <CodeField label={t('settings.reauth.code')} hint={t('settings.reauth.codeHint')} recovery name="code" value={code} onChange={(event) => setCode(event.target.value)} error={errors.code} />
+    </>
+  );
+  return { fields, validate, reset, currentPassword, code: normalizeCode(code) };
+}
+
+function ProfileSection() {
+  const { t } = useI18n();
+  const session = useSession();
+  const { organization } = session;
+  return (
+    <Section id="settings-account" title={t('settings.account.title')}>
+      <dl className={styles['facts']}>
+        <dt>{t('settings.account.name')}</dt>
+        <dd>{session.user.displayName}</dd>
+        <dt>{t('field.email')}</dt>
+        <dd>{session.user.email}</dd>
+        <dt>{t('settings.account.organization')}</dt>
+        <dd>{organization.name}</dd>
+        <dt>{t('settings.account.role')}</dt>
+        <dd>{t(`settings.role.${organization.role}`)}</dd>
+      </dl>
+      {organization.role === 'accountant_readonly' && (
+        <Alert kind="info" title={t('settings.readonly.title')}>
+          <span>{t('settings.readonly.body')}</span>
+          <small>
+            {t('settings.readonly.scopes')}: <code>{session.scopes.join(', ')}</code>
+          </small>
+        </Alert>
+      )}
+    </Section>
+  );
+}
+
+function PreferencesSection() {
+  const { t } = useI18n();
+  return (
+    <Section id="settings-prefs" title={t('settings.prefs.title')} lead={t('settings.prefs.lead')}>
+      <div className={styles['pair']}>
+        <LanguageSelect />
+        <ThemeSelect />
+      </div>
+    </Section>
+  );
+}
+
+function PasswordSection() {
+  const { t } = useI18n();
+  const reauth = useReauthFields();
+  const [newPassword, setNewPassword] = useState('');
+  const [problem, setProblem] = useState<string | undefined>();
+  const session = useSession();
+  const mutation = useMutation({
+    mutationFn: () => authApi.changePassword({ currentPassword: reauth.currentPassword, newPassword, code: reauth.code }),
+    onSuccess: () => {
+      reauth.reset();
+      setNewPassword('');
+    },
+  });
+  const level = passwordStrength(newPassword);
+  const rule = passwordProblem(newPassword, session.user.email);
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const valid = reauth.validate();
+    const issue = newPassword === '' ? t('form.required') : rule === undefined ? undefined : t(`error.password.${rule}`, { min: PASSWORD_MIN, max: PASSWORD_MAX });
+    setProblem(issue);
+    if (valid && issue === undefined) mutation.mutate();
+  };
+
+  return (
+    <Section id="settings-password" title={t('settings.password.title')} lead={t('settings.password.lead')}>
+      <form className="stack" onSubmit={submit} noValidate>
+        {mutation.isSuccess && <Alert kind="ok">{t('settings.password.done', { count: mutation.data.endedSessions })}</Alert>}
+        {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+        {reauth.fields}
+        <PasswordField
+          label={t('settings.password.new')}
+          name="newPassword"
+          autoComplete="new-password"
+          hint={newPassword === '' ? t('password.rules', { min: PASSWORD_MIN, max: PASSWORD_MAX }) : rule === undefined ? t(`password.strength.${level}`) : t(`error.password.${rule}`, { min: PASSWORD_MIN, max: PASSWORD_MAX })}
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          error={problem}
+        />
+        <div>
+          <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
+            {t('settings.password.submit')}
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function AuthenticatorSection() {
+  const { t } = useI18n();
+  const session = useSession();
+  const reauth = useReauthFields();
+  const [stage, setStage] = useState<{ step: 'idle' } | { step: 'enrol'; enrolment: Enrolment } | { step: 'codes'; codes: readonly string[] }>({ step: 'idle' });
+  const begin = useMutation({
+    mutationFn: () => authApi.beginTotp({ currentPassword: reauth.currentPassword, code: reauth.code }),
+    onSuccess: (enrolment) => {
+      reauth.reset();
+      setStage({ step: 'enrol', enrolment });
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (reauth.validate()) begin.mutate();
+  };
+  return (
+    <Section id="settings-totp" title={t('settings.totp.title')} lead={t('settings.totp.lead')}>
+      {stage.step === 'idle' && (
+        <form className="stack" onSubmit={submit} noValidate>
+          {begin.error !== null && <ErrorNotice error={begin.error} />}
+          {reauth.fields}
+          <div>
+            <button type="submit" className="btn" disabled={begin.isPending}>
+              {t('settings.totp.begin')}
+            </button>
+          </div>
+        </form>
+      )}
+      {stage.step === 'enrol' && (
+        <>
+          <Alert kind="info">{t('settings.totp.oldStillWorks')}</Alert>
+          <TotpEnrolment
+            enrolment={stage.enrolment}
+            submitLabel={t('settings.totp.confirm')}
+            confirm={async (code) => {
+              const { recoveryCodes } = await authApi.confirmTotp({ code });
+              setStage({ step: 'codes', codes: recoveryCodes });
+            }}
+          />
+        </>
+      )}
+      {stage.step === 'codes' && (
+        <>
+          <Alert kind="ok">{t('settings.totp.done')}</Alert>
+          <RecoveryCodes codes={stage.codes} account={session.user.email} continueLabel={t('settings.codes.close')} onDone={() => setStage({ step: 'idle' })} />
+        </>
+      )}
+    </Section>
+  );
+}
+
+function RecoveryCodesSection() {
+  const { t } = useI18n();
+  const session = useSession();
+  const reauth = useReauthFields();
+  const [codes, setCodes] = useState<readonly string[] | undefined>();
+  const mutation = useMutation({
+    mutationFn: () => authApi.newRecoveryCodes({ currentPassword: reauth.currentPassword, code: reauth.code }),
+    onSuccess: (answer) => {
+      reauth.reset();
+      setCodes(answer.recoveryCodes);
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (reauth.validate()) mutation.mutate();
+  };
+  return (
+    <Section id="settings-codes" title={t('settings.codes.title')} lead={t('settings.codes.lead')}>
+      {codes === undefined ? (
+        <form className="stack" onSubmit={submit} noValidate>
+          {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+          {reauth.fields}
+          <div>
+            <button type="submit" className="btn" disabled={mutation.isPending}>
+              {t('settings.codes.submit')}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <RecoveryCodes codes={codes} account={session.user.email} continueLabel={t('settings.codes.close')} onDone={() => setCodes(undefined)} />
+      )}
+    </Section>
+  );
+}
+
+function SessionRow({ item, onEnd, busy }: { item: SessionListItem; onEnd: (id: string) => void; busy: boolean }) {
+  const { t, dateTime } = useI18n();
+  return (
+    <li className={styles['sessionRow']}>
+      <div className="stack-sm">
+        <p>
+          <strong>{item.userAgent === null || item.userAgent === '' ? t('settings.sessions.unknownClient') : summarizeAgent(item.userAgent)}</strong>
+          {item.current && <span className={styles['current']}> {t('settings.sessions.current')}</span>}
+        </p>
+        <small>
+          {item.clientAddress ?? t('settings.sessions.unknownAddress')} · {t('settings.sessions.lastSeen', { when: dateTime(item.lastSeenAt) })} · {t('settings.sessions.started', { when: dateTime(item.createdAt) })}
+        </small>
+      </div>
+      {!item.current && (
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onEnd(item.id)} aria-label={t('settings.sessions.endLabel', { agent: summarizeAgent(item.userAgent ?? '') })}>
+          {t('settings.sessions.end')}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** "Chrome on macOS" from a user agent string: enough to recognise a session, not an exact parser. */
+export function summarizeAgent(userAgent: string): string {
+  const browser = /Edg\//u.test(userAgent) ? 'Edge' : /Firefox\//u.test(userAgent) ? 'Firefox' : /Chrome\//u.test(userAgent) ? 'Chrome' : /Safari\//u.test(userAgent) ? 'Safari' : undefined;
+  const system = /Windows/u.test(userAgent) ? 'Windows' : /Android/u.test(userAgent) ? 'Android' : /iPhone|iPad/u.test(userAgent) ? 'iOS' : /Mac OS X/u.test(userAgent) ? 'macOS' : /Linux/u.test(userAgent) ? 'Linux' : undefined;
+  if (browser !== undefined && system !== undefined) return `${browser} · ${system}`;
+  return browser ?? system ?? (userAgent.slice(0, 40) || '?');
+}
+
+function SessionsSection() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: () => authApi.sessions(), staleTime: 0 });
+  const refresh = (): Promise<void> => client.invalidateQueries({ queryKey: ['auth', 'sessions'] });
+  const endOne = useMutation({ mutationFn: (id: string) => authApi.endSession(id), onSuccess: refresh });
+  const endOthers = useMutation({ mutationFn: () => authApi.endOtherSessions(), onSuccess: refresh });
+  const others = sessions.data?.sessions.filter((item) => !item.current).length ?? 0;
+  return (
+    <Section id="settings-sessions" title={t('settings.sessions.title')} lead={t('settings.sessions.lead')}>
+      {sessions.isError && <ErrorNotice error={sessions.error} />}
+      {endOne.error !== null && <ErrorNotice error={endOne.error} />}
+      {endOthers.error !== null && <ErrorNotice error={endOthers.error} />}
+      {endOthers.isSuccess && <Alert kind="ok">{t('settings.sessions.endedOthers', { count: endOthers.data.ended })}</Alert>}
+      {sessions.isPending && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {sessions.data !== undefined && (
+        <ul className={styles['sessionList']} aria-label={t('settings.sessions.title')}>
+          {sessions.data.sessions.map((item) => (
+            <SessionRow key={item.id} item={item} busy={endOne.isPending} onEnd={(id) => endOne.mutate(id)} />
+          ))}
+        </ul>
+      )}
+      <div>
+        <button type="button" className="btn btn-danger" disabled={others === 0 || endOthers.isPending} onClick={() => endOthers.mutate()}>
+          {t('settings.sessions.endOthers')}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+export function SettingsPage() {
+  const { t } = useI18n();
+  return (
+    <>
+      <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
+      <div className="stack-lg">
+        <ProfileSection />
+        <PreferencesSection />
+        <SessionsSection />
+        <PasswordSection />
+        <AuthenticatorSection />
+        <RecoveryCodesSection />
+      </div>
+    </>
+  );
+}

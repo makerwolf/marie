@@ -1,0 +1,39 @@
+/** A small set of line icons drawn for this app (24 px grid, 1.75 stroke). They are decoration: always hidden from assistive technology, the text next to them says it. */
+
+const PATHS = {
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6',
+  approvals: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M9 12l2 2 4-4',
+  journal: 'M5 4h14v16H5z M5 9h14 M5 14h14 M10 4v16',
+  vat: 'M6 18L18 6 M8 8.5a1.5 1.5 0 1 0 0-.01 M16 15.5a1.5 1.5 0 1 0 0-.01',
+  settings: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4v6 M9 14v6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16.5 16.5L21 21',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v5 M12 8h.01',
+  warning: 'M12 3l10 18H2L12 3z M12 10v5 M12 18h.01',
+  error: 'M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5z M12 8v5 M12 16h.01',
+  check: 'M4 12.5l5 5L20 6.5',
+  copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
+  download: 'M12 4v11 M7 11l5 5 5-5 M5 20h14',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  eyeOff: 'M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.7 M6.4 7.4A16 16 0 0 0 2 12s4 7 10 7c1.6 0 3-.4 4.3-1 M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  chevronDown: 'M6 9l6 6 6-6',
+  signOut: 'M10 4H5v16h5 M15 8l4 4-4 4 M9 12h10',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',
+  command: 'M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6z',
+  keyboard: 'M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4 20c0-4 4-6 8-6s8 2 8 6',
+  building: 'M5 21V4h9v17 M14 9h5v12 M8 8h3 M8 12h3 M8 16h3 M5 21h14',
+  arrowRight: 'M5 12h14 M13 6l6 6-6 6',
+  more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
