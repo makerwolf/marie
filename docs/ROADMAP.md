@@ -65,8 +65,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   Step 1a done: HTTP API generated from the command registry, sign-in with
   password and mandatory TOTP, server-side sessions, first-run setup, upload
   and download with an access log for every document read
-  ([notes](spikes/0018-http-api-sign-in-notes.md)). Open: the React app,
-  passkeys, MCP and OAuth on the real sign-in with stored grants
+  ([notes](spikes/0018-http-api-sign-in-notes.md)). Step 1b done: the React
+  app with first-run setup, sign-in, shell with command palette, journal and
+  settings, in German (Austria) and English, light and dark, tested in a
+  real browser ([notes](spikes/0019-web-shell-notes.md)). Open: receipt
+  inbox and review, approvals, VAT screens, passkeys, MCP and OAuth on the
+  real sign-in with stored grants
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided
