@@ -13,6 +13,7 @@ import {
   LedgerError,
   type Account,
   type NewAccount,
+  type DebitTotal,
   type EntryFilter,
   type FiscalYear,
   type JournalEntry,
@@ -161,9 +162,21 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return this.#entries.find((entry) => entry.id === id);
   }
 
+  async debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>> {
+    const result = new Map<string, DebitTotal[]>();
+    for (const entry of this.#entries) {
+      if (!entryIds.includes(entry.id)) continue;
+      const totals = new Map<string, number>();
+      for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
+      if (totals.size > 0) result.set(entry.id, [...totals].map(([currency, amount]) => ({ currency, amount })));
+    }
+    return result;
+  }
+
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
-    const start = filter.afterId === undefined ? 0 : this.#entries.findIndex((entry) => entry.id === filter.afterId) + 1;
-    return this.#entries
+    const ordered = filter.order === 'newest' ? [...this.#entries].reverse() : this.#entries;
+    const start = filter.afterId === undefined ? 0 : ordered.findIndex((entry) => entry.id === filter.afterId) + 1;
+    return ordered
       .slice(start)
       .filter(
         (entry) =>

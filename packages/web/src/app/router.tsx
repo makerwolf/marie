@@ -16,6 +16,9 @@ import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
+import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
+import { ReceiptList } from '../features/receipts/ReceiptList';
+import { ReviewPage } from '../features/receipts/ReviewPage';
 import { ComingNext } from '../features/placeholders/ComingNext';
 import { SettingsPage } from '../features/settings/Settings';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
@@ -171,8 +174,23 @@ const appRoute = createRoute({
 
 const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/journal' }); } });
 
-const receiptsRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts', component: () => <ComingNext title="nav.receipts" what="coming.receipts.what" step="coming.receipts.step" /> });
-const receiptRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/$receiptId', component: () => <ComingNext title="nav.receipts" what="coming.receipts.what" step="coming.receipts.step" /> });
+const receiptsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'receipts',
+  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus } => (isInboxStatus(search['status']) ? { status: search['status'] } : {}),
+  component: function ReceiptsRoute() {
+    const { status } = receiptsRoute.useSearch();
+    return <ReceiptList status={status ?? 'inbox'} />;
+  },
+});
+const receiptRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'receipts/$receiptId',
+  component: function ReceiptRoute() {
+    const { receiptId } = receiptRoute.useParams();
+    return <ReviewPage receiptId={receiptId} />;
+  },
+});
 const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: 'approvals', component: () => <ComingNext title="nav.approvals" what="coming.approvals.what" step="coming.approvals.step" /> });
 const vatRoute = createRoute({ getParentRoute: () => appRoute, path: 'vat', component: () => <ComingNext title="nav.vat" what="coming.vat.what" step="coming.vat.step" /> });
 const journalRoute = createRoute({ getParentRoute: () => appRoute, path: 'journal', component: JournalList });

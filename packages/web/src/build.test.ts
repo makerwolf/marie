@@ -45,13 +45,21 @@ afterAll(async () => {
  * Absolute URLs that appear in libraries as identifiers or documentation and are never requested:
  * XML namespaces (`createElementNS`), React's error-code link inside a message string, the base of a URL parser.
  */
-const NOT_A_REQUEST: readonly RegExp[] = [/^https?:\/\/www\.w3\.org\//u, /^https:\/\/react\.dev\/errors\//u, /^http:\/\/localhost$/u];
+const NOT_A_REQUEST: readonly RegExp[] = [
+  /^https?:\/\/www\.w3\.org\//u,
+  /^https:\/\/react\.dev\/errors\//u,
+  /^http:\/\/localhost$/u,
+  // pdf.js: XML namespaces of the XFA and XMP formats it can read, a licence header, examples and a template inside its
+  // link-checking code. It requests none of them: it is given the bytes, and draws pages onto a canvas.
+  /^https?:\/\/(www\.xfa\.org|ns\.adobe\.com|www\.apache\.org\/licenses|example\.com|foo\.bar)(\/|$)/u,
+  /^https?:\/\/\$\{/u,
+];
 
 describe('the build output', () => {
   it('contains no absolute http(s) URL to another origin', async () => {
     const offenders: string[] = [];
     for (const file of await files(out)) {
-      if (!['.html', '.js', '.css', '.webmanifest', '.svg', '.json', '.map'].includes(extname(file))) continue;
+      if (!['.html', '.js', '.mjs', '.css', '.webmanifest', '.svg', '.json', '.map'].includes(extname(file))) continue;
       const text = await readFile(file, 'utf8');
       for (const match of text.matchAll(/https?:\/\/[^\s"'`)\\<>]+/gu)) {
         if (!NOT_A_REQUEST.some((pattern) => pattern.test(match[0]))) offenders.push(`${file.slice(out.length)}: ${match[0]}`);

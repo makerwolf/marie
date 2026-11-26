@@ -1,0 +1,410 @@
+import { useId } from 'react';
+import { useI18n, type Translator } from '../../i18n';
+import { Combobox, type ComboOption } from '../../ui/Combobox';
+import { Icon } from '../../ui/Icon';
+import styles from './Amounts.module.css';
+import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
+
+type DerivedLine = Derived['lines'][number];
+
+/** Format errors show at once; "still missing" errors only after the person tried to save or mark ready. */
+const FORMAT_ERRORS = new Set(['invalidAmount', 'ambiguousAmount', 'invalidRate']);
+
+export interface AmountBlockProps {
+  readonly lines: readonly LineForm[];
+  readonly onLines: (lines: readonly LineForm[]) => void;
+  readonly override: OverrideForm;
+  readonly onOverride: (override: OverrideForm) => void;
+  /** The server's calculation for the lines as they stand now; undefined until the first answer. */
+  readonly derived: Derived | undefined;
+  /** The lines changed and the answer is not here yet. */
+  readonly pending: boolean;
+  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null }[];
+  readonly taxCodes: readonly TaxCodeInfo[];
+  readonly currency: string;
+  readonly disabled: boolean;
+  readonly showMissing: boolean;
+  /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`, `override`): from saving, from the server's checks. */
+  readonly errors: Readonly<Record<string, string>>;
+  readonly warnings: Readonly<Record<string, string>>;
+}
+
+function rateText(i18n: Translator, bp: number | null): string {
+  return bp === null ? '' : i18n.number(bp / 100, { maximumFractionDigits: 2 });
+}
+
+/**
+ * The amount block, as the owner shaped it on real receipts: one line per tax rate; the amount as printed with a gross/net
+ * switch; the category and the tax code; tax rate and tax as a linked pair (type one, the server calculates the other);
+ * one-click rates; totals as plain text, always the sums of the lines. Every number shown is the server's.
+ */
+export function AmountBlock(props: AmountBlockProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { lines, derived, pending, taxCodes, disabled } = props;
+  const rates = chipRates(taxCodes);
+  const accountOptions: ComboOption[] = props.accounts.map((account) => ({ value: account.id, label: account.name, hint: account.key }));
+  const codeByKey = new Map(taxCodes.map((code) => [code.key, code]));
+
+  const update = (index: number, change: Partial<LineForm>): void => props.onLines(lines.map((line, position) => (position === index ? { ...line, ...change } : line)));
+
+  /** Sets the rate (and therefore the typed side of the pair) of a line to the rate of a code. */
+  const withRateOf = (line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
+    code === undefined ? {} : { rate: rateText(i18n, code.rateBp), rateTyped: true, taxTyped: false, tax: '' };
+
+  /** The rate text is still the one the previous code gave: nobody typed another, so a new code may replace it. */
+  const rateFollowsCode = (line: LineForm): boolean => {
+    if (line.rate.trim() === '' || !line.rateTyped) return line.rate.trim() === '' && !line.taxTyped;
+    const previous = line.taxCodeKey === null ? undefined : codeByKey.get(line.taxCodeKey);
+    return previous !== undefined && rateText(i18n, previous.rateBp) === line.rate;
+  };
+
+  const chooseCode = (index: number, key: string | null): void => {
+    const line = lines[index] as LineForm;
+    const code = key === null ? undefined : codeByKey.get(key);
+    update(index, { taxCodeKey: key, ...(rateFollowsCode(line) ? withRateOf(line, code) : {}) });
+  };
+
+  const chooseAccount = (index: number, accountId: string | null): void => {
+    const line = lines[index] as LineForm;
+    const account = props.accounts.find((candidate) => candidate.id === accountId);
+    const fallback = account?.defaultTaxCode ?? null;
+    // The category brings its usual tax code, unless one was chosen already.
+    if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
+      update(index, { accountId, taxCodeKey: fallback, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+    } else {
+      update(index, { accountId });
+    }
+  };
+
+  const chooseRate = (index: number, bp: number): void => {
+    const line = lines[index] as LineForm;
+    const matching = taxCodes.find((code) => code.rateBp === bp && code.category === 'taxable');
+    const keep = line.taxCodeKey !== null && codeByKey.get(line.taxCodeKey)?.rateBp === bp;
+    update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
+  };
+
+  const totals = derived?.totals ?? null;
+  const sums = derived?.sums ?? null;
+  return (
+    <section className={styles['block']} aria-labelledby="amounts-title" aria-busy={pending}>
+      <div className="cluster-between">
+        <h2 id="amounts-title" className="h3">
+          {t('amounts.title')}
+        </h2>
+        <p className="muted">{t('amounts.lead')}</p>
+      </div>
+      {props.errors['amounts'] !== undefined && <p className="field-error">{props.errors['amounts']}</p>}
+      {props.warnings['amounts'] !== undefined && <p className={styles['warn']}>{props.warnings['amounts']}</p>}
+      <ol className={styles['lines']}>
+        {lines.map((line, index) => (
+          <LineEditor
+            key={line.key}
+            index={index}
+            line={line}
+            result={derived?.lines[index]}
+            pending={pending}
+            disabled={disabled}
+            accountOptions={accountOptions}
+            taxCodes={taxCodes}
+            rates={rates}
+            showMissing={props.showMissing}
+            error={(field) => props.errors[`line.${index}.${field}`]}
+            warning={(field) => props.warnings[`line.${index}.${field}`]}
+            canRemove={lines.length > 1 && !disabled}
+            onChange={(change) => update(index, change)}
+            onAccount={(value) => chooseAccount(index, value)}
+            onCode={(value) => chooseCode(index, value)}
+            onRate={(bp) => chooseRate(index, bp)}
+            onRemove={() => props.onLines(lines.filter((_line, position) => position !== index))}
+            currency={props.currency}
+          />
+        ))}
+      </ol>
+      {!disabled && (
+        <div>
+          <button type="button" className="btn btn-sm" onClick={() => props.onLines([...lines, emptyLine()])}>
+            <span aria-hidden="true">+</span> {t('amounts.addLine')}
+          </button>
+        </div>
+      )}
+
+      <dl className={styles['totals']} aria-label={t('amounts.totals')} data-testid="totals">
+        <div>
+          <dt>{t('amounts.net')}</dt>
+          <dd className="num" data-testid="total-net">{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
+        </div>
+        <div>
+          <dt>{t('amounts.tax')}</dt>
+          <dd className="num" data-testid="total-tax">{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
+        </div>
+        <div className={styles['grossTotal']}>
+          <dt>{t('amounts.gross')}</dt>
+          <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
+        </div>
+      </dl>
+      <p className="hint">{t('amounts.totals.hint')}</p>
+
+      {!disabled && (
+        <div className="stack-sm">
+          <button
+            type="button"
+            className="btn btn-quiet btn-sm"
+            aria-expanded={props.override.open}
+            aria-controls="amounts-override"
+            onClick={() => props.onOverride({ ...props.override, open: !props.override.open })}
+          >
+            {t('amounts.override.toggle')}
+          </button>
+          {props.override.open && (
+            <div id="amounts-override" className={styles['override']}>
+              <p className="hint">{t('amounts.override.hint')}</p>
+              <div className={styles['overrideFields']}>
+                {(['net', 'tax', 'gross'] as const).map((field) => (
+                  <OverrideInput
+                    key={field}
+                    label={t(`amounts.${field}`)}
+                    value={props.override[field]}
+                    onChange={(value) => props.onOverride({ ...props.override, [field]: value })}
+                    error={derived?.overrideErrors[field] === undefined ? undefined : t(`amounts.error.${derived.overrideErrors[field]}` as 'amounts.error.invalidAmount')}
+                    note={
+                      sums !== null && derived !== undefined && derived.warnings.some((warning) => warning.code === 'total_differs' && warning.field === field)
+                        ? t('amounts.warn.total_differs', { diff: i18n.money(derived.overrideDiff[field], props.currency) })
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+              {props.errors['override'] !== undefined && <p className="field-error">{props.errors['override']}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {derived !== undefined && derived.warnings.some((warning) => warning.code !== 'total_differs') && (
+        <ul className={styles['hints']} aria-label={t('amounts.hints')} data-testid="amount-hints">
+          {derived.warnings.map((warning, position) => {
+            if (warning.code === 'total_differs' || warning.line === undefined) return null;
+            const result = derived.lines[warning.line];
+            if (result === undefined) return null;
+            return (
+              <li key={`${warning.code}-${warning.line}-${position}`}>
+                <Icon name="info" size={16} />{' '}
+                {warning.code === 'rate_differs_from_code'
+                  ? t('amounts.warn.rate_differs_from_code', { line: warning.line + 1, rate: i18n.percentBp(result.rateBp ?? 0), codeRate: i18n.percentBp(result.codeRateBp ?? 0) })
+                  : t('amounts.warn.rate_snapped', { line: warning.line + 1, from: i18n.percentBp(result.snappedFromBp ?? 0), to: i18n.percentBp(result.rateBp ?? 0) })}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function OverrideInput({ label, value, onChange, error, note }: { label: string; value: string; onChange: (value: string) => void; error: string | undefined; note: string | undefined }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="input num" inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} {...(error !== undefined && { 'aria-invalid': true })} />
+      {error !== undefined && <div className="field-error">{error}</div>}
+      {note !== undefined && <div className={styles['warn']}>{note}</div>}
+    </div>
+  );
+}
+
+function LineEditor({
+  index,
+  line,
+  result,
+  pending,
+  disabled,
+  accountOptions,
+  taxCodes,
+  rates,
+  showMissing,
+  error,
+  warning,
+  canRemove,
+  onChange,
+  onAccount,
+  onCode,
+  onRate,
+  onRemove,
+  currency,
+}: {
+  index: number;
+  line: LineForm;
+  result: DerivedLine | undefined;
+  pending: boolean;
+  disabled: boolean;
+  accountOptions: readonly ComboOption[];
+  taxCodes: readonly TaxCodeInfo[];
+  rates: readonly number[];
+  showMissing: boolean;
+  error: (field: string) => string | undefined;
+  warning: (field: string) => string | undefined;
+  canRemove: boolean;
+  onChange: (change: Partial<LineForm>) => void;
+  onAccount: (value: string | null) => void;
+  onCode: (value: string | null) => void;
+  onRate: (bp: number) => void;
+  onRemove: () => void;
+  currency: string;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const id = useId();
+  const ordinal = index + 1;
+
+  const message = (field: 'amount' | 'rate' | 'tax'): string | undefined => {
+    const code = result?.errors[field];
+    if (code === undefined) return undefined;
+    if (!FORMAT_ERRORS.has(code) && !showMissing) return undefined;
+    return t(`amounts.error.${code}` as 'amounts.error.invalidAmount');
+  };
+  const amountError = message('amount') ?? error('amount');
+  const rateError = message('rate');
+  const taxError = message('tax');
+
+  const shownRate = line.rateTyped ? line.rate : result?.rateBp === undefined || result?.rateBp === null ? '' : rateText(i18n, result.rateBp);
+  const shownTax = line.taxTyped ? line.tax : result?.tax === undefined || result?.tax === null ? '' : i18n.amount(result.tax, currency);
+  const activeRate = result?.rateBp ?? null;
+
+  return (
+    <li className={styles['line']} data-testid="amount-line">
+      <div className={styles['lineHead']}>
+        <h3 className={styles['lineTitle']}>{t('amounts.line', { number: ordinal })}</h3>
+        {canRemove && (
+          <button type="button" className="btn btn-quiet btn-sm" onClick={onRemove} aria-label={t('amounts.removeLine', { number: ordinal })}>
+            {t('amounts.remove')}
+          </button>
+        )}
+      </div>
+
+      <div className={styles['lineGrid']}>
+        <Combobox
+          label={t('amounts.category')}
+          options={accountOptions}
+          value={line.accountId}
+          onChange={onAccount}
+          disabled={disabled}
+          placeholder={t('amounts.category.placeholder')}
+          error={error('account')}
+        />
+        <div className="field">
+          <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+            <option value="">{t('amounts.taxCode.none')}</option>
+            {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{line.taxCodeKey}</option>}
+            {taxCodes.map((code) => (
+              <option key={code.key} value={code.key}>
+                {taxCodeLabel(i18n, code)}
+              </option>
+            ))}
+          </select>
+          {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
+          {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
+        </div>
+      </div>
+
+      <div className={styles['amountRow']}>
+        <div className="field">
+          <label htmlFor={`${id}-amount`}>{t('amounts.printed')}</label>
+          <input
+            id={`${id}-amount`}
+            className="input num"
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="0,00"
+            value={line.amount}
+            disabled={disabled}
+            onChange={(event) => onChange({ amount: event.target.value })}
+            {...(amountError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-amount-error` })}
+          />
+          {amountError !== undefined && (
+            <div className="field-error" id={`${id}-amount-error`}>
+              {amountError}
+            </div>
+          )}
+          {warning('amount') !== undefined && <div className={styles['warn']}>{warning('amount')}</div>}
+        </div>
+
+        <fieldset className={styles['mode']} disabled={disabled}>
+          <legend className="visually-hidden">{t('amounts.mode.legend', { number: ordinal })}</legend>
+          {(['gross', 'net'] as const).map((value) => (
+            <label key={value} className={styles['modeOption']} data-checked={line.mode === value}>
+              <input type="radio" name={`${id}-mode`} value={value} checked={line.mode === value} onChange={() => onChange({ mode: value })} />
+              <span>{t(`amounts.mode.${value}`)}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="field">
+          <label htmlFor={`${id}-rate`}>
+            {t('amounts.rate')} {!line.rateTyped && shownRate !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+          </label>
+          <input
+            id={`${id}-rate`}
+            className={`input num ${line.rateTyped ? '' : styles['derived']}`}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            value={shownRate}
+            disabled={disabled}
+            onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, tax: '' })}
+            {...(rateError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-rate-error` })}
+          />
+          {rateError !== undefined && (
+            <div className="field-error" id={`${id}-rate-error`}>
+              {rateError}
+            </div>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-tax`}>
+            {t('amounts.taxAmount')} {!line.taxTyped && shownTax !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+          </label>
+          <input
+            id={`${id}-tax`}
+            className={`input num ${line.taxTyped ? '' : styles['derived']}`}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            value={shownTax}
+            disabled={disabled}
+            onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, rateTyped: false, rate: '' })}
+            {...(taxError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-tax-error` })}
+          />
+          {taxError !== undefined && (
+            <div className="field-error" id={`${id}-tax-error`}>
+              {taxError}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!disabled && (
+        <div className={styles['chips']} role="group" aria-label={t('amounts.rates.legend', { number: ordinal })}>
+          {rates.map((bp) => (
+            <button key={bp} type="button" className={styles['rateChip']} aria-pressed={activeRate === bp} onClick={() => onRate(bp)}>
+              {i18n.percentBp(bp)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <p className={styles['result']} aria-live="polite" data-testid="line-result">
+        {result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null
+          ? t('amounts.result', { net: i18n.money(result.net, currency), tax: i18n.money(result.tax, currency), gross: i18n.money(result.gross, currency) })
+          : pending
+            ? t('amounts.calculating')
+            : ''}
+      </p>
+    </li>
+  );
+}

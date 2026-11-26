@@ -13,3 +13,11 @@
   gap: var(--space-1);
   max-width: var(--measure);
 }
+
+.compact {
+  margin-bottom: 0;
+}
+
+.compact h1 {
+  font-size: var(--text-xl);
+}

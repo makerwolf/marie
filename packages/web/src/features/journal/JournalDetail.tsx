@@ -31,7 +31,7 @@ function TaxCell({ line }: { line: Line }) {
   );
 }
 
-function Lines({ entry }: { entry: Entry }) {
+export function EntryLines({ entry }: { entry: Entry }) {
   const { t, money } = useI18n();
   const accounts = useAccounts();
   const byId = new Map(accounts.data?.accounts.map((account) => [account.id, account]));
@@ -159,7 +159,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
           </>
         )}
       </dl>
-      <Lines entry={data} />
+      <EntryLines entry={data} />
     </>
   );
 }

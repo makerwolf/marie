@@ -8,7 +8,7 @@ let firstPageShown = false;
  * screen reader reads the new page from its start and a keyboard user continues from there (a single-page app has no
  * page load to do this).
  */
-export function PageHeader({ title, lead, actions, titleSuffix }: { title: string; lead?: ReactNode; actions?: ReactNode; titleSuffix?: string }) {
+export function PageHeader({ title, lead, actions, titleSuffix, compact = false }: { title: string; lead?: ReactNode; actions?: ReactNode; titleSuffix?: string; compact?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${titleSuffix === undefined ? title : `${title} ${titleSuffix}`} – MARIE`;
@@ -18,7 +18,7 @@ export function PageHeader({ title, lead, actions, titleSuffix }: { title: strin
     firstPageShown = true;
   }, []);
   return (
-    <header className={styles['header']}>
+    <header className={`${styles['header']} ${compact ? styles['compact'] : ''}`}>
       <div className={styles['text']}>
         <h1 ref={heading} tabIndex={-1} className="page-title">
           {title}

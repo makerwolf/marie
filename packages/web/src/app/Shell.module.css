@@ -148,6 +148,11 @@
   margin-inline: auto;
 }
 
+.main:has(> [data-review]) {
+  max-width: none;
+  padding-bottom: calc(3.5rem + var(--space-3));
+}
+
 .main:focus {
   outline: none;
 }
@@ -247,6 +252,10 @@
 
   .main {
     padding: var(--space-6) var(--space-6) var(--space-8);
+  }
+
+  .main:has(> [data-review]) {
+    padding-bottom: var(--space-4);
   }
 }
 

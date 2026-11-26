@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9df4addb8f44759d";
+export const GENERATED_COMMANDS_VERSION = "908398b5d308e0fa";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -499,7 +499,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List journal entries without lines, oldest first. Page with afterId. */
+  /** List journal entries without lines, oldest first (order newest: newest first). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt). */
   "journal.list": {
     input: {
       status?: "draft" | "posted";
@@ -507,6 +507,7 @@ export interface CommandTypes {
       to?: string;
       limit?: number;
       afterId?: string;
+      order?: "oldest" | "newest";
     };
     output: {
       entries: {
@@ -518,6 +519,11 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        sourceId: string | null;
+        debitTotals: {
+          currency: string;
+          amount: number;
+        }[];
       }[];
       nextAfterId: string | null;
     };
@@ -775,6 +781,70 @@ export interface CommandTypes {
       };
     };
   };
+  /** Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed (gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; a printed total in override is only compared). Amounts are read in the Austrian way ("1.234,56"); a bare "1.234" is refused as ambiguous. Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code's is reported as a warning. */
+  "receipt.derive_amounts": {
+    input: {
+      on?: string;
+      lines: {
+        amount: string;
+        mode: "gross" | "net";
+        rate: string;
+        rateTyped: boolean;
+        tax: string;
+        taxTyped: boolean;
+        taxCodeKey?: string | null;
+      }[];
+      override?: {
+        net: string;
+        tax: string;
+        gross: string;
+      };
+    };
+    output: {
+      lines: {
+        blank: boolean;
+        complete: boolean;
+        errors: {
+          amount?: string;
+          rate?: string;
+          tax?: string;
+        };
+        rateBp: number | null;
+        net: number | null;
+        tax: number | null;
+        gross: number | null;
+        snappedFromBp: number | null;
+        derived: ("net" | "rate" | "tax")[];
+        codeRateBp: number | null;
+      }[];
+      sums: {
+        net: number;
+        tax: number;
+        gross: number;
+      } | null;
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+      } | null;
+      overrideDiff: {
+        net: number;
+        tax: number;
+        gross: number;
+      };
+      overrideErrors: {
+        net?: string;
+        tax?: string;
+        gross?: string;
+      };
+      warnings: {
+        code: "rate_differs_from_code" | "rate_snapped" | "total_differs";
+        line?: number;
+        field?: "net" | "tax" | "gross";
+      }[];
+      ok: boolean;
+    };
+  };
   /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). */
   "receipt.get": {
     input: {
@@ -908,12 +978,13 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** List receipts, oldest first, optionally by status. Page with afterId. */
+  /** List receipts, oldest first (order newest: newest first), optionally by status. Page with afterId. Each receipt carries the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
       status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
       limit?: number;
       afterId?: string;
+      order?: "oldest" | "newest";
     };
     output: {
       receipts: {
@@ -950,6 +1021,8 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        fileMimeType: string | null;
+        fileName: string | null;
       }[];
       nextAfterId: string | null;
     };
@@ -1269,6 +1342,23 @@ export interface CommandTypes {
         severity: "error" | "warning";
         message: string;
         line?: number;
+      }[];
+    };
+  };
+  /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows. */
+  "tax_code.list": {
+    input: {
+      on: string;
+    };
+    output: {
+      codes: {
+        key: string;
+        direction: "output" | "input" | "both";
+        category: string;
+        rateBp: number;
+        inputDeductible: boolean;
+        validFrom: string;
+        validUntil: string | null;
       }[];
     };
   };
@@ -1825,6 +1915,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
+  "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },
@@ -1833,6 +1924,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
+  "tax_code.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.get": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.options": { scope: "ledger:read", risk: "read", inverse: null },

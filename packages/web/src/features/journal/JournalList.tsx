@@ -6,19 +6,15 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Journal.module.css';
-import { StatusBadge, debitTotals, useEntry, type EntrySummary } from './shared';
+import { StatusBadge, type EntrySummary } from './shared';
 
 const PAGE_SIZE = 25;
 type StatusFilter = 'all' | 'posted' | 'draft';
 
-/** The amount of an entry is the sum of its debit lines. The list command returns entries without lines, so each row asks for its own (cached, shared with the detail page). */
-function EntryAmount({ id }: { id: string }) {
-  const { t, money } = useI18n();
-  const entry = useEntry(id);
-  if (entry.isError) return <span className="muted" title={t('journal.amount.failed')}>–</span>;
-  if (entry.data === undefined) return <span className="muted" aria-label={t('common.loading')}>…</span>;
-  const totals = debitTotals(entry.data.lines);
-  return <>{totals.length === 0 ? '–' : totals.map((total) => money(total.amount, total.currency)).join(' + ')}</>;
+/** The amount of an entry is the sum of its debit lines, per currency: the list command carries it, no request per row. */
+function EntryAmount({ entry }: { entry: EntrySummary }) {
+  const { money } = useI18n();
+  return <>{entry.debitTotals.length === 0 ? '–' : entry.debitTotals.map((total) => money(total.amount, total.currency)).join(' + ')}</>;
 }
 
 function Row({ entry }: { entry: EntrySummary }) {
@@ -35,12 +31,20 @@ function Row({ entry }: { entry: EntrySummary }) {
         <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
           {entry.description === '' ? t('journal.noDescription') : entry.description}
         </Link>
+        {entry.sourceType === 'receipt' && entry.sourceId !== null && (
+          <>
+            {' '}
+            <Link to="/receipts/$receiptId" params={{ receiptId: entry.sourceId }} className={styles['receiptLink']}>
+              {t('journal.receipt.fromEntry')}
+            </Link>
+          </>
+        )}
       </th>
       <td className={styles['status']}>
         <StatusBadge entry={entry} />
       </td>
       <td className={`num ${styles['amount']}`}>
-        <EntryAmount id={entry.id} />
+        <EntryAmount entry={entry} />
       </td>
     </tr>
   );
@@ -79,7 +83,7 @@ export function JournalList() {
     queryKey: ['command', 'journal.list', 'pages', status],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('journal.list', { limit: PAGE_SIZE, ...(status !== 'all' && { status }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('journal.list', { limit: PAGE_SIZE, order: 'newest', ...(status !== 'all' && { status }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 30_000,
   });

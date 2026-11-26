@@ -1,0 +1,379 @@
+/**
+ * Step 2 in a real browser: the receipt inbox (upload, drag and drop, duplicates, refusals), the review (document viewer,
+ * amount block, dates, save, ready), booking with preview, posting, the journal link back, the access log, reject and
+ * reopen, the frozen state, a pass with the keyboard only, and a phone. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf, makePng } from './files.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let expenseName = '';
+
+const invoicePdf = makePdf(['Buerobedarf Hofer GmbH', 'Rechnung 2026-0042 vom 15.03.2026', 'Papier und Toner', 'Summe 12,00 EUR inkl. 20 % USt', 'Zweiter Satz 5,50 EUR inkl. 10 % USt']);
+const receiptPng = makePng(480, 640, 1);
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  const accounts = await owner.command<{ accounts: { kind: string; name: string }[] }>('account.list', { activeOnly: true });
+  expenseName = (accounts.accounts.find((account) => account.kind === 'expense') as { name: string }).name;
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 120): Promise<void> => {
+  for (let step = 0; step < limit; step += 1) {
+    await target.keyboard.press('Tab');
+    const name = await target.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (element === null) return '';
+      const labelled = element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '';
+      return labelled.replace(/\s+/gu, ' ').trim();
+    });
+    if (matches(name)) return;
+  }
+  throw new Error('The keyboard never reached the element.');
+};
+
+test('inbox: empty state, upload of several files, a duplicate, a refusal, drag and drop', async () => {
+  await page.goto('/receipts');
+  await expect(page.getByTestId('receipts-empty')).toContainText('Belege kommen auf zwei Wegen');
+  await captureScreen(page, '20-inbox-empty');
+
+  // Several files at once, through the file input behind the button.
+  await page.getByTestId('file-input').setInputFiles([
+    { name: 'rechnung-hofer.pdf', mimeType: 'application/pdf', buffer: invoicePdf },
+    { name: 'kassabon.png', mimeType: 'image/png', buffer: receiptPng },
+  ]);
+  const uploads = page.getByTestId('uploads');
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
+
+  // The same bytes again: not a second receipt, but a link to the one that exists.
+  await page.getByTestId('file-input').setInputFiles([{ name: 'nochmal.pdf', mimeType: 'application/pdf', buffer: invoicePdf }]);
+  await expect(uploads.getByText('Schon vorhanden')).toBeVisible();
+  await expect(uploads.getByRole('link', { name: 'Vorhandenen Beleg öffnen' })).toBeVisible();
+
+  // Something that is not a document: refused, with the reason.
+  await page.getByTestId('file-input').setInputFiles([{ name: 'virus.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ this is not a pdf') }]);
+  await expect(uploads.getByRole('alert')).toContainText('Abgelehnt');
+
+  // Drag and drop anywhere on the page.
+  const dropped = makePng(320, 240, 5).toString('base64');
+  await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'abgelegt.png', { type: 'image/png' }));
+    for (const type of ['dragenter', 'dragover']) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, dropped);
+  await expect(page.getByTestId('drop-overlay')).toBeVisible();
+  await captureScreen(page, '21-inbox-drop-overlay', { fullPage: false });
+  await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'abgelegt.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, dropped);
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(3);
+  await expect(page.getByTestId('drop-overlay')).toBeHidden();
+  await captureScreen(page, '22-inbox-uploads');
+
+  // The list: newest first, with the file type and what is missing.
+  const rows = page.locator('[data-receipt-row]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('abgelegt.png');
+  await expect(rows.first()).toContainText('Lieferant fehlt');
+  await expect(rows.first()).toContainText('PNG');
+});
+
+test('inbox keyboard: arrows move between receipts, Enter opens one, tabs switch the state', async () => {
+  await page.goto('/receipts');
+  const rows = page.locator('[data-receipt-row]');
+  await rows.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(rows.first()).toBeFocused();
+
+  await page.getByRole('tab', { name: 'Zu prüfen' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/status=ready/u);
+  await expect(page.getByTestId('receipts-empty')).toContainText('Nichts bereit zum Buchen');
+  await page.getByRole('tab', { name: 'Eingang' }).click();
+  await rows.nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+});
+
+test('review of a PDF: the document fitted to height, zoom, rotation, pages; every view in the access log', async () => {
+  await page.goto('/receipts');
+  await page.getByRole('link', { name: /rechnung-hofer\.pdf/u }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('rechnung-hofer.pdf');
+  const canvas = page.getByRole('img', { name: /Seite 1 von 1/u });
+  await expect(canvas).toBeVisible();
+  // Fitted to the height of its pane, not to the page's own size.
+  const stage = page.getByRole('region', { name: /Dokument rechnung-hofer\.pdf/u });
+  await expect
+    .poll(async () => {
+      const box = await canvas.boundingBox();
+      const pane = await stage.boundingBox();
+      return box !== null && pane !== null ? Math.abs(pane.height - box.height) : 999;
+    })
+    .toBeLessThan(40);
+  const fitted = await canvas.boundingBox();
+  await captureScreen(page, '23-review-pdf');
+
+  // Keys: w fits the width (the page becomes wider than tall in a landscape pane only if rotated); + zooms; r rotates.
+  await page.getByRole('button', { name: 'Vergrößern' }).click();
+  const zoomed = await canvas.boundingBox();
+  expect((zoomed?.height ?? 0)).toBeGreaterThan((fitted?.height ?? 0) * 1.1);
+  await page.keyboard.press('h');
+  await expect.poll(async () => Math.abs(((await canvas.boundingBox())?.height ?? 0) - (fitted?.height ?? 0))).toBeLessThan(3);
+  await page.keyboard.press('r');
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(fitted?.width ?? 0);
+  await page.keyboard.press('r');
+  await page.keyboard.press('r');
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: 'Nächste Seite' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Höhe' })).toHaveAttribute('aria-pressed', 'true');
+
+  // The file was read through the API: it is in the access log (owner's view).
+  const log = await owner.command<{ entries: { channel: string; fileId: string; actorType: string }[] }>('file_access.list', { limit: 50 });
+  expect(log.entries.some((entry) => entry.channel === 'ui' && entry.actorType === 'user')).toBe(true);
+});
+
+test('review: dates in the Austrian way, two rates entered gross, the linked pair, save, ready', async () => {
+  const fields = page.getByTestId('review-form');
+  await fields.getByLabel('Lieferant', { exact: true }).fill('Bürobedarf Hofer GmbH');
+  await fields.getByLabel('UID-Nummer des Lieferanten').fill('ATU12345678');
+  await fields.getByLabel('Belegnummer').fill('2026-0042');
+
+  // Dates: typed short, read at once, written out in full when the field is left.
+  const issue = fields.getByLabel('Belegdatum');
+  await issue.fill('1503');
+  await expect(fields.getByText(/Gelesen als .*15\. März/u).first()).toBeVisible();
+  await issue.fill('31.2.2026');
+  await expect(fields.getByText('Diesen Tag gibt es nicht.')).toBeVisible();
+  await issue.fill('15.3.26');
+  await issue.blur();
+  await expect(issue).toHaveValue('15.03.2026');
+
+  // Line 1: 12,00 gross at 20 % (chip), the category by searching, the tax code from the list.
+  const lines = page.getByTestId('amount-line');
+  const first = lines.nth(0);
+  await first.getByLabel('Betrag laut Beleg').fill('12,00');
+  await first.getByRole('button', { name: '20 %' }).click();
+  const category = first.getByRole('combobox', { name: 'Kategorie' });
+  await category.fill(expenseName.slice(0, 4));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(category).toHaveValue(expenseName);
+  await expect(first.getByTestId('line-result')).toContainText(/Netto 10,00\s€ · Steuer 2,00\s€ · Brutto 12,00\s€/u);
+
+  // The linked pair: typing the tax gives the rate, typing the rate gives the tax.
+  const tax = first.locator('input[id$="-tax"]');
+  await tax.fill('2,00');
+  await expect(first.getByLabel(/Steuersatz in %/u)).toHaveValue('20');
+  await first.getByLabel(/Steuersatz in %/u).fill('10');
+  await expect(tax).toHaveValue(/1,09/u);
+  await first.getByRole('button', { name: '20 %' }).click();
+  await expect(tax).toHaveValue(/2,00/u);
+
+  // A bare 1.234 is ambiguous and refused with a hint.
+  await first.getByLabel('Betrag laut Beleg').fill('1.234');
+  await expect(first.getByText(/Nicht eindeutig/u)).toBeVisible();
+  await first.getByLabel('Betrag laut Beleg').fill('12,00');
+
+  // Line 2: other rate, net.
+  await page.getByRole('button', { name: 'Zeile hinzufügen' }).click();
+  const second = lines.nth(1);
+  await second.getByLabel('Betrag laut Beleg').fill('5,50');
+  await second.getByRole('button', { name: '10 %' }).click();
+  const category2 = second.getByRole('combobox', { name: 'Kategorie' });
+  await category2.fill(expenseName.slice(0, 4));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  // The chip chose the tax code that goes with the rate.
+  await expect(second.getByLabel('Steuercode')).not.toHaveValue('');
+
+  // Totals are text, the sums of the lines, from the server.
+  await expect(page.getByTestId('total-net')).toContainText(/15,00\s€/u);
+  await expect(page.getByTestId('total-tax')).toContainText(/2,50\s€/u);
+  await expect(page.getByTestId('total-gross')).toContainText(/17,50\s€/u);
+  await expect(page.getByTestId('totals').locator('input')).toHaveCount(0);
+  await captureScreen(page, '24-review-amounts');
+
+  // Save with Ctrl+S, reload: it is all there.
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('review-form').getByLabel('Lieferant', { exact: true })).toHaveValue('Bürobedarf Hofer GmbH');
+  await expect(page.getByTestId('amount-line')).toHaveCount(2);
+  await expect(page.getByTestId('total-gross')).toContainText(/17,50\s€/u);
+
+  // Ready.
+  await page.getByTestId('mark-ready').click();
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+  await captureScreen(page, '25-review-ready');
+});
+
+test('booking: payment date and account, the draft and its warnings before posting, post, the entry, the journal and back', async () => {
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Leistungsdatum')).toHaveValue('15.03.2026');
+  await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
+  await captureScreen(page, '26-book-form', { fullPage: false });
+  await dialog.getByRole('radio', { name: /Bank/u }).check();
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+
+  // The preview: a draft with its lines, before anything is posted.
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  await expect(dialog.getByRole('table', { name: 'Buchungszeilen' })).toBeVisible();
+  await captureScreen(page, '27-book-preview', { fullPage: false });
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  await captureScreen(page, '28-book-done', { fullPage: false });
+  await dialog.getByRole('link', { name: 'Buchung im Journal ansehen' }).click();
+
+  // The journal entry carries a link back to its receipt.
+  await expect(page.getByRole('heading', { level: 1, name: /^Buchung \d+/u })).toBeVisible();
+  await page.getByRole('link', { name: 'Beleg öffnen' }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Bürobedarf Hofer GmbH');
+
+  // Frozen: read-only, with the reason and the link to its entry.
+  await expect(page.locator('.status-r-booked')).toBeVisible();
+  await expect(page.getByText('Gebucht: nicht mehr änderbar')).toBeVisible();
+  await expect(page.getByTestId('receipt-entries').getByRole('link')).toContainText(/Buchung \d+/u);
+  await expect(page.getByTestId('review-form').getByLabel('Lieferant', { exact: true })).toBeDisabled();
+  await captureScreen(page, '29-review-frozen');
+
+  // The journal, newest first, with the amount from the list and the receipt link in the row.
+  await page.goto('/journal');
+  const row = page.getByRole('row', { name: /Receipt Bürobedarf Hofer GmbH|Beleg Bürobedarf Hofer GmbH/u });
+  await expect(row).toContainText(/17,50\s€/u);
+  await expect(row.getByRole('link', { name: 'Beleg ansehen' })).toBeVisible();
+  await captureScreen(page, '30-journal-with-receipt');
+});
+
+test('reject with a reason, find it under Abgelehnt, open it again', async () => {
+  await page.goto('/receipts');
+  await page.getByRole('link', { name: /kassabon\.png/u }).click();
+  // An image is shown from a blob, fitted to the pane.
+  await expect(page.getByRole('img', { name: /Bild kassabon\.png/u })).toBeVisible();
+  await captureScreen(page, '31-review-image');
+  await page.getByTestId('reject').click();
+  const dialog = page.getByRole('dialog', { name: 'Beleg ablehnen' });
+  await dialog.getByRole('button', { name: 'Ablehnen' }).click();
+  await expect(dialog.getByText('Bitte füllen Sie dieses Feld aus.')).toBeVisible();
+  await dialog.getByLabel('Begründung').fill('Gehört nicht zum Unternehmen');
+  await dialog.getByRole('button', { name: 'Ablehnen' }).click();
+  await expect(page.getByText('Gehört nicht zum Unternehmen')).toBeVisible();
+  await expect(page.locator('.status-r-rejected')).toBeVisible();
+  await captureScreen(page, '32-review-rejected');
+  await page.getByRole('link', { name: /‹ Belege/u }).click();
+  await expect(page).toHaveURL(/status=rejected/u);
+  await expect(page.locator('[data-receipt-row]')).toHaveCount(1);
+  await page.locator('[data-receipt-row]').first().click();
+  await page.getByTestId('reopen').click();
+  await expect(page.locator('.status-r-inbox')).toBeVisible();
+});
+
+test('keyboard only: from the list to a booked receipt and on to the next', async () => {
+  // A receipt to work through.
+  await owner.command('receipt.capture', { fileName: 'tastatur.pdf', contentBase64: makePdf(['Tastatur Test GmbH', 'Rechnung T-1', 'Gesamt 24,00 EUR']).toString('base64') });
+  await page.goto('/journal');
+  await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('g');
+  await page.keyboard.press('r');
+  await expect(page).toHaveURL(/\/receipts/u);
+  await tabsTo(page, (name) => /tastatur\.pdf/u.test(name));
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review-form')).toBeVisible();
+
+  await tabsTo(page, (name) => name.startsWith('Lieferant'));
+  await page.keyboard.type('Tastatur Test GmbH');
+  await tabsTo(page, (name) => name.startsWith('Belegdatum'));
+  await page.keyboard.type('0204');
+  await tabsTo(page, (name) => name.startsWith('Kategorie'));
+  await page.keyboard.type(expenseName.slice(0, 4));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await tabsTo(page, (name) => name.startsWith('Betrag laut Beleg'));
+  await page.keyboard.type('24,00');
+  await tabsTo(page, (name) => name === '20 %');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('line-result').first()).toContainText(/Netto 20,00\s€/u);
+  await expect(page.getByLabel('Steuercode').first()).not.toHaveValue('');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('post-entry')).toBeVisible();
+  await dialog.getByTestId('post-entry').focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  // `n` leads to the next receipt that needs work (the reopened one), or says there is none.
+  await expect(dialog.getByTestId('next-receipt')).toBeVisible();
+  await page.keyboard.press('n');
+  await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+  await expect(page.getByTestId('review-form')).toBeVisible();
+});
+
+test('unsaved changes are not lost silently', async () => {
+  await page.goto('/receipts');
+  await page.locator('[data-receipt-row]').first().click();
+  await page.getByTestId('review-form').getByLabel('Lieferant', { exact: true }).fill('Geänderter Name');
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Journal' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nicht gespeicherte Änderungen' });
+  await expect(dialog).toBeVisible();
+  await captureScreen(page, '33-leave-guard', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Hierbleiben' }).click();
+  await expect(page.getByTestId('review-form').getByLabel('Lieferant', { exact: true })).toHaveValue('Geänderter Name');
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Journal' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Speichern und gehen' }).click();
+  await expect(page).toHaveURL(/\/journal$/u);
+});
+
+test('phone: the review has two tabs, document and fields', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/receipts');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-20-inbox');
+  await page.locator('[data-receipt-row]').first().click();
+  const documentTab = page.getByRole('tab', { name: 'Dokument' });
+  const fieldsTab = page.getByRole('tab', { name: 'Felder' });
+  await expect(fieldsTab).toHaveAttribute('aria-selected', 'true');
+  await captureScreen(page, 'phone-23-review-fields');
+  await documentTab.click();
+  await expect(page.getByRole('region', { name: /Dokument/u }).first()).toBeVisible();
+  await captureScreen(page, 'phone-24-review-document');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await fieldsTab.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(documentTab).toBeFocused();
+  await expectAccessible(page, 'review on a phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+

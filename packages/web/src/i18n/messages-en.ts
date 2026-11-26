@@ -1,10 +1,12 @@
 import type { de } from './messages-de';
+import { receiptsEn } from './messages-receipts-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
  * compile; a test also checks that both languages use the same placeholders.
  */
 export const en: Record<keyof typeof de, string> = {
+  ...receiptsEn,
   // --- common
   'common.close': 'Close',
   'common.loading': 'Loading …',
@@ -168,7 +170,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'All bookings in the order they were created.',
+  'journal.lead': 'All bookings, the most recently created first.',
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',
@@ -186,7 +188,7 @@ export const en: Record<keyof typeof de, string> = {
   'journal.more': 'Load more',
   'journal.empty.title': 'No bookings yet',
   'journal.empty.how': 'Bookings come into being in three ways:',
-  'journal.empty.way.receipt': 'You book a receipt (invoice, till receipt): the receipt inbox and the review screen follow in the next step.',
+  'journal.empty.way.receipt': 'You book a receipt (invoice, till receipt): upload it under Receipts, review it and book it.',
   'journal.empty.way.approval': 'A connected agent proposes a booking and you approve it: the Approvals screen follows.',
   'journal.empty.way.import': 'You bring in earlier years from another program (sevDesk import).',
   'journal.empty.next': 'Once there are bookings you see them here with accounts, tax and receipt.',
@@ -267,12 +269,10 @@ export const en: Record<keyof typeof de, string> = {
   // --- placeholders of areas that are planned
   'coming.title': 'Comes with the next step',
   'coming.journal': 'Go to the journal',
-  'coming.receipts.what': 'This is where your receipts land: upload, view and review until a receipt becomes a booking.',
-  'coming.receipts.step': 'Receipt inbox and review screen: the next step of the web app.',
   'coming.approvals.what': 'Here you see what a connected agent wants to book, with a preview, and approve or decline it.',
-  'coming.approvals.step': 'Approvals: the step after the next.',
+  'coming.approvals.step': 'Approvals: the next step of the web app.',
   'coming.vat.what': 'Here your VAT return takes shape: figures per period, with drill-down to the single booking and receipt.',
-  'coming.vat.step': 'VAT: the step after the next, after approvals.',
+  'coming.vat.step': 'VAT: the step after approvals.',
   'notFound.title': 'Page not found',
   'notFound.lead': 'There is no such address in MARIE.',
 

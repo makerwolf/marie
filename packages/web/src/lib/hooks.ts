@@ -57,9 +57,9 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, active: boolean, 
   }, [ref, active, onDismiss]);
 }
 
-/** Saves text as a file in the browser: nothing leaves the page. */
-export function downloadText(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+/** Saves a blob as a file in the browser: nothing leaves the page. */
+export function downloadBlob(fileName: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
@@ -67,4 +67,9 @@ export function downloadText(fileName: string, text: string): void {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Saves text as a file in the browser. */
+export function downloadText(fileName: string, text: string): void {
+  downloadBlob(fileName, new Blob([text], { type: 'text/plain;charset=utf-8' }));
 }

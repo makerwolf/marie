@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { fetchFileBytes } from '../../../api/files';
+import { useI18n } from '../../../i18n';
+import { downloadBlob } from '../../../lib/hooks';
+import { Alert, ErrorNotice } from '../../../ui/Alert';
+import { Icon } from '../../../ui/Icon';
+import {
+  MAX_PDF_SCALE,
+  ZOOM_STEP,
+  clamp,
+  fitScale,
+  maxImageScale,
+  nextRotation,
+  outputScale,
+  rotated,
+  type FitMode,
+  type Rotation,
+  type Size,
+} from './fit';
+import { openPdf, type OpenPdf, type RenderTask } from './pdf';
+import styles from './DocumentViewer.module.css';
+
+type Kind = 'pdf' | 'image' | 'xml' | 'other';
+
+function kindOf(mimeType: string): Kind {
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (mimeType === 'image/png' || mimeType === 'image/jpeg') return 'image';
+  if (mimeType === 'application/xml' || mimeType === 'text/xml') return 'xml';
+  return 'other';
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+/**
+ * The document next to the fields, fitted to the height of its pane. The bytes come through the API (so every view is in the
+ * file access log) and are held only by this component: they are dropped when it unmounts. PDFs are drawn by pdf.js onto a
+ * canvas, because the server's sandboxing policy keeps the browser's own PDF viewer from working; images are shown from a
+ * blob. XML (e-invoices) is stored, not displayed.
+ *
+ * Keys (when the focus is not in a field): `h` fit height, `w` fit width, `+` and `-` zoom, `0` fit height, `r` rotate,
+ * Page Up and Page Down turn the pages.
+ */
+export function DocumentViewer({ fileId, mimeType, fileName }: { fileId: string; mimeType: string; fileName: string }) {
+  const { t } = useI18n();
+  const kind = kindOf(mimeType);
+  const [source, setSource] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer }>({ status: 'loading' });
+  const [mode, setMode] = useState<FitMode>('height');
+  const [custom, setCustom] = useState(1);
+  const [rotation, setRotation] = useState<Rotation>(0);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
+  const [natural, setNatural] = useState<Size | undefined>(undefined);
+  const [stage, setStage] = useState<Size>({ width: 0, height: 0 });
+  const [renderError, setRenderError] = useState<unknown>(undefined);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const doc = useRef<OpenPdf | undefined>(undefined);
+  const [docVersion, setDocVersion] = useState(0);
+  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
+  const dpr = globalThis.devicePixelRatio || 1;
+
+  // The bytes: asked for once per file, dropped with the viewer.
+  useEffect(() => {
+    const controller = new AbortController();
+    setSource({ status: 'loading' });
+    setNatural(undefined);
+    setPage(1);
+    setRotation(0);
+    setMode('height');
+    setRenderError(undefined);
+    fetchFileBytes(fileId, controller.signal).then(
+      ({ bytes }) => setSource({ status: 'ready', bytes }),
+      (error: unknown) => {
+        if (!controller.signal.aborted) setSource({ status: 'error', error });
+      },
+    );
+    return () => controller.abort();
+  }, [fileId]);
+
+  // A PDF document, or a blob URL for an image.
+  useEffect(() => {
+    if (source.status !== 'ready') return;
+    let cancelled = false;
+    if (kind === 'pdf') {
+      openPdf(source.bytes).then(
+        async (opened) => {
+          if (cancelled) {
+            void opened.destroy();
+            return;
+          }
+          doc.current = opened;
+          setPageCount(opened.doc.numPages);
+          const first = await opened.doc.getPage(1);
+          const viewport = first.getViewport({ scale: 1, rotation: first.rotate });
+          setNatural({ width: viewport.width, height: viewport.height });
+          setDocVersion((value) => value + 1);
+        },
+        (error: unknown) => !cancelled && setRenderError(error),
+      );
+    } else if (kind === 'image') {
+      const url = URL.createObjectURL(new Blob([source.bytes], { type: mimeType }));
+      setImageUrl(url);
+      return () => {
+        cancelled = true;
+        URL.revokeObjectURL(url);
+        setImageUrl(undefined);
+      };
+    }
+    return () => {
+      cancelled = true;
+      const opened = doc.current;
+      doc.current = undefined;
+      if (opened !== undefined) void opened.destroy();
+    };
+  }, [source, kind, mimeType]);
+
+  useEffect(() => {
+    const element = stageRef.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setStage({ width: element.clientWidth, height: element.clientHeight }));
+    observer.observe(element);
+    setStage({ width: element.clientWidth, height: element.clientHeight });
+    return () => observer.disconnect();
+  }, [source.status]);
+
+  const maxScale = kind === 'image' ? maxImageScale(dpr) : MAX_PDF_SCALE;
+  const scale = useMemo(() => {
+    if (natural === undefined) return 1;
+    if (mode === 'custom') return clamp(custom, maxScale);
+    return clamp(fitScale(mode, natural, rotation, stage), maxScale);
+  }, [natural, mode, custom, rotation, stage, maxScale]);
+  const shown = natural === undefined ? { width: 0, height: 0 } : rotated({ width: natural.width * scale, height: natural.height * scale }, rotation);
+
+  // Draw the page of a PDF.
+  useEffect(() => {
+    if (kind !== 'pdf' || natural === undefined || doc.current === undefined || canvas.current === null || stage.width === 0) return;
+    let task: RenderTask | undefined;
+    let cancelled = false;
+    const target = canvas.current;
+    void (async () => {
+      try {
+        const current = doc.current;
+        if (current === undefined) return;
+        const pdfPage = await current.doc.getPage(page);
+        // Pages of one document can differ in size: the fit follows the page that is shown.
+        const base = pdfPage.getViewport({ scale: 1, rotation: pdfPage.rotate });
+        if (Math.abs(base.width - natural.width) > 0.5 || Math.abs(base.height - natural.height) > 0.5) {
+          setNatural({ width: base.width, height: base.height });
+          return;
+        }
+        const viewport = pdfPage.getViewport({ scale, rotation: (pdfPage.rotate + rotation) % 360 });
+        const factor = outputScale(dpr, { width: viewport.width, height: viewport.height });
+        target.width = Math.floor(viewport.width * factor);
+        target.height = Math.floor(viewport.height * factor);
+        target.style.width = `${Math.floor(viewport.width)}px`;
+        target.style.height = `${Math.floor(viewport.height)}px`;
+        const context = target.getContext('2d');
+        if (context === null || cancelled) return;
+        task = pdfPage.render({ canvas: target, canvasContext: context, viewport, transform: factor === 1 ? [1, 0, 0, 1, 0, 0] : [factor, 0, 0, factor, 0, 0] });
+        await task.promise;
+      } catch (error) {
+        // A render that was cancelled by a newer one is not an error.
+        if (!cancelled && (error as { name?: string }).name !== 'RenderingCancelledException') setRenderError(error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [kind, natural, page, scale, rotation, stage.width, dpr, docVersion]);
+
+  const zoom = (direction: 1 | -1): void => {
+    setCustom(clamp(scale * (direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP), maxScale));
+    setMode('custom');
+  };
+  const turn = (delta: 1 | -1): void => setPage((value) => Math.min(Math.max(value + delta, 1), pageCount));
+
+  // Keys, while the focus is not in something one types into and no dialog is open.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target) || document.querySelector('dialog[open]') !== null) return;
+      const handled = ((): boolean => {
+        switch (event.key) {
+          case 'h':
+          case '0':
+            setMode('height');
+            return true;
+          case 'w':
+            setMode('width');
+            return true;
+          case '+':
+          case '=':
+            zoom(1);
+            return true;
+          case '-':
+            zoom(-1);
+            return true;
+          case 'r':
+            setRotation(nextRotation);
+            return true;
+          case 'PageDown':
+            turn(1);
+            return true;
+          case 'PageUp':
+            turn(-1);
+            return true;
+          default:
+            return false;
+        }
+      })();
+      if (handled) event.preventDefault();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
+  if (source.status === 'loading') {
+    return (
+      <div className={styles['viewer']}>
+        <p role="status" className={styles['message']}>
+          {t('viewer.loading')}
+        </p>
+      </div>
+    );
+  }
+  if (source.status === 'error') {
+    return (
+      <div className={styles['viewer']}>
+        <div className={styles['message']}>
+          <ErrorNotice error={source.error} />
+        </div>
+      </div>
+    );
+  }
+  const download = (): void => downloadBlob(fileName, new Blob([source.bytes], { type: mimeType }));
+  if (kind === 'xml' || kind === 'other') {
+    return (
+      <div className={styles['viewer']}>
+        <div className={styles['message']}>
+          <Alert kind="info" live={false}>
+            <span>{kind === 'xml' ? t('viewer.xml') : t('viewer.other')}</span>
+          </Alert>
+          <button type="button" className="btn" onClick={download}>
+            <Icon name="download" />
+            <span>{t('viewer.download')}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const percent = Math.round(scale * 100);
+  return (
+    <div className={styles['viewer']}>
+      <div className={styles['toolbar']} role="toolbar" aria-label={t('viewer.toolbar')}>
+        <button type="button" className="btn btn-sm" aria-pressed={mode === 'height'} onClick={() => setMode('height')} title={t('viewer.fitHeight.key')}>
+          {t('viewer.fitHeight')}
+        </button>
+        <button type="button" className="btn btn-sm" aria-pressed={mode === 'width'} onClick={() => setMode('width')} title={t('viewer.fitWidth.key')}>
+          {t('viewer.fitWidth')}
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => zoom(-1)} aria-label={t('viewer.zoomOut')} title="-">
+          −
+        </button>
+        <output className={styles['percent']} aria-label={t('viewer.zoomLevel')}>
+          {percent} %
+        </output>
+        <button type="button" className="btn btn-sm" onClick={() => zoom(1)} aria-label={t('viewer.zoomIn')} title="+">
+          +
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => setRotation(nextRotation)} aria-label={t('viewer.rotate')} title="r">
+          ⟳
+        </button>
+        {kind === 'pdf' && (
+          <span className={styles['pages']}>
+            <button type="button" className="btn btn-sm" onClick={() => turn(-1)} disabled={page <= 1} aria-label={t('viewer.pagePrev')}>
+              ‹
+            </button>
+            <span role="status">{t('viewer.page', { page, count: pageCount })}</span>
+            <button type="button" className="btn btn-sm" onClick={() => turn(1)} disabled={page >= pageCount} aria-label={t('viewer.pageNext')}>
+              ›
+            </button>
+          </span>
+        )}
+        <button type="button" className="btn btn-sm btn-quiet" onClick={download} aria-label={t('viewer.download')} title={t('viewer.download')}>
+          <Icon name="download" size={16} />
+        </button>
+      </div>
+      <div ref={stageRef} className={styles['stage']} tabIndex={0} role="region" aria-label={t('viewer.region', { name: fileName })}>
+        {renderError !== undefined && (
+          <div className={styles['message']}>
+            <ErrorNotice error={renderError} />
+          </div>
+        )}
+        {kind === 'pdf' && <canvas ref={canvas} className={styles['page']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />}
+        {kind === 'image' && imageUrl !== undefined && (
+          <div className={styles['frame']} style={natural === undefined ? undefined : { width: shown.width, height: shown.height }}>
+            <img
+              className={styles['image']}
+              src={imageUrl}
+              alt={t('viewer.imageLabel', { name: fileName })}
+              onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+              style={natural === undefined ? undefined : { width: natural.width * scale, height: natural.height * scale, transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import {
   LedgerError,
   balancedPerCurrency,
   type Account,
+  type DebitTotal,
   type EntryFilter,
   type FiscalYear,
   type JournalEntry,
@@ -308,12 +309,34 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
-    let query = this.#db.selectFrom('journal_entry').selectAll().orderBy('id').limit(filter.limit);
+    const newest = filter.order === 'newest';
+    let query = this.#db.selectFrom('journal_entry').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.from !== undefined) query = query.where('entry_date', '>=', filter.from);
     if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
-    if (filter.afterId !== undefined) query = query.where('id', '>', filter.afterId);
+    if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
     return (await query.execute()).map(toSummary);
+  }
+
+  async debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>> {
+    const result = new Map<string, DebitTotal[]>();
+    if (entryIds.length === 0) return result;
+    const rows = await this.#db
+      .selectFrom('journal_line')
+      .select(['entry_id', 'currency'])
+      .select(sql<string>`sum(amount)`.as('total'))
+      .where('entry_id', 'in', [...entryIds])
+      .where('amount', '>', 0)
+      .groupBy(['entry_id', 'currency'])
+      .orderBy('entry_id')
+      .orderBy('currency')
+      .execute();
+    for (const row of rows) {
+      const list = result.get(row.entry_id) ?? [];
+      list.push({ currency: row.currency.trim(), amount: Number(row.total) });
+      result.set(row.entry_id, list);
+    }
+    return result;
   }
 
   async postEntry(id: string): Promise<JournalEntry> {

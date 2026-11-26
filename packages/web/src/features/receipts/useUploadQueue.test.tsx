@@ -1,0 +1,74 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/errors';
+import type { CaptureResult } from '../../api/files';
+import { useUploadQueue, type Uploader } from './useUploadQueue';
+
+const file = (name: string): File => new File([name], name, { type: 'application/pdf' });
+const captured = (id: string, created = true, duplicateOf: string | null = null) => ({ created, duplicateOf, receipt: { id } }) as unknown as CaptureResult;
+
+describe('the upload queue', () => {
+  it('uploads one file after another, each with its own result: new, already there, refused', async () => {
+    const started: string[] = [];
+    const uploader: Uploader = async (upload, { onProgress }) => {
+      started.push(upload.name);
+      onProgress(0.5);
+      if (upload.name === 'dup.pdf') return captured('r-new', false, 'r-existing');
+      if (upload.name === 'bad.pdf') throw new ApiError(422, { reason: 'domain_error', code: 'unsupported_file_type', message: 'No.' });
+      return captured(`r-${upload.name}`);
+    };
+    const settled = vi.fn();
+    const { result } = renderHook(() => useUploadQueue(settled, uploader));
+    act(() => result.current.add([file('a.pdf'), file('dup.pdf'), file('bad.pdf'), file('b.pdf')]));
+    expect(result.current.busy).toBe(true);
+    await waitFor(() => expect(result.current.busy).toBe(false));
+
+    expect(started).toEqual(['a.pdf', 'dup.pdf', 'bad.pdf', 'b.pdf']);
+    expect(result.current.items.map((item) => [item.name, item.state, item.receiptId])).toEqual([
+      ['a.pdf', 'new', 'r-a.pdf'],
+      ['dup.pdf', 'duplicate', 'r-existing'],
+      ['bad.pdf', 'refused', undefined],
+      ['b.pdf', 'new', 'r-b.pdf'],
+    ]);
+    expect(result.current.items[2]?.error).toBeInstanceOf(ApiError);
+    expect(settled).toHaveBeenCalledTimes(4);
+  });
+
+  it('never runs two uploads at once', async () => {
+    let running = 0;
+    let most = 0;
+    const uploader: Uploader = async (upload) => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return captured(upload.name);
+    };
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('1.pdf'), file('2.pdf'), file('3.pdf')]));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(most).toBe(1);
+  });
+
+  it('files added while one is running join the queue', async () => {
+    const uploader: Uploader = async (upload) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return captured(upload.name);
+    };
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('1.pdf')]));
+    act(() => result.current.add([file('2.pdf')]));
+    await waitFor(() => expect(result.current.items.filter((item) => item.state === 'new')).toHaveLength(2));
+  });
+
+  it('finished entries can be dismissed or cleared; running ones stay', async () => {
+    const uploader: Uploader = async (upload) => captured(upload.name);
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('1.pdf'), file('2.pdf')]));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    act(() => result.current.dismiss(result.current.items[0]?.id ?? 0));
+    expect(result.current.items).toHaveLength(1);
+    act(() => result.current.clearFinished());
+    expect(result.current.items).toHaveLength(0);
+  });
+});

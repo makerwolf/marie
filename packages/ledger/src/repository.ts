@@ -130,8 +130,16 @@ export interface EntryFilter {
   readonly from?: string;
   readonly to?: string;
   readonly limit: number;
-  /** Keyset cursor: only entries created after this one. */
+  /** Keyset cursor: only entries after this one in the chosen order. */
   readonly afterId?: string;
+  /** `oldest` (default): by creation, oldest first. `newest`: the reverse; the cursor then pages towards older entries. */
+  readonly order?: 'oldest' | 'newest';
+}
+
+/** What an entry is worth: the sum of its debit lines per currency. */
+export interface DebitTotal {
+  readonly currency: string;
+  readonly amount: number;
 }
 
 export type LedgerErrorCode =
@@ -177,6 +185,8 @@ export interface LedgerRepository {
   discardDraft(id: string): Promise<{ id: string }>;
   getEntry(id: string): Promise<JournalEntry | undefined>;
   listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]>;
+  /** The debit totals per currency of the given entries (an entry without a debit line is absent). One query, not one per entry. */
+  debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>>;
   /**
    * Date of the latest posted entry that has a line with tax fields, or null.
    * A tax profile may not start on or before it: those entries were booked under the old profile.

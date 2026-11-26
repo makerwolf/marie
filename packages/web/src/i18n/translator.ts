@@ -27,7 +27,7 @@ export interface Translator {
   amount(minor: number, currency: string): string;
   number(value: number, options?: Intl.NumberFormatOptions): string;
   percentBp(bp: number): string;
-  date(isoDate: string, style?: 'short' | 'medium' | 'long'): string;
+  date(isoDate: string, style?: 'short' | 'medium' | 'long' | 'full'): string;
   dateTime(isoInstant: string): string;
 }
 

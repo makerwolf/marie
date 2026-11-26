@@ -144,3 +144,9 @@
     margin-bottom: var(--space-2);
   }
 }
+
+.receiptLink {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  margin-left: var(--space-2);
+}
