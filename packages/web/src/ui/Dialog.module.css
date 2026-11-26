@@ -1,13 +1,33 @@
 .dialog {
   width: min(32rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 4rem);
+  max-height: calc(100dvh - 2rem);
   margin: auto;
-  padding: var(--space-5);
+  padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
-  overflow: auto;
+  overflow: hidden;
+}
+
+/* A dialog is a column: the body scrolls, the footer with the actions stays. */
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+.footer {
+  flex: none;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .wide {
@@ -17,5 +37,8 @@
 /* Palette-style dialogs sit in the upper third of the screen. */
 .dialog:has([data-top]) {
   margin-top: 12vh;
+}
+
+.dialog:has([data-top]) .body {
   padding: 0;
 }

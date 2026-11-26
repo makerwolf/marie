@@ -1,0 +1,350 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { Fragment, useState } from 'react';
+import { commandQuery, useCan, useSession } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import { useAccounts } from '../journal/shared';
+import { useTaxCodeNames } from '../journal/taxNames';
+import { VatActions } from './VatActions';
+import styles from './Vat.module.css';
+import { VatState, commandPeriod, periodName, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
+
+type Line = Computed['lines'][number];
+
+function Contributions({ line }: { line: Line }) {
+  const i18n = useI18n();
+  const { t, money, date } = i18n;
+  const { baseCurrency } = useSession().organization;
+  const accounts = useAccounts();
+  const byId = new Map(accounts.data?.accounts.map((account) => [account.id, account.name]));
+  const nameOf = useTaxCodeNames(i18n, line.contributions.map((item) => item.taxPointDate));
+  return (
+    <div className="table-wrap" role="region" tabIndex={0} aria-label={t('vat.drill.caption', { line: line.lineKey })}>
+      <table>
+        <caption className="visually-hidden">{t('vat.drill.caption', { line: line.lineKey })}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('vat.drill.entry')}</th>
+            <th scope="col">{t('vat.drill.date')}</th>
+            <th scope="col">{t('vat.drill.description')}</th>
+            <th scope="col">{t('vat.drill.account')}</th>
+            <th scope="col">{t('vat.drill.taxCode')}</th>
+            <th scope="col">{t('vat.drill.what')}</th>
+            <th scope="col" className="num">
+              {t('vat.drill.amount')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {line.contributions.map((item) => (
+            <tr key={`${item.journalLineId}-${item.side}-${item.amountType}`}>
+              <th scope="row">
+                <Link to="/journal/$entryId" params={{ entryId: item.entryId }}>
+                  {t('journal.detail.numbered', { number: item.sequenceNo })}
+                </Link>
+              </th>
+              <td className="num">{date(item.taxPointDate)}</td>
+              <td>{item.entryDescription}</td>
+              <td>{byId.get(item.accountId) ?? ''}</td>
+              <td title={item.taxCode}>{nameOf(item.taxCode, item.taxPointDate) ?? ''}</td>
+              <td>
+                {t(`vat.side.${item.side}`)} · {t(`vat.amountType.${item.amountType}`)}
+              </td>
+              <td className={`num ${item.amount < 0 ? 'neg' : ''}`}>{money(item.amount, baseCurrency)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Figures({ lines }: { lines: readonly Line[] }) {
+  const { t, money } = useI18n();
+  const { baseCurrency } = useSession().organization;
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string): void =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  if (lines.length === 0) return <p className="muted">{t('vat.lines.empty')}</p>;
+  return (
+    <div className="table-wrap" role="region" tabIndex={0} aria-label={t('vat.lines.caption')}>
+      <table className={styles['figures']} data-testid="vat-lines">
+        <caption className="visually-hidden">{t('vat.lines.caption')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('vat.col.line')}</th>
+            <th scope="col">{t('vat.col.label')}</th>
+            <th scope="col" className="num">
+              {t('vat.col.amount')}
+            </th>
+            <th scope="col">{t('vat.col.bookings')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => {
+            const expanded = open.has(line.lineKey);
+            const id = `drill-${line.lineKey}`;
+            return (
+              <Fragment key={line.lineKey}>
+                <tr data-line={line.lineKey}>
+                  <th scope="row" className="mono">
+                    {line.lineKey}
+                  </th>
+                  <td>{line.label ?? ''}</td>
+                  <td className={`num ${line.amount < 0 ? 'neg' : ''}`}>{money(line.amount, baseCurrency)}</td>
+                  <td>
+                    {line.contributions.length > 0 ? (
+                      <button type="button" className="btn btn-sm" aria-expanded={expanded} aria-controls={id} onClick={() => toggle(line.lineKey)}>
+                        {expanded ? t('vat.drill.hide') : t('vat.drill.show', { count: line.contributions.length })}
+                      </button>
+                    ) : (
+                      <span className="muted">–</span>
+                    )}
+                  </td>
+                </tr>
+                {expanded && (
+                  <tr className={styles['drillRow']}>
+                    <td colSpan={4} id={id}>
+                      <Contributions line={line} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Estimate({ summary }: { summary: Computed['summary'] }) {
+  const { t, money } = useI18n();
+  const { baseCurrency } = useSession().organization;
+  if (summary.length === 0) return null;
+  const note = summary.find((item) => item.note !== undefined)?.note;
+  return (
+    <section className={`card stack-sm ${styles['estimate']}`} aria-labelledby="estimate-title" data-testid="vat-estimate">
+      <div className="cluster-between">
+        <h2 id="estimate-title" className="h3">
+          {t('vat.estimate.title')}
+        </h2>
+        <span className={styles['estimateBadge']}>{t('vat.estimate.badge')}</span>
+      </div>
+      <dl className={styles['summary']}>
+        {summary.map((item) => {
+          const known = ['output_tax', 'input_tax'].includes(item.key);
+          const label = item.key === 'payable' ? (item.amount < 0 ? t('vat.estimate.credit') : t('vat.estimate.payable')) : known ? t(`vat.estimate.${item.key as 'output_tax' | 'input_tax'}`) : item.label;
+          return (
+            <div key={item.key} className={item.key === 'payable' ? styles['payable'] : undefined}>
+              <dt>{label}</dt>
+              <dd className="num">{money(item.key === 'payable' ? Math.abs(item.amount) : item.amount, baseCurrency)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      <p className="muted">{t('vat.estimate.note')}</p>
+      {note !== undefined && <p className="muted">{note}</p>}
+    </section>
+  );
+}
+
+function Problems({ problems, warnings }: { problems: Computed['problems']; warnings: Computed['warnings'] }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const errors = problems.filter((problem) => problem.severity === 'error');
+  const notes = problems.filter((problem) => problem.severity === 'warning');
+  const text = (rule: string, message: string): string => (i18n.has(`vat.problem.${rule}`) ? i18n.t(`vat.problem.${rule}` as 'vat.problem.unknown_line') : message);
+  const detail = (rule: string, message: string): string | undefined => (i18n.has(`vat.problem.${rule}`) ? message : undefined);
+  return (
+    <>
+      {errors.length > 0 && (
+        <Alert kind="error" title={t('vat.problems.title')}>
+          <span>{t('vat.problems.errorsLead')}</span>
+          <ul className="stack-sm" data-testid="vat-errors">
+            {errors.map((problem, index) => (
+              <li key={`${problem.rule}-${index}`}>
+                <strong>{text(problem.rule, problem.message)}</strong>
+                {detail(problem.rule, problem.message) !== undefined && <small className="mono"> {detail(problem.rule, problem.message)}</small>}
+                <br />
+                <small>
+                  {t('vat.problems.todo')}: {t('vat.problems.todo.error')}{' '}
+                  {problem.entryId !== undefined && (
+                    <Link to="/journal/$entryId" params={{ entryId: problem.entryId }}>
+                      {t('vat.problems.entry')}
+                    </Link>
+                  )}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+      {(notes.length > 0 || warnings.length > 0) && (
+        <Alert kind="warn" title={t('vat.warnings.title')}>
+          <ul className="stack-sm" data-testid="vat-warnings">
+            {notes.map((problem, index) => (
+              <li key={`${problem.rule}-${index}`}>
+                {text(problem.rule, problem.message)}
+                {problem.entryId !== undefined && (
+                  <>
+                    {' '}
+                    <Link to="/journal/$entryId" params={{ entryId: problem.entryId }}>
+                      {t('vat.problems.entry')}
+                    </Link>
+                  </>
+                )}
+              </li>
+            ))}
+            {warnings.map((warning) => (
+              <li key={warning.code}>{text(warning.code, warning.message)}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** Lines that differ between the stored state and now: both values side by side (the server says which lines differ). */
+function Compare({ stored, live, keys, status }: { stored: Filing; live: Computed; keys: readonly string[]; status: 'prepared' | 'submitted' }) {
+  const { t, money } = useI18n();
+  const { baseCurrency } = useSession().organization;
+  const lineKeys = keys.filter((key) => !key.startsWith('summary:') && key !== 'form');
+  const amountOf = (lines: readonly Line[], key: string): number => lines.find((line) => line.lineKey === key)?.amount ?? 0;
+  const payableOf = (summary: Computed['summary']): number | undefined => summary.find((item) => item.key === 'payable')?.amount;
+  const summaryDiffers = keys.includes('summary:payable');
+  return (
+    <section className={`card stack-sm ${styles['compare']}`} aria-labelledby="compare-title" data-testid="vat-compare">
+      <h2 id="compare-title" className="h3">
+        {t('vat.compare.title', { state: t(`vat.compare.state.${status}`) })}
+      </h2>
+      <p>{t('vat.compare.lead')}</p>
+      <div className="table-wrap" role="region" tabIndex={0} aria-label={t('vat.compare.caption')}>
+        <table>
+          <caption className="visually-hidden">{t('vat.compare.caption')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('vat.col.line')}</th>
+              <th scope="col" className="num">
+                {t(`vat.compare.then.${status}`)}
+              </th>
+              <th scope="col" className="num">
+                {t('vat.compare.now')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {lineKeys.map((key) => (
+              <tr key={key}>
+                <th scope="row">
+                  <span className="mono">{key}</span> <span className="muted">{live.lines.find((line) => line.lineKey === key)?.label ?? stored.lines.find((line) => line.lineKey === key)?.label ?? ''}</span>
+                </th>
+                <td className="num">{money(amountOf(stored.lines, key), baseCurrency)}</td>
+                <td className="num">{money(amountOf(live.lines, key), baseCurrency)}</td>
+              </tr>
+            ))}
+            {summaryDiffers && (
+              <tr>
+                <th scope="row">{t('vat.compare.summary')}</th>
+                <td className="num">{payableOf(stored.summary) === undefined ? '–' : money(payableOf(stored.summary) as number, baseCurrency)}</td>
+                <td className="num">{payableOf(live.summary) === undefined ? '–' : money(payableOf(live.summary) as number, baseCurrency)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** One period: the state, the figures with the bookings behind each, the estimate, the problems, what changed, and the actions. */
+export function VatPeriod({ period }: { period: PeriodRef }) {
+  const i18n = useI18n();
+  const { t, date } = i18n;
+  const canFile = useCan('filings:write');
+  const compute = useQuery({ ...commandQuery('vat_return.compute', { period: commandPeriod(period) }, 0), refetchOnMount: 'always' });
+  const range = compute.data?.period;
+  const filings = useQuery({ ...commandQuery('vat_return.list', { from: range?.from ?? '2000-01-01', to: range?.to ?? '2000-01-01', limit: 50 }, 0), enabled: range !== undefined, refetchOnMount: 'always' });
+  const exact: FilingSummary[] = (filings.data?.filings ?? []).filter((filing) => filing.period.from === range?.from && filing.period.to === range?.to);
+  const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
+  const superseded = exact.filter((filing) => filing.status === 'superseded').at(-1);
+  const snapshot = useQuery({ ...commandQuery('vat_return.get', { filingId: active?.id ?? '00000000-0000-0000-0000-000000000000' }, 0), enabled: active !== undefined, refetchOnMount: 'always' });
+
+  const live = compute.data;
+  const state: State | undefined = live === undefined ? undefined : active !== undefined ? (active.status as 'prepared' | 'submitted') : superseded !== undefined ? 'correction' : live.lines.some((line) => line.contributions.length > 0) ? 'figures' : 'empty';
+  const name = periodName(i18n, period, range?.from ?? `${period.year}-${String(period.kind === 'month' ? period.number : (period.number - 1) * 3 + 1).padStart(2, '0')}-01`);
+  const stored = active !== undefined ? snapshot.data : undefined;
+  const drift = live?.filing.differsFromActive === true && stored !== undefined && active !== undefined;
+  const figures = stored ?? live;
+  const errorCount = live?.problems.filter((problem) => problem.severity === 'error').length ?? 0;
+
+  return (
+    <>
+      <div className={styles['crumb']}>
+        <Link to="/vat" search={{ year: period.year }}>
+          ‹ {t('vat.back')}
+        </Link>
+      </div>
+      <PageHeader title={name} titleSuffix={t('vat.title')} lead={range === undefined ? undefined : t('vat.dates', { from: date(range.from), to: date(range.to) })} />
+      {compute.isError && (
+        <div className="stack">
+          <ErrorNotice error={compute.error} />
+        </div>
+      )}
+      {filings.isError && <ErrorNotice error={filings.error} />}
+      {(compute.isPending || (live !== undefined && filings.isPending)) && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {live !== undefined && state !== undefined && !filings.isPending && (
+        <div className="stack-lg">
+          <div className={styles['head']}>
+            <VatState state={state} submittedOn={active?.submittedOn ?? null} />
+            <span className="muted">{t('vat.form', { form: live.formKey, version: live.formVersion })}</span>
+          </div>
+
+          <VatActions
+            period={period}
+            range={live.period}
+            state={state}
+            active={active}
+            errorCount={errorCount}
+            drift={drift}
+            canFile={canFile}
+          />
+
+          <Problems problems={live.problems} warnings={live.warnings} />
+          {drift && active !== undefined && stored !== undefined && <Compare stored={stored} live={live} keys={live.filing.differingKeys} status={active.status as 'prepared' | 'submitted'} />}
+
+          <section className="stack-sm" aria-labelledby="figures-title">
+            <h2 id="figures-title" className="h3">
+              {t('vat.figures.title')}
+            </h2>
+            <p className="muted">
+              {stored !== undefined && active !== undefined
+                ? t(active.status === 'submitted' ? 'vat.figures.snapshot.submitted' : 'vat.figures.snapshot.prepared', { date: date(active.preparedAt.slice(0, 10)) })
+                : t('vat.figures.live')}
+            </p>
+            {active !== undefined && stored === undefined && snapshot.isPending ? (
+              <p role="status" className="muted">
+                {t('common.loading')}
+              </p>
+            ) : (
+              <Figures lines={figures?.lines ?? []} />
+            )}
+          </section>
+
+          <Estimate summary={figures?.summary ?? []} />
+        </div>
+      )}
+    </>
+  );
+}

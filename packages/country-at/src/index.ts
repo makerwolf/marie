@@ -127,6 +127,7 @@ const domesticSource = (rateLine: string, item: string) =>
 const taxCodes: readonly TaxCode[] = [
   {
     key: 'AT:vat.standard',
+    labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' },
     direction: 'both',
     category: 'taxable',
     rate: 2000,
@@ -137,6 +138,7 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_13',
+    labels: { 'de-AT': '13 % ermäßigter Satz', en: '13% reduced rate' },
     direction: 'both',
     category: 'taxable',
     rate: 1300,
@@ -147,6 +149,7 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_10',
+    labels: { 'de-AT': '10 % ermäßigter Satz', en: '10% reduced rate' },
     direction: 'both',
     category: 'taxable',
     rate: 1000,
@@ -157,6 +160,7 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.reduced_4_9',
+    labels: { 'de-AT': '4,9 % Sondersatz', en: '4.9% special rate' },
     direction: 'both',
     category: 'taxable',
     rate: 490,
@@ -167,6 +171,7 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.special_19',
+    labels: { 'de-AT': '19 % Sondersatz', en: '19% special rate' },
     direction: 'both',
     category: 'taxable',
     rate: 1900,
@@ -177,6 +182,7 @@ const taxCodes: readonly TaxCode[] = [
   },
   {
     key: 'AT:vat.exempt.small_business',
+    labels: { 'de-AT': 'Steuerfrei – Kleinunternehmer', en: 'Exempt – small business' },
     direction: 'output',
     category: 'small_business',
     rate: 0,
@@ -191,6 +197,7 @@ const taxCodes: readonly TaxCode[] = [
     // are mostly not deductible for income tax). The tax is part of the cost. The rate is the
     // standard rate; other rates on such invoices are an open point (notes, section "Open").
     key: 'AT:vat.input.non_deductible',
+    labels: { 'de-AT': 'Vorsteuer nicht abziehbar', en: 'Input tax not deductible' },
     direction: 'input',
     category: 'taxable',
     rate: 2000,
@@ -205,6 +212,7 @@ const taxCodes: readonly TaxCode[] = [
     // the same tax deducted: line 066 (when the scheme and the code allow deduction).
     // The base has no line: line 000 is for the taxpayer's own supplies.
     key: 'AT:vat.reverse_charge.foreign_service',
+    labels: { 'de-AT': 'Reverse Charge – Auslandsleistung', en: 'Reverse charge – service from abroad' },
     direction: 'both',
     category: 'reverse_charge',
     rate: 2000,
@@ -218,6 +226,7 @@ const taxCodes: readonly TaxCode[] = [
     // Goods delivered from another EU member state to a business (Art. 1 BMR). The base is in
     // line 070 and in the line of its rate (072 at 20 %); the acquisition tax is deducted in line 065.
     key: 'AT:vat.intra_community_acquisition',
+    labels: { 'de-AT': 'Innergemeinschaftlicher Erwerb', en: 'Intra-community acquisition' },
     direction: 'both',
     category: 'intra_community',
     rate: 2000,
@@ -232,6 +241,7 @@ const taxCodes: readonly TaxCode[] = [
     // seat (§ 3a Abs 6), so the supply is not taxable in Austria and appears in no U 30 line.
     // The invoice names the recipient's VAT ID and says the recipient owes the tax (§ 11 Abs 1a).
     key: 'AT:vat.out_of_scope.eu_b2b_service',
+    labels: { 'de-AT': 'Nicht steuerbar – EU-Leistung', en: 'Outside the scope – EU service' },
     direction: 'output',
     category: 'outside_scope',
     rate: 0,

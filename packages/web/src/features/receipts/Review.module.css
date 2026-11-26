@@ -56,12 +56,15 @@
   grid-area: doc;
   min-height: 0;
   min-width: 0;
+  position: relative;
 }
 
 .paneFields {
   grid-area: fields;
   min-height: 0;
   min-width: 0;
+  /* A positioned ancestor: visually hidden text inside the pane (absolute) is then clipped by the pane, not placed below the page. */
+  position: relative;
   overflow-y: auto;
   padding-right: var(--space-2);
   scroll-padding-bottom: 6rem;

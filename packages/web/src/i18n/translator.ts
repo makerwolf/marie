@@ -6,6 +6,7 @@ import {
   formatAmount,
   formatBasisPoints,
   formatDate,
+  formatMonth,
   formatDateTime,
   formatMoney,
   formatNumber,
@@ -29,6 +30,7 @@ export interface Translator {
   percentBp(bp: number): string;
   date(isoDate: string, style?: 'short' | 'medium' | 'long' | 'full'): string;
   dateTime(isoInstant: string): string;
+  month(isoDate: string): string;
 }
 
 const formatCache = new Map<string, IntlMessageFormat>();
@@ -62,5 +64,6 @@ export function createTranslator(locale: Locale): Translator {
     percentBp: (bp) => formatBasisPoints(bp, locale),
     date: (isoDate, style) => formatDate(isoDate, locale, style),
     dateTime: (isoInstant) => formatDateTime(isoInstant, locale),
+    month: (isoDate) => formatMonth(isoDate, locale),
   };
 }

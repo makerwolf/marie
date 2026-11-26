@@ -111,6 +111,8 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
     'GET /api/auth/sessions': () => ok({ sessions: [] }),
+    'POST /api/commands/tax_code.list': () =>
+      ok({ codes: [{ key: 'AT:vat.standard', direction: 'both', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } }] }),
     ...overrides,
   };
 }

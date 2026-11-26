@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "908398b5d308e0fa";
+export const GENERATED_COMMANDS_VERSION = "967e9cf193909990";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1359,6 +1359,9 @@ export interface CommandTypes {
         inputDeductible: boolean;
         validFrom: string;
         validUntil: string | null;
+        labels: {
+          [key: string]: string;
+        };
       }[];
     };
   };
@@ -1767,6 +1770,45 @@ export interface CommandTypes {
       correctsFilingId: string | null;
     };
   };
+  /** The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; whether the live figures differ from the stored ones; a submitted filing of another period that covers it; counts of problems and warnings; the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) is listed as unavailable with the reason, not as an error. Read-only. */
+  "vat_return.periods": {
+    input: {
+      year: number;
+      kind?: "month" | "quarter";
+    };
+    output: {
+      year: number;
+      kind: "month" | "quarter";
+      frequency: ("monthly" | "quarterly" | "none") | null;
+      periods: {
+        period: {
+          kind: "month" | "quarter";
+          year: number;
+          month?: number;
+          quarter?: number;
+        };
+        from: string;
+        to: string;
+        state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction";
+        filing: {
+          id: string;
+          status: "prepared" | "submitted" | "superseded";
+          submittedOn: string | null;
+          preparedAt: string;
+        } | null;
+        differsFromActive: boolean | null;
+        coveredByOther: boolean;
+        hasFigures: boolean;
+        errorCount: number;
+        warningCount: number;
+        payable: number | null;
+        unavailable: {
+          code: string;
+          message: string;
+        } | null;
+      }[];
+    };
+  };
   /** Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded and replaced. After a correction was started, the new filing records which filing it corrects. Nothing is submitted. */
   "vat_return.prepare": {
     input: {
@@ -1935,6 +1977,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "vat_return.get": { scope: "ledger:read", risk: "read", inverse: null },
   "vat_return.list": { scope: "ledger:read", risk: "read", inverse: null },
   "vat_return.mark_submitted": { scope: "filings:write", risk: "irreversible", inverse: null },
+  "vat_return.periods": { scope: "ledger:read", risk: "read", inverse: null },
   "vat_return.prepare": { scope: "filings:write", risk: "draft", inverse: "vat_return.discard" },
   "vat_return.start_correction": { scope: "filings:write", risk: "irreversible", inverse: null },
 };

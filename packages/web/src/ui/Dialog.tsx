@@ -11,12 +11,15 @@ export function Dialog({
   onClose,
   labelledBy,
   children,
+  footer,
   wide = false,
 }: {
   open: boolean;
   onClose: () => void;
   labelledBy: string;
   children: ReactNode;
+  /** Actions that stay visible while the content scrolls (small windows): they do not scroll away with the body. */
+  footer?: ReactNode;
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -36,7 +39,12 @@ export function Dialog({
         if (event.target === ref.current) onClose();
       }}
     >
-      {open && children}
+      {open && (
+        <>
+          <div className={styles['body']}>{children}</div>
+          {footer !== undefined && <div className={styles['footer']}>{footer}</div>}
+        </>
+      )}
     </dialog>
   );
 }

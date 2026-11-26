@@ -186,6 +186,8 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
             inputDeductible: z.boolean(),
             validFrom: isoDate,
             validUntil: isoDate.nullable(),
+            /** Short names by locale, from the country module; empty when the module has none. */
+            labels: z.record(z.string(), z.string()),
           }),
         ),
       }),
@@ -206,6 +208,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
                 inputDeductible: code.inputDeductible ?? true,
                 validFrom: code.validFrom,
                 validUntil: code.validUntil ?? null,
+                labels: { ...code.labels },
               })),
           };
         } catch (error) {

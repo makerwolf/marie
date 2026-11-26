@@ -55,6 +55,16 @@ describe('conformance of form versions', () => {
   });
 });
 
+describe('conformance of tax-code labels', () => {
+  const code = (labels?: Record<string, string>): TaxCode => ({ key: 'XX:vat.std', direction: 'both', category: 'taxable', rate: 1000, validFrom: '2026-01-01', source, ...(labels !== undefined && { labels }) });
+  it('labels are optional, and when present need the module\'s first locale and only its locales', () => {
+    expect(problems(moduleWith({ codes: [code()] }))).toEqual([]);
+    expect(problems(moduleWith({ codes: [code({ en: '10% standard' })] }))).toEqual([]);
+    expect(problems(moduleWith({ codes: [code({ en: ' ' })] }))).toContainEqual(expect.stringContaining('no label for en'));
+    expect(problems(moduleWith({ codes: [code({ fr: 'dix' })] }))).toEqual(expect.arrayContaining([expect.stringContaining('no label for en'), expect.stringContaining('"fr" is not one of')]));
+  });
+});
+
 describe('conformance of chart templates and tax-code lines', () => {
   it('accepts a minimal consistent module', () => {
     expect(problems(moduleWith({}))).toEqual([]);

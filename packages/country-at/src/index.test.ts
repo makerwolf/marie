@@ -8,6 +8,13 @@ describe('country module AT', () => {
     expect(runConformance(austria)).toEqual([]);
   });
 
+  it('names every tax code in German and English', () => {
+    for (const code of austria.tax.codes('2026-12-01')) {
+      expect(code.labels?.['de-AT'], code.key).toBeTruthy();
+      expect(code.labels?.['en'], code.key).toBeTruthy();
+    }
+  });
+
   it('refuses dates outside its verified range', () => {
     expect(() => austria.tax.codes('2025-12-31')).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.codes('2027-01-01')).toThrow(OutsideKnowledgeError);

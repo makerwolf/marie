@@ -99,6 +99,12 @@ export interface TaxCode {
   readonly direction: TaxDirection;
   readonly category: TaxCategory;
   readonly rate: BasisPoints;
+  /**
+   * Short display names by locale ("20 % Normalsteuersatz"), so that screens name a code without knowing the country. Optional
+   * for a module that has none yet; when present, the module's first locale is required and every locale must be one of the
+   * module's. A name says what the code is, with no legal claim; the sources are on the code.
+   */
+  readonly labels?: Readonly<Record<string, string>>;
   /** VAT category on an e-invoice, where the module has verified one. */
   readonly en16931Category?: En16931Category;
   /** Key of the mandatory invoice text (the text itself lives in the module's messages). */
@@ -594,6 +600,14 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
       seen.add(code.key);
       if (!Number.isInteger(code.rate) || code.rate < 0) fail('tax', `tax code "${code.key}" has a non-integer or negative rate`);
       if (!code.source.citation || !code.source.url) fail('tax', `tax code "${code.key}" has no source`);
+      if (code.labels !== undefined) {
+        const required = meta.locales[0];
+        if (required !== undefined && (code.labels[required] ?? '').trim() === '') fail('tax', `tax code "${code.key}" has no label for ${required}`);
+        for (const [locale, text] of Object.entries(code.labels)) {
+          if (!meta.locales.includes(locale)) fail('tax', `tax code "${code.key}": label locale "${locale}" is not one of the module's locales`);
+          if (text.trim() === '') fail('tax', `tax code "${code.key}": empty label for ${locale}`);
+        }
+      }
     }
   }
 

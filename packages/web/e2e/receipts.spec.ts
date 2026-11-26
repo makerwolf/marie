@@ -41,7 +41,7 @@ const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 
     await target.keyboard.press('Tab');
     const name = await target.evaluate(() => {
       const element = document.activeElement as HTMLElement | null;
-      if (element === null) return '';
+      if (element === null || element === document.body) return '';
       const labelled = element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '';
       return labelled.replace(/\s+/gu, ' ').trim();
     });
@@ -137,6 +137,16 @@ test('review of a PDF: the document fitted to height, zoom, rotation, pages; eve
     })
     .toBeLessThan(40);
   const fitted = await canvas.boundingBox();
+
+  // Layout: the bar on top keeps its height, the document pane reaches the bottom of the window, nothing scrolls but the panes.
+  expect(((await page.getByRole('banner').boundingBox())?.height ?? 999)).toBeLessThan(70);
+  await page.setViewportSize({ width: 1280, height: 620 });
+  const innerHeight = await page.evaluate(() => window.innerHeight);
+  await expect.poll(async () => innerHeight - (((await stage.boundingBox())?.y ?? 0) + ((await stage.boundingBox())?.height ?? 0))).toBeLessThan(40);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => { const pane = document.getElementById('review-pane-fields') as HTMLElement; return pane.scrollHeight > pane.clientHeight; })).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => Math.abs(((await canvas.boundingBox())?.height ?? 0) - (fitted?.height ?? 0))).toBeLessThan(3);
   await captureScreen(page, '23-review-pdf');
 
   // Keys: w fits the width (the page becomes wider than tall in a landscape pane only if rotated); + zooms; r rotates.
@@ -266,7 +276,7 @@ test('booking: payment date and account, the draft and its warnings before posti
 
   // The journal, newest first, with the amount from the list and the receipt link in the row.
   await page.goto('/journal');
-  const row = page.getByRole('row', { name: /Receipt Bürobedarf Hofer GmbH|Beleg Bürobedarf Hofer GmbH/u });
+  const row = page.getByRole('row', { name: /Bürobedarf Hofer GmbH 2026-0042/u });
   await expect(row).toContainText(/17,50\s€/u);
   await expect(row.getByRole('link', { name: 'Beleg ansehen' })).toBeVisible();
   await captureScreen(page, '30-journal-with-receipt');

@@ -11,6 +11,8 @@ export interface Owner {
   readonly cookie: { name: string; value: string };
   /** A command as this owner, from outside the browser. */
   readonly command: <T = Record<string, unknown>>(name: string, input: unknown) => Promise<T>;
+  /** The same, but a refusal is an answer, not an exception. */
+  readonly attempt: (name: string, input: unknown) => Promise<{ status: number; body: any }>;
 }
 
 export async function bootstrapOwner(harness: Harness, email = 'inhaber@example.test'): Promise<Owner> {
@@ -35,9 +37,17 @@ export async function bootstrapOwner(harness: Harness, email = 'inhaber@example.
     const response = await post(`/api/commands/${name}`, input, { cookie: `marie_session=${value}`, origin: base, 'sec-fetch-site': 'same-origin' });
     return (await response.json()) as T;
   };
+  const attempt = async (name: string, input: unknown): Promise<{ status: number; body: any }> => {
+    const response = await fetch(`${base}/api/commands/${name}`, {
+      method: 'POST',
+      headers: { ...json, cookie: `marie_session=${value}`, origin: base, 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify(input),
+    });
+    return { status: response.status, body: await response.json() };
+  };
   const options = await command<{ knowledgeFrom: string; schemes: { key: string; defaults: Record<string, unknown> }[] }>('tax_profile.options', {});
   const standard = options.schemes.find((scheme) => scheme.key === 'AT:standard') as { key: string; defaults: Record<string, unknown> };
   await command('chart.install_country_template', { vatScheme: standard.key, on: options.knowledgeFrom });
   await command('tax_profile.set', { validFrom: options.knowledgeFrom, vatScheme: standard.key, ...standard.defaults });
-  return { email, password, secret, cookie: { name: 'marie_session', value }, command };
+  return { email, password, secret, cookie: { name: 'marie_session', value }, command, attempt };
 }
