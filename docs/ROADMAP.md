@@ -99,8 +99,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   mandatory contents of § 11 UStG checked by the country module, gapless
   numbers, frozen snapshot, PDF/A-3 with embedded EN 16931 XML stored
   write-once, cancellation documents, payments booked under cash basis with
-  the invoice linked ([notes](spikes/0024-invoices-notes.md)). Open: the
-  screens, estimates, deposit and final invoices, e-mail sending, logo
+  the invoice linked ([notes](spikes/0024-invoices-notes.md)). The screens:
+  organization profile, contacts, invoice list, draft editor with live PDF
+  preview and server-side validation, issuing, payments, cancellation
+  ([notes](spikes/0025-web-invoices-notes.md)). Open: estimates, deposit
+  and final invoices, e-mail sending, logo, a denser editor layout
 
 ### E – Estimates
 - Create, edit, send as PDF, mark accepted or declined, valid-until date
