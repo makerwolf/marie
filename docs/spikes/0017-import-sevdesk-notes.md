@@ -204,3 +204,24 @@ For the project owner:
 3. Should a second voucher with identical file bytes show the same file (needs a schema change), or stay without a file and counted?
 4. Imported receipts are frozen and have status `imported`. Is that right for unpaid vouchers dated before the cut-over, which will be paid in the first MARIE year?
 5. Real run against the owner's dev database `marie` (port 54329): only after `pnpm db:migrate` has applied 0008 to it, and with the dev server on port 3930 stopped or restarted afterwards (it checks the schema at start-up).
+
+## Checked by the main session
+
+On 2026-11-26: `pnpm check` (843 tests) and `pnpm test:db` (248 tests)
+repeated in the worktree, both green. The dry run was executed twice against
+the first user's real export (read-only, cut-over 1 January 2026, output kept
+in the ignored folder; only reason codes and counts were read):
+
+- First run: about two thirds of the payment links were skipped as
+  `payment_amount_invalid`. A structure probe (field names, value classes and
+  counts only) showed that `amountPaid` is a JSON number signed from the
+  bank's point of view. Fixed in the second commit.
+- Second run: exit code 0; nearly all payment links of documents in scope
+  became entries. The largest remaining groups are links whose document was
+  itself skipped, vouchers without a currency, drafts and unpaid vouchers.
+- A voucher dated after the cut-over but paid before it is imported with its
+  entry in the year of the payment; the per-year table therefore can show a
+  receipt in the cut-over year. Intended.
+- Not done: a run that writes; a comparison of the reconstructed yearly
+  totals with what was filed for those years.
+

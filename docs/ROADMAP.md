@@ -88,6 +88,15 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - Not yet: recurring invoices, deposit and final invoices, dunning, foreign
   currency, Peppol, invoices to federal agencies
 
+### Migration
+- **Started 2026-11-26:** import of closed sevdesk years as booked
+  ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md),
+  [notes](spikes/0017-import-sevdesk-notes.md)): archived accounts, receipts
+  with their original files, entries reconstructed per payment, imported
+  years closed and excluded from filings; dry run with a report of reason
+  codes. Open: the real run, issued invoices as documents, contacts,
+  carry-over into the first MARIE year (assets, open items, last VAT period)
+
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
   content), receipt records with lines, duplicate detection by hash, and
