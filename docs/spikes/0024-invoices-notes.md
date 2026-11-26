@@ -338,3 +338,17 @@ this work.
 6. Tax point of a payment that arrives after the supply for a service period across a rate change; MARIE uses the end of
    the service period as the supply date (the date that selects the rate).
 7. Invoices to private customers in other member states and to customers outside the EU: which codes and notes (Q-11).
+
+## Checked by the main session
+
+On 2026-11-26: `pnpm check` (1533 tests), `pnpm test:db` (433) and
+`pnpm test:e2e` (33) repeated in the worktree, all green. After the merge the
+validation script was run in the main checkout: all 11 rendered samples are
+valid (PDF/A-3b and EN 16931 rules, Mustang 2.26.0). Eight of the quoted
+sentences of § 11 UStG were found word for word in the consolidated text at
+RIS (Abs 1 Z 1 six months, Z 2 fifteenth day, Z 3 lit b 10 000 Euro, lit h
+numbering, Abs 1a recipient liability, Abs 2 seven years, Abs 6 400 Euro and
+the exclusion of the simplified invoice). The other provisions in the table
+(§ 3a, § 6, § 10, § 132 BAO, the remaining letters of § 11 Abs 1 Z 3) were
+not re-read by the main session. One rendered sample was looked at.
+

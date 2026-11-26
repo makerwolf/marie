@@ -93,6 +93,15 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   Linux (as a VM or container on Proxmox, or as an app on TrueNAS) and macOS
   on Apple silicon (arm64 images)
 
+### I – Invoices (started ahead of the list below)
+- **Started 2026-11-26:** server side of outgoing invoices: organization
+  profile, contacts, drafts with server-computed totals, issuing with the
+  mandatory contents of § 11 UStG checked by the country module, gapless
+  numbers, frozen snapshot, PDF/A-3 with embedded EN 16931 XML stored
+  write-once, cancellation documents, payments booked under cash basis with
+  the invoice linked ([notes](spikes/0024-invoices-notes.md)). Open: the
+  screens, estimates, deposit and final invoices, e-mail sending, logo
+
 ### E – Estimates
 - Create, edit, send as PDF, mark accepted or declined, valid-until date
 - Convert to invoice draft
