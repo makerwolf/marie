@@ -4,7 +4,9 @@
  * profile calls for (posting policy `cash_basis`, see `posting.ts`).
  *
  * The commands resolve the organization's country module through the
- * `CountryRegistry` and its tax profile period on the payment date; they
+ * `CountryRegistry` and its tax profile period on the payment date; the tax
+ * codes are those of the date the module's `tax.rateDate` names (the supply
+ * date where the country ties rates to it); they
  * contain no country rule themselves. Posting stays `journal.post`, which
  * agents need a human confirmation for.
  */
@@ -17,6 +19,21 @@ import { LEDGER_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
 
 const isoDate = z.iso.date();
+
+/**
+ * How far before the payment date a supply is plausibly dated when the caller
+ * gives none. Heuristic: a missing supply date is only worth a warning when the
+ * line's tax code is not the same (offered, same rate) a month before payment.
+ */
+const SUPPLY_LOOKBACK_MONTHS = 1;
+
+function monthsBefore(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const target = new Date(Date.UTC(year, month - 1 - months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return target.toISOString().slice(0, 10);
+}
 
 const bookingLine = z.object({
   /** The category: an expense account for an expense, an income account for income. */
@@ -31,15 +48,19 @@ const bookingLine = z.object({
 const bookingOutput = z.object({
   entry: entryOutput,
   warnings: z.array(
-    z.object({ code: z.enum(['tax_differs_from_rate', 'tax_point_assumed']), lineIndex: z.int().min(0), message: z.string() }),
+    z.object({ code: z.enum(['tax_differs_from_rate', 'tax_point_assumed', 'rate_date_assumed']), lineIndex: z.int().min(0), message: z.string() }),
   ),
 });
 
 function bookingInput(paymentNote: string) {
   return z.object({
-    /** The day the money moved. The tax profile period and the tax codes are the ones valid on this day. */
+    /** The day the money moved. The tax profile period is the one valid on this day. */
     paymentDate: isoDate,
-    /** Date of the supply or end of the service period; needed for the tax point of reverse-charge purchases. */
+    /**
+     * Date of the supply or end of the service period. The country module decides
+     * with it which tax codes and rates apply (`tax.rateDate`) and the tax point
+     * of reverse-charge purchases. Without it the payment date stands in.
+     */
     supplyDate: isoDate.optional(),
     paymentAccount: z.enum(['bank', 'cash', 'private']).describe(paymentNote),
     /** Must be the organization's currency; defaults to it. */
@@ -88,13 +109,32 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
           lines: input.lines,
         };
         let result;
+        let rateWarnings: Array<{ code: 'rate_date_assumed'; lineIndex: number; message: string }> = [];
         try {
+          const rateDate = module.tax.rateDate({ paymentDate: input.paymentDate, ...(input.supplyDate !== undefined && { supplyDate: input.supplyDate }) });
+          const taxCodes = module.tax.codes(rateDate.date);
+          if (rateDate.assumed) {
+            const earlier = monthsBefore(input.paymentDate, SUPPLY_LOOKBACK_MONTHS);
+            const before = module.tax.codes(earlier < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : earlier);
+            rateWarnings = input.lines.flatMap((line, lineIndex) => {
+              const now = taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
+              const then = before.find((candidate) => candidate.key === line.taxCodeKey);
+              if (now === undefined || (then !== undefined && then.rate === now.rate)) return [];
+              return [
+                {
+                  code: 'rate_date_assumed' as const,
+                  lineIndex,
+                  message: `Line ${lineIndex + 1}: the supply date is missing, so tax code ${line.taxCodeKey} is taken as valid on ${rateDate.date}; it differs from the month before. Give the date of the supply to get the right rate.`,
+                },
+              ];
+            });
+          }
           result = postCashBasis(event, {
             baseCurrency: organization.baseCurrency,
             accounts,
             scheme,
             vatBasis: profile.vatBasis,
-            taxCodes: module.tax.codes(input.paymentDate),
+            taxCodes,
             taxPointDate: (point) => module.tax.taxPointDate(point),
           });
         } catch (error) {
@@ -108,7 +148,7 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
           sourceType: 'manual',
           lines: result.lines,
         });
-        return { entry: entryOutput.parse(entry), warnings: [...result.warnings] };
+        return { entry: entryOutput.parse(entry), warnings: [...result.warnings, ...rateWarnings] };
       },
     }),
   );

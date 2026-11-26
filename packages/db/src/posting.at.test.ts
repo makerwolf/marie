@@ -301,3 +301,23 @@ describe('cash_basis posting: typed errors', () => {
     ).toThrow(/not supported yet/);
   });
 });
+
+describe('rate date with the Austrian module', () => {
+  const reduced = 'AT:vat.reduced_4_9';
+
+  it('selects the codes of the supply date: 4.9 % is not offered for a supply of 2026-06-30 paid on 2026-07-05', () => {
+    const early = austria.tax.rateDate({ paymentDate: '2026-07-05', supplyDate: '2026-06-30' });
+    expect(early).toMatchObject({ date: '2026-06-30', assumed: false });
+    expect(austria.tax.codes(early.date).some((c) => c.key === reduced)).toBe(false);
+    const late = austria.tax.rateDate({ paymentDate: '2026-06-20', supplyDate: '2026-07-01' });
+    expect(austria.tax.codes(late.date).find((c) => c.key === reduced)?.rate).toBe(490);
+  });
+
+  it('falls back to the payment date and flags it as assumed', () => {
+    expect(austria.tax.rateDate({ paymentDate: '2026-07-05' })).toMatchObject({ date: '2026-07-05', assumed: true });
+  });
+
+  it('throws OutsideKnowledgeError for a supply in December 2025 paid in January 2026', () => {
+    expect(() => austria.tax.rateDate({ paymentDate: '2026-01-10', supplyDate: '2025-12-20' })).toThrow(expect.objectContaining({ name: 'OutsideKnowledgeError' }));
+  });
+});

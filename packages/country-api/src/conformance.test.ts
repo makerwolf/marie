@@ -25,7 +25,11 @@ function moduleWith(options: { accounts?: readonly ChartTemplateAccount[]; codes
   return {
     meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' },
     taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
-    tax: { codes: () => codes, taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }) },
+    tax: {
+      codes: () => codes,
+      taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+      rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: input.supplyDate === undefined, source }),
+    },
     chart: { template: () => options.accounts ?? [account('XX:a')], systemAccounts: () => (options.roles ?? {}) as never },
     forms: { versions: () => options.forms ?? [{ formKey: 'XX:F', version: '1', validFrom: '2026-01-01', validUntil: '2026-12-31', status: 'published', source }] },
     thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
@@ -128,6 +132,25 @@ describe('conformance of chart templates and tax-code lines', () => {
       'expected null, got 5000',
       'expected inputDeductible false',
       'XX:b has 0 lines of XX:F, expected exactly 1',
+    ]);
+  });
+
+  it('runs rate_date fixtures: date, assumed flag and the rate on the resulting date', () => {
+    const input = { paymentDate: '2026-07-05', supplyDate: '2026-06-30' };
+    const m = moduleWith({});
+    const withFixtures = (fixtures: ReturnType<CountryModule['conformance']['fixtures']>): CountryModule => ({ ...m, conformance: { fixtures: () => fixtures } });
+    const good = withFixtures([
+      { kind: 'rate_date', name: 'supply wins', input, expectDate: '2026-06-30', expectAssumed: false, taxCodeKey: 'XX:vat.std', expectRate: 1000, source },
+      { kind: 'rate_date', name: 'fallback', input: { paymentDate: '2026-07-05' }, expectDate: '2026-07-05', expectAssumed: true, source },
+    ]);
+    expect(problems(good)).toEqual([]);
+    const bad = withFixtures([
+      { kind: 'rate_date', name: 'r1', input, expectDate: '2026-07-05', expectAssumed: false, source },
+      { kind: 'rate_date', name: 'r2', input, expectDate: '2026-06-30', expectAssumed: false, taxCodeKey: 'XX:vat.std', expectRate: null, source },
+    ]);
+    expect(problems(bad)).toEqual([
+      'expected 2026-07-05 (assumed false), got 2026-06-30 (assumed false)',
+      'expected rate null for XX:vat.std, got 1000',
     ]);
   });
 });

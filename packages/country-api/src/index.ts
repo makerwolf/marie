@@ -142,6 +142,24 @@ export interface TaxPointResult {
   readonly source: SourceRef;
 }
 
+export interface RateDateInput {
+  readonly paymentDate: IsoDate;
+  /** Date of the supply, or the end of the service period, if known. */
+  readonly supplyDate?: IsoDate;
+}
+
+export interface RateDateResult {
+  /** The date whose tax codes and rates apply to the booking (`tax.codes(date)`). */
+  readonly date: IsoDate;
+  /**
+   * True when the rule needs a date the caller did not give and the module
+   * used a stand-in (for example the payment date). Callers may warn when
+   * that stand-in could change the outcome.
+   */
+  readonly assumed: boolean;
+  readonly source: SourceRef;
+}
+
 /** Thrown for a case the module knows exists but does not implement yet (for example the accrual basis). */
 export class NotSupportedYetError extends Error {
   constructor(message: string) {
@@ -241,6 +259,13 @@ export interface CountryModule {
      * the knowledge range and `NotSupportedYetError` for bases it cannot handle.
      */
     taxPointDate(input: TaxPointInput): TaxPointResult;
+    /**
+     * The date that selects the tax codes and rates of a booking. Not the same
+     * question as the tax point: a country may tie the rate to the supply while
+     * the tax arises on payment. Throws `OutsideKnowledgeError` when either date
+     * is outside the knowledge range.
+     */
+    rateDate(input: RateDateInput): RateDateResult;
   };
 
   readonly forms: {
@@ -351,6 +376,17 @@ export type ConformanceFixture =
       readonly input: TaxPointInput;
       readonly expectDate: IsoDate;
       readonly expectAssumed: boolean;
+      readonly source: SourceRef;
+    }
+  | {
+      readonly kind: 'rate_date';
+      readonly name: string;
+      readonly input: RateDateInput;
+      readonly expectDate: IsoDate;
+      readonly expectAssumed: boolean;
+      /** If set, the code must be offered (and have this rate) on the resulting date; `null` means it must not be offered. */
+      readonly taxCodeKey?: string;
+      readonly expectRate?: BasisPoints | null;
       readonly source: SourceRef;
     }
   | {
@@ -505,6 +541,17 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
           const actual = module.tax.taxPointDate(fixture.input);
           if (actual.date !== fixture.expectDate || actual.assumed !== fixture.expectAssumed) {
             fail(fixture.name, `expected ${fixture.expectDate} (assumed ${fixture.expectAssumed}), got ${actual.date} (assumed ${actual.assumed})`);
+          }
+          break;
+        }
+        case 'rate_date': {
+          const actual = module.tax.rateDate(fixture.input);
+          if (actual.date !== fixture.expectDate || actual.assumed !== fixture.expectAssumed) {
+            fail(fixture.name, `expected ${fixture.expectDate} (assumed ${fixture.expectAssumed}), got ${actual.date} (assumed ${actual.assumed})`);
+          }
+          if (fixture.taxCodeKey !== undefined) {
+            const rate = module.tax.codes(actual.date).find((c) => c.key === fixture.taxCodeKey)?.rate ?? null;
+            if (rate !== (fixture.expectRate ?? null)) fail(fixture.name, `expected rate ${fixture.expectRate ?? null} for ${fixture.taxCodeKey}, got ${rate}`);
           }
           break;
         }
