@@ -68,7 +68,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 8 | Deductibility and fixed assets | Q-30 to Q-32 |
 | 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
 | 10 | Booking incoming receipts | Q-37 to Q-39 |
-| 11 | Invoices | Q-40 |
+| 11 | Invoices | Q-40, Q-48 |
 | 12 | Kleinunternehmer | Q-41, Q-42 |
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
 | 14 | Points settled by testing, not by the advisor | |
@@ -821,6 +821,31 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T5);
   `docs/REQUIREMENTS_AT.md` 6.4, 12 item 7, 13.
 - **Priority.** C
+
+### Q-48 Correcting an invoice after it was created: reopening instead of cancelling
+
+- **Question.** (a) May an invoice that was created and numbered, but has
+  not yet been handed or sent to the customer, be corrected under the same
+  number if the earlier version stays stored and the change is logged?
+  (b) After the invoice has reached the customer: is a corrected version
+  under the same number, marked as replacing the version of the earlier date
+  and sent to the customer, a valid correction, or must it be a cancellation
+  document plus a new invoice with a new number? (c) What wording should a
+  replacing version carry?
+- **Why it matters.** MARIE lets the organization choose between three
+  policies (ADR-0019); the default allows (a), an optional one allows (b).
+- **What MARIE currently assumes.** (a) is allowed; (b) is allowed only when
+  the user opts in, with a warning, a mandatory reason and a note printed on
+  the new version. Every version and every download is logged in all cases.
+- **Source MARIE relies on.** § 131 Abs 1 Z 6 BAO **[L]** (changes must
+  leave the original content ascertainable; later changes logged); § 11
+  Abs 12 UStG **[L]** (tax shown is owed until the invoice is corrected
+  towards the recipient); § 11 Abs 2 UStG (copy kept seven years, sentence
+  re-read at RIS on 2026-11-26); WKO page on correcting invoices **[W]**.
+  No provision on the form of a correction was found **[?]**.
+- **Where it comes from.** `docs/adr/0019-reopening-issued-invoices.md`;
+  REQUIREMENTS_AT 6.5.
+- **Priority.** A
 
 ## 12. Kleinunternehmer
 

@@ -43,3 +43,10 @@ the system, and their actions must be explainable and reversible.
   guarantee depends on every code path remembering to write history.
 - **Full event sourcing:** strongest guarantee, but a large complexity cost
   for queries, migrations and contributors.
+
+## Amended
+
+[ADR-0019](0019-reopening-issued-invoices.md) (2026-11-26) replaces rule 1
+for issued invoices: they can be reopened under a policy chosen by the
+organization, and every revision is kept. Everything else here stands.
+
