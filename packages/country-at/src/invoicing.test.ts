@@ -1,0 +1,95 @@
+import { INVOICE_LABEL_KEYS, OutsideKnowledgeError } from '@marie/country-api';
+import { describe, expect, it } from 'vitest';
+import { EU_MEMBER_STATES, austria } from './index.js';
+
+describe('country module AT: invoicing', () => {
+  const standard = { sellerScheme: 'AT:standard', on: '2026-05-10' };
+  const seller = { name: 'S', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'AT' }, vatId: 'ATU12345678' };
+  const buyer = { name: 'B', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'AT' }, isBusiness: true };
+  const line = { description: 'x', quantityMilli: 1000, taxCodeKey: 'AT:vat.standard', rateBp: 2000, category: 'taxable' as const, net: 1000_00, tax: 200_00 };
+  const facts = (extra: Record<string, unknown> = {}) => ({
+    type: 'invoice' as const,
+    currency: 'EUR',
+    issueDate: '2026-05-10',
+    serviceFrom: '2026-05-02',
+    serviceTo: '2026-05-02',
+    seller,
+    buyer,
+    lines: [line],
+    netTotal: 1000_00,
+    taxTotal: 200_00,
+    grossTotal: 1200_00,
+    ...extra,
+  });
+
+  it('has the words of the printed invoice in German and English, for every key', () => {
+    for (const locale of ['de-AT', 'en']) {
+      const table = austria.invoiceTexts.labels(locale);
+      for (const key of INVOICE_LABEL_KEYS) expect(table[key], `${locale} ${key}`).toBeTruthy();
+    }
+    expect(austria.invoiceTexts.labels('fr')['title.invoice']).toBe('Rechnung');
+  });
+
+  it('cites a provision opened at RIS for every issue and note, none reviewed by a tax advisor', () => {
+    const broken = facts({ seller: { ...seller, vatId: undefined, address: { ...seller.address, city: '' } }, serviceFrom: undefined, issueDate: undefined, lines: [] });
+    const issues = austria.invoiceRules.validate(broken, standard);
+    expect(issues.length).toBeGreaterThan(3);
+    for (const issue of issues) {
+      expect(issue.source.url, issue.messageKey).toContain('ris.bka.gv.at');
+      expect(issue.source.checkedOn).toBe('2026-11-26');
+      expect(issue.source.reviewedByTaxAdvisor).toBe(false);
+      expect(Boolean(issue.message['de-AT'] && issue.message['en'])).toBe(true);
+    }
+    const eu = facts({ buyer: { ...buyer, vatId: 'FR12345678901' }, lines: [{ ...line, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', category: 'outside_scope' as const, rateBp: 0, tax: 0 }] });
+    const notes = austria.invoiceRules.requiredNotes(eu, standard);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ key: 'AT:invoice_note.recipient_liable', wordingNeedsReview: true });
+    expect(notes[0]?.source.reviewedByTaxAdvisor).toBe(false);
+  });
+
+  it('knows the 27 member states, and the resolver says why it suggests nothing', () => {
+    expect(EU_MEMBER_STATES).toHaveLength(27);
+    expect(new Set(EU_MEMBER_STATES).size).toBe(27);
+    const none = austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: 'CH', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' });
+    expect(none.suggestions).toEqual([]);
+    expect(none.noSuggestionReason?.['en']).toContain('No verified rule');
+    expect(none.noSuggestionReason?.['de-AT']).toContain('Keine verifizierte Regel');
+  });
+
+  it('offers the other domestic rates as alternatives behind 20 %, the 4.9 % rate only from its date', () => {
+    const before = austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2026-06-30', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' });
+    expect(before.suggestions.map((s) => s.taxCodeKey)).toEqual(['AT:vat.standard', 'AT:vat.reduced_13', 'AT:vat.reduced_10', 'AT:vat.special_19']);
+    expect(before.suggestions.filter((s) => s.isDefault)).toHaveLength(1);
+    const after = austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2026-07-01', buyerCountry: 'AT', buyerIsBusiness: false, buyerHasVatId: false, kind: 'goods' });
+    expect(after.suggestions.map((s) => s.taxCodeKey)).toContain('AT:vat.reduced_4_9');
+  });
+
+  it('sets an EN 16931 category only where it is settled, and the two technically validated ones', () => {
+    const codes = new Map(austria.tax.codes('2026-12-01').map((code) => [code.key, code.en16931Category]));
+    expect(codes.get('AT:vat.standard')).toBe('S');
+    expect(codes.get('AT:vat.exempt.small_business')).toBe('E');
+    expect(codes.get('AT:vat.out_of_scope.eu_b2b_service')).toBe('AE');
+    expect(codes.get('AT:vat.reverse_charge.foreign_service')).toBeUndefined();
+    expect(codes.get('AT:vat.intra_community_acquisition')).toBeUndefined();
+    expect(codes.get('AT:vat.input.non_deductible')).toBeUndefined();
+  });
+
+  it('refuses to answer outside the years it knows', () => {
+    expect(() => austria.invoiceRules.validate(facts(), { sellerScheme: 'AT:standard', on: '2027-02-01' })).toThrow(OutsideKnowledgeError);
+    expect(() => austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2025-12-31', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' })).toThrow(OutsideKnowledgeError);
+  });
+
+  it('checks identifiers by format only, and says the format is not verified against an official source', () => {
+    expect(austria.identifiers.validate('vat_id', 'atu 12345678', 'AT')).toMatchObject({ valid: true, level: 'format', normalized: 'ATU12345678', formatVerified: false });
+    expect(austria.identifiers.validate('vat_id', 'ATU1234567X', 'AT').valid).toBe(false);
+    expect(austria.identifiers.validate('tax_number', '91 123/4567', 'AT')).toMatchObject({ valid: true, formatVerified: false });
+  });
+
+  it('limits numbers to a length and characters, and allows several series', () => {
+    const rules = austria.invoiceRules.numbering();
+    expect(rules).toMatchObject({ consecutiveWithinSeries: true, multipleSeriesAllowed: true });
+    expect(rules.allowedCharacters.test('2026-0001')).toBe(true);
+    expect(rules.allowedCharacters.test('2026 0001')).toBe(false);
+    expect(rules.source.citation).toContain('§ 11 Abs 1 Z 3 lit h UStG');
+  });
+});

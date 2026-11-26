@@ -114,8 +114,8 @@ describe('document amounts', () => {
           issueDate: '2026-05-10',
           deliveryDate: '2026-05-10',
           currency: 'EUR',
-          seller: { name: 'S', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'AT' }, vatId: 'ATU12345678' },
-          buyer: { name: 'B', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'AT' } },
+          seller: { name: 'S', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'XX' }, vatId: 'XX12345678' },
+          buyer: { name: 'B', address: { line1: 'a', postCode: '1', city: 'c', countryCode: 'XX' } },
           lines: lines.map((line, index): InvoiceLine => {
             const amounts = doc.lines[index] as (typeof doc.lines)[number];
             return {
