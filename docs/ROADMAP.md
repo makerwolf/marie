@@ -32,6 +32,9 @@ Purpose: remove the biggest unknowns before feature work.
 Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 
 ### Foundation
+- **Started 2026-11-26:** persistence slice with tenancy, audit log, ledger
+  entries and pending actions on PostgreSQL ([ADR-0016](adr/0016-persistence.md),
+  [notes](spikes/0010-persistence-notes.md))
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided

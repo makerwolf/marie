@@ -24,6 +24,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0013](0013-document-pipeline.md) | Document pipeline: structured data first, then OCR and model extraction | Accepted |
 | [0014](0014-receipt-benchmark.md) | Receipt benchmark as release gate | Accepted |
 | [0015](0015-tech-stack.md) | Tech stack | Accepted |
+| [0016](0016-persistence.md) | Persistence on PostgreSQL with integrity rules in the database | Accepted |
 
 ## Template
 

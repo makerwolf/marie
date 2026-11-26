@@ -9,6 +9,13 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { ActorType, AuditSink, Channel } from './audit.js';
+import {
+  InMemoryUnitOfWork,
+  type MaybePromise,
+  type TransactionHandle,
+  type UnitOfWork,
+  type UnitScope,
+} from './unit-of-work.js';
 
 /**
  * How much damage a command can do, which decides what an agent may do alone.
@@ -33,11 +40,17 @@ export interface Actor {
   readonly autoApprove?: ReadonlySet<string>;
 }
 
+/** What a caller (an adapter) supplies to the executor. */
 export interface CommandContext {
   readonly actor: Actor;
   readonly channel: Channel;
   readonly organizationId: string;
   readonly now: Date;
+}
+
+/** What a handler or preview receives: the caller's context plus its transaction-scoped stores. */
+export interface HandlerContext extends CommandContext {
+  readonly tx: TransactionHandle;
 }
 
 export interface CommandDefinition<I = unknown, O = unknown> {
@@ -51,14 +64,14 @@ export interface CommandDefinition<I = unknown, O = unknown> {
   readonly risk: RiskClass;
   /** Name of the command that undoes this one. Required for `draft` and `book`. */
   readonly inverse?: string;
-  handler(input: I, context: CommandContext): O | Promise<O>;
+  handler(input: I, context: HandlerContext): O | Promise<O>;
   /**
    * Computes what the command would do (for example the entries it would
    * post) without changing any state. Called when an agent's command is held
    * for confirmation, so the human sees the effect before approving. It gets
    * only the validated input and the context, nothing an agent could add.
    */
-  preview?(input: I, context: CommandContext): unknown | Promise<unknown>;
+  preview?(input: I, context: HandlerContext): unknown | Promise<unknown>;
 }
 
 export function defineCommand<I, O>(definition: CommandDefinition<I, O>): CommandDefinition<I, O> {
@@ -145,10 +158,11 @@ export interface PendingActionFilter {
 
 /** Port for pending actions. A database adapter replaces the in-memory store. */
 export interface PendingActionStore {
-  save(action: PendingAction): void;
-  get(id: string): PendingAction | undefined;
+  save(action: PendingAction): MaybePromise<void>;
+  /** `forUpdate` locks the action until the unit of work ends, so two decisions cannot race. */
+  get(id: string, options?: { readonly forUpdate?: boolean }): MaybePromise<PendingAction | undefined>;
   /** Actions of one organization, oldest first (by request time, then insertion order). */
-  list(organizationId: string, filter?: PendingActionFilter): readonly PendingAction[];
+  list(organizationId: string, filter?: PendingActionFilter): MaybePromise<readonly PendingAction[]>;
 }
 
 export class InMemoryPendingActionStore implements PendingActionStore {
@@ -195,11 +209,14 @@ export type DecisionResult =
   | ExecutionResult
   | { readonly status: 'declined'; readonly pendingActionId: string };
 
-export interface CommandExecutorPorts {
-  readonly registry: CommandRegistry;
-  readonly audit: AuditSink;
-  readonly pending: PendingActionStore;
-}
+/**
+ * Either a ready unit of work (database), or in-memory audit and pending
+ * stores that the executor wraps in a non-transactional one.
+ */
+export type CommandExecutorPorts = { readonly registry: CommandRegistry } & (
+  | { readonly unitOfWork: UnitOfWork }
+  | { readonly audit: AuditSink; readonly pending: PendingActionStore }
+);
 
 function needsConfirmation(command: CommandDefinition, actor: Actor): boolean {
   if (actor.type !== 'agent') return false;
@@ -209,15 +226,18 @@ function needsConfirmation(command: CommandDefinition, actor: Actor): boolean {
 }
 
 export class CommandExecutor {
-  readonly #ports: CommandExecutorPorts;
+  readonly #registry: CommandRegistry;
+  readonly #unit: UnitOfWork;
 
   constructor(ports: CommandExecutorPorts) {
-    this.#ports = ports;
+    this.#registry = ports.registry;
+    this.#unit =
+      'unitOfWork' in ports ? ports.unitOfWork : new InMemoryUnitOfWork(ports.audit, ports.pending, randomUUID);
   }
 
-  /** Authorize, validate, gate, execute, audit. */
+  /** Authorize, validate, gate, execute, audit. Effect and audit event commit together. */
   async execute(name: string, rawInput: unknown, context: CommandContext): Promise<ExecutionResult> {
-    const command = this.#ports.registry.get(name);
+    const command = this.#registry.get(name);
     if (command === undefined) {
       return { status: 'rejected', reason: 'unknown_command', details: name };
     }
@@ -228,76 +248,87 @@ export class CommandExecutor {
     if (!parsed.success) {
       return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
     }
+    const input = parsed.data;
 
     if (needsConfirmation(command, context.actor)) {
-      let preview: unknown;
-      if (command.preview !== undefined) {
-        try {
-          preview = await command.preview(parsed.data, context);
-        } catch (error) {
-          return {
-            status: 'rejected',
-            reason: 'preview_failed',
-            details: error instanceof Error ? error.message : String(error),
-          };
+      return this.#unit.run(context, async (scope): Promise<ExecutionResult> => {
+        let preview: unknown;
+        if (command.preview !== undefined) {
+          try {
+            preview = await command.preview(input, { ...context, tx: scope.tx });
+          } catch (error) {
+            return {
+              status: 'rejected',
+              reason: 'preview_failed',
+              details: error instanceof Error ? error.message : String(error),
+            };
+          }
         }
-      }
-      const action: PendingAction = {
-        id: randomUUID(),
-        organizationId: context.organizationId,
-        command: command.name,
-        input: parsed.data,
-        requestedBy: context.actor,
-        requestedAt: context.now.toISOString(),
-        channel: context.channel,
-        status: 'pending',
-        ...(preview !== undefined && { preview }),
-      };
-      this.#ports.pending.save(action);
-      return {
-        status: 'confirmation_required',
-        pendingActionId: action.id,
-        ...(preview !== undefined && { preview }),
-      };
+        const action: PendingAction = {
+          id: await scope.newId(),
+          organizationId: context.organizationId,
+          command: command.name,
+          input,
+          requestedBy: context.actor,
+          requestedAt: context.now.toISOString(),
+          channel: context.channel,
+          status: 'pending',
+          ...(preview !== undefined && { preview }),
+        };
+        await scope.pending.save(action);
+        return {
+          status: 'confirmation_required',
+          pendingActionId: action.id,
+          ...(preview !== undefined && { preview }),
+        };
+      });
     }
 
-    return this.#run(command, parsed.data, context, {});
+    return this.#unit.run(context, (scope) => this.#run(scope, command, input, context, {}));
   }
 
   /**
    * A human releases an agent's pending action. Only the user on whose behalf
-   * the agent acts may decide, and only once.
+   * the agent acts may decide, and only once: the action is locked for the
+   * whole unit of work, so a second concurrent approval waits and then finds
+   * it no longer pending.
    */
   async approve(pendingActionId: string, context: CommandContext): Promise<ExecutionResult> {
-    const checked = this.#checkDecision(pendingActionId, context);
-    if ('status' in checked) return checked;
-    const { action, command } = checked;
+    return this.#unit.run(context, async (scope) => {
+      const checked = await this.#checkDecision(scope, pendingActionId, context);
+      if ('status' in checked) return checked;
+      const { action, command } = checked;
 
-    // The action is marked approved only after the command ran, so a failing
-    // handler leaves it pending and the user can try again.
-    const result = await this.#run(
-      command,
-      action.input,
-      { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
-      { confirmedByUserId: context.actor.id, pendingActionId: action.id },
-    );
-    this.#ports.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id });
-    return result;
+      // The action is marked approved only together with the command's effect,
+      // so a failing handler rolls everything back and the action stays pending.
+      await scope.actAs(action.requestedBy);
+      const result = await this.#run(
+        scope,
+        command,
+        action.input,
+        { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
+        { confirmedByUserId: context.actor.id, pendingActionId: action.id },
+      );
+      await scope.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id });
+      return result;
+    });
   }
 
   async decline(pendingActionId: string, context: CommandContext): Promise<DecisionResult> {
-    const checked = this.#checkDecision(pendingActionId, context);
-    if ('status' in checked) return checked;
-
-    this.#ports.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id });
-    return { status: 'declined', pendingActionId };
+    return this.#unit.run(context, async (scope): Promise<DecisionResult> => {
+      const checked = await this.#checkDecision(scope, pendingActionId, context);
+      if ('status' in checked) return checked;
+      await scope.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id });
+      return { status: 'declined', pendingActionId };
+    });
   }
 
-  #checkDecision(
+  async #checkDecision(
+    scope: UnitScope,
     pendingActionId: string,
     context: CommandContext,
-  ): ExecutionResult | { action: PendingAction; command: CommandDefinition } {
-    const action = this.#ports.pending.get(pendingActionId);
+  ): Promise<ExecutionResult | { action: PendingAction; command: CommandDefinition }> {
+    const action = await scope.pending.get(pendingActionId, { forUpdate: true });
     if (action === undefined || action.organizationId !== context.organizationId) {
       return { status: 'rejected', reason: 'unknown_pending_action' };
     }
@@ -307,7 +338,7 @@ export class CommandExecutor {
     if (context.actor.type !== 'user' || context.actor.id !== action.requestedBy.onBehalfOfUserId) {
       return { status: 'rejected', reason: 'not_allowed_to_decide' };
     }
-    const command = this.#ports.registry.get(action.command);
+    const command = this.#registry.get(action.command);
     if (command === undefined) {
       return { status: 'rejected', reason: 'unknown_command', details: action.command };
     }
@@ -315,12 +346,13 @@ export class CommandExecutor {
   }
 
   async #run(
+    scope: UnitScope,
     command: CommandDefinition,
     input: unknown,
     context: CommandContext,
     confirmation: { confirmedByUserId?: string; pendingActionId?: string },
   ): Promise<ExecutionResult> {
-    const output = command.output.parse(await command.handler(input, context));
+    const output = command.output.parse(await command.handler(input, { ...context, tx: scope.tx }));
 
     // Reads are not part of the bookkeeping audit chain; they go to a separate
     // access log once that exists (docs/AI.md 2.5).
@@ -329,7 +361,7 @@ export class CommandExecutor {
     }
 
     const { actor } = context;
-    const event = this.#ports.audit.append({
+    const event = await scope.audit.append({
       organizationId: context.organizationId,
       occurredAt: context.now.toISOString(),
       actorType: actor.type,

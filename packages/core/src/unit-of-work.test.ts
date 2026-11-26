@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  CommandExecutor,
+  CommandRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  StoreRegistryHandle,
+  defineCommand,
+  storeKey,
+  type Actor,
+  type AuditEntry,
+  type CommandContext,
+  type PendingAction,
+  type UnitOfWork,
+} from './index.js';
+
+const ORG = 'org-1';
+const NOW = new Date('2026-11-26T10:00:00Z');
+const COUNTER = storeKey<{ value: number }>('counter');
+const scopes = new Set(['t:write', 't:post']);
+const user: Actor = { type: 'user', id: 'u1', scopes };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes };
+const as = (actor: Actor): CommandContext => ({ actor, channel: 'mcp', organizationId: ORG, now: NOW });
+
+/** Records how the executor uses a pending store. */
+class SpyPendingStore extends InMemoryPendingActionStore {
+  lockedGets = 0;
+  override get(id: string, options?: { readonly forUpdate?: boolean }): PendingAction | undefined {
+    if (options?.forUpdate === true) this.lockedGets++;
+    return super.get(id);
+  }
+}
+
+/** A unit of work that is atomic for the counter store: it restores the counter when the work throws. */
+function transactional() {
+  const audit = new InMemoryAuditLog();
+  const pending = new SpyPendingStore();
+  const counter = { value: 0 };
+  const calls = { actAs: [] as string[], runs: 0 };
+  const failNextAudit = { value: false };
+  const unitOfWork: UnitOfWork = {
+    async run(_context, work) {
+      calls.runs++;
+      const before = counter.value;
+      try {
+        return await work({
+          audit: {
+            append: (entry: AuditEntry) => {
+              if (failNextAudit.value) throw new Error('audit failed');
+              return audit.append(entry);
+            },
+          },
+          pending,
+          tx: new StoreRegistryHandle([[COUNTER, counter]]),
+          newId: () => `id-${calls.runs}`,
+          actAs: (actor) => void calls.actAs.push(actor.id),
+        });
+      } catch (error) {
+        counter.value = before;
+        throw error;
+      }
+    },
+  };
+  const registry = new CommandRegistry();
+  registry.register(
+    defineCommand({
+      name: 't.bump',
+      description: 'Increments the counter, then optionally fails.',
+      input: z.object({ fail: z.boolean().default(false) }),
+      output: z.object({ value: z.number() }),
+      scope: 't:write',
+      risk: 'draft',
+      inverse: 't.bump',
+      handler: ({ fail }, context) => {
+        const store = context.tx.get(COUNTER);
+        store.value += 1;
+        if (fail) throw new Error('handler failed');
+        return { value: store.value };
+      },
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 't.book',
+      description: 'A book command.',
+      input: z.object({}),
+      output: z.object({ value: z.number() }),
+      scope: 't:post',
+      risk: 'book',
+      inverse: 't.bump',
+      handler: (_input, context) => ({ value: ++context.tx.get(COUNTER).value }),
+    }),
+  );
+  return { executor: new CommandExecutor({ registry, unitOfWork }), audit, pending, counter, calls, failNextAudit };
+}
+
+describe('unit of work', () => {
+  it('runs every execution in one unit and gives handlers their transaction-scoped stores', async () => {
+    const t = transactional();
+    expect(await t.executor.execute('t.bump', {}, as(user))).toMatchObject({ status: 'executed', output: { value: 1 }, auditSeq: 1 });
+    expect(t.calls.runs).toBe(1);
+  });
+
+  it('rolls the handler effect back when the handler throws, and writes no audit event', async () => {
+    const t = transactional();
+    await expect(t.executor.execute('t.bump', { fail: true }, as(user))).rejects.toThrow('handler failed');
+    expect(t.counter.value).toBe(0);
+    expect(t.audit.events(ORG)).toHaveLength(0);
+  });
+
+  it('rolls the handler effect back when the audit append fails', async () => {
+    const t = transactional();
+    t.failNextAudit.value = true;
+    await expect(t.executor.execute('t.bump', {}, as(user))).rejects.toThrow('audit failed');
+    expect(t.counter.value).toBe(0);
+  });
+
+  it('locks the pending action while deciding and runs the released command as the agent', async () => {
+    const t = transactional();
+    const held = await t.executor.execute('t.book', {}, as(agent));
+    expect(held.status).toBe('confirmation_required');
+    if (held.status !== 'confirmation_required') return;
+    const saved: PendingAction | undefined = t.pending.get(held.pendingActionId);
+    expect(saved).toMatchObject({ id: held.pendingActionId, status: 'pending' });
+    expect(await t.executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'executed' });
+    expect(t.pending.lockedGets).toBe(1);
+    expect(t.calls.actAs).toEqual(['a1']);
+    expect(t.counter.value).toBe(1);
+  });
+
+  it('refuses a store that the unit of work does not provide', () => {
+    expect(() => new StoreRegistryHandle().get(COUNTER)).toThrow(/not available/);
+  });
+});

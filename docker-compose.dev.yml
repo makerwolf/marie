@@ -1,0 +1,27 @@
+# Development database only. Never use this file or its password in production.
+#   pnpm db:up        start (first start creates roles and the "marie" database)
+#   pnpm db:migrate   apply the migrations as the owner role
+#   pnpm db:down      stop; the named volume keeps the data (docker compose ... down -v removes it)
+services:
+  marie-postgres-dev:
+    image: postgres:18.7
+    container_name: marie-postgres-dev
+    environment:
+      POSTGRES_USER: marie_admin
+      # Dev value only; override with MARIE_DEV_DB_PASSWORD (see .env.example).
+      POSTGRES_PASSWORD: ${MARIE_DEV_DB_PASSWORD:-marie-dev-only}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - marie-postgres-dev-data:/var/lib/postgresql
+      - ./packages/db/bootstrap:/bootstrap:ro
+      - ./packages/db/bootstrap/dev-init.sh:/docker-entrypoint-initdb.d/10-marie.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marie_admin -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  marie-postgres-dev-data:

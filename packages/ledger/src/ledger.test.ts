@@ -1,0 +1,147 @@
+import {
+  CommandExecutor,
+  CommandRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  StoreRegistryHandle,
+  findBrokenLink,
+  type Actor,
+  type CommandContext,
+  type UnitOfWork,
+} from '@marie/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { balancedPerCurrency } from './balance.js';
+import { registerLedgerCommands } from './commands.js';
+import { InMemoryLedgerRepository } from './memory.js';
+import { AUDIT_VERIFIER, LEDGER_STORE, LedgerError } from './repository.js';
+
+const ORG = 'org-1';
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'audit:read']);
+const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: SCOPES };
+const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
+
+function setup() {
+  const repository = new InMemoryLedgerRepository();
+  const audit = new InMemoryAuditLog();
+  const pending = new InMemoryPendingActionStore();
+  const unitOfWork: UnitOfWork = {
+    run: (_context, work) =>
+      work({
+        audit,
+        pending,
+        tx: new StoreRegistryHandle([
+          [LEDGER_STORE, repository],
+          [AUDIT_VERIFIER, { verifyChain: async () => ({ eventCount: audit.events(ORG).length, firstBrokenSeq: findBrokenLink(audit.events(ORG)) }) }],
+        ]),
+        newId: () => crypto.randomUUID(),
+        actAs: () => undefined,
+      }),
+  };
+  const registry = new CommandRegistry();
+  registerLedgerCommands(registry);
+  return { repository, audit, pending, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
+}
+
+describe('balancedPerCurrency', () => {
+  it('requires every currency to sum to zero', () => {
+    expect(balancedPerCurrency([{ amount: 5, currency: 'EUR' }, { amount: -5, currency: 'EUR' }])).toBe(true);
+    expect(balancedPerCurrency([{ amount: 5, currency: 'EUR' }, { amount: -5, currency: 'USD' }])).toBe(false);
+    expect(balancedPerCurrency([{ amount: 5, currency: 'EUR' }, { amount: -4, currency: 'EUR' }])).toBe(false);
+    expect(balancedPerCurrency([])).toBe(false);
+  });
+
+  it('does not round: an overflowing sum throws', () => {
+    const big = Number.MAX_SAFE_INTEGER;
+    expect(() => balancedPerCurrency([{ amount: big, currency: 'EUR' }, { amount: big, currency: 'EUR' }])).toThrow(RangeError);
+  });
+});
+
+describe('ledger commands (in memory)', () => {
+  let s: ReturnType<typeof setup>;
+  let bank: string;
+  let sales: string;
+  const exec = async (name: string, input: unknown, actor: Actor = user) => {
+    const result = await s.executor.execute(name, input, context(actor));
+    if (result.status !== 'executed') throw new Error(JSON.stringify(result));
+    return result.output as Record<string, any>;
+  };
+  const draftInput = () => ({
+    entryDate: '2026-11-20',
+    description: 'sale',
+    lines: [{ accountId: bank, amount: 1000, currency: 'EUR' }, { accountId: sales, amount: -1000, currency: 'EUR' }],
+  });
+
+  beforeEach(async () => {
+    s = setup();
+    bank = (await exec('account.create', { key: 'bank', name: 'Bank', kind: 'asset' }))['id'];
+    sales = (await exec('account.create', { key: 'sales', name: 'Sales', kind: 'income' }))['id'];
+  });
+
+  it('registers a consistent command set', () => {
+    expect(s.registry.problems()).toEqual([]);
+    expect(s.registry.list().map((c) => c.name)).toEqual([
+      'account.create', 'account.list', 'account.set_active', 'audit.verify', 'journal.draft.create',
+      'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse',
+    ]);
+  });
+
+  it('validates the draft input: balance, two lines, integers, currency codes, dates', async () => {
+    const base = draftInput();
+    const reject = async (input: unknown) =>
+      expect(await s.executor.execute('journal.draft.create', input, context(user))).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+    await reject({ ...base, lines: [{ ...base.lines[0], amount: 999 }, base.lines[1]] });
+    await reject({ ...base, lines: [base.lines[0]] });
+    await reject({ ...base, lines: [{ ...base.lines[0], amount: 10.5 }, { ...base.lines[1], amount: -10.5 }] });
+    await reject({ ...base, lines: [{ ...base.lines[0], amount: 0 }, { ...base.lines[1], amount: 0 }] });
+    await reject({ ...base, lines: [{ ...base.lines[0], currency: 'eur' }, { ...base.lines[1], currency: 'eur' }] });
+    await reject({ ...base, lines: [{ ...base.lines[0], currency: 'USD' }, base.lines[1]] });
+    await reject({ ...base, entryDate: '2026-02-30' });
+    await reject({ ...base, lines: [{ ...base.lines[0], accountId: 'not-a-uuid' }, base.lines[1]] });
+  });
+
+  it('drafts, posts with gapless numbers, reverses once and audits every write', async () => {
+    const first = await exec('journal.draft.create', draftInput());
+    expect(first).toMatchObject({ status: 'draft', sequenceNo: null });
+    const posted = await exec('journal.post', { id: first['id'] });
+    expect(posted).toMatchObject({ status: 'posted', sequenceNo: 1 });
+    await expect(s.executor.execute('journal.post', { id: first['id'] }, context(user))).rejects.toMatchObject({ code: 'not_a_draft' });
+
+    const reversal = await exec('journal.reverse', { id: first['id'], description: 'cancelled' });
+    expect(reversal).toMatchObject({ sequenceNo: 2, reversesEntryId: first['id'], description: 'cancelled' });
+    expect(reversal['lines'].map((l: { amount: number }) => l.amount)).toEqual([-1000, 1000]);
+    await expect(s.executor.execute('journal.reverse', { id: first['id'] }, context(user))).rejects.toMatchObject({ code: 'already_reversed' });
+    await expect(s.executor.execute('journal.reverse', { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }, context(user))).rejects.toBeInstanceOf(LedgerError);
+
+    expect((await exec('journal.list', { status: 'posted' }))['entries']).toHaveLength(2);
+    expect((await exec('journal.list', { limit: 1 }))['nextAfterId']).toBe(first['id']);
+    expect(await exec('audit.verify', {})).toEqual({ intact: true, eventCount: 5, firstBrokenSeq: null });
+  });
+
+  it('discards drafts but not posted entries, and archives accounts', async () => {
+    const draft = await exec('journal.draft.create', draftInput());
+    expect(await exec('journal.draft.discard', { id: draft['id'] })).toEqual({ id: draft['id'] });
+    await expect(s.executor.execute('journal.get', { id: draft['id'] }, context(user))).rejects.toMatchObject({ code: 'not_found' });
+    const kept = await exec('journal.draft.create', draftInput());
+    await exec('journal.post', { id: kept['id'] });
+    await expect(s.executor.execute('journal.draft.discard', { id: kept['id'] }, context(user))).rejects.toMatchObject({ code: 'not_a_draft' });
+
+    await exec('account.set_active', { id: sales, active: false });
+    expect((await exec('account.list', {}))['accounts']).toHaveLength(1);
+    expect((await exec('account.list', { activeOnly: false }))['accounts']).toHaveLength(2);
+    await expect(s.executor.execute('journal.draft.create', draftInput(), context(user))).rejects.toMatchObject({ code: 'inactive_account' });
+    await expect(s.executor.execute('account.create', { key: 'bank', name: 'again', kind: 'asset' }, context(user))).rejects.toMatchObject({ code: 'duplicate_account_key' });
+  });
+
+  it('holds an agent posting and reversal for a human, with a preview', async () => {
+    const draft = await exec('journal.draft.create', draftInput(), agent);
+    const held = await s.executor.execute('journal.post', { id: draft['id'] }, context(agent));
+    expect(held).toMatchObject({ status: 'confirmation_required', preview: { wouldPost: { id: draft['id'], status: 'draft' } } });
+    if (held.status !== 'confirmation_required') return;
+    expect(await s.executor.approve(held.pendingActionId, context(user))).toMatchObject({ status: 'executed' });
+    const heldReversal = await s.executor.execute('journal.reverse', { id: draft['id'] }, context(agent));
+    expect(heldReversal).toMatchObject({ status: 'confirmation_required', preview: { mirroredLines: [{ amount: -1000 }, { amount: 1000 }] } });
+    // a preview of an impossible posting is refused, not queued
+    expect(await s.executor.execute('journal.post', { id: draft['id'] }, context(agent))).toMatchObject({ reason: 'preview_failed' });
+  });
+});

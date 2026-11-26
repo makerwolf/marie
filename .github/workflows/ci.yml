@@ -20,3 +20,35 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+
+  # UNTESTED: this workflow has never run. It repeats the check with a real PostgreSQL
+  # (service container, same image tag as docker-compose.dev.yml) so the integration
+  # tests of packages/db run. The superuser URL is a throwaway CI value.
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: marie_admin
+          POSTGRES_PASSWORD: marie-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U marie_admin -d postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      MARIE_TEST_DATABASE_URL: postgres://marie_admin:marie-ci-only@localhost:54329/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # With MARIE_TEST_DATABASE_URL set, vitest runs the database tests as part of the check.
+      - run: pnpm check

@@ -24,6 +24,12 @@
     },
     {
       "path": "packages/demo"
+    },
+    {
+      "path": "packages/ledger"
+    },
+    {
+      "path": "packages/db"
     }
   ]
 }
