@@ -47,14 +47,27 @@ describe('ollama-vision extractor', () => {
     mock = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
     const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url });
     const { fields } = await extractor.extract(await input());
-    expect(fields.gross).toEqual({ value: 4304, confidence: 0.97 });
+    expect(fields.gross).toEqual({ value: 4304, confidence: 0.97, reasons: ['grounded', 'role_confirmed', 'arithmetic_ok'] });
     expect(fields.net?.value).toBe(3913);
     expect(fields.taxBreakdown?.value).toEqual([{ rateBp: 1000, base: 3913, tax: 391 }]);
-    expect(fields.issueDate).toEqual({ value: '2026-07-21', confidence: 0.9 });
-    expect(fields.supplierVatId).toEqual({ value: 'ATU71430908', confidence: 0.95 });
+    expect(fields.issueDate).toMatchObject({ value: '2026-07-21', confidence: 0.95, reasons: ['grounded', 'role_confirmed'] });
+    expect(fields.supplierVatId).toMatchObject({ value: 'ATU71430908', confidence: 0.95, reasons: ['grounded', 'role_confirmed', 'format_ok'] });
     expect(fields.iban?.value).toBeNull();
     expect(fields.documentKind?.value).toBe('till_receipt');
     expect(fields.lines).toBeUndefined(); // line items are not requested in this version
+  });
+
+  it('sends the prompt of the chosen version, the current one by default', async () => {
+    const started = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
+    mock = started;
+    const system = (): string => ((started.requests.filter((r) => r.path === '/api/chat').at(-1)?.body?.['messages'] as { role: string; content: string }[])[0] as { content: string }).content;
+    await createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url }).extract(await input());
+    expect(system()).toContain('Never copy the issue date');
+    const old = createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '1' });
+    await old.extract(await input());
+    expect(system()).not.toContain('Never copy the issue date');
+    expect(old.version).toBe('prompt1-schema1-post2');
+    expect(() => createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '9' })).toThrow(/prompt version/);
   });
 
   it('sends one chat call with images, schema, temperature 0, a fixed seed, and no pull', async () => {
@@ -140,8 +153,9 @@ describe('ollama-vision in the runner', () => {
       modelTag: 'vision-test:8b',
       modelDigest: 'sha256:abc123',
       ollamaVersion: '0.40.18',
-      promptVersion: '1',
+      promptVersion: '2',
       schemaVersion: '1',
+      postprocessVersion: '2',
       options: { temperature: 0, seed: 42 },
       render: { maxPages: 3, maxLongSide: 1600 },
     });

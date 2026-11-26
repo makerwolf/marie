@@ -6,11 +6,12 @@
 import type { Extractor, ExtractorInput } from '../../extractor.js';
 import { PredictionSchema, type Prediction } from '../../schema.js';
 import { extractTextLines } from '../pdf-text-baseline.js';
+import { extractLayout, type LayoutLine } from './layout.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type VerifiedModel } from './client.js';
 import { convert } from './convert.js';
 import { DEFAULT_RENDER, renderPages } from './render.js';
-import { EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, SCHEMA_VERSION, SYSTEM_PROMPT, userPrompt } from './spec.js';
+import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
 export { DEFAULT_OLLAMA_URL } from './client.js';
 
@@ -25,6 +26,8 @@ export interface OllamaVisionOptions {
   readonly numPredict?: number;
   readonly seed?: number;
   readonly keepAlive?: string;
+  /** Prompt version (spec.ts `PROMPTS`); default: the current one. Older versions exist to measure a prompt change on its own. */
+  readonly promptVersion?: string;
 }
 
 export const OLLAMA_DEFAULTS = {
@@ -65,6 +68,9 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
   const numPredict = options.numPredict ?? OLLAMA_DEFAULTS.numPredict;
   const seed = options.seed ?? OLLAMA_DEFAULTS.seed;
   const keepAlive = options.keepAlive ?? OLLAMA_DEFAULTS.keepAlive;
+  const promptVersion = options.promptVersion ?? PROMPT_VERSION;
+  const systemPrompt = PROMPTS[promptVersion];
+  if (systemPrompt === undefined) throw new Error(`unknown prompt version "${promptVersion}" (available: ${Object.keys(PROMPTS).join(', ')})`);
   if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
 
   let verification: Promise<VerifiedModel> | undefined;
@@ -73,7 +79,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
 
   const extractor: OllamaVisionExtractor = {
     id: `ollama-vision:${options.model}`,
-    version: EXTRACTOR_VERSION,
+    version: extractorVersion(promptVersion),
     location: 'local',
 
     async prepare() {
@@ -87,7 +93,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         modelDigest: verifiedModel?.digest ?? null,
         ollamaVersion: verifiedModel?.ollamaVersion ?? null,
         baseUrl: client.url.origin,
-        promptVersion: PROMPT_VERSION,
+        promptVersion,
         schemaVersion: SCHEMA_VERSION,
         postprocessVersion: POSTPROCESS_VERSION,
         options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict, think: verifiedModel?.sendThinkFalse === true ? false : 'not sent', keep_alive: keepAlive },
@@ -103,7 +109,14 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       let evidence: TextEvidence | null = null;
       if (file.mimeType === 'application/pdf') {
         try {
-          evidence = buildEvidence(await extractTextLines(file.bytes));
+          const lines = await extractTextLines(file.bytes);
+          let layout: LayoutLine[] | null = null;
+          try {
+            layout = await extractLayout(file.bytes);
+          } catch {
+            layout = null; // grounding still works; the role check is then reported as not checked
+          }
+          evidence = buildEvidence(lines, layout);
         } catch {
           evidence = null;
         }
@@ -112,7 +125,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         {
           model: model.tag,
           messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
           ],
           format: INTERMEDIATE_JSON_SCHEMA,

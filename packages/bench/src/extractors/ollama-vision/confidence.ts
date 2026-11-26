@@ -4,21 +4,28 @@
  * deterministic, explainable signals:
  *
  *  1. grounding: does the value occur in the PDF's embedded text?
- *  2. arithmetic consistency of the amounts,
- *  3. format validity and plausibility (IBAN checksum, VAT ID shape, dates).
+ *  2. role: does it stand next to the label of its own field (roles.ts)?
+ *  3. arithmetic consistency of the amounts,
+ *  4. format validity and plausibility (IBAN checksum, VAT ID shape, dates,
+ *     identifier shape of free-text fields).
  *
- * The rule table is in docs/spikes/0009-ollama-extractor-notes.md and is
- * written down before looking at any result. The constants are round numbers
- * set a priori, not fitted to the fixtures.
+ * The rule table (version 2) is in docs/spikes/0009-ollama-extractor-notes.md,
+ * section "Confidence v2: role check", and was written down before the first
+ * measurement. The constants are round numbers set a priori, not fitted. Every
+ * field keeps the list of checks that fired (`reasons`, codes only, never values).
  */
 import type { Prediction, TaxLine } from '../../schema.js';
 import type { Converted } from './convert.js';
+import type { LayoutLine } from './layout.js';
 import { ibanChecksumValid, parseAmount, parseDate } from './parse.js';
+import type { LabelId } from './labels.js';
+import { checkRole, type RoleResult } from './roles.js';
+import { amountSpans, dateSpans, DATE_PATTERNS, identifierSpans, textSpans, type Span } from './spans.js';
 
 export const CONFIDENCE = {
-  /** text field found in the PDF text / not found though a text layer exists / no text layer to check against */
+  /** supplier name, address, currency: found in the PDF text / not found though a text layer exists / no text layer to check against */
   text: { grounded: 0.9, ungrounded: 0.25, noTextLayer: 0.5 },
-  /** amount fields: grounded or not, crossed with the arithmetic result for this field */
+  /** amount fields: grounded or not, crossed with the arithmetic result for this field (role confirmed: see `role.amount`) */
   amount: {
     grounded: { pass: 0.97, none: 0.85 },
     ungrounded: { pass: 0.5, none: 0.2 },
@@ -26,9 +33,24 @@ export const CONFIDENCE = {
     /** any implicated arithmetic check failed, whatever the grounding */
     fail: 0.3,
   },
-  /** VAT ID or IBAN with a valid shape / checksum AND grounded */
-  identifierValidAndGrounded: 0.95,
-  /** IBAN without a valid checksum: lowered, not dropped */
+  /** Version 2: grounded values by the role of their occurrence in the layout. */
+  role: {
+    /** role_conflict, or the value's only support is a position that another field has confirmed */
+    conflict: 0.15,
+    /** role_confirmed but the same value also stands under a different, unexplained label */
+    ambiguousCap: 0.7,
+    /** two fields claim the same literal position and neither is confirmed */
+    contestedCap: 0.4,
+    /** issue, due and service date: own label next to the value / no label near */
+    date: { confirmed: 0.95, unknown: 0.6 },
+    /** document number, payment reference: identifier-like and own label / identifier-like, no label / not identifier-like (a sentence, a word) */
+    identifier: { confirmed: 0.95, unknown: 0.6, notIdentifier: 0.3 },
+    /** net, tax, gross, grounded: own label or not, times arithmetic result (a failed check is 0.30 in both) */
+    amount: { confirmed: { pass: 0.97, none: 0.9 }, unknown: { pass: 0.9, none: 0.6 } },
+    /** VAT ID and IBAN, grounded and valid: own label / no label */
+    id: { confirmed: 0.95, unknown: 0.8 },
+  },
+  /** VAT ID or IBAN with a valid shape / checksum AND grounded: see `role.id`; IBAN without a valid checksum: lowered, not dropped */
   ibanChecksumInvalid: 0.1,
   vatShapeInvalid: 0.2,
   /** due date before issue date */
@@ -51,24 +73,20 @@ export interface TextEvidence {
   readonly dates: ReadonlySet<string>;
   /** absolute values in minor units of every number that looks like an amount */
   readonly amounts: ReadonlySet<number>;
+  /** Positioned lines for the role check; null when the layout could not be read (roles are then not checked). */
+  readonly layout: readonly LayoutLine[] | null;
 }
 
 const MIN_TEXT_CHARS = 20;
 
 /** Null when the PDF has no usable text layer (a scan). */
-export function buildEvidence(lines: readonly string[]): TextEvidence | null {
+export function buildEvidence(lines: readonly string[], layout: readonly LayoutLine[] | null = null): TextEvidence | null {
   const text = lines.join('\n');
   const compact = compactText(text);
   if (compact.length < MIN_TEXT_CHARS) return null;
   const dates = new Set<string>();
-  const datePatterns = [
-    /(?<!\d)\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)/g,
-    /(?<!\d)\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}(?!\d)/g,
-    /(?<!\d)\d{1,2}\.?[\s-]*[A-Za-zÄÖÜäöü]{3,9}\.?,?[\s-]*\d{2,4}(?!\d)/g,
-    /[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?!\d)/g,
-  ];
-  for (const pattern of datePatterns) {
-    for (const match of text.matchAll(pattern)) {
+  for (const pattern of DATE_PATTERNS) {
+    for (const match of text.matchAll(new RegExp(pattern.source, pattern.flags))) {
       const iso = parseDate(match[0]);
       if (iso !== null) dates.add(iso);
     }
@@ -84,7 +102,7 @@ export function buildEvidence(lines: readonly string[]): TextEvidence | null {
       if (alone !== null) amounts.add(Math.abs(alone));
     }
   }
-  return { compact, upper: text.toUpperCase(), dates, amounts };
+  return { compact, upper: text.toUpperCase(), dates, amounts, layout };
 }
 
 function compactText(text: string): string {
@@ -204,21 +222,241 @@ const KIND_WORDS: Readonly<Record<string, RegExp>> = {
 
 const round2 = (x: number): number => Math.round(x * 100) / 100;
 
+const absentReason = (c: number): string => (c === CONFIDENCE.absent.hinted ? 'absent_hinted' : c === CONFIDENCE.absent.noHint ? 'absent_no_hint' : 'no_text_layer');
+
+const groundReason = (g: Grounding): string => (g === null ? 'no_text_layer' : g ? 'grounded' : 'not_grounded');
+
 /**
- * Attach confidences. `evidence` is null for non-PDF input and for PDFs without a text layer.
+ * A free-text field must look like an identifier: at most 3 words, at most 40
+ * characters, at least one digit, no sentence punctuation (`, ; ! ?`, or a full
+ * stop followed by a space). "RE-2026-0001" and "0315241578" qualify; "Kartenzahlung"
+ * and "Paid by card on the issue date." do not.
+ */
+export function looksLikeIdentifier(value: string): boolean {
+  const v = value.trim();
+  if (v === '' || v.length > 40) return false;
+  if (v.split(/\s+/).length > 3) return false;
+  if (/[,;!?]|\.\s/.test(v)) return false;
+  return /\d/.test(v);
+}
+
+/** Fields that get a role check, with the label that confirms them. */
+type RoleFieldName = 'issueDate' | 'dueDate' | 'serviceDate' | 'documentNumber' | 'paymentReference' | 'net' | 'tax' | 'gross' | 'iban' | 'supplierVatId' | 'supplierName';
+
+const ROLE_OWN: Readonly<Record<RoleFieldName, LabelId | null>> = {
+  issueDate: 'issueDate',
+  dueDate: 'dueDate',
+  serviceDate: 'serviceDate',
+  documentNumber: 'documentNumber',
+  paymentReference: 'paymentReference',
+  net: 'net',
+  tax: 'tax',
+  gross: 'gross',
+  iban: 'iban',
+  supplierVatId: 'vatId',
+  supplierName: null,
+};
+
+/** Which field a label belongs to; the labels of other roles belong to no field. */
+const LABEL_FIELD: Readonly<Record<LabelId, RoleFieldName | null>> = {
+  issueDate: 'issueDate',
+  serviceDate: 'serviceDate',
+  dueDate: 'dueDate',
+  documentNumber: 'documentNumber',
+  net: 'net',
+  tax: 'tax',
+  gross: 'gross',
+  paymentReference: 'paymentReference',
+  iban: 'iban',
+  vatId: 'supplierVatId',
+  recipient: null,
+  otherNumber: null,
+  otherDate: null,
+  paymentMethod: null,
+};
+
+/** Identity of a value for "is the same value": kind prefix, so a date never equals an amount. */
+type ValueKey = string;
+
+interface RoleSubject {
+  readonly name: RoleFieldName;
+  readonly key: ValueKey;
+  readonly find: (lineText: string) => readonly Span[];
+}
+
+function subjectOf(v: Converted['values'], name: RoleFieldName): RoleSubject | null {
+  const compact = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  switch (name) {
+    case 'issueDate':
+    case 'dueDate': {
+      const iso = v[name];
+      return typeof iso === 'string' ? { name, key: `d:${iso}`, find: (t) => dateSpans(t).filter((s) => s.iso === iso) } : null;
+    }
+    case 'serviceDate': {
+      const period = v.serviceDate;
+      return period === undefined || period === null ? null : { name, key: `d:${period.from}`, find: (t) => dateSpans(t).filter((s) => s.iso === period.from) };
+    }
+    case 'net':
+    case 'tax':
+    case 'gross': {
+      const amount = v[name];
+      return typeof amount === 'number' ? { name, key: `a:${Math.abs(amount)}`, find: (t) => amountSpans(t).filter((s) => s.value === Math.abs(amount)) } : null;
+    }
+    case 'iban':
+    case 'supplierVatId': {
+      const id = v[name];
+      return typeof id === 'string' ? { name, key: `s:${compact(id)}`, find: (t) => identifierSpans(t, id) } : null;
+    }
+    case 'documentNumber':
+    case 'paymentReference':
+    case 'supplierName': {
+      const text = v[name];
+      return typeof text === 'string' ? { name, key: `s:${compact(text)}`, find: (t) => textSpans(t, text) } : null;
+    }
+  }
+}
+
+/** Fields whose chosen occurrence is one and the same literal: 'claimed' (another field is confirmed there) or 'contested' (neither is). */
+export function sharedOccurrences(items: readonly { readonly name: string; readonly key: string; readonly result: RoleResult | null }[]): Map<string, 'claimed' | 'contested'> {
+  const out = new Map<string, 'claimed' | 'contested'>();
+  for (const a of items) {
+    const chosen = a.result?.chosen;
+    if (chosen === null || chosen === undefined || a.result?.role === 'role_confirmed') continue;
+    for (const b of items) {
+      if (b === a || b.key !== a.key || b.result?.chosen?.key !== chosen.key) continue;
+      if (b.result.role === 'role_confirmed') out.set(a.name, 'claimed');
+      else if (!out.has(a.name)) out.set(a.name, 'contested');
+    }
+  }
+  return out;
+}
+
+
+interface Draft {
+  value: unknown;
+  confidence: number;
+  reasons: string[];
+}
+
+/**
+ * Attach confidences and reasons. `evidence` is null for non-PDF input and for
+ * PDFs without a text layer; its `layout` is null when the positions could not be read.
  */
 export function withConfidence(converted: Converted, evidence: TextEvidence | null): Prediction {
   const { values: v } = converted;
-  const fields: Prediction['fields'] = {};
   const e = evidence;
+  const layout = e?.layout ?? null;
   const ground = (test: (e: TextEvidence) => boolean): Grounding => (e === null ? null : test(e));
   const capSign = (c: number): number => (converted.signInferred ? Math.min(c, CONFIDENCE.signInferredCap) : c);
+  const drafts: Partial<Record<string, Draft>> = {};
+  const set = (name: string, value: unknown, confidence: number, reasons: string[]): void => {
+    drafts[name] = { value, confidence: round2(confidence), reasons };
+  };
 
+  // 1. grounding of every field that has a role, and the role of grounded values
+  const grounded: Partial<Record<RoleFieldName, Grounding>> = {};
+  const subjects: Partial<Record<RoleFieldName, RoleSubject>> = {};
+  const roles: Partial<Record<RoleFieldName, RoleResult>> = {};
+  const arithmetic = checkArithmetic(v);
+  const groundingOf = (name: RoleFieldName): Grounding => {
+    switch (name) {
+      case 'issueDate':
+      case 'dueDate': {
+        const iso = v[name];
+        return typeof iso === 'string' ? ground((ev) => ev.dates.has(iso)) : null;
+      }
+      case 'serviceDate': {
+        const p = v.serviceDate;
+        return p === undefined || p === null ? null : ground((ev) => ev.dates.has(p.from) && ev.dates.has(p.to));
+      }
+      case 'net':
+      case 'tax':
+      case 'gross': {
+        const x = v[name];
+        return typeof x === 'number' ? ground((ev) => ev.amounts.has(Math.abs(x))) : null;
+      }
+      default: {
+        const s = v[name];
+        return typeof s === 'string' ? ground((ev) => found(ev, s)) : null;
+      }
+    }
+  };
+  for (const name of Object.keys(ROLE_OWN) as RoleFieldName[]) {
+    const subject = subjectOf(v, name);
+    if (subject === null) continue;
+    subjects[name] = subject;
+    const g = groundingOf(name);
+    grounded[name] = g;
+    if (g === true && layout !== null) {
+      roles[name] = checkRole(layout, { own: ROLE_OWN[name], ...(name === 'supplierName' ? { conflictsWith: new Set<LabelId>(['recipient']) } : {}), find: subject.find });
+    }
+  }
+
+  // 2. cross-field rules
+  const shared = sharedOccurrences(Object.values(subjects).map((s) => ({ name: s.name, key: s.key, result: roles[s.name] ?? null })));
+  /** A different label's occurrence of this value is explained when the field of that label has the same value. */
+  const ambiguous = (name: RoleFieldName): boolean => {
+    const result = roles[name];
+    const subject = subjects[name];
+    if (result === undefined || subject === undefined || result.role !== 'role_confirmed') return false;
+    return result.occurrences.some((o) => {
+      if (o.role !== 'role_conflict' || o.label === null) return false;
+      const owner = LABEL_FIELD[o.label];
+      return owner === null || subjects[owner]?.key !== subject.key;
+    });
+  };
+
+  /** Role stage for a grounded value; returns the cap/base chosen by `table` and the reason codes. */
+  const roleReasons = (name: RoleFieldName): string[] => {
+    const result = roles[name];
+    const reasons: string[] = [];
+    if (layout === null) return ['role_not_checked'];
+    if (result === undefined) return reasons;
+    reasons.push(result.role);
+    if (ambiguous(name)) reasons.push('role_ambiguous');
+    const s = shared.get(name);
+    if (s !== undefined) reasons.push('shared_occurrence');
+    return reasons;
+  };
+  /** Caps from the cross-field rules and the role conflict. */
+  const roleCap = (name: RoleFieldName, c: number): number => {
+    const result = roles[name];
+    let out = c;
+    if (result?.role === 'role_conflict') out = Math.min(out, CONFIDENCE.role.conflict);
+    if (ambiguous(name)) out = Math.min(out, CONFIDENCE.role.ambiguousCap);
+    const s = shared.get(name);
+    if (s === 'claimed') out = Math.min(out, CONFIDENCE.role.conflict);
+    if (s === 'contested') out = Math.min(out, CONFIDENCE.role.contestedCap);
+    return out;
+  };
+  const roleOf = (name: RoleFieldName): 'role_confirmed' | 'role_unknown' | 'role_conflict' => roles[name]?.role ?? 'role_unknown';
+
+  // 3. fields
   const textField = (name: 'supplierName' | 'supplierAddress' | 'documentNumber' | 'paymentReference', required = false): void => {
     const value = v[name];
     if (value === undefined) return;
-    if (value === null) fields[name] = { value: null, confidence: required ? CONFIDENCE.requiredMissing : absentConfidence(name, e) };
-    else fields[name] = { value, confidence: round2(textConfidence(ground((ev) => (name === 'supplierAddress' ? addressFound(ev, value) : found(ev, value))))) };
+    if (value === null) {
+      const c = required ? CONFIDENCE.requiredMissing : absentConfidence(name, e);
+      set(name, null, c, required ? ['value_absent', 'required_missing'] : ['value_absent', absentReason(c)]);
+      return;
+    }
+    const g = name === 'supplierAddress' ? ground((ev) => addressFound(ev, value)) : (grounded[name as RoleFieldName] ?? null);
+    const reasons = [groundReason(g)];
+    if (name === 'documentNumber' || name === 'paymentReference') {
+      const identifier = looksLikeIdentifier(value);
+      if (g === true) {
+        reasons.push(...roleReasons(name), identifier ? 'format_ok' : 'format_invalid');
+        const table = CONFIDENCE.role.identifier;
+        const base = !identifier ? table.notIdentifier : roleOf(name) === 'role_confirmed' ? table.confirmed : table.unknown;
+        set(name, value, roleCap(name, base), reasons);
+      } else {
+        reasons.push(identifier ? 'format_ok' : 'format_invalid');
+        set(name, value, textConfidence(g), reasons);
+      }
+      return;
+    }
+    if (name === 'supplierName' && g === true) reasons.push(...roleReasons(name));
+    set(name, value, name === 'supplierName' && g === true ? roleCap(name, CONFIDENCE.text.grounded) : textConfidence(g), reasons);
   };
   textField('supplierName', true);
   textField('supplierAddress');
@@ -226,24 +464,51 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
   textField('paymentReference');
 
   if (v.supplierVatId !== undefined) {
-    if (v.supplierVatId === null) fields.supplierVatId = { value: null, confidence: absentConfidence('supplierVatId', e) };
-    else {
-      const id = v.supplierVatId;
-      const g = ground((ev) => found(ev, id));
-      let c = g === true && converted.vatShapeValid === true ? CONFIDENCE.identifierValidAndGrounded : textConfidence(g);
-      if (converted.vatShapeValid === false) c = Math.min(c, CONFIDENCE.vatShapeInvalid);
-      fields.supplierVatId = { value: id, confidence: round2(c) };
+    if (v.supplierVatId === null) {
+      const c = absentConfidence('supplierVatId', e);
+      set('supplierVatId', null, c, ['value_absent', absentReason(c)]);
+    } else {
+      const g = grounded.supplierVatId ?? null;
+      const reasons = [groundReason(g)];
+      let c: number;
+      if (g === true && converted.vatShapeValid === true) {
+        reasons.push(...roleReasons('supplierVatId'), 'format_ok');
+        c = roleCap('supplierVatId', roleOf('supplierVatId') === 'role_confirmed' ? CONFIDENCE.role.id.confirmed : CONFIDENCE.role.id.unknown);
+      } else {
+        c = textConfidence(g);
+        if (g === true) reasons.push(...roleReasons('supplierVatId'));
+        if (g === true) c = roleCap('supplierVatId', c);
+      }
+      if (converted.vatShapeValid === false) {
+        c = Math.min(c, CONFIDENCE.vatShapeInvalid);
+        reasons.push('format_invalid');
+      }
+      set('supplierVatId', v.supplierVatId, c, reasons);
     }
   }
 
   if (v.iban !== undefined) {
-    if (v.iban === null) fields.iban = { value: null, confidence: absentConfidence('iban', e) };
-    else {
-      const iban = v.iban;
-      const g = ground((ev) => found(ev, iban));
-      let c = g === true && converted.ibanChecksumValid === true ? CONFIDENCE.identifierValidAndGrounded : textConfidence(g);
-      if (converted.ibanChecksumValid === false) c = CONFIDENCE.ibanChecksumInvalid;
-      fields.iban = { value: iban, confidence: round2(c) };
+    if (v.iban === null) {
+      const c = absentConfidence('iban', e);
+      set('iban', null, c, ['value_absent', absentReason(c)]);
+    } else {
+      const g = grounded.iban ?? null;
+      const reasons = [groundReason(g)];
+      let c: number;
+      if (converted.ibanChecksumValid === false) {
+        c = CONFIDENCE.ibanChecksumInvalid;
+        reasons.push(...(g === true ? roleReasons('iban') : []), 'format_invalid');
+      } else if (g === true && converted.ibanChecksumValid === true) {
+        reasons.push(...roleReasons('iban'), 'format_ok');
+        c = roleCap('iban', roleOf('iban') === 'role_confirmed' ? CONFIDENCE.role.id.confirmed : CONFIDENCE.role.id.unknown);
+      } else {
+        c = textConfidence(g);
+        if (g === true) {
+          reasons.push(...roleReasons('iban'));
+          c = roleCap('iban', c);
+        }
+      }
+      set('iban', v.iban, c, reasons);
     }
   }
 
@@ -252,43 +517,72 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     const value = v[name];
     if (value === undefined) return;
     if (value === null) {
-      fields[name] = { value: null, confidence: required ? CONFIDENCE.requiredMissing : absentConfidence(name, e) };
+      const c = required ? CONFIDENCE.requiredMissing : absentConfidence(name, e);
+      set(name, null, c, required ? ['value_absent', 'required_missing'] : ['value_absent', absentReason(c)]);
       return;
     }
-    let c = textConfidence(ground((ev) => ev.dates.has(value)));
-    if (orderBroken) c = Math.min(c, CONFIDENCE.dateOrderBroken);
-    fields[name] = { value, confidence: round2(c) };
+    const g = grounded[name] ?? null;
+    const reasons = [groundReason(g)];
+    let c: number;
+    if (g === true) {
+      reasons.push(...roleReasons(name));
+      c = roleCap(name, roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
+    } else c = textConfidence(g);
+    if (orderBroken) {
+      c = Math.min(c, CONFIDENCE.dateOrderBroken);
+      reasons.push('date_order_broken');
+    }
+    set(name, value, c, reasons);
   };
   dateField('issueDate', true);
   dateField('dueDate', false);
 
   if (v.serviceDate !== undefined) {
-    if (v.serviceDate === null) fields.serviceDate = { value: null, confidence: absentConfidence('serviceDate', e) };
-    else {
-      const period = v.serviceDate;
-      fields.serviceDate = { value: period, confidence: round2(textConfidence(ground((ev) => ev.dates.has(period.from) && ev.dates.has(period.to)))) };
+    if (v.serviceDate === null) {
+      const c = absentConfidence('serviceDate', e);
+      set('serviceDate', null, c, ['value_absent', absentReason(c)]);
+    } else {
+      const g = grounded.serviceDate ?? null;
+      const reasons = [groundReason(g)];
+      let c: number;
+      if (g === true) {
+        reasons.push(...roleReasons('serviceDate'));
+        c = roleCap('serviceDate', roleOf('serviceDate') === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
+      } else c = textConfidence(g);
+      set('serviceDate', v.serviceDate, c, reasons);
     }
   }
 
   if (v.currency !== undefined) {
     const code = v.currency;
-    if (code === null) fields.currency = { value: null, confidence: CONFIDENCE.requiredMissing };
+    if (code === null) set('currency', null, CONFIDENCE.requiredMissing, ['value_absent', 'required_missing']);
     else {
       const symbol = code === 'EUR' ? '€' : code === 'USD' ? '$' : code === 'GBP' ? '£' : code;
-      fields.currency = { value: code, confidence: round2(textConfidence(ground((ev) => ev.upper.includes(code) || ev.upper.includes(symbol)))) };
+      const g = ground((ev) => ev.upper.includes(code) || ev.upper.includes(symbol));
+      set('currency', code, textConfidence(g), [groundReason(g)]);
     }
   }
 
-  const arithmetic = checkArithmetic(v);
+  const arithmeticReason = (check: Check): string[] => (check === 'pass' ? ['arithmetic_ok'] : check === 'fail' ? ['arithmetic_failed'] : []);
   const amountField = (name: 'net' | 'tax' | 'gross'): void => {
     const value = v[name];
     if (value === undefined) return;
     if (value === null) {
-      fields[name] = { value: null, confidence: name === 'gross' ? CONFIDENCE.requiredMissing : absentConfidence(name, e) };
+      const c = name === 'gross' ? CONFIDENCE.requiredMissing : absentConfidence(name, e);
+      set(name, null, c, name === 'gross' ? ['value_absent', 'required_missing'] : ['value_absent', absentReason(c)]);
       return;
     }
-    const g = ground((ev) => ev.amounts.has(Math.abs(value)));
-    fields[name] = { value, confidence: round2(capSign(amountConfidence(g, arithmetic[name]))) };
+    const g = grounded[name] ?? null;
+    const check = arithmetic[name];
+    const reasons = [groundReason(g), ...(g === true ? roleReasons(name) : []), ...arithmeticReason(check)];
+    if (converted.signInferred) reasons.push('sign_inferred');
+    let c: number;
+    if (g === true) {
+      const table = roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.amount.confirmed : CONFIDENCE.role.amount.unknown;
+      c = check === 'fail' ? CONFIDENCE.amount.fail : table[check];
+      c = roleCap(name, c);
+    } else c = amountConfidence(g, check);
+    set(name, value, capSign(c), reasons);
   };
   amountField('net');
   amountField('tax');
@@ -297,23 +591,35 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
   if (v.taxBreakdown !== undefined && v.taxBreakdown !== null) {
     const lines = v.taxBreakdown;
     let c: number;
+    const reasons: string[] = [];
     if (lines.length === 0) {
-      c = e === null ? 0.4 : /\d\s*%/.test(e.upper) ? 0.2 : 0.6;
+      const tax = e !== null && /\d\s*%/.test(e.upper);
+      c = e === null ? 0.4 : tax ? 0.2 : 0.6;
+      reasons.push(e === null ? 'no_text_layer' : tax ? 'tax_summary_expected' : 'no_tax_summary');
     } else {
       const g = ground((ev) => lines.every((l) => ev.amounts.has(Math.abs(l.base)) && ev.amounts.has(Math.abs(l.tax))));
       c = amountConfidence(g, arithmetic.taxBreakdown);
+      reasons.push(groundReason(g), ...arithmeticReason(arithmetic.taxBreakdown));
     }
-    fields.taxBreakdown = { value: [...lines], confidence: round2(capSign(c)) };
+    if (converted.signInferred) reasons.push('sign_inferred');
+    set('taxBreakdown', [...lines], capSign(c), reasons);
   }
 
   // document kind: a keyword for the stated kind, and the sign of the gross total must agree
   {
     const kind = v.documentKind;
-    let c: number = e !== null && KIND_WORDS[kind]?.test(e.upper) ? CONFIDENCE.kind.keyword : CONFIDENCE.kind.none;
+    const keyword = e !== null && KIND_WORDS[kind]?.test(e.upper) === true;
+    const reasons = [keyword ? 'kind_keyword' : e === null ? 'no_text_layer' : 'kind_no_keyword'];
+    let c: number = keyword ? CONFIDENCE.kind.keyword : CONFIDENCE.kind.none;
     if (kind === 'other') c = Math.min(c, CONFIDENCE.kind.none);
-    if (typeof v.gross === 'number' && v.gross < 0 && kind !== 'credit_note') c = Math.min(c, CONFIDENCE.kind.signMismatch);
-    fields.documentKind = { value: kind, confidence: round2(c) };
+    if (typeof v.gross === 'number' && v.gross < 0 && kind !== 'credit_note') {
+      c = Math.min(c, CONFIDENCE.kind.signMismatch);
+      reasons.push('kind_sign_mismatch');
+    }
+    set('documentKind', kind, c, reasons);
   }
 
-  return { fields };
+  const fields: Record<string, { value: unknown; confidence: number; reasons: string[] }> = {};
+  for (const [name, draft] of Object.entries(drafts)) if (draft !== undefined) fields[name] = { value: draft.value, confidence: draft.confidence, reasons: draft.reasons };
+  return { fields } as Prediction;
 }

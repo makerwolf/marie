@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildEvidence, checkArithmetic, CONFIDENCE, withConfidence } from './confidence.js';
+import { buildEvidence, checkArithmetic, CONFIDENCE, looksLikeIdentifier, sharedOccurrences, withConfidence } from './confidence.js';
 import { convert } from './convert.js';
+import { layoutFromStrings } from './layout.js';
 import type { Intermediate } from './spec.js';
 
 const TEXT = [
@@ -36,10 +37,16 @@ const GOOD: Intermediate = {
   paymentReference: '',
 };
 
+const evidenceOf = (lines: readonly string[]) => buildEvidence(lines, layoutFromStrings(lines));
+
+const predict = (raw: Intermediate, lines: readonly string[] | null = TEXT) => withConfidence(convert(raw), lines === null ? null : evidenceOf(lines));
+
 const conf = (raw: Intermediate, lines: readonly string[] | null = TEXT): Record<string, number | undefined> => {
-  const p = withConfidence(convert(raw), lines === null ? null : buildEvidence(lines));
+  const p = predict(raw, lines);
   return Object.fromEntries(Object.entries(p.fields).map(([k, f]) => [k, f?.confidence]));
 };
+
+const reasons = (raw: Intermediate, field: string, lines: readonly string[] | null = TEXT): readonly string[] | undefined => (predict(raw, lines).fields as Record<string, { reasons?: string[] } | undefined>)[field]?.reasons;
 
 describe('arithmetic checks', () => {
   it('passes consistent amounts and tolerates one cent', () => {
@@ -68,8 +75,9 @@ describe('confidence rules', () => {
     expect(c['taxBreakdown']).toBe(0.97);
     expect(c['supplierName']).toBe(0.9);
     expect(c['supplierAddress']).toBe(0.9);
-    expect(c['issueDate']).toBe(0.9);
-    expect(c['dueDate']).toBe(0.9);
+    expect(c['issueDate']).toBe(0.95);
+    expect(c['dueDate']).toBe(0.95);
+    expect(c['documentNumber']).toBe(0.95);
     expect(c['iban']).toBe(0.95);
     expect(c['supplierVatId']).toBe(0.95);
     expect(c['currency']).toBe(0.9);
@@ -86,7 +94,7 @@ describe('confidence rules', () => {
   });
 
   it('a gross that is in the text but inconsistent stays low', () => {
-    expect(conf({ ...GOOD, grossTotal: '100,00' })['gross']).toBe(0.3);
+    expect(conf({ ...GOOD, grossTotal: '100,00' })['gross']).toBeLessThanOrEqual(0.3); // also stands under the label of the net amount
   });
 
   it('a consistent but ungrounded set of amounts is medium at best', () => {
@@ -103,8 +111,9 @@ describe('confidence rules', () => {
   });
 
   it('an IBAN with a bad checksum is kept with low confidence', () => {
-    const p = withConfidence(convert({ ...GOOD, iban: 'AT61 1904 3002 3457 3202' }), buildEvidence([...TEXT, 'AT61 1904 3002 3457 3202']));
-    expect(p.fields.iban).toEqual({ value: 'AT611904300234573202', confidence: CONFIDENCE.ibanChecksumInvalid });
+    const p = withConfidence(convert({ ...GOOD, iban: 'AT61 1904 3002 3457 3202' }), evidenceOf([...TEXT, 'AT61 1904 3002 3457 3202']));
+    expect(p.fields.iban).toMatchObject({ value: 'AT611904300234573202', confidence: CONFIDENCE.ibanChecksumInvalid });
+    expect(p.fields.iban?.reasons).toContain('format_invalid');
   });
 
   it('a VAT ID with a wrong shape is low', () => {
@@ -128,7 +137,7 @@ describe('confidence rules', () => {
     const converted = convert(credit);
     expect(converted.values.gross).toBe(-12000);
     expect(converted.signInferred).toBe(true);
-    const p = withConfidence(converted, buildEvidence([...TEXT, 'Gutschrift']));
+    const p = withConfidence(converted, evidenceOf([...TEXT, 'Gutschrift']));
     expect(p.fields.gross?.confidence).toBe(CONFIDENCE.signInferredCap);
     expect(p.fields.documentKind?.confidence).toBe(CONFIDENCE.kind.keyword);
   });
@@ -139,7 +148,7 @@ describe('confidence rules', () => {
     const converted = convert(raw);
     expect(converted.signInferred).toBe(false);
     expect(converted.values.gross).toBe(-54020);
-    expect(withConfidence(converted, buildEvidence(lines)).fields.gross?.confidence).toBe(0.97);
+    expect(withConfidence(converted, evidenceOf(lines)).fields.gross?.confidence).toBe(0.97);
   });
 
   it('negative amounts on a document of another kind lower the kind', () => {
@@ -152,5 +161,147 @@ describe('confidence rules', () => {
     expect(converted.values.issueDate).toBeUndefined();
     expect(converted.values.gross).toBeUndefined();
     expect(converted.issues).toEqual(['issueDate: not a date', 'gross: not an amount']);
+  });
+});
+
+describe('rule table v2: role', () => {
+  const doc = (extra: readonly string[]): readonly string[] => [...TEXT, ...extra];
+  const R = CONFIDENCE.role;
+
+  it('date: own label 0.95, no label 0.60, other label 0.15', () => {
+    const lines = doc(['Zahlungsziel 12.05.2026', 'Lieferung abgeholt 20.05.2026', 'Bestelldatum 22.05.2026']);
+    expect(conf({ ...GOOD, dueDate: '12.05.2026' }, lines)['dueDate']).toBe(R.date.confirmed);
+    expect(conf({ ...GOOD, dueDate: '20.05.2026' }, lines)['dueDate']).toBe(R.date.unknown);
+    expect(conf({ ...GOOD, dueDate: '22.05.2026' }, lines)['dueDate']).toBe(R.conflict);
+    expect(reasons({ ...GOOD, dueDate: '22.05.2026' }, 'dueDate', lines)).toEqual(['grounded', 'role_conflict']);
+  });
+
+  it('the issue date copied into the service date is a conflict (the label on the page is "Datum")', () => {
+    const c = conf({ ...GOOD, serviceDateFrom: '15.03.2026', serviceDateTo: '15.03.2026' });
+    expect(c['serviceDate']).toBe(R.conflict);
+    expect(c['issueDate']).toBe(R.date.confirmed);
+  });
+
+  it('a service date with its own label is confirmed, and the same day as the issue date is not ambiguous', () => {
+    const lines = doc(['Leistungsdatum 15.03.2026']);
+    const p = predict({ ...GOOD, serviceDateFrom: '15.03.2026', serviceDateTo: '15.03.2026' }, lines);
+    expect(p.fields.serviceDate?.confidence).toBe(R.date.confirmed);
+    expect(p.fields.issueDate?.confidence).toBe(R.date.confirmed);
+    expect(p.fields.issueDate?.reasons).not.toContain('role_ambiguous');
+  });
+
+  it('a value that also stands under a label nobody claims is ambiguous: confirmed but capped', () => {
+    const lines = doc(['Bestelldatum 15.03.2026']);
+    expect(conf(GOOD, lines)['issueDate']).toBe(R.ambiguousCap);
+    expect(reasons(GOOD, 'issueDate', lines)).toEqual(['grounded', 'role_confirmed', 'role_ambiguous']);
+  });
+
+  it('document number: identifier with own label 0.95, without label 0.60, a word or sentence 0.30, other label 0.15', () => {
+    const lines = doc(['Kundennummer K-4711', 'Ihr Zeichen 4711-B']);
+    expect(conf(GOOD, lines)['documentNumber']).toBe(R.identifier.confirmed);
+    expect(conf({ ...GOOD, documentNumber: '4711-B' }, lines)['documentNumber']).toBe(R.identifier.unknown);
+    expect(conf({ ...GOOD, documentNumber: 'K-4711' }, lines)['documentNumber']).toBe(R.conflict);
+    expect(conf({ ...GOOD, documentNumber: 'Probehandel GmbH' }, lines)['documentNumber']).toBe(R.identifier.notIdentifier);
+  });
+
+  it('payment reference: a payment method or a sentence is never high; an identifier with its label is', () => {
+    const lines = doc(['Zahlungsart Kartenzahlung', 'Zahlungsreferenz 0315241578', 'Der Betrag wird mit Ihrer nächsten Rechnung verrechnet.']);
+    expect(conf({ ...GOOD, paymentReference: '0315241578' }, lines)['paymentReference']).toBe(R.identifier.confirmed);
+    expect(conf({ ...GOOD, paymentReference: 'Kartenzahlung' }, lines)['paymentReference']).toBe(R.conflict);
+    expect(conf({ ...GOOD, paymentReference: 'Der Betrag wird mit Ihrer nächsten Rechnung verrechnet.' }, lines)['paymentReference']).toBeLessThanOrEqual(R.identifier.notIdentifier);
+    expect(reasons({ ...GOOD, paymentReference: 'Kartenzahlung' }, 'paymentReference', lines)).toEqual(['grounded', 'role_conflict', 'format_invalid']);
+  });
+
+  it('amounts: own label x arithmetic', () => {
+    // confirmed
+    expect(conf(GOOD)['gross']).toBe(R.amount.confirmed.pass);
+    expect(conf({ ...GOOD, netTotal: '', taxLines: [] , taxTotal: ''})['gross']).toBe(R.amount.confirmed.none);
+    // no label near the amount: unknown
+    const lines = ['Probehandel GmbH', 'Rechnung Nr. RE-2026-0001', 'Positionen 100,00 20,00 120,00', 'Datum 15.03.2026'];
+    expect(conf(GOOD, lines)['gross']).toBe(R.amount.unknown.pass);
+    expect(conf({ ...GOOD, netTotal: '', taxTotal: '', taxLines: [] }, lines)['gross']).toBe(R.amount.unknown.none);
+    // arithmetic failure stays 0.30
+    expect(conf({ ...GOOD, taxTotal: '25,00' }, [...TEXT, 'Hinweis 25,00'])['tax']).toBeLessThanOrEqual(CONFIDENCE.amount.fail);
+  });
+
+  it('an amount under the label of another amount is a conflict, whatever the arithmetic says', () => {
+    const lines = ['Probehandel GmbH', 'Rechnung Nr. RE-2026-0001', 'Nettobetrag 100,00 €', 'Umsatzsteuer 20,00 €', 'Gesamtbetrag 120,00 €'];
+    // the model puts the net amount into gross, tax and net are consistent with that
+    const c = conf({ ...GOOD, grossTotal: '100,00', netTotal: '100,00', taxTotal: '0,00', taxLines: [] }, lines);
+    expect(c['gross']).toBe(R.conflict);
+    const d = predict({ ...GOOD, grossTotal: '20,00', netTotal: '', taxTotal: '', taxLines: [] }, lines);
+    expect(d.fields.gross?.confidence).toBe(R.conflict);
+    expect(d.fields.gross?.reasons).toContain('role_conflict');
+  });
+
+  it('identifiers: grounded and valid 0.95 with the label, 0.80 without, the recipient\'s VAT ID 0.15', () => {
+    const lines = ['Probehandel GmbH', 'Rechnung Nr. RE-2026-0001', 'ATU12345675', 'Ihre UID: ATU87654321', 'Bankverbindung', 'AT61 1904 3002 3457 3201'];
+    expect(conf({ ...GOOD, supplierVatId: 'ATU12345675' }, lines)['supplierVatId']).toBe(R.id.unknown);
+    expect(conf({ ...GOOD, supplierVatId: 'ATU12345675' }, TEXT)['supplierVatId']).toBe(R.id.confirmed);
+    expect(conf({ ...GOOD, supplierVatId: 'ATU87654321' }, lines)['supplierVatId']).toBe(R.conflict);
+    expect(conf(GOOD, lines)['iban']).toBe(R.id.confirmed); // label "Bankverbindung" is on the line above
+  });
+
+  it('supplier name next to a recipient label is a conflict; in a letterhead (no label) it is as before', () => {
+    const lines = ['Rechnungsempfänger', 'Probehandel GmbH', 'Musterfirma KG', 'Rechnung Nr. RE-2026-0001'];
+    expect(conf(GOOD, lines)['supplierName']).toBe(R.conflict);
+    expect(conf({ ...GOOD, supplierName: 'Musterfirma KG' }, lines)['supplierName']).toBe(CONFIDENCE.text.grounded);
+    expect(conf(GOOD)['supplierName']).toBe(CONFIDENCE.text.grounded);
+  });
+
+  it('values that are not in the text keep the grounding rule; the role is not looked at', () => {
+    const c = conf({ ...GOOD, documentNumber: 'XY-99', issueDate: '01.01.2020' });
+    expect(c['documentNumber']).toBe(CONFIDENCE.text.ungrounded);
+    expect(c['issueDate']).toBe(CONFIDENCE.text.ungrounded);
+  });
+
+  it('without a layout the roles are not checked: unknown, and the reasons say so', () => {
+    const p = withConfidence(convert(GOOD), buildEvidence(TEXT));
+    expect(p.fields.issueDate?.confidence).toBe(R.date.unknown);
+    expect(p.fields.issueDate?.reasons).toEqual(['grounded', 'role_not_checked']);
+  });
+
+  it('two fields on the same literal position: neither confirmed is contested, one confirmed claims it', () => {
+    const role = (key: string, role: 'role_confirmed' | 'role_unknown') => ({ role, occurrences: [], chosen: { key, role, label: null } }) as const;
+    expect(sharedOccurrences([{ name: 'issueDate', key: 'd:x', result: role('1:2:3', 'role_unknown') }, { name: 'serviceDate', key: 'd:x', result: role('1:2:3', 'role_unknown') }])).toEqual(
+      new Map([['issueDate', 'contested'], ['serviceDate', 'contested']]),
+    );
+    expect(sharedOccurrences([{ name: 'issueDate', key: 'd:x', result: role('1:2:3', 'role_confirmed') }, { name: 'serviceDate', key: 'd:x', result: role('1:2:3', 'role_unknown') }])).toEqual(new Map([['serviceDate', 'claimed']]));
+    // different literal positions or different values: nothing shared
+    expect(sharedOccurrences([{ name: 'issueDate', key: 'd:x', result: role('1:2:3', 'role_unknown') }, { name: 'serviceDate', key: 'd:x', result: role('1:5:3', 'role_unknown') }]).size).toBe(0);
+    expect(sharedOccurrences([{ name: 'net', key: 'a:1', result: role('1:2:3', 'role_unknown') }, { name: 'gross', key: 'a:2', result: role('1:2:3', 'role_unknown') }]).size).toBe(0);
+  });
+
+  it('end to end: issue date and service date on one unlabelled position are both capped', () => {
+    const lines = ['Probehandel GmbH', 'Rechnung Nr. RE-2026-0001', '15.03.2026', 'Gesamtbetrag 120,00 €', 'Nettobetrag 100,00 €', 'Umsatzsteuer 20,00 €'];
+    const c = conf({ ...GOOD, dueDate: '', serviceDateFrom: '15.03.2026', serviceDateTo: '15.03.2026' }, lines);
+    expect(c['issueDate']).toBe(R.contestedCap);
+    expect(c['serviceDate']).toBe(R.contestedCap);
+  });
+
+  it('identifier shape: digits, at most three words, no sentence punctuation', () => {
+    expect(['RE-2026-0001', '0315241578', 'RE 2026 0001', 'INV/2026/17'].every(looksLikeIdentifier)).toBe(true);
+    expect(['Kartenzahlung', 'Paid by card on the issue date.', 'Danke, bis bald 12', '', 'x'.repeat(41) + '1'].some(looksLikeIdentifier)).toBe(false);
+  });
+});
+
+describe('reasons', () => {
+  it('lists the checks that fired, as codes without values', () => {
+    const p = predict(GOOD);
+    expect(p.fields.gross?.reasons).toEqual(['grounded', 'role_confirmed', 'arithmetic_ok']);
+    expect(p.fields.iban?.reasons).toEqual(['grounded', 'role_confirmed', 'format_ok']);
+    expect(p.fields.supplierName?.reasons).toEqual(['grounded', 'role_unknown']);
+    expect(p.fields.taxBreakdown?.reasons).toEqual(['grounded', 'arithmetic_ok']);
+    expect(p.fields.paymentReference?.reasons).toEqual(['value_absent', 'absent_no_hint']);
+    expect(p.fields.documentKind?.reasons).toEqual(['kind_keyword']);
+    for (const f of Object.values(p.fields)) for (const r of f?.reasons ?? []) expect(r).toMatch(/^[a-z][a-z0-9_]*$/);
+  });
+
+  it('records arithmetic failures, ungrounded values, missing text layers and inferred signs', () => {
+    expect(reasons({ ...GOOD, grossTotal: '130,00' }, 'gross')).toEqual(['not_grounded', 'arithmetic_failed']);
+    expect(reasons(GOOD, 'gross', null)).toEqual(['no_text_layer', 'arithmetic_ok']);
+    expect(reasons({ ...GOOD, documentKind: 'credit_note' }, 'gross', [...TEXT, 'Gutschrift'])).toContain('sign_inferred');
+    expect(reasons({ ...GOOD, issueDate: '' }, 'issueDate')).toEqual(['value_absent', 'required_missing']);
+    expect(reasons({ ...GOOD, dueDate: '01.03.2026' }, 'dueDate', [...TEXT, '01.03.2026'])).toContain('date_order_broken');
   });
 });

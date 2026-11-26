@@ -13,15 +13,19 @@
 import { z } from 'zod';
 import { DOCUMENT_KINDS } from '../../schema.js';
 
-/** Bump when the prompt text changes. */
-export const PROMPT_VERSION = '1';
+/** Bump when the prompt text changes. Earlier versions stay selectable (`PROMPTS`) so that a change can be measured on its own. */
+export const PROMPT_VERSION = '2';
 /** Bump when the intermediate schema changes. */
 export const SCHEMA_VERSION = '1';
-/** Bump when post-processing or the confidence rules change. */
-export const POSTPROCESS_VERSION = '1';
+/** Bump when post-processing or the confidence rules change. 2: role check, rule table v2. */
+export const POSTPROCESS_VERSION = '2';
 
 /** Extractor version string: every part that can change results. */
-export const EXTRACTOR_VERSION = `prompt${PROMPT_VERSION}-schema${SCHEMA_VERSION}-post${POSTPROCESS_VERSION}`;
+export const EXTRACTOR_VERSION = extractorVersion(PROMPT_VERSION);
+
+export function extractorVersion(promptVersion: string): string {
+  return `prompt${promptVersion}-schema${SCHEMA_VERSION}-post${POSTPROCESS_VERSION}`;
+}
 
 const text = { type: 'string' } as const;
 
@@ -92,7 +96,7 @@ export const IntermediateSchema = z.strictObject({
 });
 export type Intermediate = z.infer<typeof IntermediateSchema>;
 
-export const SYSTEM_PROMPT = `You read scanned or digital receipts and invoices (images of the pages) and copy what is printed on them into JSON.
+const SYSTEM_PROMPT_V1 = `You read scanned or digital receipts and invoices (images of the pages) and copy what is printed on them into JSON.
 
 Rules:
 - Copy values exactly as printed. Do not calculate, correct, convert or guess anything.
@@ -107,6 +111,30 @@ Rules:
 - iban: the issuer's bank account number. paymentReference: the payment reference or purpose of payment.
 - documentKind: "invoice", "till_receipt" (a cash register receipt or similar), "credit_note", or "other".
 Answer with the JSON object only.`;
+
+
+const SYSTEM_PROMPT_V2 = `You read scanned or digital receipts and invoices (images of the pages) and copy what is printed on them into JSON.
+
+Rules:
+- Copy values exactly as printed. Do not calculate, correct, convert or guess anything.
+- Use an empty string "" for every field that is not printed on the document.
+- supplierName, supplierAddress, supplierVatId: the party that ISSUED the document (the seller, usually in the letterhead or at the top of a till receipt). Never the recipient ("Rechnungsempfaenger", "Bill to", "Kunde").
+- supplierVatId: the issuer's VAT number (UID, USt-IdNr., VAT ID), e.g. ATU12345678.
+- documentNumber: the invoice, credit note or receipt number ("Rechnung Nr.", "Beleg-Nr.", "Invoice No.").
+- issueDate: the document date. dueDate: the payment due date. serviceDateFrom and serviceDateTo: the delivery or service date or period, only if the document prints a date for that purpose (for example next to "Leistungsdatum", "Lieferdatum", "Service date"); if there is a single date, put it in both. Never copy the issue date into them; if no date is printed for the service, leave both empty. Write dates as printed.
+- currency: the ISO code (EUR, USD, CHF ...) or the printed symbol.
+- netTotal, taxTotal, grossTotal: the document totals (excluding VAT, VAT, and the amount to pay including VAT), as printed, with the sign as printed (credit notes often show minus signs).
+- taxLines: one entry per tax rate in the tax summary of the document with rate (for example "20 %"), base (net amount for that rate) and tax (VAT amount for that rate), as printed. Use an empty list if the document has no tax summary. Do not invent a line from the item list.
+- iban: the issuer's bank account number. paymentReference: the payment reference or purpose of payment, an identifier printed for the payment (for example a reference number). Not a sentence, not a payment method ("card payment", "cash"), not a note; empty if there is none.
+- documentKind: "invoice", "till_receipt" (a cash register receipt or similar), "credit_note", or "other".
+Answer with the JSON object only.`;
+
+
+/** All prompt texts by version. */
+export const PROMPTS: Readonly<Record<string, string>> = { '1': SYSTEM_PROMPT_V1, '2': SYSTEM_PROMPT_V2 };
+
+/** The current prompt. */
+export const SYSTEM_PROMPT = SYSTEM_PROMPT_V2;
 
 export function userPrompt(pageCount: number): string {
   return pageCount === 1
