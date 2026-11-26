@@ -8,8 +8,7 @@
  * `--dry-run` reads the export, builds and checks the plan and prints the report; it needs no database and writes
  * nothing. Without it the plan is applied through the command layer as the importing user: the database URL
  * (application role) comes from `--database-url` or MARIE_DATABASE_URL, the file store directory from `--file-dir` or
- * MARIE_DEV_FILE_DIR, the organization and user from `--organization-id` and `--user-id` (default: the development
- * ones). The schema must be up to date.
+ * MARIE_FILE_DIR, the organization and user from `--organization-id` and `--user-id` (required). The schema must be up to date.
  *
  * Console output and report hold reason codes, record kinds, field names, counts and year labels only.
  */
@@ -34,7 +33,6 @@ import {
   type ImportReport,
 } from '@marie/import-sevdesk';
 import { DiskFileStore } from '@marie/storage-disk';
-import { DEV_ORGANIZATION_ID, DEV_USER_ID } from './bootstrap.js';
 import { createCommandRegistry } from './commands.js';
 import { mayWriteSecrets } from './totals-guard.js';
 
@@ -68,9 +66,9 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    of the account, so the path must be ignored by git (or outside any repository); mode 0600
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
   --database-url <url>             application role (default: MARIE_DATABASE_URL); not needed with --dry-run
-  --file-dir <dir>                 file store directory (default: MARIE_DEV_FILE_DIR or .data/files)
-  --organization-id <uuid>         default: the development organization
-  --user-id <uuid>                 the importing user, default: the development user
+  --file-dir <dir>                 file store directory (default: MARIE_FILE_DIR or .data/files)
+  --organization-id <uuid>         the organization to import into (required unless --dry-run)
+  --user-id <uuid>                 the importing user (required unless --dry-run)
   --max-file-mb <n>                largest file a receipt takes, default 20
 `;
 
@@ -95,6 +93,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   if (exportDir === undefined) throw new UsageError('--export-dir is required.');
   if (until === undefined) throw new UsageError('--until is required.');
   if (!/^\d{4}-01-01$/.test(until)) throw new UsageError('--until must be the first of January of a year (YYYY-01-01): the switch happens at a year boundary.');
+  const organizationId = values.get('--organization-id') ?? '';
+  const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
   if (!Number.isFinite(maxFileMb) || maxFileMb <= 0 || maxFileMb > 200) throw new UsageError('--max-file-mb must be a number above 0, at most 200.');
   return {
@@ -105,9 +105,9 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     totals: values.get('--totals'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
-    fileDir: values.get('--file-dir') ?? env['MARIE_DEV_FILE_DIR'],
-    organizationId: values.get('--organization-id') ?? DEV_ORGANIZATION_ID,
-    userId: values.get('--user-id') ?? DEV_USER_ID,
+    fileDir: values.get('--file-dir') ?? env['MARIE_FILE_DIR'],
+    organizationId,
+    userId,
     maxFileMb,
   };
 }
@@ -188,6 +188,10 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     deps.out(formatReport(buildReport(plan, 'dry_run')));
     deps.err(`Refusing to import: essential resources of the export are missing (${plan.blockingResources.join(', ')}).\n`);
     return 1;
+  }
+  if (options.organizationId === '' || options.userId === '') {
+    deps.err('--organization-id and --user-id are required (the ids are in the database; a dry run needs neither).\n');
+    return 2;
   }
   if (options.databaseUrl === undefined || options.databaseUrl === '') {
     deps.err('The database URL (application role) is needed: --database-url or MARIE_DATABASE_URL. Use --dry-run to look at the plan without one.\n');

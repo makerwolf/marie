@@ -16,10 +16,10 @@ import type { CommandRegistry } from '@marie/core';
 import type { Authenticate } from '@marie/mcp-server';
 import { calculateJwkThumbprint, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from 'jose';
 import Provider, { errors, type ClientMetadata, type Configuration } from 'oidc-provider';
-import { createInteractionHandler, escapeHtml, securityHeaders, type DemoUser } from './interactions.js';
+import { createInteractionHandler, escapeHtml, securityHeaders, type DemoUser, type SessionLogin } from './interactions.js';
 import { createInMemoryAdapter } from './memory-adapter.js';
 import { scopeCatalog, type ScopeInfo } from './scopes.js';
-import { createTokenAuthenticator } from './tokens.js';
+import { createTokenAuthenticator, type GrantResolver } from './tokens.js';
 
 export interface StaticClient {
   readonly clientId: string;
@@ -35,9 +35,25 @@ export interface AuthorizationServerOptions {
   readonly registry: CommandRegistry;
   /** Public clients registered by the operator (PKCE required, no secret). */
   readonly staticClients: readonly StaticClient[];
-  /** SPIKE stand-in for user accounts. */
-  readonly user: DemoUser;
-  readonly organizationIdFor: (userId: string) => string | undefined;
+  /** The protocol demo's stand-in for user accounts. Exactly one of `user` and `login`. */
+  readonly user?: DemoUser;
+  readonly organizationIdFor?: (userId: string) => string | undefined;
+  /** Real accounts: the sign-in and consent pages ask the application's own session (see `SessionLogin`). */
+  readonly login?: SessionLogin;
+  /**
+   * Maps a token's grant to what it may do (organization, scope ceiling, auto-approve) and says whether it still
+   * exists. Replaces `organizationIdFor` and makes revocation immediate.
+   */
+  readonly resolveGrant?: GrantResolver;
+  /**
+   * Persisted signing keys, private JWKs, the newest first (it signs; all of them verify). Without them a key is
+   * generated at every start and tokens die with the process: the protocol demo only.
+   */
+  readonly signingKeys?: readonly JWK[];
+  /** Scopes that exist in the command registry but are never offered to agents. */
+  readonly excludeScopes?: ReadonlySet<string>;
+  /** Keys for the library's signed cookies; random per start if absent. */
+  readonly cookieKeys?: readonly string[];
   /**
    * Dynamic Client Registration (RFC 7591). OFF unless set. Open registration
    * lets anyone create clients; set `initialAccessToken` to require a bearer token.
@@ -89,19 +105,29 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
   if (mountPath === '') throw new Error('The issuer needs a path (e.g. /oauth) so it can live next to the MCP endpoint.');
   const { resource } = options;
 
-  const catalog = scopeCatalog(options.registry);
+  if ((options.user === undefined) === (options.login === undefined)) throw new Error('Give the authorization server exactly one of `user` and `login`.');
+  const catalog = scopeCatalog(options.registry).filter((info) => !(options.excludeScopes?.has(info.scope) ?? false));
   const scopes = catalog.map((info) => info.scope);
 
   // SPIKE: keys are generated at every start. Tokens and refresh chains die
   // with the process. Production needs persisted keys, a rotation schedule
   // (new key last in the set, then first, see docs "jwks") and an encrypted
   // store. The cookie signing keys below have the same problem.
-  const { privateKey } = await generateKeyPair(SIGNING_ALG, { extractable: true });
-  const privateJwk = await exportJWK(privateKey);
-  const kid = await calculateJwkThumbprint(privateJwk);
-  const signingJwk = { ...privateJwk, kid, use: 'sig', alg: SIGNING_ALG } as JWK;
-  const { d: _dropPrivate, ...publicPart } = privateJwk;
-  const publicJwks = { keys: [{ ...publicPart, kid, use: 'sig', alg: SIGNING_ALG } as JWK] };
+  let privateKeys: JWK[];
+  if (options.signingKeys !== undefined && options.signingKeys.length > 0) {
+    privateKeys = [...options.signingKeys];
+  } else {
+    const { privateKey } = await generateKeyPair(SIGNING_ALG, { extractable: true });
+    const privateJwk = await exportJWK(privateKey);
+    const kid = await calculateJwkThumbprint(privateJwk);
+    privateKeys = [{ ...privateJwk, kid, use: 'sig', alg: SIGNING_ALG } as JWK];
+  }
+  const publicJwks = {
+    keys: privateKeys.map((key) => {
+      const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, ...publicPart } = key;
+      return publicPart as JWK;
+    }),
+  };
 
   const { factory: memoryAdapter } = createInMemoryAdapter();
   const accessTokenTtl = options.accessTokenTtlSeconds ?? DEFAULT_ACCESS_TOKEN_TTL;
@@ -125,8 +151,8 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
   const configuration: Configuration = {
     adapter: options.adapter ?? memoryAdapter,
     clients,
-    jwks: { keys: [signingJwk as never] },
-    cookies: { keys: [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')] },
+    jwks: { keys: privateKeys as never[] },
+    cookies: { keys: options.cookieKeys !== undefined ? [...options.cookieKeys] : [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')] },
 
     // "responseTypes": code only. No implicit, no hybrid. The library has no
     // password grant at all (FAQ "Password Grant Type, ROPC"), and
@@ -142,8 +168,9 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
     // resource server below, not here.
     scopes: ['openid', 'offline_access'],
     // "claims" / "findAccount": only `sub`.
+    // Real accounts: an account id only ever comes from our own sign-in step, so any id is one of ours.
     findAccount: async (_ctx, id) =>
-      id === options.user.id ? { accountId: id, claims: async () => ({ sub: id }) } : undefined,
+      options.user === undefined || id === options.user.id ? { accountId: id, claims: async () => ({ sub: id }) } : undefined,
 
     // "renderError": the default page pulls a web font from fonts.googleapis.com,
     // a third-party request from our origin. Plain page, no external resources.
@@ -237,7 +264,8 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
       origin: issuerUrl.origin,
       resource,
       catalog,
-      user: options.user,
+      ...(options.user !== undefined && { user: options.user }),
+      ...(options.login !== undefined && { login: options.login }),
       csrfKey: randomBytes(32),
       isOperatorClient: (clientId) => operatorClientIds.has(clientId),
     },
@@ -287,7 +315,8 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
     resource,
     keys: createLocalJWKSet(publicJwks as never),
     algorithms: [SIGNING_ALG],
-    organizationIdFor: options.organizationIdFor,
+    ...(options.organizationIdFor !== undefined && { organizationIdFor: options.organizationIdFor }),
+    ...(options.resolveGrant !== undefined && { resolveGrant: options.resolveGrant }),
     // Immediate revocation: a grant that the library destroyed (refresh token
     // reuse, revocation, expiry) invalidates its access tokens at once.
     isGrantActive: async (grantId) => (await provider.Grant.find(grantId)) !== undefined,

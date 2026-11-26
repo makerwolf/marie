@@ -1,0 +1,102 @@
+/**
+ * Secrets at rest, handled at start-up: the signing keys of the authorization server (generated once, stored sealed,
+ * rotated on a schedule) and the TOTP secrets (sealed in place if they are still plain text, re-sealed after a key change).
+ * Every step opens what it finds with the configured key first, so a wrong or missing key stops the server here, before
+ * it serves anything.
+ */
+import { PgAuthStore, PgSigningKeyStore } from '@marie/db';
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
+import type { createDatabase } from '@marie/db';
+import { SecretBox } from './secret-box.js';
+
+type Db = ReturnType<typeof createDatabase>;
+
+/** A new signing key is created once the newest is this old (days). */
+export const KEY_ROTATION_DAYS = 90;
+/** A key that a newer one has replaced stays published this long (days) so that tokens it signed can still be verified. */
+export const KEY_RETIRE_AFTER_DAYS = 7;
+const SIGNING_ALG = 'ES256';
+const DAY_MS = 86_400_000;
+
+export const signingKeyAad = (kid: string): string => `oauth_signing_key:${kid}`;
+export const totpAad = (userId: string): string => `user_credential:totp:${userId}`;
+
+export interface SigningKeys {
+  /** Private JWKs, newest first: the first one signs, all of them verify. */
+  readonly privateKeys: readonly JWK[];
+  /** True if this call created a key. */
+  readonly created: boolean;
+}
+
+/**
+ * Loads the signing keys, creating the first one at the first start and a new one when the newest is older than the
+ * rotation interval; retires keys that a newer key replaced long enough ago; re-seals keys sealed with an older data key.
+ * Throws `SecretBoxError` if a stored key does not open with the configured data key.
+ */
+export async function ensureSigningKeys(db: Db, box: SecretBox, now: Date, options: { rotationDays?: number } = {}): Promise<SigningKeys> {
+  const store = new PgSigningKeyStore(db);
+  const rotationMs = (options.rotationDays ?? KEY_ROTATION_DAYS) * DAY_MS;
+  let stored = await store.list();
+  let created = false;
+  // Open them all first: a wrong data key must fail here, also when a rotation is due.
+  for (const key of stored) box.open(key.sealedPrivateJwk, signingKeyAad(key.kid));
+
+  const newest = stored.at(-1);
+  if (newest === undefined || now.getTime() - newest.createdAt.getTime() > rotationMs) {
+    const { privateKey } = await generateKeyPair(SIGNING_ALG, { extractable: true });
+    const jwk = await exportJWK(privateKey);
+    const kid = await calculateJwkThumbprint(jwk);
+    const privateJwk = { ...jwk, kid, use: 'sig', alg: SIGNING_ALG };
+    const { d: _d, ...publicJwk } = privateJwk;
+    await store.add({ kid, sealedPrivateJwk: box.seal(Buffer.from(JSON.stringify(privateJwk)), signingKeyAad(kid)), publicJwk, createdAt: now });
+    created = true;
+    stored = await store.list();
+  }
+
+  const latest = stored.at(-1);
+  for (const key of stored) {
+    if (latest !== undefined && key.kid !== latest.kid && now.getTime() - latest.createdAt.getTime() > KEY_RETIRE_AFTER_DAYS * DAY_MS) {
+      await store.retire(key.kid, now);
+    } else if (!box.isCurrent(key.sealedPrivateJwk)) {
+      const plain = box.open(key.sealedPrivateJwk, signingKeyAad(key.kid));
+      await store.reseal(key.kid, key.sealedPrivateJwk, box.seal(plain, signingKeyAad(key.kid)));
+    }
+  }
+  const active = (await store.list()).map((key) => JSON.parse(box.open(key.sealedPrivateJwk, signingKeyAad(key.kid)).toString('utf8')) as JWK);
+  return { privateKeys: active.reverse(), created };
+}
+
+export interface SealReport {
+  /** Values that were plain text and are sealed now. */
+  readonly sealed: number;
+  /** Values that were sealed with another configured key and are sealed with the current one now. */
+  readonly resealed: number;
+}
+
+/**
+ * Seals TOTP secrets that are still plain text (20 bytes: what the first version of the sign-in stored) and re-seals
+ * those of an older key, in place. Idempotent; a value is replaced only while it still is what was read (compare and set),
+ * so two servers starting together cannot clash. A value sealed with a key that is not configured stops the start.
+ */
+export async function sealTotpSecrets(store: PgAuthStore, box: SecretBox): Promise<SealReport> {
+  let sealed = 0;
+  let resealed = 0;
+  for (const row of await store.totpSecrets()) {
+    const aad = totpAad(row.userId);
+    const next = (value: Buffer | null): Buffer | null => {
+      if (value === null) return null;
+      if (!SecretBox.isSealed(value)) {
+        sealed += 1;
+        return box.seal(value, aad);
+      }
+      const plain = box.open(value, aad); // throws if this key cannot open it
+      if (box.isCurrent(value)) return value;
+      resealed += 1;
+      return box.seal(plain, aad);
+    };
+    const secret = next(row.secret);
+    const pending = next(row.pendingSecret);
+    if (secret !== row.secret || pending !== row.pendingSecret) await store.resealTotp(row.userId, row.secret, secret, row.pendingSecret, pending);
+  }
+  return { sealed, resealed };
+}

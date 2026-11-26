@@ -51,6 +51,8 @@ export interface McpHandlerOptions {
    * servers bound to loopback). Default: not checked.
    */
   readonly allowedHosts?: readonly string[];
+  /** The scopes listed in the resource metadata. Default: every scope of the registry. */
+  readonly scopesSupported?: readonly string[];
   readonly serverName?: string;
   readonly serverVersion?: string;
   readonly clock?: () => Date;
@@ -125,7 +127,7 @@ export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpo
       {
         resource: options.resourceUrl,
         authorization_servers: [...options.authorizationServers],
-        scopes_supported: scopesSupported(options.registry),
+        scopes_supported: options.scopesSupported ?? scopesSupported(options.registry),
         bearer_methods_supported: ['header'],
         resource_name: options.serverName ?? 'marie',
       },

@@ -1,9 +1,11 @@
 /**
  * The MARIE server: HTTP API with human sign-in (password and TOTP), sessions, first-run setup, file upload and
- * download, and the web build if configured.
+ * download, the MCP endpoint and OAuth authorization server for agents (on the same sign-in, with stored grants), and
+ * the web build if configured.
  *
  *   pnpm db:migrate               (owner role, once and after every update)
- *   MARIE_DATABASE_URL=postgres://marie_app:...@host/marie pnpm server
+ *   MARIE_SECRET_KEY=$(openssl rand -base64 32)   # once; keep it with the database backups
+ *   MARIE_DATABASE_URL=postgres://marie_app:...@host/marie MARIE_SECRET_KEY=... pnpm server
  *
  * Configuration: environment variables, documented in .env.example. On a fresh database it prints a one-time setup
  * token (once, never again; a restart before the first user exists prints a new one).
@@ -12,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createDatabase, createPool } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
 import { ConfigError, readServeConfig } from './web/config.js';
+import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
 
 const fail = (message: string): never => {
@@ -27,6 +30,14 @@ try {
 }
 const settings = config as NonNullable<typeof config>;
 
+let secrets: SecretBox;
+try {
+  secrets = SecretBox.fromEnvironment(process.env);
+} catch (error) {
+  fail(error instanceof SecretBoxError ? error.message : String(error));
+  throw error;
+}
+
 const fileStore = new DiskFileStore({ root: settings.fileDirectory });
 try {
   await fileStore.ensureRoot();
@@ -38,12 +49,18 @@ const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie
 const app = await startWebServer({
   db: createDatabase(pool),
   fileStore,
+  secrets,
   host: settings.host,
   port: settings.port,
   ...(settings.publicOrigin !== undefined && { publicOrigin: settings.publicOrigin }),
   ...(settings.webDirectory !== undefined && { webDirectory: settings.webDirectory }),
   trustedProxies: settings.trustedProxies,
   maxFileBytes: settings.maxFileBytes,
+  agents: {
+    ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
+    grantTtlSeconds: settings.agentGrantSeconds,
+    ...(settings.agentDynamicRegistration && { dynamicClientRegistration: settings.agentRegistrationToken === undefined ? {} : { initialAccessToken: settings.agentRegistrationToken } }),
+  },
   auth: { idleSeconds: settings.idleSeconds, absoluteSeconds: settings.absoluteSeconds, issuer: settings.issuer },
   log: (line) => console.log(line),
 }).catch(async (error: unknown) => {
@@ -52,6 +69,7 @@ const app = await startWebServer({
 });
 
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
+console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);
 if (settings.publicOrigin === undefined && settings.host !== '127.0.0.1' && settings.host !== '::1') {

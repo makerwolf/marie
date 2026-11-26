@@ -159,6 +159,17 @@ export class PgAuthStore {
     return row?.ok === true;
   }
 
+  /** Every stored TOTP secret and pending secret (as stored: sealed, or plain text from before sealing existed). */
+  async totpSecrets(): Promise<Array<{ userId: string; secret: Buffer | null; pendingSecret: Buffer | null }>> {
+    const rows = await this.#rows(sql<{ user_id: string; secret: Buffer | null; pending_secret: Buffer | null }>`SELECT * FROM auth_totp_secrets()`);
+    return rows.map((row) => ({ userId: row.user_id, secret: row.secret, pendingSecret: row.pending_secret }));
+  }
+
+  /** Replaces secrets in place, each only while it still is what the caller read. */
+  async resealTotp(userId: string, oldSecret: Buffer | null, newSecret: Buffer | null, oldPending: Buffer | null, newPending: Buffer | null): Promise<void> {
+    await sql`SELECT auth_totp_reseal(${userId}, ${oldSecret}, ${newSecret}, ${oldPending}, ${newPending})`.execute(this.#db);
+  }
+
   async replaceRecoveryCodes(userId: string, hashes: readonly string[]): Promise<void> {
     await sql`SELECT auth_recovery_replace(${userId}, ${sql.val([...hashes])}::text[])`.execute(this.#db);
   }

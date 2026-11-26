@@ -1,3 +1,4 @@
+export * from './agent-grant-repository.js';
 export * from './audit-log.js';
 export * from './auth-store.js';
 export * from './bootstrap.js';
@@ -8,6 +9,7 @@ export * from './filing-repository.js';
 export * from './import-repository.js';
 export * from './ledger-repository.js';
 export * from './migrate.js';
+export * from './oauth-adapter.js';
 export * from './pending-store.js';
 export * from './receipt-repository.js';
 export * from './schema-version.js';

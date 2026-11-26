@@ -3,11 +3,11 @@
  * database, the built web app. Time is a variable: the TOTP rule "a code is accepted only for a higher time step than
  * any before" would otherwise make every test wait up to 30 seconds.
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
-import { startWebServer, type WebServer } from '@marie/server';
+import { SecretBox, startWebServer, type WebServer } from '@marie/server';
 
 export const WEB_DIST = fileURLToPath(new URL('../dist', import.meta.url));
 
@@ -33,6 +33,7 @@ export async function startHarness(): Promise<Harness> {
     server = await startWebServer({
       db: database.db,
       fileStore: new InMemoryFileStore(),
+      secrets: new SecretBox(randomBytes(32)),
       host: '127.0.0.1',
       port: 0,
       webDirectory: WEB_DIST,

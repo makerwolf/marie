@@ -13,6 +13,8 @@ import { PgAuthStore, SetupClosedError, runSetup, type MembershipRecord, type Th
 
 type Db = ReturnType<typeof createDatabase>;
 import { HttpError } from './http.js';
+import { totpAad } from './keys.js';
+import { SecretBox } from './secret-box.js';
 import {
   DEFAULT_PASSWORD_PARAMETERS,
   checkPasswordRules,
@@ -101,6 +103,8 @@ const TOTP_CODE = /^\d{3}\s?\d{3}$/u;
 export interface AuthServiceOptions {
   readonly db: Db;
   readonly countries: CountryRegistry;
+  /** Seals TOTP secrets before they are stored and opens them for verification. */
+  readonly secrets: SecretBox;
   readonly config?: Partial<AuthConfig>;
   readonly clock?: () => Date;
 }
@@ -109,6 +113,7 @@ export class AuthService {
   readonly store: PgAuthStore;
   readonly config: AuthConfig;
   readonly #db: Db;
+  readonly #secrets: SecretBox;
   readonly #countries: CountryRegistry;
   readonly #clock: () => Date;
   /** A hash of a password nobody has, verified for unknown e-mail addresses so they cost the same time as known ones. */
@@ -118,8 +123,18 @@ export class AuthService {
     this.#db = options.db;
     this.store = new PgAuthStore(options.db);
     this.#countries = options.countries;
+    this.#secrets = options.secrets;
     this.config = { ...DEFAULT_AUTH_CONFIG, ...options.config };
     this.#clock = options.clock ?? (() => new Date());
+  }
+
+  /** A TOTP secret as stored: sealed and bound to the user it belongs to. */
+  sealTotpSecret(userId: string, secret: Buffer): Buffer {
+    return this.#secrets.seal(secret, totpAad(userId));
+  }
+
+  #openTotp(userId: string, sealed: Buffer): Buffer {
+    return this.#secrets.open(sealed, totpAad(userId));
   }
 
   now(): Date {
@@ -187,7 +202,7 @@ export class AuthService {
     if (!TOTP_CODE.test(clean)) return this.store.useRecoveryCode(userId, hashRecoveryCode(clean), this.now());
     const record = await this.store.totp(userId);
     if (record?.secret === null || record === undefined) return false;
-    const step = matchTotp(record.secret, clean, this.now());
+    const step = matchTotp(this.#openTotp(userId, record.secret), clean, this.now());
     return step !== undefined && (await this.store.acceptTotpStep(userId, step));
   }
 
@@ -331,7 +346,7 @@ export class AuthService {
   ): Promise<{ secret: string; otpauthUri: string }> {
     await this.#reauthenticate(context, input);
     const secret = generateTotpSecret();
-    await this.store.setPendingTotp(context.userId, secret);
+    await this.store.setPendingTotp(context.userId, this.sealTotpSecret(context.userId, secret));
     return this.#enrolmentOf(secret, context.email);
   }
 
@@ -345,7 +360,7 @@ export class AuthService {
     const keys = [`u:${context.userId}`, `c:${input.address}`];
     await this.#guard(keys);
     const record = await this.store.totp(context.userId);
-    const step = record?.pendingSecret === null || record === undefined ? undefined : matchTotp(record.pendingSecret, input.code, this.now());
+    const step = record?.pendingSecret === null || record === undefined ? undefined : matchTotp(this.#openTotp(context.userId, record.pendingSecret), input.code, this.now());
     if (step === undefined || !(await this.store.confirmPendingTotp(context.userId, step, this.now()))) {
       await this.#fail(keys);
       throw new HttpError(400, 'invalid_code', 'The code does not match the new secret.');
@@ -435,7 +450,7 @@ export class AuthService {
         country: input.country,
         baseCurrency,
         passwordHash: await hashPassword(input.password, this.config.passwordParameters),
-        pendingSecret: secret,
+        pendingSecret: (userId) => this.sealTotpSecret(userId, secret),
         now: this.now(),
       });
       return { userId: created.userId, organizationId: created.organizationId, totp: this.#enrolmentOf(secret, email), baseCurrency };
@@ -451,7 +466,7 @@ export class AuthService {
     const pending = await this.store.pendingSetup();
     if (pending === undefined) throw new HttpError(409, 'setup_not_started', 'Start the setup first.');
     const record = await this.store.totp(pending.userId);
-    const step = record?.pendingSecret === null || record === undefined ? undefined : matchTotp(record.pendingSecret, input.code, this.now());
+    const step = record?.pendingSecret === null || record === undefined ? undefined : matchTotp(this.#openTotp(pending.userId, record.pendingSecret), input.code, this.now());
     if (step === undefined || !(await this.store.confirmPendingTotp(pending.userId, step, this.now()))) {
       await this.#fail([`c:${input.address}`]);
       throw new HttpError(400, 'invalid_code', 'The code does not match. Check the clock of your device and try the next code.');

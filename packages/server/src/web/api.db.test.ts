@@ -14,10 +14,12 @@ import { samplePdf, samplePng, sampleXml } from '@marie/files/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnknownUserError, resetCredentials } from './admin.js';
 import { hashPassword } from './password.js';
+import { SecretBox } from './secret-box.js';
 import { startWebServer, type WebServer } from './server.js';
 import { generateTotpSecret, timeStep, totp } from './totp.js';
 import { newRecoveryCode, hashRecoveryCode } from './tokens.js';
 
+const KEY = new SecretBox(randomBytes(32));
 const FAST = { memory: 256, passes: 1, parallelism: 1 };
 const PASSWORD = `pw-${randomBytes(9).toString('hex')}`;
 const MAX_FILE = 64 * 1024;
@@ -164,7 +166,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     const secret = generateTotpSecret();
     const recoveryCodes = Array.from({ length: 10 }, newRecoveryCode);
     const password = `pw-${randomBytes(9).toString('hex')}`;
-    await app.auth.store.replaceCredential(userId, await hashPassword(password, FAST), secret, now);
+    await app.auth.store.replaceCredential(userId, await hashPassword(password, FAST), app.auth.sealTotpSecret(userId, secret), now);
     await app.auth.store.confirmPendingTotp(userId, timeStep(now) - 1000, now);
     await app.auth.store.replaceRecoveryCodes(userId, recoveryCodes.map(hashRecoveryCode));
     return { email: options.email, password, secret, userId, recoveryCodes, organizationId };
@@ -188,6 +190,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     t = await createTestDatabase();
     files = new InMemoryFileStore();
     app = await startWebServer({
+      secrets: KEY,
       db: t.db,
       fileStore: files,
       port: 0,
@@ -283,7 +286,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     it('runs through the steps, can be repeated while the second factor is unconfirmed, and closes for good', async () => {
       const blank = await createTestDatabase();
       const store = new InMemoryFileStore();
-      const server = await startWebServer({ db: blank.db, fileStore: store, port: 0, trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
+      const server = await startWebServer({ secrets: KEY, db: blank.db, fileStore: store, port: 0, trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
       try {
         const client = newClient(server);
         const token = server.setupToken as string;
@@ -346,8 +349,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     it('issues a new setup token at every start while no user is confirmed, and none afterwards', async () => {
       const blank = await createTestDatabase();
       try {
-        const first = await startWebServer({ db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
-        const second = await startWebServer({ db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
+        const first = await startWebServer({ secrets: KEY, db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
+        const second = await startWebServer({ secrets: KEY, db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
         expect(first.setupToken).not.toBe(second.setupToken);
         const client = newClient(second);
         const body = { email: 'a@example.test', displayName: 'A', password: PASSWORD, organizationName: 'A', country: 'AT' };
@@ -355,7 +358,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         expect((await client.post('/api/setup', { ...body, setupToken: second.setupToken })).status).toBe(201);
         await first.stop();
         await second.stop();
-        const third = await startWebServer({ db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
+        const third = await startWebServer({ secrets: KEY, db: blank.db, fileStore: new InMemoryFileStore(), port: 0, log: () => undefined });
         expect(third.setupToken).toBeDefined(); // still unconfirmed: still needed
         await third.stop();
       } finally {
@@ -483,7 +486,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     });
 
     it('sets a Secure, __Host- cookie and HSTS when the public origin is https', async () => {
-      const secure = await startWebServer({ db: t.db, fileStore: files, port: 0, publicOrigin: 'https://marie.test', trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
+      const secure = await startWebServer({ secrets: KEY, db: t.db, fileStore: files, port: 0, publicOrigin: 'https://marie.test', trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
       try {
         const client = new Client(secure.origin);
         const send = (path: string, body: unknown) =>
@@ -547,7 +550,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = newClient();
       const email = 'persist-limit@example.test';
       for (let attempt = 1; attempt <= 6; attempt += 1) await client.post('/api/auth/sign-in', { email, password: 'wrong-password-123' });
-      const restarted = await startWebServer({ db: t.db, fileStore: files, port: 0, trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
+      const restarted = await startWebServer({ secrets: KEY, db: t.db, fileStore: files, port: 0, trustedProxies: 1, clock: () => now, auth: { passwordParameters: FAST }, log: () => undefined });
       try {
         const reply = await new Client(restarted.origin).raw('POST', '/api/auth/sign-in', {
           headers: { origin: restarted.origin, 'sec-fetch-site': 'same-origin', 'x-marie-request': '1', 'content-type': 'application/json', 'x-forwarded-for': client.address },
@@ -687,8 +690,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
       // the application role cannot do it: it has no access to the tables, and the function is not for it either
       await expect(t.app.query(`SELECT auth_credential_replace('00000000-0000-7000-8000-00000000dead', 'x', 'x', now())`)).rejects.toThrow();
-      await expect(resetCredentials(t.ownerPool(), 'nobody@example.test', { now })).rejects.toBeInstanceOf(UnknownUserError);
-      const reset = await resetCredentials(t.ownerPool(), account.email.toUpperCase(), { now });
+      await expect(resetCredentials(t.ownerPool(), 'nobody@example.test', { box: KEY, now })).rejects.toBeInstanceOf(UnknownUserError);
+      const reset = await resetCredentials(t.ownerPool(), account.email.toUpperCase(), { box: KEY, now });
       expect(reset.recoveryCodes).toHaveLength(10);
       expect(reset.otpauthUri).toContain(`secret=${reset.totpSecret}`);
 
@@ -835,10 +838,10 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organization.role).toBe('accountant_readonly');
-      expect(session.scopes).toEqual(['audit:read', 'files:read', 'ledger:read', 'receipts:read']);
+      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'files:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      expect(catalog.commands.every((command: { risk: string }) => command.risk === 'read')).toBe(true);
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual(['agent.revoke_grant']);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
       expect([post.status, post.json().error.reason]).toEqual([403, 'forbidden']);

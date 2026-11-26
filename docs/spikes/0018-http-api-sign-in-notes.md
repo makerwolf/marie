@@ -1,9 +1,10 @@
 # Spike 0018: HTTP API and human sign-in (ADR-0018, step 1a)
 
 Status: built and tested on 2026-11-26. The server side a browser app needs.
-No frontend in this step. The development server (`pnpm dev:server`, single
-development user, MCP and OAuth) is unchanged; wiring MCP and OAuth to the
-real sign-in is a later step.
+No frontend in this step. (When this was written the development server
+`pnpm dev:server` still existed; it was retired when MCP and OAuth moved onto
+this sign-in, see [spike 0022](0022-mcp-on-real-sign-in-notes.md), which also
+encrypts the TOTP secrets named below as a weakness.)
 
 ## What was built
 

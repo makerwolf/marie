@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCommandError } from './app.js';
+import { formatCommandError } from './log.js';
 
 describe('formatCommandError', () => {
   it('puts reference, command, error name, message and stack into the operator log entry', () => {

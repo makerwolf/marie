@@ -424,7 +424,7 @@ describe.skipIf(!databaseTestsEnabled)('receipts and files on PostgreSQL with th
           `INSERT INTO journal_line (organization_id, entry_id, position, account_id, amount, currency, receipt_id) VALUES ($1, $2, 1, $3, 100, 'EUR', $5), ($1, $2, 2, $4, -100, 'EUR', NULL)`,
           [org, entry, debit, credit, MISSING],
         );
-        expect((await migrate({ connectionString: blank.ownerUrl })).applied).toEqual(['0007_receipts.sql', '0008_import.sql', '0009_sign_in.sql']);
+        expect((await migrate({ connectionString: blank.ownerUrl })).applied.slice(0, 3)).toEqual(['0007_receipts.sql', '0008_import.sql', '0009_sign_in.sql']);
         // new rows are checked from now on
         await expect(blank.admin.query(`UPDATE journal_line SET receipt_id = $1 WHERE position = 2`, [MISSING])).rejects.toThrow(/journal_line_receipt_fk/);
         for (const table of ['file', 'receipt', 'receipt_file', 'receipt_line']) {

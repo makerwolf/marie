@@ -9,8 +9,8 @@ export interface SetupAccountInput {
   readonly country: string;
   readonly baseCurrency: string;
   readonly passwordHash: string;
-  /** A new, still unconfirmed TOTP secret. */
-  readonly pendingSecret: Buffer;
+  /** A new, still unconfirmed TOTP secret; a function gets the user's id (the new one is generated here) so it can bind the secret to it when sealing. */
+  readonly pendingSecret: Buffer | ((userId: string) => Buffer);
   readonly now: Date;
 }
 
@@ -30,6 +30,9 @@ export class SetupClosedError extends Error {
 }
 
 /** Arbitrary constant: serialises setups across processes (the in-process queue alone would not). */
+const secretFor = (input: SetupAccountInput, userId: string): Buffer =>
+  typeof input.pendingSecret === 'function' ? input.pendingSecret(userId) : input.pendingSecret;
+
 const SETUP_LOCK = 7_340_011_222n;
 
 /**
@@ -58,7 +61,7 @@ export async function runSetup(db: Kysely<Database>, input: SetupAccountInput): 
         .set({ email: input.email.toLowerCase(), display_name: input.displayName })
         .where('id', '=', existing.user_id)
         .execute();
-      await sql`SELECT auth_credential_replace(${existing.user_id}, ${input.passwordHash}, ${input.pendingSecret}, ${input.now})`.execute(trx);
+      await sql`SELECT auth_credential_replace(${existing.user_id}, ${input.passwordHash}, ${secretFor(input, existing.user_id)}, ${input.now})`.execute(trx);
       return { userId: existing.user_id, organizationId: existing.organization_id, repeated: true };
     }
 
@@ -69,7 +72,7 @@ export async function runSetup(db: Kysely<Database>, input: SetupAccountInput): 
       ownerEmail: input.email,
       ownerName: input.displayName,
     });
-    await sql`SELECT auth_credential_replace(${created.ownerUserId}, ${input.passwordHash}, ${input.pendingSecret}, ${input.now})`.execute(trx);
+    await sql`SELECT auth_credential_replace(${created.ownerUserId}, ${input.passwordHash}, ${secretFor(input, created.ownerUserId)}, ${input.now})`.execute(trx);
     return { userId: created.ownerUserId, organizationId: created.organizationId, repeated: false };
   });
 }
