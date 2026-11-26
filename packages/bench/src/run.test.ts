@@ -40,7 +40,7 @@ describe('result file', () => {
       schemaVersion: 1,
       date: DATE,
       split: 'all',
-      dataset: { name: 'test-set', version: '1', privacy: 'synthetic' },
+      dataset: { name: 'test-set', version: '1', privacy: 'synthetic', labelStatus: 'verified', labels: 'original', verified: { count: 1, total: 1 } },
       extractor: { id: 'stub-local', version: '9', location: 'local' },
     });
     const doc = result.documents[0];

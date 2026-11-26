@@ -1,0 +1,142 @@
+/**
+ * `ollama-vision`: page images to a local vision-language model through
+ * Ollama, schema-constrained JSON out, interpretation and confidence in code.
+ * See docs/spikes/0009-ollama-extractor-notes.md.
+ */
+import type { Extractor, ExtractorInput } from '../../extractor.js';
+import { PredictionSchema, type Prediction } from '../../schema.js';
+import { extractTextLines } from '../pdf-text-baseline.js';
+import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
+import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type VerifiedModel } from './client.js';
+import { convert } from './convert.js';
+import { DEFAULT_RENDER, renderPages } from './render.js';
+import { EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, SCHEMA_VERSION, SYSTEM_PROMPT, userPrompt } from './spec.js';
+
+export { DEFAULT_OLLAMA_URL } from './client.js';
+
+export interface OllamaVisionOptions {
+  readonly model: string;
+  readonly baseUrl?: string;
+  readonly maxPages?: number;
+  readonly maxLongSide?: number;
+  /** Per document, milliseconds. */
+  readonly timeoutMs?: number;
+  readonly numCtx?: number;
+  readonly numPredict?: number;
+  readonly seed?: number;
+  readonly keepAlive?: string;
+}
+
+export const OLLAMA_DEFAULTS = {
+  maxPages: DEFAULT_RENDER.maxPages,
+  maxLongSide: DEFAULT_RENDER.maxLongSide,
+  timeoutMs: 180_000,
+  numCtx: 16_384,
+  numPredict: 2_048,
+  seed: 42,
+  keepAlive: '10m',
+} as const;
+
+function parseModelJson(content: string): unknown {
+  const trimmed = content.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
+    throw new Error('not JSON');
+  }
+}
+
+export interface OllamaVisionExtractor extends Extractor {
+  prepare(): Promise<void>;
+  describe(): Record<string, unknown>;
+}
+
+export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionExtractor {
+  // Both checks run at construction: a bad configuration never reaches a document.
+  assertNotCloudModelName(options.model);
+  const client = new OllamaClient(options.baseUrl ?? DEFAULT_OLLAMA_URL);
+  const maxPages = options.maxPages ?? OLLAMA_DEFAULTS.maxPages;
+  const maxLongSide = options.maxLongSide ?? OLLAMA_DEFAULTS.maxLongSide;
+  const timeoutMs = options.timeoutMs ?? OLLAMA_DEFAULTS.timeoutMs;
+  const numCtx = options.numCtx ?? OLLAMA_DEFAULTS.numCtx;
+  const numPredict = options.numPredict ?? OLLAMA_DEFAULTS.numPredict;
+  const seed = options.seed ?? OLLAMA_DEFAULTS.seed;
+  const keepAlive = options.keepAlive ?? OLLAMA_DEFAULTS.keepAlive;
+  if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
+
+  let verification: Promise<VerifiedModel> | undefined;
+  const verified = (): Promise<VerifiedModel> => (verification ??= verifyLocalModel(client, options.model));
+  let verifiedModel: VerifiedModel | undefined;
+
+  const extractor: OllamaVisionExtractor = {
+    id: `ollama-vision:${options.model}`,
+    version: EXTRACTOR_VERSION,
+    location: 'local',
+
+    async prepare() {
+      verifiedModel = await verified();
+    },
+
+    describe() {
+      return {
+        model: options.model,
+        modelTag: verifiedModel?.tag ?? null,
+        modelDigest: verifiedModel?.digest ?? null,
+        ollamaVersion: verifiedModel?.ollamaVersion ?? null,
+        baseUrl: client.url.origin,
+        promptVersion: PROMPT_VERSION,
+        schemaVersion: SCHEMA_VERSION,
+        postprocessVersion: POSTPROCESS_VERSION,
+        options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict, think: verifiedModel?.sendThinkFalse === true ? false : 'not sent', keep_alive: keepAlive },
+        render: { maxPages, maxLongSide },
+        timeoutMs,
+      };
+    },
+
+    async extract(file: ExtractorInput): Promise<Prediction> {
+      const model = await verified();
+      verifiedModel = model;
+      const pages = await renderPages(file.bytes, file.mimeType, { maxPages, maxLongSide });
+      let evidence: TextEvidence | null = null;
+      if (file.mimeType === 'application/pdf') {
+        try {
+          evidence = buildEvidence(await extractTextLines(file.bytes));
+        } catch {
+          evidence = null;
+        }
+      }
+      const reply = await client.chat(
+        {
+          model: model.tag,
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
+          ],
+          format: INTERMEDIATE_JSON_SCHEMA,
+          ...(model.sendThinkFalse ? { think: false } : {}),
+          options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict },
+          keep_alive: keepAlive,
+        },
+        timeoutMs,
+      );
+      if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
+      let json: unknown;
+      try {
+        json = parseModelJson(reply.content);
+      } catch {
+        throw new OllamaError('model output is not valid JSON');
+      }
+      const intermediate = IntermediateSchema.safeParse(json);
+      if (!intermediate.success) {
+        throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+      }
+      const converted = convert(intermediate.data);
+      const prediction = withConfidence(converted, evidence);
+      return PredictionSchema.parse(prediction);
+    },
+  };
+  return extractor;
+}

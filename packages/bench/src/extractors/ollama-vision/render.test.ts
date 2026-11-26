@@ -1,0 +1,116 @@
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage } from './render.js';
+
+const DOCS = join(import.meta.dirname, '..', '..', '..', 'fixtures', 'synthetic', 'documents');
+const OPTIONS = { maxPages: 3, maxLongSide: 1600 };
+
+/** Inserts an EXIF APP1 segment with the given orientation after the JPEG start marker. */
+function withOrientation(jpeg: Buffer, orientation: number, little = true): Buffer {
+  const tiff = Buffer.alloc(8 + 2 + 12 + 4);
+  tiff.write(little ? 'II' : 'MM', 0, 'latin1');
+  const w16 = (v: number, o: number): void => void (little ? tiff.writeUInt16LE(v, o) : tiff.writeUInt16BE(v, o));
+  const w32 = (v: number, o: number): void => void (little ? tiff.writeUInt32LE(v, o) : tiff.writeUInt32BE(v, o));
+  w16(42, 2);
+  w32(8, 4);
+  w16(1, 8);
+  w16(0x0112, 10);
+  w16(3, 12);
+  w32(1, 14);
+  w16(orientation, 18);
+  const body = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+  const header = Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 0xff]);
+  return Buffer.concat([jpeg.subarray(0, 2), header, body, jpeg.subarray(2)]);
+}
+
+function sample(width: number, height: number): Buffer {
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#f00'; // red block in the top-left corner marks the origin
+  ctx.fillRect(0, 0, Math.floor(width / 4), Math.floor(height / 4));
+  return canvas.toBuffer('image/jpeg', 100);
+}
+
+describe('PDF rendering', () => {
+  it('renders a page to a PNG with the long side at the cap', async () => {
+    const out = await renderPdf(new Uint8Array(await readFile(join(DOCS, 'till-1.pdf'))), OPTIONS);
+    expect(out.images).toHaveLength(1);
+    expect(imageKind(out.images[0] as Buffer)).toBe('png');
+    const image = await loadImage(out.images[0] as Buffer);
+    expect(Math.max(image.width, image.height)).toBe(1600);
+  });
+
+  it('honours the page limit and a smaller cap', async () => {
+    const bytes = new Uint8Array(await readFile(join(DOCS, 'long-1.pdf')));
+    const all = await renderPdf(bytes, { maxPages: 10, maxLongSide: 600 });
+    expect(all.totalPages).toBeGreaterThan(1);
+    const one = await renderPdf(bytes, { maxPages: 1, maxLongSide: 600 });
+    expect(one.images).toHaveLength(1);
+    expect(one.totalPages).toBe(all.totalPages);
+    const image = await loadImage(one.images[0] as Buffer);
+    expect(Math.max(image.width, image.height)).toBe(600);
+  });
+
+  it('renders one page by number and counts pages (used by the review viewer)', async () => {
+    const bytes = new Uint8Array(await readFile(join(DOCS, 'long-1.pdf')));
+    const count = await pdfPageCount(bytes);
+    expect(count).toBeGreaterThan(1);
+    const last = await renderPdfPage(bytes, count, 700);
+    expect(imageKind(last)).toBe('png');
+    expect(Math.max((await loadImage(last)).width, (await loadImage(last)).height)).toBe(700);
+    // the same page as the extractor's renderer produces
+    const viaExtractor = await renderPdf(bytes, { maxPages: count, maxLongSide: 700 });
+    expect(last.equals(viaExtractor.images[count - 1] as Buffer)).toBe(true);
+    await expect(renderPdfPage(bytes, 0, 700)).rejects.toThrow(/out of range/);
+    await expect(renderPdfPage(bytes, count + 1, 700)).rejects.toThrow(/out of range/);
+    await expect(pdfPageCount(new Uint8Array([1, 2, 3]))).rejects.toThrow();
+  });
+
+  it('rejects things that are neither PDF nor JPEG/PNG', async () => {
+    await expect(renderPages(new Uint8Array([1, 2, 3]), 'image/webp', OPTIONS)).rejects.toThrow(/unsupported/);
+    await expect(renderPages(new Uint8Array([1, 2, 3]), 'image/jpeg', OPTIONS)).rejects.toThrow(/unsupported/);
+  });
+});
+
+describe('image preparation', () => {
+  it('passes a small upright JPEG through unchanged', async () => {
+    const jpeg = sample(200, 100);
+    const out = await prepareImage(jpeg, OPTIONS);
+    expect(out.images[0]?.equals(jpeg)).toBe(true);
+  });
+
+  it('downscales a large image to the cap', async () => {
+    const out = await prepareImage(sample(3000, 1500), OPTIONS);
+    const image = await loadImage(out.images[0] as Buffer);
+    expect([image.width, image.height]).toEqual([1600, 800]);
+  });
+
+  it('reads EXIF orientation in both byte orders, and defaults to 1', () => {
+    expect(jpegOrientation(withOrientation(sample(40, 20), 6, true))).toBe(6);
+    expect(jpegOrientation(withOrientation(sample(40, 20), 8, false))).toBe(8);
+    expect(jpegOrientation(sample(40, 20))).toBe(1);
+    expect(jpegOrientation(new Uint8Array([0xff, 0xd8]))).toBe(1);
+  });
+
+  it.each([
+    [6, 20, 40, 'top-right'], // rotate 90 clockwise: the top-left corner moves to the top-right
+    [8, 20, 40, 'bottom-left'],
+    [3, 40, 20, 'bottom-right'],
+    [1, 40, 20, 'top-left'],
+  ])('applies orientation %i (size %ix%i, marker %s)', async (orientation, w, h, corner) => {
+    const out = await prepareImage(withOrientation(sample(40, 20), orientation), OPTIONS);
+    const canvas = createCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(await loadImage(out.images[0] as Buffer), 0, 0);
+    const probe = (x: number, y: number): boolean => {
+      const [r = 0, g = 0] = ctx.getImageData(x, y, 1, 1).data;
+      return r > 200 && g < 80;
+    };
+    const spots: Record<string, [number, number]> = { 'top-right': [w - 2, 1], 'bottom-left': [1, h - 2], 'bottom-right': [w - 2, h - 2], 'top-left': [1, 1] };
+    for (const [name, [x, y]] of Object.entries(spots)) expect(probe(x, y), name).toBe(name === corner);
+  });
+});

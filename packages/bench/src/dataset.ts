@@ -5,6 +5,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
+import { readAllReviews, ReviewStoreError } from './review/store.js';
 import { TruthFileSchema, type FieldName, type Receipt } from './schema.js';
 
 export const PRIVACY_LEVELS = ['synthetic', 'private'] as const;
@@ -12,6 +13,13 @@ export type Privacy = (typeof PRIVACY_LEVELS)[number];
 /** `verified`: labels were checked by a second person. `unverified`: e.g. booked values taken over from an accounting system. */
 export const LABEL_STATUSES = ['verified', 'unverified'] as const;
 export type LabelStatus = (typeof LABEL_STATUSES)[number];
+/**
+ * Which labels a run uses. `original`: the truth files as delivered.
+ * `reviewed`: review truth where a review exists, excluded documents dropped.
+ * `verified-only`: like `reviewed`, but only documents whose labels are verified.
+ */
+export const LABEL_MODES = ['original', 'reviewed', 'verified-only'] as const;
+export type LabelMode = (typeof LABEL_MODES)[number];
 export const SPLITS = ['dev', 'heldout'] as const;
 export type Split = (typeof SPLITS)[number];
 
@@ -63,12 +71,15 @@ export interface DatasetDocument {
   readonly truth: Receipt;
   /** Fields without a label: skipped by the metrics. */
   readonly unlabelled: readonly FieldName[];
+  /** The labels in use were checked by a person (manifest says `verified`, or a verified review was applied). */
+  readonly verified: boolean;
 }
 
 export interface Dataset {
   readonly directory: string;
   readonly manifest: Manifest;
   readonly documents: readonly DatasetDocument[];
+  readonly labels: LabelMode;
 }
 
 export class DatasetError extends Error {
@@ -115,13 +126,32 @@ async function readJson(path: string, what: string): Promise<unknown> {
   }
 }
 
+export interface LoadOptions {
+  /** Default `original`, so existing numbers do not change. */
+  readonly labels?: LabelMode;
+}
+
 /** Loads and validates a data set: manifest, every truth file, and that every document file exists. */
-export async function loadDataset(directory: string): Promise<Dataset> {
+export async function loadDataset(directory: string, options: LoadOptions = {}): Promise<Dataset> {
+  const labels = options.labels ?? 'original';
   const root = resolve(directory);
   const manifestPath = join(root, 'manifest.json');
   const parsed = ManifestSchema.safeParse(await readJson(manifestPath, 'manifest.json'));
   if (!parsed.success) throw new DatasetError(`invalid manifest ${manifestPath}: ${z.prettifyError(parsed.error)}`);
   const manifest = parsed.data;
+  const manifestVerified = manifest.labelStatus === 'verified';
+
+  let reviews: Awaited<ReturnType<typeof readAllReviews>> = new Map();
+  if (labels !== 'original') {
+    try {
+      reviews = await readAllReviews(root);
+    } catch (error) {
+      if (error instanceof ReviewStoreError) throw new DatasetError(error.message);
+      throw error;
+    }
+    const known = new Set(manifest.documents.map((d) => d.id));
+    for (const id of reviews.keys()) if (!known.has(id)) throw new DatasetError(`review for unknown document: ${id}`);
+  }
 
   const documents: DatasetDocument[] = [];
   for (const entry of manifest.documents) {
@@ -131,10 +161,19 @@ export async function loadDataset(directory: string): Promise<Dataset> {
     if (!(await exists(filePath))) throw new DatasetError(`${entry.id}: document file missing: ${entry.file}`);
     const truth = TruthFileSchema.safeParse(await readJson(truthPath, `${entry.id}: truth file`));
     if (!truth.success) throw new DatasetError(`${entry.id}: invalid truth file ${entry.truth}: ${z.prettifyError(truth.error)}`);
-    const { unlabelled, ...receipt } = truth.data;
-    documents.push({ entry, filePath, truth: receipt, unlabelled: unlabelled ?? [] });
+    let { unlabelled, ...receipt } = truth.data;
+    let verified = manifestVerified;
+    const review = reviews.get(entry.id);
+    if (review !== undefined) {
+      if (review.status === 'excluded') continue;
+      ({ unlabelled, ...receipt } = review.truth);
+      verified = true;
+    }
+    if (labels === 'verified-only' && !verified) continue;
+    documents.push({ entry, filePath, truth: receipt, unlabelled: unlabelled ?? [], verified });
   }
-  return { directory: root, manifest, documents };
+  if (documents.length === 0) throw new DatasetError(`no documents left with ${labels} labels`);
+  return { directory: root, manifest, documents, labels };
 }
 
 export function selectSplit(dataset: Dataset, split: Split | 'all'): readonly DatasetDocument[] {

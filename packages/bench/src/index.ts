@@ -8,3 +8,4 @@ export * from './report.js';
 export { createExtractor, EXTRACTOR_IDS } from './extractors/index.js';
 export { createOracle } from './extractors/oracle.js';
 export { createPdfTextBaseline } from './extractors/pdf-text-baseline.js';
+export * from './review/store.js';

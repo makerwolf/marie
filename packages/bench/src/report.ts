@@ -19,6 +19,35 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
   return [format(header), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(format)];
 }
 
+/** "labels original, 12 of 20 documents verified (60.0 %)" */
+export function labelsText(dataset: BenchResult['dataset']): string {
+  const { count, total } = dataset.verified;
+  return `labels ${dataset.labelStatus}, scoring ${dataset.labels} labels, ${count} of ${total} documents verified (${total === 0 ? 'n/a' : pct(count / total)})`;
+}
+
+/** Median and 90th percentile (nearest rank) of the per-document wall time, in seconds. Null without documents. */
+export function durationStats(result: BenchResult): { medianSeconds: number; p90Seconds: number } | null {
+  const sorted = result.documents.map((d) => d.durationMs / 1000).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const rank = (p: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] as number;
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
+  return { medianSeconds: median, p90Seconds: rank(0.9) };
+}
+
+function extraLines(result: BenchResult): string[] {
+  const out: string[] = [];
+  const stats = durationStats(result);
+  if (stats !== null) out.push(`seconds per document:      median ${stats.medianSeconds.toFixed(1)}, p90 ${stats.p90Seconds.toFixed(1)}`);
+  const failed = result.documents.filter((d) => d.failed).length;
+  if (failed > 0) out.push(`extractor failures:        ${failed} of ${result.documents.length} documents (counted as missing)`);
+  return out;
+}
+
+function limitedText(result: BenchResult): string | null {
+  return result.limited === undefined ? null : `LIMITED RUN: first ${result.limited.limit} of ${result.limited.selected} documents of the selection, not the full set`;
+}
+
 function overallLines(m: Metrics): string[] {
   return [
     `documents:                 ${m.documents}`,
@@ -48,9 +77,11 @@ function groupRows(groups: Readonly<Record<string, Metrics>>): string[][] {
 
 export function formatText(result: BenchResult): string {
   const out = [
-    `${result.dataset.name} ${result.dataset.version} (${result.dataset.privacy}, labels ${result.dataset.labelStatus}) | ${result.extractor.id} ${result.extractor.version} (${result.extractor.location}) | split ${result.split} | ${result.date}`,
+    `${result.dataset.name} ${result.dataset.version} (${result.dataset.privacy}, ${labelsText(result.dataset)}) | ${result.extractor.id} ${result.extractor.version} (${result.extractor.location}) | split ${result.split} | ${result.date}`,
     '',
+    ...(limitedText(result) === null ? [] : [limitedText(result) as string, '']),
     ...overallLines(result.metrics.overall),
+    ...extraLines(result),
     '',
     ...table(['field', 'accuracy', 'correct', 'acc. if present', 'present', 'unlabelled'], fieldRows(result.metrics.overall)),
     '',
@@ -70,11 +101,12 @@ export function formatMarkdown(result: BenchResult): string {
   const out: string[] = [
     `# ${result.dataset.name} ${result.dataset.version}: ${result.extractor.id} ${result.extractor.version}`,
     '',
-    `Data set privacy: ${result.dataset.privacy}. Label status: ${result.dataset.labelStatus}. Extractor location: ${result.extractor.location}. Split: ${result.split}. Date: ${result.date}.`,
+    `Data set privacy: ${result.dataset.privacy}. Labels: ${labelsText(result.dataset)}. Extractor location: ${result.extractor.location}. Split: ${result.split}. Date: ${result.date}.`,
     '',
+    ...(limitedText(result) === null ? [] : [`**${limitedText(result) as string}.**`, '']),
     '## Overall',
     '',
-    ...overallLines(result.metrics.overall).map((l) => `- ${l.replace(/:\s+/, ': ')}`),
+    ...[...overallLines(result.metrics.overall), ...extraLines(result)].map((l) => `- ${l.replace(/:\s+/, ': ')}`),
     '',
     '## Per field',
     '',
@@ -88,6 +120,7 @@ export function formatMarkdown(result: BenchResult): string {
     '',
     ...markdownTable(['split', 'docs', 'weighted', 'doc acc.', 'tax breakdown'], groupRows(result.metrics.bySplit)),
     '',
+    ...(result.extractor.details === undefined ? [] : ['## Extractor details', '', '```json', JSON.stringify(result.extractor.details, null, 2), '```', '']),
     '## Failures',
     '',
   ];

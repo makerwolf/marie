@@ -14,4 +14,12 @@ export interface Extractor {
   readonly version: string;
   readonly location: ExtractorLocation;
   extract(file: ExtractorInput): Promise<Prediction>;
+  /**
+   * Optional. Called once by the runner before the first document (after the
+   * privacy guard); a rejection aborts the run. For checks that must not be
+   * repeated per document, such as "is this model really local".
+   */
+  prepare?(): Promise<void>;
+  /** Optional. Called after the run; recorded in the result file (model digest, options ...). Must hold no document content. */
+  describe?(): Readonly<Record<string, unknown>>;
 }
