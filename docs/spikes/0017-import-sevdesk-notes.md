@@ -172,6 +172,28 @@ The database URL is the application role (`marie_app`; a superuser or a role tha
 - `packages/server/src/import-sevdesk.db.test.ts` (in `pnpm test:db`, needs `MARIE_TEST_DATABASE_URL`): the whole import into PostgreSQL with the disk store in a temp directory through the command line; entries posted and balanced with source type `import`; years closed; posting into an imported year refused; `vat_return.compute`, `prepare` and `export` refused, also for 2026 which the Austrian module knows; second run imports nothing; resume after an injected failure; tenant isolation of external references; the dry run touches nothing; refusal of a database that is behind; SQL-level rules (references and finished runs immutable, imported receipts frozen, imported years never reopened); migration 0008 on top of 0007 with data in place; `audit.verify` intact.
 - `packages/server/src/import-sevdesk.perf.db.test.ts`: only with `MARIE_PERF=1` (not in the default run). 1500 vouchers and 1500 invoices (3000 documents, 1500 receipts with files, 3500 entries): dry run 0.15 s, import 52 s (about 11 ms per record, each in its own transaction with its audit event), second run 0.25 s. Measured once on a laptop against the dev PostgreSQL container with a throw-away database.
 
+## 9a. Reconciliation
+
+`--totals <file>` (with or without `--dry-run`) writes sums computed from the plan so the owner can compare the reconstruction with what he filed. It is the one deliberate exception to "counts and codes only": **the file holds amounts of the real account.**
+
+```
+pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --dry-run --totals <ignored dir>/totals.csv
+```
+
+Layout: `<file>` is a CSV (semicolon-separated, decimal comma, UTF-8 with a byte order mark, blocks separated by an empty line, each block a `# name` line and a header line) and `<file>.json` holds the same content (amounts as strings with a decimal point). All amounts are major units with two decimals, computed from integer minor units. Blocks:
+
+1. `header`: source system, cut-over date, whether documents without a currency were taken as the base currency, date and time of the run, and the line that these are sums of bookings reconstructed per payment date (cash basis), not figures of a filed return.
+2. `years`: per calendar year of the entry date (the payment date): revenue net, expenses net, output tax, input tax, number of entries.
+3. `by_rate`: per year, direction (revenue/expense) and tax rate: net, tax, number of lines.
+4. `by_account`: per year and imported booking account: the source's account number (`skrAt`, where present), the name from the source's list of booking accounts, direction, net, tax, number of lines.
+5. `not_in_sums`: per year (empty if unknown), reason code and record kind: count and amount. Included: every skipped code, and `document_unpaid`. The amount is the gross total of the document (unpaid, after the cut-over), or the amount of the payment (payments after the cut-over, larger than the document, refunds, links to missing documents); it is left empty unless it is known for every record of the row (for example foreign-currency documents, sums mismatches and unreadable positions have none).
+
+Guards: the path (and `<file>.json`) must be ignored by git (`git check-ignore`) or outside any git work tree, else the command stops with exit code 2 before reading the export; a tracked file counts as not ignored; any other failure of git also refuses. The files are written with mode 0600. Nothing from the totals reaches the console (it says only that the files were written, and how many years and rows) or the `--report` file. Cells that a spreadsheet would read as a formula are prefixed with an apostrophe.
+
+How to compare: which sevdesk evaluations and which returns to put next to which block is the owner's decision; this file makes no claim about which report matches. For each year, add the not-in-sums rows to see what separates the reconstruction from the account.
+
+Limits: the sums are cash basis by payment date, as reconstructed from payment links; documents skipped under a reason code are missing from the sums (see block 5); revenue from issued invoices and from revenue vouchers are both included in revenue; positions marked as assets are booked as expenses in the year of their payment, whereas a return shows depreciation, so expenses differ from a filed E 1a in years with asset purchases for this reason alone; payments after the cut-over are not included; refunds (opposite bank sign) and credits (negative totals) are not included.
+
 ## 10. Limits and open points
 
 - **Not run against a real export.** The export script's file names are used as documented (`vouchers.json`, `voucherPositions.json`, `invoices.json`, `invoicePositions.json`, `checkAccounts.json`, `checkAccountTransactions.json`, `undocumented_CheckAccountTransactionLog.json`, `undocumented_AccountingType.json`). Field names that are least certain, to look at in the first dry run: the invoice position sums (`sumNet`/`sumTax`/`sumGross`, or the accounting variants), `isAsset`, `taxType` on invoices, the invoice draft status 100. **Verified by the main session's structure probe on 2026-11-26** (classes and shares only): every payment link row has `object` (reference with `objectName` Voucher or Invoice), `checkAccountTransaction`, `bookingDate`, `fromStatus` (always 100) and `toStatus`; `amountPaid` is a JSON number signed from the bank's point of view (see rule 11), the documents' sums are positive strings. A wrong guess elsewhere shows up as a reason code with a large count, not as wrong entries: unreadable positions skip the document, unknown links count as `payment_link_*`.

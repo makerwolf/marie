@@ -13,7 +13,7 @@
  *
  * Console output and report hold reason codes, record kinds, field names, counts and year labels only.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
@@ -23,21 +23,27 @@ import {
   PlanOptionsError,
   applyPlan,
   buildReport,
+  buildTotals,
   formatReport,
   planFromDirectory,
   readVoucherFile,
+  totalsRowCount,
+  totalsToCsv,
+  totalsToJson,
   type ImportPlan,
   type ImportReport,
 } from '@marie/import-sevdesk';
 import { DiskFileStore } from '@marie/storage-disk';
 import { DEV_ORGANIZATION_ID, DEV_USER_ID } from './bootstrap.js';
 import { createCommandRegistry } from './commands.js';
+import { mayWriteSecrets } from './totals-guard.js';
 
 export interface CliOptions {
   readonly exportDir: string;
   readonly until: string;
   readonly dryRun: boolean;
   readonly report: string | undefined;
+  readonly totals: string | undefined;
   readonly assumeBaseCurrency: boolean;
   readonly databaseUrl: string | undefined;
   readonly fileDir: string | undefined;
@@ -58,6 +64,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --until <YYYY-01-01>             cut-over date, the first of January: only bookings dated before it are imported
   --dry-run                        build and check the plan, print the report, touch no database and no file store
   --report <file>                  also write the report (counts and reason codes only) as JSON
+  --totals <file>                  write the sums per year for reconciliation: <file> as CSV and <file>.json. They hold AMOUNTS
+                                   of the account, so the path must be ignored by git (or outside any repository); mode 0600
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
   --database-url <url>             application role (default: MARIE_DATABASE_URL); not needed with --dry-run
   --file-dir <dir>                 file store directory (default: MARIE_DEV_FILE_DIR or .data/files)
@@ -70,7 +78,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--report', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--report', '--totals', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -94,6 +102,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     until,
     dryRun: flags.has('--dry-run'),
     report: values.get('--report'),
+    totals: values.get('--totals'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
     fileDir: values.get('--file-dir') ?? env['MARIE_DEV_FILE_DIR'],
@@ -108,6 +117,8 @@ export interface CliDeps {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly today?: () => string;
+  /** The time of the run, for the header of the totals file. */
+  readonly now?: () => Date;
   /** For tests: a file store instead of the directory. */
   readonly fileStore?: FileStore;
 }
@@ -130,6 +141,12 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     return 2;
   }
 
+  // The totals hold amounts: refuse before anything is read if they could end up in a commit.
+  if (options.totals !== undefined && !(mayWriteSecrets(options.totals) && mayWriteSecrets(`${options.totals}.json`))) {
+    deps.err('Refusing to write the totals: they hold amounts of the account, so the file must be git-ignored (or outside any git repository).\n');
+    return 2;
+  }
+
   let plan: ImportPlan;
   try {
     plan = await planFromDirectory(options.exportDir, {
@@ -148,6 +165,17 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     await mkdir(dirname(resolve(options.report)), { recursive: true });
     await writeFile(options.report, `${JSON.stringify(report, null, 2)}\n`);
   };
+
+  if (options.totals !== undefined) {
+    const totals = buildTotals(plan, deps.now?.() ?? new Date());
+    await mkdir(dirname(resolve(options.totals)), { recursive: true });
+    await writeFile(options.totals, totalsToCsv(totals), { mode: 0o600 });
+    await writeFile(`${options.totals}.json`, totalsToJson(totals), { mode: 0o600 });
+    await chmod(options.totals, 0o600);
+    await chmod(`${options.totals}.json`, 0o600);
+    // nothing of the totals goes to the console
+    deps.out(`Totals written (CSV and JSON): ${totals.years.length} years, ${totalsRowCount(totals)} rows.\n`);
+  }
 
   if (options.dryRun) {
     const report = buildReport(plan, 'dry_run');

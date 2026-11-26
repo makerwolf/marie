@@ -1,0 +1,195 @@
+/**
+ * Reconciliation totals: sums of the planned entries per calendar year (the payment date), so the owner can compare the
+ * reconstruction with what he filed. UNLIKE EVERYTHING ELSE this import prints, this holds amounts of the real account.
+ * It is written only to a git-ignored file, never to the console and never to the report (see the command line).
+ *
+ * All amounts are computed from integer minor units and shown in major units with two decimals. The sums are
+ * bookings reconstructed per payment date (cash basis), not figures of a filed return.
+ */
+import { refKey, type ImportPlan } from './plan.js';
+import { REASONS } from './reasons.js';
+
+export const TOTALS_NOTE = 'Sums of bookings reconstructed per payment date (cash basis) from the export; not figures of a filed return.';
+
+type Direction = 'revenue' | 'expense';
+
+export interface TotalsHeader {
+  readonly sourceSystem: string;
+  readonly cutover: string;
+  readonly missingCurrencyAssumedAsBase: boolean;
+  /** ISO date and time of the run. */
+  readonly runAt: string;
+  readonly note: string;
+}
+
+export interface YearTotals {
+  readonly year: number;
+  readonly revenueNet: string;
+  readonly expensesNet: string;
+  readonly outputTax: string;
+  readonly inputTax: string;
+  readonly entries: number;
+}
+
+export interface RateTotals {
+  readonly year: number;
+  readonly direction: Direction;
+  readonly ratePercent: string;
+  readonly net: string;
+  readonly tax: string;
+  readonly lines: number;
+}
+
+export interface AccountTotals {
+  readonly year: number;
+  readonly accountNumber: string;
+  readonly accountName: string;
+  readonly direction: Direction;
+  readonly net: string;
+  readonly tax: string;
+  readonly lines: number;
+}
+
+export interface NotInSums {
+  /** `null`: the year is not known. */
+  readonly year: number | null;
+  readonly reason: string;
+  readonly kind: string;
+  readonly count: number;
+  /** Empty where an amount cannot be determined for every record of the row. */
+  readonly amount: string;
+}
+
+export interface Totals {
+  readonly header: TotalsHeader;
+  readonly years: readonly YearTotals[];
+  readonly byRate: readonly RateTotals[];
+  readonly byAccount: readonly AccountTotals[];
+  readonly notInSums: readonly NotInSums[];
+}
+
+/** Minor units as major units with two decimals, `.` as the separator. */
+export function formatMajor(minor: number): string {
+  const sign = minor < 0 ? '-' : '';
+  const abs = Math.abs(minor);
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+interface Sums {
+  net: number;
+  tax: number;
+  lines: number;
+}
+const empty = (): Sums => ({ net: 0, tax: 0, lines: 0 });
+
+export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
+  const accounts = new Map(plan.accounts.map((account) => [refKey(account.ref), account]));
+  const years = new Map<number, { revenue: number; expenses: number; output: number; input: number; entries: number }>();
+  const byRate = new Map<string, { year: number; direction: Direction; rateBp: number; sums: Sums }>();
+  const byAccount = new Map<string, { year: number; direction: Direction; key: string; sums: Sums }>();
+
+  for (const entry of plan.entries) {
+    const year = Number(entry.entryDate.slice(0, 4));
+    const total = years.get(year) ?? { revenue: 0, expenses: 0, output: 0, input: 0, entries: 0 };
+    years.set(year, total);
+    total.entries += 1;
+    for (const line of entry.lines) {
+      const ref = line.accountRef;
+      if (ref.kind === 'technical_account' && ref.id === 'vat_output') total.output += -line.amount;
+      else if (ref.kind === 'technical_account' && ref.id === 'vat_input') total.input += line.amount;
+      if (line.tax === undefined) continue;
+      // a position line: the net is the line (debit for expenses, credit for revenue), the tax is the one of the source
+      const net = entry.direction === 'revenue' ? -line.amount : line.amount;
+      if (entry.direction === 'revenue') total.revenue += net;
+      else total.expenses += net;
+      const rateKey = `${year}|${entry.direction}|${line.tax.rateBp}`;
+      const rate = byRate.get(rateKey) ?? { year, direction: entry.direction, rateBp: line.tax.rateBp, sums: empty() };
+      byRate.set(rateKey, rate);
+      const accountKey = `${year}|${entry.direction}|${refKey(ref)}`;
+      const account = byAccount.get(accountKey) ?? { year, direction: entry.direction, key: refKey(ref), sums: empty() };
+      byAccount.set(accountKey, account);
+      for (const sums of [rate.sums, account.sums]) {
+        sums.net += net;
+        sums.tax += line.tax.amount;
+        sums.lines += 1;
+      }
+    }
+  }
+
+  const excluded = new Map<string, { year: number | null; reason: string; kind: string; count: number; amount: number; allKnown: boolean }>();
+  for (const item of plan.excluded) {
+    const key = `${item.year ?? ''}|${item.reason}|${item.kind}`;
+    const row = excluded.get(key) ?? { year: item.year, reason: item.reason, kind: item.kind, count: 0, amount: 0, allKnown: true };
+    excluded.set(key, row);
+    row.count += 1;
+    if (item.amount === null) row.allKnown = false;
+    else row.amount += item.amount;
+  }
+  const notInSums: NotInSums[] = [...excluded.values()]
+    .filter((row) => (REASONS as Record<string, { disposition: string }>)[row.reason]?.disposition === 'skipped' || row.reason === 'document_unpaid')
+    .sort((a, b) => (a.year ?? 1e9) - (b.year ?? 1e9) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : 1))
+    .map((row) => ({ year: row.year, reason: row.reason, kind: row.kind, count: row.count, amount: row.allKnown ? formatMajor(row.amount) : '' }));
+
+  return {
+    header: {
+      sourceSystem: plan.sourceSystem,
+      cutover: plan.cutover,
+      missingCurrencyAssumedAsBase: plan.assumedBaseCurrency,
+      runAt: runAt.toISOString(),
+      note: TOTALS_NOTE,
+    },
+    years: [...years.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([year, t]) => ({ year, revenueNet: formatMajor(t.revenue), expensesNet: formatMajor(t.expenses), outputTax: formatMajor(t.output), inputTax: formatMajor(t.input), entries: t.entries })),
+    byRate: [...byRate.values()]
+      .sort((a, b) => a.year - b.year || (a.direction < b.direction ? -1 : a.direction > b.direction ? 1 : a.rateBp - b.rateBp))
+      .map((row) => ({ year: row.year, direction: row.direction, ratePercent: formatMajor(row.rateBp), net: formatMajor(row.sums.net), tax: formatMajor(row.sums.tax), lines: row.sums.lines })),
+    byAccount: [...byAccount.values()]
+      .sort((a, b) => a.year - b.year || (a.direction < b.direction ? -1 : a.direction > b.direction ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+      .map((row) => {
+        const account = accounts.get(row.key);
+        return { year: row.year, accountNumber: account?.sourceNumber ?? '', accountName: account?.name ?? '', direction: row.direction, net: formatMajor(row.sums.net), tax: formatMajor(row.sums.tax), lines: row.sums.lines };
+      }),
+    notInSums,
+  };
+}
+
+/** A cell for a spreadsheet: quoted when needed, and text that would be read as a formula is made harmless. */
+function cell(value: string | number | null): string {
+  if (value === null) return '';
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+([.,]\d+)?$/.test(text)) text = `'${text}`;
+  return /[;"\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+const amount = (text: string): string => text.replace('.', ',');
+
+/** Semicolon-separated, decimal comma, UTF-8 with a byte order mark, blocks separated by an empty line. */
+export function totalsToCsv(totals: Totals): string {
+  const rows: string[] = [];
+  const block = (title: string, header: string[], data: Array<Array<string | number | null>>): void => {
+    if (rows.length > 0) rows.push('');
+    rows.push(`# ${title}`, header.join(';'), ...data.map((row) => row.map(cell).join(';')));
+  };
+  const h = totals.header;
+  block('header', ['key', 'value'], [
+    ['source_system', h.sourceSystem],
+    ['cutover', h.cutover],
+    ['missing_currency_assumed_as_base_currency', h.missingCurrencyAssumedAsBase ? 'yes' : 'no'],
+    ['run_at', h.runAt],
+    ['note', h.note],
+  ]);
+  block('years', ['year', 'revenue_net', 'expenses_net', 'output_tax', 'input_tax', 'entries'], totals.years.map((y) => [y.year, amount(y.revenueNet), amount(y.expensesNet), amount(y.outputTax), amount(y.inputTax), y.entries]));
+  block('by_rate', ['year', 'direction', 'rate_percent', 'net', 'tax', 'lines'], totals.byRate.map((r) => [r.year, r.direction, amount(r.ratePercent), amount(r.net), amount(r.tax), r.lines]));
+  block('by_account', ['year', 'account_number', 'account_name', 'direction', 'net', 'tax', 'lines'], totals.byAccount.map((a) => [a.year, a.accountNumber, a.accountName, a.direction, amount(a.net), amount(a.tax), a.lines]));
+  block('not_in_sums', ['year', 'reason', 'record_kind', 'count', 'amount'], totals.notInSums.map((n) => [n.year, n.reason, n.kind, n.count, amount(n.amount)]));
+  return `﻿${rows.join('\r\n')}\r\n`;
+}
+
+export function totalsToJson(totals: Totals): string {
+  return `${JSON.stringify(totals, null, 2)}\n`;
+}
+
+/** Rows of data in all blocks (what the console may say about the file). */
+export function totalsRowCount(totals: Totals): number {
+  return totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length;
+}

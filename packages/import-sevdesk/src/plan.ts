@@ -14,7 +14,7 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
-import { Problems, type ProblemCount, type ReasonCode } from './reasons.js';
+import { Problems, type ProblemCount, type ReasonCode, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
 /** Booking accounts are created once per direction: an accounting type used for expenses and for revenue gives two. */
@@ -74,6 +74,8 @@ export interface PlannedEntryLine {
 }
 
 export interface PlannedEntry {
+  /** Whether the document is an expense (voucher `C`) or revenue (voucher `D`, invoice). */
+  readonly direction: 'expense' | 'revenue';
   readonly sourceKind: 'payment_link' | 'unlinked_payment';
   /** The id of the payment link (`CheckAccountTransactionLog`); for a payment without a link, `<voucher|invoice>:<id>`. */
   readonly sourceId: string;
@@ -83,6 +85,18 @@ export interface PlannedEntry {
   readonly lines: readonly PlannedEntryLine[];
   /** The voucher id of the receipt that carries the lines, if the entry belongs to a voucher. */
   readonly receiptSourceId: string | null;
+}
+
+/**
+ * Something that is not in the entries, with what can be said about its size without guessing: the calendar year of the
+ * date it belongs to and the amount (always positive for payments), each `null` where the export does not give it.
+ * Only the reconciliation totals read this; the report never does.
+ */
+export interface ExcludedItem {
+  readonly reason: ReasonCode;
+  readonly kind: RecordKind;
+  readonly year: number | null;
+  readonly amount: number | null;
 }
 
 export interface YearSummary {
@@ -110,6 +124,10 @@ export interface ImportPlan {
   readonly closeYears: readonly number[];
   readonly years: readonly YearSummary[];
   readonly problems: readonly ProblemCount[];
+  /** Skipped or unpaid records with year and amount where known (for the reconciliation totals). */
+  readonly excluded: readonly ExcludedItem[];
+  /** Documents without a currency were taken as the base currency. */
+  readonly assumedBaseCurrency: boolean;
   /** Resources that were not in the export; essential ones make a run that applies the plan refuse to start. */
   readonly missingResources: readonly ResourceName[];
   readonly blockingResources: readonly ResourceName[];
@@ -288,6 +306,17 @@ const TECHNICAL_ACCOUNTS: Readonly<Record<string, Omit<PlannedAccount, 'ref'>>> 
 const safe = (text: string): string => text.toLowerCase().replace(/[^a-z0-9_.-]/g, '_').slice(0, 24);
 const clip = (text: string | null, max: number): string | null => (text === null ? null : [...text].slice(0, max).join(''));
 
+/** Problems of one document, kept apart until the document is known to be kept; with year and amount for the totals. */
+class Local {
+  readonly problems = new Problems();
+  readonly excluded: ExcludedItem[] = [];
+
+  add(reason: ReasonCode, kind: RecordKind, info?: { readonly date: string | null; readonly amount: number | null }): void {
+    this.problems.add(reason, kind);
+    if (info !== undefined) this.excluded.push({ reason, kind, year: info.date === null ? null : Number(info.date.slice(0, 4)), amount: info.amount === null ? null : Math.abs(info.amount) });
+  }
+}
+
 export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, FileCheck>, options: PlanOptions): ImportPlan {
   if (!/^\d{4}-01-01$/.test(options.cutover) || calendarDate(options.cutover) === null) {
     throw new PlanOptionsError('The cut-over date must be the first of January of a year (YYYY-01-01): the switch happens at a year boundary.');
@@ -296,6 +325,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const cutover = options.cutover;
   const lastPlausibleYear = Number(options.today.slice(0, 4)) + 1;
   const problems = new Problems();
+  const excluded: ExcludedItem[] = [];
+  const exclude = (reason: ReasonCode, kind: RecordKind, date: string | null, amount: number | null): void => {
+    problems.add(reason, kind);
+    excluded.push({ reason, kind, year: date === null ? null : Number(date.slice(0, 4)), amount: amount === null ? null : Math.abs(amount) });
+  };
 
   for (const resource of data.missing) problems.add('resource_missing', 'resource');
   for (const resource of data.unreadable) problems.add('resource_unreadable', 'resource');
@@ -409,6 +443,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     readonly kind: 'voucher' | 'invoice';
     readonly id: string;
     readonly row: Row;
+    /** The date of the document. */
+    readonly date: string;
     readonly positions: readonly ParsedPosition[];
     /** `+1` for expenses (debit the category), `-1` for revenue. */
     readonly sign: 1 | -1;
@@ -418,8 +454,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
 
   /** The payments of a document as entries, in the order sevdesk's cash basis saw them. */
-  function paymentsOf(doc: DocumentContext): { readonly entries: PlannedEntry[]; readonly local: Problems } {
-    const local = new Problems();
+  function paymentsOf(doc: DocumentContext): { readonly entries: PlannedEntry[]; readonly local: Local } {
+    const local = new Local();
     consumedLinks.add(`${doc.kind}:${doc.id}`);
     const result: PlannedEntry[] = [];
     let open: Amounts[] = doc.positions.map((position) => position.amounts);
@@ -466,7 +502,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const paidAmount = parseMinorUnits(doc.row['paidAmount']);
       const paid = status === PAID || status === PARTLY_PAID || (paidAmount !== null && paidAmount !== 0);
       if (!paid) {
-        local.add('document_unpaid', doc.kind);
+        local.add('document_unpaid', doc.kind, { date: doc.date, amount: total });
         return { entries: result, local };
       }
       payments.push({
@@ -489,39 +525,40 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
 
     for (const { payment, checked } of dated) {
       let amount = payment.amount;
+      const info = { date: 'date' in checked ? checked.date : null, amount };
       if (amount === null || amount === 0) {
-        local.add('payment_amount_invalid', 'payment');
+        local.add('payment_amount_invalid', 'payment', info);
         continue;
       }
       if (payment.bank) {
         // Money leaving the bank pays an expense document, money entering pays a revenue document. The opposite is a refund.
         // What the bank sign is for a document with a negative total is not in the documented structure: not guessed.
         if (total < 0) {
-          local.add('payment_negative_total', 'payment');
+          local.add('payment_negative_total', 'payment', info);
           continue;
         }
         if (Math.sign(amount) !== (doc.sign === 1 ? -1 : 1)) {
-          local.add('payment_opposite_direction', 'payment');
+          local.add('payment_opposite_direction', 'payment', info);
           continue;
         }
         amount = Math.abs(amount);
       } else if (Math.sign(amount) !== Math.sign(total)) {
-        local.add('payment_amount_invalid', 'payment');
+        local.add('payment_amount_invalid', 'payment', info);
         continue;
       }
       if ('reason' in checked) {
-        local.add(checked.reason, 'payment');
+        local.add(checked.reason, 'payment', info);
         continue;
       }
       const date = checked.date;
       const parts = takePayment(open, amount);
       if (parts === null) {
-        local.add(Math.abs(amount) > Math.abs(sumAmounts(open).gross) ? 'payment_exceeds_document' : 'payment_mixed_sign_partial', 'payment');
+        local.add(Math.abs(amount) > Math.abs(sumAmounts(open).gross) ? 'payment_exceeds_document' : 'payment_mixed_sign_partial', 'payment', info);
         continue;
       }
       open = subtractAmounts(open, parts);
       if (date >= cutover) {
-        local.add('payment_after_cutover', 'payment');
+        local.add('payment_after_cutover', 'payment', info);
         continue;
       }
       if (payment.unresolved) local.add('payment_transaction_unresolved', 'payment');
@@ -545,6 +582,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       lines.push({ accountRef: counter, amount: -doc.sign * grossTotal });
       if (lines.length < 2) continue;
       result.push({
+        direction: doc.sign === 1 ? 'expense' : 'revenue',
         sourceKind: payment.sourceKind,
         sourceId: payment.sourceId,
         documentKind: doc.kind,
@@ -598,11 +636,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       return typeId === null ? null : `${typeId}:${dirName}`;
     });
     if ('skip' in prepared) {
-      problems.add(prepared.skip, 'voucher');
+      exclude(prepared.skip, 'voucher', calendarDate(row['voucherDate']), null);
       continue;
     }
     if (direction !== 'C' && direction !== 'D') {
-      problems.add('document_direction_unknown', 'voucher');
+      exclude('document_direction_unknown', 'voucher', prepared.date, null);
       continue;
     }
     const supplierName = cleanText(row['supplierName']);
@@ -613,6 +651,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       kind: 'voucher',
       id,
       row,
+      date: prepared.date,
       positions: prepared.positions,
       sign: direction === 'C' ? 1 : -1,
       description,
@@ -622,10 +661,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const payments = paymentsOf(doc);
     const issueDate = prepared.date;
     if (issueDate >= cutover && payments.entries.length === 0) {
-      problems.add('document_after_cutover', 'voucher');
+      exclude('document_after_cutover', 'voucher', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
       continue;
     }
-    problems.merge(payments.local.list());
+    problems.merge(payments.local.problems.list());
+    excluded.push(...payments.local.excluded);
     if (scalarText(row['voucherType']) === 'RV') problems.add('voucher_recurring', 'voucher');
     problems.add('position_asset', 'position', prepared.positions.filter((position) => position.asset).length);
 
@@ -693,7 +733,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const taxType = safe(scalarText(row['taxType']) ?? 'unspecified');
     const prepared = prepare('invoice', row, invoicePositions.get(id), (_position, rateBp) => `invoice:${taxType}:${rateBp}`);
     if ('skip' in prepared) {
-      problems.add(prepared.skip, 'invoice');
+      exclude(prepared.skip, 'invoice', calendarDate(row['invoiceDate']), null);
       continue;
     }
     const number = cleanText(row['invoiceNumber']);
@@ -701,6 +741,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       kind: 'invoice',
       id,
       row,
+      date: prepared.date,
       positions: prepared.positions,
       sign: -1,
       description: number === null ? 'Imported payment: invoice' : `Imported payment: invoice ${number}`,
@@ -709,16 +750,18 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     };
     const payments = paymentsOf(doc);
     if (prepared.date >= cutover && payments.entries.length === 0) {
-      problems.add('document_after_cutover', 'invoice');
+      exclude('document_after_cutover', 'invoice', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
       continue;
     }
-    problems.merge(payments.local.list());
+    problems.merge(payments.local.problems.list());
+    excluded.push(...payments.local.excluded);
     problems.add('invoice_document_not_stored', 'invoice');
     entries.push(...payments.entries);
   }
 
   for (const [key, links] of linksByDocument) {
-    if (!consumedLinks.has(key)) problems.add('payment_link_document_missing', 'payment', links.length);
+    if (consumedLinks.has(key)) continue;
+    for (const link of links) exclude('payment_link_document_missing', 'payment', calendarDate(link.bookingDate), parseMinorUnits(link.amount));
   }
 
   // --- what the plan comes to --------------------------------------------------------------------------------
@@ -750,6 +793,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     closeYears,
     years: [...years.entries()].sort(([a], [b]) => a - b).map(([year, counts]) => ({ year, ...counts })),
     problems: problems.list(),
+    excluded,
+    assumedBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,
     missingResources: [...data.missing, ...data.unreadable],
     blockingResources,
     stats: {

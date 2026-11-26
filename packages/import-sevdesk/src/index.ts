@@ -9,6 +9,7 @@ export * from './plan.js';
 export * from './reasons.js';
 export * from './report.js';
 export * from './runner.js';
+export * from './totals.js';
 
 export interface PlanFromDirectoryOptions extends PlanOptions {
   /** Largest file a receipt takes, in bytes. Default as for captured receipts. */
