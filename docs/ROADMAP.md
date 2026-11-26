@@ -61,6 +61,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   against postings and reversals until a correction is started
   ([notes](spikes/0015-filings-notes.md)). Open: due dates, whether filing
   is mandatory, tax number on the organization
+- **Started 2026-11-26:** web app, first slice ([ADR-0018](adr/0018-web-app-first-slice.md)).
+  Step 1a done: HTTP API generated from the command registry, sign-in with
+  password and mandatory TOTP, server-side sessions, first-run setup, upload
+  and download with an access log for every document read
+  ([notes](spikes/0018-http-api-sign-in-notes.md)). Open: the React app,
+  passkeys, MCP and OAuth on the real sign-in with stored grants
 - Organizations, users, sign-in (passkey or password with second factor)
 - Read-only role for the tax advisor with an export package
 - Tax profile as dated history; Kleinunternehmer and standard VAT; guided
