@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "7b70812110b280e5";
+export const GENERATED_COMMANDS_VERSION = "91d610dcc7f54856";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -511,6 +511,9 @@ export interface CommandTypes {
     input: {
       limit?: number;
       beforeId?: string;
+      documentId?: string;
+      receiptId?: string;
+      kind?: "view" | "download" | "agent" | "export" | "send";
     };
     output: {
       entries: {
@@ -522,6 +525,7 @@ export interface CommandTypes {
         grantId: string | null;
         channel: "ui" | "api" | "mcp" | "mail" | "job";
         fileId: string;
+        kind: "view" | "download" | "agent" | "export" | "send";
         receiptId: string | null;
         documentId: string | null;
       }[];
@@ -716,8 +720,10 @@ export interface CommandTypes {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
         status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
         overdue: boolean;
         number: string | null;
+        revision: number;
         contactId: string;
         contactName: string;
         issueDate: string;
@@ -839,8 +845,10 @@ export interface CommandTypes {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
         status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
         overdue: boolean;
         number: string | null;
+        revision: number;
         contactId: string;
         contactName: string;
         issueDate: string;
@@ -989,8 +997,10 @@ export interface CommandTypes {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
       status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      reopened: boolean;
       overdue: boolean;
       number: string | null;
+      revision: number;
       contactId: string;
       contactName: string;
       issueDate: string;
@@ -1148,8 +1158,10 @@ export interface CommandTypes {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
       status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      reopened: boolean;
       overdue: boolean;
       number: string | null;
+      revision: number;
       contactId: string;
       contactName: string;
       issueDate: string;
@@ -1278,8 +1290,10 @@ export interface CommandTypes {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
         status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
         overdue: boolean;
         number: string | null;
+        revision: number;
         contactId: string;
         contactName: string;
         issueDate: string;
@@ -1413,12 +1427,72 @@ export interface CommandTypes {
         } | null;
       }[];
       numberToBe: string | null;
+      policy: "strict" | "until_released" | "with_warning";
+      revisions: {
+        revision: number;
+        isCurrent: boolean;
+        number: string;
+        issueDate: string;
+        grossTotal: number;
+        issuedAt: string;
+        issuedBy: {
+          type: string;
+          id: string;
+        };
+        supersededAt: string | null;
+        supersededBy: {
+          type: string;
+          id: string;
+        } | null;
+        supersededByRevision: number | null;
+        reason: string | null;
+        policy: ("strict" | "until_released" | "with_warning") | null;
+        leftMarie: {
+          left: boolean;
+          at: string | null;
+          kind: string | null;
+        };
+        pdfFileId: string;
+        structuredFileId: string | null;
+        contentHash: string;
+      }[];
+      reopen: {
+        allowed: boolean;
+        reasonCode: string;
+        requiresReason: boolean;
+        warning: {
+          [key: string]: string;
+        } | null;
+      };
+      reopenEpisode: {
+        id: string;
+        revision: number;
+        reopenedAt: string;
+        reopenedBy: {
+          type: string;
+          id: string;
+        };
+        reason: string | null;
+        policy: "strict" | "until_released" | "with_warning";
+        leftMarie: {
+          left: boolean;
+          at: string | null;
+          kind: string | null;
+        };
+        state: "open" | "cancelled" | "reissued";
+        closedAt: string | null;
+        closedBy: {
+          type: string;
+          id: string;
+        } | null;
+      } | null;
     };
   };
   /** The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
   "invoice.get_file": {
     input: {
       id: string;
+      revision?: number;
     };
     output: {
       fileId: string;
@@ -1429,7 +1503,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued invoice never changes: cancel it to correct it. */
+  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. */
   "invoice.issue": {
     input: {
       id: string;
@@ -1439,8 +1513,10 @@ export interface CommandTypes {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
       status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+      reopened: boolean;
       overdue: boolean;
       number: string | null;
+      revision: number;
       contactId: string;
       contactName: string;
       issueDate: string;
@@ -1575,8 +1651,10 @@ export interface CommandTypes {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
         status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
         overdue: boolean;
         number: string | null;
+        revision: number;
         contactId: string;
         contactName: string;
         issueDate: string;
@@ -1643,8 +1721,10 @@ export interface CommandTypes {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
         status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
         overdue: boolean;
         number: string | null;
+        revision: number;
         contactId: string;
         contactName: string;
         issueDate: string;
@@ -1808,6 +1888,317 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Reopen an issued invoice so that it can be corrected: it becomes `reopened`, keeps its number, and the draft commands (invoice.draft.update, invoice.validate, invoice.preview) work on it. Issue it again with invoice.issue (same number, next revision, the earlier revision stays stored) or put it back unchanged with invoice.reopen.cancel. It cannot be discarded. Allowed by the policy (invoice_policy.get): never under strict; under until_released only while no file of the revision left MARIE; under with_warning also afterwards, with a reason. Never with a payment recorded (posted or draft), after cancellation, or for a cancellation document. If the revision had left MARIE, the issue date becomes today (editable). */
+  "invoice.reopen": {
+    input: {
+      id: string;
+      reason?: string;
+    };
+    output: {
+      document: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
+        overdue: boolean;
+        number: string | null;
+        revision: number;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          isBusiness?: boolean;
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      episode: {
+        id: string;
+        revision: number;
+        reopenedAt: string;
+        reopenedBy: {
+          type: string;
+          id: string;
+        };
+        reason: string | null;
+        policy: "strict" | "until_released" | "with_warning";
+        leftMarie: {
+          left: boolean;
+          at: string | null;
+          kind: string | null;
+        };
+        state: "open" | "cancelled" | "reissued";
+        closedAt: string | null;
+        closedBy: {
+          type: string;
+          id: string;
+        } | null;
+      };
+    };
+  };
+  /** Put a reopened invoice back as the revision it was reopened from, exactly as issued: your edits are dropped, no new revision is made, the same PDF is the invoice again. The reopening is kept in the history (state cancelled) and logged. Use it when the correction is not needed after all. */
+  "invoice.reopen.cancel": {
+    input: {
+      id: string;
+    };
+    output: {
+      document: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
+        reopened: boolean;
+        overdue: boolean;
+        number: string | null;
+        revision: number;
+        contactId: string;
+        contactName: string;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          isBusiness?: boolean;
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      episode: {
+        id: string;
+        revision: number;
+        reopenedAt: string;
+        reopenedBy: {
+          type: string;
+          id: string;
+        };
+        reason: string | null;
+        policy: "strict" | "until_released" | "with_warning";
+        leftMarie: {
+          left: boolean;
+          at: string | null;
+          kind: string | null;
+        };
+        state: "open" | "cancelled" | "reissued";
+        closedAt: string | null;
+        closedBy: {
+          type: string;
+          id: string;
+        } | null;
+      };
+    };
+  };
   /** Read only: which tax code the country module suggests for a customer and a date of supply, with the reason in each language, the notes it brings, and every tax code that may be used on an invoice that day. Without a verified rule `suggestions` is empty and `noSuggestionReason` says why: the user chooses a code by hand. */
   "invoice.tax_suggestion": {
     input: {
@@ -1875,6 +2266,40 @@ export interface CommandTypes {
       numberToBe: string | null;
       embeddedXml: boolean;
       xmlSkippedReason: string | null;
+    };
+  };
+  /** How strict this organization is about changing an issued invoice: strict (never; correct by cancellation), until_released (default: reopen while the invoice has not left MARIE), with_warning (reopen also after it left MARIE, with a warning and a reason). `isDefault` is true until the first change. The history lists every change with who made it. */
+  "invoice_policy.get": {
+    input: {
+      historyLimit?: number;
+    };
+    output: {
+      policy: "strict" | "until_released" | "with_warning";
+      isDefault: boolean;
+      history: {
+        policy: "strict" | "until_released" | "with_warning";
+        previousPolicy: "strict" | "until_released" | "with_warning";
+        changedAt: string;
+        changedBy: {
+          type: string;
+          id: string;
+        };
+      }[];
+    };
+  };
+  /** Change the invoice policy of the organization. It applies from now on and does not rewrite what happened under the earlier policy. The change is recorded with the old and the new value and who made it. An agent always needs a human's approval for this. */
+  "invoice_policy.set": {
+    input: {
+      policy: "strict" | "until_released" | "with_warning";
+    };
+    output: {
+      policy: "strict" | "until_released" | "with_warning";
+      previousPolicy: "strict" | "until_released" | "with_warning";
+      changedAt: string;
+      changedBy: {
+        type: string;
+        id: string;
+      };
     };
   };
   /** Create a draft journal entry. Lines are signed integer minor units (debit positive, credit negative) and must sum to zero per currency; at least two lines. */
@@ -3624,8 +4049,12 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.record_payment": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
+  "invoice.reopen": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "invoice.reopen.cancel": { scope: "invoices:issue", risk: "book", inverse: "invoice.reopen" },
   "invoice.tax_suggestion": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.validate": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice_policy.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice_policy.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "journal.draft.create": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "journal.draft.discard": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.create" },
   "journal.get": { scope: "ledger:read", risk: "read", inverse: null },

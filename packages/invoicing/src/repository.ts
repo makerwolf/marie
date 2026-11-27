@@ -12,7 +12,7 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 /** Types this slice can create and issue; the others exist in the schema for later. */
 export type IssuableType = Extract<DocumentType, 'invoice' | 'cancellation'>;
 
-export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled'] as const;
+export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
 export const UNITS = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'] as const;
@@ -22,6 +22,12 @@ export const UNIT_CODES: Readonly<Record<Unit, string>> = { piece: 'C62', hour: 
 
 export const LANGUAGES = ['de-AT', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];
+
+/** How strict MARIE is about changing an issued invoice (ADR-0019). */
+export const INVOICE_POLICIES = ['strict', 'until_released', 'with_warning'] as const;
+export type InvoicePolicy = (typeof INVOICE_POLICIES)[number];
+/** What an organization has until it changes the policy. */
+export const DEFAULT_INVOICE_POLICY: InvoicePolicy = 'until_released';
 
 export interface ActorRef {
   readonly type: string;
@@ -234,8 +240,62 @@ export interface DocumentRecord {
   readonly contentHash: string | null;
   readonly issuedAt: string | null;
   readonly issuedBy: ActorRef | null;
+  /** The current revision: 0 for a draft, 1 once issued, +1 for every re-issue. */
+  readonly revision: number;
   readonly createdAt: string;
   readonly createdBy: ActorRef;
+}
+
+/** The first time a file of a revision was read in a way that takes it out of MARIE. */
+export interface LeftMarie {
+  readonly at: string;
+  /** `download`, `export`, `send` or `agent`. */
+  readonly kind: string;
+}
+
+/** One version of an issued invoice. Revisions are write-once; only the supersession mark is added, once. */
+export interface RevisionRecord {
+  readonly revision: number;
+  readonly number: string;
+  readonly issueDate: IsoDate;
+  readonly grossTotal: number;
+  readonly pdfFileId: string;
+  readonly structuredFileId: string | null;
+  readonly contentHash: string;
+  readonly issuedAt: string;
+  readonly issuedBy: ActorRef;
+  readonly isCurrent: boolean;
+  readonly supersededAt: string | null;
+  readonly supersededBy: ActorRef | null;
+  readonly supersededByRevision: number | null;
+  readonly supersedeReason: string | null;
+  /** The policy in force when the revision was reopened. */
+  readonly supersedePolicy: InvoicePolicy | null;
+  /** For the current revision: live from the access log. For a superseded one: as it was when it was reopened. */
+  readonly leftMarie: LeftMarie | null;
+}
+
+/** One reopening of an issued invoice, from the decision to its end. */
+export interface ReopenEpisode {
+  readonly id: string;
+  readonly documentId: string;
+  /** The revision that was reopened. */
+  readonly revision: number;
+  readonly reopenedAt: string;
+  readonly reopenedBy: ActorRef;
+  readonly reason: string | null;
+  readonly policy: InvoicePolicy;
+  readonly leftMarie: LeftMarie | null;
+  readonly state: 'open' | 'cancelled' | 'reissued';
+  readonly closedAt: string | null;
+  readonly closedBy: ActorRef | null;
+}
+
+export interface PolicyChange {
+  readonly policy: InvoicePolicy;
+  readonly previousPolicy: InvoicePolicy;
+  readonly changedAt: string;
+  readonly changedBy: ActorRef;
 }
 
 export type PaymentState = 'draft' | 'posted' | 'reversed';
@@ -343,7 +403,8 @@ export interface NewStoredFile {
 }
 
 export interface FreezeInput {
-  readonly allocation: AllocatedNumber;
+  /** The number taken from the sequence; `null` when a reopened invoice is issued again (its number never changes). */
+  readonly allocation: AllocatedNumber | null;
   readonly organization: OrganizationSnapshot;
   readonly contact: ContactSnapshot;
   readonly taxProfile: TaxProfileSnapshot;
@@ -387,12 +448,30 @@ export interface DocumentRepository {
 
   /** Draft to issued: stores the snapshots, the number and the rendered file, and freezes the row. */
   freeze(id: string, input: FreezeInput): Promise<DocumentDetail>;
+  // --- policy, revisions, reopening (ADR-0019) ---
+  currentPolicy(): Promise<InvoicePolicy>;
+  /** Records the change with the policy it replaces. */
+  setPolicy(policy: InvoicePolicy): Promise<PolicyChange>;
+  policyHistory(limit: number): Promise<readonly PolicyChange[]>;
+  /** Every revision of a document, oldest first; the left-MARIE state of the current one comes live from the access log. */
+  revisions(documentId: string): Promise<readonly RevisionRecord[]>;
+  /** Every reopen episode of a document, oldest first. */
+  episodes(documentId: string): Promise<readonly ReopenEpisode[]>;
+  /**
+   * Reopens the current revision of an issued invoice: records the episode (the database fills in the policy in force and
+   * whether the revision left MARIE, and refuses what the policy forbids) and moves the document to `reopened`.
+   */
+  reopen(documentId: string, input: { readonly reason: string | null }): Promise<ReopenEpisode>;
+  /** Puts a reopened invoice back as the revision it was reopened from, unchanged; no new revision. */
+  cancelReopen(documentId: string): Promise<DocumentDetail>;
   /** Links an issued cancellation to the invoice it cancels, which becomes `cancelled`. */
   linkCancellation(cancellationId: string, invoiceId: string): Promise<void>;
 
   addPayment(input: NewPayment): Promise<DocumentPayment>;
-  /** The file of an issued document (its PDF), with the key the store needs. */
-  getFile(documentId: string): Promise<{ readonly id: string; readonly sha256: string; readonly size: number; readonly mimeType: string; readonly originalName: string; readonly storageKey: string } | undefined>;
+  /** True when the header and the lines of a reopened invoice are exactly those of the revision it was reopened from. */
+  sameAsCurrentRevision(documentId: string): Promise<boolean>;
+  /** The file of an issued document (its PDF; of a given revision when `revision` is given), with the key the store needs. */
+  getFile(documentId: string, revision?: number): Promise<{ readonly id: string; readonly sha256: string; readonly size: number; readonly mimeType: string; readonly originalName: string; readonly storageKey: string } | undefined>;
   /** True if a draft or issued document uses the contact (an archived contact keeps its documents). */
   contactInUse(contactId: string): Promise<boolean>;
 }

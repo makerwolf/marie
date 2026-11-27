@@ -178,15 +178,24 @@ const contactSnapshotOutput = z.object({
   eInvoiceConsent: z.boolean(),
 });
 
+/**
+ * The status as clients know it. A reopened invoice is stored with the status `reopened` but reported as `issued` with
+ * `reopened: true` (it is still the issued invoice, with its number, until it is issued again), so clients that
+ * switch over the five states keep working; see docs/spikes/0026-invoice-reopen-notes.md.
+ */
 export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled']);
 
 export const documentOutput = z.object({
   id,
   type: z.enum(['estimate', 'invoice', 'deposit_invoice', 'final_invoice', 'credit_note', 'cancellation']),
   status: documentStatus,
+  /** The invoice was reopened and is being edited: its number is kept, it can be issued again (next revision) or restored. */
+  reopened: z.boolean(),
   /** Derived at read time from the due date: unpaid or partly paid and past due. Not stored. */
   overdue: z.boolean(),
   number: z.string().nullable(),
+  /** The current revision: 0 for a draft, 1 once issued, +1 for every re-issue after a reopening. */
+  revision: z.int(),
   contactId: id,
   contactName: z.string(),
   issueDate: isoDate,

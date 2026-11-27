@@ -19,7 +19,12 @@ import {
   type DocumentTotals,
   type DraftPatch,
   type FreezeInput,
+  type InvoicePolicy,
   type IssuableType,
+  type LeftMarie,
+  type PolicyChange,
+  type ReopenEpisode,
+  type RevisionRecord,
   type NewDocumentLine,
   type NewDraft,
   type NewPayment,
@@ -68,6 +73,12 @@ export function translateInvoicingDbError(error: unknown): unknown {
       return new InvoicingError('has_payments', message);
     case 'document_totals':
       return new InvoicingError('validation_failed', message);
+    case 'policy_strict':
+      return new InvoicingError('policy_strict', message);
+    case 'left_marie':
+      return new InvoicingError('left_marie', message);
+    case 'reason_required':
+      return new InvoicingError('reason_required', message);
     default:
       return error;
   }
@@ -329,6 +340,7 @@ interface DocumentRow {
   created_by_actor_type: string;
   created_by_actor_id: string;
   paid_amount?: number;
+  revision?: number | null;
 }
 
 interface LineRow {
@@ -374,6 +386,7 @@ const toSequence = (row: SequenceRow): NumberSequence => ({ id: row.id, scope: r
 
 function toRecord(row: DocumentRow): DocumentRecord {
   return {
+    revision: row.revision ?? 0,
     id: row.id,
     type: row.type,
     status: row.status,
@@ -438,6 +451,75 @@ const toPayment = (row: PaymentRow): DocumentPayment => ({
   createdAt: row.created_at.toISOString(),
 });
 
+interface PolicyRow {
+  policy: InvoicePolicy;
+  previous_policy: InvoicePolicy;
+  changed_at: Date;
+  changed_by_actor_type: string;
+  changed_by_actor_id: string;
+}
+
+const toPolicyChange = (row: PolicyRow): PolicyChange => ({
+  policy: row.policy,
+  previousPolicy: row.previous_policy,
+  changedAt: row.changed_at.toISOString(),
+  changedBy: { type: row.changed_by_actor_type, id: row.changed_by_actor_id },
+});
+
+interface RevisionRow {
+  revision: number;
+  number: string;
+  issue_date: string;
+  gross_total: number;
+  rendered_pdf_file_id: string;
+  structured_file_id: string | null;
+  content_hash: string;
+  issued_at: Date;
+  issued_by_actor_type: string;
+  issued_by_actor_id: string;
+  superseded_at: Date | null;
+  superseded_by_actor_type: string | null;
+  superseded_by_actor_id: string | null;
+  superseded_by_revision: number | null;
+  supersede_reason: string | null;
+  supersede_policy: InvoicePolicy | null;
+  left_marie: boolean | null;
+  left_marie_at: Date | null;
+  left_marie_kind: string | null;
+}
+
+interface EpisodeRow {
+  id: string;
+  document_id: string;
+  revision: number;
+  reopened_at: Date;
+  reopened_by_actor_type: string;
+  reopened_by_actor_id: string;
+  reason: string | null;
+  policy: InvoicePolicy;
+  left_marie: boolean;
+  left_marie_at: Date | null;
+  left_marie_kind: string | null;
+  state: 'open' | 'cancelled' | 'reissued';
+  closed_at: Date | null;
+  closed_by_actor_type: string | null;
+  closed_by_actor_id: string | null;
+}
+
+const toEpisode = (row: EpisodeRow): ReopenEpisode => ({
+  id: row.id,
+  documentId: row.document_id,
+  revision: row.revision,
+  reopenedAt: row.reopened_at.toISOString(),
+  reopenedBy: { type: row.reopened_by_actor_type, id: row.reopened_by_actor_id },
+  reason: row.reason,
+  policy: row.policy,
+  leftMarie: row.left_marie && row.left_marie_at !== null ? ({ at: row.left_marie_at.toISOString(), kind: row.left_marie_kind as string } satisfies LeftMarie) : null,
+  state: row.state,
+  closedAt: iso(row.closed_at),
+  closedBy: row.closed_by_actor_type === null || row.closed_by_actor_id === null ? null : { type: row.closed_by_actor_type, id: row.closed_by_actor_id },
+});
+
 export class PgDocumentRepository implements DocumentRepository {
   readonly #db: Db;
   readonly #organizationId: string;
@@ -499,7 +581,10 @@ export class PgDocumentRepository implements DocumentRepository {
 
   async get(id: string, options: { readonly forUpdate?: boolean } = {}): Promise<DocumentDetail | undefined> {
     const lock = options.forUpdate === true ? sql`FOR UPDATE` : sql``;
-    const row = (await sql<DocumentRow>`SELECT * FROM document WHERE organization_id = ${this.#organizationId} AND id = ${id} ${lock}`.execute(this.#db)).rows[0];
+    const row = (
+      await sql<DocumentRow>`SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision
+        FROM document d WHERE d.organization_id = ${this.#organizationId} AND d.id = ${id} ${lock}`.execute(this.#db)
+    ).rows[0];
     if (row === undefined) return undefined;
     const lines = (await sql<LineRow>`SELECT * FROM document_line WHERE organization_id = ${this.#organizationId} AND document_id = ${id} ORDER BY position`.execute(this.#db)).rows;
     const payments = (await sql<PaymentRow>`SELECT * FROM document_payment WHERE organization_id = ${this.#organizationId} AND document_id = ${id} ORDER BY id`.execute(this.#db)).rows;
@@ -520,7 +605,8 @@ export class PgDocumentRepository implements DocumentRepository {
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {
-    const status = filter.status === undefined ? sql`` : sql`AND d.status = ${filter.status}`;
+    // A reopened invoice is still the issued invoice for clients (see `documentStatus`).
+    const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
     const overdue = filter.overdueOn === undefined ? sql`` : sql`AND d.status IN ('issued', 'partly_paid') AND d.due_date < ${filter.overdueOn}`;
     const type = filter.type === undefined ? sql`` : sql`AND d.type = ${filter.type}`;
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;
@@ -529,7 +615,8 @@ export class PgDocumentRepository implements DocumentRepository {
     const after = filter.afterId === undefined ? sql`` : sql`AND d.id < ${filter.afterId}::uuid`;
     const rows = (
       await sql<DocumentRow>`
-        SELECT d.*, coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
+        SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
+          coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
         FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${contact} ${from} ${to} ${after}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
@@ -587,15 +674,116 @@ export class PgDocumentRepository implements DocumentRepository {
           VALUES (${this.#organizationId}, ${input.pdf.sha256}, ${input.pdf.size}, ${input.pdf.mimeType}, ${input.pdf.originalName}, ${input.pdf.storageKey}, 'generated', ${input.pdf.retainUntil}::date)
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
+      // A reopened invoice keeps its number: the number columns are not written again.
+      const numbering =
+        input.allocation === null
+          ? sql``
+          : sql`number = ${input.allocation.number}, number_sequence_id = ${input.allocation.sequenceId}, sequence_value = ${input.allocation.value}, sequence_year = ${input.allocation.year},`;
       const updated = await sql`
-        UPDATE document SET status = 'issued', number = ${input.allocation.number}, number_sequence_id = ${input.allocation.sequenceId},
-          sequence_value = ${input.allocation.value}, sequence_year = ${input.allocation.year},
+        UPDATE document SET status = 'issued', ${numbering}
           organization_snapshot = ${json(input.organization)}, contact_snapshot = ${json(input.contact)}, tax_profile_snapshot = ${json(input.taxProfile)},
           legal_notes = ${json(input.legalNotes)}, rendering = ${json(input.rendering)}, acknowledged_warnings = ${json(input.acknowledgedWarnings)},
           rendered_pdf_file_id = ${file.id}, content_hash = ${input.pdf.sha256}
-        WHERE organization_id = ${this.#organizationId} AND id = ${id} AND status = 'draft' RETURNING id`.execute(this.#db);
-      if (updated.rows.length === 0) throw new InvoicingError('wrong_status', 'Only a draft can be issued.');
+        WHERE organization_id = ${this.#organizationId} AND id = ${id} AND status IN ('draft', 'reopened') RETURNING id`.execute(this.#db);
+      if (updated.rows.length === 0) throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice can be issued.');
       return (await this.get(id)) as DocumentDetail;
+    });
+  }
+
+  // --- policy, revisions, reopening --------------------------------------------------------------------------------
+
+  async currentPolicy(): Promise<InvoicePolicy> {
+    return (await sql<{ policy: InvoicePolicy }>`SELECT invoice_policy_current() AS policy`.execute(this.#db)).rows[0]?.policy ?? 'until_released';
+  }
+
+  setPolicy(policy: InvoicePolicy): Promise<PolicyChange> {
+    return guarded(async () => {
+      const previous = await this.currentPolicy();
+      if (previous === policy) throw new InvoicingError('policy_unchanged', `The policy is ${policy} already.`);
+      const row = (
+        await sql<PolicyRow>`INSERT INTO invoice_policy_change (organization_id, policy, previous_policy) VALUES (${this.#organizationId}, ${policy}, ${previous}) RETURNING *`.execute(this.#db)
+      ).rows[0] as PolicyRow;
+      return toPolicyChange(row);
+    });
+  }
+
+  async policyHistory(limit: number): Promise<readonly PolicyChange[]> {
+    const rows = (await sql<PolicyRow>`SELECT * FROM invoice_policy_change WHERE organization_id = ${this.#organizationId} ORDER BY id DESC LIMIT ${limit}`.execute(this.#db)).rows;
+    return rows.map(toPolicyChange);
+  }
+
+  async revisions(documentId: string): Promise<readonly RevisionRecord[]> {
+    const rows = (
+      await sql<RevisionRow & { live_left_at: Date | null; live_left_kind: string | null }>`
+        SELECT r.*, l.left_at AS live_left_at, l.left_kind AS live_left_kind
+        FROM document_revision r
+        LEFT JOIN LATERAL document_file_left(r.organization_id, r.rendered_pdf_file_id) l ON r.superseded_at IS NULL
+        WHERE r.organization_id = ${this.#organizationId} AND r.document_id = ${documentId} ORDER BY r.revision`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({
+      revision: row.revision,
+      number: row.number,
+      issueDate: row.issue_date,
+      grossTotal: row.gross_total,
+      pdfFileId: row.rendered_pdf_file_id,
+      structuredFileId: row.structured_file_id,
+      contentHash: row.content_hash.trim(),
+      issuedAt: row.issued_at.toISOString(),
+      issuedBy: { type: row.issued_by_actor_type, id: row.issued_by_actor_id },
+      isCurrent: row.superseded_at === null,
+      supersededAt: iso(row.superseded_at),
+      supersededBy: row.superseded_by_actor_type === null || row.superseded_by_actor_id === null ? null : { type: row.superseded_by_actor_type, id: row.superseded_by_actor_id },
+      supersededByRevision: row.superseded_by_revision,
+      supersedeReason: row.supersede_reason,
+      supersedePolicy: row.supersede_policy,
+      leftMarie:
+        row.superseded_at === null
+          ? row.live_left_at === null ? null : { at: row.live_left_at.toISOString(), kind: row.live_left_kind as string }
+          : row.left_marie === true && row.left_marie_at !== null ? { at: row.left_marie_at.toISOString(), kind: row.left_marie_kind as string } : null,
+    }));
+  }
+
+  async episodes(documentId: string): Promise<readonly ReopenEpisode[]> {
+    const rows = (await sql<EpisodeRow>`SELECT * FROM document_reopen WHERE organization_id = ${this.#organizationId} AND document_id = ${documentId} ORDER BY id`.execute(this.#db)).rows;
+    return rows.map(toEpisode);
+  }
+
+  reopen(documentId: string, input: { readonly reason: string | null }): Promise<ReopenEpisode> {
+    return guarded(async () => {
+      // The trigger locks the document, looks at the policy, the payments and the access log, and fills in what it found.
+      const row = (
+        await sql<EpisodeRow>`
+          INSERT INTO document_reopen (organization_id, document_id, revision, reason, policy, left_marie)
+          VALUES (${this.#organizationId}, ${documentId}, (SELECT max(revision) FROM document_revision WHERE organization_id = ${this.#organizationId} AND document_id = ${documentId}),
+                  ${input.reason}, 'until_released', false)
+          RETURNING *`.execute(this.#db)
+      ).rows[0] as EpisodeRow;
+      await sql`UPDATE document SET status = 'reopened' WHERE organization_id = ${this.#organizationId} AND id = ${documentId} AND status = 'issued'`.execute(this.#db);
+      return toEpisode(row);
+    });
+  }
+
+  cancelReopen(documentId: string): Promise<DocumentDetail> {
+    return guarded(async () => {
+      const org = this.#organizationId;
+      const episode = (await sql<EpisodeRow>`SELECT * FROM document_reopen WHERE organization_id = ${org} AND document_id = ${documentId} AND state = 'open'`.execute(this.#db)).rows[0];
+      if (episode === undefined) throw new InvoicingError('not_reopened', 'The invoice is not reopened.');
+      await sql`
+        UPDATE document d SET contact_id = r.contact_id, issue_date = r.issue_date, service_date_from = r.service_date_from, service_date_to = r.service_date_to, due_date = r.due_date,
+          currency = r.currency, language = r.language, price_mode = r.price_mode, header_text = r.header_text, footer_text = r.footer_text, payment_terms = r.payment_terms,
+          net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals
+        FROM document_revision r
+        WHERE d.organization_id = ${org} AND d.id = ${documentId} AND r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = ${episode.revision}`.execute(this.#db);
+      await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
+      await sql`
+        INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
+          tax_rate_bp, unit_price_net, discount_net, net, tax, gross)
+        SELECT ${org}, ${documentId}, l.position, l.description, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
+          l.tax_rate_bp, l.unit_price_net, l.discount_net, l.net, l.tax, l.gross
+        FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
+        WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);
+      await sql`UPDATE document SET status = 'issued' WHERE organization_id = ${org} AND id = ${documentId} AND status = 'reopened'`.execute(this.#db);
+      return (await this.get(documentId)) as DocumentDetail;
     });
   }
 
@@ -617,12 +805,31 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
-  async getFile(documentId: string) {
+  async sameAsCurrentRevision(documentId: string): Promise<boolean> {
     const row = (
-      await sql<{ id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string }>`
+      await sql<{ same: boolean }>`
+        SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, document_lines_json(d.organization_id, d.id))
+               IS NOT DISTINCT FROM
+               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.lines) AS same
+        FROM document d
+        JOIN document_reopen e ON e.organization_id = d.organization_id AND e.document_id = d.id AND e.state = 'open'
+        JOIN document_revision r ON r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = e.revision
+        WHERE d.organization_id = ${this.#organizationId} AND d.id = ${documentId}`.execute(this.#db)
+    ).rows[0];
+    return row?.same ?? false;
+  }
+
+  async getFile(documentId: string, revision?: number) {
+    const row = (
+      revision === undefined
+        ? await sql<{ id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string }>`
         SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key
         FROM document d JOIN file f ON f.organization_id = d.organization_id AND f.id = d.rendered_pdf_file_id
         WHERE d.organization_id = ${this.#organizationId} AND d.id = ${documentId}`.execute(this.#db)
+        : await sql<{ id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string }>`
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key
+        FROM document_revision r JOIN file f ON f.organization_id = r.organization_id AND f.id = r.rendered_pdf_file_id
+        WHERE r.organization_id = ${this.#organizationId} AND r.document_id = ${documentId} AND r.revision = ${revision}`.execute(this.#db)
     ).rows[0];
     return row === undefined ? undefined : { id: row.id, sha256: row.sha256.trim(), size: row.size_bytes, mimeType: row.mime_type, originalName: row.original_name, storageKey: row.storage_key };
   }
@@ -653,6 +860,10 @@ export class PgFileLocator implements FileLocator {
         UNION ALL
         SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, d.id AS owner_id
         FROM file f JOIN document d ON d.organization_id = f.organization_id AND d.rendered_pdf_file_id = f.id
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
+        UNION
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, r.document_id AS owner_id
+        FROM file f JOIN document_revision r ON r.organization_id = f.organization_id AND r.rendered_pdf_file_id = f.id
         WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}`.execute(this.#db)
     ).rows[0];
     if (row === undefined) return undefined;

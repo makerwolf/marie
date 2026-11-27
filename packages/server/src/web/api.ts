@@ -409,10 +409,14 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const fileId = info.segments[3] as string;
     if (!signed.scopes.has('files:read')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
     const context = commandContext(signed);
+    // Without the parameter the bytes are for the application's own viewer (a `view`, shown inline). `?download=1` is an
+    // explicit download by the person (`download`, an attachment); only that counts as the file leaving MARIE. The browser
+    // can of course save a view by its own means: nothing can prevent that, and the distinction does not pretend to.
+    const download = info.url.searchParams.get('download') === '1';
     let content;
     try {
       // Authorised, read and logged in one transaction: no bytes leave without an entry in the file access log.
-      content = await unitOfWork.run(context, (scope) => readFileContent({ ...context, tx: scope.tx }, fileId));
+      content = await unitOfWork.run(context, (scope) => readFileContent({ ...context, tx: scope.tx }, fileId, { kind: download ? 'download' : 'view' }));
     } catch (error) {
       if (error instanceof FileError && error.code === 'file_not_found') throw new HttpError(404, 'file_not_found', 'No such file.');
       return internalError(res, 'GET /api/files', error instanceof FileError ? new Error(`${error.code}: ${error.message}`) : error);
@@ -421,7 +425,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     // that no longer agrees as an opaque download.
     const sniffed = sniffMimeType(content.bytes);
     const type = sniffed !== undefined && sniffed === content.file.mimeType ? sniffed : 'application/octet-stream';
-    const inline = INLINE_TYPES.has(type);
+    const inline = !download && INLINE_TYPES.has(type);
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': content.bytes.length,

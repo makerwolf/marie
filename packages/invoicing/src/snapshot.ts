@@ -44,9 +44,11 @@ export interface DocumentView {
   readonly lines: readonly DocumentLineRecord[];
   /** The invoice a cancellation cancels. */
   readonly cancels: { readonly number: string; readonly issueDate: string } | null;
+  /** An invoice issued again that replaces a version which had left MARIE: the date of that version. */
+  readonly replaces?: { readonly issueDate: string } | null;
 }
 
-export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels']): DocumentView {
+export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'], replaces: DocumentView['replaces'] = null): DocumentView {
   return {
     type: document.type === 'cancellation' ? 'cancellation' : 'invoice',
     number: document.number,
@@ -63,6 +65,7 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
     totals: document.totals,
     lines: document.lines,
     cancels,
+    replaces,
   };
 }
 
@@ -122,6 +125,7 @@ export function factsOf(view: DocumentView, seller: InvoiceParty, buyer: Invoice
     taxTotal: view.totals.tax,
     grossTotal: view.totals.gross,
     ...(view.cancels !== null && { cancels: view.cancels }),
+    ...(view.replaces !== null && view.replaces !== undefined && { replaces: view.replaces }),
   };
 }
 
@@ -278,7 +282,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   const notesText = notes.filter((note) => !Object.values(exemptionReasons).includes(note.texts[view.language] ?? '')).map((note) => note.texts[view.language] ?? '');
   const invoice: Invoice = {
     number: view.number,
-    typeCode: cancellation ? '381' : '380',
+    // A corrected invoice with the same number: 384 and a reference to the preceding version (BG-3), the same number and its date.
+    typeCode: cancellation ? '381' : view.replaces != null ? '384' : '380',
     issueDate: view.issueDate,
     deliveryDate: view.serviceTo,
     ...(view.serviceFrom !== view.serviceTo && { servicePeriod: { from: view.serviceFrom, to: view.serviceTo } }),
@@ -292,6 +297,7 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     ...(notesText.length > 0 && { notes: notesText }),
     ...(Object.keys(exemptionReasons).length > 0 && { exemptionReasons }),
     ...(view.cancels !== null && { precedingInvoice: view.cancels }),
+    ...(view.replaces != null && { precedingInvoice: { number: view.number, issueDate: view.replaces.issueDate } }),
     lines: invoiceLines,
   };
   return { invoice };

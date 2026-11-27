@@ -37,6 +37,8 @@ export async function readStoredFile(
   }
   const { actor } = context;
   await context.tx.get(FILE_ACCESS_LOG).record({
+    // Bytes handed out by a command are a download (the web app's viewer reads through the file endpoint as a view).
+    kind: actor.type === 'agent' ? 'agent' : 'download',
     actorType: actor.type,
     actorId: actor.id,
     ...(actor.onBehalfOfUserId !== undefined && { onBehalfOfUserId: actor.onBehalfOfUserId }),

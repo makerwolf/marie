@@ -458,6 +458,11 @@ export interface InvoiceFacts {
   readonly grossTotal: MinorUnits;
   /** A cancellation names the invoice it cancels. */
   readonly cancels?: { readonly number: string; readonly issueDate: IsoDate } | undefined;
+  /**
+   * An invoice issued again under the same number replaces a version that had already left the business: the date of
+   * that earlier version. The document then carries a note saying so.
+   */
+  readonly replaces?: { readonly issueDate: IsoDate } | undefined;
 }
 
 export interface InvoiceContext {

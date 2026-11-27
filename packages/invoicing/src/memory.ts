@@ -6,6 +6,7 @@
  */
 import { InvoicingError } from './errors.js';
 import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
+import { DEFAULT_INVOICE_POLICY } from './repository.js';
 import type {
   ActorRef,
   AllocatedNumber,
@@ -19,6 +20,11 @@ import type {
   DocumentRepository,
   DocumentStatus,
   DocumentSummary,
+  InvoicePolicy,
+  LeftMarie,
+  PolicyChange,
+  ReopenEpisode,
+  RevisionRecord,
   IssuableType,
   NumberSequence,
   OrganizationProfile,
@@ -35,6 +41,8 @@ export interface MemoryOptions {
   readonly newId?: () => string;
   /** What the numbering of a pattern is checked against; the country module's constraints. */
   readonly constraints: Parameters<typeof parsePattern>[2];
+  /** When a file of a revision first left MARIE, from the file access log; the in-memory tests wire their log in here. */
+  readonly leftMarie?: (fileId: string) => Promise<LeftMarie | null>;
 }
 
 let counter = 0;
@@ -48,6 +56,15 @@ interface StoredDocument {
   lines: DocumentLineRecord[];
   payments: Array<Omit<DocumentPayment, 'state'>>;
   file: { id: string; sha256: string; size: number; mimeType: string; originalName: string; storageKey: string } | undefined;
+  revisions: StoredRevision[];
+  episodes: ReopenEpisode[];
+}
+
+/** A revision as the database keeps it: the frozen content, plus the supersession mark once there is one. */
+interface StoredRevision {
+  record: Omit<RevisionRecord, 'isCurrent'>;
+  frozen: { record: DocumentRecord; lines: DocumentLineRecord[] };
+  file: { id: string; sha256: string; size: number; mimeType: string; originalName: string; storageKey: string };
 }
 
 interface StoredSequence extends NumberSequence {
@@ -69,6 +86,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
   const links: Array<{ from: string; to: string; relation: 'cancels' }> = [];
+  const policyChanges: PolicyChange[] = [];
+  const noLeft = async (): Promise<LeftMarie | null> => null;
+  const leftOf = options.leftMarie ?? noLeft;
 
   const profiles: OrganizationProfileRepository = {
     current: async () => profileRows.at(-1),
@@ -129,7 +149,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
   async function statusOf(stored: StoredDocument, payments: readonly DocumentPayment[]): Promise<DocumentStatus> {
     const { record } = stored;
-    if (record.status === 'draft' || record.status === 'cancelled') return record.status;
+    if (record.status === 'draft' || record.status === 'cancelled' || record.status === 'reopened') return record.status;
     const paid = paidOf(payments);
     return paid === 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
   }
@@ -141,6 +161,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return {
       ...stored.record,
       status,
+      revision: stored.revisions.length,
       lines: stored.lines,
       payments,
       links: links
@@ -158,7 +179,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   function draftOf(documentId: string): StoredDocument {
     const stored = documentRows.get(documentId);
     if (stored === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
-    if (stored.record.status !== 'draft') throw new InvoicingError('frozen', 'An issued document cannot be changed.');
+    if (stored.record.status !== 'draft' && stored.record.status !== 'reopened') throw new InvoicingError('frozen', 'An issued document cannot be changed.');
     return stored;
   }
 
@@ -194,10 +215,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         contentHash: null,
         issuedAt: null,
         issuedBy: null,
+        revision: 0,
         createdAt: now().toISOString(),
         createdBy: actor,
       };
-      const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined };
+      const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined, revisions: [], episodes: [] };
       documentRows.set(record.id, stored);
       return detail(stored);
     },
@@ -212,7 +234,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
 
     async discardDraft(documentId) {
-      draftOf(documentId);
+      if (draftOf(documentId).record.status === 'reopened') throw new InvoicingError('number_consumed', 'A reopened invoice keeps its number; issue it again or restore it, it cannot be discarded.');
       documentRows.delete(documentId);
     },
 
@@ -228,14 +250,14 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
         const { record } = stored;
-        if (filter.status !== undefined && status !== filter.status) continue;
+        if (filter.status !== undefined && status !== filter.status && !(filter.status === 'issued' && status === 'reopened')) continue;
         if (filter.overdueOn !== undefined && !((status === 'issued' || status === 'partly_paid') && record.dueDate !== null && record.dueDate < filter.overdueOn)) continue;
         if (filter.type !== undefined && record.type !== filter.type) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
         if (filter.from !== undefined && record.issueDate < filter.from) continue;
         if (filter.to !== undefined && record.issueDate > filter.to) continue;
         if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
-        rows.push({ ...record, status, paidAmount: paidOf(payments) });
+        rows.push({ ...record, status, revision: stored.revisions.length, paidAmount: paidOf(payments) });
         if (rows.length === filter.limit) break;
       }
       return rows;
@@ -282,12 +304,14 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async freeze(documentId, input) {
       const stored = draftOf(documentId);
+      const reissue = stored.record.status === 'reopened';
+      if (reissue && stored.record.contentHash === input.pdf.sha256) throw new InvoicingError('nothing_changed', 'Nothing changed; restore the invoice instead of issuing it again.');
       const fileId = id();
       stored.file = { id: fileId, ...input.pdf };
       stored.record = {
         ...stored.record,
         status: 'issued',
-        number: input.allocation.number,
+        number: input.allocation === null ? stored.record.number : input.allocation.number,
         organizationSnapshot: { ...input.organization },
         contactSnapshot: input.contact,
         taxProfileSnapshot: input.taxProfile,
@@ -299,6 +323,110 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         issuedAt: now().toISOString(),
         issuedBy: actor,
       };
+      const revisionNumber = stored.revisions.length + 1;
+      const episode = stored.episodes.find((candidate) => candidate.state === 'open');
+      if (reissue && episode !== undefined) {
+        const superseded = stored.revisions[episode.revision - 1] as StoredRevision;
+        superseded.record = {
+          ...superseded.record,
+          supersededAt: now().toISOString(),
+          supersededBy: actor,
+          supersededByRevision: revisionNumber,
+          supersedeReason: episode.reason,
+          supersedePolicy: episode.policy,
+          leftMarie: episode.leftMarie,
+        };
+        stored.episodes = stored.episodes.map((candidate) => (candidate === episode ? { ...candidate, state: 'reissued' as const, closedAt: now().toISOString(), closedBy: actor } : candidate));
+      }
+      stored.revisions.push({
+        record: {
+          revision: revisionNumber,
+          number: stored.record.number as string,
+          issueDate: stored.record.issueDate,
+          grossTotal: stored.record.grossTotal,
+          pdfFileId: fileId,
+          structuredFileId: null,
+          contentHash: input.pdf.sha256,
+          issuedAt: stored.record.issuedAt as string,
+          issuedBy: actor,
+          supersededAt: null,
+          supersededBy: null,
+          supersededByRevision: null,
+          supersedeReason: null,
+          supersedePolicy: null,
+          leftMarie: null,
+        },
+        frozen: { record: { ...stored.record }, lines: [...stored.lines] },
+        file: { id: fileId, ...input.pdf },
+      });
+      return detail(stored);
+    },
+
+    currentPolicy: async () => policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY,
+
+    async setPolicy(policy: InvoicePolicy) {
+      const previous = policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY;
+      if (previous === policy) throw new InvoicingError('policy_unchanged', `The policy is ${policy} already.`);
+      const change: PolicyChange = { policy, previousPolicy: previous, changedAt: now().toISOString(), changedBy: actor };
+      policyChanges.push(change);
+      return change;
+    },
+
+    policyHistory: async (limit) => [...policyChanges].reverse().slice(0, limit),
+
+    async revisions(documentId) {
+      const stored = documentRows.get(documentId);
+      if (stored === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
+      const result: RevisionRecord[] = [];
+      for (const revision of stored.revisions) {
+        const isCurrent = revision.record.revision === stored.revisions.length;
+        result.push({ ...revision.record, isCurrent, leftMarie: isCurrent ? await leftOf(revision.file.id) : revision.record.leftMarie });
+      }
+      return result;
+    },
+
+    episodes: async (documentId) => [...(documentRows.get(documentId)?.episodes ?? [])],
+
+    async reopen(documentId, input) {
+      const stored = documentRows.get(documentId);
+      if (stored === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
+      const payments = await paymentsOf(stored);
+      const status = await statusOf(stored, payments);
+      const revision = stored.revisions.at(-1);
+      if (status !== 'issued' || revision === undefined) throw new InvoicingError('wrong_status', `Only an issued invoice can be reopened (it is ${status}).`);
+      if (payments.some((payment) => payment.state !== 'reversed')) throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first.');
+      const policy = policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY;
+      const left = await leftOf(revision.file.id);
+      if (policy === 'strict') throw new InvoicingError('policy_strict', 'The invoice policy is strict.');
+      if (left !== null && policy === 'until_released') throw new InvoicingError('left_marie', `The invoice has left MARIE (${left.kind}).`);
+      if (left !== null && (input.reason === null || input.reason.trim() === '')) throw new InvoicingError('reason_required', 'A reason is required to reopen an invoice that has left MARIE.');
+      const episode: ReopenEpisode = {
+        id: id(),
+        documentId,
+        revision: revision.record.revision,
+        reopenedAt: now().toISOString(),
+        reopenedBy: actor,
+        reason: input.reason,
+        policy,
+        leftMarie: left,
+        state: 'open',
+        closedAt: null,
+        closedBy: null,
+      };
+      stored.episodes.push(episode);
+      stored.record = { ...stored.record, status: 'reopened' };
+      return episode;
+    },
+
+    async cancelReopen(documentId) {
+      const stored = documentRows.get(documentId);
+      const episode = stored?.episodes.find((candidate) => candidate.state === 'open');
+      if (stored === undefined || episode === undefined) throw new InvoicingError('not_reopened', 'The invoice is not reopened.');
+      const revision = stored.revisions[episode.revision - 1] as StoredRevision;
+      stored.record = { ...revision.frozen.record, status: 'issued' };
+      stored.lines = [...revision.frozen.lines];
+      stored.file = revision.file;
+      stored.episodes = stored.episodes.map((candidate) => (candidate === episode ? { ...candidate, state: 'cancelled' as const, closedAt: now().toISOString(), closedBy: actor } : candidate));
       return detail(stored);
     },
 
@@ -317,7 +445,19 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return { ...payment, state: 'draft' as const };
     },
 
-    getFile: async (documentId) => documentRows.get(documentId)?.file,
+    getFile: async (documentId, revision) => {
+      const stored = documentRows.get(documentId);
+      return revision === undefined ? stored?.file : stored?.revisions[revision - 1]?.file;
+    },
+
+    async sameAsCurrentRevision(documentId) {
+      const stored = documentRows.get(documentId);
+      const episode = stored?.episodes.find((candidate) => candidate.state === 'open');
+      if (stored === undefined || episode === undefined) return false;
+      const frozen = (stored.revisions[episode.revision - 1] as StoredRevision).frozen;
+      const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals];
+      return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines);
+    },
 
     async contactInUse(contactId) {
       return [...documentRows.values()].some((stored) => stored.record.contactId === contactId);

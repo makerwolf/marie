@@ -1,4 +1,4 @@
-import type { FileAccessEntry, FileAccessLog, FileAccessRecord } from '@marie/files';
+import type { FileAccessEntry, FileAccessLog, FileAccessQuery, FileAccessRecord } from '@marie/files';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
 
@@ -14,6 +14,7 @@ interface Row {
   file_id: string;
   receipt_id: string | null;
   document_id: string | null;
+  kind: 'view' | 'download' | 'agent' | 'export' | 'send';
 }
 
 /** The file access log of one organization, inside the transaction of the unit of work (migration 0009). */
@@ -28,16 +29,19 @@ export class PgFileAccessLog implements FileAccessLog {
 
   async record(entry: FileAccessEntry): Promise<void> {
     await sql`
-      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id)
+      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id, kind)
       VALUES (${this.#organizationId}, now(), ${entry.actorType}, ${entry.actorId}, ${entry.onBehalfOfUserId ?? null},
-              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId ?? null}, ${entry.documentId ?? null})`.execute(this.#db);
+              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId ?? null}, ${entry.documentId ?? null}, ${entry.kind})`.execute(this.#db);
   }
 
-  async list(options: { readonly limit: number; readonly beforeId?: string | undefined }): Promise<readonly FileAccessRecord[]> {
+  async list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]> {
     const before = options.beforeId === undefined ? sql`` : sql`AND id < ${options.beforeId}`;
+    const document = options.documentId === undefined ? sql`` : sql`AND document_id = ${options.documentId}::uuid`;
+    const receipt = options.receiptId === undefined ? sql`` : sql`AND receipt_id = ${options.receiptId}::uuid`;
+    const kind = options.kind === undefined ? sql`` : sql`AND kind = ${options.kind}`;
     const rows = (
       await sql<Row>`
-        SELECT * FROM file_access_log WHERE organization_id = ${this.#organizationId} ${before}
+        SELECT * FROM file_access_log WHERE organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${kind}
         ORDER BY id DESC LIMIT ${options.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({
@@ -52,6 +56,7 @@ export class PgFileAccessLog implements FileAccessLog {
       fileId: row.file_id,
       ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
       ...(row.document_id !== null && { documentId: row.document_id }),
+      kind: row.kind,
     }));
   }
 }

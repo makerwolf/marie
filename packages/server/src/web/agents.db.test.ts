@@ -496,6 +496,66 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       // reading the issued PDF is a read (files:read): allowed, and logged like every other read
       expect((await fetch(app.origin + `/api/files/${issued.pdfFileId}`, { headers: { cookie: reader.cookie as string, 'x-forwarded-for': reader.address } })).status).toBe(200);
     });
+
+    it('tells a view inside the application from a download in the access log; only the download (and an agent) takes the invoice out of MARIE', async () => {
+      const api = new Api(app.origin);
+      await signIn(api, owner);
+      const customer = (await api.command('contact.create', { name: 'Reopen GmbH', addressLine1: 'Ring 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU87654321' })).json.contact;
+      const issueOne = async () => {
+        const draft = (await api.command('invoice.draft.create', { contactId: customer.id, issueDate: '2026-04-12', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ description: 'Porträt', unitPrice: 500_00 }] })).json;
+        return (await api.command('invoice.issue', { id: draft.id })).json;
+      };
+      const read = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });
+
+      // 1. the viewer: no parameter, shown inline, logged as a view
+      const viewed = await issueOne();
+      const inline = await read(`/api/files/${viewed.pdfFileId}`);
+      expect(inline.status).toBe(200);
+      expect(inline.headers.get('content-disposition')).toMatch(/^inline/u);
+      await inline.arrayBuffer();
+      let entries = (await api.command('file_access.list', { documentId: viewed.id })).json.entries;
+      expect(entries.map((entry: { kind: string }) => entry.kind)).toEqual(['view']);
+      let state = (await api.command('invoice.get', { id: viewed.id })).json;
+      expect(state.reopen).toMatchObject({ allowed: true, reasonCode: 'ok' });
+      expect(state.revisions[0].leftMarie).toEqual({ left: false, at: null, kind: null });
+
+      // 2. an explicit download: an attachment, logged as a download, and the invoice has left
+      const download = await read(`/api/files/${viewed.pdfFileId}?download=1`);
+      expect(download.status).toBe(200);
+      expect(download.headers.get('content-disposition')).toMatch(/^attachment/u);
+      await download.arrayBuffer();
+      entries = (await api.command('file_access.list', { documentId: viewed.id })).json.entries;
+      expect(entries.map((entry: { kind: string }) => entry.kind)).toEqual(['download', 'view']);
+      expect((await api.command('file_access.list', { documentId: viewed.id, kind: 'download' })).json.entries).toHaveLength(1);
+      state = (await api.command('invoice.get', { id: viewed.id })).json;
+      expect(state.reopen).toMatchObject({ allowed: false, reasonCode: 'left_marie' });
+      expect(state.revisions[0].leftMarie).toMatchObject({ left: true, kind: 'download' });
+      const refusal = await api.command('invoice.reopen', { id: viewed.id, reason: 'x' });
+      expect([refusal.status, refusal.json.error.code]).toEqual([422, 'left_marie']);
+
+      // 3. an agent: reopening is held for the human, with number, recipient, policy and the left-MARIE state; fetching the PDF counts
+      const second = await issueOne();
+      const { client } = await agent(app, owner, ['invoices:read', 'invoices:issue', 'files:read']);
+      const held = structured(await client.callTool({ name: 'invoice.reopen', arguments: { id: second.id, reason: 'Tippfehler' } }));
+      expect(held['status']).toBe('confirmation_required');
+      expect(held['preview'].wouldReopen).toMatchObject({ number: second.number, policy: 'until_released', leftMarie: { left: false }, decision: { allowed: true }, recipient: { name: 'Reopen GmbH' } });
+      const reopened = await api.post(`/api/pending-actions/${held['pendingActionId']}/approve`);
+      expect(reopened.status).toBe(200);
+      expect(reopened.json.document.reopened).toBe(true);
+      await api.command('invoice.reopen.cancel', { id: second.id });
+      const bytes = structured(await client.callTool({ name: 'invoice.get_file', arguments: { id: second.id } }));
+      expect(Buffer.from(bytes['contentBase64'], 'base64').subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      entries = (await api.command('file_access.list', { documentId: second.id })).json.entries;
+      expect(entries[0]).toMatchObject({ kind: 'agent', actorType: 'agent' });
+      state = (await api.command('invoice.get', { id: second.id })).json;
+      expect(state.revisions[0].leftMarie).toMatchObject({ left: true, kind: 'agent' });
+      expect((await api.command('invoice.reopen', { id: second.id })).json.error.code).toBe('left_marie');
+      // changing the policy is held for a human as well
+      const policy = structured(await client.callTool({ name: 'invoice_policy.set', arguments: { policy: 'with_warning' } }));
+      expect(policy['status']).toBe('confirmation_required');
+      expect(policy['preview'].wouldChangePolicy).toMatchObject({ from: 'until_released', to: 'with_warning' });
+      expect((await api.command('invoice_policy.get', {})).json.policy).toBe('until_released');
+    });
   });
 
   describe('start-up', () => {
