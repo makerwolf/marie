@@ -62,6 +62,7 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
         if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Payments are recorded on invoices.');
         if (document.status === 'draft') throw new InvoicingError('wrong_status', 'Issue the invoice first; a draft cannot be paid.');
         if (document.status === 'cancelled') throw new InvoicingError('wrong_status', 'The invoice is cancelled.');
+        if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (invoice.issue) or restore it (invoice.reopen.cancel) first.');
         if (document.status === 'paid') throw new InvoicingError('overpayment', 'The invoice is paid in full.');
         const counted = document.payments.filter((payment) => payment.state !== 'reversed');
         const reserved = counted.reduce((sum, payment) => sum + payment.amount, 0);

@@ -178,7 +178,7 @@ const contactSnapshotOutput = z.object({
   eInvoiceConsent: z.boolean(),
 });
 
-export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled']);
+export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened']);
 
 export const documentOutput = z.object({
   id,
@@ -187,6 +187,8 @@ export const documentOutput = z.object({
   /** Derived at read time from the due date: unpaid or partly paid and past due. Not stored. */
   overdue: z.boolean(),
   number: z.string().nullable(),
+  /** The current revision: 0 for a draft, 1 once issued, +1 for every re-issue after a reopening. */
+  revision: z.int(),
   contactId: id,
   contactName: z.string(),
   issueDate: isoDate,

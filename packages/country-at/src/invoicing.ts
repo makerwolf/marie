@@ -42,6 +42,7 @@ export const AT_TAX_CODES = {
 
 export const NOTE_SMALL_BUSINESS = 'AT:invoice_note.small_business';
 export const NOTE_RECIPIENT_LIABLE = 'AT:invoice_note.recipient_liable';
+export const NOTE_REPLACES_EARLIER = 'AT:invoice_note.replaces_earlier_version';
 
 /**
  * The 27 member states by ISO 3166-1 alpha-2 code. Read on 2026-11-26 at
@@ -121,6 +122,10 @@ export function simplified(document: InvoiceFacts, context: InvoiceContext): boo
 
 // --- notes -----------------------------------------------------------------------------------------------------------
 
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const germanDate = (iso: IsoDate): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+const englishDate = (iso: IsoDate): string => `${Number(iso.slice(8, 10))} ${MONTHS_EN[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7)} ${iso.slice(0, 4)}`;
+
 function notesFor(document: InvoiceFacts, context: InvoiceContext): InvoiceNote[] {
   assertKnown(context.on);
   const notes: InvoiceNote[] = [];
@@ -130,6 +135,18 @@ function notesFor(document: InvoiceFacts, context: InvoiceContext): InvoiceNote[
       texts: text('Umsatzsteuerfrei aufgrund der Kleinunternehmerregelung.', 'Exempt from VAT under the small-business scheme.'),
       wordingNeedsReview: true,
       source: SRC.netAndRate,
+    });
+  }
+  if (document.replaces !== undefined) {
+    // MARIE's proposal (ADR-0019); the law prescribes no wording. A corrected invoice is what the recipient is to rely on (§ 11 Abs 12 UStG).
+    notes.push({
+      key: NOTE_REPLACES_EARLIER,
+      texts: {
+        'de-AT': `Berichtigte Rechnung. Ersetzt die Fassung vom ${germanDate(document.replaces.issueDate)}.`,
+        en: `Corrected invoice. Replaces the version of ${englishDate(document.replaces.issueDate)}.`,
+      },
+      wordingNeedsReview: true,
+      source: SRC.taxShownNotOwed,
     });
   }
   if (hasEuReverseCharge(document)) {

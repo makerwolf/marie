@@ -3,123 +3,11 @@
  * check, issuing, cancelling, payments and the risk classes. The database rules (triggers, gapless numbers under
  * concurrency, tenant isolation) and the HTTP and MCP paths are in invoicing.db.test.ts.
  */
-import {
-  CommandExecutor,
-  CommandRegistry,
-  CountryRegistry,
-  InMemoryAuditLog,
-  InMemoryPendingActionStore,
-  StoreRegistryHandle,
-  type Actor,
-  type CommandContext,
-  type UnitOfWork,
-} from '@marie/core';
-import { austria } from '@marie/country-at';
-import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type PaymentState } from '@marie/invoicing';
-import {
-  FILING_STORE,
-  InMemoryFilingRepository,
-  InMemoryLedgerRepository,
-  InMemoryOrganizationRepository,
-  InMemoryTaxProfileRepository,
-  LEDGER_STORE,
-  ORGANIZATION_STORE,
-  TAX_PROFILE_STORE,
-  registerLedgerCommands,
-  registerTaxProfileCommands,
-  registerBookingCommands,
-  type Account,
-} from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { einvoiceRenderer } from './commands.js';
-
-const ORG = '00000000-0000-7000-8000-000000000001';
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read']);
-const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
-const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'ledger:write']) };
-const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
-
-function setup(options: { failRender?: boolean } = {}) {
-  const ledger = new InMemoryLedgerRepository();
-  const filings = new InMemoryFilingRepository();
-  const files = new InMemoryFileStore();
-  const accessLog = new InMemoryFileAccessLog(ORG);
-  const audit = new InMemoryAuditLog();
-  const pending = new InMemoryPendingActionStore();
-  const countries = new CountryRegistry();
-  countries.register(austria);
-  const entryState = async (entryId: string): Promise<PaymentState | 'gone'> => {
-    const entry = await ledger.getEntry(entryId);
-    if (entry === undefined) return 'gone';
-    if (entry.status === 'draft') return 'draft';
-    const all = await ledger.listEntries({ limit: 1000 });
-    return all.some((candidate) => candidate.reversesEntryId === entryId && candidate.status === 'posted') ? 'reversed' : 'posted';
-  };
-  const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering() });
-  const tx = new StoreRegistryHandle([
-    [LEDGER_STORE, ledger],
-    [FILING_STORE, filings],
-    [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
-    [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
-    [ORGANIZATION_PROFILE_STORE, stores.profiles],
-    [CONTACT_STORE, stores.contacts],
-    [DOCUMENT_STORE, stores.documents],
-    [FILE_STORE, files],
-    [FILE_ACCESS_LOG, accessLog],
-    [
-      FILE_LOCATOR,
-      {
-        locate: async (fileId: string) => {
-          for (const document of await stores.documents.list({ limit: 100 })) {
-            const file = await stores.documents.getFile(document.id);
-            if (file?.id === fileId) return { ...file, owner: { kind: 'document' as const, id: document.id } };
-          }
-          return undefined;
-        },
-      },
-    ],
-  ]);
-  const unitOfWork: UnitOfWork = {
-    run: (_context, work) => work({ audit, pending, tx, newId: () => crypto.randomUUID(), actAs: () => undefined }),
-  };
-  const registry = new CommandRegistry();
-  registerLedgerCommands(registry);
-  registerTaxProfileCommands(registry, countries);
-  registerBookingCommands(registry, countries);
-  registerInvoicingCommands(registry, countries, {
-    renderer: options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer,
-  });
-  return { ledger, files, accessLog, registry, stores, executor: new CommandExecutor({ registry, unitOfWork }) };
-}
-type Env = ReturnType<typeof setup>;
-
-const run = async (env: Env, name: string, input: unknown, actor: Actor = user, now?: string) => {
-  const result = await env.executor.execute(name, input, context(actor, 'api', now));
-  if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
-  return result.output as Record<string, any>;
-};
-const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
-  const result = await env.executor.execute(name, input, context(actor));
-  if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
-  return result;
-};
-
-const PROFILE = {
-  legalName: 'Muster Fotografie e.U.',
-  addressLine1: 'Beispielgasse 1',
-  postalCode: '5020',
-  city: 'Salzburg',
-  country: 'AT',
-  vatId: 'ATU12345678',
-  taxNumber: '91 123/4567',
-  email: 'office@muster.example',
-  iban: 'AT611904300234573201',
-  bic: 'BKAUATWW',
-  bankAccountHolder: 'Muster Fotografie e.U.',
-  defaultPaymentDays: 14,
-};
-
+import { PROFILE, agent, austria, context, refused, run, setup, user, type Env } from './invoicing-setup.js';
+import { decodeBase64, sha256Hex } from '@marie/files';
+import { type Account } from '@marie/ledger';
+import { einvoiceRenderer as _unused } from './commands.js';
 describe('invoice commands (in memory, Austrian module, real renderer)', () => {
   let env: Env;
   let incomeId: string;
@@ -146,7 +34,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
-    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
     expect(byName).toEqual({
       'organization_profile.get': ['invoices:read', 'read'],
       'organization_profile.set': ['invoices:write', 'draft'],
@@ -170,6 +58,10 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'invoice.get_file': ['files:read', 'read'],
       'invoice.issue': ['invoices:issue', 'irreversible'],
       'invoice.cancel': ['invoices:issue', 'irreversible'],
+      'invoice.reopen': ['invoices:issue', 'irreversible'],
+      'invoice.reopen.cancel': ['invoices:issue', 'book'],
+      'invoice_policy.get': ['invoices:read', 'read'],
+      'invoice_policy.set': ['invoices:issue', 'irreversible'],
       'invoice.record_payment': ['ledger:write', 'draft'],
     });
   });

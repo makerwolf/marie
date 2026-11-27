@@ -26,6 +26,7 @@ import {
   checkUpload,
   decodeBase64,
   DEFAULT_MAX_FILE_BYTES,
+  FILE_ACCESS_KINDS,
   encodeBase64,
   sanitizeFileName,
   sha256Hex,
@@ -760,7 +761,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'The file access log, newest first: who read the content of which file, when, on which channel. Page with beforeId. ' +
         'Reading the log is not itself logged.',
-      input: z.object({ limit: z.int().min(1).max(200).default(50), beforeId: id.optional() }),
+      input: z.object({
+        limit: z.int().min(1).max(200).default(50),
+        beforeId: id.optional(),
+        /** Only the reads of one issued document (its PDF files, every revision). */
+        documentId: id.optional(),
+        receiptId: id.optional(),
+        /** Only one kind of read: view, download, agent, export or send. */
+        kind: z.enum(FILE_ACCESS_KINDS).optional(),
+      }),
       output: z.object({
         entries: z.array(
           z.object({
@@ -772,6 +781,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             grantId: z.string().nullable(),
             channel: z.enum(['ui', 'api', 'mcp', 'mail', 'job']),
             fileId: id,
+            /** How the bytes were read; everything but `view` means the file left MARIE. */
+            kind: z.enum(FILE_ACCESS_KINDS),
             /** The file belongs to a receipt or to an issued document: exactly one of the two is set. */
             receiptId: id.nullable(),
             documentId: id.nullable(),
@@ -783,7 +794,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, kind: input.kind });
         return {
           entries: records.map((record) => ({
             id: record.id,
@@ -794,6 +805,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             grantId: record.grantId ?? null,
             channel: record.channel,
             fileId: record.fileId,
+            kind: record.kind,
             receiptId: record.receiptId ?? null,
             documentId: record.documentId ?? null,
           })),

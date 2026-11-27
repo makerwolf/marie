@@ -13,8 +13,9 @@
  * Scopes: `invoices:read` (list, get, validate, preview), `invoices:write` (drafts), `invoices:issue` (issue, cancel:
  * risk `irreversible`, so an agent always needs a human), `files:read` (the issued file).
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { canonicalJson, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, readFileContent, sanitizeFileName, sha256Hex } from '@marie/files';
+import { episodeOutput, reopenInfoOutput, reopenState, revisionOutput, toEpisodeOutput, toRevisionOutput } from './commands-reopen.js';
 import { z } from 'zod';
 import {
   addDays,
@@ -95,8 +96,9 @@ function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: Do
   return { net: amounts.net, tax: amounts.tax, gross: amounts.gross, byRate: amounts.byRate };
 }
 
+/** A draft, or an invoice that was reopened (it keeps its number and is edited like a draft). */
 function requireDraft(document: DocumentDetail): void {
-  if (document.status !== 'draft') throw new InvoicingError('frozen', `The document is ${document.status}; only a draft can be changed.`);
+  if (document.status !== 'draft' && document.status !== 'reopened') throw new InvoicingError('frozen', `The document is ${document.status}; only a draft or a reopened invoice can be changed.`);
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only invoice drafts can be changed here.');
 }
 
@@ -113,22 +115,37 @@ function recipientOf(contact: { name: string; addressLine1: string | null; addre
 export function registerDocumentCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
   const { renderer } = options;
 
+  /**
+   * The document as the rules and the page read it. A reopened invoice whose earlier revision had left MARIE replaces
+   * that version, and says so (the note, and the preceding version in the e-invoice).
+   */
+  async function draftView(context: HandlerContext, document: DocumentDetail): Promise<DocumentView> {
+    if (document.status !== 'reopened') return viewOfDraft(document);
+    const state = await reopenState(context, document);
+    const replaces = state.openEpisode?.leftMarie != null && state.currentRevision !== undefined ? { issueDate: state.currentRevision.issueDate } : null;
+    return { ...viewOf(document, null, replaces), number: null };
+  }
+
   /** The issue-time check of a draft, with the notes, the number to be and what the PDF will contain. */
   async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked }> {
     const contact = await requireContact(context, document.contactId, { allowArchived: true });
     const profile = await profileOf(context);
-    const view = viewOfDraft(document);
+    const view = await draftView(context, document);
     const checked = await checkDocument(context, countries, view, contact, profile);
     const { module } = checked.environment;
     const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
     const notes: LegalNoteSnapshot[] =
       profile === undefined ? [] : module.invoiceRules.requiredNotes(checked.facts, rulesContext).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
     const simplified = profile === undefined ? false : module.invoiceRules.simplified(checked.facts, rulesContext);
-    const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber('invoice', document.issueDate).catch((error: unknown) => {
-      if (error instanceof InvoicingError) return undefined;
-      throw error;
-    });
-    const numberToBe = peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.invoice.pattern, 1, yearOf(document.issueDate));
+    // A reopened invoice keeps the number it has; a draft is told the number the sequence would give now.
+    const peeked =
+      document.number !== null
+        ? undefined
+        : await context.tx.get(DOCUMENT_STORE).peekNumber('invoice', document.issueDate).catch((error: unknown) => {
+            if (error instanceof InvoicingError) return undefined;
+            throw error;
+          });
+    const numberToBe = document.number ?? peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.invoice.pattern, 1, yearOf(document.issueDate));
     let embedded = false;
     let skipped: string | null = null;
     if (profile !== undefined) {
@@ -157,31 +174,42 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     context: HandlerContext,
     draft: DocumentDetail,
     args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked },
+    draftViewFor: (draft: DocumentDetail, cancels: DocumentView['cancels']) => Promise<DocumentView> = async (document, cancels) => viewOf(document, cancels),
   ): Promise<DocumentDetail> {
     const documents = context.tx.get(DOCUMENT_STORE);
     const { environment } = args.checked;
     const { module } = environment;
-    const constraints = module.invoiceRules.numbering();
-    const defaults = DEFAULT_SEQUENCES[args.scope];
-    await documents.ensureSequence(args.scope, defaults);
-    try {
-      const existing = (await documents.sequences()).find((sequence) => sequence.scope === args.scope);
-      if (existing !== undefined) parsePattern(existing.pattern, existing.reset, constraints);
-    } catch (error) {
-      if (error instanceof RangeError) throw new InvoicingError('number_sequence_invalid', `The number sequence is not usable: ${error.message}`);
-      throw error;
+    // A reopened invoice is issued again under the number it has: nothing is taken from the sequence.
+    const reissue = draft.status === 'reopened';
+    let allocation: Awaited<ReturnType<typeof documents.allocateNumber>> | null = null;
+    if (!reissue) {
+      const constraints = module.invoiceRules.numbering();
+      const defaults = DEFAULT_SEQUENCES[args.scope];
+      await documents.ensureSequence(args.scope, defaults);
+      try {
+        const existing = (await documents.sequences()).find((sequence) => sequence.scope === args.scope);
+        if (existing !== undefined) parsePattern(existing.pattern, existing.reset, constraints);
+      } catch (error) {
+        if (error instanceof RangeError) throw new InvoicingError('number_sequence_invalid', `The number sequence is not usable: ${error.message}`);
+        throw error;
+      }
+      allocation = await documents.allocateNumber(args.scope, draft.issueDate);
     }
-    const allocation = await documents.allocateNumber(args.scope, draft.issueDate);
+    const number = allocation === null ? (draft.number as string) : allocation.number;
 
-    const view = { ...viewOf(draft, args.cancels), number: allocation.number };
+    const view = { ...(await draftViewFor(draft, args.cancels)), number };
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
     let bytes: Uint8Array;
     try {
-      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${draft.issueDate}T12:00:00Z`) });
+      // The creation date of the PDF is a fixed date: the issue date, or the day of the re-issue, so the same snapshot gives the same bytes.
+      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`) });
     } catch (error) {
       if (error instanceof InvoicingError) throw error;
       throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
+    }
+    if (reissue && sha256Hex(bytes) === draft.contentHash) {
+      throw new InvoicingError('nothing_changed', 'Nothing changed since the issue: the new revision would be identical. Restore the invoice with invoice.reopen.cancel, or change something first.');
     }
     const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
     const retainUntil = module.retention.retainUntil('issued_invoice', draft.issueDate);
@@ -197,7 +225,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         sha256: blob.sha256,
         size: blob.size,
         mimeType: 'application/pdf',
-        originalName: sanitizeFileName(`${args.scope === 'invoice' ? 'invoice' : 'cancellation'}-${allocation.number}.pdf`),
+        originalName: sanitizeFileName(`${args.scope === 'invoice' ? 'invoice' : 'cancellation'}-${number}${reissue ? `-rev${draft.revision + 1}` : ''}.pdf`),
         storageKey: blob.storageKey,
         retainUntil,
       },
@@ -329,6 +357,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       inverse: 'invoice.draft.create',
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
+        if (draft.status === 'reopened') {
+          throw new InvoicingError('number_consumed', 'A reopened invoice keeps its number, so it cannot be discarded: issue it again (invoice.issue) or put it back as it was (invoice.reopen.cancel).');
+        }
         requireDraft(draft);
         await context.tx.get(DOCUMENT_STORE).discardDraft(draft.id);
         return { id: draft.id };
@@ -345,14 +376,26 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         'One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. ' +
         'The status follows the posted payments; `overdue` is derived from the due date.',
       input: z.object({ id }),
-      output: z.object({ document: documentOutput, issues: z.array(issueOutput), numberToBe: z.string().nullable() }),
+      output: z.object({
+        document: documentOutput,
+        issues: z.array(issueOutput),
+        numberToBe: z.string().nullable(),
+        /** The invoice policy in force now (invoice_policy.get). */
+        policy: z.enum(['strict', 'until_released', 'with_warning']),
+        /** Every version of the issued invoice, oldest first; empty for a draft. */
+        revisions: z.array(revisionOutput),
+        /** Whether the invoice may be reopened now, and what the person must be told first; computed by the server. */
+        reopen: reopenInfoOutput,
+        /** The reopening that is open now (status reopened): who, why, under which policy, whether the revision had left MARIE. */
+        reopenEpisode: episodeOutput.nullable(),
+      }),
       scope: 'invoices:read',
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
         let issues: readonly IssueOutput[] = [];
         let numberToBe: string | null = null;
-        if (document.status === 'draft' && document.type === 'invoice') {
+        if ((document.status === 'draft' || document.status === 'reopened') && document.type === 'invoice') {
           try {
             const evaluated = await evaluateDraft(context, document);
             issues = evaluated.issues;
@@ -362,7 +405,16 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
             issues = [{ id: `${error.code}@document`, severity: 'error', path: 'document', messageKey: error.code, message: { en: error.message }, source: null }];
           }
         }
-        return { document: await toDocumentOutput(context, document), issues: [...issues], numberToBe };
+        const state = await reopenState(context, document);
+        return {
+          document: await toDocumentOutput(context, document),
+          issues: [...issues],
+          numberToBe,
+          policy: state.policy,
+          revisions: state.revisions.map(toRevisionOutput),
+          reopen: { ...state.decision },
+          reopenEpisode: state.openEpisode === undefined ? null : toEpisodeOutput(state.openEpisode),
+        };
       },
     }),
   );
@@ -419,7 +471,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
-        if (document.status !== 'draft' || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft can be validated.');
+        if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice can be validated.');
         const { checked: _checked, recipient: _recipient, totals: _totals, ...rest } = await evaluateDraft(context, document);
         return rest;
       },
@@ -468,14 +520,14 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
-        if (document.status !== 'draft' || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft has a preview; an issued invoice has its stored PDF (invoice.get_file).');
+        if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice has a preview; an issued invoice has its stored PDF (invoice.get_file).');
         const contact = await requireContact(context, document.contactId, { allowArchived: true });
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
-        const checked = await checkDocument(context, countries, viewOfDraft(document), contact, profile);
+        const checked = await checkDocument(context, countries, await draftView(context, document), contact, profile);
         const { module } = checked.environment;
         const notes = module.invoiceRules.requiredNotes(checked.facts, { sellerScheme: checked.environment.scheme.key, on: document.issueDate }).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
-        const printable = printableOf({ view: viewOfDraft(document), organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
+        const printable = printableOf({ view: await draftView(context, document), organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
           bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now });
@@ -493,14 +545,16 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       description:
         'The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. ' +
         'The web app downloads the same file from GET /api/files/<pdfFileId>.',
-      input: z.object({ id }),
+      input: z.object({ id, revision: z.int().min(1).optional() }),
       output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
       scope: 'files:read',
       risk: 'read',
       handler: async (input, context) => {
-        const file = await context.tx.get(DOCUMENT_STORE).getFile(input.id);
-        if (file === undefined) throw new InvoicingError('file_not_found', 'This document has no issued file (a draft has none).');
-        const { file: located, bytes } = await readFileContent(context, file.id);
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const fileId = (await documents.getFile(input.id, input.revision))?.id;
+        if (fileId === undefined) throw new InvoicingError('file_not_found', 'This document has no such issued file (a draft has none).');
+        // Bytes handed out by a command leave the application's viewer: a download, or an agent's fetch (logged as such; either takes the file out of MARIE).
+        const { file: located, bytes } = await readFileContent(context, fileId, { kind: 'download' });
         return { fileId: located.id, name: located.originalName, mimeType: located.mimeType, sha256: located.sha256, size: located.size, contentBase64: encodeBase64(bytes) };
       },
     }),
@@ -514,7 +568,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       description:
         'Issue a draft: check it against the country module\'s invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, ' +
         'freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; ' +
-        'the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued invoice never changes: cancel it to correct it.',
+        'the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. ' +
+        'On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, ' +
+        'and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it.',
       input: z.object({ id, acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
       output: documentOutput,
       scope: 'invoices:issue',
@@ -527,15 +583,24 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const evaluated = await evaluateDraft(context, draft);
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
+        const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
+        if (draft.status === 'reopened' && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
+          // Header and lines are those of the revision; the profile, the contact and the notes decide whether anything else changed.
+          const same =
+            canonicalJson({ ...draft.organizationSnapshot, profileId: null }) === canonicalJson({ ...profileFields(profile), profileId: null }) &&
+            canonicalJson(draft.contactSnapshot) === canonicalJson(contactSnapshot) &&
+            canonicalJson(draft.legalNotes) === canonicalJson(evaluated.requiredNotes);
+          if (same) throw new InvoicingError('nothing_changed', 'Nothing changed since the issue: the new revision would be identical. Restore the invoice with invoice.reopen.cancel, or change something first.');
+        }
         const issued = await issueDraft(context, draft, {
           scope: 'invoice',
           organization: { ...profileFields(profile), profileId: profile.id },
-          contact: { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent },
+          contact: contactSnapshot,
           notes: evaluated.requiredNotes,
           cancels: null,
           acknowledged: input.acknowledgedWarnings,
           checked: evaluated.checked,
-        });
+        }, (document, cancels) => (document.status === 'reopened' ? draftView(context, document) : Promise.resolve(viewOf(document, cancels))));
         return toDocumentOutput(context, issued);
       },
       // What a human sees before releasing an agent's request: the number to be, the recipient, the totals, the legal notes.
@@ -543,7 +608,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const draft = await requireDocument(context, input.id);
         requireDraft(draft);
         const { checked: _checked, ...evaluated } = await evaluateDraft(context, draft);
-        return { wouldIssue: { ...evaluated, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
+        const reissue = draft.status === 'reopened';
+        const replaced = reissue ? (await draftView(context, draft)).replaces ?? null : null;
+        return { wouldIssue: { ...evaluated, reissue, revision: draft.revision + 1, replacesIssueDate: replaced?.issueDate ?? null, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
       },
     }),
   );
@@ -599,6 +666,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const original = await requireDocument(context, input.id, { forUpdate: true });
     if (original.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only an invoice can be cancelled.');
     if (original.status === 'draft') throw new InvoicingError('wrong_status', 'A draft is discarded (invoice.draft.discard), not cancelled.');
+    if (original.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again or restore it (invoice.reopen.cancel) before cancelling it.');
     if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
     if (original.payments.some((payment) => payment.state !== 'reversed')) {
       throw new InvoicingError(

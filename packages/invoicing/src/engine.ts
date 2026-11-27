@@ -319,7 +319,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
   const payments = detail.payments ?? [];
   const paid = 'paidAmount' in document ? document.paidAmount : payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
   const today = todayOf(context);
-  const open = document.status === 'draft' || document.status === 'cancelled' ? 0 : document.grossTotal - paid;
+  const open = document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' ? 0 : document.grossTotal - paid;
   const link = (detail.links ?? []).map((entry) => ({ ...entry }));
   return documentOutput.parse({
     id: document.id,
@@ -327,6 +327,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     status: document.status,
     overdue: (document.status === 'issued' || document.status === 'partly_paid') && document.dueDate !== null && document.dueDate < today,
     number: document.number,
+    revision: document.revision,
     contactId: document.contactId,
     contactName: document.contactSnapshot?.name ?? contact?.name ?? '',
     issueDate: document.issueDate,

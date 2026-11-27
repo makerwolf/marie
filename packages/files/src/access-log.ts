@@ -6,7 +6,17 @@
  */
 import { storeKey, type ActorType, type Channel } from '@marie/core';
 
+/**
+ * How the bytes of a file were read. `view`: shown inside the application (the viewer of the web app). `download`: an
+ * explicit download by a person. `export`: part of an export (the complete export, an export for the tax advisor).
+ * `send`: sent to someone (no sending exists yet). `agent`: fetched by an agent. Everything but `view` means the file
+ * has left MARIE (ADR-0019); an agent's read always counts, whatever the kind says.
+ */
+export const FILE_ACCESS_KINDS = ['view', 'download', 'agent', 'export', 'send'] as const;
+export type FileAccessKind = (typeof FILE_ACCESS_KINDS)[number];
+
 export interface FileAccessEntry {
+  readonly kind: FileAccessKind;
   readonly actorType: ActorType;
   readonly actorId: string;
   readonly onBehalfOfUserId?: string | undefined;
@@ -28,7 +38,15 @@ export interface FileAccessLog {
   /** Appends an entry for the organization of the unit of work. */
   record(entry: FileAccessEntry): Promise<void>;
   /** Newest first, keyset-paged by `beforeId`. */
-  list(options: { readonly limit: number; readonly beforeId?: string | undefined }): Promise<readonly FileAccessRecord[]>;
+  list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]>;
+}
+
+export interface FileAccessQuery {
+  readonly limit: number;
+  readonly beforeId?: string | undefined;
+  readonly documentId?: string | undefined;
+  readonly receiptId?: string | undefined;
+  readonly kind?: FileAccessKind | undefined;
 }
 
 export const FILE_ACCESS_LOG = storeKey<FileAccessLog>('file-access-log');
@@ -49,10 +67,13 @@ export class InMemoryFileAccessLog implements FileAccessLog {
     this.#records.push({ ...entry, id, organizationId: this.#organizationId, occurredAt: this.#clock().toISOString() });
   }
 
-  async list(options: { readonly limit: number; readonly beforeId?: string | undefined }): Promise<readonly FileAccessRecord[]> {
+  async list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]> {
     return [...this.#records]
       .reverse()
       .filter((record) => options.beforeId === undefined || record.id < options.beforeId)
+      .filter((record) => options.documentId === undefined || record.documentId === options.documentId)
+      .filter((record) => options.receiptId === undefined || record.receiptId === options.receiptId)
+      .filter((record) => options.kind === undefined || record.kind === options.kind)
       .slice(0, options.limit);
   }
 

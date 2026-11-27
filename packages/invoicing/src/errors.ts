@@ -25,7 +25,15 @@ export type InvoicingErrorCode =
   | 'foreign_currency_unsupported'
   | 'outside_knowledge'
   | 'preview_not_found'
-  | 'file_not_found';
+  | 'file_not_found'
+  | 'policy_strict'
+  | 'left_marie'
+  | 'reason_required'
+  | 'already_reopened'
+  | 'not_reopened'
+  | 'nothing_changed'
+  | 'number_consumed'
+  | 'policy_unchanged';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class InvoicingError extends DomainError<InvoicingErrorCode> {
