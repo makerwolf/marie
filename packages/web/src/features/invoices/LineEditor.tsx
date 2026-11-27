@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import { Icon } from '../../ui/Icon';
 import { localized } from '../contacts/model';
 import { UNITS, type DocLine, type Row, type RowProblem, type Suggestion } from './model';
+import styles from './Invoices.module.css';
 
 export interface AccountOption {
   readonly id: string;
@@ -10,9 +11,11 @@ export interface AccountOption {
 }
 
 /**
- * One line of the draft: description, quantity, unit, unit price, discount, income category and tax code; the net, the tax and
- * the gross under it are the server's (what the last save returned), shown as text. Reorder by keyboard (Alt+arrows on a field of
- * the line, or the buttons) or by dragging the handle; duplicate and remove are buttons with the line's number in their name.
+ * One position of the invoice as a row of the table, in the order the printed invoice has: description, quantity, unit, unit
+ * price, tax, discount, amount. The amount is the server's answer to the last save, as text. The income category is not a
+ * column: it has a default and sits behind "Einzelheiten", marked when a line uses another. Row actions (move, duplicate,
+ * remove) are real buttons that show on hover and whenever the focus is in the row. Reorder by keyboard with Alt+arrows from any
+ * field of the row, or by dragging the handle. On a phone each row is a card.
  */
 export function LineEditor({
   row,
@@ -60,7 +63,9 @@ export function LineEditor({
   const number = index + 1;
   const errorId = useId();
   const has = (problem: RowProblem): boolean => problems.includes(problem);
-  const defaultCode = suggestion?.suggestions.find((entry) => entry.isDefault)?.taxCodeKey;
+  const defaultEntry = suggestion?.suggestions.find((entry) => entry.isDefault);
+  const defaultCode = defaultEntry?.taxCodeKey;
+  const defaultRate = suggestion?.allowedCodes.find((code) => code.key === defaultCode)?.rateBp;
   const codes = suggestion?.allowedCodes ?? [];
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -78,44 +83,31 @@ export function LineEditor({
   };
 
   return (
-    <li className="card stack-sm" data-line-index={index} data-dragging={dragging} onKeyDown={onKeyDown} {...dragProps}>
-      <div className="cluster-between">
-        <h3 className="h3" id={`${base}-title`}>
-          {t('invoice.line.title', { number })}
-        </h3>
-        <div className="cluster">
-          <span
-            className="btn btn-sm btn-quiet"
-            draggable={!disabled}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              onDragStart();
-            }}
-            title={t('invoice.line.drag')}
-            aria-hidden="true"
-          >
-            <Icon name="more" size={16} />
-          </span>
-          <button type="button" className="btn btn-sm" disabled={disabled || index === 0} onClick={() => onMove(-1)} aria-label={t('invoice.line.up', { number })}>
-            <span aria-hidden="true">↑</span>
-          </button>
-          <button type="button" className="btn btn-sm" disabled={disabled || index === count - 1} onClick={() => onMove(1)} aria-label={t('invoice.line.down', { number })}>
-            <span aria-hidden="true">↓</span>
-          </button>
-          <button type="button" className="btn btn-sm" disabled={disabled} onClick={onDuplicate} aria-label={t('invoice.line.duplicate', { number })}>
-            {t('invoice.line.duplicate.short')}
-          </button>
-          <button type="button" className="btn btn-sm btn-danger" disabled={disabled} onClick={onRemove} aria-label={t('invoice.line.remove', { number })}>
-            {t('invoice.line.remove.short')}
-          </button>
-        </div>
-      </div>
-      <div className="field">
-        <label htmlFor={`${base}-description`}>{t('invoice.line.description')}</label>
+    <tr className={styles['lineRow']} data-line-index={index} data-dragging={dragging} onKeyDown={onKeyDown} {...dragProps}>
+      <td className={styles['posCell']} data-label={t('invoice.view.pos')}>
+        <span
+          className={styles['handle']}
+          draggable={!disabled}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move';
+            onDragStart();
+          }}
+          title={t('invoice.line.drag')}
+          aria-hidden="true"
+        >
+          <Icon name="more" size={16} />
+        </span>
+        <span className={styles['posNumber']}>{number}</span>
+        <span className="visually-hidden">{t('invoice.line.title', { number })}</span>
+      </td>
+      <td className={styles['descCell']} data-label={t('invoice.line.description')}>
+        <label className="visually-hidden" htmlFor={`${base}-description`}>
+          {t('invoice.line.description')}
+        </label>
         <textarea
           id={`${base}-description`}
           className="input"
-          rows={2}
+          rows={1}
           value={row.description}
           disabled={disabled}
           aria-invalid={has('description') ? true : undefined}
@@ -127,49 +119,102 @@ export function LineEditor({
             {t('invoice.line.description.missing')}
           </div>
         )}
-      </div>
-      <div className="cluster">
-        <div className="field">
-          <label htmlFor={`${base}-quantity`}>{t('invoice.line.quantity')}</label>
-          <input id={`${base}-quantity`} className="input" inputMode="decimal" value={row.quantity} disabled={disabled} aria-invalid={has('quantity') ? true : undefined} onChange={(event) => onChange({ quantity: event.target.value })} style={{ maxWidth: '7rem' }} />
-          {has('quantity') && <div className="field-error">{t('invoice.line.quantity.invalid')}</div>}
-        </div>
-        <div className="field">
-          <label htmlFor={`${base}-unit`}>{t('invoice.line.unit')}</label>
-          <select id={`${base}-unit`} className="select" value={row.unit} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value as Row['unit'] })}>
-            {UNITS.map((unit) => (
-              <option key={unit} value={unit}>
-                {t(`invoice.unit.${unit}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`${base}-price`}>{t(priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')}</label>
-          <input id={`${base}-price`} className="input" inputMode="decimal" value={row.price} disabled={disabled} aria-invalid={has('price') || has('priceAmbiguous') ? true : undefined} onChange={(event) => onChange({ price: event.target.value })} style={{ maxWidth: '9rem' }} />
-          {has('price') && <div className="field-error">{t('invoice.line.price.invalid')}</div>}
-          {has('priceAmbiguous') && <div className="field-error">{t('invoice.line.price.ambiguous')}</div>}
-        </div>
-      </div>
-      <div className="cluster">
-        <div className="field">
-          <label htmlFor={`${base}-discountMode`}>{t('invoice.line.discount')}</label>
+      </td>
+      <td data-label={t('invoice.line.quantity')} className={styles['numCell']}>
+        <label className="visually-hidden" htmlFor={`${base}-quantity`}>
+          {t('invoice.line.quantity')}
+        </label>
+        <input id={`${base}-quantity`} className="input" inputMode="decimal" value={row.quantity} disabled={disabled} aria-invalid={has('quantity') ? true : undefined} onChange={(event) => onChange({ quantity: event.target.value })} />
+        {has('quantity') && <div className="field-error">{t('invoice.line.quantity.invalid')}</div>}
+      </td>
+      <td data-label={t('invoice.line.unit')}>
+        <label className="visually-hidden" htmlFor={`${base}-unit`}>
+          {t('invoice.line.unit')}
+        </label>
+        <select id={`${base}-unit`} className="select" value={row.unit} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value as Row['unit'] })}>
+          {UNITS.map((unit) => (
+            <option key={unit} value={unit}>
+              {t(`invoice.unit.${unit}`)}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td data-label={t(priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')} className={styles['numCell']}>
+        <label className="visually-hidden" htmlFor={`${base}-price`}>
+          {t(priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')}
+        </label>
+        <input id={`${base}-price`} className="input" inputMode="decimal" value={row.price} disabled={disabled} aria-invalid={has('price') || has('priceAmbiguous') ? true : undefined} onChange={(event) => onChange({ price: event.target.value })} />
+        {has('price') && <div className="field-error">{t('invoice.line.price.invalid')}</div>}
+        {has('priceAmbiguous') && <div className="field-error">{t('invoice.line.price.ambiguous')}</div>}
+      </td>
+      <td data-label={t('invoice.line.taxCode')}>
+        <label className="visually-hidden" htmlFor={`${base}-taxCode`}>
+          {t('invoice.line.taxCode')}
+        </label>
+        <select id={`${base}-taxCode`} className="select" value={row.taxCodeKey} disabled={disabled} aria-invalid={has('taxCode') ? true : undefined} onChange={(event) => onChange({ taxCodeKey: event.target.value })}>
+          <option value="">{defaultCode === undefined ? t('invoice.line.taxCode.choose') : t('invoice.line.taxCode.suggestedRate', { rate: defaultRate === undefined ? '' : percentBp(defaultRate) })}</option>
+          {codes.map((code) => (
+            <option key={code.key} value={code.key}>
+              {localized(code.labels, locale) || code.key}
+            </option>
+          ))}
+        </select>
+        {has('taxCode') && <div className="field-error">{t('invoice.line.taxCode.required')}</div>}
+      </td>
+      <td data-label={t('invoice.line.discount')} className={styles['discountCell']}>
+        <label className="visually-hidden" htmlFor={`${base}-discountMode`}>
+          {t('invoice.line.discount')}
+        </label>
+        <div className={styles['discountPair']}>
           <select id={`${base}-discountMode`} className="select" value={row.discountMode} disabled={disabled} onChange={(event) => onChange({ discountMode: event.target.value as Row['discountMode'], discount: '' })}>
-            <option value="none">{t('invoice.line.discount.none')}</option>
-            <option value="percent">{t('invoice.line.discount.percent')}</option>
-            <option value="amount">{t('invoice.line.discount.amount')}</option>
+            <option value="none">{t('invoice.line.discount.none.short')}</option>
+            <option value="percent">%</option>
+            <option value="amount">{currency === 'EUR' ? '€' : currency}</option>
           </select>
+          {row.discountMode !== 'none' && (
+            <>
+              <label className="visually-hidden" htmlFor={`${base}-discount`}>
+                {t(row.discountMode === 'percent' ? 'invoice.line.discount.percentValue' : 'invoice.line.discount.amountValue')}
+              </label>
+              <input id={`${base}-discount`} className="input" inputMode="decimal" value={row.discount} disabled={disabled} aria-invalid={has('discount') ? true : undefined} onChange={(event) => onChange({ discount: event.target.value })} />
+            </>
+          )}
         </div>
-        {row.discountMode !== 'none' && (
-          <div className="field">
-            <label htmlFor={`${base}-discount`}>{t(row.discountMode === 'percent' ? 'invoice.line.discount.percentValue' : 'invoice.line.discount.amountValue')}</label>
-            <input id={`${base}-discount`} className="input" inputMode="decimal" value={row.discount} disabled={disabled} aria-invalid={has('discount') ? true : undefined} onChange={(event) => onChange({ discount: event.target.value })} style={{ maxWidth: '8rem' }} />
-            {has('discount') && <div className="field-error">{t('invoice.line.discount.invalid')}</div>}
-          </div>
-        )}
-      </div>
-      <div className="cluster">
-        <div className="field">
+        {has('discount') && <div className="field-error">{t('invoice.line.discount.invalid')}</div>}
+      </td>
+      <td data-label={t('invoice.line.amount')} className={styles['amountCell']}>
+        <div data-testid={`line-result-${index}`} aria-live="polite">
+          {computed === undefined || unsaved ? (
+            <span className="muted">{t('invoice.line.result.pending')}</span>
+          ) : (
+            <>
+              <span>{t('invoice.line.result.net', { net: money(computed.net, currency) })}</span>
+              <span className="muted">{t('invoice.line.result.tax', { tax: money(computed.tax, currency), rate: percentBp(computed.rateBp) })}</span>
+              <span className="muted">{t('invoice.line.result.gross', { gross: money(computed.gross, currency) })}</span>
+            </>
+          )}
+        </div>
+      </td>
+      <td className={styles['actionsCell']} data-label={t('invoice.line.actions')}>
+        <div className={styles['rowActions']}>
+          <button type="button" className="btn btn-sm btn-quiet" disabled={disabled || index === 0} onClick={() => onMove(-1)} aria-label={t('invoice.line.up', { number })}>
+            <span aria-hidden="true">↑</span>
+          </button>
+          <button type="button" className="btn btn-sm btn-quiet" disabled={disabled || index === count - 1} onClick={() => onMove(1)} aria-label={t('invoice.line.down', { number })}>
+            <span aria-hidden="true">↓</span>
+          </button>
+          <button type="button" className="btn btn-sm btn-quiet" disabled={disabled} onClick={onDuplicate} aria-label={t('invoice.line.duplicate', { number })}>
+            <span aria-hidden="true">⧉</span>
+          </button>
+          <button type="button" className="btn btn-sm btn-quiet" disabled={disabled} onClick={onRemove} aria-label={t('invoice.line.remove', { number })}>
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        <details className={styles['detailsBox']}>
+          <summary>
+            {t('invoice.line.details')}
+            {row.accountId !== '' && <span className={styles['marker']}> · {t('invoice.line.account.changed')}</span>}
+          </summary>
           <label htmlFor={`${base}-account`}>{t('invoice.line.account')}</label>
           <select id={`${base}-account`} className="select" value={row.accountId} disabled={disabled} onChange={(event) => onChange({ accountId: event.target.value })}>
             <option value="">{t('invoice.line.account.default')}</option>
@@ -179,29 +224,8 @@ export function LineEditor({
               </option>
             ))}
           </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`${base}-taxCode`}>{t('invoice.line.taxCode')}</label>
-          <select id={`${base}-taxCode`} className="select" value={row.taxCodeKey} disabled={disabled} aria-invalid={has('taxCode') ? true : undefined} onChange={(event) => onChange({ taxCodeKey: event.target.value })}>
-            <option value="">{defaultCode === undefined ? t('invoice.line.taxCode.choose') : t('invoice.line.taxCode.suggested')}</option>
-            {codes.map((code) => (
-              <option key={code.key} value={code.key}>
-                {localized(code.labels, locale) || code.key}
-              </option>
-            ))}
-          </select>
-          {has('taxCode') && <div className="field-error">{t('invoice.line.taxCode.required')}</div>}
-        </div>
-      </div>
-      <p className="muted" data-testid={`line-result-${index}`} aria-live="polite">
-        {computed === undefined || unsaved ? (
-          t('invoice.line.result.pending')
-        ) : (
-          <>
-            {t('invoice.line.result', { net: money(computed.net, currency), tax: money(computed.tax, currency), gross: money(computed.gross, currency), rate: percentBp(computed.rateBp) })}
-          </>
-        )}
-      </p>
-    </li>
+        </details>
+      </td>
+    </tr>
   );
 }

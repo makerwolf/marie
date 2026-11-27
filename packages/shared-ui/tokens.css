@@ -1,8 +1,8 @@
 /*
  * Design tokens. The only place where raw colours, sizes and fonts are written down; everything else uses these.
  *
- * Contrast (WCAG 2.2 AA, measured against --bg unless noted): text 16:1, muted 6.5:1, accent 8:1, danger 6.7:1,
- * ok 6.2:1, warn 7:1; white on accent 8.5:1. The dark theme is checked the same way (muted 7.5:1, accent 9:1).
+ * Contrast (WCAG 2.2 AA, measured against --bg unless noted): text 16:1, muted 6.5:1, accent 4.95:1, danger 6.7:1,
+ * ok 6.2:1, warn 7:1; white on accent 5.17:1 (on hover 6.7:1). The dark theme is checked the same way (muted 7.5:1, accent 8.67:1, dark text on accent 8.1:1).
  * Status is never colour alone: every status has a word and a shape (see .status in base.css).
  */
 :root {
@@ -44,17 +44,17 @@
   --line-strong: #8d8a82; /* borders of controls: 3:1 against the background (WCAG 1.4.11) */
   --text: #1d1c1a;
   --text-muted: #5a5853;
-  --accent: #4a3aa7;
-  --accent-hover: #3c2e8f;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --on-accent: #ffffff;
-  --accent-soft: #ece9fb;
+  --accent-soft: #eaf1ff;
   --danger: #a8281f;
   --danger-soft: #fbeceb;
   --ok: #1f6b3a;
   --ok-soft: #e8f3ec;
   --warn: #7a4b00;
   --warn-soft: #fbf1dc;
-  --focus: #4a3aa7;
+  --focus: #2563eb;
   --shadow: 0 1px 2px rgb(29 28 26 / 8%), 0 8px 24px rgb(29 28 26 / 10%);
   --backdrop: rgb(29 28 26 / 45%);
 }
@@ -69,17 +69,17 @@
     --line-strong: #85827a;
     --text: #ecebe6;
     --text-muted: #a8a59d;
-    --accent: #b9aeff;
-    --accent-hover: #cfc7ff;
-    --on-accent: #141311;
-    --accent-soft: #2a2548;
+    --accent: #7ab4ff;
+    --accent-hover: #9cc6ff;
+    --on-accent: #0b1a33;
+    --accent-soft: #16294a;
     --danger: #ff8a80;
     --danger-soft: #3a1d1b;
     --ok: #7fd39a;
     --ok-soft: #17301f;
     --warn: #f0b95a;
     --warn-soft: #382a0e;
-    --focus: #b9aeff;
+    --focus: #7ab4ff;
     --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 50%);
     --backdrop: rgb(0 0 0 / 60%);
   }
@@ -94,17 +94,17 @@
   --line-strong: #85827a;
   --text: #ecebe6;
   --text-muted: #a8a59d;
-  --accent: #b9aeff;
-  --accent-hover: #cfc7ff;
-  --on-accent: #141311;
-  --accent-soft: #2a2548;
+  --accent: #7ab4ff;
+  --accent-hover: #9cc6ff;
+  --on-accent: #0b1a33;
+  --accent-soft: #16294a;
   --danger: #ff8a80;
   --danger-soft: #3a1d1b;
   --ok: #7fd39a;
   --ok-soft: #17301f;
   --warn: #f0b95a;
   --warn-soft: #382a0e;
-  --focus: #b9aeff;
+  --focus: #7ab4ff;
   --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 50%);
   --backdrop: rgb(0 0 0 / 60%);
 }

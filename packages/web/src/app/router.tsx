@@ -200,7 +200,7 @@ const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewP
 const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
-const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactsPage'), 'ContactPage');
+const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,

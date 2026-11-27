@@ -8,7 +8,12 @@ import { LineEditor } from './LineEditor';
 import { blankRow, issueTarget, readRow, type DocLine, type Row, type Suggestion, type Validation } from './model';
 import { ValidationPanel } from './ValidationPanel';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // Unfinished rows and the preview choice are kept in the browser: not from one test to the next.
+  globalThis.sessionStorage.clear();
+  globalThis.localStorage.clear();
+});
 
 const LINE = (overrides: Partial<DocLine> = {}): DocLine => ({
   position: 1, description: 'Beratung', quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
@@ -30,7 +35,9 @@ const ROW: Row = { ...blankRow(), description: 'Beratung', quantity: '1,5', unit
 function lineEditor(props: Partial<Parameters<typeof LineEditor>[0]> = {}) {
   const calls: Record<string, unknown[]> = { change: [], move: [], duplicate: [], remove: [] };
   const view = renderIn(
-    <LineEditor
+    <table>
+      <tbody>
+        <LineEditor
       row={ROW}
       index={0}
       count={2}
@@ -50,7 +57,9 @@ function lineEditor(props: Partial<Parameters<typeof LineEditor>[0]> = {}) {
       onDragStart={() => undefined}
       onDrop={() => undefined}
       {...props}
-    />,
+    />
+      </tbody>
+    </table>,
   );
   return { ...view, calls };
 }
@@ -58,7 +67,7 @@ function lineEditor(props: Partial<Parameters<typeof LineEditor>[0]> = {}) {
 describe('the line editor', () => {
   it('shows what the server computed for the line as text, and nothing it would have to calculate itself', () => {
     lineEditor();
-    expect(screen.getByTestId('line-result-0')).toHaveTextContent('Netto 162,00 € · Steuer 32,40 € (20 %) · Brutto 194,40 €');
+    expect(screen.getByTestId('line-result-0')).toHaveTextContent(/Netto 162,00 €.*Steuer 32,40 € \(20 %\).*Brutto 194,40 €/);
     // Edits the server has not seen yet: no stale amounts.
     lineEditor({ unsaved: true });
     expect(screen.getAllByTestId('line-result-0')[1]).toHaveTextContent('erscheinen nach dem Speichern');
@@ -68,7 +77,7 @@ describe('the line editor', () => {
     lineEditor({ priceMode: 'gross' });
     expect(screen.getByLabelText('Einzelpreis brutto')).toBeInTheDocument();
     const select = screen.getByLabelText('Steuer');
-    expect(within(select).getByRole('option', { name: 'Vorschlag von MARIE verwenden' })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: /^Vorschlag 20/ })).toBeInTheDocument();
     expect(within(select).getByRole('option', { name: '10 % ermäßigt' })).toBeInTheDocument();
   });
 

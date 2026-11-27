@@ -27,6 +27,13 @@ export default defineConfig(({ mode }) => {
       // Nothing is inlined as a data: URI; the content security policy of the server stays simple.
       assetsInlineLimit: 0,
       cssCodeSplit: false,
+      // A module that is imported both statically and dynamically is not split off at all: that warning is an error here.
+      rollupOptions: {
+        onwarn(warning, warn) {
+          if (warning.code === 'INEFFECTIVE_DYNAMIC_IMPORT') throw new Error(warning.message);
+          warn(warning);
+        },
+      },
     },
     server: {
       host: 'localhost',

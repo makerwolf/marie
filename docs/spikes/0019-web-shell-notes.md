@@ -101,13 +101,13 @@ change did not happen.
 ## Design foundation
 
 Direction: calm, typographic, dense where numbers are compared. System fonts, tabular lining numerals for every amount (right
-aligned), one accent (ink violet, deliberately not the green or blue of accounting products), warm neutrals. Tokens are custom
+aligned), one accent (a light, fresh blue, `#2563eb` light and `#7ab4ff` dark, since owner feedback round 1; it was an ink violet before; the status colours and the neutral info tint are kept clearly apart from it), warm neutrals. Tokens are custom
 properties in `styles/tokens.css` (colours, a 1.125 type scale, a 4 px space grid, radius, tap size); dark values apply with
 `prefers-color-scheme` and with the manual switch (`data-theme`, set before the first paint by `public/init.js`, an external
 file because the CSP allows no inline script). Rules: focus ring on every control (3 px, 2 px offset); controls at least 2.75 rem
 high; status is a word plus a shape (filled dot posted, hollow dot draft, diamond reversal), "this session" is a framed word,
 the current navigation item has a bar, the palette's chosen row has a bar; reduced motion is respected; forced-colours keeps
-the shapes. Contrast was measured when choosing the palette (text 16:1, muted 6.5:1, accent 8:1; dark muted 7.5:1) and axe checks it
+the shapes. Contrast was measured when choosing the palette (text 16:1, muted 6.5:1, accent 4.95:1, white text on the accent 5.17:1; dark muted 7.5:1, dark accent 8.67:1) and axe checks it
 in the browser on every screen in both themes. Layout: bottom navigation under 56 rem, side navigation above; journal rows turn
 into small cards on a phone; scroll regions are focusable.
 

@@ -42,6 +42,21 @@ const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 
   throw new Error(`The keyboard never reached the element. It visited: ${seen.join(' | ')}`);
 };
 
+/** The page canvas of the preview is never wider than the box it is drawn in, and nothing between them scrolls sideways. */
+async function previewFits(target: Page): Promise<{ canvas: number; box: number }> {
+  return target.evaluate(() => {
+    const canvas = document.querySelector('#invoice-pane-preview canvas') as HTMLCanvasElement | null;
+    const pane = document.querySelector('#invoice-pane-preview') as HTMLElement | null;
+    if (canvas === null || pane === null) throw new Error('no preview canvas');
+    let box = pane.clientWidth;
+    for (let element: HTMLElement | null = canvas.parentElement; element !== null && element !== pane.parentElement; element = element.parentElement) {
+      if (element.scrollWidth > element.clientWidth + 1) throw new Error(`${element.className} scrolls sideways: ${element.scrollWidth} > ${element.clientWidth}`);
+      box = Math.min(box, element.clientWidth);
+    }
+    return { canvas: canvas.getBoundingClientRect().width, box };
+  });
+}
+
 /** Waits until the editor says "Gespeichert" and the totals are the server's. */
 async function saved(target: Page): Promise<void> {
   await expect(target.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
@@ -213,7 +228,9 @@ test('a draft: several rates and a discount, the server computes, the validation
   await expect(page.getByTestId('invoice-totals')).toContainText(/Netto 50,00\s€, Steuer 5,00\s€/u);
   await expect(page.getByTestId('line-result-1')).toContainText(/Netto 99,99\s€/u);
 
-  // The preview is the server's PDF, drawn by the viewer.
+  // The preview is the server's PDF, drawn by the viewer; at 1280 px it is hidden until it is asked for.
+  await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
+  await page.getByTestId('toggle-preview').click();
   const preview = page.locator('#invoice-pane-preview');
   await expect(preview.locator('canvas').first()).toBeVisible();
 
@@ -245,6 +262,91 @@ test('a draft: several rates and a discount, the server computes, the validation
   await warning.getByRole('checkbox', { name: 'Zur Kenntnis genommen' }).check();
   await expect(page.getByTestId('open-issue')).toBeEnabled();
   await captureScreen(page, '75-invoice-editor');
+});
+
+test('the editor is laid out like the document: a table at 1280 px, the preview on request, a divider that moves by keyboard, a page that is never wider than its box', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/invoices/${ids['draft']}`);
+  await page.evaluate(() => {
+    localStorage.removeItem('marie.invoice.preview');
+    localStorage.removeItem('marie.invoice.split');
+  });
+  await page.reload();
+  await saved(page);
+  // Preview hidden by default below 1400 px: the form has the whole width, the positions are a table, nothing scrolls sideways.
+  await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
+  expect(await page.getByTestId('invoice-lines').evaluate((table) => getComputedStyle(table).display)).toBe('table');
+  expect(await noOverflow(page)).toBe(true);
+  await expect(page.getByTestId('number-to-be')).toContainText('Die Nummer wird beim Ausstellen vergeben');
+  await expect(page.getByTestId('recipient-address')).toContainText('Ringstraße 5');
+  await expect(page.getByTestId('invoice-bar')).toBeVisible();
+  await expect(page.getByTestId('bar-issues')).toContainText(/Fehler/u);
+  // The date fields no longer repeat a helper sentence under every field.
+  await expect(page.locator('#invoice-issueDate')).toHaveAttribute('placeholder', /TT\.MM\.JJJJ/u);
+  await captureScreen(page, '90-invoice-editor-preview-hidden');
+
+  // `p` shows the preview, and the choice is remembered.
+  await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('p');
+  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+  await expect(page.getByTestId('split-divider')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+    await page.waitForTimeout(600);
+    const fit = await previewFits(page);
+    expect(fit.canvas, `canvas at ${width}`).toBeLessThanOrEqual(fit.box + 1);
+    expect(fit.canvas, `canvas at ${width}`).toBeGreaterThan(200);
+    expect(await noOverflow(page)).toBe(true);
+  }
+  await captureScreen(page, '91-invoice-editor-preview-shown');
+
+  // The divider: arrow keys move it within its limits, the place is remembered, the page still fits.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const divider = page.getByTestId('split-divider');
+  await divider.focus();
+  const before = Number(await divider.getAttribute('aria-valuenow'));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  const after = Number(await divider.getAttribute('aria-valuenow'));
+  expect(after).toBeLessThan(before);
+  await page.waitForTimeout(600);
+  const fitMoved = await previewFits(page);
+  expect(fitMoved.canvas).toBeLessThanOrEqual(fitMoved.box + 1);
+  await page.keyboard.press('Home');
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(Number(await divider.getAttribute('aria-valuemin')));
+  await page.keyboard.press('ArrowRight');
+  const stored = Number(await divider.getAttribute('aria-valuenow'));
+  await page.reload();
+  expect(Number(await page.getByTestId('split-divider').getAttribute('aria-valuenow'))).toBe(stored);
+  // Narrowing the window re-fits the page without a sideways scroll, a narrow work area turns the preview into a tab.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(page.getByRole('tab', { name: 'Vorschau' })).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // The button hides it again; the choice is remembered.
+  await page.getByTestId('toggle-preview').click();
+  await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
+  expect(await noOverflow(page)).toBe(true);
+
+  // A row that cannot be saved yet (no description) comes back after leaving and returning, with a note.
+  await page.getByTestId('add-line').click();
+  const index = await page.locator('[data-line-index]').count();
+  await page.locator(`#line-${index - 1}-price`).fill('25,00');
+  await page.goto('/invoices');
+  await page.goto(`/invoices/${ids['draft']}`);
+  await expect(page.getByTestId('restored-rows')).toBeVisible();
+  await expect(page.locator(`#line-${index - 1}-price`)).toHaveValue('25,00');
+  await page.getByRole('button', { name: `Position ${index} entfernen` }).click();
+  await saved(page);
+  await page.goto('/invoices');
+  await page.goto(`/invoices/${ids['draft']}`);
+  await expect(page.getByTestId('restored-rows')).toHaveCount(0);
 });
 
 test('issue: the dialog shows the number the server announces, and the invoice gets exactly that; the PDF is a PDF and its download is in the access log', async () => {

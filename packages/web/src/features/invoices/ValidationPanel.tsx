@@ -118,7 +118,7 @@ export function ValidationPanel({
   if (validation === undefined) {
     return (
       <section className="card" aria-labelledby="validation-title">
-        <h2 id="validation-title" className="h3">
+        <h2 id="validation-title" className="h3" tabIndex={-1}>
           {t('invoice.validation.title')}
         </h2>
         <p role="status" className="muted">
@@ -131,14 +131,12 @@ export function ValidationPanel({
   const warnings = validation.issues.filter((issue) => issue.severity === 'warning');
   return (
     <section className="card stack" aria-labelledby="validation-title" aria-busy={stale} data-testid="validation-panel">
-      <h2 id="validation-title" className="h3">
+      <h2 id="validation-title" className="h3" tabIndex={-1}>
         {t('invoice.validation.title')}
       </h2>
-      {stale && (
-        <p className="muted" role="status">
-          {t('invoice.validation.stale')}
-        </p>
-      )}
+      <p className="muted reserve-line" role="status">
+        {stale ? t('invoice.validation.stale') : ''}
+      </p>
       {validation.issues.length === 0 ? (
         <Alert kind="ok" live={false}>
           <span>{t('invoice.validation.clean')}</span>
