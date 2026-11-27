@@ -42,6 +42,7 @@ const PROFILE = {
 describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL', () => {
   let t: TestDatabase;
   let executor: CommandExecutor;
+  let failing: CommandExecutor;
   let files: InMemoryFileStore;
   const orgs = {} as Record<'main' | 'strict' | 'warn' | 'other', Org>;
 
@@ -93,6 +94,11 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
     registerReceiptCommands(registry, countries);
     registerInvoicingCommands(registry, countries, { renderer: { render: (input) => renderIssuedInvoice(input) } });
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, files]]) });
+    const failingRegistry = new CommandRegistry();
+    registerLedgerCommands(failingRegistry);
+    registerTaxProfileCommands(failingRegistry, countries);
+    registerInvoicingCommands(failingRegistry, countries, { renderer: { render: async () => Promise.reject(new Error('the renderer broke')) } });
+    failing = new CommandExecutor({ registry: failingRegistry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, files]]) });
     for (const key of ['main', 'strict', 'warn', 'other'] as const) await prepare(orgs[key]);
     await run(orgs.strict, 'invoice_policy.set', { policy: 'strict' });
     await run(orgs.warn, 'invoice_policy.set', { policy: 'with_warning' });
@@ -285,6 +291,19 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       const stored = await rows(`SELECT revision, number, content_hash, rendered_pdf_file_id FROM document_revision WHERE document_id = $1 ORDER BY revision`, [inv['id']]);
       expect(stored).toHaveLength(2);
       expect(stored[0]?.number).toBe(stored[1]?.number);
+    });
+
+    it('a failed render leaves the invoice reopened, with no new revision and the number untouched', async () => {
+      const org = orgs.warn;
+      const inv = await issued(org, await contactFor('warn'));
+      await run(org, 'invoice.reopen', { id: inv['id'] });
+      await run(org, 'invoice.draft.update', { id: inv['id'], headerText: 'Geändert' });
+      const result = await failing.execute('invoice.issue', { id: inv['id'] }, ctx(org));
+      expect(result).toMatchObject({ status: 'rejected', code: 'render_failed' });
+      expect(await rows(`SELECT status, number, header_text FROM document WHERE id = $1`, [inv['id']])).toEqual([{ status: 'reopened', number: inv['number'], header_text: 'Geändert' }]);
+      expect(await rows(`SELECT count(*)::int AS n FROM document_revision WHERE document_id = $1`, [inv['id']])).toEqual([{ n: 1 }]);
+      expect(await rows(`SELECT state FROM document_reopen WHERE document_id = $1`, [inv['id']])).toEqual([{ state: 'open' }]);
+      expect((await run(org, 'invoice.issue', { id: inv['id'] }))['revision']).toBe(2);
     });
 
     it('issuing again must bring a new file, lines that add up, and cannot change the number or skip the episode', async () => {
