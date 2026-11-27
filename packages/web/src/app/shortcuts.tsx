@@ -88,7 +88,9 @@ export function ShortcutsHelp({ open, onClose, items }: { open: boolean; onClose
   ];
   const invoiceRows: { keys: string[]; label: string }[] = [
     { keys: [modifier, 'S'], label: t('shortcuts.invoice.save') },
+    { keys: ['p'], label: t('shortcuts.invoice.preview') },
     { keys: ['Alt', '↑ ↓'], label: t('shortcuts.invoice.move') },
+    { keys: ['15.3.2026'], label: t('shortcuts.date.formats') },
   ];
   return (
     <Dialog open={open} onClose={onClose} labelledBy={titleId}>

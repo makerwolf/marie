@@ -48,6 +48,7 @@ export function DocumentViewer({
   fileName,
   url,
   version = 0,
+  defaultFit = 'height',
 }: {
   fileId: string;
   mimeType: string;
@@ -56,11 +57,13 @@ export function DocumentViewer({
   url?: string;
   /** Changes when the bytes behind `url` changed: the document is fetched again, the page and the zoom stay. */
   version?: number;
+  /** How a new document is fitted first: the receipt review fits the height, the invoice preview the width. */
+  defaultFit?: 'height' | 'width';
 }) {
   const { t } = useI18n();
   const kind = kindOf(mimeType);
   const [source, setSource] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer }>({ status: 'loading' });
-  const [mode, setMode] = useState<FitMode>('height');
+  const [mode, setMode] = useState<FitMode>(defaultFit);
   const [custom, setCustom] = useState(1);
   const [rotation, setRotation] = useState<Rotation>(0);
   const [page, setPage] = useState(1);
@@ -80,7 +83,8 @@ export function DocumentViewer({
     setNatural(undefined);
     setPage(1);
     setRotation(0);
-    setMode('height');
+    setMode(defaultFit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId]);
 
   // The bytes: asked for once per file (and version), dropped with the viewer.

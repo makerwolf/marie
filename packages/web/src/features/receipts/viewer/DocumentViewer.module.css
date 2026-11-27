@@ -45,6 +45,8 @@
   min-height: 0;
   display: flex;
   overflow: auto;
+  /* The scrollbar's room is always kept, so fitting the width never flips between "needs a scrollbar" and "does not". */
+  scrollbar-gutter: stable;
   padding: var(--space-2);
 }
 

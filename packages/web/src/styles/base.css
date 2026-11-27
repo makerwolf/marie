@@ -8,6 +8,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* A focused or scrolled-to element is never left under the sticky page header or the bar at the bottom (WCAG 2.4.11). */
+  scroll-padding-block: 5rem 7rem;
 }
 
 body {
@@ -327,8 +329,8 @@ legend {
 }
 .alert-info {
   color: var(--text);
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: var(--surface-sunken);
+  border-color: var(--line-strong);
 }
 .alert .alert-body {
   color: var(--text);
@@ -535,4 +537,24 @@ dialog::backdrop {
   .status::before {
     forced-color-adjust: none;
   }
+}
+
+/* A hint that appears and disappears while typing takes no room, so that nothing below it moves when it goes (a click that began
+   on a button must not end on something else because the line above vanished on blur). */
+.hint-float {
+  position: relative;
+  height: 0;
+}
+
+.hint-float > span {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+
+/* A status line that comes and goes keeps its room, so that the controls below it do not jump under the pointer. */
+.reserve-line {
+  min-height: 1.5em;
 }

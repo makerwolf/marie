@@ -5,16 +5,19 @@ import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { addDaysIso, daysBetweenIso } from '../../lib/dates';
+import { readStored, writeStored } from '../../lib/storage';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
-import { localized } from '../contacts/model';
+import { addressLines, localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { IssueDialog } from './IssueDialog';
 import { LineEditor } from './LineEditor';
+import { SplitView } from './SplitView';
 import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Row, type Suggestion } from './model';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
@@ -27,9 +30,8 @@ interface Header {
   serviceFrom: string;
   serviceTo: string;
   dueDate: string;
-  paymentDays: string;
-  /** Which of the two the person edited last: the server follows the term, or takes the date as it is. */
-  dueSource: 'days' | 'date' | 'stored';
+  /** `date`: the person set the due date (or the number of days, which is one way to set it): it goes to the server as it is. */
+  dueSource: 'date' | 'stored';
   language: 'de-AT' | 'en';
   priceMode: 'net' | 'gross';
   headerText: string;
@@ -44,7 +46,6 @@ function headerOf(doc: Doc): Header {
     serviceFrom: isoToInput(doc.serviceFrom),
     serviceTo: doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
     dueDate: doc.dueDate === null ? '' : isoToInput(doc.dueDate),
-    paymentDays: '',
     dueSource: 'stored',
     language: doc.language,
     priceMode: doc.priceMode,
@@ -52,6 +53,27 @@ function headerOf(doc: Doc): Header {
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',
   };
+}
+
+const PREVIEW_KEY = 'marie.invoice.preview';
+const rowsKey = (invoiceId: string): string => `marie.invoice.rows.${invoiceId}`;
+
+function readSessionRows(invoiceId: string): Row[] {
+  try {
+    const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(invoiceId)) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, key: blankRow().key })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSessionRows(invoiceId: string, rows: readonly Row[]): void {
+  try {
+    if (rows.length === 0) globalThis.sessionStorage.removeItem(rowsKey(invoiceId));
+    else globalThis.sessionStorage.setItem(rowsKey(invoiceId), JSON.stringify(rows));
+  } catch {
+    // Session storage can be missing or full: the rows are then only on the screen, as before.
+  }
 }
 
 const orNull = (text: string): string | null => (text.trim() === '' ? null : text.trim());
@@ -89,14 +111,32 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
   const [rows, setRows] = useState<Row[]>(() => {
     // The code and account the server filled in are the defaults: a row keeps them automatic unless the person chose another.
     const first = initial.lines[0];
-    return initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
+    const stored = initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
+    // Rows that could not be saved (no description yet, no tax chosen) were kept in this browser session: they come back.
+    return [...stored, ...readSessionRows(initial.id)];
   });
+  useEffect(() => {
+    setRestored(readSessionRows(id).length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [computed, setComputed] = useState<ReadonlyMap<string, DocLine>>(() => new Map());
   const [sentKeys, setSentKeys] = useState<readonly string[]>(() => rows.map((row) => row.key));
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [saveError, setSaveError] = useState<unknown>(undefined);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [pane, setPane] = useState<'form' | 'preview'>('form');
+  // The preview is shown by default on wide windows and hidden on narrower ones; the choice is remembered in this browser.
+  const [previewOn, setPreviewOnState] = useState<boolean>(() => {
+    const stored = readStored(PREVIEW_KEY);
+    return stored === 'on' ? true : stored === 'off' ? false : window.innerWidth >= 1400;
+  });
+  const setPreviewOn = useCallback((on: boolean) => {
+    setPreviewOnState(on);
+    writeStored(PREVIEW_KEY, on ? 'on' : 'off');
+  }, []);
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [restored, setRestored] = useState(0);
+  const recipientQuery = useQuery({ ...commandQuery('contact.get', { id: header.contactId }, 30_000), enabled: header.contactId !== '' });
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   const [issueOpen, setIssueOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -140,11 +180,6 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
       setSaveState('invalid');
       return;
     }
-    const days = h.paymentDays.trim() === '' ? undefined : Number(h.paymentDays);
-    if (h.dueSource === 'days' && (days === undefined || !Number.isInteger(days) || days < 0 || days > 365)) {
-      setSaveState('invalid');
-      return;
-    }
     if (h.dueSource === 'date' && h.dueDate.trim() !== '' && !due.ok) {
       setSaveState('invalid');
       return;
@@ -161,7 +196,6 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
         issueDate: issue.iso,
         serviceFrom: from.iso,
         serviceTo: to.iso,
-        ...(h.dueSource === 'days' && days !== undefined && { paymentDays: days }),
         ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
         language: h.language,
         priceMode: h.priceMode,
@@ -178,7 +212,6 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
       });
       setComputed(map);
       setSentKeys(sendable.map((entry) => entry.row.key));
-      if (h.dueSource === 'days') setHeader((state) => ({ ...state, dueDate: result.dueDate === null ? '' : isoToInput(result.dueDate) }));
       savedVersion.current = started;
       setSaveError(undefined);
       setSaveState(version.current === started ? 'saved' : 'dirty');
@@ -238,6 +271,14 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
     setHeader((state) => ({ ...state, ...patch }));
     touch();
   };
+  /** A new issue date moves the due date along, keeping the term (a number of days) the person has. */
+  const setIssue = (text: string): void => {
+    const before = parseDateText(latest.current.header.issueDate);
+    const after = parseDateText(text);
+    const due = parseDateText(latest.current.header.dueDate);
+    if (before.ok && after.ok && due.ok) setH({ issueDate: text, dueDate: isoToInput(addDaysIso(after.iso, daysBetweenIso(before.iso, due.iso))), dueSource: 'date' });
+    else setH({ issueDate: text });
+  };
   const setRow = (index: number, patch: Partial<Row>): void => {
     setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
     touch();
@@ -254,9 +295,27 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
     window.setTimeout(() => document.getElementById(`line-${to}-description`)?.focus(), 0);
   };
 
+  // `p` shows or hides the preview (not while typing, not in a dialog).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'p' || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]') !== null) return;
+      const target = event.target as HTMLElement | null;
+      if (target !== null && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      event.preventDefault();
+      setPreviewOn(!previewOn);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [previewOn, setPreviewOn]);
+
   const validation = useQuery({ ...commandQuery('invoice.validate', { id }, 0), enabled: saveState === 'saved' || saveState === 'dirty' || saveState === 'saving' || saveState === 'invalid' });
   const unsaved = version.current !== savedVersion.current;
   const problemsByRow = rows.map((row) => readRow(row, defaultCode));
+  // Rows the server cannot hold yet stay in the browser session of this draft, so that leaving the page loses nothing.
+  const unfinishedKey = JSON.stringify(rows.filter((_, index) => problemsByRow[index]?.blank === false && (problemsByRow[index]?.problems.length ?? 0) > 0));
+  useEffect(() => {
+    writeSessionRows(id, JSON.parse(unfinishedKey) as Row[]);
+  }, [id, unfinishedKey]);
   const goto = (target: IssueTarget): void => {
     let elementId: string | undefined;
     if (target.kind === 'field') elementId = target.id;
@@ -304,232 +363,304 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
 
   const stateText = saveState === 'saved' ? t('invoice.save.saved') : saveState === 'saving' ? t('invoice.save.saving') : saveState === 'error' ? t('invoice.save.error') : saveState === 'invalid' ? t('invoice.save.invalid') : t('invoice.save.dirty');
   const ratesCode = new Map((suggestion.data?.allowedCodes ?? []).map((code) => [code.key, localized(code.labels, locale) || code.key]));
+  const warningCount = warnings.length;
+  const gotoPanel = (): void => {
+    const panel = document.getElementById('invoice-validation');
+    setPane('form');
+    window.setTimeout(() => {
+      panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      document.getElementById('validation-title')?.focus();
+    }, 0);
+  };
+  const recipient = recipientQuery.data?.contact;
+  const issueIso = parseDateText(header.issueDate);
+  const dueIso = parseDateText(header.dueDate);
+  const dueDays = issueIso.ok && dueIso.ok ? String(daysBetweenIso(issueIso.iso, dueIso.iso)) : '';
+  const hasPeriod = header.serviceTo.trim() !== '' || periodOpen;
+
+  const form = (
+    <div className={styles['sheet']}>
+      {saveState === 'error' && (
+        <div className="stack-sm">
+          <Alert kind="error" title={t('invoice.save.error.title')}>
+            <span>{t('invoice.save.error.body')}</span>
+          </Alert>
+          <ErrorNotice error={saveError} />
+        </div>
+      )}
+      {restored > 0 && (
+        <p className="muted" role="status" data-testid="restored-rows">
+          {t('invoice.rows.restored', { count: restored })}
+        </p>
+      )}
+      <section className={styles['topRow']} aria-label={t('invoice.head')}>
+        <div className={styles['recipient']} id="invoice-contact">
+          <ContactPicker value={header.contactId} current={{ id: doc.contactId, name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
+          {recipient !== undefined && (
+            <address className={styles['address']} data-testid="recipient-address">
+              {addressLines(recipient).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+              {recipient.vatId !== null && <span className="mono">{recipient.vatId}</span>}
+              <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }} className={styles['editContact']}>
+                {t('invoice.recipient.edit')}
+              </Link>
+            </address>
+          )}
+        </div>
+        <div className={styles['info']} aria-label={t('invoice.info')} role="group">
+          <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setIssue(text)} required readOnly={!canWrite} />
+          <div className={styles['serviceBlock']}>
+            <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={hasPeriod}
+                disabled={!canWrite}
+                onChange={(event) => {
+                  setPeriodOpen(event.target.checked);
+                  if (!event.target.checked) setH({ serviceTo: '' });
+                }}
+              />
+              <span>{t('invoice.period')}</span>
+            </label>
+            {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
+          </div>
+          <div className={styles['dueBlock']}>
+            <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date' })} readOnly={!canWrite} />
+            <div className="field">
+              <label htmlFor="invoice-paymentDays">{t('invoice.paymentDays')}</label>
+              <input
+                id="invoice-paymentDays"
+                className="input"
+                inputMode="numeric"
+                value={dueDays}
+                disabled={!canWrite || !issueIso.ok}
+                onChange={(event) => {
+                  const days = Number(event.target.value);
+                  if (/^\d{1,3}$/u.test(event.target.value.trim()) && issueIso.ok && days <= 365) setH({ dueDate: isoToInput(addDaysIso(issueIso.iso, days)), dueSource: 'date' });
+                }}
+              />
+            </div>
+          </div>
+          <Field label={t('invoice.language')}>
+            {(aria) => (
+              <select className="select" {...aria} value={header.language} disabled={!canWrite} onChange={(event) => setH({ language: event.target.value as Header['language'] })}>
+                <option value="de-AT">{t('invoice.language.de')}</option>
+                <option value="en">{t('invoice.language.en')}</option>
+              </select>
+            )}
+          </Field>
+          <p className={styles['numberLine']} data-testid="number-to-be">
+            {t('invoice.numberToBe', { number: validation.data?.numberToBe ?? '–' })}
+          </p>
+        </div>
+      </section>
+
+      <Field label={t('invoice.headerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.headerText} disabled={!canWrite} onChange={(event) => setH({ headerText: event.target.value })} maxLength={2000} />}</Field>
+
+      <section className="stack" aria-labelledby="invoice-lines">
+        <div className={styles['tableHead']}>
+          <h2 id="invoice-lines" className="h3">
+            {t('invoice.lines')}
+          </h2>
+          <fieldset className={styles['segmented']}>
+            <legend className="visually-hidden">{t('invoice.priceMode')}</legend>
+            {(['net', 'gross'] as const).map((value) => (
+              <label key={value} className={styles['segment']}>
+                <input type="radio" name="priceMode" checked={header.priceMode === value} disabled={!canWrite} onChange={() => setH({ priceMode: value })} />
+                <span>{t(`invoice.priceMode.${value}.short`)}</span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <p className="hint">{t(header.priceMode === 'net' ? 'invoice.priceMode.net.explain' : 'invoice.priceMode.gross.explain')}</p>
+        <div className={styles['tableWrap']}>
+          <table className={styles['lineTable']} data-testid="invoice-lines">
+            <caption className="visually-hidden">{t('invoice.lines')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('invoice.view.pos')}</th>
+                <th scope="col">{t('invoice.line.description')}</th>
+                <th scope="col">{t('invoice.line.quantity')}</th>
+                <th scope="col">{t('invoice.line.unit')}</th>
+                <th scope="col">{t(header.priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')}</th>
+                <th scope="col">{t('invoice.line.taxCode')}</th>
+                <th scope="col">{t('invoice.line.discount')}</th>
+                <th scope="col">{t('invoice.line.amount')}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t('invoice.line.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => {
+                const entry = problemsByRow[index];
+                const sent = sentKeys.includes(row.key);
+                return (
+                  <LineEditor
+                    key={row.key}
+                    row={row}
+                    index={index}
+                    count={rows.length}
+                    computed={computed.get(row.key)}
+                    problems={entry?.blank === true ? [] : (entry?.problems ?? [])}
+                    unsaved={unsaved || !sent}
+                    currency={doc.currency}
+                    priceMode={header.priceMode}
+                    suggestion={suggestion.data}
+                    accounts={incomeAccounts}
+                    disabled={!canWrite}
+                    dragging={dragFrom === index}
+                    onChange={(patch) => setRow(index, patch)}
+                    onMove={(delta) => move(index, index + delta)}
+                    onDuplicate={() => {
+                      setRows((current) => {
+                        const next = [...current];
+                        next.splice(index + 1, 0, { ...row, key: blankRow().key });
+                        return next;
+                      });
+                      touch();
+                      window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
+                    }}
+                    onRemove={() => {
+                      setRows((current) => current.filter((_, position) => position !== index));
+                      touch();
+                    }}
+                    onDragStart={() => setDragFrom(index)}
+                    onDrop={() => {
+                      if (dragFrom !== undefined) move(dragFrom, index);
+                      setDragFrom(undefined);
+                    }}
+                  />
+                );
+              })}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="muted">
+                    {t('invoice.lines.empty')}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <TaxSuggestionNote suggestion={suggestion.data} loading={suggestion.isPending && header.contactId !== ''} />
+        <div className={styles['belowTable']}>
+          <div>
+            {canWrite && (
+              <button
+                type="button"
+                className="btn"
+                data-testid="add-line"
+                onClick={() => {
+                  setRows((current) => [...current, blankRow()]);
+                  touch();
+                  window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
+                }}
+              >
+                {t('invoice.line.add')}
+              </button>
+            )}
+          </div>
+          <section className={styles['totalsBox']} aria-labelledby="invoice-totals" data-testid="invoice-totals">
+            <h3 id="invoice-totals" className="visually-hidden">
+              {t('invoice.totals')}
+            </h3>
+            {unsaved ? (
+              <p className="muted">{t('invoice.totals.pending')}</p>
+            ) : (
+              <dl className={styles['totals']}>
+                {doc.totals.byRate.map((rate) => (
+                  <div key={`${rate.taxCodeKey}`}>
+                    <dt>{t('invoice.totals.rate', { rate: percentBp(rate.rateBp), code: ratesCode.get(rate.taxCodeKey) ?? rate.taxCodeKey })}</dt>
+                    <dd>{t('invoice.totals.rateValue', { net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</dd>
+                  </div>
+                ))}
+                <div>
+                  <dt>{t('invoice.totals.net')}</dt>
+                  <dd className="num">{money(doc.totals.net, doc.currency)}</dd>
+                </div>
+                <div>
+                  <dt>{t('invoice.totals.tax')}</dt>
+                  <dd className="num">{money(doc.totals.tax, doc.currency)}</dd>
+                </div>
+                <div className={styles['grand']}>
+                  <dt>{t('invoice.totals.gross')}</dt>
+                  <dd className="num" data-testid="total-gross">
+                    {money(doc.totals.gross, doc.currency)}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+        </div>
+      </section>
+
+      <Field label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
+      <Field label={t('invoice.paymentTerms')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}</Field>
+
+      <div id="invoice-validation">
+        <ValidationPanel
+          validation={validation.data}
+          stale={unsaved || validation.isFetching}
+          acknowledged={liveAcknowledged}
+          onToggle={(issueId) =>
+            setAcknowledged((current) => {
+              const next = new Set(current);
+              if (!next.delete(issueId)) next.add(issueId);
+              return next;
+            })
+          }
+          onGo={goto}
+          contactId={doc.contactId}
+          language={header.language}
+          disabled={!canIssue}
+        />
+        {validation.isError && <ErrorNotice error={validation.error} />}
+      </div>
+    </div>
+  );
+
+  const bar = (
+    <div className={styles['bar']} role="region" aria-label={t('invoice.bar')} data-testid="invoice-bar">
+      <span className={styles['saveState']} role="status" data-testid="save-state" data-state={saveState}>
+        {stateText}
+      </span>
+      <button type="button" className="btn btn-sm btn-quiet" onClick={gotoPanel} data-testid="bar-issues">
+        {validation.data === undefined ? t('common.loading') : t('invoice.bar.issues', { errors: errorCount, warnings: warningCount })}
+      </button>
+      {reasonDisabled !== undefined && (
+        <span id="issue-reason" className={`muted ${styles['reason']}`} data-testid="issue-reason">
+          {reasonDisabled}
+        </span>
+      )}
+      <span className={styles['spacer']} />
+      {canWrite && (
+        <button type="button" className="btn btn-sm" onClick={() => setDiscardOpen(true)}>
+          {t('invoice.discard')}
+        </button>
+      )}
+      <button type="button" className="btn btn-sm" aria-pressed={previewOn} aria-keyshortcuts="p" onClick={() => setPreviewOn(!previewOn)} data-testid="toggle-preview">
+        {previewOn ? t('invoice.preview.hide') : t('invoice.preview.show')}
+      </button>
+      <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => setIssueOpen(true)} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
+        {t('invoice.issue.button')}
+      </button>
+    </div>
+  );
 
   return (
     <>
-      <PageHeader
-        title={t('invoice.edit.title')}
-        lead={doc.contactName}
-        actions={
-          <>
-            <span className={styles['saveState']} role="status" data-testid="save-state" data-state={saveState}>
-              {stateText}
-            </span>
-            <Link to="/invoices" className="btn btn-sm">
-              {t('invoice.back')}
-            </Link>
-          </>
-        }
+      <PageHeader title={t('invoice.edit.title')} lead={doc.contactName} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
+      <SplitView
+        form={form}
+        previewOn={previewOn}
+        pane={pane}
+        onPane={setPane}
+        preview={<DocumentViewer fileId={`preview-${id}`} mimeType="application/pdf" fileName={t('invoice.preview.name')} url={`/api/invoices/${encodeURIComponent(id)}/preview.pdf`} version={previewVersion} defaultFit="width" />}
       />
-      <div role="tablist" aria-label={t('invoice.panes')} className={styles['paneTabs']}>
-        {(['form', 'preview'] as const).map((value) => (
-          <button key={value} type="button" role="tab" id={`invoice-tab-${value}`} aria-selected={pane === value} aria-controls={`invoice-pane-${value}`} tabIndex={pane === value ? 0 : -1} className={styles['paneTab']} data-active={pane === value} onClick={() => setPane(value)}>
-            {t(`invoice.pane.${value}`)}
-          </button>
-        ))}
-      </div>
-      <div className={styles['editor']}>
-        <div id="invoice-pane-form" role="tabpanel" aria-labelledby="invoice-tab-form" className={styles['formPane']} data-active={pane === 'form'}>
-          <div className="stack-lg">
-            {saveState === 'error' && (
-              <div className="stack-sm">
-                <Alert kind="error" title={t('invoice.save.error.title')}>
-                  <span>{t('invoice.save.error.body')}</span>
-                </Alert>
-                <ErrorNotice error={saveError} />
-              </div>
-            )}
-            <section className="card stack" aria-labelledby="invoice-head">
-              <h2 id="invoice-head" className="h3">
-                {t('invoice.head')}
-              </h2>
-              <div id="invoice-contact">
-                <ContactPicker value={header.contactId} current={{ id: doc.contactId, name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
-              </div>
-              <div className="cluster">
-                <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setH({ issueDate: text })} required readOnly={!canWrite} />
-                <DateField id="invoice-serviceFrom" label={t('invoice.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} hint={t('invoice.service.hint')} />
-                <DateField label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />
-              </div>
-              <div className="cluster">
-                <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date', paymentDays: '' })} readOnly={!canWrite} hint={t('invoice.dueDate.hint')} />
-                <div className="field">
-                  <label htmlFor="invoice-paymentDays">{t('invoice.paymentDays')}</label>
-                  <input id="invoice-paymentDays" className="input" inputMode="numeric" value={header.paymentDays} disabled={!canWrite} onChange={(event) => setH({ paymentDays: event.target.value, dueSource: 'days' })} style={{ maxWidth: '7rem' }} />
-                  <div className="hint">{t('invoice.paymentDays.hint')}</div>
-                </div>
-              </div>
-              <div className="cluster">
-                <Field label={t('invoice.language')} hint={t('invoice.language.hint')}>
-                  {(aria) => (
-                    <select className="select" {...aria} value={header.language} disabled={!canWrite} onChange={(event) => setH({ language: event.target.value as Header['language'] })}>
-                      <option value="de-AT">{t('invoice.language.de')}</option>
-                      <option value="en">{t('invoice.language.en')}</option>
-                    </select>
-                  )}
-                </Field>
-                <fieldset>
-                  <legend>{t('invoice.priceMode')}</legend>
-                  <div className="stack-sm">
-                    {(['net', 'gross'] as const).map((value) => (
-                      <label key={value} className="choice">
-                        <input type="radio" name="priceMode" checked={header.priceMode === value} disabled={!canWrite} onChange={() => setH({ priceMode: value })} />
-                        <span>{t(`invoice.priceMode.${value}`)}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="hint">{t(header.priceMode === 'net' ? 'invoice.priceMode.net.explain' : 'invoice.priceMode.gross.explain')}</p>
-                </fieldset>
-              </div>
-              <Field label={t('invoice.headerText')} hint={t('invoice.headerText.hint')}>
-                {(aria) => <textarea className="input" rows={3} {...aria} value={header.headerText} disabled={!canWrite} onChange={(event) => setH({ headerText: event.target.value })} maxLength={2000} />}
-              </Field>
-              <Field label={t('invoice.footerText')}>
-                {(aria) => <textarea className="input" rows={3} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}
-              </Field>
-              <Field label={t('invoice.paymentTerms')} hint={t('invoice.paymentTerms.hint')}>
-                {(aria) => <textarea className="input" rows={2} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}
-              </Field>
-            </section>
-
-            <section className="stack" aria-labelledby="invoice-lines">
-              <h2 id="invoice-lines" className="h3">
-                {t('invoice.lines')}
-              </h2>
-              <TaxSuggestionNote suggestion={suggestion.data} loading={suggestion.isPending && header.contactId !== ''} />
-              {rows.length === 0 && <p className="muted">{t('invoice.lines.empty')}</p>}
-              <ol className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }} data-testid="invoice-lines">
-                {rows.map((row, index) => {
-                  const entry = problemsByRow[index];
-                  const sent = sentKeys.includes(row.key);
-                  return (
-                    <LineEditor
-                      key={row.key}
-                      row={row}
-                      index={index}
-                      count={rows.length}
-                      computed={computed.get(row.key)}
-                      problems={entry?.blank === true ? [] : (entry?.problems ?? [])}
-                      unsaved={unsaved || !sent}
-                      currency={doc.currency}
-                      priceMode={header.priceMode}
-                      suggestion={suggestion.data}
-                      accounts={incomeAccounts}
-                      disabled={!canWrite}
-                      dragging={dragFrom === index}
-                      onChange={(patch) => setRow(index, patch)}
-                      onMove={(delta) => move(index, index + delta)}
-                      onDuplicate={() => {
-                        setRows((current) => {
-                          const next = [...current];
-                          next.splice(index + 1, 0, { ...row, key: blankRow().key });
-                          return next;
-                        });
-                        touch();
-                        window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
-                      }}
-                      onRemove={() => {
-                        setRows((current) => current.filter((_, position) => position !== index));
-                        touch();
-                      }}
-                      onDragStart={() => setDragFrom(index)}
-                      onDrop={() => {
-                        if (dragFrom !== undefined) move(dragFrom, index);
-                        setDragFrom(undefined);
-                      }}
-                    />
-                  );
-                })}
-              </ol>
-              {canWrite && (
-                <div>
-                  <button
-                    type="button"
-                    className="btn"
-                    data-testid="add-line"
-                    onClick={() => {
-                      setRows((current) => [...current, blankRow()]);
-                      touch();
-                      window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
-                    }}
-                  >
-                    {t('invoice.line.add')}
-                  </button>
-                </div>
-              )}
-              <section className="card stack-sm" aria-labelledby="invoice-totals" data-testid="invoice-totals">
-                <h3 id="invoice-totals" className="h3">
-                  {t('invoice.totals')}
-                </h3>
-                {unsaved ? (
-                  <p className="muted">{t('invoice.totals.pending')}</p>
-                ) : (
-                  <dl className={styles['totals']}>
-                    {doc.totals.byRate.map((rate) => (
-                      <div key={`${rate.taxCodeKey}`}>
-                        <dt>{t('invoice.totals.rate', { rate: percentBp(rate.rateBp), code: ratesCode.get(rate.taxCodeKey) ?? rate.taxCodeKey })}</dt>
-                        <dd>{t('invoice.totals.rateValue', { net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</dd>
-                      </div>
-                    ))}
-                    <div>
-                      <dt>{t('invoice.totals.net')}</dt>
-                      <dd className="num">{money(doc.totals.net, doc.currency)}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('invoice.totals.tax')}</dt>
-                      <dd className="num">{money(doc.totals.tax, doc.currency)}</dd>
-                    </div>
-                    <div className={styles['grand']}>
-                      <dt>{t('invoice.totals.gross')}</dt>
-                      <dd className="num" data-testid="total-gross">
-                        {money(doc.totals.gross, doc.currency)}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </section>
-            </section>
-
-            <ValidationPanel
-              validation={validation.data}
-              stale={unsaved || validation.isFetching}
-              acknowledged={liveAcknowledged}
-              onToggle={(issueId) =>
-                setAcknowledged((current) => {
-                  const next = new Set(current);
-                  if (!next.delete(issueId)) next.add(issueId);
-                  return next;
-                })
-              }
-              onGo={goto}
-              contactId={doc.contactId}
-              language={header.language}
-              disabled={!canIssue}
-            />
-            {validation.isError && <ErrorNotice error={validation.error} />}
-
-            <div className="cluster">
-              <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => setIssueOpen(true)} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
-                {t('invoice.issue.button')}
-              </button>
-              {canWrite && (
-                <button type="button" className="btn" onClick={() => setDiscardOpen(true)}>
-                  {t('invoice.discard')}
-                </button>
-              )}
-              {reasonDisabled !== undefined && (
-                <span id="issue-reason" className="muted" data-testid="issue-reason">
-                  {reasonDisabled}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div id="invoice-pane-preview" role="tabpanel" aria-labelledby="invoice-tab-preview" className={styles['previewPane']} data-active={pane === 'preview'} aria-label={t('invoice.pane.preview')}>
-          <DocumentViewer fileId={`preview-${id}`} mimeType="application/pdf" fileName={t('invoice.preview.name')} url={`/api/invoices/${encodeURIComponent(id)}/preview.pdf`} version={previewVersion} />
-        </div>
-      </div>
+      {bar}
 
       {issueOpen && validation.data !== undefined && (
         <IssueDialog

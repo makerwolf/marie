@@ -7,6 +7,8 @@ import { useI18n } from '../i18n';
  * 15 March 2026" or why it cannot be read. On leaving the field a readable date is written in full (`15.03.2026`).
  * The value is the text; `parseDateText(text)` gives the ISO date for the server. One component for every date of the app.
  */
+const shownErrorless = (error: string | undefined, problem: string | undefined): boolean => error === undefined && problem === undefined;
+
 export function DateField({
   label,
   text,
@@ -48,7 +50,10 @@ export function DateField({
     problem = parsed.code === 'impossible' ? t('date.error.impossible') : t('date.error.invalid');
   }
   const shownError = error ?? problem;
-  const describedBy = [`${id}-hint`, `${id}-reading`, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
+  // The reading is shown only while the typed text is not yet the normal form (a short or ambiguous entry); the format lives in
+  // the placeholder and in the help overlay, so a finished date carries no helper sentence.
+  const showReading = parsed.ok && shownErrorless(error, problem) && text !== isoToInput(parsed.iso);
+  const describedBy = [hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
   return (
     <div className="field">
       <label htmlFor={id}>
@@ -74,11 +79,13 @@ export function DateField({
           if (result.ok && text !== isoToInput(result.iso)) onTextChange(isoToInput(result.iso));
         }}
       />
-      <div className="hint" id={`${id}-hint`}>
-        {hint ?? t('date.hint')}
-      </div>
-      <div className="hint" id={`${id}-reading`} aria-live="polite">
-        {parsed.ok && shownError === undefined ? t('date.reads', { date: date(parsed.iso, 'full') }) : ''}
+      {hint !== undefined && (
+        <div className="hint" id={`${id}-hint`}>
+          {hint}
+        </div>
+      )}
+      <div className="hint hint-float" id={`${id}-reading`} aria-live="polite">
+        {showReading && parsed.ok ? <span>{t('date.reads', { date: date(parsed.iso, 'full') })}</span> : ''}
       </div>
       {shownError !== undefined && (
         <div className="field-error" id={`${id}-error`}>

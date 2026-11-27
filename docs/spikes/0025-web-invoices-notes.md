@@ -116,3 +116,46 @@ No change to the rules, numbering or the PDF. The generated client has 74 comman
 * The new commands' English wording of number pattern problems is the library's; German is added in the server.
 * No test exercises migration 0012 on pre-existing rows; the column is filled by the migration's own `UPDATE` and every database
   test runs on the migrated schema.
+
+## 6. Owner feedback, round 1 (`feat/web-editor-layout`)
+
+**Colour.** The purple accent is replaced everywhere by a lighter blue. Light: accent `#2563eb` (4.95:1 on the page background,
+white text on it 5.17:1, hover `#1d4ed8` 6.7:1, soft fill `#eaf1ff`, focus ring `#2563eb`). Dark, tuned separately: accent
+`#7ab4ff` (8.67:1 on the dark background), hover `#9cc6ff`, soft fill `#16294a`, text on the accent `#0b1a33` (8.1:1), focus
+`#7ab4ff`. The same token set drives the selected navigation item, links (still underlined, so never colour alone), primary
+buttons, `/oauth`, the segmented switches, `mark.svg`, `mark-maskable.svg` and the manifest `theme_color`. The "info" alert is now
+a neutral sunken surface with a strong border, so it no longer looks like a selected or accent element; ok, warning and danger are
+unchanged. No raster icons are generated in the repository, so there is nothing else to regenerate.
+
+**Preview.** `DocumentViewer` takes `defaultFit`: the editor uses "fit width", the receipt review keeps "fit height". The stage
+keeps `scrollbar-gutter: stable`, so fitting never oscillates around the scrollbar; the page re-fits on resize. The e2e test
+asserts at 1280, 1440 and 1920 px that the canvas is never wider than its box and that no element between them scrolls sideways.
+
+**Editor layout.** The form follows the printed document: recipient (picker, inline new contact, read-only address, link to the
+contact, VAT id) beside a compact invoice-info grid (invoice date; date of supply with a "Zeitraum" switch that reveals the end
+date; due date and "in N Tagen", which follow each other by calendar arithmetic in `lib/dates.ts`, as a due date is a date, not
+money; language; "Die Nummer wird beim Ausstellen vergeben: ..."), full-width intro text, the positions as a table (net/gross
+as a small segmented switch at its head, tax as a compact select showing the suggested rate, discount with a %/EUR switch, the
+amount as server text, category behind a "Einzelheiten" disclosure with a marker when it differs from the default), the tax
+reason as an info row under the table, totals right-aligned with "add line" at the left, closing text and payment terms full
+width. The sticky bar at the bottom holds the save state, the error/warning counts (a button that scrolls to and focuses the
+panel), the reason issuing is closed, discard and issue. Errors still link to fields. Row actions are always visible (a
+hidden-until-hover control failed contrast checks and is unreachable by touch). In a form pane narrower than 56 rem (container
+query) the table becomes one card per position, which is also what a phone gets.
+
+**Preview toggle and split.** Button and the key `p` show and hide the preview; hidden: the form has the whole width; shown: split
+with a divider (`role="separator"`, arrow keys 2 %, Shift 10 %, Home/End, pointer drag) with minimum widths of 540 px (form) and
+320 px (preview). Default: hidden below 1400 px window width, shown above. Choice (`marie.invoice.preview`) and divider position
+(`marie.invoice.split`) are remembered in localStorage. Under 880 px of work area the preview is a second tab.
+
+**Dates.** `DateField` no longer prints a helper sentence under every field: the format is the placeholder and is in the help
+overlay (`?`), and the "reads as" line appears only while the typed text differs from its normal form. That line takes no room
+(`hint-float`) and the validation panel's "stale" line keeps its room (`reserve-line`): both used to shift the page when the
+field lost focus, which made a click on a checkbox below land on something else (found by the e2e run).
+
+**Also.** `ContactsPage` is split into list and `ContactPage` (the detail page), which fixes `INEFFECTIVE_DYNAMIC_IMPORT`; the
+build now fails on that warning (`vite.config.ts`, `onwarn`). Rows that cannot be saved (no description) are kept in
+`sessionStorage` per draft (`marie.invoice.rows.<id>`) and come back with a small note. `html` has `scroll-padding-block` so a
+focused control is not left under the header or the bar (WCAG 2.4.11).
+
+**Open.** The preview's default threshold (1400 px) and the 880 px tab threshold are judgement calls.
