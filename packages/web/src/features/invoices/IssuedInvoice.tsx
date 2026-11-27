@@ -20,7 +20,10 @@ import { EntryLines } from '../journal/JournalDetail';
 import { periodName, periodParams } from '../vat/vatModel';
 import { periodRefOf, useSubmittedFilings } from '../journal/lock';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { InvoiceProtocol } from './InvoiceProtocol';
 import { type Doc } from './model';
+import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
+import { RevisionHistory } from './RevisionHistory';
 import styles from './Invoices.module.css';
 
 type Entry = CommandOutput<'journal.get'>;
@@ -296,7 +299,7 @@ function CancelDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
 
 // --- the issued invoice ------------------------------------------------------------------------------------------
 
-export function IssuedInvoice({ doc }: { doc: Doc }) {
+export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const i18n = useI18n();
   const { t, money, date, dateTime, percentBp } = i18n;
   const canPay = useCan('ledger:write');
@@ -332,13 +335,15 @@ export function IssuedInvoice({ doc }: { doc: Doc }) {
   });
   const isCancellation = doc.type === 'cancellation';
   const open = doc.status === 'issued' || doc.status === 'partly_paid';
+  const downloadHint = useDownloadHint()(detail);
   const fileName = `${doc.number ?? 'rechnung'}.pdf`;
   const download = async (): Promise<void> => {
     if (doc.pdfFileId === null) return;
     setDownloading(true);
     setDownloadFailed(undefined);
     try {
-      const { bytes } = await fetchFileBytes(doc.pdfFileId);
+      // The explicit download: the server records it as a download, which is what makes the invoice "released" (ADR-0019).
+      const { bytes } = await fetchFileBytes(doc.pdfFileId, undefined, { download: true });
       downloadBlob(fileName, new Blob([bytes], { type: 'application/pdf' }));
     } catch (error) {
       setDownloadFailed(error);
@@ -359,6 +364,7 @@ export function IssuedInvoice({ doc }: { doc: Doc }) {
                 {t('payment.button')}
               </button>
             )}
+            {!isCancellation && doc.status !== 'cancelled' && <ReopenAction detail={detail} doc={doc} />}
             {!isCancellation && doc.status !== 'cancelled' && canIssue && (
               <button type="button" className="btn" onClick={() => setCancelling(true)} data-testid="cancel-invoice">
                 {t('cancel.button')}
@@ -441,6 +447,7 @@ export function IssuedInvoice({ doc }: { doc: Doc }) {
               })}
             </dl>
             <p className="muted">{t('invoice.view.frozen')}</p>
+            <ReopenWhy detail={detail} />
           </section>
 
           <section className="card stack" aria-labelledby="invoice-lines-title">
@@ -563,6 +570,11 @@ export function IssuedInvoice({ doc }: { doc: Doc }) {
                 </button>
                 <span className="muted">{doc.embeddedXml ? t('invoice.view.xml') : (doc.xmlSkippedReason ?? t('invoice.view.noXml'))}</span>
               </div>
+              {downloadHint !== undefined && (
+                <p className="muted" data-testid="download-hint">
+                  {downloadHint}
+                </p>
+              )}
               {downloadFailed !== undefined && <ErrorNotice error={downloadFailed} />}
               <div style={{ flex: 1, minHeight: 0 }}>
                 <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />
@@ -570,6 +582,10 @@ export function IssuedInvoice({ doc }: { doc: Doc }) {
             </div>
           )}
         </div>
+      </div>
+      <div className="stack-lg" style={{ marginTop: 'var(--space-5)' }}>
+        <RevisionHistory detail={detail} />
+        <InvoiceProtocol invoiceId={doc.id} />
       </div>
       {paying && <PaymentDialog doc={doc} onClose={() => setPaying(false)} />}
       {cancelling && <CancelDialog doc={doc} onClose={() => setCancelling(false)} />}

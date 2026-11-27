@@ -67,23 +67,25 @@ function lineEditor(props: Partial<Parameters<typeof LineEditor>[0]> = {}) {
 describe('the line editor', () => {
   it('shows what the server computed for the line as text, and nothing it would have to calculate itself', () => {
     lineEditor();
-    expect(screen.getByTestId('line-result-0')).toHaveTextContent(/Netto 162,00 €.*Steuer 32,40 € \(20 %\).*Brutto 194,40 €/);
+    expect(screen.getByTestId('line-result-0')).toHaveTextContent(/162,00 €.*USt 32,40 € · brutto 194,40 €/);
     // Edits the server has not seen yet: no stale amounts.
     lineEditor({ unsaved: true });
-    expect(screen.getAllByTestId('line-result-0')[1]).toHaveTextContent('erscheinen nach dem Speichern');
+    expect(screen.getAllByTestId('line-result-0')[1]).toHaveTextContent('Erscheint nach dem Speichern');
   });
 
   it('labels the price by the price mode and offers the tax codes with the suggestion first', () => {
     lineEditor({ priceMode: 'gross' });
     expect(screen.getByLabelText('Einzelpreis brutto')).toBeInTheDocument();
     const select = screen.getByLabelText('Steuer');
-    expect(within(select).getByRole('option', { name: /^Vorschlag 20/ })).toBeInTheDocument();
+    // The collapsed select shows the rate only; the list has the full labels, and a dot marks the suggestion.
+    expect(within(select).getByRole('option', { name: /^20\s%$/ })).toBeInTheDocument();
     expect(within(select).getByRole('option', { name: '10 % ermäßigt' })).toBeInTheDocument();
+    expect(screen.getByTitle('Vorschlag von MARIE')).toBeInTheDocument();
   });
 
   it('where the country module has no verified rule it asks the person to choose, in the line itself', () => {
     lineEditor({ suggestion: SUGGESTION({ suggestions: [], noSuggestionReason: { 'de-AT': 'Keine Regel.', en: 'No rule.' } }), problems: ['taxCode'] });
-    expect(within(screen.getByLabelText('Steuer')).getByRole('option', { name: 'Bitte wählen' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Steuer')).getByRole('option', { name: 'Wählen' })).toBeInTheDocument();
     expect(screen.getByText(/MARIE kennt dafür keine verifizierte Regel/)).toBeInTheDocument();
     expect(screen.getByLabelText('Steuer')).toHaveAttribute('aria-invalid', 'true');
   });
@@ -102,8 +104,17 @@ describe('the line editor', () => {
     expect(calls['change']?.[0]).toEqual({ price: '120,005' });
     await user.click(screen.getByRole('button', { name: 'Position 1 nach unten' }));
     expect(screen.getByRole('button', { name: 'Position 1 nach oben' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Position 1 duplizieren' }));
-    await user.click(screen.getByRole('button', { name: 'Position 1 entfernen' }));
+    // Duplicate and remove are in the "…" menu, a menu button that the keyboard opens too.
+    const menuButton = screen.getByRole('button', { name: 'Weitere Aktionen für Position 1' });
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menuButton);
+    await user.click(screen.getByRole('menuitem', { name: 'Position 1 duplizieren' }));
+    menuButton.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Position 1 duplizieren' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Position 1 entfernen' })).toHaveFocus();
+    await user.keyboard('{Enter}');
     fireEvent.keyDown(screen.getByLabelText('Beschreibung'), { key: 'ArrowDown', altKey: true });
     expect(calls['move']).toEqual([1, 1]);
     expect(calls['duplicate']).toHaveLength(1);
@@ -280,7 +291,9 @@ describe('the draft editor', () => {
     mockApi(routes());
     renderApp('/invoices/inv-1');
     const note = await screen.findByTestId('tax-suggestion');
-    expect(note).toHaveTextContent('20 % Normalsteuersatz: Inlandsumsatz: 20 %.');
+    expect(note).toHaveTextContent('20 % Normalsteuersatz vorgeschlagen · Inlandsumsatz');
+    expect(note).toHaveTextContent('Inlandsumsatz: 20 %.');
+    expect(within(note).getByText('Warum?')).toBeInTheDocument();
   });
 
   it('keeps issuing closed while there are errors or unacknowledged warnings, and says why', async () => {

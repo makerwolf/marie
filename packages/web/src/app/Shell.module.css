@@ -171,7 +171,8 @@
   margin-inline: auto;
 }
 
-.main:has(> [data-review]) {
+.main:has(> [data-review]),
+.main:has(> [data-wide]) {
   max-width: none;
   padding-bottom: calc(3.5rem + var(--space-3));
 }
@@ -299,7 +300,8 @@
     padding: var(--space-6) var(--space-6) var(--space-8);
   }
 
-  .main:has(> [data-review]) {
+  .main:has(> [data-review]),
+  .main:has(> [data-wide]) {
     padding-bottom: var(--space-4);
   }
 }

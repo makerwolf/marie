@@ -54,6 +54,7 @@ export function IssueDialog({
     >
       <div className="stack">
         <h2 id={titleId}>{t('invoice.issue.title')}</h2>
+        {doc.reopened && <p data-testid="reissue-note">{t('reopen.issue.note', { next: doc.revision + 1, number: doc.number ?? '' })}</p>}
         <Alert kind="warn" live={false} title={t('invoice.issue.frozen.title')}>
           <span>{t('invoice.issue.frozen.body')}</span>
         </Alert>

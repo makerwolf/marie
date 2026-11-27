@@ -32,6 +32,11 @@ export interface FileAccessRecord extends FileAccessEntry {
   readonly id: string;
   readonly organizationId: string;
   readonly occurredAt: string;
+  /** Filled by the database adapter for the screens: who (a person's name, an agent's client name) and what (document number and revision, receipt label). */
+  readonly actorName?: string | undefined;
+  readonly documentNumber?: string | undefined;
+  readonly documentRevision?: number | undefined;
+  readonly receiptLabel?: string | undefined;
 }
 
 export interface FileAccessLog {
@@ -47,6 +52,13 @@ export interface FileAccessQuery {
   readonly documentId?: string | undefined;
   readonly receiptId?: string | undefined;
   readonly kind?: FileAccessKind | undefined;
+  /** Only the reads of files of issued documents, or only those of receipts. */
+  readonly subject?: 'document' | 'receipt' | undefined;
+  /** Only the reads by this person or agent (`actorId`; an agent's reads carry the agent's id, and `grantId` filters one grant). */
+  readonly actorId?: string | undefined;
+  /** From this instant on (inclusive) and before this instant (exclusive), ISO 8601. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
 }
 
 export const FILE_ACCESS_LOG = storeKey<FileAccessLog>('file-access-log');
@@ -74,6 +86,10 @@ export class InMemoryFileAccessLog implements FileAccessLog {
       .filter((record) => options.documentId === undefined || record.documentId === options.documentId)
       .filter((record) => options.receiptId === undefined || record.receiptId === options.receiptId)
       .filter((record) => options.kind === undefined || record.kind === options.kind)
+      .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : record.receiptId !== undefined))
+      .filter((record) => options.actorId === undefined || record.actorId === options.actorId)
+      .filter((record) => options.from === undefined || record.occurredAt >= options.from)
+      .filter((record) => options.to === undefined || record.occurredAt < options.to)
       .slice(0, options.limit);
   }
 

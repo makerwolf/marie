@@ -56,6 +56,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'invoice.validate': ['invoices:read', 'read'],
       'invoice.preview': ['invoices:read', 'read'],
       'invoice.get_file': ['files:read', 'read'],
+      'invoice.history': ['invoices:read', 'read'],
       'invoice.issue': ['invoices:issue', 'irreversible'],
       'invoice.cancel': ['invoices:issue', 'irreversible'],
       'invoice.reopen': ['invoices:issue', 'irreversible'],

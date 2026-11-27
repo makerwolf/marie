@@ -51,7 +51,8 @@
 }
 
 .page {
-  margin: auto;
+  /* Centred sideways, from the top down: a page that is shorter than the pane sits at its top, not in the middle of it. */
+  margin: 0 auto auto;
   flex: none;
   background: #fff;
   box-shadow: var(--shadow);
@@ -59,7 +60,7 @@
 
 .frame {
   position: relative;
-  margin: auto;
+  margin: 0 auto auto;
   flex: none;
   background: #fff;
   box-shadow: var(--shadow);

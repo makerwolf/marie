@@ -159,3 +159,49 @@ build now fails on that warning (`vite.config.ts`, `onwarn`). Rows that cannot b
 focused control is not left under the header or the bar (WCAG 2.4.11).
 
 **Open.** The preview's default threshold (1400 px) and the 880 px tab threshold are judgement calls.
+
+## 7. Owner feedback, round 2: the editor (`feat/web-reopen`)
+
+The owner called the first editor "eine Wurst" (a long sausage). What changed, and what was measured.
+
+- **The whole work area.** The editor screen has no maximum width (`data-wide` on its root lifts the shell's cap, as the receipt
+  review does); the outer padding stays.
+- **Three layouts of the positions, by the width of the form pane** (a container query, so it holds with the preview shown): a
+  table from 56 rem up, two lines per position from 46 rem (number, description and actions; then quantity, unit, price, tax,
+  discount, amount), a card per position below that (a phone). The divider cannot take the form below 760 px (where the two
+  lines start); where the work area cannot hold 760 px, the divider (12 px) and 320 px of preview (under about 1090 px) the
+  preview is a second tab instead of squeezing the form. The default split gives the form 60 %, more on a wide window (up to
+  1100 px, while the preview keeps 520 px); the preview is shown by default from a window width of 1500 px, hidden below.
+- **Columns of the table.** Position number, description (the flexible column), quantity (right), unit (wide enough for
+  "Kilometer" and "flat rate"), price (right, tabular numerals, wide enough for 1234567,89), tax (the rate only, "20 %"; the
+  option list has the labels, the selected option's name is read out; a dot marks MARIE's suggestion), discount (one value
+  field with a "%" / currency select, empty by default), amount (net on one line, "USt … · brutto …" on a small second line; the
+  column is as wide as the longest of those lines needs), actions (up, down and a "…" menu button with duplicate, "Einzelheiten"
+  for the income category and remove). The category sits in a row below when opened, and a dot on the "…" marks a changed one.
+  Selects draw their own arrow (`appearance: none`), so the text has all the room inside the padding.
+- **Measured** (`e2e/invoices.spec.ts`: inputs and selects are measured with canvas text against their boxes, amount lines are
+  counted, the page's `scrollWidth` is compared with the window) with one draft with 7-digit amounts and one with everyday amounts:
+
+  | Window | Preview | Layout | Description share of the table (extreme / everyday) |
+  |---|---|---|---|
+  | 1280 | hidden | table | 19 % / 23 % |
+  | 1280 | shown | the preview is a tab; the form is the table | 19 % / 23 % |
+  | 1440 | hidden | table | 31 % / 34 % |
+  | 1440 | shown | split, form 760 px, two lines per position | not a table |
+  | 1920 | hidden | table | 52 % / 53 % |
+  | 1920 | shown | split, form about 1100 px, table | 27 % / 30 % |
+
+  In every case no input or select clips its value, no amount takes more than two lines (in the table; in the two-line layout
+  for everyday amounts), and the page never scrolls sideways. **Deviation:** the description keeps about a quarter of the table
+  at 1280 px, not 35 %: the eight other columns with the required contents need about 700 px of the 960 that are there; the
+  description wraps instead of cutting.
+- **The bar.** One line at desktop widths (save state, errors and warnings, reason, then discard, preview and the primary action);
+  the preview pane keeps its room to the end of the form; `scroll-padding` keeps focused fields clear of the bar. Mid-page the bar
+  overlays the form like any sticky bar; the e2e screenshots are taken with a window as tall as the page.
+- **The tax note** is one line in the common case ("Steuer: 20 % Normalsteuersatz vorgeschlagen · Inlandsleistung", with "Warum?"
+  for the reason, the note and the source); the notice with its prominence stays for "no verified rule" and for suggestions that
+  carry notes or are not an ordinary taxable rate (an EU business customer).
+- **The header.** "Fällig am" and "in Tagen" are one framed unit; labels stay on one line; the language and the number line follow.
+- **Also.** A hint that appears while typing (the "reads as" line of a date field, the "stale" line of the check) takes no room, so
+  nothing moves when the field loses focus and a click lands where it was aimed. The viewer's page sits at the top of its pane
+  instead of in the middle.

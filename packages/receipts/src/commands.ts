@@ -769,12 +769,26 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         receiptId: id.optional(),
         /** Only one kind of read: view, download, agent, export or send. */
         kind: z.enum(FILE_ACCESS_KINDS).optional(),
+        /** Only the reads of issued documents (`document`) or only those of receipts (`receipt`). */
+        subject: z.enum(['document', 'receipt']).optional(),
+        /** Only the reads by one person or agent (the actor id of an entry). */
+        actorId: z.string().min(1).max(100).optional(),
+        /** Period: from this instant (inclusive) to this instant (exclusive), ISO 8601. */
+        from: z.iso.datetime({ offset: true }).optional(),
+        to: z.iso.datetime({ offset: true }).optional(),
       }),
       output: z.object({
         entries: z.array(
           z.object({
             id,
             occurredAt: z.string(),
+            /** For display: the person's name, or the client name of the agent's grant; null when unknown. */
+            actorName: z.string().nullable(),
+            /** For display: the number of the issued document the file belongs to, and the revision whose PDF it is. */
+            documentNumber: z.string().nullable(),
+            documentRevision: z.int().nullable(),
+            /** For display: the supplier or the number of the receipt the file belongs to. */
+            receiptLabel: z.string().nullable(),
             actorType: z.enum(['user', 'agent', 'system']),
             actorId: z.string(),
             onBehalfOfUserId: z.string().nullable(),
@@ -794,11 +808,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, kind: input.kind });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, kind: input.kind, subject: input.subject, actorId: input.actorId, from: input.from, to: input.to });
         return {
           entries: records.map((record) => ({
             id: record.id,
             occurredAt: record.occurredAt,
+            actorName: record.actorName ?? null,
+            documentNumber: record.documentNumber ?? null,
+            documentRevision: record.documentRevision ?? null,
+            receiptLabel: record.receiptLabel ?? null,
             actorType: record.actorType,
             actorId: record.actorId,
             onBehalfOfUserId: record.onBehalfOfUserId ?? null,

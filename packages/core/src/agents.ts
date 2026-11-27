@@ -69,6 +69,8 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
     case 'invoice.cancel':
       return invoice(command === 'invoice.cancel' ? idOf(output['original']) : idOf(output));
     case 'invoice.record_payment':
+    case 'invoice.reopen':
+    case 'invoice.reopen.cancel':
       return invoice(idOf(output['document']));
     case 'contact.create':
     case 'contact.update':

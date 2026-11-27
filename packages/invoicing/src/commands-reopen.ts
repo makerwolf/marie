@@ -139,6 +139,39 @@ export async function reopenState(context: HandlerContext, document: DocumentDet
 export function registerReopenCommands(registry: CommandRegistry): void {
   registry.register(
     defineCommand({
+      name: 'invoice.history',
+      description:
+        'The audited events of one invoice, newest first: created, issued, reopened (with reason and policy), issued again, payments, cancelled, and the edits made while it was reopened. ' +
+        'Who did it and when. Reads of its files are in the file access log (file_access.list with documentId). Page with beforeSeq.',
+      input: z.object({ id, limit: z.int().min(1).max(200).default(100), beforeSeq: z.int().min(1).optional() }),
+      output: z.object({
+        events: z.array(
+          z.object({
+            seq: z.int(),
+            occurredAt: z.string(),
+            command: z.string(),
+            channel: z.string(),
+            actor: z.object({ type: z.string(), id: z.string(), name: z.string().nullable() }),
+            confirmedByUserId: z.string().nullable(),
+            revision: z.int().nullable(),
+            reason: z.string().nullable(),
+            policy: z.string().nullable(),
+          }),
+        ),
+        nextBeforeSeq: z.int().nullable(),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const document = await requireDocument(context, input.id);
+        const events = await context.tx.get(DOCUMENT_STORE).history(document.id, { limit: input.limit, beforeSeq: input.beforeSeq });
+        return { events: events.map((event) => ({ ...event })), nextBeforeSeq: events.length === input.limit ? (events.at(-1)?.seq ?? null) : null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'invoice_policy.get',
       description:
         'How strict this organization is about changing an issued invoice: strict (never; correct by cancellation), until_released (default: reopen while the invoice has not left MARIE), ' +

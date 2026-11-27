@@ -311,6 +311,23 @@ function CompanyLink() {
   );
 }
 
+function AccessLogLink() {
+  const { t } = useI18n();
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-access-log">
+      <h2 id="settings-access-log" className="h3">
+        {t('accessLog.title')}
+      </h2>
+      <p className="muted">{t('accessLog.lead')}</p>
+      <p>
+        <Link to="/settings/access-log" className="btn" data-testid="access-log-link">
+          {t('accessLog.link')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { t } = useI18n();
   return (
@@ -318,6 +335,7 @@ export function SettingsPage() {
       <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
       <div className="stack-lg">
         <CompanyLink />
+        <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />
         <SessionsSection />

@@ -11,6 +11,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { IdentifierHint } from '../contacts/IdentifierHint';
 import { COUNTRIES, countryName, localized } from '../contacts/model';
 import { useDebounced } from '../receipts/useDebounced';
+import { InvoicePolicySection } from './InvoicePolicySection';
 
 type Profile = NonNullable<CommandOutput<'organization_profile.get'>['current']>;
 type Sequence = CommandOutput<'number_sequence.list'>['sequences'][number];
@@ -327,6 +328,10 @@ export function CompanyPage() {
           </h2>
           <Sequences />
         </section>
+        <InvoicePolicySection />
+        <p>
+          <Link to="/settings/access-log">{t('accessLog.link')}</Link>
+        </p>
       </div>
     </>
   );

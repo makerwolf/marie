@@ -15,6 +15,10 @@ interface Row {
   receipt_id: string | null;
   document_id: string | null;
   kind: 'view' | 'download' | 'agent' | 'export' | 'send';
+  actor_name: string | null;
+  document_number: string | null;
+  document_revision: number | null;
+  receipt_label: string | null;
 }
 
 /** The file access log of one organization, inside the transaction of the unit of work (migration 0009). */
@@ -35,14 +39,30 @@ export class PgFileAccessLog implements FileAccessLog {
   }
 
   async list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]> {
-    const before = options.beforeId === undefined ? sql`` : sql`AND id < ${options.beforeId}`;
-    const document = options.documentId === undefined ? sql`` : sql`AND document_id = ${options.documentId}::uuid`;
-    const receipt = options.receiptId === undefined ? sql`` : sql`AND receipt_id = ${options.receiptId}::uuid`;
-    const kind = options.kind === undefined ? sql`` : sql`AND kind = ${options.kind}`;
+    const before = options.beforeId === undefined ? sql`` : sql`AND l.id < ${options.beforeId}`;
+    const document = options.documentId === undefined ? sql`` : sql`AND l.document_id = ${options.documentId}::uuid`;
+    const receipt = options.receiptId === undefined ? sql`` : sql`AND l.receipt_id = ${options.receiptId}::uuid`;
+    const kind = options.kind === undefined ? sql`` : sql`AND l.kind = ${options.kind}`;
+    const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
+    const actor = options.actorId === undefined ? sql`` : sql`AND l.actor_id = ${options.actorId}`;
+    const from = options.from === undefined ? sql`` : sql`AND l.occurred_at >= ${options.from}::timestamptz`;
+    const to = options.to === undefined ? sql`` : sql`AND l.occurred_at < ${options.to}::timestamptz`;
+    // The names are looked up for display only: a person's display name, or the client name of the agent's grant.
     const rows = (
       await sql<Row>`
-        SELECT * FROM file_access_log WHERE organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${kind}
-        ORDER BY id DESC LIMIT ${options.limit}`.execute(this.#db)
+        SELECT l.*,
+               COALESCE(u.display_name, g.client_name) AS actor_name,
+               d.number AS document_number,
+               r.revision AS document_revision,
+               COALESCE(rc.supplier_name, rc.document_number) AS receipt_label
+        FROM file_access_log l
+          LEFT JOIN app_user u ON l.actor_type = 'user' AND u.id::text = l.actor_id
+          LEFT JOIN agent_grant g ON g.id::text = l.grant_id
+          LEFT JOIN document d ON d.id = l.document_id AND d.organization_id = l.organization_id
+          LEFT JOIN document_revision r ON r.rendered_pdf_file_id = l.file_id AND r.organization_id = l.organization_id
+          LEFT JOIN receipt rc ON rc.id = l.receipt_id AND rc.organization_id = l.organization_id
+        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${kind} ${subject} ${actor} ${from} ${to}
+        ORDER BY l.id DESC LIMIT ${options.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({
       id: row.id,
@@ -57,6 +77,10 @@ export class PgFileAccessLog implements FileAccessLog {
       ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
       ...(row.document_id !== null && { documentId: row.document_id }),
       kind: row.kind,
+      ...(row.actor_name !== null && { actorName: row.actor_name }),
+      ...(row.document_number !== null && { documentNumber: row.document_number }),
+      ...(row.document_revision !== null && { documentRevision: row.document_revision }),
+      ...(row.receipt_label !== null && { receiptLabel: row.receipt_label }),
     }));
   }
 }

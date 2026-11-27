@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchBytes } from '../../../api/files';
+import { fetchBytes, fetchFileBytes } from '../../../api/files';
 import { useI18n } from '../../../i18n';
 import { downloadBlob } from '../../../lib/hooks';
 import { Alert, ErrorNotice } from '../../../ui/Alert';
@@ -77,6 +77,8 @@ export function DocumentViewer({
   const [docVersion, setDocVersion] = useState(0);
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const dpr = globalThis.devicePixelRatio || 1;
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(undefined);
 
   // A new document starts at the first page, fitted; a new version of the same one (a refreshed preview) keeps the view.
   useEffect(() => {
@@ -256,7 +258,20 @@ export function DocumentViewer({
       </div>
     );
   }
-  const download = (): void => downloadBlob(fileName, new Blob([source.bytes], { type: mimeType }));
+  // The download button asks the server for the file again as a download (`?download=1`): that is what the file access log records
+  // as the file leaving MARIE, apart from the views of this viewer. The preview of a draft (`url`) is no stored file: saved as is.
+  const download = (): void => {
+    if (url !== undefined) {
+      downloadBlob(fileName, new Blob([source.bytes], { type: mimeType }));
+      return;
+    }
+    setSaving(true);
+    setSaveError(undefined);
+    fetchFileBytes(fileId, undefined, { download: true }).then(
+      ({ bytes }) => downloadBlob(fileName, new Blob([bytes], { type: mimeType })),
+      (error: unknown) => setSaveError(error),
+    ).finally(() => setSaving(false));
+  };
   if (kind === 'xml' || kind === 'other') {
     return (
       <div className={styles['viewer']}>
@@ -264,7 +279,7 @@ export function DocumentViewer({
           <Alert kind="info" live={false}>
             <span>{kind === 'xml' ? t('viewer.xml') : t('viewer.other')}</span>
           </Alert>
-          <button type="button" className="btn" onClick={download}>
+          <button type="button" className="btn" onClick={download} disabled={saving}>
             <Icon name="download" />
             <span>{t('viewer.download')}</span>
           </button>
@@ -306,11 +321,16 @@ export function DocumentViewer({
             </button>
           </span>
         )}
-        <button type="button" className="btn btn-sm btn-quiet" onClick={download} aria-label={t('viewer.download')} title={t('viewer.download')}>
+        <button type="button" className="btn btn-sm btn-quiet" onClick={download} disabled={saving} aria-label={t('viewer.download')} title={t('viewer.download')}>
           <Icon name="download" size={16} />
         </button>
       </div>
       <div ref={stageRef} className={styles['stage']} tabIndex={0} role="region" aria-label={t('viewer.region', { name: fileName })}>
+        {saveError !== undefined && (
+          <div className={styles['message']}>
+            <ErrorNotice error={saveError} />
+          </div>
+        )}
         {renderError !== undefined && (
           <div className={styles['message']}>
             <ErrorNotice error={renderError} />

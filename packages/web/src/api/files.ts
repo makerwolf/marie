@@ -9,8 +9,12 @@ import { notifyUnauthenticated, type CommandOutput } from './client';
 export type ReceiptKind = 'invoice' | 'till_receipt' | 'credit_note' | 'other';
 export type CaptureResult = CommandOutput<'receipt.capture'>;
 
-export function fetchFileBytes(fileId: string, signal?: AbortSignal): Promise<{ bytes: ArrayBuffer; contentType: string }> {
-  return fetchBytes(`/api/files/${encodeURIComponent(fileId)}`, signal);
+/**
+ * The bytes of a stored file. `download: true` is for the explicit download button: the server records it as a download (the
+ * file has then left MARIE, which matters for reopening an issued invoice) and not as a view inside the application.
+ */
+export function fetchFileBytes(fileId: string, signal?: AbortSignal, options: { download?: boolean } = {}): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+  return fetchBytes(`/api/files/${encodeURIComponent(fileId)}${options.download === true ? '?download=1' : ''}`, signal);
 }
 
 /** Bytes from an endpoint of this origin (a stored file, or the preview PDF of an invoice draft). */
