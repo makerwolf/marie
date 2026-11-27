@@ -134,7 +134,7 @@
   display: grid;
   gap: var(--space-5);
   min-width: 0;
-  padding: var(--space-5);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -181,9 +181,21 @@
   align-content: start;
 }
 
+/* "Fällig am" and "in N Tagen" are one unit: a date and the term that gives it, side by side on one baseline. */
 .dueBlock {
-  grid-template-columns: minmax(0, 1fr) 6rem;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(7.5rem, 14rem) 5rem;
+  justify-content: start;
   align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+}
+
+.info label {
+  white-space: nowrap;
 }
 
 .numberLine {
@@ -255,13 +267,21 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  min-width: 0;
 }
 
+/*
+ * The positions. Three tiers by the width of the form pane (a container query, so it holds with the preview shown too):
+ * a table from 56 rem up, two lines per position from 46 rem, a card per position below (a phone). Columns of the table:
+ * description takes what the others leave; the others are as wide as their longest content needs (7 digits and decimals,
+ * the longest unit in both languages, a rate).
+ */
 .lineTable {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+  /* The amount column is as wide as the longest amount line needs (set from the editor: characters of the longest "USt … · brutto …"). */
+  --amount-w: clamp(9rem, calc(var(--amount-ch, 28) * 0.39rem + 0.3rem), 17rem);
 }
 
 .lineTable th {
@@ -269,7 +289,7 @@
   font-weight: 600;
   color: var(--text-muted);
   background: transparent;
-  padding: var(--space-2);
+  padding: var(--space-1) 2px;
   text-align: left;
   border-bottom: 2px solid var(--line-strong);
   white-space: nowrap;
@@ -277,28 +297,46 @@
 }
 
 .lineTable td {
-  padding: var(--space-2);
+  padding: var(--space-1) 2px;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
 }
 
-.lineTable th:nth-child(1) { width: 3.25rem; }
-.lineTable th:nth-child(3) { width: 4.5rem; }
-.lineTable th:nth-child(4) { width: 6.25rem; }
-.lineTable th:nth-child(5) { width: 6.5rem; }
-.lineTable th:nth-child(6) { width: 7.5rem; }
-.lineTable th:nth-child(7) { width: 6.75rem; }
-.lineTable th:nth-child(8) { width: 7.5rem; }
-.lineTable th:nth-child(9) { width: 5.75rem; }
+.lineTable th:nth-child(1) { width: 1.75rem; }
+.lineTable th:nth-child(2),
+.lineTable th:nth-child(4),
+.lineTable th:nth-child(6),
+.lineTable th:nth-child(7) { padding-left: 0.4rem; }
+.lineTable th:nth-child(3) { width: 3.25rem; text-align: right; }
+.lineTable th:nth-child(4) { width: 6rem; }
+.lineTable th:nth-child(5) { width: 6.25rem; text-align: right; }
+.lineTable th:nth-child(6) { width: 4.5rem; }
+.lineTable th:nth-child(7) { width: 6.25rem; }
+.lineTable th:nth-child(8) { width: var(--amount-w); text-align: right; }
+.lineTable th:nth-child(9) { width: 4.75rem; }
 
-.lineTable .input,
-.lineTable .select {
+.lineTable :global(.input),
+.lineTable :global(.select) {
   width: 100%;
   min-height: 2.25rem;
-  padding-inline: var(--space-2);
+  padding: 0.3rem 0.4rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
-.lineTable textarea.input {
+.lineTable :global(.select),
+.discountPair :global(.select),
+.detailsBox :global(.select) {
+  /* No native arrow: the text gets all the room inside the padding, and the arrow is drawn here. */
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position: calc(100% - 0.65rem) 55%, calc(100% - 0.4rem) 55%;
+  background-size: 0.25rem 0.25rem, 0.25rem 0.25rem;
+  background-repeat: no-repeat;
+  padding-right: 1.1rem;
+}
+
+.lineTable textarea:global(.input) {
   field-sizing: content;
   min-height: 2.25rem;
   resize: vertical;
@@ -306,72 +344,154 @@
 
 .posCell {
   white-space: nowrap;
+  padding-top: 0.65rem !important;
 }
 
 .handle {
   cursor: grab;
   color: var(--text-muted);
-  display: inline-flex;
-  vertical-align: middle;
-}
-
-.posNumber {
-  color: var(--text-muted);
-  margin-left: var(--space-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .numCell input {
   text-align: right;
 }
 
-.discountPair {
-  display: grid;
-  grid-template-columns: 3.4rem minmax(0, 1fr);
-  gap: var(--space-1);
+.taxPair {
+  position: relative;
 }
 
-.discountPair select:only-child {
-  grid-column: 1 / -1;
+.suggestDot {
+  position: absolute;
+  top: 0.35rem;
+  right: 1.4rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.discountPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.9rem;
+  gap: 2px;
+}
+
+.discountPair :global(.select) {
+  padding-inline: 0.3rem 1rem;
+}
+
+.amountCell {
+  white-space: nowrap;
 }
 
 .amountCell > div {
   display: grid;
   gap: 0;
   text-align: right;
-  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+  padding-top: 0.15rem;
 }
 
-.amountCell > div > span:first-child {
+.net {
   font-weight: 650;
-  font-size: var(--text-md);
+}
+
+.vatGross {
+  font-size: var(--text-xs);
 }
 
 .rowActions {
-  display: grid;
-  grid-template-columns: repeat(2, 2.25rem);
+  display: flex;
   gap: 2px;
+  justify-content: flex-end;
+}
+
+.rowActions :global(.btn-quiet:not(:disabled)) {
+  color: var(--text);
 }
 
 .rowActions :global(.btn) {
-  overflow: hidden;
-}
-
-.rowActions :global(.btn) {
-  min-width: 2.25rem;
+  min-width: 1.5rem;
+  min-height: 2.25rem;
   padding: 0;
   justify-content: center;
 }
 
+.rowMenu {
+  position: relative;
+}
+
+.menuButton {
+  position: relative;
+}
+
+.menuMarker {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.2rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.menuPanel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 12rem;
+  padding: var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.menuItem {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: var(--accent-soft);
+}
+
+.menuItem:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.menuDanger {
+  color: var(--danger);
+}
+
+.detailsRow td {
+  background: var(--surface-sunken);
+}
+
 .detailsBox {
-  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
   font-size: var(--text-sm);
 }
 
-.detailsBox summary {
-  cursor: pointer;
-  color: var(--accent);
-  min-height: 1.5rem;
+.detailsBox :global(.select) {
+  width: auto;
+  min-width: 14rem;
 }
 
 .marker {
@@ -381,7 +501,7 @@
 
 .belowTable {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 36rem);
   gap: var(--space-4);
   align-items: start;
 }
@@ -408,6 +528,10 @@
 }
 
 .totals dd {
+  white-space: nowrap;
+}
+
+.totals dd {
   margin: 0;
   text-align: right;
 }
@@ -428,7 +552,7 @@
   bottom: 0;
   z-index: 15;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-4);
@@ -445,6 +569,28 @@
 
 .reason {
   font-size: var(--text-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar > * {
+  flex-shrink: 0;
+}
+
+.bar > .reason {
+  flex-shrink: 1;
+}
+
+@media (max-width: 55.99rem) {
+  .bar {
+    flex-wrap: wrap;
+  }
+
+  .reason {
+    white-space: normal;
+  }
 }
 
 .saveState {
@@ -464,16 +610,8 @@
   }
 }
 
-/* Narrow form pane: the table becomes one card per position, the top row one column. */
+/* Form pane below 56 rem: two lines per position. Line one: number, description, actions; line two: the figures. */
 @container (max-width: 56rem) {
-  .topRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .belowTable {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .lineTable,
   .lineTable tbody {
     display: block;
@@ -489,12 +627,13 @@
 
   .lineTable tr.lineRow {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
-    margin-bottom: var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    grid-template-columns: 4rem 6.75rem 7rem 5.5rem 6.25rem minmax(0, 1fr);
+    grid-template-areas:
+      'pos desc desc desc desc act'
+      'qty unit price tax disc amount';
+    gap: var(--space-2) var(--space-2);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--line);
   }
 
   .lineTable td {
@@ -502,6 +641,7 @@
     gap: 2px;
     border: 0;
     padding: 0;
+    align-content: start;
   }
 
   .lineTable td::before {
@@ -510,20 +650,60 @@
     color: var(--text-muted);
   }
 
-  .lineTable td.posCell,
-  .lineTable td.descCell,
-  .lineTable td.amountCell,
-  .lineTable td.actionsCell {
-    grid-column: 1 / -1;
+  .amountCell {
+    white-space: normal;
   }
 
+  .lineTable td.posCell { grid-area: pos; padding-top: 0.4rem !important; }
+  .lineTable td.descCell { grid-area: desc; }
+  .lineTable td.actionsCell { grid-area: act; justify-items: end; }
+  .lineTable td:nth-child(3) { grid-area: qty; }
+  .lineTable td:nth-child(4) { grid-area: unit; }
+  .lineTable td:nth-child(5) { grid-area: price; }
+  .lineTable td.taxCell { grid-area: tax; }
+  .lineTable td.discountCell { grid-area: disc; }
+  .lineTable td.amountCell { grid-area: amount; }
+
   .lineTable td.posCell::before,
+  .lineTable td.descCell::before,
   .lineTable td.actionsCell::before {
     content: none;
   }
 
-  .rowActions {
-    grid-template-columns: repeat(4, 2.75rem);
+  .lineTable tr.detailsRow {
+    display: block;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lineTable tr.detailsRow td {
+    display: block;
+  }
+
+  .lineTable tr.detailsRow td::before {
+    content: none;
+  }
+}
+
+/* Genuinely narrow (a phone): a card per position. */
+@container (max-width: 46rem) {
+  .topRow,
+  .belowTable {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lineTable tr.lineRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'pos act'
+      'desc desc'
+      'qty unit'
+      'price tax'
+      'disc disc'
+      'amount amount';
+    padding: var(--space-3);
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
   }
 
   .amountCell > div {
@@ -581,4 +761,12 @@
   .facts > div {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.bannerGap {
+  margin-bottom: var(--space-4);
+}
+
+.revisionViewer {
+  height: min(70vh, 48rem);
 }

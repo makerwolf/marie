@@ -198,6 +198,7 @@ const receiptsRoute = createRoute({
 });
 const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewPage'), 'ReviewPage');
 const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
+const AccessLogPage = lazyRouteComponent(() => import('../features/settings/AccessLogPage'), 'AccessLogPage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
@@ -294,12 +295,13 @@ const journalEntryRoute = createRoute({
   },
 });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings', component: SettingsPage });
+const accessLogRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/access-log', component: AccessLogPage });
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

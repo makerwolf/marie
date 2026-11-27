@@ -11,6 +11,8 @@ describe('activitySubject', () => {
     // A cancellation is about the invoice it cancels; a payment about the invoice it was paid on.
     expect(activitySubject('invoice.cancel', { cancellation: { id: 'c-1' }, original: { id: 'i-3' } })).toEqual({ kind: 'invoice', id: 'i-3' });
     expect(activitySubject('invoice.record_payment', { document: { id: 'i-4' }, entry: { id: 'e-9' } })).toEqual({ kind: 'invoice', id: 'i-4' });
+    expect(activitySubject('invoice.reopen', { document: { id: 'i-5' }, episode: { id: 'ep-1' } })).toEqual({ kind: 'invoice', id: 'i-5' });
+    expect(activitySubject('invoice.reopen.cancel', { document: { id: 'i-5' }, episode: { id: 'ep-1' } })).toEqual({ kind: 'invoice', id: 'i-5' });
     expect(activitySubject('contact.create', { contact: { id: 'k-1' } })).toEqual({ kind: 'contact', id: 'k-1' });
   });
 

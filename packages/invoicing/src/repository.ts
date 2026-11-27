@@ -291,6 +291,20 @@ export interface ReopenEpisode {
   readonly closedBy: ActorRef | null;
 }
 
+/** One audited event of a document: who did what, when, and the few facts the screens show with it. */
+export interface DocumentEvent {
+  readonly seq: number;
+  readonly occurredAt: string;
+  readonly command: string;
+  readonly channel: string;
+  readonly actor: { readonly type: string; readonly id: string; readonly name: string | null };
+  readonly confirmedByUserId: string | null;
+  /** The revision the event produced or concerned, where it has one. */
+  readonly revision: number | null;
+  readonly reason: string | null;
+  readonly policy: string | null;
+}
+
 export interface PolicyChange {
   readonly policy: InvoicePolicy;
   readonly previousPolicy: InvoicePolicy;
@@ -453,6 +467,11 @@ export interface DocumentRepository {
   /** Records the change with the policy it replaces. */
   setPolicy(policy: InvoicePolicy): Promise<PolicyChange>;
   policyHistory(limit: number): Promise<readonly PolicyChange[]>;
+  /**
+   * The audited events that concern one document (created, issued, reopened, re-issued, payments, cancelled, and the edits made
+   * while it was reopened), newest first, keyset-paged by `beforeSeq`. Reads are not in the audit log (see the file access log).
+   */
+  history(documentId: string, options: { readonly limit: number; readonly beforeSeq?: number | undefined }): Promise<readonly DocumentEvent[]>;
   /** Every revision of a document, oldest first; the left-MARIE state of the current one comes live from the access log. */
   revisions(documentId: string): Promise<readonly RevisionRecord[]>;
   /** Every reopen episode of a document, oldest first. */

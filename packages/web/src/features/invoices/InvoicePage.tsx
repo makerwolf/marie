@@ -38,7 +38,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
     );
   }
   const document = invoice.data.document;
-  return document.status === 'draft' ? <InvoiceEditor key={document.id} doc={document} /> : <IssuedInvoice key={document.id} doc={document} />;
+  // A draft, and an issued invoice that was reopened for correction, are edited; anything else is shown as issued.
+  return document.status === 'draft' || document.reopened ? <InvoiceEditor key={document.id} doc={document} detail={invoice.data} /> : <IssuedInvoice key={document.id} doc={document} detail={invoice.data} />;
 }
 
 /** "Neue Rechnung": choose the customer, and the draft exists. With a customer in the address it is created at once. */

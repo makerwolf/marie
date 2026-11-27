@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -17,6 +17,7 @@ import { addressLines, localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { IssueDialog } from './IssueDialog';
 import { LineEditor } from './LineEditor';
+import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
 import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Row, type Suggestion } from './model';
 import { ValidationPanel } from './ValidationPanel';
@@ -85,7 +86,7 @@ const orNull = (text: string): string | null => (text.trim() === '' ? null : tex
  * A row the server cannot take yet (no description, an unreadable price, a tax code nobody chose where the country module has
  * no verified rule) stays on the screen, marked, and is kept out of the save until it is complete.
  */
-export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
+export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Detail }) {
   const i18n = useI18n();
   const { t, money, locale, percentBp } = i18n;
   const client = useQueryClient();
@@ -128,7 +129,7 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
   // The preview is shown by default on wide windows and hidden on narrower ones; the choice is remembered in this browser.
   const [previewOn, setPreviewOnState] = useState<boolean>(() => {
     const stored = readStored(PREVIEW_KEY);
-    return stored === 'on' ? true : stored === 'off' ? false : window.innerWidth >= 1400;
+    return stored === 'on' ? true : stored === 'off' ? false : window.innerWidth >= 1500;
   });
   const setPreviewOn = useCallback((on: boolean) => {
     setPreviewOnState(on);
@@ -376,6 +377,11 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
   const issueIso = parseDateText(header.issueDate);
   const dueIso = parseDateText(header.dueDate);
   const dueDays = issueIso.ok && dueIso.ok ? String(daysBetweenIso(issueIso.iso, dueIso.iso)) : '';
+  // The amount column takes the room the longest "USt … · brutto …" line needs, so that no amount is ever cut off or wrapped.
+  const amountChars = Math.max(
+    24,
+    ...[...computed.values()].map((line) => t('invoice.line.result.vatGross', { tax: money(line.tax, doc.currency), gross: money(line.gross, doc.currency) }).length),
+  );
   const hasPeriod = header.serviceTo.trim() !== '' || periodOpen;
 
   const form = (
@@ -429,7 +435,10 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
           <div className={styles['dueBlock']}>
             <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date' })} readOnly={!canWrite} />
             <div className="field">
-              <label htmlFor="invoice-paymentDays">{t('invoice.paymentDays')}</label>
+              <label htmlFor="invoice-paymentDays">
+                <span className="visually-hidden">{t('invoice.paymentDays.prefix')} </span>
+                {t('invoice.paymentDays.unit')}
+              </label>
               <input
                 id="invoice-paymentDays"
                 className="input"
@@ -452,7 +461,7 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
             )}
           </Field>
           <p className={styles['numberLine']} data-testid="number-to-be">
-            {t('invoice.numberToBe', { number: validation.data?.numberToBe ?? '–' })}
+            {initial.reopened ? t('reopen.issue.note', { next: initial.revision + 1, number: initial.number ?? '' }) : t('invoice.numberToBe', { number: validation.data?.numberToBe ?? '–' })}
           </p>
         </div>
       </section>
@@ -476,7 +485,7 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
         </div>
         <p className="hint">{t(header.priceMode === 'net' ? 'invoice.priceMode.net.explain' : 'invoice.priceMode.gross.explain')}</p>
         <div className={styles['tableWrap']}>
-          <table className={styles['lineTable']} data-testid="invoice-lines">
+          <table className={styles['lineTable']} data-testid="invoice-lines" style={{ '--amount-ch': amountChars } as CSSProperties}>
             <caption className="visually-hidden">{t('invoice.lines')}</caption>
             <thead>
               <tr>
@@ -484,7 +493,7 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
                 <th scope="col">{t('invoice.line.description')}</th>
                 <th scope="col">{t('invoice.line.quantity')}</th>
                 <th scope="col">{t('invoice.line.unit')}</th>
-                <th scope="col">{t(header.priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')}</th>
+                <th scope="col">{t(header.priceMode === 'net' ? 'invoice.line.price.net.head' : 'invoice.line.price.gross.head')}</th>
                 <th scope="col">{t('invoice.line.taxCode')}</th>
                 <th scope="col">{t('invoice.line.discount')}</th>
                 <th scope="col">{t('invoice.line.amount')}</th>
@@ -636,7 +645,7 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
         </span>
       )}
       <span className={styles['spacer']} />
-      {canWrite && (
+      {canWrite && !initial.reopened && (
         <button type="button" className="btn btn-sm" onClick={() => setDiscardOpen(true)}>
           {t('invoice.discard')}
         </button>
@@ -645,14 +654,19 @@ export function InvoiceEditor({ doc: initial }: { doc: Doc }) {
         {previewOn ? t('invoice.preview.hide') : t('invoice.preview.show')}
       </button>
       <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => setIssueOpen(true)} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
-        {t('invoice.issue.button')}
+        {initial.reopened ? t('reopen.issueAgain', { next: initial.revision + 1 }) : t('invoice.issue.button')}
       </button>
     </div>
   );
 
   return (
     <>
-      <PageHeader title={t('invoice.edit.title')} lead={doc.contactName} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
+      {initial.reopened && detail !== undefined && (
+        <div className={styles['bannerGap']}>
+          <ReopenBanner detail={detail} doc={initial} />
+        </div>
+      )}
+      <PageHeader title={initial.reopened ? (initial.number ?? t('invoice.edit.title')) : t('invoice.edit.title')} lead={doc.contactName} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
       <SplitView
         form={form}
         previewOn={previewOn}
@@ -718,11 +732,35 @@ export function TaxSuggestionNote({ suggestion, loading }: { suggestion: Suggest
     );
   }
   const label = suggestion.allowedCodes.find((code) => code.key === best.taxCodeKey);
+  const labelText = label === undefined ? best.taxCodeKey : localized(label.labels, locale) || best.taxCodeKey;
+  // The common case (a taxable domestic supply, nothing to note) is one calm line; anything else keeps the prominent notice.
+  const common = best.isDefault && label?.category === 'taxable' && best.noteKeys.length === 0;
+  const reasonText = localized(best.reason, locale);
+  // The short form of the reason is what comes before the first colon ("Inlandsleistung"); all of it is behind "Warum?".
+  const short = reasonText.includes(':') && reasonText.indexOf(':') < 48 ? reasonText.slice(0, reasonText.indexOf(':')) : reasonText;
+  if (common) {
+    return (
+      <div className="tax-line" data-testid="tax-suggestion">
+        <span>
+          <strong>{t('invoice.tax.line.title')}</strong> {t('invoice.tax.line.text', { label: labelText })} · {short}
+        </span>
+        <details>
+          <summary>{t('invoice.tax.line.why')}</summary>
+          <p>{reasonText}</p>
+          <p className="muted">{t('invoice.tax.suggested.note')}</p>
+          <p className="muted">
+            {best.source.citation}
+            {best.source.reviewedByTaxAdvisor ? '' : ` · ${t('invoice.tax.line.unreviewed')}`}
+          </p>
+        </details>
+      </div>
+    );
+  }
   return (
     <Alert kind="info" live={false} title={t('invoice.tax.suggested.title')}>
       <div className="stack-sm" data-testid="tax-suggestion">
         <span>
-          <strong>{label === undefined ? best.taxCodeKey : localized(label.labels, locale) || best.taxCodeKey}</strong>: {localized(best.reason, locale)}
+          <strong>{labelText}</strong>: {localized(best.reason, locale)}
         </span>
         <span className="muted">{t('invoice.tax.suggested.note')}</span>
       </div>

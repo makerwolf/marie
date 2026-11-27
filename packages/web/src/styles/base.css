@@ -558,3 +558,21 @@ dialog::backdrop {
 .reserve-line {
   min-height: 1.5em;
 }
+
+/* A calm one-line note with a disclosure for the reason. */
+.tax-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-sunken);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--text-sm);
+}
+
+.tax-line summary {
+  cursor: pointer;
+  color: var(--accent);
+}

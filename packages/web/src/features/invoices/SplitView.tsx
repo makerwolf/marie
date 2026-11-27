@@ -6,19 +6,33 @@ import styles from './Invoices.module.css';
 const SPLIT_KEY = 'marie.invoice.split';
 /** Below this width of the work area the two cannot be used side by side: the preview becomes a second tab. */
 export const COMPACT_BELOW = 880;
-const FORM_MIN = 540;
+/** Below this the positions would not be a table any more (the form pane's container query switches to two lines at 46 rem). */
+const FORM_MIN = 760;
 const PREVIEW_MIN = 320;
 const KEY_STEP = 0.02;
 
+/** The share of the form of the room that is left once the divider (0.75 rem) has taken its width. */
+const DIVIDER = 12;
 const clampShare = (share: number, width: number): number => {
-  const min = Math.min(FORM_MIN / width, 0.7);
-  const max = Math.max(1 - PREVIEW_MIN / width, min);
+  const room = width - DIVIDER;
+  const min = Math.min(FORM_MIN / room, 0.7);
+  const max = Math.max(1 - PREVIEW_MIN / room, min);
   return Math.min(Math.max(share, min), max);
 };
 
-export function readSplit(): number {
+/** The place the person left the divider at, if they ever moved it. */
+export function readSplit(): number | undefined {
   const stored = Number(readStored(SPLIT_KEY));
-  return Number.isFinite(stored) && stored > 0.2 && stored < 0.9 ? stored : 0.6;
+  return Number.isFinite(stored) && stored > 0.2 && stored < 0.9 ? stored : undefined;
+}
+
+/**
+ * Where the divider starts: the form gets 60 % of the room, and more on a wide window (up to 1100 px, which is what the table of
+ * positions likes) as long as the preview keeps about 520 px, enough for a page at full width.
+ */
+function defaultShare(width: number): number {
+  const room = width - DIVIDER;
+  return Math.max(0.6, Math.min(1100, room - 520) / room);
 }
 
 /**
@@ -30,8 +44,8 @@ export function readSplit(): number {
 export function SplitView({ form, preview, previewOn, pane, onPane }: { form: ReactNode; preview: ReactNode; previewOn: boolean; pane: 'form' | 'preview'; onPane: (pane: 'form' | 'preview') => void }) {
   const { t } = useI18n();
   const root = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(1200);
-  const [share, setShare] = useState(readSplit);
+  const [width, setWidth] = useState(1400);
+  const [share, setShare] = useState<number | undefined>(readSplit);
   useEffect(() => {
     const element = root.current;
     if (element === null || typeof ResizeObserver === 'undefined') return;
@@ -41,8 +55,15 @@ export function SplitView({ form, preview, previewOn, pane, onPane }: { form: Re
     return () => observer.disconnect();
   }, []);
 
-  const compact = width < COMPACT_BELOW;
-  const effective = clampShare(share, width);
+  // Side by side only where the form keeps its minimum and the preview its own; otherwise the preview is a second tab.
+  const roomForSplit = width >= FORM_MIN + DIVIDER + PREVIEW_MIN;
+  const compact = width < COMPACT_BELOW || (previewOn && !roomForSplit);
+  useEffect(() => {
+    if (previewOn && compact) onPane('preview');
+    // Only when the person turns the preview on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewOn]);
+  const effective = clampShare(share ?? defaultShare(width), width);
   const move = useCallback(
     (next: number) => {
       const value = clampShare(next, width);
@@ -77,10 +98,11 @@ export function SplitView({ form, preview, previewOn, pane, onPane }: { form: Re
   };
 
   const split = !compact && previewOn;
-  const min = Math.round(Math.min(FORM_MIN / width, 0.7) * 100);
-  const max = Math.round(Math.max(1 - PREVIEW_MIN / width, Math.min(FORM_MIN / width, 0.7)) * 100);
+  const room = width - DIVIDER;
+  const min = Math.round(Math.min(FORM_MIN / room, 0.7) * 100);
+  const max = Math.round(Math.max(1 - PREVIEW_MIN / room, Math.min(FORM_MIN / room, 0.7)) * 100);
   return (
-    <div ref={root} className={styles['split']} data-mode={compact ? 'tabs' : split ? 'split' : 'form'}>
+    <div ref={root} className={styles['split']} data-wide data-mode={compact ? 'tabs' : split ? 'split' : 'form'}>
       {compact && (
         <div role="tablist" aria-label={t('invoice.panes')} className={styles['paneTabs']}>
           {(['form', 'preview'] as const).map((value) => (

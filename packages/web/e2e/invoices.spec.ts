@@ -42,6 +42,78 @@ const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 
   throw new Error(`The keyboard never reached the element. It visited: ${seen.join(' | ')}`);
 };
 
+interface Measured {
+  display: string;
+  rowDisplay: string;
+  clippedInputs: string[];
+  clippedSelects: string[];
+  amountLines: number;
+  clippedAmounts: string[];
+  descShare: number;
+  pageOverflow: boolean;
+  columns: Record<string, number>;
+}
+
+/** What the positions look like right now: which layout, whether any input or select clips its current value, how many lines an amount takes. */
+async function measureLines(target: Page): Promise<Measured> {
+  return target.evaluate(() => {
+    const table = document.querySelector('[data-testid="invoice-lines"]') as HTMLElement;
+    const row = table.querySelector('tbody tr[data-line-index]') as HTMLElement;
+    const canvas = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    const clippedInputs: string[] = [];
+    const clippedSelects: string[] = [];
+    for (const input of Array.from(table.querySelectorAll<HTMLInputElement>('input.input'))) {
+      if (input.offsetParent === null) continue;
+      // The text against the room inside the box (Chromium reports an input's scrollWidth and clientWidth against different boxes).
+      const style = getComputedStyle(input);
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const room = input.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      const width = canvas.measureText(input.value).width;
+      if (width > room + 0.5) clippedInputs.push(`${input.id}: "${input.value}" ${Math.round(width)} > ${Math.round(room)}`);
+    }
+    for (const select of Array.from(table.querySelectorAll<HTMLSelectElement>('select'))) {
+      if (select.offsetParent === null) continue;
+      const style = getComputedStyle(select);
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const text = select.selectedOptions[0]?.text ?? '';
+      const width = canvas.measureText(text).width;
+      const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (width > room + 0.5) clippedSelects.push(`${select.id}: "${text}" ${Math.round(width)} > ${Math.round(room)}`);
+    }
+    const clippedAmounts: string[] = [];
+    let amountLines = 0;
+    for (const cell of Array.from(table.querySelectorAll<HTMLElement>('[data-testid^="line-result-"]'))) {
+      // The lines of the text that is shown: every text node outside the visually hidden words, by the top of its boxes.
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (node.parentElement?.closest('.visually-hidden') || (node.textContent ?? '').trim() === '') continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) if (rect.width > 0 && rect.height >= 8) tops.add(Math.round(rect.top / 3));
+      }
+      amountLines = Math.max(amountLines, tops.size);
+      const cellBox = cell.closest('td') as HTMLElement;
+      for (const child of Array.from(cell.children)) if ((child as HTMLElement).scrollWidth > cellBox.clientWidth - parseFloat(getComputedStyle(cellBox).paddingLeft) - parseFloat(getComputedStyle(cellBox).paddingRight) + 0.5) clippedAmounts.push(`${child.textContent} ${(child as HTMLElement).scrollWidth} > ${cellBox.clientWidth}`);
+    }
+    const columns: Record<string, number> = {};
+    const headers = Array.from(table.querySelectorAll<HTMLElement>('thead th'));
+    if (getComputedStyle(table).display === 'table') headers.forEach((th, index) => (columns[th.textContent?.trim() || `col${index}`] = Math.round(th.getBoundingClientRect().width)));
+    const desc = row.querySelector('td:nth-child(2)') as HTMLElement;
+    return {
+      display: getComputedStyle(table).display,
+      rowDisplay: getComputedStyle(row).display,
+      clippedInputs,
+      clippedSelects,
+      amountLines,
+      clippedAmounts,
+      descShare: Math.round((desc.getBoundingClientRect().width / table.getBoundingClientRect().width) * 100) / 100,
+      pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+      columns,
+    };
+  });
+}
+
 /** The page canvas of the preview is never wider than the box it is drawn in, and nothing between them scrolls sideways. */
 async function previewFits(target: Page): Promise<{ canvas: number; box: number }> {
   return target.evaluate(() => {
@@ -233,6 +305,8 @@ test('a draft: several rates and a discount, the server computes, the validation
   await page.getByTestId('toggle-preview').click();
   const preview = page.locator('#invoice-pane-preview');
   await expect(preview.locator('canvas').first()).toBeVisible();
+  await page.getByTestId('toggle-preview').click();
+  await expect(preview).toHaveCount(0);
 
   // An error: the customer has no address.
   const panel = page.getByTestId('validation-panel');
@@ -264,47 +338,96 @@ test('a draft: several rates and a discount, the server computes, the validation
   await captureScreen(page, '75-invoice-editor');
 });
 
-test('the editor is laid out like the document: a table at 1280 px, the preview on request, a divider that moves by keyboard, a page that is never wider than its box', async () => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`/invoices/${ids['draft']}`);
-  await page.evaluate(() => {
-    localStorage.removeItem('marie.invoice.preview');
-    localStorage.removeItem('marie.invoice.split');
+test('the editor uses the whole work area: the positions are a table where the form pane allows it, nothing clips, the preview fits, the divider moves by keyboard', async () => {
+  const long = await owner.command<{ id: string }>('invoice.draft.create', {
+    contactId: ids['moser'],
+    lines: [
+      { description: 'Beratung Projektphase 1 mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_345_678, discountBp: 1000 },
+      { description: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
+      { description: 'Pauschale', unit: 'flat', unitPrice: 123_456_789 },
+      { description: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+    ],
   });
-  await page.reload();
-  await saved(page);
-  // Preview hidden by default below 1400 px: the form has the whole width, the positions are a table, nothing scrolls sideways.
-  await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
-  expect(await page.getByTestId('invoice-lines').evaluate((table) => getComputedStyle(table).display)).toBe('table');
-  expect(await noOverflow(page)).toBe(true);
-  await expect(page.getByTestId('number-to-be')).toContainText('Die Nummer wird beim Ausstellen vergeben');
-  await expect(page.getByTestId('recipient-address')).toContainText('Ringstraße 5');
-  await expect(page.getByTestId('invoice-bar')).toBeVisible();
-  await expect(page.getByTestId('bar-issues')).toContainText(/Fehler/u);
-  // The date fields no longer repeat a helper sentence under every field.
-  await expect(page.locator('#invoice-issueDate')).toHaveAttribute('placeholder', /TT\.MM\.JJJJ/u);
-  await captureScreen(page, '90-invoice-editor-preview-hidden');
-
-  // `p` shows the preview, and the choice is remembered.
-  await page.locator('body').click({ position: { x: 2, y: 2 } });
-  await page.keyboard.press('p');
-  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
-  await expect(page.getByTestId('split-divider')).toBeVisible();
-  await page.reload();
-  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+  ids['long'] = long.id;
+  // The same positions with everyday amounts: the description keeps its share of the table, the amount fits on two lines everywhere.
+  const typical = await owner.command<{ id: string }>('invoice.draft.create', {
+    contactId: ids['moser'],
+    lines: [
+      { description: 'Beratung Projektphase 1 mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_000, discountBp: 1000 },
+      { description: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
+      { description: 'Pauschale', unit: 'flat', unitPrice: 1_000_000 },
+      { description: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+    ],
+  });
+  ids['typical'] = typical.id;
+  const modes: Record<string, Measured> = {};
+  const open = async (width: number, height: number, preview: 'on' | 'off', draft = 'long'): Promise<void> => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/invoices/${ids[draft]}`);
+    await page.evaluate((value) => localStorage.setItem('marie.invoice.preview', value), preview);
+    await page.reload();
+    await expect(page.getByTestId('invoice-lines')).toBeVisible();
+    await expect(page.getByTestId('line-result-0')).toContainText(/\d/u, { timeout: 15_000 });
+    await saved(page);
+  };
   for (const width of [1280, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
-    await page.waitForTimeout(600);
-    const fit = await previewFits(page);
-    expect(fit.canvas, `canvas at ${width}`).toBeLessThanOrEqual(fit.box + 1);
-    expect(fit.canvas, `canvas at ${width}`).toBeGreaterThan(200);
-    expect(await noOverflow(page)).toBe(true);
+    for (const preview of ['off', 'on'] as const) {
+      await open(width, 900, preview);
+      const mode = await page.locator('[data-mode]').first().getAttribute('data-mode');
+      if (mode === 'tabs') await page.getByRole('tab', { name: 'Rechnung' }).click();
+      const measured = await measureLines(page);
+      modes[`${width}-${preview}-${mode}`] = measured;
+      const label = `${width} px, preview ${preview} (${mode})`;
+      expect(measured.clippedInputs, `inputs clip at ${label} ${JSON.stringify(measured.columns)}`).toEqual([]);
+      expect(measured.clippedSelects, `selects clip at ${label}`).toEqual([]);
+      if (measured.display === 'table') expect(measured.clippedAmounts, `amount text clips at ${label}`).toEqual([]);
+      expect(measured.pageOverflow, `page scrolls sideways at ${label}`).toBe(false);
+      // The editor has the whole work area: no centred, width-capped column (the form is wider than 72 rem when the window allows).
+      const sheet = (await page.locator('[data-testid="invoice-bar"]').boundingBox())?.width ?? 0;
+      if (width >= 1920 && preview === 'off') expect(sheet, 'the bar spans the work area').toBeGreaterThan(1500);
+      // A table wherever the form pane is at least 56 rem; two lines per position below that; never a card at these widths.
+      if (width === 1920 || preview === 'off') expect(measured.display, `table at ${label}`).toBe('table');
+      expect(measured.rowDisplay === 'table-row' || measured.rowDisplay === 'grid', `no card layout at ${label}`).toBe(true);
+      if (measured.display === 'table') expect(measured.descShare, `description share at ${label}`).toBeGreaterThanOrEqual(0.17);
+      if (measured.display === 'table') expect(measured.amountLines, `amount lines at ${label}`).toBeLessThanOrEqual(2);
+      // Everyday amounts: more room for the description and two lines for an amount in every layout.
+      await open(width, 900, preview, 'typical');
+      if ((await page.locator('[data-mode]').first().getAttribute('data-mode')) === 'tabs') await page.getByRole('tab', { name: 'Rechnung' }).click();
+      const everyday = await measureLines(page);
+      modes[`${width}-${preview}-${mode}-typical`] = everyday;
+      expect(everyday.clippedInputs, `typical: inputs clip at ${label}`).toEqual([]);
+      expect(everyday.clippedSelects, `typical: selects clip at ${label}`).toEqual([]);
+      expect(everyday.clippedAmounts, `typical: amount text clips at ${label}`).toEqual([]);
+      expect(everyday.amountLines, `typical: amount lines at ${label}`).toBeLessThanOrEqual(2);
+      if (everyday.display === 'table') expect(everyday.descShare, `typical: description share at ${label}`).toBeGreaterThanOrEqual(width === 1280 ? 0.22 : 0.28);
+      await open(width, 900, preview, 'long');
+      if (mode === 'tabs') await page.getByRole('tab', { name: 'Rechnung' }).click();
+      if (mode === 'split') {
+        const pane = await page.locator('#invoice-pane-form').boundingBox();
+        expect(pane?.width ?? 0, `form pane at ${label}`).toBeGreaterThanOrEqual(738);
+      }
+      if (preview === 'on') {
+        if (mode === 'tabs') await page.getByRole('tab', { name: 'Vorschau' }).click();
+        await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+        await page.waitForTimeout(600);
+        const fit = await previewFits(page);
+        expect(fit.canvas, `preview canvas at ${label}`).toBeLessThanOrEqual(fit.box + 1);
+        if (mode === 'tabs') await page.getByRole('tab', { name: 'Rechnung' }).click();
+      }
+      // Full-height screenshots with the bar at the real bottom of the page: the window is made as tall as the page.
+      {
+        const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width, height: Math.min(tall + 40, 3000) });
+        await page.waitForTimeout(300);
+        await captureScreen(page, `92-invoice-editor-${width}-preview-${preview}`, { fullPage: false });
+      }
+    }
   }
-  await captureScreen(page, '91-invoice-editor-preview-shown');
+  console.log('EDITOR-MEASUREMENTS', JSON.stringify(modes));
 
-  // The divider: arrow keys move it within its limits, the place is remembered, the page still fits.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // At 1920 px with the preview: a table beside the preview, the divider moves by keyboard within its limits, and the place is remembered.
+  await open(1920, 1000, 'on');
+  expect(await page.locator('[data-mode]').first().getAttribute('data-mode')).toBe('split');
   const divider = page.getByTestId('split-divider');
   await divider.focus();
   const before = Number(await divider.getAttribute('aria-valuenow'));
@@ -312,41 +435,66 @@ test('the editor is laid out like the document: a table at 1280 px, the preview 
   await page.keyboard.press('ArrowLeft');
   const after = Number(await divider.getAttribute('aria-valuenow'));
   expect(after).toBeLessThan(before);
-  await page.waitForTimeout(600);
-  const fitMoved = await previewFits(page);
-  expect(fitMoved.canvas).toBeLessThanOrEqual(fitMoved.box + 1);
   await page.keyboard.press('Home');
-  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(Number(await divider.getAttribute('aria-valuemin')));
+  const lowest = Number(await divider.getAttribute('aria-valuenow'));
+  expect(lowest).toBeGreaterThanOrEqual(Number(await divider.getAttribute('aria-valuemin')));
+  // The form never drops below the width at which the positions stay a table or two lines.
+  expect((await page.locator('#invoice-pane-form').boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(738);
+  await page.keyboard.press('End');
+  // The page is fitted again once the pane has its new width.
+  await page.waitForTimeout(800);
+  const preview = await previewFits(page);
+  expect(preview.canvas).toBeLessThanOrEqual(preview.box + 1);
+  await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
   const stored = Number(await divider.getAttribute('aria-valuenow'));
   await page.reload();
   expect(Number(await page.getByTestId('split-divider').getAttribute('aria-valuenow'))).toBe(stored);
-  // Narrowing the window re-fits the page without a sideways scroll, a narrow work area turns the preview into a tab.
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(page.getByRole('tab', { name: 'Vorschau' })).toBeVisible();
-  expect(await noOverflow(page)).toBe(true);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => localStorage.removeItem('marie.invoice.split'));
 
-  // The button hides it again; the choice is remembered.
-  await page.getByTestId('toggle-preview').click();
+  // The key `p` and the button hide and show the preview; the choice is remembered.
+  await open(1920, 1000, 'on');
+  await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('p');
   await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
-  expect(await noOverflow(page)).toBe(true);
+  await page.getByTestId('toggle-preview').click();
+  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
 
-  // A row that cannot be saved yet (no description) comes back after leaving and returning, with a note.
+  // Row actions: the "…" menu is a menu button that the keyboard opens; remove and duplicate are in it, and the shortcuts work.
+  await open(1280, 900, 'off');
+  const count = await page.locator('tr[data-line-index]').count();
+  await page.getByRole('button', { name: 'Weitere Aktionen für Position 2' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Position 2 duplizieren' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tr[data-line-index]')).toHaveCount(count + 1);
+  await page.getByRole('button', { name: 'Weitere Aktionen für Position 3' }).click();
+  await page.getByRole('menuitem', { name: 'Position 3 entfernen' }).click();
+  await expect(page.locator('tr[data-line-index]')).toHaveCount(count);
+  await page.getByRole('button', { name: 'Weitere Aktionen für Position 1' }).click();
+  await page.getByRole('menuitem', { name: 'Einzelheiten' }).click();
+  await expect(page.locator('#line-0-account')).toBeVisible();
+  await saved(page);
+
+  // A row that cannot be saved yet (no description) comes back after leaving the page, with a note.
   await page.getByTestId('add-line').click();
   const index = await page.locator('[data-line-index]').count();
   await page.locator(`#line-${index - 1}-price`).fill('25,00');
   await page.goto('/invoices');
-  await page.goto(`/invoices/${ids['draft']}`);
+  await page.goto(`/invoices/${ids['long']}`);
   await expect(page.getByTestId('restored-rows')).toBeVisible();
   await expect(page.locator(`#line-${index - 1}-price`)).toHaveValue('25,00');
-  await page.getByRole('button', { name: `Position ${index} entfernen` }).click();
+  await page.getByRole('button', { name: `Weitere Aktionen für Position ${index}` }).click();
+  await page.getByRole('menuitem', { name: `Position ${index} entfernen` }).click();
   await saved(page);
   await page.goto('/invoices');
-  await page.goto(`/invoices/${ids['draft']}`);
+  await page.goto(`/invoices/${ids['long']}`);
   await expect(page.getByTestId('restored-rows')).toHaveCount(0);
+  await owner.command('invoice.draft.discard', { id: ids['long'] });
+  await owner.command('invoice.draft.discard', { id: ids['typical'] });
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test('issue: the dialog shows the number the server announces, and the invoice gets exactly that; the PDF is a PDF and its download is in the access log', async () => {
@@ -448,7 +596,7 @@ test('an EU business customer: the resolver says why, no Austrian VAT, the note 
   await saved(page);
   await expect(page.getByTestId('total-gross')).toContainText(/1\.000,00\s€/u);
   await expect(page.getByTestId('invoice-totals')).toContainText(/Steuer 0,00\s€/u);
-  await expect(page.getByTestId('line-result-0')).toContainText(/Steuer 0,00\s€/u);
+  await expect(page.getByTestId('line-result-0')).toContainText(/USt 0,00\s€/u);
   const notes = page.getByTestId('invoice-notes');
   await expect(notes).toContainText('Reverse charge');
   await expect(notes).toContainText('Textvorschlag von MARIE, steuerlich nicht geprüft.');

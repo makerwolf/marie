@@ -23,6 +23,7 @@ import {
   type IssuableType,
   type LeftMarie,
   type PolicyChange,
+  type DocumentEvent,
   type ReopenEpisode,
   type RevisionRecord,
   type NewDocumentLine,
@@ -710,6 +711,45 @@ export class PgDocumentRepository implements DocumentRepository {
   async policyHistory(limit: number): Promise<readonly PolicyChange[]> {
     const rows = (await sql<PolicyRow>`SELECT * FROM invoice_policy_change WHERE organization_id = ${this.#organizationId} ORDER BY id DESC LIMIT ${limit}`.execute(this.#db)).rows;
     return rows.map(toPolicyChange);
+  }
+
+  async history(documentId: string, options: { readonly limit: number; readonly beforeSeq?: number | undefined }): Promise<readonly DocumentEvent[]> {
+    const before = options.beforeSeq === undefined ? sql`` : sql`AND e.seq < ${options.beforeSeq}`;
+    // The document an event concerns is read from its recorded input and output (the shapes of the commands' schemas). Edits of a
+    // draft are left out (they are noise); edits made while the invoice is reopened count.
+    const rows = (
+      await sql<{ seq: number; entry: Record<string, unknown>; actor_name: string | null }>`
+        SELECT e.seq, e.entry, COALESCE(u.display_name, g.client_name) AS actor_name
+        FROM audit_event e
+          LEFT JOIN app_user u ON e.actor_type = 'user' AND u.id::text = e.actor_id
+          LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
+        WHERE e.organization_id = ${this.#organizationId}
+          AND e.command LIKE 'invoice.%'
+          AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history')
+          AND (e.command <> 'invoice.draft.update' OR e.entry -> 'output' ->> 'reopened' = 'true')
+          AND COALESCE(e.entry -> 'output' -> 'document' ->> 'id', e.entry -> 'output' -> 'original' ->> 'id', e.entry -> 'output' ->> 'id', e.entry -> 'input' ->> 'id', e.entry -> 'input' ->> 'invoiceId') = ${documentId}
+          ${before}
+        ORDER BY e.seq DESC LIMIT ${options.limit}`.execute(this.#db)
+    ).rows;
+    const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+    return rows.map((row) => {
+      const entry = row.entry;
+      const output = (entry['output'] ?? {}) as Record<string, unknown>;
+      const input = (entry['input'] ?? {}) as Record<string, unknown>;
+      const document = (output['document'] ?? output) as Record<string, unknown>;
+      const episode = (output['episode'] ?? {}) as Record<string, unknown>;
+      return {
+        seq: Number(row.seq),
+        occurredAt: String(entry['occurredAt']),
+        command: String(entry['command']),
+        channel: String(entry['channel']),
+        actor: { type: String(entry['actorType']), id: String(entry['actorId']), name: row.actor_name },
+        confirmedByUserId: text(entry['confirmedByUserId']),
+        revision: typeof document['revision'] === 'number' ? document['revision'] : typeof episode['revision'] === 'number' ? episode['revision'] : null,
+        reason: text(episode['reason']) ?? text(input['reason']),
+        policy: text(episode['policy']),
+      };
+    });
   }
 
   async revisions(documentId: string): Promise<readonly RevisionRecord[]> {

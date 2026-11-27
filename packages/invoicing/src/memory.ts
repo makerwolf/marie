@@ -374,6 +374,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     policyHistory: async (limit) => [...policyChanges].reverse().slice(0, limit),
 
+    // The in-memory store has no audit log of its own: the history is the database's.
+    history: async () => [],
+
     async revisions(documentId) {
       const stored = documentRows.get(documentId);
       if (stored === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);

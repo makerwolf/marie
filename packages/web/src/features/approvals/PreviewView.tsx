@@ -207,6 +207,70 @@ function InvoiceCancelPreview({ preview, invoiceId }: { preview: Json; invoiceId
   );
 }
 
+function InvoiceReopenPreview({ would, invoiceId }: { would: Json; invoiceId: string | undefined }) {
+  const { t, date, dateTime, money } = useI18n();
+  const totals = isRecord(would['totals']) ? would['totals'] : {};
+  const recipient = isRecord(would['recipient']) ? would['recipient'] : {};
+  const left = isRecord(would['leftMarie']) ? would['leftMarie'] : {};
+  const policy = str(would['policy']);
+  const gross = num(totals['gross']);
+  const issued = str(would['issueDate']);
+  const leftAt = str(left['at']);
+  const rows: [string, string][] = [
+    [t('approvals.reopen.invoice'), `${str(would['number']) ?? '–'}${issued === undefined ? '' : ` · ${date(issued)}`}`],
+    [t('approvals.reopen.recipient'), [str(recipient['name']), str(recipient['vatId'])].filter(Boolean).join(', ') || '–'],
+    ...(gross === undefined ? [] : [[t('approvals.reopen.total'), money(gross, 'EUR')] as [string, string]]),
+    [t('approvals.reopen.revision'), String(num(would['revision']) ?? '–')],
+    [t('approvals.reopen.policy'), policy === 'strict' || policy === 'until_released' || policy === 'with_warning' ? t(`policy.${policy}.name`) : '–'],
+    [t('approvals.reopen.left'), left['left'] === true && leftAt !== undefined ? `${dateTime(leftAt)} (${str(left['kind']) ?? ''})` : t('approvals.generic.no')],
+    [t('approvals.reopen.reason'), str(would['reason']) ?? '–'],
+  ];
+  return (
+    <div className="stack-sm" data-testid="invoice-reopen-preview">
+      <p>{t('approvals.reopen.lead')}</p>
+      <Facts rows={rows} />
+      <p className="muted">{t('approvals.reopen.note')}</p>
+      {invoiceId !== undefined && (
+        <p>
+          <Link to="/invoices/$invoiceId" params={{ invoiceId }}>
+            {t('approvals.invoice.open')}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function InvoiceRestorePreview({ would, invoiceId }: { would: Json; invoiceId: string | undefined }) {
+  const { t } = useI18n();
+  return (
+    <div className="stack-sm" data-testid="invoice-restore-preview">
+      <p>{t('approvals.restore.lead')}</p>
+      <Facts rows={[[t('approvals.reopen.invoice'), str(would['number']) ?? '–'], [t('approvals.restore.revision'), String(num(would['restoresRevision']) ?? '–')]]} />
+      {invoiceId !== undefined && (
+        <p>
+          <Link to="/invoices/$invoiceId" params={{ invoiceId }}>
+            {t('approvals.invoice.open')}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PolicyPreview({ would }: { would: Json }) {
+  const { t } = useI18n();
+  const name = (value: string | undefined): string => (value === 'strict' || value === 'until_released' || value === 'with_warning' ? t(`policy.${value}.name`) : '–');
+  const to = str(would['to']);
+  return (
+    <div className="stack-sm" data-testid="policy-preview">
+      <p>{t('approvals.policy.lead')}</p>
+      <Facts rows={[[t('approvals.policy.from'), name(str(would['from']))], [t('approvals.policy.to'), name(to)]]} />
+      {to !== undefined && to !== 'strict' && <p className="muted">{t('approvals.policy.advice')}</p>}
+    </div>
+  );
+}
+
 function SequencePreview({ input }: { input: Json }) {
   const { t } = useI18n();
   return (
@@ -271,6 +335,9 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
       }
       if (command === 'invoice.issue' && isRecord(preview['wouldIssue'])) return <InvoiceIssuePreview preview={preview['wouldIssue']} />;
       if (command === 'invoice.cancel' && isRecord(preview['wouldCancel'])) return <InvoiceCancelPreview preview={preview} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
+      if (command === 'invoice.reopen' && isRecord(preview['wouldReopen'])) return <InvoiceReopenPreview would={preview['wouldReopen']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
+      if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
+      if (command === 'invoice_policy.set' && isRecord(preview['wouldChangePolicy'])) return <PolicyPreview would={preview['wouldChangePolicy']} />;
       if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction') {
         const filing = asFilingPreview(command, preview);
         if (filing !== undefined) return <FilingPreviewView command={command} filing={filing} />;

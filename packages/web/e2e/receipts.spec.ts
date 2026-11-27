@@ -166,6 +166,13 @@ test('review of a PDF: the document fitted to height, zoom, rotation, pages; eve
   // The file was read through the API: it is in the access log (owner's view).
   const log = await owner.command<{ entries: { channel: string; fileId: string; actorType: string }[] }>('file_access.list', { limit: 50 });
   expect(log.entries.some((entry) => entry.channel === 'ui' && entry.actorType === 'user')).toBe(true);
+  // Looking is a view; only the viewer's download button asks for `?download=1`, and that is logged as a download (ADR-0019).
+  const kinds = async (kind: string): Promise<number> => (await owner.command<{ entries: unknown[] }>('file_access.list', { limit: 100, kind })).entries.length;
+  expect(await kinds('view')).toBeGreaterThan(0);
+  expect(await kinds('download')).toBe(0);
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Datei herunterladen' }).click()]);
+  expect(saved.suggestedFilename()).toContain('rechnung-hofer');
+  await expect.poll(() => kinds('download')).toBe(1);
 });
 
 test('review: dates in the Austrian way, two rates entered gross, the linked pair, save, ready', async () => {

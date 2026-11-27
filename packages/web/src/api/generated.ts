@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "91d610dcc7f54856";
+export const GENERATED_COMMANDS_VERSION = "67adb40642434920";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -514,11 +514,19 @@ export interface CommandTypes {
       documentId?: string;
       receiptId?: string;
       kind?: "view" | "download" | "agent" | "export" | "send";
+      subject?: "document" | "receipt";
+      actorId?: string;
+      from?: string;
+      to?: string;
     };
     output: {
       entries: {
         id: string;
         occurredAt: string;
+        actorName: string | null;
+        documentNumber: string | null;
+        documentRevision: number | null;
+        receiptLabel: string | null;
         actorType: "user" | "agent" | "system";
         actorId: string;
         onBehalfOfUserId: string | null;
@@ -1501,6 +1509,32 @@ export interface CommandTypes {
       sha256: string;
       size: number;
       contentBase64: string;
+    };
+  };
+  /** The audited events of one invoice, newest first: created, issued, reopened (with reason and policy), issued again, payments, cancelled, and the edits made while it was reopened. Who did it and when. Reads of its files are in the file access log (file_access.list with documentId). Page with beforeSeq. */
+  "invoice.history": {
+    input: {
+      id: string;
+      limit?: number;
+      beforeSeq?: number;
+    };
+    output: {
+      events: {
+        seq: number;
+        occurredAt: string;
+        command: string;
+        channel: string;
+        actor: {
+          type: string;
+          id: string;
+          name: string | null;
+        };
+        confirmedByUserId: string | null;
+        revision: number | null;
+        reason: string | null;
+        policy: string | null;
+      }[];
+      nextBeforeSeq: number | null;
     };
   };
   /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. */
@@ -4045,6 +4079,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.draft.update": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.update" },
   "invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
+  "invoice.history": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.issue": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.preview": { scope: "invoices:read", risk: "read", inverse: null },

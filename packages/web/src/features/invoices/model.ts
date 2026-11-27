@@ -47,7 +47,8 @@ export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKe
   return {
     key: newKey(),
     description: line.description,
-    quantity: line.quantity,
+    // The server's quantity has a dot; German readers see a comma (both are read back).
+    quantity: locale.startsWith('de') ? line.quantity.replace('.', ',') : line.quantity,
     unit: line.unit,
     price: minorToInput(line.unitPrice, locale),
     discountMode: line.discountBp !== null ? 'percent' : line.discountAmount !== null ? 'amount' : 'none',
@@ -77,11 +78,13 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
   const price = row.price.trim() === '' ? ({ ok: true, minor: 0 } as const) : parseMoneyText(row.price);
   if (!price.ok) problems.push(price.code === 'ambiguous' ? 'priceAmbiguous' : 'price');
   let discount: { bp?: number; amount?: number } = {};
-  if (row.discountMode === 'percent') {
+  // An empty discount is no discount, whichever unit is chosen; a value with no unit chosen is a percentage.
+  const discountMode = row.discount.trim() === '' ? 'none' : row.discountMode === 'none' ? 'percent' : row.discountMode;
+  if (discountMode === 'percent') {
     const parsed = parsePercentText(row.discount);
     if (!parsed.ok) problems.push('discount');
     else discount = { bp: parsed.basisPoints };
-  } else if (row.discountMode === 'amount') {
+  } else if (discountMode === 'amount') {
     const parsed = parseMoneyText(row.discount);
     if (!parsed.ok || parsed.minor < 1) problems.push('discount');
     else discount = { amount: parsed.minor };

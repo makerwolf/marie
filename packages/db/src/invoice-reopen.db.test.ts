@@ -381,6 +381,28 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       expect(downloads['entries'].every((e: any) => e.kind === 'download')).toBe(true);
     });
 
+    it('invoice.history lists the audited events of one invoice with who and why, and file_access.list names what was read and filters by person, subject and period', async () => {
+      const org = orgs.warn;
+      const doc = (await rows(`SELECT document_id FROM file_access_log WHERE organization_id = $1 AND kind = 'download' LIMIT 1`, [org.id]))[0]?.document_id as string;
+      const history = await run(org, 'invoice.history', { id: doc });
+      const commands = history['events'].map((event: any) => event.command);
+      expect(commands).toEqual(expect.arrayContaining(['invoice.issue', 'invoice.reopen']));
+      // Newest first, with who did it; the reopening carries the reason and the policy in force.
+      expect(history['events'].map((event: any) => event.seq)).toEqual([...history['events'].map((event: any) => event.seq)].sort((a: number, b: number) => b - a));
+      expect(history['events'].find((event: any) => event.command === 'invoice.reopen')).toMatchObject({ actor: { type: 'user', id: org.user }, policy: 'with_warning', reason: 'Falsche Leistungsbeschreibung' });
+      // Nothing of other invoices: every event is about this document.
+      expect(history['events'].every((event: any) => event.command.startsWith('invoice.'))).toBe(true);
+      // The access log names the invoice and the revision, and who read it.
+      const log = await run(org, 'file_access.list', { documentId: doc });
+      expect(log['entries'][0]).toMatchObject({ documentId: doc, documentNumber: expect.stringMatching(/\d/), documentRevision: expect.any(Number), actorName: expect.any(String) });
+      expect((await run(org, 'file_access.list', { subject: 'receipt' }))['entries']).toEqual([]);
+      expect((await run(org, 'file_access.list', { subject: 'document' }))['entries'].length).toBeGreaterThan(0);
+      expect((await run(org, 'file_access.list', { actorId: 'nobody' }))['entries']).toEqual([]);
+      expect((await run(org, 'file_access.list', { documentId: doc, actorId: org.user }))['entries'].length).toBeGreaterThan(0);
+      expect((await run(org, 'file_access.list', { from: '2999-01-01T00:00:00Z' }))['entries']).toEqual([]);
+      expect((await run(org, 'file_access.list', { to: '2000-01-01T00:00:00Z' }))['entries']).toEqual([]);
+    });
+
     it('another organization sees no revision, episode or policy, and cannot reopen what is not its own', async () => {
       const mine = await issued(orgs.main, await contactFor('main'));
       for (const table of ['document_revision', 'document_reopen', 'invoice_policy_change']) {

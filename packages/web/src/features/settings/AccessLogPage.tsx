@@ -1,0 +1,201 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { callCommand, type CommandInput, type CommandOutput } from '../../api/client';
+import { useCan, useSession } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import { useActorLabel } from '../invoices/reopen';
+
+type Entry = CommandOutput<'file_access.list'>['entries'][number];
+type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
+const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send'];
+
+interface Filters {
+  subject: '' | 'document' | 'receipt';
+  kind: '' | Kind;
+  actor: '' | 'me';
+  from: string;
+  to: string;
+}
+const NO_FILTERS: Filters = { subject: '', kind: '', actor: '', from: '', to: '' };
+
+/** Midnight at the start of a day in the browser's zone, as an instant; the end filter is the start of the next day. */
+const dayStart = (iso: string, plusDays = 0): string => {
+  const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
+  return new Date(year, month - 1, day + plusDays).toISOString();
+};
+
+/**
+ * "Zugriffsprotokoll": every read of the content of a stored file (an issued invoice or a receipt), newest first, with who,
+ * what, how (viewed in the app, downloaded, exported, fetched by an agent) and by which channel. Filters (invoice or receipt,
+ * kind, person, period) are the server's; the list is paged. Reading the log is not itself logged and the log cannot be turned
+ * off by any setting.
+ */
+export function AccessLogPage() {
+  const { t, dateTime } = useI18n();
+  const canRead = useCan('file_access:read');
+  const session = useSession();
+  const who = useActorLabel();
+  const [draft, setDraft] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const list = useInfiniteQuery({
+    queryKey: ['command', 'file_access.list', 'log', filters],
+    enabled: canRead,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      callCommand(
+        'file_access.list',
+        {
+          limit: 50,
+          ...(pageParam !== undefined && { beforeId: pageParam }),
+          ...(filters.subject !== '' && { subject: filters.subject }),
+          ...(filters.kind !== '' && { kind: filters.kind }),
+          ...(filters.actor === 'me' && { actorId: session.user.id }),
+          ...(filters.from !== '' && { from: dayStart(filters.from) }),
+          ...(filters.to !== '' && { to: dayStart(filters.to, 1) }),
+        },
+        { signal },
+      ),
+    getNextPageParam: (last) => last.nextBeforeId ?? undefined,
+    staleTime: 0,
+  });
+  const entries: Entry[] = list.data?.pages.flatMap((page) => page.entries) ?? [];
+
+  const what = (entry: Entry): string => {
+    if (entry.documentId !== null) {
+      return entry.documentRevision === null ? t('accessLog.what.documentNoRevision', { number: entry.documentNumber ?? '' }) : t('accessLog.what.document', { number: entry.documentNumber ?? '', revision: entry.documentRevision });
+    }
+    return entry.receiptLabel === null ? t('accessLog.what.receiptUnnamed') : t('accessLog.what.receipt', { label: entry.receiptLabel });
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={t('accessLog.title')}
+        lead={t('accessLog.lead')}
+        actions={
+          <Link to="/settings" className="btn btn-sm">
+            {t('company.back')}
+          </Link>
+        }
+      />
+      {!canRead ? (
+        <Alert kind="info" live={false}>
+          <span>{t('accessLog.noScope')}</span>
+        </Alert>
+      ) : (
+        <div className="stack">
+          <form
+            className="card stack"
+            aria-label={t('accessLog.filters')}
+            onSubmit={(event) => {
+              event.preventDefault();
+              setFilters(draft);
+            }}
+            data-testid="access-filters"
+          >
+            <div className="cluster">
+              <div className="field">
+                <label htmlFor="al-subject">{t('accessLog.filter.subject')}</label>
+                <select id="al-subject" className="select" value={draft.subject} onChange={(event) => setDraft({ ...draft, subject: event.target.value as Filters['subject'] })}>
+                  <option value="">{t('accessLog.filter.subject.all')}</option>
+                  <option value="document">{t('accessLog.filter.subject.document')}</option>
+                  <option value="receipt">{t('accessLog.filter.subject.receipt')}</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="al-kind">{t('accessLog.filter.kind')}</label>
+                <select id="al-kind" className="select" value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value as Filters['kind'] })}>
+                  <option value="">{t('accessLog.filter.kind.all')}</option>
+                  {KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {t(`protocol.access.${kind}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="al-actor">{t('accessLog.filter.actor')}</label>
+                <select id="al-actor" className="select" value={draft.actor} onChange={(event) => setDraft({ ...draft, actor: event.target.value as Filters['actor'] })}>
+                  <option value="">{t('accessLog.filter.actor.all')}</option>
+                  <option value="me">{t('accessLog.filter.actor.me', { name: session.user.displayName })}</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="al-from">{t('accessLog.filter.from')}</label>
+                <input id="al-from" className="input" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
+              </div>
+              <div className="field">
+                <label htmlFor="al-to">{t('accessLog.filter.to')}</label>
+                <input id="al-to" className="input" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
+              </div>
+            </div>
+            <div className="cluster">
+              <button type="submit" className="btn btn-primary" data-testid="access-apply">
+                {t('accessLog.filter.apply')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setDraft(NO_FILTERS);
+                  setFilters(NO_FILTERS);
+                }}
+              >
+                {t('accessLog.filter.reset')}
+              </button>
+            </div>
+          </form>
+          {list.isError && <ErrorNotice error={list.error} />}
+          {list.data === undefined && !list.isError ? (
+            <p role="status" className="muted">
+              {t('common.loading')}
+            </p>
+          ) : entries.length === 0 ? (
+            <p className="muted" data-testid="access-empty">
+              {t('accessLog.empty')}
+            </p>
+          ) : (
+            <div className="table-wrap" role="region" tabIndex={0} aria-label={t('accessLog.title')}>
+              <table data-testid="access-table">
+                <caption className="visually-hidden">{t('accessLog.title')}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('accessLog.col.when')}</th>
+                    <th scope="col">{t('accessLog.col.who')}</th>
+                    <th scope="col">{t('accessLog.col.what')}</th>
+                    <th scope="col">{t('accessLog.col.kind')}</th>
+                    <th scope="col">{t('accessLog.col.channel')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((entry) => (
+                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : 'receipt'}>
+                      <td>{dateTime(entry.occurredAt)}</td>
+                      <td>{who({ type: entry.actorType, id: entry.actorId, name: entry.actorName })}</td>
+                      <td>{what(entry)}</td>
+                      <td>{t(`protocol.access.${entry.kind}`)}</td>
+                      <td>{t(`accessLog.channel.${entry.channel}`)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="muted" role="status">
+            {t('accessLog.count', { count: entries.length })}
+          </p>
+          {list.hasNextPage && (
+            <div>
+              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()} data-testid="access-more">
+                {list.isFetchingNextPage ? t('common.loading') : t('accessLog.more')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

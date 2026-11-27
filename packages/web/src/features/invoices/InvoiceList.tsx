@@ -133,6 +133,18 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
                           {row.number ?? t('invoices.draft')}
                         </Link>
                         {row.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}
+                        {row.reopened && (
+                          <span className="status status-draft" data-testid="reopened-marker">
+                            {' '}
+                            {t('invoices.state.reopened')}
+                          </span>
+                        )}
+                        {row.revision > 1 && (
+                          <span className="muted" data-testid="revision-marker">
+                            {' '}
+                            · {t('invoices.revision.short', { revision: row.revision })}
+                          </span>
+                        )}
                       </th>
                       <td>{row.contactName}</td>
                       <td>{date(row.issueDate)}</td>
