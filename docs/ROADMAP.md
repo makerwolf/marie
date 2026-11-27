@@ -102,8 +102,13 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   the invoice linked ([notes](spikes/0024-invoices-notes.md)). The screens:
   organization profile, contacts, invoice list, draft editor with live PDF
   preview and server-side validation, issuing, payments, cancellation
-  ([notes](spikes/0025-web-invoices-notes.md)). Open: estimates, deposit
-  and final invoices, e-mail sending, logo, a denser editor layout
+  ([notes](spikes/0025-web-invoices-notes.md)). Issued invoices can be
+  reopened under a policy the organization chooses, every revision is kept,
+  and views are logged separately from downloads
+  ([ADR-0019](adr/0019-reopening-issued-invoices.md),
+  [notes](spikes/0026-invoice-reopen-notes.md)). Open: the screens for
+  reopening and the policy, estimates, deposit and final invoices, e-mail
+  sending, logo
 
 ### E – Estimates
 - Create, edit, send as PDF, mark accepted or declined, valid-until date
