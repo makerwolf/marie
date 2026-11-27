@@ -250,7 +250,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
         const { record } = stored;
-        if (filter.status !== undefined && status !== filter.status) continue;
+        if (filter.status !== undefined && status !== filter.status && !(filter.status === 'issued' && status === 'reopened')) continue;
         if (filter.overdueOn !== undefined && !((status === 'issued' || status === 'partly_paid') && record.dueDate !== null && record.dueDate < filter.overdueOn)) continue;
         if (filter.type !== undefined && record.type !== filter.type) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;

@@ -324,7 +324,8 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
   return documentOutput.parse({
     id: document.id,
     type: document.type,
-    status: document.status,
+    status: document.status === 'reopened' ? 'issued' : document.status,
+    reopened: document.status === 'reopened',
     overdue: (document.status === 'issued' || document.status === 'partly_paid') && document.dueDate !== null && document.dueDate < today,
     number: document.number,
     revision: document.revision,

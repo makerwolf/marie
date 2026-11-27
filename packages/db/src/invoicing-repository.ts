@@ -605,7 +605,8 @@ export class PgDocumentRepository implements DocumentRepository {
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {
-    const status = filter.status === undefined ? sql`` : sql`AND d.status = ${filter.status}`;
+    // A reopened invoice is still the issued invoice for clients (see `documentStatus`).
+    const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
     const overdue = filter.overdueOn === undefined ? sql`` : sql`AND d.status IN ('issued', 'partly_paid') AND d.due_date < ${filter.overdueOn}`;
     const type = filter.type === undefined ? sql`` : sql`AND d.type = ${filter.type}`;
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;

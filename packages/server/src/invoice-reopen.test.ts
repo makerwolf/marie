@@ -46,13 +46,13 @@ describe('reopening issued invoices (in memory)', () => {
     expect(before['revisions'][0]).toMatchObject({ revision: 1, isCurrent: true, leftMarie: { left: false, at: null, kind: null } });
 
     const reopened = await run(env, 'invoice.reopen', { id: first['id'], reason: 'Tippfehler' });
-    expect(reopened['document']).toMatchObject({ status: 'reopened', number: first['number'], revision: 1, issueDate: '2026-05-10' });
+    expect(reopened['document']).toMatchObject({ status: 'issued', reopened: true, number: first['number'], revision: 1, issueDate: '2026-05-10' });
     expect(reopened['episode']).toMatchObject({ revision: 1, reason: 'Tippfehler', policy: 'until_released', state: 'open', leftMarie: { left: false } });
     expect((await get(first['id']))['reopen']).toMatchObject({ allowed: false, reasonCode: 'already_reopened' });
 
     // the draft commands work on it; the number is consumed
     const edited = await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
-    expect(edited).toMatchObject({ status: 'reopened', number: first['number'], totals: { gross: 1320_00 } });
+    expect(edited).toMatchObject({ status: 'issued', reopened: true, number: first['number'], totals: { gross: 1320_00 } });
     expect(await run(env, 'invoice.validate', { id: first['id'] })).toMatchObject({ canIssue: true, numberToBe: first['number'] });
     expect(Buffer.from(decodeBase64((await run(env, 'invoice.preview', { id: first['id'] }))['contentBase64'], 10_000_000)).toString('latin1').startsWith('%PDF-1.7')).toBe(true);
     expect(await refused(env, 'invoice.draft.discard', { id: first['id'] })).toMatchObject({ code: 'number_consumed' });
@@ -128,7 +128,7 @@ describe('reopening issued invoices (in memory)', () => {
     expect((await get(first['id']))['reopen']).toMatchObject({ allowed: false, reasonCode: 'has_payments' });
     expect(await refused(env, 'invoice.reopen', { id: first['id'] })).toMatchObject({ code: 'has_payments' });
     await run(env, 'journal.reverse', { id: paid['entry'].id });
-    expect((await run(env, 'invoice.reopen', { id: first['id'] }))['document']['status']).toBe('reopened');
+    expect((await run(env, 'invoice.reopen', { id: first['id'] }))['document']['reopened']).toBe(true);
   });
 
   it('cancelled invoices and cancellation documents cannot be reopened', async () => {
@@ -156,7 +156,7 @@ describe('reopening issued invoices (in memory)', () => {
     const first = await issued();
     await run(env, 'invoice.reopen', { id: first['id'] });
     expect(await refused(env, 'invoice.issue', { id: first['id'] })).toMatchObject({ code: 'nothing_changed' });
-    expect((await get(first['id']))['document']['status']).toBe('reopened');
+    expect((await get(first['id']))['document']['reopened']).toBe(true);
   });
 
   it('agents: reopen and the policy wait for a human with a meaningful preview; an agent fetching the PDF counts as leaving MARIE', async () => {
@@ -176,7 +176,7 @@ describe('reopening issued invoices (in memory)', () => {
     expect((await get(first['id']))['document']['status']).toBe('issued');
     const approved = await env.executor.approve((held as { pendingActionId: string }).pendingActionId, context(user));
     expect(approved).toMatchObject({ status: 'executed' });
-    expect((await get(first['id']))['document']['status']).toBe('reopened');
+    expect((await get(first['id']))['document']['reopened']).toBe(true);
     await run(env, 'invoice.reopen.cancel', { id: first['id'] });
 
     // an agent reads the PDF: from then on the revision has left

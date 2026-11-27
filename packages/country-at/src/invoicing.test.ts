@@ -92,4 +92,13 @@ describe('country module AT: invoicing', () => {
     expect(rules.allowedCharacters.test('2026 0001')).toBe(false);
     expect(rules.source.citation).toContain('§ 11 Abs 1 Z 3 lit h UStG');
   });
+
+  it('prints a replacement note, in both languages, only when the invoice replaces a version that left', () => {
+    expect(austria.invoiceRules.requiredNotes(facts(), standard)).toEqual([]);
+    const notes = austria.invoiceRules.requiredNotes(facts({ replaces: { issueDate: '2026-05-10' } }), standard);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ key: 'AT:invoice_note.replaces_earlier_version', wordingNeedsReview: true });
+    expect(notes[0]?.texts).toEqual({ 'de-AT': 'Berichtigte Rechnung. Ersetzt die Fassung vom 10.05.2026.', en: 'Corrected invoice. Replaces the version of 10 May 2026.' });
+    expect(notes[0]?.source.reviewedByTaxAdvisor).toBe(false);
+  });
 });
