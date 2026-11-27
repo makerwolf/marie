@@ -106,9 +106,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   reopened under a policy the organization chooses, every revision is kept,
   and views are logged separately from downloads
   ([ADR-0019](adr/0019-reopening-issued-invoices.md),
-  [notes](spikes/0026-invoice-reopen-notes.md)). Open: the screens for
-  reopening and the policy, estimates, deposit and final invoices, e-mail
-  sending, logo
+  [notes](spikes/0026-invoice-reopen-notes.md)), with the screens: reopen,
+  revision history, per-invoice protocol, the policy setting and an access
+  log page ([notes](spikes/0027-web-reopen-notes.md)). The editor follows
+  the layout of the printed document, with a toggleable preview. Open:
+  estimates, deposit and final invoices, e-mail sending, logo
 
 ### E – Estimates
 - Create, edit, send as PDF, mark accepted or declined, valid-until date
