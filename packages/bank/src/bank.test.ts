@@ -114,10 +114,26 @@ describe.each(['02', '08'] as const)('camt.053.001.%s', (version) => {
     ]);
   });
 
-  it('flips the sign of a reversal', () => {
-    const reversal = entry(version, { amount: '40.00', sign: 'DBIT', reversal: true, ref: 'R1' });
+  it('books a reversal in the direction of its indicator and takes the party of the original payment', () => {
+    // A returned outgoing payment: the money comes back (CRDT), the parties are still those of the original debit.
+    const reversal = entry(version, { amount: '40.00', sign: 'CRDT', reversal: true, ref: 'R1', details: tx(version, { name: 'Lieferant Retour', iban: 'XX44FAKE4', credit: false }) });
     const [stmt] = parseCamt053(enc(wrap(version, statement(version, reversal, false))));
     expect(stmt?.entries[0]?.amount).toBe(4000);
+    expect(stmt?.entries[0]?.counterpartyName).toBe('Lieferant Retour');
+    expect(stmt?.entries[0]?.counterpartyIban).toBe('XX44FAKE4');
+  });
+
+  it('keeps a batch detail that has no amount', () => {
+    const batch = entry(version, {
+      amount: '30.00',
+      sign: 'CRDT',
+      details: tx(version, { name: 'Kundin A', iban: 'XX55FAKE1', credit: true }) + tx(version, { name: 'Kunde B', iban: 'XX55FAKE2', credit: true }),
+    });
+    const [stmt] = parseCamt053(enc(wrap(version, statement(version, batch, false))));
+    expect(stmt?.entries[0]?.details.map((d) => [d.amount, d.counterpartyName])).toEqual([
+      [null, 'Kundin A'],
+      [null, 'Kunde B'],
+    ]);
   });
 
   it('skips and counts pending and informational entries', () => {

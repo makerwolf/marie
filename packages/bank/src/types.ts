@@ -1,7 +1,8 @@
 export type StatementFormat = 'camt.053.001.02' | 'camt.053.001.08' | 'csv';
 
 export interface ParsedEntryDetail {
-  amount: number;
+  /** Signed minor units; null when the bank gives no amount per detail. */
+  amount: number | null;
   counterpartyName: string | null;
   counterpartyIban: string | null;
   remittance: string | null;

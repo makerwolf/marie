@@ -143,14 +143,17 @@ function counterparty(related: Node | undefined, credit: boolean): Party {
 function detailOf(tx: Node, entrySign: 1 | -1, entryCredit: boolean, reversed: boolean, entryCurrency: string): ParsedEntryDetail {
   const own = childText(tx, 'CdtDbtInd');
   const credit = own === undefined ? entryCredit : own === 'CRDT';
+  // The amount of a detail is optional in the schema; without it the detail still names the party and the reference.
   const amountNode = tx['Amt'] ?? child(tx, 'AmtDtls', 'TxAmt', 'Amt');
-  if (amountNode === undefined) throw new BankParseError('missing_element', 'A batch entry has a detail without an amount (TxDtls/Amt).');
-  const { minor, currency } = amountOf(amountNode, 'TxDtls/Amt');
-  if (currency !== entryCurrency) throw new BankParseError('bad_amount', 'A detail of a batch entry has another currency than the entry.');
-  const sign = own === undefined ? entrySign : own === 'CRDT' ? 1 : -1;
-  const party = counterparty(obj(tx['RltdPties']), credit);
+  let amount: number | null = null;
+  if (amountNode !== undefined) {
+    const { minor, currency } = amountOf(amountNode, 'TxDtls/Amt');
+    if (currency !== entryCurrency) throw new BankParseError('bad_amount', 'A detail of a batch entry has another currency than the entry.');
+    amount = (own === undefined ? entrySign : own === 'CRDT' ? 1 : -1) * minor;
+  }
+  const party = counterparty(obj(tx['RltdPties']), credit !== reversed);
   return {
-    amount: (reversed ? -sign : sign) * minor,
+    amount,
     counterpartyName: party.name,
     counterpartyIban: party.iban,
     remittance: remittanceOf(obj(tx['RmtInf'])),
@@ -169,8 +172,10 @@ function entryOf(raw: Node, statementCurrency: string | null): ParsedEntry {
     throw new BankParseError('unsupported_currency', `An entry is in ${currency} but the account is in ${statementCurrency}; statements with mixed currencies are not supported.`);
   }
   const indicator = direction(childText(raw, 'CdtDbtInd'), 'Ntry');
+  // CdtDbtInd is the direction of this entry on the account, also for a reversal: a returned debit arrives as CRDT with
+  // RvslInd true. The parties stay those of the original payment, so the counterparty is on the other side then.
   const reversed = isTrue(childText(raw, 'RvslInd'));
-  const signed = (reversed ? -indicator : indicator) * minor;
+  const signed = indicator * minor;
   const bookingDate = isoDate(obj(raw['BookgDt']), 'Ntry/BookgDt');
   const valueDate = optionalDate(obj(raw['ValDt']), 'Ntry/ValDt');
   const transactions: Node[] = [];
@@ -193,7 +198,7 @@ function entryOf(raw: Node, statementCurrency: string | null): ParsedEntry {
     remittance = additional;
   } else if (transactions[0] !== undefined) {
     const tx = transactions[0];
-    party = counterparty(obj(tx['RltdPties']), credit);
+    party = counterparty(obj(tx['RltdPties']), credit !== reversed);
     remittance = remittanceOf(obj(tx['RmtInf'])) ?? additional;
     endToEndId = endToEnd(tx);
   } else {
@@ -300,8 +305,8 @@ function statementOf(stmt: Node | undefined, format: StatementFormat): ParsedSta
     const status = (text(node['Sts']) ?? childText(node, 'Sts', 'Cd'))?.trim();
     if (status === undefined || status === '') throw new BankParseError('missing_element', 'An entry lacks the mandatory element Ntry/Sts.');
     if (status === 'BOOK') entries.push(entryOf(node, currency));
-    else if (status === 'PDNG' || status === 'INFO') skippedPending += 1;
-    else throw new BankParseError('missing_element', `An entry has the unknown status "${shorten(status)}" (Ntry/Sts); expected BOOK, PDNG or INFO.`);
+    else if (status === 'PDNG' || status === 'INFO' || status === 'FUTR') skippedPending += 1;
+    else throw new BankParseError('missing_element', `An entry has the unknown status "${shorten(status)}" (Ntry/Sts); expected BOOK, PDNG, INFO or FUTR.`);
   }
   return {
     format,
