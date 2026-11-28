@@ -405,6 +405,7 @@ interface PaymentRow {
   payment_date: string;
   amount: number;
   role: 'bank' | 'cash';
+  bank_account_id: string | null;
   state: DocumentPayment['state'];
   allocation: DocumentPayment['allocation'];
   created_at: Date;
@@ -484,6 +485,7 @@ const toPayment = (row: PaymentRow): DocumentPayment => ({
   paymentDate: row.payment_date,
   amount: row.amount,
   role: row.role,
+  bankAccountId: row.bank_account_id,
   state: row.state,
   allocation: row.allocation,
   createdAt: row.created_at.toISOString(),
@@ -894,8 +896,8 @@ export class PgDocumentRepository implements DocumentRepository {
     return guarded(async () => {
       const row = (
         await sql<PaymentRow>`
-          INSERT INTO document_payment (organization_id, document_id, journal_entry_id, payment_date, amount, role, allocation)
-          VALUES (${this.#organizationId}, ${input.documentId}, ${input.journalEntryId}, ${input.paymentDate}::date, ${input.amount}, ${input.role}, ${json(input.allocation)})
+          INSERT INTO document_payment (organization_id, document_id, journal_entry_id, payment_date, amount, role, bank_account_id, allocation)
+          VALUES (${this.#organizationId}, ${input.documentId}, ${input.journalEntryId}, ${input.paymentDate}::date, ${input.amount}, ${input.role}, ${input.bankAccountId}, ${json(input.allocation)})
           RETURNING *`.execute(this.#db)
       ).rows[0] as PaymentRow;
       return toPayment(row);

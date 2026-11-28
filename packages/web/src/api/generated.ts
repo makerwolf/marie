@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "c4784562e37c4f17";
+export const GENERATED_COMMANDS_VERSION = "4c680e9575646508";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -137,6 +137,73 @@ export interface CommandTypes {
       firstBrokenSeq: number | null;
     };
   };
+  /** Create a bank account (a current account, a card or PayPal account) in the base currency of the organization. The first bank account books to the existing account with the system role bank; every further one gets an asset account of its own (key bank.2, bank.3, ...) named like the bank account. The IBAN is optional (checked for layout and check digits, stored without spaces, unique per organization). startDate: transactions before it are out of scope for the later statement import. */
+  "bank_account.create": {
+    input: {
+      name: string;
+      iban?: string | null;
+      startDate: string;
+    };
+    output: {
+      bankAccount: {
+        id: string;
+        name: string;
+        iban: string | null;
+        currency: string;
+        ledgerAccountId: string;
+        startDate: string;
+        csvMapping: {
+          [key: string]: unknown;
+        } | null;
+        active: boolean;
+        createdAt: string;
+      };
+    };
+  };
+  /** All bank accounts of the organization, oldest first (the first one books to the account with the system role bank), deactivated ones included. Read only. */
+  "bank_account.list": {
+    input: Record<string, unknown>;
+    output: {
+      bankAccounts: {
+        id: string;
+        name: string;
+        iban: string | null;
+        currency: string;
+        ledgerAccountId: string;
+        startDate: string;
+        csvMapping: {
+          [key: string]: unknown;
+        } | null;
+        active: boolean;
+        createdAt: string;
+      }[];
+    };
+  };
+  /** Change a bank account: name, IBAN (null removes it), start date, active. What is left out stays. Deactivating hides the bank account from new bookings; its ledger account and everything booked on it stay as they are. */
+  "bank_account.update": {
+    input: {
+      id: string;
+      name?: string;
+      iban?: string | null;
+      startDate?: string;
+      active?: boolean;
+    };
+    output: {
+      bankAccount: {
+        id: string;
+        name: string;
+        iban: string | null;
+        currency: string;
+        ledgerAccountId: string;
+        startDate: string;
+        csvMapping: {
+          [key: string]: unknown;
+        } | null;
+        active: boolean;
+        createdAt: string;
+      };
+    };
+  };
   /** Record an expense that was paid: creates a draft entry with the expense on the category, input VAT where it may be deducted, and the payment on the bank, cash or private account. Reverse-charge and intra-community purchases also post the tax owed. Amounts are as on the document. The draft is posted with journal.post. */
   "booking.record_expense": {
     input: {
@@ -144,6 +211,7 @@ export interface CommandTypes {
       supplyDate?: string;
       /** Where the money came from. */
       paymentAccount: "bank" | "cash" | "private";
+      bankAccountId?: string;
       currency?: string;
       description: string;
       lines: {
@@ -193,6 +261,7 @@ export interface CommandTypes {
       supplyDate?: string;
       /** Where the money went. */
       paymentAccount: "bank" | "cash" | "private";
+      bankAccountId?: string;
       currency?: string;
       description: string;
       lines: {
@@ -673,6 +742,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -801,6 +871,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -953,6 +1024,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -1114,6 +1186,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -1248,6 +1321,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -1383,6 +1457,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -1547,6 +1622,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -1742,6 +1818,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -2102,6 +2179,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -2230,6 +2308,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -2385,6 +2464,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -2549,6 +2629,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -2684,6 +2765,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -2948,6 +3030,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -3040,7 +3123,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines' accounts, VAT owed where the tax code charges it, the money on the bank or cash account), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. */
+  /** Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines' accounts, VAT owed where the tax code charges it, the money on the bank or cash account, or on the bank account named by bankAccountId), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. */
   "invoice.record_payment": {
     input: {
       id: string;
@@ -3048,6 +3131,8 @@ export interface CommandTypes {
       /** Minor units, gross, as received. */
       amount: number;
       account: "bank" | "cash";
+      /** Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank. */
+      bankAccountId?: string;
     };
     output: {
       document: {
@@ -3161,6 +3246,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -3184,6 +3270,7 @@ export interface CommandTypes {
         paymentDate: string;
         amount: number;
         role: "bank" | "cash";
+        bankAccountId: string | null;
         state: "draft" | "posted" | "reversed";
         allocation: {
           position: number;
@@ -3342,6 +3429,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -3500,6 +3588,7 @@ export interface CommandTypes {
           paymentDate: string;
           amount: number;
           role: "bank" | "cash";
+          bankAccountId: string | null;
           state: "draft" | "posted" | "reversed";
           allocation: {
             position: number;
@@ -4076,6 +4165,8 @@ export interface CommandTypes {
       paymentDate: string;
       /** Where the money came from (a credit note: where it went). */
       paymentAccount: "bank" | "cash" | "private";
+      /** Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank. */
+      bankAccountId?: string;
       supplyDate?: string;
     };
     output: {
@@ -5428,6 +5519,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },
   "agent.revoke_grant": { scope: "agents:write", risk: "irreversible", inverse: null },
   "audit.verify": { scope: "audit:read", risk: "read", inverse: null },
+  "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
+  "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },
+  "bank_account.update": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "booking.record_expense": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "booking.record_income": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "chart.install_country_template": { scope: "ledger:write", risk: "book", inverse: "account.set_active" },

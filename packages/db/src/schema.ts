@@ -307,6 +307,24 @@ export interface ExternalReferenceTable {
   created_at: Created;
 }
 
+export interface BankAccountTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  iban: string | null;
+  currency: string;
+  ledger_account_id: string;
+  start_date: string;
+  csv_mapping: unknown;
+  active: Generated<boolean>;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -316,6 +334,7 @@ export interface Database {
   audit_head: AuditHeadTable;
   audit_event: AuditEventTable;
   account: AccountTable;
+  bank_account: BankAccountTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

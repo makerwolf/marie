@@ -61,6 +61,11 @@ export interface BookingEvent {
   readonly supplyDate?: string | undefined;
   /** Which system account the money moved on. */
   readonly paymentRole: PaymentRole;
+  /**
+   * The account the money moved on, when it is not the one the role names (a second bank account). It must be an
+   * active asset account; the role is then only what the caller said it was.
+   */
+  readonly paymentAccountId?: string | undefined;
   readonly currency: string;
   readonly description: string;
   readonly lines: readonly BookingLine[];
@@ -101,6 +106,7 @@ export type PostingErrorCode =
   | 'invalid_amount'
   | 'inconsistent_signs'
   | 'unknown_account'
+  | 'invalid_payment_account'
   | 'wrong_category_kind'
   | 'tax_code_not_valid'
   | 'wrong_direction'
@@ -137,6 +143,16 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   const role = (name: string): Account => {
     const account = context.accounts.find((candidate) => candidate.systemRole === name);
     if (account === undefined) throw new PostingError('missing_system_account', `The organization has no account with the system role "${name}".`);
+    return account;
+  };
+
+  const paymentAccount = (given: BookingEvent): Account => {
+    if (given.paymentAccountId === undefined) return role(given.paymentRole);
+    const account = context.accounts.find((candidate) => candidate.id === given.paymentAccountId);
+    if (account === undefined) throw new PostingError('unknown_account', `No payment account ${given.paymentAccountId}.`);
+    if (account.kind !== 'asset' || !account.active) {
+      throw new PostingError('invalid_payment_account', `The payment account ${account.key} must be an active asset account.`);
+    }
     return account;
   };
 
@@ -226,7 +242,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   };
   if (inputVat !== 0) push(role('vat_input').id, inputVat);
   if (owedVat !== 0) push(role('vat_payable').id, -owedVat);
-  push(role(event.paymentRole).id, expense ? -paid : paid);
+  push(paymentAccount(event).id, expense ? -paid : paid);
 
   if (!balancedPerCurrency(lines)) throw new Error('Posting policy produced an unbalanced entry; this is a bug.');
   return { entryDate: event.paymentDate, description: event.description, lines, warnings };

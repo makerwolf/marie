@@ -413,6 +413,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         /** The day the money moved; the entry date. */
         paymentDate: isoDate,
         paymentAccount: z.enum(['bank', 'cash', 'private']).describe('Where the money came from (a credit note: where it went).'),
+        bankAccountId: id.optional().describe('Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank.'),
         supplyDate: isoDate.optional(),
       }),
       output: z.object({
@@ -449,15 +450,20 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           tax: sign * line.tax,
         }));
 
-        const plan = await planBooking(context, countries, {
-          kind: 'expense_paid',
-          paymentDate: input.paymentDate,
-          supplyDate,
-          paymentRole: input.paymentAccount,
-          currency: receipt.currency as string,
-          description,
-          lines,
-        });
+        const plan = await planBooking(
+          context,
+          countries,
+          {
+            kind: 'expense_paid',
+            paymentDate: input.paymentDate,
+            supplyDate,
+            paymentRole: input.paymentAccount,
+            currency: receipt.currency as string,
+            description,
+            lines,
+          },
+          input.bankAccountId,
+        );
 
         const entry = await context.tx.get(LEDGER_STORE).createDraft({
           entryDate: plan.result.entryDate,

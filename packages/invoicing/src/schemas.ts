@@ -152,6 +152,8 @@ export const paymentOutput = z.object({
   paymentDate: isoDate,
   amount: minorUnits,
   role: z.enum(['bank', 'cash']),
+  /** The bank account the money went to; null: the account with the system role bank. */
+  bankAccountId: id.nullable(),
   state: z.enum(['draft', 'posted', 'reversed']),
   allocation: z.array(z.object({ position: z.int(), net: minorUnits, tax: minorUnits, gross: minorUnits })),
 });

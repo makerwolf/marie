@@ -44,10 +44,10 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
       name: 'invoice.record_payment',
       description:
         'Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines\' accounts, VAT owed where ' +
-        'the tax code charges it, the money on the bank or cash account), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. ' +
+        'the tax code charges it, the money on the bank or cash account, or on the bank account named by bankAccountId), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. ' +
         'A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. ' +
         'Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed.',
-      input: z.object({ id, paymentDate: isoDate, amount: z.int().min(1).describe('Minor units, gross, as received.'), account: z.enum(['bank', 'cash']) }),
+      input: z.object({ id, paymentDate: isoDate, amount: z.int().min(1).describe('Minor units, gross, as received.'), account: z.enum(['bank', 'cash']), bankAccountId: id.optional().describe('Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank.') }),
       output: z.object({
         document: documentOutput,
         payment: paymentOutput,
@@ -92,15 +92,20 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
 
         const organization = await organizationOf(context);
         const description = `${document.number ?? ''} ${document.contactSnapshot?.name ?? ''}`.trim().slice(0, 500);
-        const plan = await planBooking(context, countries, {
-          kind: 'income_received',
-          paymentDate: input.paymentDate,
-          supplyDate: document.serviceTo,
-          paymentRole: input.account,
-          currency: organization.baseCurrency,
-          description: description === '' ? document.id : description,
-          lines: [...grouped.values()],
-        });
+        const plan = await planBooking(
+          context,
+          countries,
+          {
+            kind: 'income_received',
+            paymentDate: input.paymentDate,
+            supplyDate: document.serviceTo,
+            paymentRole: input.account,
+            currency: organization.baseCurrency,
+            description: description === '' ? document.id : description,
+            lines: [...grouped.values()],
+          },
+          input.bankAccountId,
+        );
         await assertPeriodOpen(context, plan.result.lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate])));
 
         const entry = await context.tx.get(LEDGER_STORE).createDraft({
@@ -116,6 +121,7 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
           paymentDate: input.paymentDate,
           amount: input.amount,
           role: input.account,
+          bankAccountId: input.bankAccountId ?? null,
           allocation,
         });
         return {
