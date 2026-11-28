@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const guardedPackages = ['core', 'ledger', 'files', 'receipts', 'invoicing'];
+const guardedPackages = ['core', 'ledger', 'files', 'bank', 'receipts', 'invoicing'];
 
 const forbidden = [
   { pattern: /from\s+['"]@marie\/country-(?!api['"/])/, why: 'imports a country module' },
