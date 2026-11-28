@@ -2,7 +2,7 @@ import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
-import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerBankAccountCommands, registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
@@ -27,6 +27,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
+  registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);

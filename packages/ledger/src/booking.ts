@@ -15,6 +15,7 @@ import { NotSupportedYetError, OutsideKnowledgeError } from '@marie/country-api'
 import { z } from 'zod';
 import { entryOutput } from './commands.js';
 import { PostingError, postCashBasis, type BookingEvent, type BookingKind, type PostingResult } from './posting.js';
+import { resolveBankAccount } from './bank-account.js';
 import { LEDGER_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
 
@@ -63,6 +64,11 @@ function bookingInput(paymentNote: string) {
      */
     supplyDate: isoDate.optional(),
     paymentAccount: z.enum(['bank', 'cash', 'private']).describe(paymentNote),
+    /**
+     * Which bank account the money moved on, when the organization has more than one. Only together with the payment
+     * account "bank"; the bank account must exist and be active. Without it "bank" is the account with the system role bank.
+     */
+    bankAccountId: z.uuid().optional(),
     /** Must be the organization's currency; defaults to it. */
     currency: z
       .string()
@@ -85,7 +91,14 @@ export interface BookingPlan {
  * names, and turns the event into the lines of one entry. Stores nothing. Shared by the booking commands and by
  * commands that book a document (`receipt.book`), so both apply the same rules.
  */
-export async function planBooking(context: HandlerContext, countries: CountryRegistry, event: BookingEvent): Promise<BookingPlan> {
+export async function planBooking(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  given: BookingEvent,
+  bankAccountId?: string | undefined,
+): Promise<BookingPlan> {
+  const paymentAccountId = await resolveBankAccount(context, given.paymentRole, bankAccountId);
+  const event: BookingEvent = paymentAccountId === undefined ? given : { ...given, paymentAccountId };
   const organization = await organizationOf(context);
   const module = countries.get(organization.country);
   const profile = await context.tx.get(TAX_PROFILE_STORE).at(event.paymentDate);
@@ -149,15 +162,20 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
       inverse: 'journal.draft.discard',
       handler: async (input, context) => {
         const organization = await organizationOf(context);
-        const plan = await planBooking(context, countries, {
-          kind,
-          paymentDate: input.paymentDate,
-          supplyDate: input.supplyDate,
-          paymentRole: input.paymentAccount,
-          currency: input.currency ?? organization.baseCurrency,
-          description: input.description,
-          lines: input.lines,
-        });
+        const plan = await planBooking(
+          context,
+          countries,
+          {
+            kind,
+            paymentDate: input.paymentDate,
+            supplyDate: input.supplyDate,
+            paymentRole: input.paymentAccount,
+            currency: input.currency ?? organization.baseCurrency,
+            description: input.description,
+            lines: input.lines,
+          },
+          input.bankAccountId,
+        );
         const entry = await context.tx.get(LEDGER_STORE).createDraft({
           entryDate: plan.result.entryDate,
           description: plan.result.description,

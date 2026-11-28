@@ -17,7 +17,7 @@ describe('negotiateLocale', () => {
 
 describe('scope and risk wording', () => {
   it('has a title and a sentence in both languages, and says plainly when it knows no wording', () => {
-    for (const scope of ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'filings:write', 'import:write', 'audit:read']) {
+    for (const scope of ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'filings:write', 'import:write', 'audit:read']) {
       for (const locale of ['de-AT', 'en'] as const) {
         const words = describeScope(scope, locale);
         expect(words.title).not.toBe(scope);

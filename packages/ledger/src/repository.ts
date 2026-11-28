@@ -167,7 +167,14 @@ export type LedgerErrorCode =
   | 'organization_missing'
   | 'year_already_closed'
   | 'import_conflict'
-  | 'unknown_import_run';
+  | 'unknown_import_run'
+  | 'unknown_bank_account'
+  | 'bank_account_inactive'
+  | 'bank_account_needs_bank_role'
+  | 'bank_account_invalid'
+  | 'invalid_iban'
+  | 'duplicate_iban'
+  | 'no_bank_ledger_account';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {
@@ -278,3 +285,52 @@ export interface OrganizationRepository {
 
 export const TAX_PROFILE_STORE = storeKey<TaxProfileRepository>('tax-profile');
 export const ORGANIZATION_STORE = storeKey<OrganizationRepository>('organization');
+
+/**
+ * A bank account of the organization (ADR-0020): a current account, a card or a PayPal account. It books to one asset
+ * account of the chart; the first bank account to the account with the system role `bank`.
+ */
+export interface BankAccount {
+  readonly id: string;
+  readonly name: string;
+  /** Upper case, no spaces; null for an account without one (card, PayPal). */
+  readonly iban: string | null;
+  readonly currency: string;
+  /** The asset account the movements of this bank account are booked on. */
+  readonly ledgerAccountId: string;
+  /** Transactions before this date are out of scope for the statement import. */
+  readonly startDate: string;
+  /** How a CSV statement is read; written by the statement import (a later slice), null until then. */
+  readonly csvMapping: Readonly<Record<string, unknown>> | null;
+  readonly active: boolean;
+  readonly createdAt: string;
+}
+
+export interface NewBankAccount {
+  readonly name: string;
+  readonly iban: string | null;
+  readonly currency: string;
+  readonly ledgerAccountId: string;
+  readonly startDate: string;
+}
+
+export interface BankAccountChanges {
+  readonly name: string;
+  readonly iban: string | null;
+  readonly startDate: string;
+  readonly active: boolean;
+}
+
+/** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
+export interface BankAccountRepository {
+  /** Oldest first: the first one is the account of the system role `bank`. */
+  list(): Promise<readonly BankAccount[]>;
+  get(id: string): Promise<BankAccount | undefined>;
+  insert(input: NewBankAccount): Promise<BankAccount>;
+  /** Throws `unknown_bank_account` when there is none; a taken IBAN is `duplicate_iban`. */
+  update(id: string, changes: BankAccountChanges): Promise<BankAccount>;
+}
+
+export type PaymentRoleName = 'bank' | 'cash' | 'private';
+
+export const BANK_ACCOUNT_STORE = storeKey<BankAccountRepository>('bank-account');

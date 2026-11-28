@@ -33,6 +33,14 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Belege erfassen und bearbeiten', text: 'Belege anlegen, ändern, als bereit markieren, ablehnen und daraus Buchungsentwürfe erstellen.' },
     en: { title: 'Capture and edit receipts', text: 'Add and change receipts, mark them ready, reject them and prepare draft entries from them.' },
   },
+  'bank:read': {
+    'de-AT': { title: 'Bankkonten ansehen', text: 'Die Bankkonten mit Name, IBAN und Startdatum lesen. Es wird nichts verändert.' },
+    en: { title: 'View bank accounts', text: 'Read the bank accounts with name, IBAN and start date. Nothing is changed.' },
+  },
+  'bank:write': {
+    'de-AT': { title: 'Bankkonten anlegen und ändern', text: 'Bankkonten anlegen und ändern (Name, IBAN, Startdatum, aktiv). Ein weiteres Bankkonto legt auch ein eigenes Konto im Kontenplan an. Bereits gebuchte Einträge bleiben unberührt.' },
+    en: { title: 'Create and edit bank accounts', text: 'Create and change bank accounts (name, IBAN, start date, active). A further bank account also creates an account of its own in the chart. Entries already booked stay untouched.' },
+  },
   'files:read': {
     'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien und der ausgestellten Rechnungen (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },
     en: { title: 'Read receipt files', text: 'Fetch the content of receipt files and issued invoices (PDF, images). Every access is recorded in the access log.' },

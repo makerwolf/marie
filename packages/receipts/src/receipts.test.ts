@@ -13,12 +13,15 @@ import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
 import {
+  BANK_ACCOUNT_STORE,
+  InMemoryBankAccountRepository,
   InMemoryLedgerRepository,
   InMemoryOrganizationRepository,
   InMemoryTaxProfileRepository,
   LEDGER_STORE,
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
+  registerBankAccountCommands,
   registerBookingCommands,
   registerLedgerCommands,
   registerTaxProfileCommands,
@@ -55,7 +58,7 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'bank:read', 'bank:write']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['ledger:read', 'receipts:read', 'receipts:write']) };
 const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-11-26T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
@@ -66,6 +69,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
   const profiles = new InMemoryTaxProfileRepository();
+  const banks = new InMemoryBankAccountRepository();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
       work({
@@ -74,6 +78,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, ledger],
           [TAX_PROFILE_STORE, profiles],
+          [BANK_ACCOUNT_STORE, banks],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
           [FILE_STORE, files],
@@ -89,6 +94,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
   registerBookingCommands(registry, countries);
+  registerBankAccountCommands(registry);
   registerReceiptCommands(registry, countries, options);
   return { ledger, receipts, files, audit, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
@@ -306,6 +312,22 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(out['receipt'].lines[0]).toMatchObject({ rateBpSnapshot: 1000 });
       expect(out['receipt'].entries).toEqual([expect.objectContaining({ id: out['entry'].id, status: 'draft' })]);
       expect((await env.ledger.getEntry(out['entry'].id))?.sourceId).toBe(receiptId);
+    });
+
+    it('books on a second bank account when one is named, and refuses it with cash or when deactivated', async () => {
+      await run(env, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' });
+      const second = (await run(env, 'bank_account.create', { name: 'PayPal', startDate: '2026-01-01' }))['bankAccount'];
+      const receiptId = await readyReceipt();
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'cash', bankAccountId: second.id })).toMatchObject({ code: 'bank_account_needs_bank_role' });
+      await run(env, 'bank_account.update', { id: second.id, active: false });
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', bankAccountId: second.id })).toMatchObject({ code: 'bank_account_inactive' });
+      await run(env, 'bank_account.update', { id: second.id, active: true });
+      expect(await env.ledger.listEntries({ limit: 10 })).toEqual([]);
+      const out = await book(receiptId, { bankAccountId: second.id });
+      expect(out['entry'].lines.at(-1)).toMatchObject({ accountId: second.ledgerAccountId, amount: -110_00 });
+      // another receipt without the id: the account with the role bank, as before
+      const plain = await book(await readyReceipt());
+      expect(plain['entry'].lines.at(-1)).toMatchObject({ accountId: id('bank'), amount: -110_00 });
     });
 
     it('refuses a receipt that is not ready, and booking twice', async () => {

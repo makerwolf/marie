@@ -358,6 +358,8 @@ export interface DocumentPayment {
   readonly paymentDate: IsoDate;
   readonly amount: number;
   readonly role: 'bank' | 'cash';
+  /** The bank account the money went to; null: the account with the system role `bank` (or the role is `cash`). */
+  readonly bankAccountId: string | null;
   /** `draft` while the entry is a draft, `posted` once it is, `reversed` after its reversal. Only posted payments count as paid. */
   readonly state: PaymentState;
   readonly allocation: readonly PaymentAllocationLine[];
@@ -470,6 +472,8 @@ export interface NewPayment {
   readonly paymentDate: IsoDate;
   readonly amount: number;
   readonly role: 'bank' | 'cash';
+  /** Only with the role `bank`. */
+  readonly bankAccountId: string | null;
   readonly allocation: readonly PaymentAllocationLine[];
 }
 

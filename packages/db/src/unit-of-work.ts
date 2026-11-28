@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, FILING_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
 import { PgAuditLog } from './audit-log.js';
+import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgFileAccessLog } from './file-access-log.js';
 import { PgFilingRepository } from './filing-repository.js';
 import { PgImportRepository } from './import-repository.js';
@@ -65,6 +66,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [AGENT_GRANT_STORE, new PgAgentGrantStore(trx)],
           [AUDIT_VERIFIER, audit],
           [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
+          [BANK_ACCOUNT_STORE, new PgBankAccountRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
           ...this.#extraStores,
         ]),

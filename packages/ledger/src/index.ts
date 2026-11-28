@@ -1,4 +1,5 @@
 export * from './balance.js';
+export * from './bank-account.js';
 export * from './booking.js';
 export * from './chart.js';
 export * from './commands.js';

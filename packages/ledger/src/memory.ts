@@ -11,6 +11,10 @@ import {
 import type { ExternalReference, ImportRepository, ImportRun, NewExternalReference } from './imports.js';
 import {
   LedgerError,
+  type BankAccount,
+  type BankAccountChanges,
+  type BankAccountRepository,
+  type NewBankAccount,
   type Account,
   type NewAccount,
   type DebitTotal,
@@ -497,5 +501,41 @@ export class InMemoryImportRepository implements ImportRepository {
       .slice(start)
       .filter((r) => r.sourceSystem === filter.sourceSystem && (filter.sourceKind === undefined || r.sourceKind === filter.sourceKind))
       .slice(0, filter.limit);
+  }
+}
+
+export class InMemoryBankAccountRepository implements BankAccountRepository {
+  readonly #accounts: BankAccount[] = [];
+
+  async list(): Promise<readonly BankAccount[]> {
+    return [...this.#accounts];
+  }
+
+  async get(id: string): Promise<BankAccount | undefined> {
+    return this.#accounts.find((account) => account.id === id);
+  }
+
+  async insert(input: NewBankAccount): Promise<BankAccount> {
+    if (input.iban !== null && this.#accounts.some((account) => account.iban === input.iban)) {
+      throw new LedgerError('duplicate_iban', 'Another bank account has this IBAN.');
+    }
+    if (this.#accounts.some((account) => account.ledgerAccountId === input.ledgerAccountId)) {
+      throw new LedgerError('bank_account_invalid', 'Another bank account books to this ledger account.');
+    }
+    const created: BankAccount = { ...input, id: randomUUID(), csvMapping: null, active: true, createdAt: new Date().toISOString() };
+    this.#accounts.push(created);
+    return created;
+  }
+
+  async update(id: string, changes: BankAccountChanges): Promise<BankAccount> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_bank_account', `No bank account ${id}.`);
+    if (changes.iban !== null && this.#accounts.some((account) => account.id !== id && account.iban === changes.iban)) {
+      throw new LedgerError('duplicate_iban', 'Another bank account has this IBAN.');
+    }
+    const updated = { ...found, ...changes };
+    this.#accounts[index] = updated;
+    return updated;
   }
 }

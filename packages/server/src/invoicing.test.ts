@@ -33,6 +33,21 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     await run(env, 'organization_profile.set', PROFILE);
   });
 
+  it('a payment names its bank account: the money moves on its ledger account, the payment returns the id, and a role other than bank is refused', async () => {
+    await run(env, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' });
+    const second = (await run(env, 'bank_account.create', { name: 'PayPal', startDate: '2026-01-01' }))['bankAccount'];
+    const issued = await run(env, 'invoice.issue', { id: (await draft((await newContact())['id']))['id'] });
+    const named = await run(env, 'invoice.record_payment', { id: issued['id'], paymentDate: '2026-06-03', amount: 300_00, account: 'bank', bankAccountId: second.id });
+    expect(named['payment']).toMatchObject({ role: 'bank', bankAccountId: second.id });
+    expect(named['entry'].lines.find((line: { accountId: string }) => line.accountId === second.ledgerAccountId)).toMatchObject({ amount: 300_00 });
+    const plain = await run(env, 'invoice.record_payment', { id: issued['id'], paymentDate: '2026-06-04', amount: 100_00, account: 'bank' });
+    expect(plain['payment']).toMatchObject({ bankAccountId: null });
+    expect(plain['entry'].lines.some((line: { accountId: string }) => line.accountId === second.ledgerAccountId)).toBe(false);
+    expect(await refused(env, 'invoice.record_payment', { id: issued['id'], paymentDate: '2026-06-05', amount: 100_00, account: 'cash', bankAccountId: second.id })).toMatchObject({ code: 'bank_account_needs_bank_role' });
+    expect(await refused(env, 'invoice.record_payment', { id: issued['id'], paymentDate: '2026-06-05', amount: 100_00, account: 'bank', bankAccountId: crypto.randomUUID() })).toMatchObject({ code: 'unknown_bank_account' });
+    expect((await run(env, 'invoice.get', { id: issued['id'] }))['document']['payments'].map((payment: { bankAccountId: string | null }) => payment.bankAccountId)).toEqual([second.id, null]);
+  });
+
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
     const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));

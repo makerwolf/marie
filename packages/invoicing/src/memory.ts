@@ -482,7 +482,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async addPayment(input) {
       const stored = documentRows.get(input.documentId);
       if (stored === undefined) throw new InvoicingError('not_found', `No document ${input.documentId}.`);
-      const payment = { id: id(), documentId: input.documentId, journalEntryId: input.journalEntryId, paymentDate: input.paymentDate, amount: input.amount, role: input.role, allocation: input.allocation, createdAt: now().toISOString() };
+      const payment = { id: id(), documentId: input.documentId, journalEntryId: input.journalEntryId, paymentDate: input.paymentDate, amount: input.amount, role: input.role, bankAccountId: input.bankAccountId, allocation: input.allocation, createdAt: now().toISOString() };
       stored.payments.push(payment);
       return { ...payment, state: 'draft' as const };
     },
