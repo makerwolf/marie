@@ -17,6 +17,8 @@ export interface ServeConfig {
   readonly agentDynamicRegistration: boolean;
   readonly agentRegistrationToken: string | undefined;
   readonly agentGrantSeconds: number;
+  /** Mails are written here as `.eml` files and not sent (tests, e2e). */
+  readonly mailCaptureDirectory: string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -62,6 +64,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     agentDynamicRegistration: env['MARIE_AGENT_DCR'] === '1',
     agentRegistrationToken: env['MARIE_AGENT_DCR_TOKEN'] === '' ? undefined : env['MARIE_AGENT_DCR_TOKEN'],
     agentGrantSeconds: Math.floor(number(env, 'MARIE_AGENT_GRANT_DAYS', 90, 1, 365) * 86_400),
+    mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

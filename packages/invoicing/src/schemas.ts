@@ -237,6 +237,17 @@ export const documentOutput = z.object({
   createdAt: z.string(),
 });
 
+/** One e-mail sent with an issued document. */
+export const deliveryOutput = z.object({
+  id,
+  sentAt: z.string(),
+  to: z.array(z.string()),
+  cc: z.array(z.string()),
+  subject: z.string(),
+  revision: z.int(),
+  actor: actorOutput,
+});
+
 export const draftHeaderInput = z.object({
   contactId: id,
   /** Default: today. */

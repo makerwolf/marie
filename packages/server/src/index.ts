@@ -1,4 +1,5 @@
 export * from './commands.js';
+export * from './mail.js';
 export * from './web/admin.js';
 export * from './web/agent-login.js';
 export * from './web/api.js';

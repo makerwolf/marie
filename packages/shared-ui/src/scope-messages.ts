@@ -69,6 +69,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Angebote ausstellen', text: 'Angebote mit fortlaufender Nummer ausstellen. Ein ausgestelltes Angebot lässt sich nicht mehr ändern; jede dieser Handlungen wartet auf Ihre Freigabe.' },
     en: { title: 'Issue estimates', text: 'Issue estimates with a consecutive number. An issued estimate can no longer be changed; each of these actions waits for your approval.' },
   },
+  'documents:send': {
+    'de-AT': { title: 'Belege per E-Mail versenden', text: 'Ausgestellte Rechnungen, Stornorechnungen und Angebote als PDF per E-Mail versenden. Ein Versand lässt sich nicht zurücknehmen; jede dieser Handlungen wartet auf Ihre Freigabe.' },
+    en: { title: 'Send documents by e-mail', text: 'Send issued invoices, cancellations and estimates as a PDF by e-mail. A sent e-mail cannot be taken back; each of these actions waits for your approval.' },
+  },
   'filings:write': {
     'de-AT': { title: 'Voranmeldungen vorbereiten', text: 'Umsatzsteuervoranmeldungen als Entwurf berechnen und verwerfen. „Als eingereicht markieren“ und Korrekturen warten auf Ihre Freigabe.' },
     en: { title: 'Prepare VAT returns', text: 'Compute and discard VAT return drafts. Marking a return as submitted and starting a correction wait for your approval.' },
@@ -88,6 +92,14 @@ const SCOPES: Readonly<Record<string, Wording>> = {
   'agents:write': {
     'de-AT': { title: 'Agentenzugänge widerrufen', text: 'Nur für Personen: einen Agentenzugang widerrufen.' },
     en: { title: 'Revoke agent access', text: 'People only: revoke an agent connection.' },
+  },
+  'mail_settings:read': {
+    'de-AT': { title: 'E-Mail-Server ansehen', text: 'Nur für Personen: die Einstellungen des E-Mail-Servers ansehen (das Passwort wird nie angezeigt).' },
+    en: { title: 'View mail server settings', text: 'People only: see the mail server settings (the password is never shown).' },
+  },
+  'mail_settings:write': {
+    'de-AT': { title: 'E-Mail-Server einrichten', text: 'Nur für Personen: die Zugangsdaten des E-Mail-Servers ändern und eine Testnachricht senden.' },
+    en: { title: 'Set up the mail server', text: 'People only: change the mail server credentials and send a test message.' },
   },
   'file_access:read': {
     'de-AT': { title: 'Zugriffsprotokoll der Dateien ansehen', text: 'Nur für Personen: sehen, wer welche Belegdatei geöffnet hat.' },

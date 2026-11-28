@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f3aaa327ca5eb6da";
+export const GENERATED_COMMANDS_VERSION = "c4784562e37c4f17";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -504,6 +504,55 @@ export interface CommandTypes {
         };
         verified: boolean;
       }[];
+    };
+  };
+  /** Send an issued invoice (any issued state), cancellation or estimate (issued, accepted, declined) by e-mail with its stored PDF attached. Not for drafts or reopened invoices. Subject and text default to document.send.defaults; warnings there must be listed in acknowledgedWarnings by their id. The mail goes out through the saved mail server settings; the delivery is recorded with the document and the PDF counts as having left MARIE. If the server refuses, the command fails with mail_failed and nothing is recorded. */
+  "document.send": {
+    input: {
+      id: string;
+      to: string[];
+      cc?: string[];
+      subject?: string;
+      body?: string;
+      acknowledgedWarnings?: string[];
+    };
+    output: {
+      deliveryId: string;
+      sentAt: string;
+      messageId: string;
+      revision: number;
+      to: string[];
+      cc: string[];
+      subject: string;
+      attachmentName: string;
+    };
+  };
+  /** Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the contact's address, the subject and the text (by document type and language), the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. */
+  "document.send.defaults": {
+    input: {
+      id: string;
+    };
+    output: {
+      to: string[];
+      subject: string;
+      body: string;
+      attachmentName: string;
+      warnings: {
+        id: string;
+        severity: "error" | "warning";
+        path: string;
+        messageKey: string;
+        message: {
+          [key: string]: string;
+        };
+        source: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        } | null;
+      }[];
+      mailConfigured: boolean;
     };
   };
   /** Make an invoice draft from an issued or accepted estimate: same contact, language, price mode, texts and lines (the same accounts and tax codes, amounts computed again for the invoice date), the due date from the usual defaults, a link estimate to invoice. An issued estimate becomes accepted. Can be called again for another invoice draft (e.g. a part). Discarding the invoice draft removes the link. Returns the new invoice draft and the estimate. */
@@ -1367,6 +1416,18 @@ export interface CommandTypes {
         } | null;
       }[];
       numberToBe: string | null;
+      deliveries: {
+        id: string;
+        sentAt: string;
+        to: string[];
+        cc: string[];
+        subject: string;
+        revision: number;
+        actor: {
+          type: string;
+          id: string;
+        };
+      }[];
     };
   };
   /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
@@ -2715,6 +2776,18 @@ export interface CommandTypes {
           id: string;
         } | null;
       } | null;
+      deliveries: {
+        id: string;
+        sentAt: string;
+        to: string[];
+        cc: string[];
+        subject: string;
+        revision: number;
+        actor: {
+          type: string;
+          id: string;
+        };
+      }[];
     };
   };
   /** The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
@@ -3750,6 +3823,58 @@ export interface CommandTypes {
         receiptId?: string;
         documentId?: string;
       }[];
+    };
+  };
+  /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
+  "mail_settings.get": {
+    input: Record<string, unknown>;
+    output: {
+      host: string;
+      port: number;
+      security: "tls" | "starttls" | "none";
+      username: string | null;
+      fromName: string;
+      fromAddress: string;
+      replyTo: string | null;
+      bccSelf: boolean;
+      passwordSet: boolean;
+      configured: boolean;
+    };
+  };
+  /** Save the outgoing mail server settings (SMTP). security is tls, starttls or none; none is accepted for localhost and 127.0.0.1 only. The password is optional: absent keeps the stored one, null removes it; it is stored sealed and never returned or logged. bccSelf sends a blind copy of every document mail to the sender address. People only. */
+  "mail_settings.set": {
+    input: {
+      host: string;
+      port: number;
+      security: "tls" | "starttls" | "none";
+      username?: string | null;
+      password?: string | null;
+      fromName: string;
+      fromAddress: string;
+      replyTo?: string | null;
+      bccSelf?: boolean;
+    };
+    output: {
+      host: string;
+      port: number;
+      security: "tls" | "starttls" | "none";
+      username: string | null;
+      fromName: string;
+      fromAddress: string;
+      replyTo: string | null;
+      bccSelf: boolean;
+      passwordSet: boolean;
+      configured: boolean;
+    };
+  };
+  /** Send a short test mail to an address through the saved mail server settings. Returns ok, or the error text the server gave. People only. */
+  "mail_settings.test": {
+    input: {
+      to: string;
+    };
+    output: {
+      ok: boolean;
+      error: string | null;
     };
   };
   /** The number sequences of estimates, invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued. */
@@ -5312,6 +5437,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "contact.get": { scope: "contacts:read", risk: "read", inverse: null },
   "contact.list": { scope: "contacts:read", risk: "read", inverse: null },
   "contact.update": { scope: "contacts:write", risk: "draft", inverse: "contact.update" },
+  "document.send": { scope: "documents:send", risk: "irreversible", inverse: null },
+  "document.send.defaults": { scope: "invoices:read", risk: "read", inverse: null },
   "estimate.convert": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },
   "estimate.draft.create": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.discard" },
   "estimate.draft.discard": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.create" },
@@ -5355,6 +5482,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.list": { scope: "ledger:read", risk: "read", inverse: null },
   "journal.post": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
+  "mail_settings.get": { scope: "mail_settings:read", risk: "read", inverse: null },
+  "mail_settings.set": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.set" },
+  "mail_settings.test": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.test" },
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },

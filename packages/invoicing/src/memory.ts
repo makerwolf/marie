@@ -5,6 +5,7 @@
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
 import { InvoicingError } from './errors.js';
+import type { DocumentDeliveryRecord, MailSettingsRecord, MailSettingsRepository } from './mail.js';
 import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
 import { DEFAULT_INVOICE_POLICY } from './repository.js';
 import type {
@@ -76,6 +77,7 @@ export interface InMemoryInvoicing {
   readonly profiles: OrganizationProfileRepository;
   readonly contacts: ContactRepository;
   readonly documents: DocumentRepository;
+  readonly mailSettings: MailSettingsRepository;
 }
 
 export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoicing {
@@ -89,6 +91,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const sequenceRows = new Map<IssuableType, StoredSequence>();
   const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' }> = [];
   const policyChanges: PolicyChange[] = [];
+  const deliveryRows: DocumentDeliveryRecord[] = [];
   const noLeft = async (): Promise<LeftMarie | null> => null;
   const leftOf = options.leftMarie ?? noLeft;
 
@@ -501,7 +504,24 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async contactInUse(contactId) {
       return [...documentRows.values()].some((stored) => stored.record.contactId === contactId);
     },
+
+    async addDelivery(input) {
+      const delivery: DocumentDeliveryRecord = { ...input, to: [...input.to], cc: [...input.cc], id: id(), sentAt: now().toISOString(), sentBy: actor };
+      deliveryRows.push(delivery);
+      return delivery;
+    },
+
+    deliveries: async (documentId) => deliveryRows.filter((delivery) => delivery.documentId === documentId).reverse(),
   };
 
-  return { profiles, contacts, documents };
+  let mailRow: MailSettingsRecord | undefined;
+  const mailSettings: MailSettingsRepository = {
+    current: async () => mailRow,
+    save: async (fields, passwordSealed) => {
+      mailRow = { ...fields, passwordSealed, updatedAt: now().toISOString() };
+      return mailRow;
+    },
+  };
+
+  return { profiles, contacts, documents, mailSettings };
 }
