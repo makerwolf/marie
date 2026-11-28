@@ -89,13 +89,16 @@ async function applyPreferences(page: Page, locale: Locale, theme: Theme): Promi
  * The page as it is now, in both languages and both themes: one screenshot each, and the accessibility check in each.
  * Afterwards the page is back in German, light.
  */
-export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean } = {}): Promise<void> {
+export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean; settle?: () => Promise<void> } = {}): Promise<void> {
   for (const { locale, theme } of COMBOS) {
     await applyPreferences(page, locale, theme);
     const dir = join(SCREENSHOT_DIR, `${locale}-${theme}`);
     mkdirSync(dir, { recursive: true });
     // Let the colours settle (transitions are 120 ms) and the focus ring of a just-clicked control go away.
     await page.waitForTimeout(250);
+    // A language switch reflows the page; `settle` puts the part under test back into clear view
+    // (sticky bars cover what scrolls under them, and a half-covered control fails the target-size check).
+    if (options.settle !== undefined) await options.settle();
     await page.screenshot({ path: join(dir, `${name}.png`), fullPage: options.fullPage ?? true });
     if (options.accessibility !== false) await expectAccessible(page, `${name} (${locale}, ${theme})`);
   }

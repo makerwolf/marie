@@ -335,7 +335,11 @@ test('a draft: several rates and a discount, the server computes, the validation
   await expect(page.getByTestId('issue-reason')).toContainText('Kenntnisnahme');
   await warning.getByRole('checkbox', { name: 'Zur Kenntnis genommen' }).check();
   await expect(page.getByTestId('open-issue')).toBeEnabled();
-  await captureScreen(page, '75-invoice-editor');
+  // The positions scroll under the sticky page header and the sticky bar; a half-covered row fails the
+  // target-size check. Put the end of the table into the middle of the window, clear of both.
+  await captureScreen(page, '75-invoice-editor', {
+    settle: () => page.getByTestId('add-line').evaluate((element) => element.scrollIntoView({ block: 'center' })),
+  });
 });
 
 test('the editor uses the whole work area: the positions are a table where the form pane allows it, nothing clips, the preview fits, the divider moves by keyboard', async () => {
