@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import PDFDocument from 'pdfkit';
+import { describe, expect, it, vi } from 'vitest';
 import { cancellation, discountedWithPeriod, domesticStandard, smallBusiness } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import {
@@ -80,6 +81,36 @@ describe('the invoice page', () => {
     for (const printable of [toPrintable(domesticStandard, { locale: 'en' }), toPrintable(smallBusiness), toPrintable(cancellation)]) {
       expect(pages(await renderInvoicePdf(printable, options))).toBe(1);
     }
+  });
+});
+
+describe('the estimate page', () => {
+  const options = { createdAt, producer: 'MARIE test' };
+  const labels = { ...toPrintable(domesticStandard).labels, estimateNumber: 'Angebotsnummer', estimateDate: 'Angebotsdatum', validUntil: 'Gültig bis' };
+  const estimate = { ...toPrintable(domesticStandard), title: 'Angebot', kind: 'estimate' as const, validUntil: '2026-12-31', labels };
+
+  /** Every string the renderer draws, in order. */
+  async function drawn(printable: ReturnType<typeof toPrintable>): Promise<string[]> {
+    const spy = vi.spyOn(PDFDocument.prototype, 'text');
+    try {
+      await renderInvoicePdf(printable, options);
+      return spy.mock.calls.map((call) => String(call[0]));
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('says estimate number, date and validity; it has no date of supply, no due date and no payment reference', async () => {
+    const texts = await drawn(estimate);
+    for (const wanted of ['Angebotsnummer', 'Angebotsdatum', 'Gültig bis', '31.12.2026']) expect(texts).toContain(wanted);
+    for (const unwanted of ['Leistungsdatum', 'Leistungszeitraum', 'Zahlbar bis', 'Rechnungsnummer', 'Rechnungsdatum']) expect(texts).not.toContain(unwanted);
+    expect(texts.some((text) => text.includes('Zahlungsreferenz'))).toBe(false);
+    // the same data as an invoice still shows all of them, and renders to other bytes
+    const invoiceTexts = await drawn(toPrintable(domesticStandard));
+    expect(invoiceTexts.some((text) => text.includes('Zahlungsreferenz'))).toBe(true);
+    expect(invoiceTexts).toContain('Rechnungsnummer');
+    expect(sha(await renderInvoicePdf(estimate, options))).not.toBe(sha(await renderInvoicePdf(toPrintable(domesticStandard), options)));
+    expect(pages(await renderInvoicePdf(estimate, options))).toBe(1);
   });
 });
 

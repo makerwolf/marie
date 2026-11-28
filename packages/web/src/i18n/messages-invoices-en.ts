@@ -111,6 +111,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'sequence.lead': 'Every invoice gets the next number of its series, without gaps. Cancellation documents have a series of their own.',
   'sequence.scope.invoice': 'Invoices',
   'sequence.scope.cancellation': 'Cancellation documents',
+  'sequence.scope.estimate': 'Estimates',
   'sequence.pattern': 'Pattern',
   'sequence.pattern.hint': 'Characters, \'{\'YYYY\'}\' or \'{\'YY\'}\' for the year and exactly one counter such as \'{\'seq:4\'}\'.',
   'sequence.reset': 'Restart',
@@ -165,6 +166,8 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.state.partly_paid': 'Partly paid',
   'invoices.state.paid': 'Paid',
   'invoices.state.cancelled': 'Cancelled',
+  'invoices.state.accepted': 'Accepted',
+  'invoices.state.declined': 'Declined',
   'invoices.state.overdue': 'Overdue',
   'invoices.type.cancellation': 'Cancellation document',
 

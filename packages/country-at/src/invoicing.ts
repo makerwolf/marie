@@ -365,6 +365,10 @@ export { NOT_VERIFIED as identifierSourceNote };
 const LABELS_DE: InvoiceLabelTable = {
   'title.invoice': 'Rechnung',
   'title.cancellation': 'Stornorechnung',
+  'title.estimate': 'Angebot',
+  estimateNumber: 'Angebotsnummer',
+  estimateDate: 'Angebotsdatum',
+  validUntil: 'Gültig bis',
   number: 'Rechnungsnummer',
   issueDate: 'Rechnungsdatum',
   serviceDate: 'Leistungsdatum',
@@ -417,6 +421,10 @@ const LABELS_DE: InvoiceLabelTable = {
 const LABELS_EN: InvoiceLabelTable = {
   'title.invoice': 'Invoice',
   'title.cancellation': 'Cancellation invoice',
+  'title.estimate': 'Estimate',
+  estimateNumber: 'Estimate no.',
+  estimateDate: 'Estimate date',
+  validUntil: 'Valid until',
   number: 'Invoice no.',
   issueDate: 'Invoice date',
   serviceDate: 'Date of supply',

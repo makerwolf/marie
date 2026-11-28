@@ -183,7 +183,7 @@ const contactSnapshotOutput = z.object({
  * `reopened: true` (it is still the issued invoice, with its number, until it is issued again), so clients that
  * switch over the five states keep working; see docs/spikes/0026-invoice-reopen-notes.md.
  */
-export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled']);
+export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'accepted', 'declined']);
 
 export const documentOutput = z.object({
   id,
@@ -193,6 +193,8 @@ export const documentOutput = z.object({
   reopened: z.boolean(),
   /** Derived at read time from the due date: unpaid or partly paid and past due. Not stored. */
   overdue: z.boolean(),
+  /** Estimates only, derived at read time (never stored): issued and past `validUntil`. */
+  expired: z.boolean(),
   number: z.string().nullable(),
   /** The current revision: 0 for a draft, 1 once issued, +1 for every re-issue after a reopening. */
   revision: z.int(),
@@ -202,6 +204,8 @@ export const documentOutput = z.object({
   serviceFrom: isoDate,
   serviceTo: isoDate,
   dueDate: isoDate.nullable(),
+  /** Estimates only: the last day the estimate holds; null for no limit and for every other type. */
+  validUntil: isoDate.nullable(),
   currency: z.string(),
   language,
   priceMode: z.enum(['net', 'gross']),

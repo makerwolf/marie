@@ -255,6 +255,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
             const offset = document.dueDate === null ? null : Math.round((Date.parse(document.dueDate) - Date.parse(document.issueDate)) / 86_400_000);
             await documents.updateDraft(document.id, {
               contactId: document.contactId,
+              validUntil: null,
               issueDate: today,
               serviceFrom: document.serviceFrom,
               serviceTo: document.serviceTo,

@@ -10,9 +10,9 @@ import type { SequenceReset } from './numbering.js';
 export const DOCUMENT_TYPES = ['estimate', 'invoice', 'deposit_invoice', 'final_invoice', 'credit_note', 'cancellation'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 /** Types this slice can create and issue; the others exist in the schema for later. */
-export type IssuableType = Extract<DocumentType, 'invoice' | 'cancellation'>;
+export type IssuableType = Extract<DocumentType, 'estimate' | 'invoice' | 'cancellation'>;
 
-export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened'] as const;
+export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
 export const UNITS = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'] as const;
@@ -218,6 +218,8 @@ export interface DocumentRecord {
   readonly serviceFrom: IsoDate;
   readonly serviceTo: IsoDate;
   readonly dueDate: IsoDate | null;
+  /** Estimates only: the last day the estimate holds; null for no limit and for every other type. */
+  readonly validUntil: IsoDate | null;
   readonly currency: string;
   readonly language: Language;
   readonly priceMode: PriceMode;
@@ -364,6 +366,8 @@ export interface NewDraft {
   readonly serviceFrom: IsoDate;
   readonly serviceTo: IsoDate;
   readonly dueDate: IsoDate | null;
+  /** Estimates only; null otherwise. */
+  readonly validUntil: IsoDate | null;
   readonly currency: string;
   readonly language: Language;
   readonly priceMode: PriceMode;
@@ -379,6 +383,10 @@ export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: r
 export interface DocumentFilter {
   readonly status?: DocumentStatus | undefined;
   readonly type?: DocumentType | undefined;
+  /** Any of these types (used with or instead of `type`: both must match). */
+  readonly types?: readonly DocumentType[] | undefined;
+  /** Only issued estimates whose validity ended before this day. */
+  readonly expiredOn?: IsoDate | undefined;
   readonly contactId?: string | undefined;
   /** Only unpaid or partly paid documents whose due date is before this day. */
   readonly overdueOn?: IsoDate | undefined;
@@ -442,7 +450,7 @@ export interface DocumentRepository {
   createDraft(input: NewDraft): Promise<DocumentDetail>;
   /** Replaces the header fields (and the lines, when given) of a draft. */
   updateDraft(id: string, patch: DraftPatch): Promise<DocumentDetail>;
-  /** Deletes a draft. An issued document can never be deleted. */
+  /** Deletes a draft, and the conversion link that points at it. An issued document can never be deleted. */
   discardDraft(id: string): Promise<void>;
   get(id: string, options?: { readonly forUpdate?: boolean }): Promise<DocumentDetail | undefined>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
@@ -485,6 +493,10 @@ export interface DocumentRepository {
   cancelReopen(documentId: string): Promise<DocumentDetail>;
   /** Links an issued cancellation to the invoice it cancels, which becomes `cancelled`. */
   linkCancellation(cancellationId: string, invoiceId: string): Promise<void>;
+  /** Switches an issued estimate among issued, accepted and declined; nothing else on it changes. */
+  setEstimateStatus(estimateId: string, status: 'issued' | 'accepted' | 'declined'): Promise<DocumentDetail>;
+  /** Links an issued or accepted estimate to the invoice draft made from it (`converted_to`). The link goes when the draft is discarded. */
+  linkConversion(estimateId: string, invoiceDraftId: string): Promise<void>;
 
   addPayment(input: NewPayment): Promise<DocumentPayment>;
   /** True when the header and the lines of a reopened invoice are exactly those of the revision it was reopened from. */

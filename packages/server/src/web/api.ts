@@ -470,6 +470,34 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     res.end(Buffer.from(bytes));
   });
 
+  // A draft estimate as a PDF, rendered on demand and never stored (the same as an invoice draft's).
+  route('GET', '/api/estimates/([0-9a-f-]{36})/preview\\.pdf', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const estimateId = info.segments[3] as string;
+    let result;
+    try {
+      result = await executor.execute('estimate.preview', { id: estimateId }, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'estimate.preview', error);
+    }
+    if (result.status !== 'executed') {
+      const mapped = toHttpResult(result);
+      sendJson(res, mapped.status, mapped.body, mapped.headers);
+      return;
+    }
+    const bytes = decodeBase64((result.output as { contentBase64: string }).contentBase64, 64 * 1024 * 1024);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': bytes.length,
+      'Content-Disposition': contentDisposition('inline', 'draft-preview.pdf'),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(bytes));
+  });
+
   // --- dispatch -----------------------------------------------------------------------------------
 
   return async (req, res) => {

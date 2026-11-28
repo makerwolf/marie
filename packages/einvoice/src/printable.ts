@@ -59,6 +59,10 @@ export interface PrintableInvoice {
   readonly serviceFrom: IsoDate;
   readonly serviceTo: IsoDate;
   readonly dueDate?: IsoDate | undefined;
+  /** `estimate`: the page says estimate number and date, the validity, no date of supply, no due date and no payment reference. Absent: an invoice. */
+  readonly kind?: 'estimate' | undefined;
+  /** An estimate's last day of validity. */
+  readonly validUntil?: IsoDate | undefined;
   readonly seller: PrintableSeller;
   readonly buyer: PrintableParty;
   /** E.g. `Storno zu Rechnung 2026-0001 vom 10.05.2026`. */

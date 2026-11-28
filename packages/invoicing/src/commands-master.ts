@@ -46,7 +46,7 @@ const contactFields = (input: z.output<typeof contactFieldsInput>): ContactField
 
 const sequenceOutput = z.object({
   id,
-  scope: z.enum(['invoice', 'cancellation']),
+  scope: z.enum(['estimate', 'invoice', 'cancellation']),
   pattern: z.string(),
   nextValue: z.int(),
   reset: z.enum(['never', 'yearly']),
@@ -56,6 +56,7 @@ const sequenceOutput = z.object({
 });
 
 export const DEFAULT_SEQUENCES: Readonly<Record<IssuableType, { pattern: string; reset: 'never' | 'yearly' }>> = {
+  estimate: { pattern: 'AN-{YYYY}-{seq:4}', reset: 'yearly' },
   invoice: { pattern: '{YYYY}-{seq:4}', reset: 'yearly' },
   cancellation: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly' },
 };
@@ -247,7 +248,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'number_sequence.list',
-      description: 'The number sequences of invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued.',
+      description: 'The number sequences of estimates, invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued.',
       input: z.object({}),
       output: z.object({ sequences: z.array(sequenceOutput), defaults: z.record(z.string(), z.object({ pattern: z.string(), reset: z.enum(['never', 'yearly']) })) }),
       scope: 'invoices:read',
@@ -265,7 +266,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       description:
         'Read only: what a pattern, restart rule and next value would print (an example for an issue date today), whether the country module accepts them, and the warning to read before they are set: numbers that were issued stay as they are, ' +
         'and the series must continue without gaps.',
-      input: z.object({ scope: z.enum(['invoice', 'cancellation']), pattern: z.string().max(60), reset: z.enum(['never', 'yearly']), nextValue: z.int().min(1).max(999_999_999) }),
+      input: z.object({ scope: z.enum(['estimate', 'invoice', 'cancellation']), pattern: z.string().max(60), reset: z.enum(['never', 'yearly']), nextValue: z.int().min(1).max(999_999_999) }),
       output: z.object({ valid: z.boolean(), problem: z.record(z.string(), z.string()).nullable(), example: z.string().nullable(), alreadyIssued: z.boolean(), warning: z.record(z.string(), z.string()) }),
       scope: 'invoices:read',
       risk: 'read',
@@ -301,7 +302,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         '{YYYY} or {YY} and exactly one counter {seq:N}. The next value cannot be set at or below a number already issued in the series (numbers are never reused). ' +
         'The country module limits length and characters.',
       input: z.object({
-        scope: z.enum(['invoice', 'cancellation']),
+        scope: z.enum(['estimate', 'invoice', 'cancellation']),
         pattern: z.string().min(3).max(60),
         reset: z.enum(['never', 'yearly']),
         nextValue: z.int().min(1).max(999_999_999),
