@@ -38,7 +38,7 @@ export function EstimatePage({ estimateId }: { estimateId: string }) {
     );
   }
   const document = estimate.data.document;
-  return document.status === 'draft' ? <EstimateEditor key={document.id} doc={document} /> : <IssuedEstimate key={document.id} doc={document} />;
+  return document.status === 'draft' ? <EstimateEditor key={document.id} doc={document} /> : <IssuedEstimate key={document.id} doc={document} deliveries={estimate.data.deliveries} />;
 }
 
 /** "Neues Angebot": choose the customer, and the draft exists. With a customer in the address it is created at once. */

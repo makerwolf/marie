@@ -109,17 +109,20 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   [notes](spikes/0026-invoice-reopen-notes.md)), with the screens: reopen,
   revision history, per-invoice protocol, the policy setting and an access
   log page ([notes](spikes/0027-web-reopen-notes.md)). The editor follows
-  the layout of the printed document, with a toggleable preview. Open:
-  deposit and final invoices, e-mail sending, logo
+  the layout of the printed document, with a toggleable preview. Company
+  logo on the page and sending issued documents by e-mail from the
+  organization's own mail server, with a delivery record
+  ([notes](spikes/0029-logo-mail-notes.md)). Open: deposit and final
+  invoices
 
 ### E – Estimates
-- **Done 2026-11-28 (except sending):** estimates with their own number
+- **Done 2026-11-28:** estimates with their own number
   series and PDF, a valid-until date, accepted or declined, converted to an
   invoice draft that links back, duplicated into a new draft; commands with
   their own scopes for agents, and the screens: list, editor with live
   preview, the issued estimate ([notes](spikes/0028-estimates-notes.md)).
-  Open: e-mail sending, the non-binding clause and the warning for
-  estimates to consumers
+  Sending by e-mail came with 0029. Open: the non-binding clause and the
+  warning for estimates to consumers
 - Create, edit, send as PDF, mark accepted or declined, valid-until date
 - Convert to invoice draft
 - Not yet: online acceptance by the customer, e-signature

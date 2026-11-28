@@ -8,6 +8,7 @@ import { receiptsDe } from './messages-receipts-de';
 import { agentsDe } from './messages-agents-de';
 import { estimatesDe } from './messages-estimates-de';
 import { invoicesDe } from './messages-invoices-de';
+import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
 import { vatDe } from './messages-vat-de';
 
@@ -18,6 +19,7 @@ export const de = {
   ...invoicesDe,
   ...estimatesDe,
   ...reopenDe,
+  ...mailDe,
   // --- common
   'common.close': 'Schließen',
   'common.loading': 'Wird geladen …',
