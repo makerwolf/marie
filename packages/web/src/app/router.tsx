@@ -22,6 +22,7 @@ import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
+import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
@@ -207,6 +208,8 @@ const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/E
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
 const MailSettingsPage = lazyRouteComponent(() => import('../features/mail/MailSettingsPage'), 'MailSettingsPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
+const BankPage = lazyRouteComponent(() => import('../features/bank/BankPage'), 'BankPage');
+const BankAccountsPage = lazyRouteComponent(() => import('../features/bank/BankAccountsPage'), 'BankAccountsPage');
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices',
@@ -265,6 +268,23 @@ const estimateRoute = createRoute({
     return <EstimatePage estimateId={estimateId} />;
   },
 });
+const bankRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'bank',
+  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; upload?: true } => ({
+    ...(typeof search['account'] === 'string' && search['account'] !== '' && { account: search['account'] }),
+    ...(isBankView(search['view']) && search['view'] !== 'transactions' && { view: search['view'] }),
+    ...(isTxFilter(search['state']) && search['state'] !== 'open' && { state: search['state'] }),
+    ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+    ...(typeof search['tx'] === 'string' && search['tx'] !== '' && { tx: search['tx'] }),
+    ...((search['upload'] === true || search['upload'] === 'true' || search['upload'] === 1) && { upload: true as const }),
+  }),
+  component: function BankRoute() {
+    const search = bankRoute.useSearch();
+    return <BankPage search={search} />;
+  },
+});
+const bankAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-accounts', component: BankAccountsPage });
 const contactsRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts', component: ContactsPage });
 const newContactRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts/new', component: NewContactPage });
 const contactRoute = createRoute({
@@ -335,7 +355,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

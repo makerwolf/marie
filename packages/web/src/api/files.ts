@@ -45,16 +45,19 @@ export async function fetchBytes(url: string, signal?: AbortSignal): Promise<{ b
   return { bytes: await response.arrayBuffer(), contentType: response.headers.get('Content-Type') ?? 'application/octet-stream' };
 }
 
+export interface UploadOptions {
+  onProgress?: (fraction: number) => void;
+  signal?: AbortSignal;
+}
+
 /**
- * Uploads one file with `XMLHttpRequest` (the only way to see the progress of a request body). Resolves with the capture
- * result (`created: false` and `duplicateOf` when the bytes were there already); rejects with an `ApiError` the way
- * `callCommand` does, so the same messages apply.
+ * Sends one file as the raw request body with `XMLHttpRequest` (the only way to see the progress of a request body). Resolves
+ * with the parsed answer; rejects with an `ApiError` the way `callCommand` does, so the same messages apply.
  */
-export function uploadReceipt(file: File, options: { kind?: ReceiptKind; onProgress?: (fraction: number) => void; signal?: AbortSignal } = {}): Promise<CaptureResult> {
+function postFile<T>(url: string, file: File, options: UploadOptions): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    const query = options.kind === undefined ? '' : `?kind=${options.kind}`;
-    request.open('POST', `/api/files/receipts${query}`);
+    request.open('POST', url);
     request.withCredentials = true;
     request.setRequestHeader('X-Marie-Request', '1');
     request.setRequestHeader('X-Marie-File-Name', encodeURIComponent(file.name));
@@ -74,7 +77,7 @@ export function uploadReceipt(file: File, options: { kind?: ReceiptKind; onProgr
       }
       if (request.status >= 200 && request.status < 300) {
         options.onProgress?.(1);
-        resolve(body as CaptureResult);
+        resolve(body as T);
       } else {
         const error = new ApiError(request.status, parseErrorBody(body, request.status, request.getResponseHeader('Retry-After')));
         if (request.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
@@ -84,6 +87,22 @@ export function uploadReceipt(file: File, options: { kind?: ReceiptKind; onProgr
     options.signal?.addEventListener('abort', () => request.abort(), { once: true });
     request.send(file);
   });
+}
+
+/**
+ * Uploads one receipt file. Resolves with the capture result (`created: false` and `duplicateOf` when the bytes were there
+ * already).
+ */
+export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind } = {}): Promise<CaptureResult> {
+  const query = options.kind === undefined ? '' : `?kind=${options.kind}`;
+  return postFile<CaptureResult>(`/api/files/receipts${query}`, file, options);
+}
+
+export type StatementUploadResult = CommandOutput<'bank_statement.upload'>;
+
+/** Uploads a bank statement (camt.053 or CSV) for a bank account. Nothing is imported yet: the answer carries the preview. */
+export function uploadBankStatement(file: File, bankAccountId: string, options: UploadOptions = {}): Promise<StatementUploadResult> {
+  return postFile<StatementUploadResult>(`/api/files/bank-statements?bankAccountId=${encodeURIComponent(bankAccountId)}`, file, options);
 }
 
 /** Stores an image as the company logo (the server checks type, size and colour model). Resolves with the id of the stored file. */

@@ -166,7 +166,7 @@ function ShellFrame() {
   const navigate = useNavigate();
   const palette = usePalette();
   const [helpOpen, setHelpOpen] = useState(false);
-  const items = useMemo(() => navItemsFor(session.organization.role), [session.organization.role]);
+  const items = useMemo(() => navItemsFor(session.organization.role, session.scopes), [session.organization.role, session.scopes]);
 
   const go = useCallback((item: NavItem) => void navigate({ to: item.to }), [navigate]);
   const openPalette = useCallback(() => palette.setOpen(true), [palette]);
@@ -179,6 +179,15 @@ function ShellFrame() {
     () => [
       ...items.map((item): PaletteItem => ({ id: `nav:${item.id}`, group: 'navigate', label: t(item.label), hint: `g ${item.chord.toUpperCase()}`, keywords: `${item.id} ${item.to.slice(1)}`, run: () => go(item) })),
       ...(session.scopes.includes('estimates:write') ? [{ id: 'action:new-estimate', group: 'action' as const, label: t('palette.action.newEstimate'), keywords: 'estimate quote offer angebot neu new', run: () => void navigate({ to: '/estimates/new' }) }] : []),
+      ...(session.scopes.includes('bank:read')
+        ? [
+            { id: 'action:bank-open', group: 'action' as const, label: t('palette.action.bankOpen'), keywords: 'bank konto bewegungen offen transactions open kontoauszug', run: () => void navigate({ to: '/bank' }) },
+            { id: 'action:bank-accounts', group: 'action' as const, label: t('palette.action.bankAccounts'), keywords: 'bank konto accounts bankkonten iban', run: () => void navigate({ to: '/settings/bank-accounts' }) },
+            ...(session.scopes.includes('bank:write')
+              ? [{ id: 'action:bank-upload', group: 'action' as const, label: t('palette.action.bankUpload'), keywords: 'bank kontoauszug hochladen upload statement camt csv import', run: () => void navigate({ to: '/bank', search: { upload: true as const } }) }]
+              : []),
+          ]
+        : []),
       { id: 'action:theme', group: 'action', label: t('palette.action.theme'), keywords: 'theme dark light dunkel hell design', run: () => setChoice(choice === 'dark' ? 'light' : 'dark') },
       { id: 'action:language', group: 'action', label: t('palette.action.language'), keywords: 'language english deutsch sprache', run: () => i18n.setLocale(i18n.locale === 'en' ? 'de-AT' : 'en') },
       { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },

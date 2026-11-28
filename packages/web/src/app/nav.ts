@@ -10,19 +10,22 @@ import type { IconName } from '../ui/Icon';
 export type NavGroup = 'work' | 'records' | 'system';
 
 export interface NavItem {
-  readonly id: 'receipts' | 'invoices' | 'estimates' | 'approvals' | 'journal' | 'vat' | 'contacts' | 'agents' | 'settings';
-  readonly to: '/receipts' | '/invoices' | '/estimates' | '/approvals' | '/journal' | '/vat' | '/contacts' | '/agents' | '/settings';
+  readonly id: 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'journal' | 'vat' | 'contacts' | 'agents' | 'settings';
+  readonly to: '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/journal' | '/vat' | '/contacts' | '/agents' | '/settings';
   readonly label: MessageKey;
   readonly icon: IconName;
   readonly group: NavGroup;
   /** Second key of the `g` then key shortcut. */
   readonly chord: string;
+  /** The area is only offered to people who hold this scope. */
+  readonly scope?: string;
   /** Roles that never get this area (approvals are decided by people who may change the books). */
   readonly hiddenFor?: readonly Role[];
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'receipts', to: '/receipts', label: 'nav.receipts', icon: 'receipt', group: 'work', chord: 'r' },
+  { id: 'bank', to: '/bank', label: 'nav.bank', icon: 'bank', group: 'work', chord: 'b', scope: 'bank:read' },
   { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
   { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
   { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', hiddenFor: ['accountant_readonly'] },
@@ -33,6 +36,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'settings', to: '/settings', label: 'nav.settings', icon: 'settings', group: 'system', chord: 's' },
 ];
 
-export function navItemsFor(role: Role): readonly NavItem[] {
-  return NAV_ITEMS.filter((item) => item.hiddenFor?.includes(role) !== true);
+export function navItemsFor(role: Role, scopes?: readonly string[]): readonly NavItem[] {
+  return NAV_ITEMS.filter((item) => item.hiddenFor?.includes(role) !== true && (item.scope === undefined || scopes === undefined || scopes.includes(item.scope)));
 }
