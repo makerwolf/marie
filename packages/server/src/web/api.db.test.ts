@@ -874,6 +874,33 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await client.post('/api/commands/file_access.list')).status).toBe(403);
       expect((await client.post('/api/commands/journal.draft.create', {})).status).toBe(400); // allowed to try
     });
+
+    it('keeps the mail server settings from a read-only accountant and from a member, and never shows the password', async () => {
+      const settings = { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'office@example.test', password: 'http-geheim', fromName: 'Alpha', fromAddress: 'office@example.test', bccSelf: false };
+      const accountant = await signedIn(await addAccount({ email: 'mail-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' }));
+      const member = await signedIn(await addAccount({ email: 'mail-member@example.test', organizationId: orgA, role: 'member' }));
+      for (const [who, client] of [['accountant', accountant], ['member', member]] as const) {
+        for (const [name, body] of [['mail_settings.get', {}], ['mail_settings.set', settings], ['mail_settings.test', { to: 'x@example.com' }]] as const) {
+          const reply = await client.post(`/api/commands/${name}`, body);
+          expect([who, name, reply.status, reply.json().error?.reason]).toEqual([who, name, 403, 'forbidden']);
+        }
+        expect((await client.get('/api/auth/session')).json().scopes, who).not.toContain('mail_settings:write');
+        expect((await client.get('/api/commands')).json().commands.map((command: { name: string }) => command.name), who).not.toContain('mail_settings.set');
+      }
+      expect((await accountant.post('/api/commands/document.send', { id: '00000000-0000-7000-8000-00000000dead', to: ['x@example.com'] })).status).toBe(403);
+
+      const ownerClient = await signedIn(owner);
+      const saved = await ownerClient.post('/api/commands/mail_settings.set', settings);
+      expect(saved.status).toBe(200);
+      expect(saved.json()).toMatchObject({ passwordSet: true, configured: true, host: 'smtp.example.com' });
+      expect(saved.body.toString()).not.toContain('http-geheim');
+      expect((await ownerClient.post('/api/commands/mail_settings.get', {})).body.toString()).not.toContain('http-geheim');
+      const stored = await t.admin.query(`SELECT to_jsonb(m)::text AS row FROM mail_settings m WHERE organization_id = $1`, [orgA]);
+      expect(stored.rows[0].row).not.toContain('http-geheim');
+      const audit = await t.admin.query(`SELECT entry::text AS entry FROM audit_event WHERE organization_id = $1 AND command = 'mail_settings.set'`, [orgA]);
+      expect(audit.rows.length).toBeGreaterThan(0);
+      expect(audit.rows.every((row: { entry: string }) => !row.entry.includes('http-geheim'))).toBe(true);
+    });
   });
 
   describe('bytes', () => {

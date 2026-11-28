@@ -101,7 +101,7 @@ export interface AgentGrantStore {
 export const AGENT_GRANT_STORE = storeKey<AgentGrantStore>('agent-grants');
 
 /** Scopes that only a person holds: never part of a grant. */
-export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read']);
+export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write']);
 
 const id = z.uuid();
 

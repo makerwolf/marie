@@ -6,6 +6,7 @@ import { storeKey } from '@marie/core';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
 import type { PriceMode, RateTotal } from './totals.js';
 import type { SequenceReset } from './numbering.js';
+import type { DocumentDeliveryRecord, NewDocumentDelivery } from './mail.js';
 
 export const DOCUMENT_TYPES = ['estimate', 'invoice', 'deposit_invoice', 'final_invoice', 'credit_note', 'cancellation'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
@@ -531,6 +532,10 @@ export interface DocumentRepository {
   getFile(documentId: string, revision?: number): Promise<{ readonly id: string; readonly sha256: string; readonly size: number; readonly mimeType: string; readonly originalName: string; readonly storageKey: string } | undefined>;
   /** True if a draft or issued document uses the contact (an archived contact keeps its documents). */
   contactInUse(contactId: string): Promise<boolean>;
+  /** Records an e-mail sent with the document (append-only; the database stamps the time and the actor). */
+  addDelivery(input: NewDocumentDelivery): Promise<DocumentDeliveryRecord>;
+  /** The e-mails sent with a document, newest first. */
+  deliveries(documentId: string): Promise<readonly DocumentDeliveryRecord[]>;
 }
 
 export const ORGANIZATION_PROFILE_STORE = storeKey<OrganizationProfileRepository>('organization-profile');

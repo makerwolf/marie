@@ -1,7 +1,7 @@
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
-import { registerInvoicingCommands, type InvoiceRenderer } from '@marie/invoicing';
+import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
@@ -11,6 +11,8 @@ export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssu
 export interface CommandRegistryOptions extends ReceiptCommandOptions {
   /** Replaces the renderer (a test makes it fail to see that nothing is issued). */
   readonly renderer?: InvoiceRenderer;
+  /** The mail transport and the sealer of the mail password; without it sending fails clearly (tools that only read, imports). */
+  readonly mail?: MailCommandOptions;
 }
 
 /**
@@ -28,7 +30,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
-  registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer });
+  registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry);
   registerAgentCommands(registry);
   const problems = registry.problems();

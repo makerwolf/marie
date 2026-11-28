@@ -30,7 +30,13 @@ import {
   type NewDraft,
   type NewPayment,
   type NumberSequence,
+  type DocumentDeliveryRecord,
   type LogoFile,
+  type MailSecurity,
+  type MailSettingsFields,
+  type MailSettingsRecord,
+  type MailSettingsRepository,
+  type NewDocumentDelivery,
   type NewLogoFile,
   type OrganizationProfile,
   type OrganizationProfileFields,
@@ -928,6 +934,108 @@ export class PgDocumentRepository implements DocumentRepository {
   async contactInUse(contactId: string): Promise<boolean> {
     const row = (await sql<{ used: boolean }>`SELECT EXISTS (SELECT FROM document WHERE organization_id = ${this.#organizationId} AND contact_id = ${contactId}) AS used`.execute(this.#db)).rows[0];
     return row?.used ?? false;
+  }
+
+  async addDelivery(input: NewDocumentDelivery): Promise<DocumentDeliveryRecord> {
+    const row = (
+      await sql<DeliveryRow>`
+        INSERT INTO document_delivery (organization_id, document_id, revision, to_addresses, cc_addresses, subject, body, attachment_file_id, message_id)
+        VALUES (${this.#organizationId}, ${input.documentId}, ${input.revision}, ${JSON.stringify(input.to)}::jsonb, ${JSON.stringify(input.cc)}::jsonb,
+                ${input.subject}, ${input.body}, ${input.attachmentFileId}, ${input.messageId})
+        RETURNING *`.execute(this.#db)
+    ).rows[0] as DeliveryRow;
+    return toDelivery(row);
+  }
+
+  async deliveries(documentId: string): Promise<readonly DocumentDeliveryRecord[]> {
+    const rows = (await sql<DeliveryRow>`SELECT * FROM document_delivery WHERE organization_id = ${this.#organizationId} AND document_id = ${documentId} ORDER BY id DESC`.execute(this.#db)).rows;
+    return rows.map(toDelivery);
+  }
+}
+
+interface DeliveryRow {
+  id: string;
+  document_id: string;
+  revision: number;
+  to_addresses: string[];
+  cc_addresses: string[];
+  subject: string;
+  body: string;
+  attachment_file_id: string;
+  message_id: string;
+  sent_at: Date;
+  sent_by_actor_type: string;
+  sent_by_actor_id: string;
+}
+
+const toDelivery = (row: DeliveryRow): DocumentDeliveryRecord => ({
+  id: row.id,
+  documentId: row.document_id,
+  revision: row.revision,
+  to: row.to_addresses,
+  cc: row.cc_addresses,
+  subject: row.subject,
+  body: row.body,
+  attachmentFileId: row.attachment_file_id,
+  messageId: row.message_id,
+  sentAt: row.sent_at.toISOString(),
+  sentBy: { type: row.sent_by_actor_type, id: row.sent_by_actor_id },
+});
+
+// --- mail settings ------------------------------------------------------------------------------------------------
+
+interface MailSettingsRow {
+  host: string;
+  port: number;
+  security: MailSecurity;
+  username: string | null;
+  password_sealed: Buffer | null;
+  from_name: string;
+  from_address: string;
+  reply_to: string | null;
+  bcc_self: boolean;
+  updated_at: Date;
+}
+
+const toMailSettings = (row: MailSettingsRow): MailSettingsRecord => ({
+  host: row.host,
+  port: row.port,
+  security: row.security,
+  username: row.username,
+  passwordSealed: row.password_sealed === null ? null : new Uint8Array(row.password_sealed),
+  fromName: row.from_name,
+  fromAddress: row.from_address,
+  replyTo: row.reply_to,
+  bccSelf: row.bcc_self,
+  updatedAt: row.updated_at.toISOString(),
+});
+
+/** The one current row of mail server settings of the organization (migration 0016). The password arrives and leaves sealed. */
+export class PgMailSettingsRepository implements MailSettingsRepository {
+  readonly #db: Db;
+  readonly #organizationId: string;
+
+  constructor(db: Db, organizationId: string) {
+    this.#db = db;
+    this.#organizationId = organizationId;
+  }
+
+  async current(): Promise<MailSettingsRecord | undefined> {
+    const row = (await sql<MailSettingsRow>`SELECT * FROM mail_settings WHERE organization_id = ${this.#organizationId}`.execute(this.#db)).rows[0];
+    return row === undefined ? undefined : toMailSettings(row);
+  }
+
+  async save(fields: MailSettingsFields, passwordSealed: Uint8Array | null): Promise<MailSettingsRecord> {
+    const sealed = passwordSealed === null ? null : Buffer.from(passwordSealed);
+    const row = (
+      await sql<MailSettingsRow>`
+        INSERT INTO mail_settings (organization_id, host, port, security, username, password_sealed, from_name, from_address, reply_to, bcc_self)
+        VALUES (${this.#organizationId}, ${fields.host}, ${fields.port}, ${fields.security}, ${fields.username}, ${sealed}, ${fields.fromName}, ${fields.fromAddress}, ${fields.replyTo}, ${fields.bccSelf})
+        ON CONFLICT (organization_id) DO UPDATE SET host = EXCLUDED.host, port = EXCLUDED.port, security = EXCLUDED.security, username = EXCLUDED.username,
+          password_sealed = EXCLUDED.password_sealed, from_name = EXCLUDED.from_name, from_address = EXCLUDED.from_address, reply_to = EXCLUDED.reply_to, bcc_self = EXCLUDED.bcc_self
+        RETURNING *`.execute(this.#db)
+    ).rows[0] as MailSettingsRow;
+    return toMailSettings(row);
   }
 }
 

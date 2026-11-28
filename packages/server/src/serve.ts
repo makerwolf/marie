@@ -56,6 +56,7 @@ const app = await startWebServer({
   ...(settings.webDirectory !== undefined && { webDirectory: settings.webDirectory }),
   trustedProxies: settings.trustedProxies,
   maxFileBytes: settings.maxFileBytes,
+  ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
     grantTtlSeconds: settings.agentGrantSeconds,
@@ -71,6 +72,7 @@ const app = await startWebServer({
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
 console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
+if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);
 if (settings.publicOrigin === undefined && settings.host !== '127.0.0.1' && settings.host !== '::1') {
   console.warn('WARNING: MARIE_PUBLIC_ORIGIN is not set although the server listens beyond loopback. Without TLS, session cookies and passwords travel in the clear.');

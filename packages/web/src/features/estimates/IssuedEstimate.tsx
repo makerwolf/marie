@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { fetchFileBytes } from '../../api/files';
-import { callCommand } from '../../api/client';
+import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { downloadBlob } from '../../lib/hooks';
@@ -11,6 +11,8 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { addressLines } from '../contacts/model';
 import type { Doc } from '../invoices/model';
+import { Deliveries } from '../mail/Deliveries';
+import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import styles from '../invoices/Invoices.module.css';
 
@@ -26,7 +28,7 @@ function StatusWord({ doc }: { doc: Doc }) {
 }
 
 /** An estimate that has a number: its facts, positions, the invoices made from it, and the stored PDF. */
-export function IssuedEstimate({ doc }: { doc: Doc }) {
+export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: CommandOutput<'estimate.get'>['deliveries'] }) {
   const { t, money, date, dateTime, percentBp } = useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -82,6 +84,7 @@ export function IssuedEstimate({ doc }: { doc: Doc }) {
         lead={<StatusWord doc={doc} />}
         actions={
           <>
+            {doc.pdfFileId !== null && <SendAction id={doc.id} number={doc.number} kind="estimate" />}
             {canWrite && doc.status !== 'accepted' && (
               <button type="button" className="btn" disabled={busy} onClick={() => mark.mutate('accepted')} data-testid="mark-accepted">
                 {t('estimate.mark.accepted')}
@@ -215,6 +218,8 @@ export function IssuedEstimate({ doc }: { doc: Doc }) {
               </ul>
             )}
           </section>
+
+          <Deliveries deliveries={deliveries} showRevision={false} />
         </div>
 
         <div className={styles['issuedPdf']}>

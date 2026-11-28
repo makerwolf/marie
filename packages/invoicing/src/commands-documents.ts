@@ -51,7 +51,8 @@ import {
   type OrganizationProfileFields,
   type OrganizationSnapshot,
 } from './repository.js';
-import { documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
+import { deliveriesOf } from './commands-mail.js';
+import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
 import { en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
@@ -399,6 +400,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         reopen: reopenInfoOutput,
         /** The reopening that is open now (status reopened): who, why, under which policy, whether the revision had left MARIE. */
         reopenEpisode: episodeOutput.nullable(),
+        /** The e-mails sent with this document (document.send), newest first. */
+        deliveries: z.array(deliveryOutput),
       }),
       scope: 'invoices:read',
       risk: 'read',
@@ -426,6 +429,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           revisions: state.revisions.map(toRevisionOutput),
           reopen: { ...state.decision },
           reopenEpisode: state.openEpisode === undefined ? null : toEpisodeOutput(state.openEpisode),
+          deliveries: await deliveriesOf(context, document.id),
         };
       },
     }),

@@ -284,7 +284,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(consent).toMatch(/Contains \d+ actions? that waits? for your approval/u);
       expect(consent).not.toContain('Highest level');
       // human-only scopes are not on offer at all
-      for (const scope of ['agents:read', 'agents:write', 'file_access:read']) expect(consent).not.toContain(scope);
+      for (const scope of ['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write']) expect(consent).not.toContain(scope);
 
       const issued = await tokens(app, flow);
       const client = await connect(app, issued.access);
@@ -721,7 +721,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(resource.resource).toBe(app.resourceUrl);
       expect(resource.authorization_servers).toEqual([app.issuer]);
       expect(resource.scopes_supported).toContain('ledger:post');
-      for (const scope of ['agents:read', 'agents:write', 'file_access:read']) expect(resource.scopes_supported).not.toContain(scope);
+      for (const scope of ['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write']) expect(resource.scopes_supported).not.toContain(scope);
       const metadata = (await (await fetch(`${app.origin}/.well-known/oauth-authorization-server/oauth`)).json()) as Record<string, any>;
       expect(metadata['issuer']).toBe(app.issuer);
       expect(metadata['authorization_endpoint']).toBe(`${app.issuer}/auth`);

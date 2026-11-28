@@ -205,6 +205,7 @@ const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/Inv
 const EstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'EstimatePage');
 const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'NewEstimatePage');
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
+const MailSettingsPage = lazyRouteComponent(() => import('../features/mail/MailSettingsPage'), 'MailSettingsPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -275,6 +276,7 @@ const contactRoute = createRoute({
   },
 });
 const companyRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/company', component: CompanyPage });
+const mailSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/mail', component: MailSettingsPage });
 const receiptRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts/$receiptId',
@@ -333,7 +335,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

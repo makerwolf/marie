@@ -38,7 +38,8 @@ import {
 import { InvoicingError } from './errors.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
-import { documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { deliveriesOf } from './commands-mail.js';
+import { deliveryOutput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
 
 /** How long an estimate holds when the person does not say. */
@@ -247,7 +248,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         'One estimate with its lines, frozen snapshots (when issued), the id of the issued PDF (read it with invoice.get_file) and the links to the invoice drafts made from it. ' +
         'For a draft: the problems issuing would raise and the number it would get. `expired` is derived from validUntil; it is not a status.',
       input: z.object({ id }),
-      output: z.object({ document: documentOutput, issues: z.array(issueOutput), numberToBe: z.string().nullable() }),
+      output: z.object({ document: documentOutput, issues: z.array(issueOutput), numberToBe: z.string().nullable(), deliveries: z.array(deliveryOutput) }),
       scope: 'estimates:read',
       risk: 'read',
       handler: async (input, context) => {
@@ -265,7 +266,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
             issues = [{ id: `${error.code}@document`, severity: 'error', path: 'document', messageKey: error.code, message: { en: error.message }, source: null }];
           }
         }
-        return { document: await toDocumentOutput(context, document), issues: [...issues], numberToBe };
+        return { document: await toDocumentOutput(context, document), issues: [...issues], numberToBe, deliveries: await deliveriesOf(context, document.id) };
       },
     }),
   );

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { AUDIT_VERIFIER, FILING_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
@@ -10,7 +10,7 @@ import { PgAuditLog } from './audit-log.js';
 import { PgFileAccessLog } from './file-access-log.js';
 import { PgFilingRepository } from './filing-repository.js';
 import { PgImportRepository } from './import-repository.js';
-import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgOrganizationProfileRepository } from './invoicing-repository.js';
+import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
 import { PgReceiptRepository } from './receipt-repository.js';
@@ -60,6 +60,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [ORGANIZATION_PROFILE_STORE, new PgOrganizationProfileRepository(trx, context.organizationId)],
           [CONTACT_STORE, new PgContactRepository(trx, context.organizationId)],
           [DOCUMENT_STORE, new PgDocumentRepository(trx, context.organizationId)],
+          [MAIL_SETTINGS_STORE, new PgMailSettingsRepository(trx, context.organizationId)],
           [FILE_LOCATOR, new PgFileLocator(trx, context.organizationId)],
           [AGENT_GRANT_STORE, new PgAgentGrantStore(trx)],
           [AUDIT_VERIFIER, audit],

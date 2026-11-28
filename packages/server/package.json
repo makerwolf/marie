@@ -28,12 +28,14 @@
     "@marie/receipts": "workspace:*",
     "@marie/storage-disk": "workspace:*",
     "jose": "6.2.17",
+    "nodemailer": "8.0.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@marie/demo": "workspace:*",
     "@marie/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
+    "@types/nodemailer": "^8.0.2",
     "vitest": "^5.1.1"
   }
 }

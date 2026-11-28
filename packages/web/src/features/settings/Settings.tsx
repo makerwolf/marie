@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { authApi, type SessionListItem, type TotpEnrolment as Enrolment } from '../../api/auth';
-import { useSession } from '../../api/hooks';
+import { useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { CodeField, PasswordField } from '../../ui/Field';
@@ -311,6 +311,26 @@ function CompanyLink() {
   );
 }
 
+/** "E-Mail-Versand": the mail server settings, for the people who may read them (owners). */
+function MailLink() {
+  const { t } = useI18n();
+  const canRead = useCan('mail_settings:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-mail">
+      <h2 id="settings-mail" className="h3">
+        {t('mail.title')}
+      </h2>
+      <p className="muted">{t('mail.settingsLead')}</p>
+      <p>
+        <Link to="/settings/mail" className="btn" data-testid="mail-link">
+          {t('mail.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   return (
@@ -335,6 +355,7 @@ export function SettingsPage() {
       <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
       <div className="stack-lg">
         <CompanyLink />
+        <MailLink />
         <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />

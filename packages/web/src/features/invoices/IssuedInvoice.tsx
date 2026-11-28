@@ -23,6 +23,8 @@ import { periodRefOf, useSubmittedFilings } from '../journal/lock';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { InvoiceProtocol } from './InvoiceProtocol';
 import { type Doc } from './model';
+import { Deliveries } from '../mail/Deliveries';
+import { SendAction } from '../mail/SendDialog';
 import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
 import { RevisionHistory } from './RevisionHistory';
 import styles from './Invoices.module.css';
@@ -365,6 +367,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 {t('payment.button')}
               </button>
             )}
+            {doc.pdfFileId !== null && <SendAction id={doc.id} number={doc.number} kind={isCancellation ? 'cancellation' : 'invoice'} />}
             {!isCancellation && doc.status !== 'cancelled' && <ReopenAction detail={detail} doc={doc} />}
             {!isCancellation && doc.status !== 'cancelled' && canIssue && (
               <button type="button" className="btn" onClick={() => setCancelling(true)} data-testid="cancel-invoice">
@@ -556,6 +559,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
               )}
             </section>
           )}
+          <Deliveries deliveries={detail.deliveries} showRevision />
           {contact.isError && <ErrorNotice error={contact.error} />}
         </div>
 
