@@ -58,6 +58,26 @@ export interface OrganizationProfileFields {
   readonly defaultPaymentDays: number | null;
   /** Income account new invoice lines are booked on unless the country module's default or the user says otherwise. */
   readonly defaultIncomeAccountId: string | null;
+  /** A stored PNG or JPEG printed top left on documents issued under this version; null: no logo. */
+  readonly logoFileId: string | null;
+}
+
+/** A stored image a profile can name as its logo. */
+export interface LogoFile {
+  readonly id: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly mimeType: string;
+  readonly storageKey: string;
+}
+
+export interface NewLogoFile {
+  readonly sha256: string;
+  readonly size: number;
+  readonly mimeType: string;
+  readonly originalName: string;
+  readonly storageKey: string;
+  readonly retainUntil: IsoDate;
 }
 
 export interface OrganizationProfile extends OrganizationProfileFields {
@@ -73,6 +93,12 @@ export interface OrganizationProfileRepository {
   replace(fields: OrganizationProfileFields): Promise<OrganizationProfile>;
   /** All profiles, newest first. */
   history(): Promise<readonly OrganizationProfile[]>;
+  /** Records the stored bytes of a logo as a file (source `upload`); the same bytes give the same file. Returns the file id. */
+  registerLogoFile(file: NewLogoFile): Promise<string>;
+  /** The file with this id of the organization, whatever it is. */
+  logoFile(fileId: string): Promise<LogoFile | undefined>;
+  /** True if some version of the profile, current or old, names the file as its logo. */
+  isLogo(fileId: string): Promise<boolean>;
 }
 
 // --- contacts ----------------------------------------------------------------------------------------------------
@@ -520,6 +546,8 @@ export interface RenderInput {
   /** The EN 16931 model, when the document can be written as one. */
   readonly en16931?: import('@marie/einvoice').Invoice | undefined;
   readonly createdAt: Date;
+  /** The company logo (a PNG or JPEG), when the profile in force has one. */
+  readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
 }
 
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */

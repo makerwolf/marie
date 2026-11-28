@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import PDFDocument from 'pdfkit';
 import { describe, expect, it, vi } from 'vitest';
 import { cancellation, discountedWithPeriod, domesticStandard, smallBusiness } from '../samples/invoices.js';
@@ -80,6 +81,61 @@ describe('the invoice page', () => {
   it('renders English, the exempt small-business case and the cancellation without error', async () => {
     for (const printable of [toPrintable(domesticStandard, { locale: 'en' }), toPrintable(smallBusiness), toPrintable(cancellation)]) {
       expect(pages(await renderInvoicePdf(printable, options))).toBe(1);
+    }
+  });
+});
+
+/** A real, decodable PNG built in code (8-bit RGB); the repository holds no images. */
+function tinyPng(width: number, height: number): Uint8Array {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, checksum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0x33)]);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return new Uint8Array(Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk('IEND', Buffer.alloc(0))]));
+}
+
+describe('the logo on the invoice page', () => {
+  const options = { createdAt, producer: 'MARIE test' };
+  const printable = toPrintable(domesticStandard);
+  const logo = { bytes: tinyPng(120, 40), mimeType: 'image/png' };
+
+  it('leaves the page without a logo exactly as it was', async () => {
+    expect(sha(await renderInvoicePdf(printable, options))).toBe('ce2e8c52b67630e4f6cf556b781699733e1d28f0296a66d178e49e823f7d54ad');
+    expect(sha(await renderInvoicePdf(toPrintable(discountedWithPeriod), { ...options, embeddedXml: writeCii(discountedWithPeriod) }))).toBe('f8dc19c283ad0d0464e5f8f0c17a54139703ec0b4c53ce4f799577266077f454');
+    expect(sha(await renderInvoicePdf(printable, { ...options, logo: undefined }))).toBe(sha(await renderInvoicePdf(printable, options)));
+  });
+
+  it('draws the logo once, top left of the first page inside 60 by 20 mm, and still prints the name; the same bytes every time', async () => {
+    const image = vi.spyOn(PDFDocument.prototype, 'image');
+    const text = vi.spyOn(PDFDocument.prototype, 'text');
+    try {
+      const a = await renderInvoicePdf(printable, { ...options, logo, embeddedXml: writeCii(domesticStandard) });
+      expect(image).toHaveBeenCalledTimes(1);
+      const [, x, y, box] = image.mock.calls[0] as unknown as [unknown, number, number, { fit: [number, number] }];
+      expect([x, y]).toEqual([20 * (72 / 25.4), 36]);
+      expect(box.fit[0]).toBeCloseTo(60 * (72 / 25.4));
+      expect(box.fit[1]).toBeCloseTo(20 * (72 / 25.4));
+      expect(text.mock.calls.some((call) => String(call[0]).includes(printable.seller.name))).toBe(true);
+      expect(pages(a)).toBe(1);
+      const raw = Buffer.from(a).toString('latin1');
+      expect(raw).toContain('/Subtype /Image');
+      expect(raw).toContain('<pdfaid:part>3</pdfaid:part>');
+      expect(sha(await renderInvoicePdf(printable, { ...options, logo, embeddedXml: writeCii(domesticStandard) }))).toBe(sha(a));
+      expect(sha(a)).not.toBe(sha(await renderInvoicePdf(printable, { ...options, embeddedXml: writeCii(domesticStandard) })));
+    } finally {
+      image.mockRestore();
+      text.mockRestore();
     }
   });
 });

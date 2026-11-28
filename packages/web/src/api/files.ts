@@ -85,3 +85,30 @@ export function uploadReceipt(file: File, options: { kind?: ReceiptKind; onProgr
     request.send(file);
   });
 }
+
+/** Stores an image as the company logo (the server checks type, size and colour model). Resolves with the id of the stored file. */
+export async function uploadLogo(file: File): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch('/api/files/logo', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
+      body: file,
+    });
+  } catch (error) {
+    throw new NetworkError({ cause: error });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  if (!response.ok) {
+    const error = new ApiError(response.status, parseErrorBody(body, response.status, response.headers.get('Retry-After')));
+    if (response.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+    throw error;
+  }
+  return (body as { fileId: string }).fileId;
+}

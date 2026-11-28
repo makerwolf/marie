@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "713503e39512143d";
+export const GENERATED_COMMANDS_VERSION = "f3aaa327ca5eb6da";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -585,6 +585,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -712,6 +713,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -863,6 +865,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -1023,6 +1026,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -1156,6 +1160,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -1290,6 +1295,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -1441,6 +1447,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -1635,6 +1642,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -1994,6 +2002,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -2121,6 +2130,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -2275,6 +2285,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -2438,6 +2449,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -2572,6 +2584,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -2823,6 +2836,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -3035,6 +3049,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -3215,6 +3230,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -3372,6 +3388,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -3794,6 +3811,16 @@ export interface CommandTypes {
       example: string | null;
     };
   };
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
+  "organization_logo.store": {
+    input: {
+      fileName: string;
+      contentBase64: string;
+    };
+    output: {
+      fileId: string;
+    };
+  };
   /** The organization's own data as printed on invoices: legal name, address, VAT ID, tax number, contact data, bank details, footer text. `current` is null until it is set. `missing` lists what an invoice needs and the profile lacks. */
   "organization_profile.get": {
     input: {
@@ -3819,6 +3846,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         id: string;
         validFrom: string;
         createdBy: {
@@ -3845,6 +3873,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         id: string;
         validFrom: string;
         createdBy: {
@@ -3876,6 +3905,7 @@ export interface CommandTypes {
       invoiceFooterText?: string | null;
       defaultPaymentDays?: number | null;
       defaultIncomeAccountId?: string | null;
+      logoFileId?: string | null;
     };
     output: {
       profile: {
@@ -3897,6 +3927,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        logoFileId: string | null;
         id: string;
         validFrom: string;
         createdBy: {
@@ -5327,6 +5358,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "organization_logo.store": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },

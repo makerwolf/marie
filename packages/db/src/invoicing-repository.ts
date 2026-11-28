@@ -30,6 +30,8 @@ import {
   type NewDraft,
   type NewPayment,
   type NumberSequence,
+  type LogoFile,
+  type NewLogoFile,
   type OrganizationProfile,
   type OrganizationProfileFields,
   type OrganizationProfileRepository,
@@ -119,6 +121,7 @@ interface ProfileRow {
   invoice_footer_text: string | null;
   default_payment_days: number | null;
   default_income_account_id: string | null;
+  logo_file_id: string | null;
   created_by_actor_type: string;
   created_by_actor_id: string;
 }
@@ -144,6 +147,7 @@ const toProfile = (row: ProfileRow): OrganizationProfile => ({
   invoiceFooterText: row.invoice_footer_text,
   defaultPaymentDays: row.default_payment_days,
   defaultIncomeAccountId: row.default_income_account_id,
+  logoFileId: row.logo_file_id,
   createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
 });
 
@@ -172,13 +176,38 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
       const row = (
         await sql<ProfileRow>`
           INSERT INTO organization_profile (organization_id, legal_name, address_line1, address_line2, postal_code, city, country, vat_id, tax_number, email, phone, web,
-            bank_account_holder, iban, bic, company_register_number, invoice_footer_text, default_payment_days, default_income_account_id)
+            bank_account_holder, iban, bic, company_register_number, invoice_footer_text, default_payment_days, default_income_account_id, logo_file_id)
           VALUES (${this.#organizationId}, ${f.legalName}, ${f.addressLine1}, ${f.addressLine2}, ${f.postalCode}, ${f.city}, ${f.country}, ${f.vatId}, ${f.taxNumber}, ${f.email}, ${f.phone}, ${f.web},
-            ${f.bankAccountHolder}, ${f.iban}, ${f.bic}, ${f.companyRegisterNumber}, ${f.invoiceFooterText}, ${f.defaultPaymentDays}, ${f.defaultIncomeAccountId})
+            ${f.bankAccountHolder}, ${f.iban}, ${f.bic}, ${f.companyRegisterNumber}, ${f.invoiceFooterText}, ${f.defaultPaymentDays}, ${f.defaultIncomeAccountId}, ${f.logoFileId})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ProfileRow;
       return toProfile(row);
     });
+  }
+
+  registerLogoFile(file: NewLogoFile): Promise<string> {
+    return guarded(async () => {
+      // The hash is the duplicate key of files: the same bytes are the same file.
+      await sql`
+        INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until)
+        VALUES (${this.#organizationId}, ${file.sha256}, ${file.size}, ${file.mimeType}, ${file.originalName}, ${file.storageKey}, 'upload', ${file.retainUntil}::date)
+        ON CONFLICT (organization_id, sha256) DO NOTHING`.execute(this.#db);
+      const row = (await sql<{ id: string }>`SELECT id FROM file WHERE organization_id = ${this.#organizationId} AND sha256 = ${file.sha256}`.execute(this.#db)).rows[0] as { id: string };
+      return row.id;
+    });
+  }
+
+  async logoFile(fileId: string): Promise<LogoFile | undefined> {
+    const row = (
+      await sql<{ id: string; sha256: string; size_bytes: string; mime_type: string; storage_key: string }>`
+        SELECT id, sha256, size_bytes, mime_type, storage_key FROM file WHERE organization_id = ${this.#organizationId} AND id = ${fileId}`.execute(this.#db)
+    ).rows[0];
+    return row === undefined ? undefined : { id: row.id, sha256: row.sha256.trim(), size: Number(row.size_bytes), mimeType: row.mime_type, storageKey: row.storage_key };
+  }
+
+  async isLogo(fileId: string): Promise<boolean> {
+    const row = (await sql`SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId} LIMIT 1`.execute(this.#db)).rows[0];
+    return row !== undefined;
   }
 }
 

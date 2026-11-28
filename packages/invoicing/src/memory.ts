@@ -27,6 +27,7 @@ import type {
   RevisionRecord,
   IssuableType,
   NumberSequence,
+  LogoFile,
   OrganizationProfile,
   OrganizationProfileRepository,
   PaymentState,
@@ -82,6 +83,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const now = options.clock ?? (() => new Date());
   const actor = options.actor ?? { type: 'user', id: 'test-user' };
   const profileRows: OrganizationProfile[] = [];
+  const logoFiles = new Map<string, LogoFile>();
   const contactRows = new Map<string, ContactRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
@@ -98,6 +100,15 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return profile;
     },
     history: async () => [...profileRows].reverse(),
+    registerLogoFile: async (file) => {
+      const known = [...logoFiles.values()].find((candidate) => candidate.sha256 === file.sha256);
+      if (known !== undefined) return known.id;
+      const created = { id: id(), sha256: file.sha256, size: file.size, mimeType: file.mimeType, storageKey: file.storageKey };
+      logoFiles.set(created.id, created);
+      return created.id;
+    },
+    logoFile: async (fileId) => logoFiles.get(fileId),
+    isLogo: async (fileId) => profileRows.some((profile) => profile.logoFileId === fileId),
   };
 
   const contacts: ContactRepository = {

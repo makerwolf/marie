@@ -25,6 +25,7 @@ import {
   describeIssues,
   hasErrors,
   inputOfLine,
+  logoOf,
   materializeLines,
   profileOf,
   requireContact,
@@ -332,7 +333,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...view, number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now });
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, logo: await logoOf(context, profile.logoFileId) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
@@ -378,6 +379,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         }
         const allocation = await documents.allocateNumber('estimate', draft.issueDate);
         const view = { ...viewOf(draft, null), number: allocation.number };
+        const logo = await logoOf(context, organization.logoFileId);
         let bytes: Uint8Array;
         try {
           bytes = await renderer.render({
@@ -385,6 +387,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
             en16931: undefined,
             // A fixed date (the estimate date), so the same snapshot gives the same bytes.
             createdAt: new Date(`${draft.issueDate}T12:00:00Z`),
+            logo,
           });
         } catch (error) {
           throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
