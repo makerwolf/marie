@@ -1,8 +1,8 @@
 # ADR-0020: Bank statements by file import, and matching them to invoices and receipts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
-- Decided by: main session; to be confirmed by the project owner
+- Decided by: project owner (proposed and reviewed by the main session)
 
 ## Context
 

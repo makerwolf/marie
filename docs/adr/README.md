@@ -28,7 +28,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0017](0017-rules-by-date-and-imported-years.md) | Rules by date, form mappings by form version, earlier years imported as booked | Accepted |
 | [0018](0018-web-app-first-slice.md) | Web app, HTTP API and human sign-in: shape of the first slice | Accepted |
 | [0019](0019-reopening-issued-invoices.md) | Issued invoices can be reopened under a policy; every version is kept | Accepted |
-| [0020](0020-bank-statements-and-matching.md) | Bank statements by file import, and matching them to invoices and receipts | Proposed |
+| [0020](0020-bank-statements-and-matching.md) | Bank statements by file import, and matching them to invoices and receipts | Accepted |
 
 ## Template
 
