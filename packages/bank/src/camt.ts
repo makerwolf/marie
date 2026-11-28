@@ -186,7 +186,8 @@ function entryOf(raw: Node, statementCurrency: string | null): ParsedEntry {
     }
   }
   const credit = indicator === 1;
-  const reference = collapse(childText(raw, 'AcctSvcrRef')) ?? collapse(childText(raw, 'NtryRef'));
+  // NtryRef is not used: it is often a running number per statement, which differs between overlapping statements.
+  const reference = collapse(childText(raw, 'AcctSvcrRef'));
   const additional = collapse(childText(raw, 'AddtlNtryInf'));
   const batch = transactions.length > 1;
   let party: Party = { name: null, iban: null };

@@ -28,11 +28,16 @@ export function checkBalance(statement: ParsedStatement): { ok: true } | { ok: f
 
 /**
  * The key a transaction is stored under so that an overlapping import adds only what is new:
- * the bank's reference when the file has one, else a SHA-256 over account, booking date, amount, counterparty IBAN,
- * remittance and the position among identical rows (0 for the first, 1 for the second, ...).
+ * a SHA-256 over account, booking date, amount, counterparty IBAN, remittance, the bank's reference and the position
+ * among identical rows (0 for the first, 1 for the second, ...). The reference alone is not the key: nothing makes a
+ * bank keep it unique over the years, and a reused one would silently drop a real transaction.
  */
 export function dedupeKey(accountId: string, entry: ParsedEntry, positionAmongIdentical: number): string {
-  if (entry.bankReference !== null && entry.bankReference !== '') return entry.bankReference;
-  const parts = [accountId, entry.bookingDate, String(entry.amount), entry.counterpartyIban ?? '', entry.remittance ?? '', String(positionAmongIdentical)];
+  const parts = [accountId, entry.bookingDate, String(entry.amount), entry.counterpartyIban ?? '', entry.remittance ?? '', entry.bankReference ?? '', String(positionAmongIdentical)];
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** What makes two entries of one file "identical" for `dedupeKey`'s position. */
+export function identityOf(entry: ParsedEntry): string {
+  return JSON.stringify([entry.bookingDate, entry.amount, entry.counterpartyIban, entry.remittance, entry.bankReference]);
 }

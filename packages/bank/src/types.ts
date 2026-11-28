@@ -23,7 +23,7 @@ export interface ParsedEntry {
   remittance: string | null;
   /** 'NOTPROVIDED' becomes null. */
   endToEndId: string | null;
-  /** AcctSvcrRef of the entry, else NtryRef. */
+  /** AcctSvcrRef of the entry. */
   bankReference: string | null;
   /** One per TxDtls when the entry is a batch (more than one), else empty. */
   details: ParsedEntryDetail[];

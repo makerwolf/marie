@@ -348,7 +348,10 @@ describe('dedupeKey', () => {
   };
 
   it('uses the bank reference when there is one', () => {
-    expect(dedupeKey('acc', { ...base, bankReference: 'REF-9' }, 0)).toBe('REF-9');
+    const withRef = dedupeKey('acc', { ...base, bankReference: 'REF-9' }, 0);
+    expect(withRef).toMatch(/^[0-9a-f]{64}$/);
+    // a reused reference on another day is another transaction
+    expect(dedupeKey('acc', { ...base, bankReference: 'REF-9', bookingDate: '2025-03-01' }, 0)).not.toBe(withRef);
   });
 
   it('separates identical rows by position and stays stable', () => {

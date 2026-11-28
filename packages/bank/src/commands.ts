@@ -15,7 +15,7 @@ import { BANK_ACCOUNT_STORE, organizationOf, type BankAccount } from '@marie/led
 import { z } from 'zod';
 import { parseCamt053 } from './camt.js';
 import { parseCsv, previewCsv } from './csv.js';
-import { checkBalance, dedupeKey, detectFormat } from './helpers.js';
+import { checkBalance, dedupeKey, detectFormat, identityOf } from './helpers.js';
 import {
   BANK_STATEMENT_STORE,
   BankError,
@@ -477,13 +477,10 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
               skippedZero += 1;
               continue;
             }
-            let position = 0;
-            if (entry.bankReference === null || entry.bankReference === '') {
-              // Identical rows of one file are told apart by their order; the same rows in another overlapping file get the same positions.
-              const group = JSON.stringify([entry.bookingDate, entry.amount, entry.counterpartyIban, entry.remittance]);
-              position = positions.get(group) ?? 0;
-              positions.set(group, position + 1);
-            }
+            // Identical rows of one file are told apart by their order; the same rows in another overlapping file get the same positions.
+            const group = identityOf(entry);
+            const position = positions.get(group) ?? 0;
+            positions.set(group, position + 1);
             keyed.push({ entry, key: dedupeKey(account.id, entry, position) });
           }
         }
