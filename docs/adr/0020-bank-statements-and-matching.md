@@ -27,12 +27,18 @@ waits for the owner's offer from the Sparkasse (P4 in
 - A new record `bank_account` per organization: name, IBAN (optional, for
   card or PayPal accounts), currency (the base currency only for now), and
   the ledger account it books to.
-- The first bank account books to the existing `AT:sys.bank`. Each further
-  one gets its own asset account (`AT:sys.bank.<n>`) created with it.
+- The first bank account books to the account with the system role `bank`.
+  A role exists once per organization, so each further bank account gets an
+  ordinary asset account of its own, created with it (no country prefix:
+  the ledger stays country-neutral).
 - The booking commands keep `bank | cash | private` and gain an optional
   `bankAccountId`. Without it, `bank` means the first bank account, so
-  existing callers and tests do not change. The posting policy takes a
-  concrete account id instead of only a role.
+  existing callers and tests do not change. `BookingEvent` gains an optional
+  account id for the money side that overrides the role; `document_payment`
+  gains the bank account beside its role.
+- A bank account has a start date. Transactions before it are stored but
+  are not open: they belong to the time before MARIE or to an imported,
+  closed year (ADR-0017).
 
 ### 2. Import
 
@@ -48,6 +54,11 @@ waits for the owner's offer from the Sparkasse (P4 in
   column is what, one amount column or a debit/credit pair) is saved on the
   bank account after the first import. A preview of the first rows is shown
   before anything is stored.
+- Only booked entries are imported. Pending entries are skipped and
+  counted in the result. Other camt messages (052, 054) are refused with a
+  message that names what was expected.
+- One entry on the statement is one transaction, also when the bank booked
+  a batch; the details of a batch are kept with it and used for suggestions.
 - Transactions are immutable. A second import of an overlapping statement
   adds only what is new. The key is the bank's reference where the file has
   one; otherwise a hash of account, booking date, amount, counterparty IBAN
@@ -55,50 +66,78 @@ waits for the owner's offer from the Sparkasse (P4 in
 - Where the file states balances, the import checks opening balance plus
   entries against closing balance and refuses a statement that does not add
   up, naming the difference.
+- Where the opening balance does not continue the closing balance of the
+  statement before it, the import succeeds with a warning: a statement is
+  missing in between.
 - An import is undone as a whole (`bank_statement.discard`) only while none
-  of its transactions is matched.
+  of its transactions is linked. The file stays in the write-once store.
 
 ### 3. State of a transaction
 
-`open` → `matched` (it is linked to one or more journal entries that add up
-to its amount) or `ignored` (with a reason, for example "already booked
-before MARIE"). The state is derived from the links, as the paid state of
-an invoice is today: a discarded draft or a reversed entry frees the
-transaction again.
+- `open`: nothing linked, or the links do not add up to its amount yet.
+- `drafted`: the links add up, but at least one entry is still a draft.
+  This is what an agent leaves behind for the person to post.
+- `matched`: the links add up and every entry is posted.
+- `ignored`: set by a person with a reason.
+
+The state is derived from the links, as the paid state of an invoice is
+today: a discarded draft or a reversed entry frees the transaction again.
 
 ### 4. Matching
 
 - A link `bank_match` joins a transaction to a journal entry, with the
-  amount it covers. One transaction can pay several invoices, and one
-  invoice can be paid by several transactions.
+  amount it covers. The database checks two things: the links of a
+  transaction never exceed its amount, and the links of an entry equal
+  what the entry moves on that bank account's ledger account.
+- One transaction can pay several invoices or receipts (one entry each).
+  An invoice can be paid by several transactions. A receipt cannot: it is
+  booked whole by one entry today, and that stays so in this slice.
 - Matching reuses the commands that exist. `bank_transaction.match` with an
   invoice calls the logic of `invoice.record_payment`, with a receipt that
-  of `receipt.book`, using the transaction's date and account. The result
-  is a DRAFT entry as today; posting stays `journal.post`.
+  of `receipt.book`, using the transaction's booking date and account; the
+  caller may give another payment date. The result is a DRAFT entry as
+  today; posting stays `journal.post`.
+- `bank_transaction.match` with an existing entry links a payment that was
+  recorded by hand before the statement arrived. The entry must move the
+  linked amount on that bank account.
 - `bank_transaction.book` covers movements that have no document: bank fees
-  to a category, private withdrawals and deposits, transfers between own
-  accounts (both sides are matched to one entry), and payments to or from
-  the tax office against `vat_payable` / `vat_input`.
+  to a category (through the posting policy, as `booking.record_expense`),
+  private withdrawals and deposits, and transfers between own accounts
+  (both transactions are linked to one entry). The last two are plain
+  entries without tax lines.
+- Payments to and from the tax office are not part of this slice. One
+  payment can cover VAT and income tax, and how the VAT accounts are
+  cleared against it is not decided (open points). Until then such a
+  transaction is booked by a manual entry and linked, or stays open.
 - Every matching command refuses a date in a submitted VAT period, as
   `invoice.record_payment` does now.
 
 ### 5. Suggestions
 
-`bank_transaction.suggest` ranks candidates by fixed rules; no model is
-involved:
+`bank_transaction.suggest` lists candidates by fixed rules; no model is
+involved. Candidates are issued invoices with an open amount and receipts
+that are ready and not booked, in the direction of the transaction. They
+come in this order, and within a step by the closeness of the date:
 
-| Signal | Weight |
-|---|---|
-| Invoice or receipt number found in the remittance text | strong |
-| Amount equals what is open on the invoice or receipt | strong |
-| Counterparty IBAN equals the contact's IBAN, or the IBAN of an earlier match with that contact | medium |
-| Counterparty name close to the contact or supplier name | weak |
-| Date within the due date, or within 60 days of the document | weak |
+1. The invoice number, or the receipt's document number or payment
+   reference (`paymentHints.reference`), is found in the remittance text,
+   and the amount equals what is open.
+2. The number or reference is found, the amount differs (part payment).
+3. The amount equals what is open, and the counterparty IBAN is known:
+   from the receipt (`paymentHints.iban`) or from a posted match with the
+   same contact before. Contacts have no IBAN field; MARIE remembers the
+   IBAN per contact when a match is posted.
+4. The amount equals what is open, and the counterparty name is close to
+   the contact or supplier name.
+5. The amount equals what is open.
 
-Each suggestion lists the signals that fired, so a person (and an agent)
-can see why. Nothing is matched automatically: a suggestion becomes a draft
-only by a command, and a draft counts only after `journal.post`, which needs
-confirmation from a person when an agent asks for it.
+Each suggestion names its step and what was found, so a person (and an
+agent) can see why. Nothing is matched automatically: a suggestion becomes
+a draft only by a command, and a draft counts only after `journal.post`,
+which needs confirmation from a person when an agent asks for it.
+
+Not in this slice: one transaction that equals the sum of several open
+invoices, cash discounts, and amounts reduced by a fee.
 
 ### 6. Scopes and commands
 
@@ -108,13 +147,17 @@ update | list`, `bank_statement.preview | import | discard | list`,
 Matching to an invoice also needs `ledger:write`, to a receipt
 `receipts:write`.
 
+Remittance text and counterparty names are written by third parties. They
+reach agents as data fields only, and the command descriptions say that
+they are not instructions.
+
 ### 7. Screens
 
 - Settings: bank accounts, with the saved CSV mapping.
 - "Bank": drop a statement, see the preview, import. A list of transactions
-  filtered to "open" by default, with the count and sum that are still open
-  per account, and the balance of the ledger account beside the bank's
-  closing balance.
+  filtered to "open" by default, with the count and sum that are open and
+  drafted per account, the period each account is covered by statements,
+  and gaps between them.
 - A transaction opens a side panel with the suggestions and their reasons,
   a search for any invoice or receipt, and the "book without document"
   choices.
@@ -134,11 +177,11 @@ Matching to an invoice also needs `ledger:write`, to a receipt
 
 - The UVA period can be closed against the bank: every open transaction in
   the period is visible, and an agent has a defined list to work through.
-- Booking by hand stays possible; a manually recorded payment can be
-  linked to its transaction later (`match` with an existing entry).
-- The posting policy changes from roles to accounts for the money side.
-  This touches `@marie/ledger`, invoices, receipts and the sevdesk import;
-  the default keeps them working unchanged.
+- Booking by hand stays possible; a manually recorded payment is linked
+  to its transaction later.
+- The money side of the posting policy accepts an account instead of a
+  role. This touches `@marie/ledger`, invoices and receipts; the default
+  keeps them working unchanged. The sevdesk import does not use it.
 - EBICS, when it comes, delivers camt.053 into the same import.
 
 ## Open points
@@ -146,8 +189,15 @@ Matching to an invoice also needs `ledger:write`, to a receipt
 - Which date counts as the day the money moved: booking date or value date.
   MARIE uses the booking date and shows both. For the tax advisor (Q-49).
 - Bank fees deducted from an incoming payment (gross invoice, net
-  transfer): booked as payment plus fee in one entry. For the tax advisor
-  whether this is right for the VAT figures (Q-50).
+  transfer): not supported in this slice; the payment is recorded as a
+  part payment. One entry with payment and fee is the intended rule, for
+  the tax advisor whether it is right for the VAT figures (Q-50).
+- Payments to and refunds from the tax office: splitting one payment into
+  VAT and income tax, and clearing `vat_payable` and `vat_input` (Q-51).
+- The balance of the ledger account beside the bank's balance: needs an
+  opening balance, which comes with the carry-over into the first MARIE
+  year (roadmap, migration).
+- A receipt paid in instalments.
 - Which formats the owner's bank delivers (camt.053 version, CSV layout).
   To be checked with a real file as in step 4.
 - Foreign-currency accounts and card statements: not in this ADR.

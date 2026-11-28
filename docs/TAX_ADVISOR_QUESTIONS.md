@@ -67,7 +67,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 7 | E 1a categories and lines | Q-24 to Q-29 |
 | 8 | Deductibility and fixed assets | Q-30 to Q-32 |
 | 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
-| 10 | Booking incoming receipts and bank movements | Q-37 to Q-39, Q-49, Q-50 |
+| 10 | Booking incoming receipts and bank movements | Q-37 to Q-39, Q-49 to Q-51 |
 | 11 | Invoices | Q-40, Q-48 |
 | 12 | Kleinunternehmer | Q-41, Q-42 |
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
@@ -831,11 +831,29 @@ The first user is the project owner, a sole proprietor in Austria:
   amount? Or is the invoice only partly paid, with VAT owed on what arrived?
 - **Why it matters.** Matching a bank transaction to an invoice needs one
   rule for this case (ADR-0020).
-- **What MARIE currently assumes.** Full amount received, fee as an
-  expense without VAT, one entry.
+- **What MARIE currently assumes.** Nothing is built yet. Until it is, the
+  amount that arrived is a part payment and the rest stays open. Intended:
+  full amount received, fee as an expense without VAT, one entry.
 - **Source MARIE relies on.** None checked **[?]**.
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
 - **Priority.** B
+
+### Q-51 Booking payments to and refunds from the tax office
+
+- **Question.** MARIE keeps VAT owed and input VAT on two accounts that
+  are no income and no expense. (a) When the amount of a UVA is paid, is
+  it right to clear both accounts for that period against the bank, so
+  that the payment touches neither income nor expense? (b) One transfer to
+  the tax office can cover VAT and income tax prepayments: is the income
+  tax part a private withdrawal? (c) How is a credit on the tax account
+  that is used for another tax, and never paid out, to be shown?
+- **Why it matters.** Without a rule, transfers to the tax office stay
+  unbooked when bank statements are matched (ADR-0020).
+- **What MARIE currently assumes.** Nothing; such transfers are booked by
+  a manual entry.
+- **Source MARIE relies on.** None checked **[?]**.
+- **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
+- **Priority.** A
 
 ## 11. Invoices
 
