@@ -15,7 +15,13 @@
       "path": "../files"
     },
     {
+      "path": "../invoicing"
+    },
+    {
       "path": "../ledger"
+    },
+    {
+      "path": "../receipts"
     }
   ]
 }

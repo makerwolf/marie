@@ -415,7 +415,7 @@ describe('bank statement commands (in memory)', () => {
     expect((await run(env, 'bank_transaction.list', { order: 'newest', limit: 2, afterId: listed['nextAfterId'] }))['transactions'].map((t: { id: string }) => t.id)).toEqual([first?.['id']]);
     // the totals count open ones only, whatever the filter says, and cover all stored dates
     expect(listed['accounts']).toEqual([
-      { bankAccountId: account.id, openCredits: { count: 1, sum: 10000 }, openDebits: { count: 1, sum: -6250 }, firstBookingDate: '2025-01-10', lastBookingDate: '2025-02-03' },
+      { bankAccountId: account.id, openCredits: { count: 1, sum: 10000 }, openDebits: { count: 1, sum: -6250 }, draftedCredits: { count: 0, sum: 0 }, draftedDebits: { count: 0, sum: 0 }, firstBookingDate: '2025-01-10', lastBookingDate: '2025-02-03' },
     ]);
 
     expect(await run(env, 'bank_transaction.unignore', { id: first?.['id'] })).toMatchObject({ transaction: { state: 'open', ignoredReason: null, ignoredAt: null, ignoredBy: null } });

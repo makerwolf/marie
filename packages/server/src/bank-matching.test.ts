@@ -1,0 +1,576 @@
+/**
+ * Matching bank transactions to the books (ADR-0020, sections 3 to 6) over in-memory stores with the real Austrian module:
+ * the derived state through draft, post, reverse and discard, invoices paid by several transactions and several invoices paid
+ * by one, receipts, entries recorded by hand, bookings without a document, transfers, suggestions, and every rejection.
+ * The database guards and the PostgreSQL repository are in bank-matching.db.test.ts (packages/db).
+ */
+import type { NewBankTransaction } from '@marie/bank';
+import { encodeBase64 } from '@marie/files';
+import { samplePdf } from '@marie/files/testing';
+import type { Account, BankAccount } from '@marie/ledger';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PROFILE, agent, austria, context, refused, run, setup, user, type Env } from './invoicing-setup.js';
+import type { Actor } from '@marie/core';
+
+const bankOnly: Actor = { type: 'user', id: 'u2', scopes: new Set(['bank:read', 'bank:write']) };
+const withLedger: Actor = { type: 'user', id: 'u3', scopes: new Set(['bank:read', 'bank:write', 'ledger:write']) };
+const readOnly: Actor = { type: 'user', id: 'u4', scopes: new Set(['bank:read']) };
+
+describe('bank matching (in memory, Austrian module)', () => {
+  let env: Env;
+  let main: BankAccount;
+  let second: BankAccount;
+  const accounts: Record<string, Account> = {};
+  let contactId: string;
+
+  async function seed(bankAccountId: string, rows: Array<Partial<NewBankTransaction> & { amount: number; bookingDate: string }>) {
+    const file = await env.statements.insertFile({ sha256: crypto.randomUUID(), size: 1, mimeType: 'text/csv', originalName: 'statement.csv', storageKey: crypto.randomUUID(), source: 'upload', retainUntil: '2036-12-31' });
+    const statement = await env.statements.insertStatement({ bankAccountId, fileId: file.id, format: 'csv', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null });
+    await env.statements.markImported(statement.id, { periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null, entryCount: rows.length, addedCount: rows.length, duplicateCount: 0, skippedPending: 0, warnings: [] });
+    const created = await env.statements.insertTransactions(
+      rows.map((row) => ({ bankAccountId, statementId: statement.id, dedupeKey: crypto.randomUUID(), valueDate: null, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittance: null, endToEndId: null, bankReference: null, details: [], ...row })),
+    );
+    return { statement, transactions: created };
+  }
+  const one = async (row: Partial<NewBankTransaction> & { amount: number; bookingDate: string }, bankAccountId = main.id) => (await seed(bankAccountId, [row])).transactions[0] as { id: string; statementId: string };
+
+  /** An issued invoice of one line: net, 20 % VAT. */
+  async function issued(net: number, extra: Record<string, unknown> = {}, forContact = contactId) {
+    const draft = await run(env, 'invoice.draft.create', { contactId: forContact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }], ...extra });
+    return run(env, 'invoice.issue', { id: draft['id'] });
+  }
+  const view = async (id: string, actor: Actor = user) => (await run(env, 'bank_transaction.get', { id }, actor))['transaction'] as Record<string, any>;
+  const match = (id: string, target: Record<string, unknown>, extra: Record<string, unknown> = {}, actor: Actor = user) => run(env, 'bank_transaction.match', { id, target, ...extra }, actor);
+  const book = (id: string, booking: Record<string, unknown>, extra: Record<string, unknown> = {}, actor: Actor = user) => run(env, 'bank_transaction.book', { id, booking, ...extra }, actor);
+  const post = (entryId: string) => run(env, 'journal.post', { id: entryId });
+  const failing = (name: string, input: unknown, actor: Actor = user) => refused(env, name, input, actor);
+  const fee = (net: number, tax: number) => ({ kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net, tax }] });
+
+  /** A receipt that is ready to book: one expense line, 20 % VAT. */
+  async function readyReceipt(extra: Record<string, unknown> = {}, kind: 'invoice' | 'credit_note' = 'invoice') {
+    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf(`r${Math.random()}`)) });
+    const id = captured['receipt'].id as string;
+    await run(env, 'receipt.update', {
+      id,
+      kind,
+      supplierName: 'Papier Müller GmbH',
+      documentNumber: 'ER-2026-77',
+      issueDate: '2026-05-03',
+      currency: 'EUR',
+      netTotal: 100_00,
+      taxTotal: 20_00,
+      grossTotal: 120_00,
+      lines: [{ description: 'Papier', accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+      ...extra,
+    });
+    await run(env, 'receipt.mark_ready', { id });
+    return id;
+  }
+
+  beforeEach(async () => {
+    env = setup();
+    await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+    for (const account of await env.ledger.listAccounts({ activeOnly: false })) accounts[account.templateKey ?? account.key] = account;
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    await run(env, 'organization_profile.set', PROFILE);
+    main = (await run(env, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' }))['bankAccount'] as BankAccount;
+    second = (await run(env, 'bank_account.create', { name: 'PayPal', startDate: '2026-01-01' }))['bankAccount'] as BankAccount;
+    contactId = (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+  });
+
+  it('registers consistently with the scopes and risk classes of the brief', () => {
+    expect(env.registry.problems()).toEqual([]);
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^bank_transaction\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    expect(byName).toMatchObject({
+      'bank_transaction.match': ['bank:write', 'draft'],
+      'bank_transaction.unmatch': ['bank:write', 'draft'],
+      'bank_transaction.book': ['bank:write', 'draft'],
+      'bank_transaction.suggest': ['bank:read', 'read'],
+    });
+    for (const name of ['bank_transaction.list', 'bank_transaction.get', 'bank_transaction.suggest', 'bank_transaction.match', 'bank_transaction.book', 'bank_transaction.unmatch']) {
+      expect(env.registry.get(name)?.description, name).toMatch(/third parties|written by third parties/);
+    }
+    expect(env.registry.get('bank_transaction.unmatch')?.description).toMatch(/journal\.draft\.discard/);
+    expect(env.registry.get('bank_transaction.unmatch')?.description).toMatch(/journal\.reverse/);
+  });
+
+  describe('an invoice paid by a transaction: the state follows the entry', () => {
+    it('open, drafted, matched on posting, open again on reversal; the invoice follows', async () => {
+      const invoice = await issued(1000_00);
+      const t = await one({ amount: 1200_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH', remittance: `Rechnung ${invoice['number']}` });
+      expect((await view(t.id))).toMatchObject({ state: 'open', matchedAmount: 0, openAmount: 1200_00, links: [] });
+
+      const suggested = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'];
+      expect(suggested[0]).toMatchObject({ kind: 'invoice', id: invoice['id'], number: invoice['number'], openAmount: 1200_00, step: 1 });
+      expect(suggested[0].reasons.map((r: { code: string }) => r.code)).toEqual(['number_in_remittance', 'amount_equal', 'name_close', 'date_distance']);
+
+      const matched = await match(t.id, { invoiceId: invoice['id'] });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 1200_00, openAmount: 0 });
+      const entry = matched['entry'];
+      expect(entry).toMatchObject({ status: 'draft', entryDate: '2026-05-20' });
+      expect(entry.lines.find((l: { accountId: string }) => l.accountId === main.ledgerAccountId)).toMatchObject({ amount: 1200_00 });
+      expect(matched['transaction'].links).toEqual([
+        expect.objectContaining({ entryId: entry.id, entryStatus: 'draft', amount: 1200_00, invoice: { id: invoice['id'], number: invoice['number'] }, receiptId: null }),
+      ]);
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['payments'][0]).toMatchObject({ bankAccountId: main.id, paymentDate: '2026-05-20' });
+
+      await post(entry.id);
+      expect(await view(t.id)).toMatchObject({ state: 'matched', links: [expect.objectContaining({ entryStatus: 'posted' })] });
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['status']).toBe('paid');
+
+      const reversal = await run(env, 'journal.reverse', { id: entry.id });
+      const after = await view(t.id);
+      expect(after).toMatchObject({ state: 'open', matchedAmount: 0, openAmount: 1200_00 });
+      // the link to the reversed entry stays as history, marked so
+      expect(after.links).toEqual([expect.objectContaining({ entryId: entry.id, entryStatus: 'reversed' })]);
+      expect(reversal['reversesEntryId']).toBe(entry.id);
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['status']).toBe('issued');
+      // and the transaction can be matched again
+      const again = await match(t.id, { invoiceId: invoice['id'] });
+      expect(again['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 1200_00 });
+    });
+
+    it('discarding the draft frees the transaction and removes the link', async () => {
+      const invoice = await issued(1000_00);
+      const t = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      const matched = await match(t.id, { invoiceId: invoice['id'] }, { paymentDate: '2026-05-21' });
+      expect(matched['entry'].entryDate).toBe('2026-05-21');
+      await run(env, 'journal.draft.discard', { id: matched['entry'].id });
+      expect(await view(t.id)).toMatchObject({ state: 'open', links: [], matchedAmount: 0 });
+    });
+
+    it('an invoice paid by two transactions, and one transaction paying two invoices', async () => {
+      const big = await issued(1000_00);
+      const small = await issued(250_00);
+      const t1 = await one({ amount: 500_00, bookingDate: '2026-05-20' });
+      const t2 = await one({ amount: 1000_00, bookingDate: '2026-05-21' });
+
+      // 500 of 1200: the transaction is covered, the invoice is not
+      const first = await match(t1.id, { invoiceId: big['id'] });
+      expect(first['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 500_00 });
+      // the second transaction (1000) pays the rest of the first invoice (700) by default and then the second invoice (300): one transaction, two entries
+      const toBig = await match(t2.id, { invoiceId: big['id'] });
+      expect(toBig['transaction']).toMatchObject({ state: 'open', matchedAmount: 700_00, openAmount: 300_00 });
+      const toSmall = await match(t2.id, { invoiceId: small['id'] });
+      expect(toSmall['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 1000_00, openAmount: 0 });
+      expect(toSmall['transaction'].links.map((l: { amount: number; invoice: { number: string } }) => [l.amount, l.invoice.number])).toEqual([[700_00, big['number']], [300_00, small['number']]]);
+
+      await post(first['entry'].id);
+      expect(await view(t1.id)).toMatchObject({ state: 'matched' });
+      await post(toBig['entry'].id);
+      expect(await view(t2.id)).toMatchObject({ state: 'drafted' });
+      await post(toSmall['entry'].id);
+      expect(await view(t2.id)).toMatchObject({ state: 'matched' });
+      expect((await run(env, 'invoice.get', { id: big['id'] }))['document']['status']).toBe('paid');
+      expect((await run(env, 'invoice.get', { id: small['id'] }))['document']['status']).toBe('paid');
+    });
+
+    it('takes an explicit amount, refuses more than is left or open, and a debit', async () => {
+      const invoice = await issued(1000_00);
+      const t = await one({ amount: 500_00, bookingDate: '2026-05-20' });
+      const debit = await one({ amount: -50_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { invoiceId: invoice['id'], amount: 600_00 } })).toMatchObject({ reason: 'domain_error', code: 'amount_exceeds_remaining' });
+      expect((await failing('bank_transaction.match', { id: t.id, target: { invoiceId: invoice['id'], amount: 600_00 } })).details).toMatch(/600\.00.*500\.00/);
+      expect(await failing('bank_transaction.match', { id: debit.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'wrong_direction' });
+      const bigger = await one({ amount: 2000_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: bigger.id, target: { invoiceId: invoice['id'], amount: 1300_00 } })).toMatchObject({ code: 'overpayment' });
+      const partly = await match(t.id, { invoiceId: invoice['id'], amount: 200_00 });
+      expect(partly['transaction']).toMatchObject({ state: 'open', matchedAmount: 200_00, openAmount: 300_00 });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { invoiceId: crypto.randomUUID() } })).toMatchObject({ code: 'unknown_invoice' });
+    });
+
+    it('refuses a transaction that is ignored, before the start date, or covered; a draft invoice, and a tax point in a submitted period', async () => {
+      const invoice = await issued(1000_00);
+      const ignored = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      await run(env, 'bank_transaction.ignore', { id: ignored.id, reason: 'private' });
+      expect(await failing('bank_transaction.match', { id: ignored.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'transaction_ignored' });
+      const before = await one({ amount: 1200_00, bookingDate: '2025-12-30' });
+      expect(await failing('bank_transaction.match', { id: before.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'transaction_before_start' });
+      const covered = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      await match(covered.id, { invoiceId: invoice['id'] });
+      expect(await failing('bank_transaction.match', { id: covered.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'transaction_covered' });
+
+      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const other = await one({ amount: 120_00, bookingDate: '2026-05-21' });
+      expect(await failing('bank_transaction.match', { id: other.id, target: { invoiceId: draft['id'] } })).toMatchObject({ code: 'wrong_status' });
+
+      // a submitted VAT period of June: a payment dated in it is refused, whatever the transaction says
+      const form = austria.forms.versions('2026-06-10').find((version) => version.purpose === 'periodic_vat_return');
+      const filing = await env.filings.create({ formKey: (form as { formKey: string }).formKey, formVersion: (form as { version: string }).version, periodKind: 'month', periodStart: '2026-06-01', periodEnd: '2026-06-30', lines: [], summary: [], diagnostics: { problems: [] } as never, correctsFilingId: null, actor: { type: 'user', id: 'u1' } });
+      await env.filings.markSubmitted(filing.id, { submittedOn: '2026-07-10', actor: { type: 'user', id: 'u1' } });
+      const june = await one({ amount: 120_00, bookingDate: '2026-06-12' });
+      const second = await issued(100_00);
+      expect(await failing('bank_transaction.match', { id: june.id, target: { invoiceId: second['id'] } })).toMatchObject({ code: 'period_filed' });
+      expect(await failing('bank_transaction.match', { id: other.id, target: { invoiceId: second['id'] }, paymentDate: '2026-06-30' })).toMatchObject({ code: 'period_filed' });
+      expect(await failing('bank_transaction.book', { id: june.id, booking: { kind: 'private' } })).toMatchObject({ code: 'period_filed' });
+      expect(await view(june.id)).toMatchObject({ state: 'open', links: [] });
+    });
+  });
+
+  describe('scopes beyond bank:write', () => {
+    it('invoices, entries and bookings need ledger:write, receipts receipts:write; bank:read may suggest', async () => {
+      const invoice = await issued(1000_00);
+      const receiptId = await readyReceipt();
+      const credit = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      const debit = await one({ amount: -120_00, bookingDate: '2026-05-20' });
+      const forbidden = (result: { code?: string; details?: string }) => expect(result).toMatchObject({ reason: 'domain_error', code: 'missing_scope' });
+      forbidden(await failing('bank_transaction.match', { id: credit.id, target: { invoiceId: invoice['id'] } }, bankOnly));
+      forbidden(await failing('bank_transaction.match', { id: credit.id, target: { entryId: crypto.randomUUID() } }, bankOnly));
+      forbidden(await failing('bank_transaction.match', { id: debit.id, target: { receiptId } }, withLedger));
+      forbidden(await failing('bank_transaction.book', { id: debit.id, booking: { kind: 'private' } }, bankOnly));
+      expect((await failing('bank_transaction.match', { id: credit.id, target: { invoiceId: invoice['id'] } }, bankOnly)).details).toMatch(/Forbidden.*ledger:write/);
+      expect(await failing('bank_transaction.match', { id: credit.id, target: { invoiceId: invoice['id'] } }, readOnly)).toMatchObject({ reason: 'forbidden' });
+      expect((await run(env, 'bank_transaction.suggest', { id: credit.id }, readOnly))['suggestions']).toHaveLength(1);
+      // nothing was stored by the refusals
+      expect(await view(credit.id)).toMatchObject({ state: 'open', links: [] });
+      // an agent with the scopes may; the entry is a draft that a person posts
+      const asAgent: Actor = { ...agent, scopes: new Set([...agent.scopes, 'bank:read', 'bank:write']) };
+      expect((await match(credit.id, { invoiceId: invoice['id'] }, {}, asAgent))['entry']).toMatchObject({ status: 'draft' });
+    });
+  });
+
+  describe('a receipt paid by a transaction', () => {
+    it('books the receipt whole, as receipt.book does, and links the entry; reversal frees both', async () => {
+      const receiptId = await readyReceipt();
+      const t = await one({ amount: -120_00, bookingDate: '2026-05-12', counterpartyName: 'Papier Müller GmbH', remittance: 'ER-2026-77' });
+      const suggested = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'];
+      expect(suggested[0]).toMatchObject({ kind: 'receipt', id: receiptId, number: 'ER-2026-77', openAmount: 120_00, step: 1 });
+
+      const matched = await match(t.id, { receiptId });
+      expect(matched['entry']).toMatchObject({ status: 'draft', entryDate: '2026-05-12', sourceType: 'receipt' });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: -120_00, openAmount: 0 });
+      expect(matched['transaction'].links[0]).toMatchObject({ amount: -120_00, receiptId, invoice: null });
+      const receipt = (await run(env, 'receipt.get', { id: receiptId }))['receipt'] ?? (await run(env, 'receipt.get', { id: receiptId }));
+      expect(receipt).toMatchObject({ status: 'ready', journalEntryId: matched['entry'].id });
+      await post(matched['entry'].id);
+      expect(await view(t.id)).toMatchObject({ state: 'matched' });
+      expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('booked');
+      await run(env, 'journal.reverse', { id: matched['entry'].id });
+      expect(await view(t.id)).toMatchObject({ state: 'open' });
+      expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('ready');
+    });
+
+    it('a credit note needs a credit; an expense needs a debit; the amounts are named when they do not fit', async () => {
+      const expense = await readyReceipt();
+      const note = await readyReceipt({ documentNumber: 'GS-5' }, 'credit_note');
+      const credit = await one({ amount: 120_00, bookingDate: '2026-05-12' });
+      const debit = await one({ amount: -120_00, bookingDate: '2026-05-12' });
+      const small = await one({ amount: -50_00, bookingDate: '2026-05-12' });
+      const wrong = await failing('bank_transaction.match', { id: credit.id, target: { receiptId: expense } });
+      expect(wrong).toMatchObject({ code: 'wrong_direction' });
+      expect(wrong.details).toMatch(/-120\.00.*120\.00/);
+      expect(await failing('bank_transaction.match', { id: debit.id, target: { receiptId: note } })).toMatchObject({ code: 'wrong_direction' });
+      const tooSmall = await failing('bank_transaction.match', { id: small.id, target: { receiptId: expense } });
+      expect(tooSmall).toMatchObject({ code: 'amount_exceeds_remaining' });
+      expect(tooSmall.details).toMatch(/-120\.00.*-50\.00/);
+      const matched = await match(credit.id, { receiptId: note });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 120_00 });
+      // a transaction that is partly covered leaves a smaller remainder for the next receipt
+      expect(await failing('bank_transaction.match', { id: credit.id, target: { receiptId: note } })).toMatchObject({ code: 'transaction_covered' });
+    });
+
+    it('refuses a receipt that is not ready or booked already, and one that is unknown', async () => {
+      const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('x')) });
+      const t = await one({ amount: -120_00, bookingDate: '2026-05-12' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { receiptId: captured['receipt'].id } })).toMatchObject({ code: 'wrong_status' });
+      const ready = await readyReceipt();
+      await match(t.id, { receiptId: ready });
+      const t2 = await one({ amount: -120_00, bookingDate: '2026-05-13' });
+      expect(await failing('bank_transaction.match', { id: t2.id, target: { receiptId: ready } })).toMatchObject({ code: 'already_booked' });
+      expect(await failing('bank_transaction.match', { id: t2.id, target: { receiptId: crypto.randomUUID() } })).toMatchObject({ code: 'not_found' });
+    });
+  });
+
+  describe('an entry that exists already', () => {
+    async function handPaid(amount: number, bankAccountId?: string) {
+      const invoice = await issued(1000_00);
+      const paid = await run(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-05-18', amount, account: 'bank', ...(bankAccountId !== undefined && { bankAccountId }) });
+      return { invoice, entry: paid['entry'] };
+    }
+
+    it('links a payment recorded by hand, whole or in parts, and takes the transactions to the entry', async () => {
+      const { invoice, entry } = await handPaid(1200_00);
+      await post(entry.id);
+      const t1 = await one({ amount: 500_00, bookingDate: '2026-05-20' });
+      const t2 = await one({ amount: 900_00, bookingDate: '2026-05-21' });
+      const first = await match(t1.id, { entryId: entry.id });
+      expect(first['transaction']).toMatchObject({ state: 'matched', matchedAmount: 500_00, links: [expect.objectContaining({ entryId: entry.id, entryStatus: 'posted', invoice: { id: invoice['id'], number: invoice['number'] } })] });
+      // 700 of the entry are free: the default is the smaller of 900 and 700
+      const second = await match(t2.id, { entryId: entry.id });
+      expect(second['transaction']).toMatchObject({ state: 'open', matchedAmount: 700_00, openAmount: 200_00 });
+      const t3 = await one({ amount: 10_00, bookingDate: '2026-05-22' });
+      expect(await failing('bank_transaction.match', { id: t3.id, target: { entryId: entry.id } })).toMatchObject({ code: 'amount_exceeds_entry' });
+      expect(await failing('bank_transaction.match', { id: t1.id, target: { entryId: entry.id } })).toMatchObject({ code: 'transaction_covered' });
+    });
+
+    it('refuses an explicit amount above what is left, above what the entry has free, and a link twice', async () => {
+      const { entry } = await handPaid(300_00);
+      const t = await one({ amount: 1000_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: entry.id, amount: 400_00 } })).toMatchObject({ code: 'amount_exceeds_entry' });
+      const done = await match(t.id, { entryId: entry.id, amount: 100_00 });
+      expect(done['transaction']).toMatchObject({ state: 'open', matchedAmount: 100_00 });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: entry.id } })).toMatchObject({ code: 'already_linked' });
+      const small = await one({ amount: 50_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: small.id, target: { entryId: entry.id, amount: 80_00 } })).toMatchObject({ code: 'amount_exceeds_remaining' });
+    });
+
+    it('refuses a reversed entry, a reversal, an entry of another bank account, the wrong direction and an unknown entry', async () => {
+      const { entry } = await handPaid(1200_00);
+      await post(entry.id);
+      const reversal = await run(env, 'journal.reverse', { id: entry.id });
+      const t = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: entry.id } })).toMatchObject({ code: 'entry_not_linkable' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: reversal['id'] } })).toMatchObject({ code: 'entry_not_linkable' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: crypto.randomUUID() } })).toMatchObject({ code: 'unknown_entry' });
+
+      const onSecond = await handPaid(1200_00, second.id);
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: onSecond.entry.id } })).toMatchObject({ code: 'entry_not_linkable' });
+      const paypal = await one({ amount: 1200_00, bookingDate: '2026-05-20' }, second.id);
+      expect((await match(paypal.id, { entryId: onSecond.entry.id }))['transaction']).toMatchObject({ state: 'drafted' });
+      // money going out against an entry that took money in
+      const out = await one({ amount: -1200_00, bookingDate: '2026-05-20' });
+      const fresh = await handPaid(1200_00);
+      expect(await failing('bank_transaction.match', { id: out.id, target: { entryId: fresh.entry.id } })).toMatchObject({ code: 'wrong_direction' });
+    });
+  });
+
+  describe('unmatch', () => {
+    it('removes the link and leaves the entry; a link that is not there is refused', async () => {
+      const invoice = await issued(1000_00);
+      const t = await one({ amount: 1200_00, bookingDate: '2026-05-20' });
+      const matched = await match(t.id, { invoiceId: invoice['id'] });
+      const entryId = matched['entry'].id as string;
+      expect(await failing('bank_transaction.unmatch', { id: t.id, entryId: crypto.randomUUID() })).toMatchObject({ code: 'link_not_found' });
+      const out = await run(env, 'bank_transaction.unmatch', { id: t.id, entryId });
+      expect(out['transaction']).toMatchObject({ state: 'open', links: [] });
+      expect((await run(env, 'journal.get', { id: entryId }))).toMatchObject({ status: 'draft' });
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']['payments']).toHaveLength(1);
+      // the same entry can be linked again by hand
+      expect((await match(t.id, { entryId }))['transaction']).toMatchObject({ state: 'drafted' });
+    });
+  });
+
+  describe('booking without a document', () => {
+    it('books bank fees to a category: an expense for a debit, income for a credit, gross equal to what is left', async () => {
+      const t = await one({ amount: -3_60, bookingDate: '2026-05-31', counterpartyName: 'Bank', remittance: 'Kontoführung Mai' });
+      const booked = await book(t.id, fee(3_00, 60));
+      expect(booked['entry']).toMatchObject({ status: 'draft', entryDate: '2026-05-31', description: 'Bank – Kontoführung Mai', sourceType: 'manual' });
+      expect(booked['entry'].lines.find((l: { accountId: string }) => l.accountId === main.ledgerAccountId)).toMatchObject({ amount: -3_60 });
+      expect(booked['transaction']).toMatchObject({ state: 'drafted', matchedAmount: -3_60 });
+      await post(booked['entry'].id);
+      expect(await view(t.id)).toMatchObject({ state: 'matched' });
+
+      const interest = await one({ amount: 12_00, bookingDate: '2026-05-31' });
+      const income = await book(interest.id, { kind: 'category', lines: [{ accountId: (accounts['AT:ea.revenue_services'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }], description: 'Zinsen' });
+      expect(income['entry']).toMatchObject({ description: 'Zinsen' });
+      expect(income['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 12_00 });
+    });
+
+    it('refuses lines that do not add up to what is left, or point the wrong way', async () => {
+      const t = await one({ amount: -3_60, bookingDate: '2026-05-31' });
+      const off = await failing('bank_transaction.book', { id: t.id, booking: fee(3_00, 0) });
+      expect(off).toMatchObject({ code: 'amount_mismatch' });
+      expect(off.details).toMatch(/-3\.00.*-3\.60/);
+      // lines that would pay money in against a debit come to the wrong sign, which the amounts show
+      expect(await failing('bank_transaction.book', { id: t.id, booking: fee(-3_00, -60) })).toMatchObject({ code: 'amount_mismatch' });
+      expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.nonsense', net: 3_00, tax: 60 }] } })).toMatchObject({ code: 'tax_code_not_valid' });
+      expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
+      // what is left is what counts: a receipt that covers 120.00 of a debit of 150.00 leaves 30.00 for a fee
+      const big = await one({ amount: -150_00, bookingDate: '2026-05-31' });
+      await match(big.id, { receiptId: await readyReceipt() });
+      const rest = await book(big.id, fee(25_00, 5_00));
+      expect(rest['entry'].lines.find((l: { accountId: string }) => l.accountId === main.ledgerAccountId)).toMatchObject({ amount: -30_00 });
+      expect(rest['transaction']).toMatchObject({ state: 'drafted', matchedAmount: -150_00, links: [expect.anything(), expect.anything()] });
+    });
+
+    it('books a private withdrawal and a private deposit as plain entries against the private account', async () => {
+      const out = await one({ amount: -200_00, bookingDate: '2026-05-05', counterpartyName: 'Bankomat', remittance: 'Behebung' });
+      const withdrawal = await book(out.id, { kind: 'private' }, { paymentDate: '2026-05-06' });
+      const privateId = (accounts['AT:eq.private'] ?? (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === 'private')) as Account;
+      expect(withdrawal['entry']).toMatchObject({ entryDate: '2026-05-06', description: 'Bankomat – Behebung' });
+      expect(withdrawal['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: -200_00, currency: 'EUR' },
+        { accountId: privateId.id, amount: 200_00, currency: 'EUR' },
+      ]);
+      const inn = await one({ amount: 80_00, bookingDate: '2026-05-07' });
+      const deposit = await book(inn.id, { kind: 'private', description: 'Einlage' });
+      expect(deposit['entry'].lines.map((l: { amount: number }) => l.amount)).toEqual([80_00, -80_00]);
+      expect(deposit['transaction']).toMatchObject({ state: 'drafted' });
+      await post(withdrawal['entry'].id);
+      expect(await view(out.id)).toMatchObject({ state: 'matched' });
+    });
+
+    it('books a transfer to another bank account: one side now, the other with match {entryId} when its statement arrives', async () => {
+      const out = await one({ amount: -500_00, bookingDate: '2026-05-10' });
+      const transfer = await book(out.id, { kind: 'transfer', to: { bankAccountId: second.id } });
+      expect(transfer['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: -500_00, currency: 'EUR' },
+        { accountId: second.ledgerAccountId, amount: 500_00, currency: 'EUR' },
+      ]);
+      expect(transfer['otherTransaction']).toBeNull();
+      const arrives = await one({ amount: 500_00, bookingDate: '2026-05-11' }, second.id);
+      const linked = await match(arrives.id, { entryId: transfer['entry'].id });
+      expect(linked['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 500_00 });
+      await post(transfer['entry'].id);
+      expect(await view(out.id)).toMatchObject({ state: 'matched' });
+      expect(await view(arrives.id)).toMatchObject({ state: 'matched' });
+      // a reversal frees both sides
+      await run(env, 'journal.reverse', { id: transfer['entry'].id });
+      expect(await view(out.id)).toMatchObject({ state: 'open' });
+      expect(await view(arrives.id)).toMatchObject({ state: 'open' });
+    });
+
+    it('books a transfer with both transactions at once, linked to the one entry', async () => {
+      const out = await one({ amount: -300_00, bookingDate: '2026-05-10' });
+      const arrives = await one({ amount: 300_00, bookingDate: '2026-05-11' }, second.id);
+      const done = await book(out.id, { kind: 'transfer', to: { transactionId: arrives.id } });
+      expect(done['entry'].lines.map((l: { accountId: string; amount: number }) => [l.accountId, l.amount])).toEqual([[main.ledgerAccountId, -300_00], [second.ledgerAccountId, 300_00]]);
+      expect(done['transaction']).toMatchObject({ state: 'drafted' });
+      expect(done['otherTransaction']).toMatchObject({ id: arrives.id, state: 'drafted', matchedAmount: 300_00 });
+      expect((await view(arrives.id)).links[0]).toMatchObject({ entryId: done['entry'].id, amount: 300_00 });
+    });
+
+    it('books a transfer to the cash account, and refuses what is not a transfer', async () => {
+      const out = await one({ amount: -100_00, bookingDate: '2026-05-10' });
+      const cash = (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === 'cash') as Account;
+      expect((await book(out.id, { kind: 'transfer', to: 'cash' }))['entry'].lines[1]).toMatchObject({ accountId: cash.id, amount: 100_00 });
+
+      const a = await one({ amount: -100_00, bookingDate: '2026-05-10' });
+      const sameAccount = await one({ amount: 100_00, bookingDate: '2026-05-10' });
+      const different = await one({ amount: 99_00, bookingDate: '2026-05-10' }, second.id);
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { transactionId: sameAccount.id } } })).toMatchObject({ code: 'transfer_invalid' });
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { transactionId: different.id } } })).toMatchObject({ code: 'transfer_invalid' });
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { bankAccountId: main.id } } })).toMatchObject({ code: 'transfer_invalid' });
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { bankAccountId: crypto.randomUUID() } } })).toMatchObject({ code: 'unknown_bank_account' });
+      await run(env, 'bank_account.update', { id: second.id, active: false });
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { bankAccountId: second.id } } })).toMatchObject({ code: 'bank_account_inactive' });
+      expect(await view(a.id)).toMatchObject({ state: 'open', links: [] });
+    });
+
+    it('shortens a long default description', async () => {
+      const t = await one({ amount: -5_00, bookingDate: '2026-05-10', counterpartyName: 'Bank', remittance: 'x'.repeat(400) });
+      const out = await book(t.id, { kind: 'private' });
+      expect(out['entry'].description.length).toBeLessThanOrEqual(140);
+      expect(out['entry'].description.endsWith('…')).toBe(true);
+    });
+  });
+
+  describe('what stops ignoring and discarding', () => {
+    it('refuses to ignore a transaction with links, and to discard a statement with any link, also one to a reversed entry', async () => {
+      const { statement, transactions } = await seed(main.id, [
+        { amount: -10_00, bookingDate: '2026-05-10' },
+        { amount: -20_00, bookingDate: '2026-05-11' },
+      ]);
+      const [a, b] = transactions as unknown as [{ id: string }, { id: string }];
+      const booked = await book(a.id, { kind: 'private' });
+      expect(await failing('bank_transaction.ignore', { id: a.id, reason: 'x' })).toMatchObject({ code: 'transaction_linked' });
+      expect(await failing('bank_statement.discard', { id: statement.id })).toMatchObject({ code: 'statement_in_use' });
+      // once the link goes, the statement can be discarded; ignoring works for the other one
+      await run(env, 'bank_transaction.unmatch', { id: a.id, entryId: booked['entry'].id });
+      await run(env, 'bank_transaction.ignore', { id: b.id, reason: 'x' });
+      expect(await failing('bank_statement.discard', { id: statement.id })).toMatchObject({ code: 'statement_in_use' });
+      await run(env, 'bank_transaction.unignore', { id: b.id });
+      // a link to a reversed entry stays and keeps the statement
+      const again = await book(a.id, { kind: 'private' });
+      await post(again['entry'].id);
+      await run(env, 'journal.reverse', { id: again['entry'].id });
+      expect(await view(a.id)).toMatchObject({ state: 'open' });
+      expect((await failing('bank_statement.discard', { id: statement.id })).details).toMatch(/linked/);
+      await run(env, 'bank_transaction.unmatch', { id: a.id, entryId: again['entry'].id });
+      expect(await run(env, 'bank_statement.discard', { id: statement.id })).toMatchObject({ deletedTransactions: 2 });
+    });
+
+    it('a discarded draft takes its link with it, so the statement can be discarded', async () => {
+      const { statement, transactions } = await seed(main.id, [{ amount: -10_00, bookingDate: '2026-05-10' }]);
+      const booked = await book((transactions[0] as { id: string }).id, { kind: 'private' });
+      await run(env, 'journal.draft.discard', { id: booked['entry'].id });
+      expect(await run(env, 'bank_statement.discard', { id: statement.id })).toMatchObject({ deletedTransactions: 1 });
+    });
+  });
+
+  describe('lists', () => {
+    it('shows the state, filters by it and counts drafted apart from open', async () => {
+      const { transactions } = await seed(main.id, [
+        { amount: -10_00, bookingDate: '2026-05-10' },
+        { amount: -20_00, bookingDate: '2026-05-11' },
+        { amount: 30_00, bookingDate: '2026-05-12' },
+        { amount: 40_00, bookingDate: '2026-05-13' },
+        { amount: 50_00, bookingDate: '2025-05-13' },
+      ]);
+      const [a, b, c] = transactions as unknown as Array<{ id: string }>;
+      const drafted = await book((a as { id: string }).id, { kind: 'private' });
+      const posted = await book((b as { id: string }).id, { kind: 'private' });
+      await post(posted['entry'].id);
+      await book((c as { id: string }).id, { kind: 'private' }, { paymentDate: '2026-05-14' });
+      // a partly covered credit stays open, with only what is open of it counted
+      const partial = await one({ amount: 100_00, bookingDate: '2026-05-15' });
+      await match(partial.id, { invoiceId: (await issued(50_00))['id'] });
+      const listed = await run(env, 'bank_transaction.list', { bankAccountId: main.id, order: 'oldest' });
+      expect(listed['transactions'].map((t: { state: string }) => t.state)).toEqual(['before_start', 'drafted', 'matched', 'drafted', 'open', 'open']);
+      // the sum of the open ones is what is open of them: 40.00 and 100.00 less the 60.00 the invoice took
+      expect(listed['accounts'][0]).toMatchObject({
+        openCredits: { count: 2, sum: 80_00 },
+        openDebits: { count: 0, sum: 0 },
+        draftedCredits: { count: 1, sum: 30_00 },
+        draftedDebits: { count: 1, sum: -10_00 },
+      });
+      const only = async (state: string) => (await run(env, 'bank_transaction.list', { state }))['transactions'].length;
+      expect([await only('open'), await only('drafted'), await only('matched'), await only('before_start'), await only('ignored')]).toEqual([2, 2, 1, 1, 0]);
+      expect(drafted['transaction'].state).toBe('drafted');
+    });
+  });
+
+  describe('suggestions', () => {
+    it('ranks by the five steps and names the IBAN known from an earlier posted payment', async () => {
+      const other = (await run(env, 'contact.create', { name: 'Fremdfirma KG', addressLine1: 'Weg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU11223344' }))['contact'].id as string;
+      const third = (await run(env, 'contact.create', { name: 'Ganz Anders', addressLine1: 'Weg 2', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU55667788' }))['contact'].id as string;
+      const known = await issued(1000_00);
+      const first = await one({ amount: 1200_00, bookingDate: '2026-05-20', counterpartyIban: 'DE89370400440532013000', counterpartyName: 'Irgendwer' });
+      await post((await match(first.id, { invoiceId: known['id'] }))['entry'].id);
+
+      const equalName = await issued(500_00, {}, other);
+      const equalIban = await issued(500_00);
+      const partNumber = await issued(300_00, {}, other);
+      const amountOnly = await issued(500_00, {}, third);
+      const t = await one({
+        amount: 600_00,
+        bookingDate: '2026-05-25',
+        counterpartyIban: 'DE89370400440532013000',
+        counterpartyName: 'Fremdfirma',
+        remittance: `Zahlung ${partNumber['number']}`,
+      });
+      const suggestions = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'] as Array<{ id: string; step: number; reasons: Array<{ code: string; source?: string }> }>;
+      expect(suggestions.map((s) => [s.id, s.step])).toEqual([
+        [partNumber['id'], 2],
+        [equalIban['id'], 3],
+        [equalName['id'], 4],
+        [amountOnly['id'], 5],
+      ]);
+      expect(suggestions[1]?.reasons.find((r) => r.code === 'iban_known')).toMatchObject({ source: 'earlier_payment' });
+      expect(suggestions[0]?.reasons).toContainEqual({ code: 'amount_differs', open: 360_00, remaining: 600_00 });
+      expect((await run(env, 'bank_transaction.suggest', { id: t.id, limit: 2 }))['suggestions']).toHaveLength(2);
+    });
+
+    it('offers receipts for a debit and credit notes for a credit, never a booked receipt, and nothing for a covered transaction', async () => {
+      const expense = await readyReceipt({ supplierName: 'Nebenan', documentNumber: 'N-1', paymentHints: { iban: 'AT00 1111 2222 3333' } });
+      const note = await readyReceipt({ documentNumber: 'GUT-9' }, 'credit_note');
+      const debit = await one({ amount: -120_00, bookingDate: '2026-05-12', counterpartyIban: 'AT00111122223333' });
+      const credit = await one({ amount: 120_00, bookingDate: '2026-05-12' });
+      expect(((await run(env, 'bank_transaction.suggest', { id: debit.id }))['suggestions'] as Array<{ id: string; step: number }>).map((s) => [s.id, s.step])).toEqual([[expense, 3]]);
+      expect(((await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'] as Array<{ id: string }>).map((s) => s.id)).toEqual([note]);
+      await match(debit.id, { receiptId: expense });
+      expect(await run(env, 'bank_transaction.suggest', { id: debit.id })).toEqual({ remaining: 0, suggestions: [] });
+      const other = await one({ amount: -120_00, bookingDate: '2026-05-13' });
+      expect((await run(env, 'bank_transaction.suggest', { id: other.id }))['suggestions']).toEqual([]);
+    });
+
+    it('suggests for what is left of a partly covered transaction', async () => {
+      const small = await issued(250_00);
+      const t = await one({ amount: 1500_00, bookingDate: '2026-05-20' });
+      await match(t.id, { invoiceId: (await issued(1000_00))['id'] });
+      const out = await run(env, 'bank_transaction.suggest', { id: t.id });
+      expect(out['remaining']).toBe(300_00);
+      expect(out['suggestions'].map((s: { id: string; step: number }) => [s.id, s.step])).toEqual([[small['id'], 5]]);
+    });
+  });
+});

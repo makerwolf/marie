@@ -102,7 +102,7 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
         ['2026-01-20', -6250, 'open', 'Lieferant Zwei', 'P-2'],
       ]);
       expect(listed['accounts']).toEqual([
-        { bankAccountId: bankAccounts.main, openCredits: { count: 0, sum: 0 }, openDebits: { count: 1, sum: -6250 }, firstBookingDate: '2026-01-10', lastBookingDate: '2026-01-20' },
+        { bankAccountId: bankAccounts.main, openCredits: { count: 0, sum: 0 }, openDebits: { count: 1, sum: -6250 }, draftedCredits: { count: 0, sum: 0 }, draftedDebits: { count: 0, sum: 0 }, firstBookingDate: '2026-01-10', lastBookingDate: '2026-01-20' },
       ]);
       expect((await rows(`SELECT created_by_actor_type, created_by_actor_id FROM bank_statement WHERE organization_id = $1`, [orgs.main.id]))).toEqual([{ created_by_actor_type: 'user', created_by_actor_id: orgs.main.user }]);
     });
