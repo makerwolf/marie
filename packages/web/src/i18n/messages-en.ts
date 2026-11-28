@@ -6,6 +6,7 @@ import { invoicesEn } from './messages-invoices-en';
 import { mailEn } from './messages-mail-en';
 import { reopenEn } from './messages-reopen-en';
 import { vatEn } from './messages-vat-en';
+import { bankEn } from './messages-bank-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -14,6 +15,7 @@ import { vatEn } from './messages-vat-en';
 export const en: Record<keyof typeof de, string> = {
   ...receiptsEn,
   ...vatEn,
+  ...bankEn,
   ...agentsEn,
   ...invoicesEn,
   ...estimatesEn,
@@ -403,4 +405,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.csv_column_count': 'A row of the CSV file has another number of columns than expected.',
   'error.domain.csv_no_rows': 'The CSV file has no data rows.',
   'error.domain.file_empty': 'The file is empty.',
+  'error.domain.duplicate_iban': 'Another bank account has this IBAN already.',
+  'error.domain.invalid_iban': 'This IBAN is not valid. Check the numbers.',
+  'error.domain.no_bank_ledger_account': 'The chart of accounts has no "Bank" account. Install the chart of accounts first.',
 };

@@ -331,6 +331,26 @@ function MailLink() {
   );
 }
 
+/** "Bankkonten": the accounts statements are imported for, for the people who may read them. */
+function BankAccountsLink() {
+  const { t } = useI18n();
+  const canRead = useCan('bank:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-bank-accounts">
+      <h2 id="settings-bank-accounts" className="h3">
+        {t('bankAccounts.title')}
+      </h2>
+      <p className="muted">{t('bankAccounts.settingsLead')}</p>
+      <p>
+        <Link to="/settings/bank-accounts" className="btn" data-testid="bank-accounts-link">
+          {t('bankAccounts.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   return (
@@ -356,6 +376,7 @@ export function SettingsPage() {
       <div className="stack-lg">
         <CompanyLink />
         <MailLink />
+        <BankAccountsLink />
         <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />

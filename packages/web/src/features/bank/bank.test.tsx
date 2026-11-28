@@ -1,0 +1,477 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+import { mappingFormFrom, mappingProblems, toCsvMapping, type Preview } from './bankModel';
+import { groupIban } from './BankAccountsPage';
+import { reasonText } from './Matching';
+import { createTranslator } from '../../i18n/translator';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const BANK_SCOPES = ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'contacts:read', 'bank:read', 'bank:write'];
+
+const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
+
+function transaction(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'tx-1',
+    bankAccountId: 'ba-1',
+    statementId: 'st-1',
+    state: 'open',
+    matchedAmount: 0,
+    openAmount: 12_000,
+    links: [],
+    bookingDate: '2026-03-05',
+    valueDate: '2026-03-05',
+    amount: 12_000,
+    currency: 'EUR',
+    counterpartyName: 'Erika Beispiel',
+    counterpartyIban: 'AT483200000012345864',
+    remittance: 'RE-2026-0001 Beratung',
+    endToEndId: null,
+    bankReference: 'REF-1',
+    details: [],
+    ignoredReason: null,
+    ignoredAt: null,
+    ignoredBy: null,
+    createdAt: '2026-03-06T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const SUMMARY = {
+  bankAccountId: 'ba-1',
+  openCredits: { count: 1, sum: 12_000 },
+  openDebits: { count: 1, sum: -450 },
+  draftedCredits: { count: 0, sum: 0 },
+  draftedDebits: { count: 0, sum: 0 },
+  firstBookingDate: '2026-03-01',
+  lastBookingDate: '2026-03-31',
+};
+
+function statement(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'st-1',
+    bankAccountId: 'ba-1',
+    fileId: 'f-1',
+    fileName: 'auszug-maerz.xml',
+    format: 'camt.053.001.02',
+    periodFrom: '2026-03-01',
+    periodTo: '2026-03-31',
+    openingBalance: 0,
+    closingBalance: 11_550,
+    entryCount: 2,
+    addedCount: 2,
+    duplicateCount: 0,
+    skippedPending: 0,
+    status: 'imported',
+    warnings: [],
+    createdAt: '2026-04-01T08:00:00.000Z',
+    createdBy: { type: 'user', id: 'u-1' },
+    ...overrides,
+  };
+}
+
+function bankRoutes(overrides: Record<string, Handler> = {}): Record<string, Handler> {
+  return signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView({ scopes: BANK_SCOPES })),
+    'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT] }),
+    'POST /api/commands/bank_statement.list': () => ok({ statements: [statement()] }),
+    'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction(), transaction({ id: 'tx-2', amount: -450, openAmount: -450, counterpartyName: 'Muster Bank', remittance: 'Kontoführung' })], nextAfterId: null, accounts: [SUMMARY] }),
+    ...overrides,
+  });
+}
+
+describe('bank model', () => {
+  it('reads a saved CSV mapping over the preview and writes it back', () => {
+    const preview = {
+      separator: ';',
+      encoding: 'utf-8',
+      rows: [['Datum', 'Betrag', 'Name', 'Text 1', 'Text 2'], ['05.03.2026', '1,50', 'A', 'x', 'y']],
+      suggestedMapping: { headerRows: 1 },
+      savedMapping: { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3, 4] } },
+    } satisfies NonNullable<Preview['csv']>;
+    const form = mappingFormFrom(preview);
+    expect(form.roles).toEqual(['bookingDate', 'amount', 'counterpartyName', 'remittance', 'remittance']);
+    expect(mappingProblems(form)).toEqual([]);
+    expect(toCsvMapping(form).columns).toEqual({ bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3, 4] });
+  });
+
+  it('names what is missing in a mapping', () => {
+    const empty = { roles: ['ignore', 'ignore'], separator: ';', encoding: 'utf-8', headerRows: '1', dateFormat: 'DD.MM.YYYY', decimal: ',' } as const;
+    expect(mappingProblems(empty)).toEqual(['bookingDate', 'amount']);
+    expect(mappingProblems({ ...empty, roles: ['bookingDate', 'amount', 'amount'] })).toEqual(['twice']);
+    expect(mappingProblems({ ...empty, roles: ['bookingDate', 'amount', 'debit'] })).toEqual(['amountAndSplit']);
+    expect(mappingProblems({ ...empty, roles: ['bookingDate', 'debit', 'credit'], headerRows: 'x' })).toEqual(['headerRows']);
+    expect(mappingProblems({ ...empty, roles: ['bookingDate', 'debit'] })).toEqual(['oneOfDebitCredit']);
+  });
+
+  it('groups an IBAN by four', () => {
+    expect(groupIban('AT611904300234573201')).toBe('AT61 1904 3002 3457 3201');
+  });
+
+  it('puts every reason into words in both languages', () => {
+    const german = createTranslator('de-AT');
+    const english = createTranslator('en');
+    expect(reasonText(german, { code: 'number_in_remittance', number: 'RE-1' }, 'EUR')).toBe('Die Nummer RE-1 steht im Verwendungszweck.');
+    expect(reasonText(english, { code: 'amount_equal', amount: 12_000 }, 'EUR')).toBe('The amount is the same (€120.00).');
+    expect(reasonText(german, { code: 'iban_known', iban: 'AT00', source: 'receipt_hint' }, 'EUR')).toContain('Beleg');
+    expect(reasonText(german, { code: 'name_close', transactionName: 'E. Beispiel', candidateName: 'Erika Beispiel', how: 'overlap' }, 'EUR')).toContain('ähneln');
+    expect(reasonText(german, { code: 'date_distance', days: -3 }, 'EUR')).toContain('3 Tage');
+  });
+});
+
+describe('bank accounts in the settings', () => {
+  it('lists the accounts with the start date and whether a mapping is saved, and adds one', async () => {
+    let accounts: Record<string, unknown>[] = [ACCOUNT, { ...ACCOUNT, id: 'ba-2', name: 'Kreditkarte', iban: null, csvMapping: { separator: ';' } }];
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_account.list': () => ok({ bankAccounts: accounts }),
+        'POST /api/commands/bank_account.create': (call) => {
+          accounts = [...accounts, { ...ACCOUNT, id: 'ba-3', name: call.body.name, iban: null }];
+          return ok({ bankAccount: accounts[2] });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    const rows = await screen.findAllByTestId('bank-account-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText('AT61 1904 3002 3457 3201')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText(/Noch nicht gespeichert/u)).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText(/Gespeichert:/u)).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Keine IBAN')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('new-bank-account'));
+    const form = await screen.findByTestId('bank-account-form');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    expect(await within(form).findByText('Bitte füllen Sie dieses Feld aus.')).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^Name/u), 'Sparkonto');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_account.create')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_account.create')[0]?.body).toMatchObject({ name: 'Sparkonto', startDate: expect.stringMatching(/^\d{4}-01-01$/u) });
+    expect(api.callsTo('POST /api/commands/bank_account.create')[0]?.body).not.toHaveProperty('iban');
+  });
+
+  it('says plainly when the IBAN is refused', async () => {
+    mockApi(bankRoutes({ 'POST /api/commands/bank_account.create': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'duplicate_iban', message: 'Another bank account has this IBAN.' } } }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    await user.click(await screen.findByTestId('new-bank-account'));
+    const form = await screen.findByTestId('bank-account-form');
+    await user.type(within(form).getByLabelText(/^Name/u), 'Doppelt');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    expect(await within(form).findByText('Ein anderes Bankkonto hat diese IBAN schon.')).toBeInTheDocument();
+  });
+});
+
+describe('the Bank screen', () => {
+  it('offers "Bank" in the navigation only with the scope', async () => {
+    mockApi(signedInRoutes());
+    renderApp('/journal');
+    await screen.findByRole('heading', { level: 1, name: 'Journal' });
+    expect(within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).queryByRole('link', { name: 'Bank' })).not.toBeInTheDocument();
+  });
+
+  it('leads to creating a bank account when there is none', async () => {
+    mockApi(bankRoutes({ 'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [] }) }));
+    renderApp('/bank');
+    const empty = await screen.findByTestId('bank-empty');
+    expect(within(empty).getByRole('link', { name: 'Bankkonto anlegen' })).toHaveAttribute('href', '/settings/bank-accounts');
+    expect(document.title).toBe('Bank – MARIE');
+  });
+
+  it('shows the head strip, asks for the open transactions first and tells credits from debits in words', async () => {
+    const api = mockApi(bankRoutes({ 'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ warnings: [{ code: 'statement_gap', message: 'gap' }] })] }) }));
+    renderApp('/bank');
+    const strip = await screen.findByTestId('bank-strip');
+    await waitFor(() => expect(within(strip).getByTestId('strip-open')).toHaveTextContent('1 Bewegung'));
+    expect(within(strip).getByTestId('strip-covered')).toHaveTextContent('01.03.2026');
+    expect(await within(strip).findByTestId('strip-warnings')).toHaveTextContent('fehlt ein Zeitraum');
+    const list = await screen.findByTestId('bank-tx-list');
+    const rows = within(list).getAllByRole('link');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Eingang');
+    expect(rows[0]).toHaveTextContent('+120,00');
+    expect(rows[1]).toHaveTextContent('Ausgang');
+    const listCalls = api.callsTo('POST /api/commands/bank_transaction.list').filter((call) => call.body.limit === 25);
+    expect(listCalls[0]?.body).toMatchObject({ bankAccountId: 'ba-1', state: 'open', order: 'newest' });
+  });
+
+  it('shows text from the bank as text, never as markup or a link', async () => {
+    const hostile = '<img src=x onerror=alert(1)> https://evil.example/pay <a href="https://evil.example">click</a>';
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction({ counterpartyName: '<b>Fett</b>', remittance: hostile })], nextAfterId: null, accounts: [SUMMARY] }),
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ counterpartyName: '<b>Fett</b>', remittance: hostile }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+      }),
+    );
+    renderApp('/bank?tx=tx-1');
+    const detail = await screen.findByTestId('transaction-detail');
+    await waitFor(() => expect(within(detail).getByTestId('tx-remittance')).toHaveTextContent('https://evil.example/pay'));
+    expect(within(detail).getByTestId('tx-remittance').textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('a[href*="evil.example"]')).toBeNull();
+    expect(document.querySelector('main b')).toBeNull();
+  });
+
+  it('makes the transaction a page of its own on a narrow screen', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+      }),
+    );
+    renderApp('/bank?tx=tx-1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bankbewegung' })).toBeInTheDocument();
+    expect(await screen.findByTestId('transaction-detail')).toBeInTheDocument();
+    expect(screen.getByTestId('tx-back')).toHaveAttribute('href', '/bank');
+    expect(screen.queryByTestId('bank-strip')).not.toBeInTheDocument();
+  });
+});
+
+describe('matching', () => {
+  const SUGGESTION = {
+    kind: 'invoice',
+    id: 'inv-1',
+    number: 'RE-2026-0001',
+    name: 'Erika Beispiel',
+    openAmount: 12_000,
+    date: '2026-03-01',
+    step: 1,
+    reasons: [
+      { code: 'number_in_remittance', number: 'RE-2026-0001' },
+      { code: 'amount_equal', amount: 12_000 },
+      { code: 'date_distance', days: 4 },
+    ],
+  };
+  const ENTRY = {
+    id: 'e-draft',
+    entryDate: '2026-03-05',
+    description: 'Zahlung RE-2026-0001',
+    sourceType: 'document',
+    status: 'draft',
+    sequenceNo: null,
+    postedAt: null,
+    reversesEntryId: null,
+    lines: [
+      { accountId: 'a-bank', amount: 12_000, currency: 'EUR' },
+      { accountId: 'a-exp', amount: -12_000, currency: 'EUR' },
+    ],
+  };
+
+  it('assigns a suggestion, shows the draft, posts it and shows the transaction matched', async () => {
+    let state: 'open' | 'drafted' | 'matched' = 'open';
+    const withLink = () =>
+      transaction({ state, matchedAmount: state === 'open' ? 0 : 12_000, openAmount: state === 'open' ? 12_000 : 0, links: state === 'open' ? [] : [{ entryId: 'e-draft', entryStatus: state === 'drafted' ? 'draft' : 'posted', amount: 12_000, invoice: { id: 'inv-1', number: 'RE-2026-0001' }, receiptId: null, createdAt: '2026-03-06T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] });
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: withLink() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [SUGGESTION] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.match': () => {
+          state = 'drafted';
+          return ok({ transaction: withLink(), entry: ENTRY, warnings: [] });
+        },
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+        'POST /api/commands/journal.post': () => {
+          state = 'matched';
+          return ok({ ...ENTRY, status: 'posted', sequenceNo: 7 });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const suggestions = await screen.findByTestId('suggestions');
+    expect(within(suggestions).getByText('Die Nummer RE-2026-0001 steht im Verwendungszweck.')).toBeInTheDocument();
+    expect(within(suggestions).getByText(/Der Betrag stimmt überein/u)).toBeInTheDocument();
+    await user.click(within(suggestions).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { invoiceId: 'inv-1' } });
+
+    const draft = await screen.findByTestId('draft-entry');
+    expect(within(draft).getByText(/Zahlung RE-2026-0001/u)).toBeInTheDocument();
+    const post = within(draft).getByTestId('post-entry');
+    await waitFor(() => expect(post).toHaveFocus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'matched'));
+    expect(screen.queryByTestId('draft-entry')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('tx-links')).getByRole('link', { name: 'Rechnung RE-2026-0001' })).toHaveAttribute('href', '/invoices/inv-1');
+  });
+
+  it('shows the actions of a prepared transaction again when it is opened later, and discards the draft', async () => {
+    let discarded = false;
+    const link = { entryId: 'e-draft', entryStatus: 'draft', amount: 12_000, invoice: null, receiptId: 'r-1', createdAt: '2026-03-06T08:00:00.000Z', createdBy: { type: 'agent', id: 'ag-1' } };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: discarded ? transaction() : transaction({ state: 'drafted', matchedAmount: 12_000, openAmount: 0, links: [link] }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+        'POST /api/commands/journal.draft.discard': () => {
+          discarded = true;
+          return ok({});
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const draft = await screen.findByTestId('draft-entry');
+    expect(within(draft).getByTestId('post-entry')).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Beleg öffnen' })).toHaveAttribute('href', '/receipts/r-1');
+    await user.click(within(draft).getByTestId('discard-entry'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/journal.draft.discard')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'open'));
+  });
+
+  it('explains what removing a link does and does not undo', async () => {
+    const link = { entryId: 'e-1', entryStatus: 'posted', amount: 12_000, invoice: { id: 'inv-1', number: 'RE-1' }, receiptId: null, createdAt: '2026-03-06T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ state: 'matched', matchedAmount: 12_000, openAmount: 0, links: [link] }) }),
+        'POST /api/commands/bank_transaction.unmatch': () => ok({ transaction: transaction() }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    await user.click(await screen.findByTestId('unmatch'));
+    const dialog = await screen.findByTestId('unmatch-dialog');
+    expect(within(dialog).getByText(/löst nur die Verbindung/u)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Buchung selbst bleibt/u)).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('unmatch-confirm'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.unmatch')[0]?.body).toEqual({ id: 'tx-1', entryId: 'e-1' }));
+  });
+
+  it('sets a transaction aside with a reason and takes it back', async () => {
+    let ignored = false;
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: ignored ? transaction({ state: 'ignored', ignoredReason: 'Privat, schon erledigt', ignoredAt: '2026-03-07T08:00:00.000Z' }) : transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.ignore': () => {
+          ignored = true;
+          return ok({ transaction: transaction({ state: 'ignored' }) });
+        },
+        'POST /api/commands/bank_transaction.unignore': () => {
+          ignored = false;
+          return ok({ transaction: transaction() });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    await user.click(await screen.findByTestId('ignore'));
+    const dialog = await screen.findByTestId('ignore-dialog');
+    await user.click(within(dialog).getByTestId('ignore-confirm'));
+    expect(await within(dialog).findByText('Bitte füllen Sie dieses Feld aus.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Begründung'), 'Privat, schon erledigt');
+    await user.click(within(dialog).getByTestId('ignore-confirm'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.ignore')[0]?.body).toEqual({ id: 'tx-1', reason: 'Privat, schon erledigt' }));
+    expect(await screen.findByTestId('ignored-reason')).toHaveTextContent('Privat, schon erledigt');
+    await user.click(screen.getByTestId('unignore'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.unignore')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'open'));
+  });
+});
+
+describe('importing a statement', () => {
+  const CSV_PREVIEW = {
+    format: 'csv',
+    statements: [],
+    csv: {
+      separator: ';',
+      encoding: 'utf-8',
+      rows: [['Datum', 'Betrag', 'Name', 'Text'], ['05.03.2026', '120,00', 'Erika Beispiel', 'RE-1'], ['06.03.2026', '-4,50', 'Muster Bank', 'Spesen']],
+      suggestedMapping: { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3] } },
+      savedMapping: null,
+    },
+  };
+
+  it('continues an uploaded CSV file: the suggested mapping is prefilled, a broken choice is named, and the mapping goes to the import', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded', addedCount: null, entryCount: null })] }),
+        'POST /api/commands/bank_statement.preview': () => ok({ statement: statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded' }), preview: CSV_PREVIEW }),
+        'POST /api/commands/bank_statement.import': () =>
+          ok({ statement: statement({ id: 'st-up', format: 'csv', warnings: [{ code: 'statement_gap', message: 'gap' }] }), counts: { added: 2, duplicates: 1, skippedPending: 0, skippedZero: 0, beforeStartDate: 0 }, csvMappingSaved: true }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'umsaetze.csv fortsetzen' }));
+    const csv = await screen.findByTestId('csv-preview');
+    expect(within(csv).getByTestId('csv-role-0')).toHaveValue('bookingDate');
+    expect(within(csv).getByTestId('csv-role-1')).toHaveValue('amount');
+    expect(within(csv).getByTestId('csv-role-3')).toHaveValue('remittance');
+    expect(within(csv).getByText('Erika Beispiel')).toBeInTheDocument();
+
+    await user.selectOptions(within(csv).getByTestId('csv-role-1'), 'ignore');
+    expect(within(csv).getByTestId('csv-problems')).toHaveTextContent('Es fehlt der Betrag');
+    expect(screen.getByTestId('import-run')).toBeDisabled();
+    await user.selectOptions(within(csv).getByTestId('csv-role-1'), 'amount');
+    expect(screen.queryByTestId('csv-problems')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('import-run'));
+    const result = await screen.findByTestId('import-result');
+    expect(within(result).getByTestId('count-added')).toHaveTextContent('2');
+    expect(within(result).getByTestId('count-duplicates')).toHaveTextContent('1');
+    expect(within(result).getByTestId('mapping-saved')).toHaveTextContent('Girokonto');
+    expect(within(result).getByTestId('import-warnings')).toHaveTextContent('fehlt ein Zeitraum');
+    expect(api.callsTo('POST /api/commands/bank_statement.import')[0]?.body).toEqual({
+      id: 'st-up',
+      csvMapping: { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3] } },
+    });
+  });
+
+  it('shows the camt preview and says in plain words why the server refused', async () => {
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', status: 'uploaded' })] }),
+        'POST /api/commands/bank_statement.preview': () =>
+          ok({
+            statement: statement({ id: 'st-up', status: 'uploaded' }),
+            preview: { format: 'camt.053.001.02', csv: null, statements: [{ accountIban: 'AT611904300234573201', currency: 'EUR', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 11_550, entryCount: 2, skippedPending: 1, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true }] },
+          }),
+        'POST /api/commands/bank_statement.import': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'balance_mismatch', message: 'does not add up' } } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'auszug-maerz.xml fortsetzen' }));
+    const preview = await screen.findByTestId('camt-preview');
+    expect(within(preview).getByText('AT611904300234573201')).toBeInTheDocument();
+    expect(preview).toHaveTextContent('Anfangssaldo plus Buchungen ergibt den Schlusssaldo');
+    expect(preview).toHaveTextContent('1 Eintrag wird übersprungen');
+    await user.click(screen.getByTestId('import-run'));
+    expect(await within(await screen.findByTestId('import-error')).findByText(/geht nicht auf/u)).toBeInTheDocument();
+  });
+
+  it('discards a statement after a confirmation and says how many transactions went', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.discard': () => ok({ statement: statement({ status: 'discarded' }), deletedTransactions: 2 }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'auszug-maerz.xml verwerfen' }));
+    const dialog = await screen.findByTestId('discard-dialog');
+    expect(api.callsTo('POST /api/commands/bank_statement.discard')).toHaveLength(0);
+    await user.click(within(dialog).getByTestId('discard-confirm'));
+    expect(await within(dialog).findByTestId('discard-done')).toHaveTextContent('2 Bewegungen wurden entfernt');
+    expect(api.callsTo('POST /api/commands/bank_statement.discard')[0]?.body).toEqual({ id: 'st-1' });
+  });
+});

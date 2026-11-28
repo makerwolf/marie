@@ -11,10 +11,12 @@ import { invoicesDe } from './messages-invoices-de';
 import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
 import { vatDe } from './messages-vat-de';
+import { bankDe } from './messages-bank-de';
 
 export const de = {
   ...receiptsDe,
   ...vatDe,
+  ...bankDe,
   ...agentsDe,
   ...invoicesDe,
   ...estimatesDe,
@@ -404,4 +406,7 @@ export const de = {
   'error.domain.csv_column_count': 'Eine Zeile der CSV-Datei hat eine andere Spaltenzahl als erwartet.',
   'error.domain.csv_no_rows': 'Die CSV-Datei enthält keine Datenzeilen.',
   'error.domain.file_empty': 'Die Datei ist leer.',
+  'error.domain.duplicate_iban': 'Ein anderes Bankkonto hat diese IBAN schon.',
+  'error.domain.invalid_iban': 'Diese IBAN ist nicht gültig. Prüfen Sie die Ziffern.',
+  'error.domain.no_bank_ledger_account': 'Im Kontenplan fehlt das Konto „Bank“. Installieren Sie zuerst den Kontenplan.',
 } as const satisfies Record<string, string>;

@@ -1,0 +1,142 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { callCommand } from '../../api/client';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { useDebounced } from '../receipts/useDebounced';
+import { TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
+import { SignedAmount, StateBadge } from './parts';
+import styles from './Bank.module.css';
+
+const PAGE_SIZE = 25;
+
+/** The transactions of one bank account in one state, newest first, with a search over name, text and IBAN and paging. */
+export function TransactionList({
+  bankAccountId,
+  filter,
+  search,
+  selectedId,
+  onFilter,
+  onSearch,
+}: {
+  bankAccountId: string;
+  filter: TxFilter;
+  search: string;
+  selectedId: string | undefined;
+  onFilter: (filter: TxFilter) => void;
+  onSearch: (text: string) => void;
+}) {
+  const { t, date } = useI18n();
+  const [text, setText] = useState(search);
+  const debounced = useDebounced(text.trim(), 300);
+  useEffect(() => {
+    if (debounced !== search) onSearch(debounced);
+    // The address follows the typing, not the other way round.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debounced]);
+
+  const query = useInfiniteQuery({
+    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    getNextPageParam: (last) => last.nextAfterId ?? undefined,
+    staleTime: 10_000,
+  });
+  const list = useRef<HTMLUListElement>(null);
+  const transactions = query.data?.pages.flatMap((page) => page.transactions) ?? [];
+
+  const move = useCallback((event: KeyboardEvent<HTMLUListElement>) => {
+    const rows = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('[data-bank-row]') ?? []);
+    const index = rows.findIndex((row) => row === document.activeElement);
+    let target = -1;
+    if (event.key === 'ArrowDown') target = Math.min(index + 1, rows.length - 1);
+    else if (event.key === 'ArrowUp') target = Math.max(index - 1, 0);
+    else if (event.key === 'Home') target = 0;
+    else if (event.key === 'End') target = rows.length - 1;
+    if (target >= 0) {
+      event.preventDefault();
+      rows[target]?.focus();
+    }
+  }, []);
+
+  return (
+    <div className="stack">
+      <div className={styles['filters']}>
+        <div className="field">
+          <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
+          <select id="bank-state" className="select" value={filter} onChange={(event) => onFilter(event.target.value as TxFilter)} data-testid="bank-state">
+            {TX_FILTERS.map((value) => (
+              <option key={value} value={value}>
+                {value === 'all' ? t('bankTx.filter.all') : t(`bankTx.state.${value}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="bank-search">{t('bankTx.search')}</label>
+          <input id="bank-search" className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} placeholder={t('bankTx.search.placeholder')} />
+        </div>
+      </div>
+      {query.isError && <ErrorNotice error={query.error} />}
+      {query.isPending && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {query.data !== undefined && transactions.length === 0 && (
+        <section className="card stack" aria-labelledby="bank-tx-empty" data-testid="bank-tx-empty">
+          <h2 id="bank-tx-empty" className="h3">
+            {search !== '' ? t('bankTx.empty.search') : t(`bankTx.empty.${filter}.title`)}
+          </h2>
+          {search === '' && <p>{t(`bankTx.empty.${filter}.body`)}</p>}
+        </section>
+      )}
+      {transactions.length > 0 && (
+        <>
+          <ul ref={list} className={styles['txList']} aria-label={t('bankTx.list')} onKeyDown={move} data-testid="bank-tx-list">
+            {transactions.map((transaction, index) => {
+              const name = counterpartyOf(transaction);
+              return (
+                <li key={transaction.id}>
+                  <Link
+                    to="/bank"
+                    search={(previous) => ({ ...previous, tx: transaction.id })}
+                    className={styles['txRow']}
+                    aria-current={transaction.id === selectedId ? 'true' : undefined}
+                    tabIndex={transaction.id === selectedId || (selectedId === undefined && index === 0) ? 0 : -1}
+                    data-bank-row
+                    data-tx-id={transaction.id}
+                  >
+                    <span className={styles['txDate']}>{date(transaction.bookingDate)}</span>
+                    <span className={styles['txMain']}>
+                      <strong>{name ?? t('bankTx.noCounterparty')}</strong>
+                      <span className="muted">{transaction.remittance ?? ''}</span>
+                    </span>
+                    <span className={styles['txState']}>
+                      <StateBadge state={transaction.state} />
+                    </span>
+                    <span className={styles['txAmount']}>
+                      <SignedAmount transaction={transaction} />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="cluster-between">
+            <p className="muted" role="status">
+              {t('bankTx.shown', { count: transactions.length })}
+            </p>
+            {query.hasNextPage && (
+              <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                {query.isFetchingNextPage ? t('common.loading') : t('journal.more')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

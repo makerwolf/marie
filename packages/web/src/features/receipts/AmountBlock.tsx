@@ -28,6 +28,8 @@ export interface AmountBlockProps {
   /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`, `override`): from saving, from the server's checks. */
   readonly errors: Readonly<Record<string, string>>;
   readonly warnings: Readonly<Record<string, string>>;
+  /** No "printed totals differ" section (a booking without a document has no printed totals). */
+  readonly hideOverride?: boolean;
 }
 
 function rateText(i18n: Translator, bp: number | null): string {
@@ -146,7 +148,7 @@ export function AmountBlock(props: AmountBlockProps) {
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
 
-      {!disabled && (
+      {!disabled && props.hideOverride !== true && (
         <div className="stack-sm">
           <button
             type="button"

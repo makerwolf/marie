@@ -1,0 +1,411 @@
+/* Bank: statements, the list of transactions, one transaction beside it. */
+
+/* --- bank accounts (settings) ------------------------------------------------------------------------------------ */
+.accountList,
+.statementList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.accountCard,
+.statementCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Text from the bank: kept as it is (line breaks, spaces), broken where it must be, never made a link. */
+.plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fileName {
+  overflow-wrap: anywhere;
+}
+
+/* --- head strip ------------------------------------------------------------------------------------------------- */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-3);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.figureTitle {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.figureList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.figureList dt {
+  color: var(--text-muted);
+}
+
+.figureList dd {
+  margin: 0;
+  text-align: right;
+}
+
+.accountChoice {
+  max-width: 22rem;
+}
+
+/* --- tabs --------------------------------------------------------------------------------------------------------- */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  min-height: var(--tap);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[data-active='true'] {
+  color: var(--text);
+  font-weight: 650;
+  border-bottom-color: var(--accent);
+}
+
+/* --- drop overlay -------------------------------------------------------------------------------------------------- */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+  pointer-events: none;
+}
+
+.drop p {
+  padding: var(--space-6) var(--space-7);
+  border: 3px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+/* --- import -------------------------------------------------------------------------------------------------------- */
+.import {
+  max-width: 64rem;
+}
+
+.csvTable th,
+.csvTable td {
+  min-width: 8rem;
+  max-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.csvTable tr[data-header='true'] td {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.columnLabel {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+}
+
+/* --- list of transactions ----------------------------------------------------------------------------------------- */
+.filters {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.txList {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.txList li + li {
+  border-top: 1px solid var(--line);
+}
+
+.txRow {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 9.5rem 9rem;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.txRow:hover {
+  background: var(--surface-sunken);
+}
+
+.txRow:focus-visible {
+  outline-offset: -3px;
+  background: var(--accent-soft);
+}
+
+.txRow[aria-current='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.txDate {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.txMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.txMain strong,
+.txMain span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.txAmount {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* Credit and debit: an arrow, a sign and words for a screen reader; colour only supports. */
+.credit {
+  color: var(--ok);
+}
+
+.debit {
+  color: var(--text);
+}
+
+.dir {
+  display: inline-block;
+  margin-inline-end: 0.35em;
+  font-weight: 700;
+}
+
+/* --- list and panel side by side ------------------------------------------------------------------------------------ */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(26rem, 36rem);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.panel {
+  position: sticky;
+  top: 5rem;
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* --- one transaction ------------------------------------------------------------------------------------------------ */
+.subhead {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.batch {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.link[data-status='draft'] {
+  border-left-color: var(--accent);
+}
+
+.link[data-status='posted'] {
+  border-left-color: var(--ok);
+}
+
+.draft {
+  padding-top: var(--space-2);
+}
+
+.suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.suggestion > div:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kind {
+  padding: 0 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.reasons {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.indent {
+  margin-inline-start: var(--space-6);
+}
+
+/* --- narrow: a row is two lines ------------------------------------------------------------------------------------- */
+@media (max-width: 72rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .indent {
+    margin-inline-start: var(--space-3);
+  }
+}
+
+/* A row is two lines wherever the list is narrow: on a phone, and beside the panel. */
+@container (max-width: 44rem) {
+  .txRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main amount'
+      'date state';
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .txMain {
+    grid-area: main;
+  }
+
+  .txAmount {
+    grid-area: amount;
+  }
+
+  .txDate {
+    grid-area: date;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .txState {
+    grid-area: state;
+    text-align: right;
+  }
+}
