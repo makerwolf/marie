@@ -300,7 +300,7 @@ export interface BankAccount {
   readonly ledgerAccountId: string;
   /** Transactions before this date are out of scope for the statement import. */
   readonly startDate: string;
-  /** How a CSV statement is read; written by the statement import (a later slice), null until then. */
+  /** How a CSV statement is read; written by the statement import after a successful CSV import, null until then. Opaque to the ledger. */
   readonly csvMapping: Readonly<Record<string, unknown>> | null;
   readonly active: boolean;
   readonly createdAt: string;
@@ -329,6 +329,8 @@ export interface BankAccountRepository {
   insert(input: NewBankAccount): Promise<BankAccount>;
   /** Throws `unknown_bank_account` when there is none; a taken IBAN is `duplicate_iban`. */
   update(id: string, changes: BankAccountChanges): Promise<BankAccount>;
+  /** Saves how CSV statements of this account are read (an object the ledger does not interpret). Throws `unknown_bank_account` when there is none. */
+  setCsvMapping(id: string, mapping: Readonly<Record<string, unknown>>): Promise<BankAccount>;
 }
 
 export type PaymentRoleName = 'bank' | 'cash' | 'private';

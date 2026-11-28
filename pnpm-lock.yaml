@@ -228,9 +228,18 @@ importers:
       '@marie/core':
         specifier: workspace:*
         version: link:../core
+      '@marie/files':
+        specifier: workspace:*
+        version: link:../files
+      '@marie/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       fast-xml-parser:
         specifier: ^5.12.1
         version: 5.12.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       vitest:
         specifier: ^5.1.1
@@ -288,6 +297,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@marie/bank':
+        specifier: workspace:*
+        version: link:../bank
       '@marie/core':
         specifier: workspace:*
         version: link:../core
@@ -489,6 +501,9 @@ importers:
       '@marie/auth-server':
         specifier: workspace:*
         version: link:../auth-server
+      '@marie/bank':
+        specifier: workspace:*
+        version: link:../bank
       '@marie/core':
         specifier: workspace:*
         version: link:../core

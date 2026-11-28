@@ -16,6 +16,7 @@
   ],
   "dependencies": {
     "@marie/auth-server": "workspace:*",
+    "@marie/bank": "workspace:*",
     "@marie/core": "workspace:*",
     "@marie/country-at": "workspace:*",
     "@marie/db": "workspace:*",
