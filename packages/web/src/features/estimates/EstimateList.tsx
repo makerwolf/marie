@@ -1,0 +1,156 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { callCommand, type CommandOutput } from '../../api/client';
+import { useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import styles from '../invoices/Invoices.module.css';
+
+export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
+export type EstimateTab = (typeof ESTIMATE_TABS)[number];
+export const isEstimateTab = (value: unknown): value is EstimateTab => typeof value === 'string' && (ESTIMATE_TABS as readonly string[]).includes(value);
+
+type Row = CommandOutput<'estimate.list'>['documents'][number];
+
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Estimates by state; "Abgelaufen" is a filter the server derives from the validity, not a state. */
+export function EstimateList({ tab, search }: { tab: EstimateTab; search: string }) {
+  const { t, money, date } = useI18n();
+  const navigate = useNavigate();
+  const canWrite = useCan('estimates:write');
+  const [query, setQuery] = useState(search);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const list = useInfiniteQuery({
+    queryKey: ['command', 'estimate.list', 'pages', tab],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    getNextPageParam: (last) => last.nextAfterId ?? undefined,
+    staleTime: 10_000,
+  });
+  const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
+  const words = fold(query).split(/\s+/u).filter(Boolean);
+  const rows = all.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.contactName}`).includes(word)));
+
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const current = ESTIMATE_TABS.indexOf((event.target as HTMLElement).id.replace('estimates-tab-', '') as EstimateTab);
+    const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? ESTIMATE_TABS.length - 1 : (Math.max(current, 0) + delta + ESTIMATE_TABS.length) % ESTIMATE_TABS.length;
+    const value = ESTIMATE_TABS[next] as EstimateTab;
+    void navigate({ to: '/estimates', search: value === 'issued' ? {} : { tab: value } }).then(() => document.getElementById(`estimates-tab-${value}`)?.focus());
+  };
+
+  const onRowKey = (event: KeyboardEvent<HTMLTableSectionElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    const links = [...(body.current?.querySelectorAll<HTMLAnchorElement>('a[data-estimate-link]') ?? [])];
+    if (links.length === 0) return;
+    const index = links.findIndex((link) => link === document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 : Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), links.length - 1);
+    event.preventDefault();
+    links[next]?.focus();
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={t('estimates.title')}
+        lead={t('estimates.lead')}
+        actions={
+          canWrite ? (
+            <Link to="/estimates/new" className="btn btn-primary" data-testid="new-estimate">
+              {t('estimates.new')}
+            </Link>
+          ) : undefined
+        }
+      />
+      <div className="stack">
+        <div role="tablist" aria-label={t('estimates.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
+          {ESTIMATE_TABS.map((value) => (
+            <Link
+              key={value}
+              id={`estimates-tab-${value}`}
+              role="tab"
+              aria-selected={value === tab}
+              aria-controls="estimates-panel"
+              tabIndex={value === tab ? 0 : -1}
+              to="/estimates"
+              search={value === 'issued' ? {} : { tab: value }}
+              className={styles['tab']}
+              data-active={value === tab}
+            >
+              {t(`estimates.tab.${value}`)}
+            </Link>
+          ))}
+        </div>
+        <div id="estimates-panel" role="tabpanel" aria-labelledby={`estimates-tab-${tab}`} className="stack">
+          <div className="field">
+            <label htmlFor="estimate-search">{t('estimates.search')}</label>
+            <input id="estimate-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('estimates.search.placeholder')} autoComplete="off" />
+          </div>
+          {list.isError && <ErrorNotice error={list.error} />}
+          {list.data === undefined && !list.isError ? (
+            <p role="status" className="muted">
+              {t('common.loading')}
+            </p>
+          ) : rows.length === 0 ? (
+            <section className="card stack" aria-labelledby="estimates-empty">
+              <h2 id="estimates-empty" className="h3">
+                {t(`estimates.empty.${tab}`)}
+              </h2>
+              <p>{t('estimates.empty.text')}</p>
+            </section>
+          ) : (
+            <div className="table-wrap" role="region" tabIndex={0} aria-label={t(`estimates.tab.${tab}`)}>
+              <table data-testid="estimate-table">
+                <caption className="visually-hidden">{t(`estimates.tab.${tab}`)}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('estimates.col.number')}</th>
+                    <th scope="col">{t('estimates.col.customer')}</th>
+                    <th scope="col">{t('estimates.col.date')}</th>
+                    <th scope="col">{t('estimates.col.validUntil')}</th>
+                    <th scope="col" className="num">
+                      {t('estimates.col.gross')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody ref={body} onKeyDown={onRowKey}>
+                  {rows.map((row) => (
+                    <tr key={row.id} className={styles['row']} data-estimate-id={row.id}>
+                      <th scope="row">
+                        <Link to="/estimates/$estimateId" params={{ estimateId: row.id }} data-estimate-link>
+                          {row.number ?? t('estimates.draft')}
+                        </Link>
+                        {row.expired && (
+                          <span className="status status-r-rejected" data-testid="expired-marker">
+                            {' '}
+                            {t('estimates.state.expired')}
+                          </span>
+                        )}
+                      </th>
+                      <td>{row.contactName}</td>
+                      <td>{date(row.issueDate)}</td>
+                      <td>{row.validUntil === null ? '–' : date(row.validUntil)}</td>
+                      <td className="num">{money(row.totals.gross, row.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {list.hasNextPage && (
+            <div>
+              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? t('common.loading') : t('estimates.more')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

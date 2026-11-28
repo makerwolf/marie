@@ -178,12 +178,13 @@ function ShellFrame() {
   const paletteItems = useMemo<readonly PaletteItem[]>(
     () => [
       ...items.map((item): PaletteItem => ({ id: `nav:${item.id}`, group: 'navigate', label: t(item.label), hint: `g ${item.chord.toUpperCase()}`, keywords: `${item.id} ${item.to.slice(1)}`, run: () => go(item) })),
+      ...(session.scopes.includes('estimates:write') ? [{ id: 'action:new-estimate', group: 'action' as const, label: t('palette.action.newEstimate'), keywords: 'estimate quote offer angebot neu new', run: () => void navigate({ to: '/estimates/new' }) }] : []),
       { id: 'action:theme', group: 'action', label: t('palette.action.theme'), keywords: 'theme dark light dunkel hell design', run: () => setChoice(choice === 'dark' ? 'light' : 'dark') },
       { id: 'action:language', group: 'action', label: t('palette.action.language'), keywords: 'language english deutsch sprache', run: () => i18n.setLocale(i18n.locale === 'en' ? 'de-AT' : 'en') },
       { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },
     ],
     // `t` changes with the locale; `choice` with the theme.
-    [items, t, go, setChoice, choice, i18n, openHelp],
+    [items, t, go, setChoice, choice, i18n, openHelp, session.scopes, navigate],
   );
   usePaletteItems('shell', paletteItems);
 

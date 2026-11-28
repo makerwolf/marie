@@ -13,6 +13,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
+import { FromEstimate } from '../estimates/FromEstimate';
 import { addressLines, localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { IssueDialog } from './IssueDialog';
@@ -666,7 +667,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           <ReopenBanner detail={detail} doc={initial} />
         </div>
       )}
-      <PageHeader title={initial.reopened ? (initial.number ?? t('invoice.edit.title')) : t('invoice.edit.title')} lead={doc.contactName} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
+      <PageHeader title={initial.reopened ? (initial.number ?? t('invoice.edit.title')) : t('invoice.edit.title')} lead={<>{doc.contactName}<FromEstimate doc={doc} /></>} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
       <SplitView
         form={form}
         previewOn={previewOn}
