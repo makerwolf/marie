@@ -14,11 +14,13 @@ interface Row {
   file_id: string;
   receipt_id: string | null;
   document_id: string | null;
+  bank_statement_id: string | null;
   kind: 'view' | 'download' | 'agent' | 'export' | 'send';
   actor_name: string | null;
   document_number: string | null;
   document_revision: number | null;
   receipt_label: string | null;
+  bank_statement_label: string | null;
 }
 
 /** The file access log of one organization, inside the transaction of the unit of work (migration 0009). */
@@ -33,17 +35,18 @@ export class PgFileAccessLog implements FileAccessLog {
 
   async record(entry: FileAccessEntry): Promise<void> {
     await sql`
-      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id, kind)
+      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id, bank_statement_id, kind)
       VALUES (${this.#organizationId}, now(), ${entry.actorType}, ${entry.actorId}, ${entry.onBehalfOfUserId ?? null},
-              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId ?? null}, ${entry.documentId ?? null}, ${entry.kind})`.execute(this.#db);
+              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId}, ${entry.receiptId ?? null}, ${entry.documentId ?? null}, ${entry.bankStatementId ?? null}, ${entry.kind})`.execute(this.#db);
   }
 
   async list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]> {
     const before = options.beforeId === undefined ? sql`` : sql`AND l.id < ${options.beforeId}`;
     const document = options.documentId === undefined ? sql`` : sql`AND l.document_id = ${options.documentId}::uuid`;
     const receipt = options.receiptId === undefined ? sql`` : sql`AND l.receipt_id = ${options.receiptId}::uuid`;
+    const statementId = options.bankStatementId === undefined ? sql`` : sql`AND l.bank_statement_id = ${options.bankStatementId}::uuid`;
     const kind = options.kind === undefined ? sql`` : sql`AND l.kind = ${options.kind}`;
-    const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
+    const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : options.subject === 'bank_statement' ? sql`AND l.bank_statement_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
     const actor = options.actorId === undefined ? sql`` : sql`AND l.actor_id = ${options.actorId}`;
     const from = options.from === undefined ? sql`` : sql`AND l.occurred_at >= ${options.from}::timestamptz`;
     const to = options.to === undefined ? sql`` : sql`AND l.occurred_at < ${options.to}::timestamptz`;
@@ -54,14 +57,17 @@ export class PgFileAccessLog implements FileAccessLog {
                COALESCE(u.display_name, g.client_name) AS actor_name,
                d.number AS document_number,
                r.revision AS document_revision,
-               COALESCE(rc.supplier_name, rc.document_number) AS receipt_label
+               COALESCE(rc.supplier_name, rc.document_number) AS receipt_label,
+               bf.original_name AS bank_statement_label
         FROM file_access_log l
           LEFT JOIN app_user u ON l.actor_type = 'user' AND u.id::text = l.actor_id
           LEFT JOIN agent_grant g ON g.id::text = l.grant_id
           LEFT JOIN document d ON d.id = l.document_id AND d.organization_id = l.organization_id
           LEFT JOIN document_revision r ON r.rendered_pdf_file_id = l.file_id AND r.organization_id = l.organization_id
           LEFT JOIN receipt rc ON rc.id = l.receipt_id AND rc.organization_id = l.organization_id
-        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${kind} ${subject} ${actor} ${from} ${to}
+          LEFT JOIN bank_statement bs ON bs.id = l.bank_statement_id AND bs.organization_id = l.organization_id
+          LEFT JOIN file bf ON bf.id = bs.file_id AND bf.organization_id = bs.organization_id
+        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${statementId} ${kind} ${subject} ${actor} ${from} ${to}
         ORDER BY l.id DESC LIMIT ${options.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({
@@ -76,11 +82,13 @@ export class PgFileAccessLog implements FileAccessLog {
       fileId: row.file_id,
       ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
       ...(row.document_id !== null && { documentId: row.document_id }),
+      ...(row.bank_statement_id !== null && { bankStatementId: row.bank_statement_id }),
       kind: row.kind,
       ...(row.actor_name !== null && { actorName: row.actor_name }),
       ...(row.document_number !== null && { documentNumber: row.document_number }),
       ...(row.document_revision !== null && { documentRevision: row.document_revision }),
       ...(row.receipt_label !== null && { receiptLabel: row.receipt_label }),
+      ...(row.bank_statement_label !== null && { bankStatementLabel: row.bank_statement_label }),
     }));
   }
 }

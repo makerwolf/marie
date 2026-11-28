@@ -114,16 +114,24 @@ export function sniffMimeType(bytes: Uint8Array): AllowedMimeType | undefined {
 
 export const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-/** Size and type checks of an upload. Throws `FileError`; returns the sniffed type. */
-export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number } = {}): AllowedMimeType {
+/**
+ * Size and type checks of an upload. Throws `FileError`; returns the sniffed type. Delimited text (`text/csv`) is accepted
+ * only where the caller says so (`allowCsv`: bank statements); receipts and the other uploads refuse it.
+ */
+export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number; readonly allowCsv?: boolean } = {}): AllowedMimeType {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_FILE_BYTES;
   if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
   if (bytes.length > maxBytes) {
     throw new FileError('file_too_large', `The file is ${bytes.length} bytes; the limit is ${maxBytes} bytes.`);
   }
   const mime = sniffMimeType(bytes);
-  if (mime === undefined) {
-    throw new FileError('unsupported_file_type', 'Only PDF, JPEG, PNG, XML and CSV text files are accepted; the content of this file is none of them.');
+  if (mime === undefined || (mime === 'text/csv' && options.allowCsv !== true)) {
+    throw new FileError(
+      'unsupported_file_type',
+      options.allowCsv === true
+        ? 'Only PDF, JPEG, PNG, XML and CSV text files are accepted; the content of this file is none of them.'
+        : 'Only PDF, JPEG, PNG and XML files are accepted; the content of this file is none of them.',
+    );
   }
   return mime;
 }

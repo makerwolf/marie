@@ -1,8 +1,10 @@
 -- 0018 bank statements and their transactions (ADR-0020, sections 2, 3 and 6).
 --
---   * bank_statement: one statement of a stored file (a camt.053 file can hold several), imported into one bank account.
---     It is kept for good; discarding it (`status = 'discarded'`, one way) is how an import is undone, and it deletes the
---     transactions the statement added. The counts say what the import did with the entries of the statement;
+--   * bank_statement: one uploaded statement FILE for one bank account (a camt.053 file with several Stmt is one row: the
+--     earliest period start to the latest end, the opening balance of the first, the closing balance of the last). The
+--     statement owns its file. It starts `uploaded` (the file is stored and was read), becomes `imported` (its entries
+--     are stored as transactions; the counts say what the import did) and can be `discarded` from either state (one way);
+--     discarding an imported statement deletes the transactions it added. A row is kept for good;
 --   * bank_transaction: one booked entry of a statement. Immutable: only the ignored mark (a person set it aside, with a
 --     reason) can change. A row can be deleted only while the statement that added it is discarded. Unique per bank
 --     account by `dedupe_key` (the bank's reference, or a hash), so an overlapping statement adds only what is new.
@@ -19,11 +21,12 @@ CREATE TABLE bank_statement (
   period_to             date,
   opening_balance       bigint,
   closing_balance       bigint,
-  entry_count           integer     NOT NULL CHECK (entry_count >= 0),
-  added_count           integer     NOT NULL CHECK (added_count >= 0),
-  duplicate_count       integer     NOT NULL CHECK (duplicate_count >= 0),
-  skipped_pending       integer     NOT NULL CHECK (skipped_pending >= 0),
-  status                text        NOT NULL DEFAULT 'imported' CHECK (status IN ('imported', 'discarded')),
+  -- null until the statement is imported (a row that is only uploaded has no counts)
+  entry_count           integer     CHECK (entry_count >= 0),
+  added_count           integer     CHECK (added_count >= 0),
+  duplicate_count       integer     CHECK (duplicate_count >= 0),
+  skipped_pending       integer     CHECK (skipped_pending >= 0),
+  status                text        NOT NULL DEFAULT 'uploaded' CHECK (status IN ('uploaded', 'imported', 'discarded')),
   warnings              jsonb       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(warnings) = 'array'),
   created_at            timestamptz NOT NULL DEFAULT now(),
   created_by_actor_type text        NOT NULL DEFAULT app_actor_type(),
@@ -37,16 +40,24 @@ CREATE TABLE bank_statement (
   FOREIGN KEY (organization_id, file_id) REFERENCES file (organization_id, id),
   CHECK (period_from IS NULL OR period_to IS NULL OR period_to >= period_from),
   CHECK (added_count + duplicate_count <= entry_count),
+  CONSTRAINT bank_statement_counts CHECK (
+    num_nonnulls(entry_count, added_count, duplicate_count, skipped_pending) IN (0, 4)
+    AND (status <> 'imported' OR entry_count IS NOT NULL)
+    AND (status <> 'uploaded' OR entry_count IS NULL)
+  ),
   CONSTRAINT bank_statement_discarded_fields CHECK (
     (status = 'discarded') = (discarded_at IS NOT NULL AND discarded_by_actor_type IS NOT NULL AND discarded_by_actor_id IS NOT NULL)
     AND (status = 'discarded' OR (discarded_at IS NULL AND discarded_by_actor_type IS NULL AND discarded_by_actor_id IS NULL))
   )
 );
-COMMENT ON TABLE bank_statement IS 'One statement of a stored file, imported into one bank account (ADR-0020). Kept; undone by status discarded.';
-COMMENT ON COLUMN bank_statement.file_id IS 'The stored upload the statement was read from; the bytes stay in the write-once file store.';
+COMMENT ON TABLE bank_statement IS 'One uploaded statement file of one bank account; owns its file (ADR-0020). Kept; undone by status discarded.';
+COMMENT ON COLUMN bank_statement.file_id IS 'The stored upload; the statement is the owner of the file for the access log. The bytes stay in the write-once file store.';
 COMMENT ON COLUMN bank_statement.entry_count IS 'Booked entries of the statement in the file: added, duplicates and entries of amount 0 (pending ones are counted apart).';
 COMMENT ON COLUMN bank_statement.warnings IS 'Array of {code, message}: statement_gap, nothing_new.';
 CREATE INDEX bank_statement_by_account ON bank_statement (organization_id, bank_account_id, period_to);
+-- the same file is held once per bank account by a statement that is not discarded
+CREATE UNIQUE INDEX bank_statement_one_per_file ON bank_statement (organization_id, bank_account_id, file_id) WHERE status <> 'discarded';
+CREATE INDEX bank_statement_by_file ON bank_statement (organization_id, file_id);
 
 CREATE TABLE bank_transaction (
   id                    uuid        PRIMARY KEY DEFAULT uuidv7(),
@@ -101,7 +112,8 @@ BEGIN
 END
 $$;
 
--- A statement is kept. Its only change is to be discarded (one way), by someone, once.
+-- A statement is kept. It moves one way: uploaded -> imported -> discarded, or uploaded -> discarded. Importing fills in what
+-- the import found (period, balances, counts, warnings); nothing else of a statement ever changes.
 CREATE FUNCTION bank_statement_guard() RETURNS trigger
 LANGUAGE plpgsql AS
 $$
@@ -110,31 +122,37 @@ BEGIN
     RAISE EXCEPTION 'marie:bank_statement_kept: a bank statement is never deleted; discard it' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status <> 'imported' THEN
-      RAISE EXCEPTION 'marie:bank_statement_transition: a bank statement starts as imported' USING ERRCODE = 'integrity_constraint_violation';
+    IF NEW.status <> 'uploaded' THEN
+      RAISE EXCEPTION 'marie:bank_statement_transition: a bank statement starts as uploaded' USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN NEW;
   END IF;
   IF OLD.status = 'discarded' THEN
     RAISE EXCEPTION 'marie:bank_statement_immutable: a discarded bank statement cannot change' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NEW.status <> 'discarded' THEN
-    RAISE EXCEPTION 'marie:bank_statement_immutable: a bank statement can only be discarded' USING ERRCODE = 'integrity_constraint_violation';
+  IF NEW.status = OLD.status OR (OLD.status = 'imported' AND NEW.status <> 'discarded') THEN
+    RAISE EXCEPTION 'marie:bank_statement_immutable: a bank statement can only move on (uploaded, imported, discarded)' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF (NEW.id, NEW.organization_id, NEW.bank_account_id, NEW.file_id, NEW.format, NEW.period_from, NEW.period_to, NEW.opening_balance,
-      NEW.closing_balance, NEW.entry_count, NEW.added_count, NEW.duplicate_count, NEW.skipped_pending, NEW.warnings::text,
-      NEW.created_at, NEW.created_by_actor_type, NEW.created_by_actor_id)
+  IF (NEW.id, NEW.organization_id, NEW.bank_account_id, NEW.file_id, NEW.format, NEW.created_at, NEW.created_by_actor_type, NEW.created_by_actor_id)
      IS DISTINCT FROM
-     (OLD.id, OLD.organization_id, OLD.bank_account_id, OLD.file_id, OLD.format, OLD.period_from, OLD.period_to, OLD.opening_balance,
-      OLD.closing_balance, OLD.entry_count, OLD.added_count, OLD.duplicate_count, OLD.skipped_pending, OLD.warnings::text,
-      OLD.created_at, OLD.created_by_actor_type, OLD.created_by_actor_id) THEN
-    RAISE EXCEPTION 'marie:bank_statement_immutable: only the status of a bank statement can change' USING ERRCODE = 'integrity_constraint_violation';
+     (OLD.id, OLD.organization_id, OLD.bank_account_id, OLD.file_id, OLD.format, OLD.created_at, OLD.created_by_actor_type, OLD.created_by_actor_id) THEN
+    RAISE EXCEPTION 'marie:bank_statement_immutable: only the status and what the import found can change' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  NEW.discarded_at := now();
-  NEW.discarded_by_actor_type := app_actor_type();
-  NEW.discarded_by_actor_id := app_actor_id();
-  IF NEW.discarded_by_actor_type IS NULL OR NEW.discarded_by_actor_id IS NULL THEN
-    RAISE EXCEPTION 'marie:actor_missing: discarding a bank statement needs app.actor_type and app.actor_id' USING ERRCODE = 'insufficient_privilege';
+  IF NEW.status = 'discarded' THEN
+    -- what the import found stays as it was
+    IF (NEW.period_from, NEW.period_to, NEW.opening_balance, NEW.closing_balance, NEW.entry_count, NEW.added_count, NEW.duplicate_count,
+        NEW.skipped_pending, NEW.warnings::text)
+       IS DISTINCT FROM
+       (OLD.period_from, OLD.period_to, OLD.opening_balance, OLD.closing_balance, OLD.entry_count, OLD.added_count, OLD.duplicate_count,
+        OLD.skipped_pending, OLD.warnings::text) THEN
+      RAISE EXCEPTION 'marie:bank_statement_immutable: only the status of a bank statement can change when it is discarded' USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    NEW.discarded_at := now();
+    NEW.discarded_by_actor_type := app_actor_type();
+    NEW.discarded_by_actor_id := app_actor_id();
+    IF NEW.discarded_by_actor_type IS NULL OR NEW.discarded_by_actor_id IS NULL THEN
+      RAISE EXCEPTION 'marie:actor_missing: discarding a bank statement needs app.actor_type and app.actor_id' USING ERRCODE = 'insufficient_privilege';
+    END IF;
   END IF;
   RETURN NEW;
 END
@@ -185,3 +203,14 @@ CREATE TRIGGER bank_transaction_guard BEFORE INSERT OR UPDATE OR DELETE ON bank_
 
 GRANT SELECT, INSERT, UPDATE ON bank_statement TO marie_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON bank_transaction TO marie_app;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- the statement owns its file: a third owner in the file access log (exactly one of receipt, document, bank statement)
+-- ---------------------------------------------------------------------------------------------------------------
+
+ALTER TABLE file_access_log ADD COLUMN bank_statement_id uuid;
+ALTER TABLE file_access_log
+  ADD CONSTRAINT file_access_log_bank_statement_fk FOREIGN KEY (organization_id, bank_statement_id) REFERENCES bank_statement (organization_id, id);
+ALTER TABLE file_access_log DROP CONSTRAINT file_access_log_one_owner;
+ALTER TABLE file_access_log
+  ADD CONSTRAINT file_access_log_one_owner CHECK (num_nonnulls(receipt_id, document_id, bank_statement_id) = 1);

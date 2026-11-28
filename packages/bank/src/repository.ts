@@ -15,6 +15,7 @@ export type BankErrorCode =
   | 'csv_mapping_needed'
   | 'unknown_statement'
   | 'statement_discarded'
+  | 'statement_imported'
   | 'statement_in_use'
   | 'unknown_transaction'
   | 'already_ignored'
@@ -28,7 +29,8 @@ export class BankError extends DomainError<BankErrorCode> {
   }
 }
 
-export type StatementStatus = 'imported' | 'discarded';
+/** uploaded: the file is stored and was read; imported: its entries are stored as transactions; discarded: undone. */
+export type StatementStatus = 'uploaded' | 'imported' | 'discarded';
 
 export interface StatementWarning {
   readonly code: 'statement_gap' | 'nothing_new';
@@ -43,26 +45,62 @@ export interface ActorRef {
 export interface BankStatementRecord {
   readonly id: string;
   readonly bankAccountId: string;
-  /** The stored upload the statement was read from. */
+  /** The stored upload; the statement owns it (the access log names the statement). */
   readonly fileId: string;
+  /** The name the file was uploaded under (metadata only). */
+  readonly fileName: string;
   readonly format: StatementFormat;
+  /** A camt file with several statements is one record: the earliest start to the latest end. Null for a CSV until it is imported. */
   readonly periodFrom: string | null;
   readonly periodTo: string | null;
-  /** Signed minor units; null where the file states none (CSV). */
+  /** Signed minor units: of the first statement of the file, and of the last. Null where the file states none (CSV). */
   readonly openingBalance: number | null;
   readonly closingBalance: number | null;
-  /** Booked entries of the statement in the file (zero-amount ones, duplicates and added ones). */
-  readonly entryCount: number;
-  readonly addedCount: number;
-  readonly duplicateCount: number;
-  readonly skippedPending: number;
+  /** Null while the statement is only uploaded. Else: booked entries in the file (added, duplicates and entries of amount 0). */
+  readonly entryCount: number | null;
+  readonly addedCount: number | null;
+  readonly duplicateCount: number | null;
+  readonly skippedPending: number | null;
   readonly status: StatementStatus;
   readonly warnings: readonly StatementWarning[];
   readonly createdAt: string;
   readonly createdBy: ActorRef;
 }
 
-export type NewBankStatement = Omit<BankStatementRecord, 'id' | 'status' | 'createdAt' | 'createdBy'>;
+/** A statement as it is when its file was uploaded and read. */
+export interface NewBankStatement {
+  readonly bankAccountId: string;
+  readonly fileId: string;
+  readonly format: StatementFormat;
+  readonly periodFrom: string | null;
+  readonly periodTo: string | null;
+  readonly openingBalance: number | null;
+  readonly closingBalance: number | null;
+}
+
+/** What the import found; the statement becomes `imported` with it. */
+export interface StatementImportResult {
+  readonly periodFrom: string | null;
+  readonly periodTo: string | null;
+  readonly openingBalance: number | null;
+  readonly closingBalance: number | null;
+  readonly entryCount: number;
+  readonly addedCount: number;
+  readonly duplicateCount: number;
+  readonly skippedPending: number;
+  readonly warnings: readonly StatementWarning[];
+}
+
+/** A file as the store has it; the same bytes are one record (the hash is the key). */
+export interface NewBankFile {
+  readonly sha256: string;
+  readonly size: number;
+  readonly mimeType: string;
+  readonly originalName: string;
+  readonly storageKey: string;
+  readonly source: 'upload' | 'mail' | 'mcp';
+  readonly retainUntil: string;
+}
 
 export interface BankTransactionRecord {
   readonly id: string;
@@ -124,7 +162,16 @@ export interface BankStatementFilter {
 
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
 export interface BankStatementRepository {
+  /** The stored file with these bytes (any owner), if there is one. */
+  findFileBySha256(sha256: string): Promise<{ readonly id: string; readonly storageKey: string } | undefined>;
+  /** Records a file whose bytes are in the store. Never called for bytes that `findFileBySha256` knows. */
+  insertFile(file: NewBankFile): Promise<{ readonly id: string }>;
+  /** The statement of this bank account that holds this file and is not discarded. */
+  findStatementByFile(bankAccountId: string, fileId: string): Promise<BankStatementRecord | undefined>;
+  /** A new statement, `uploaded`. */
   insertStatement(input: NewBankStatement): Promise<BankStatementRecord>;
+  /** uploaded -> imported, with what the import found. Call before the transactions are inserted. */
+  markImported(id: string, result: StatementImportResult): Promise<BankStatementRecord>;
   getStatement(id: string): Promise<BankStatementRecord | undefined>;
   /** Newest first (by creation). Discarded ones included. */
   listStatements(filter: BankStatementFilter): Promise<readonly BankStatementRecord[]>;
@@ -133,7 +180,7 @@ export interface BankStatementRepository {
    * balance; among equals the one imported last. Undefined if there is none.
    */
   latestClosingBefore(bankAccountId: string, periodFrom: string): Promise<BankStatementRecord | undefined>;
-  /** Marks the statement discarded and deletes the transactions it added. Returns how many were deleted. */
+  /** Marks the statement (uploaded or imported) discarded and deletes the transactions it added. Returns how many were deleted. */
   discardStatement(id: string): Promise<{ readonly statement: BankStatementRecord; readonly deleted: number }>;
 
   /** Which of these dedupe keys the bank account has stored already. */

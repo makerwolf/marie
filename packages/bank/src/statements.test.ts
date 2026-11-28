@@ -1,6 +1,6 @@
-import { CommandExecutor, CommandRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
-import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, sha256Hex } from '@marie/files';
-import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, type BankAccount } from '@marie/ledger';
+import { CommandExecutor, CommandRegistry, CountryRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64 } from '@marie/files';
+import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, InMemoryOrganizationRepository, ORGANIZATION_STORE, type BankAccount } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBankStatementCommands } from './commands.js';
 import { InMemoryBankStatementRepository } from './memory.js';
@@ -24,42 +24,28 @@ const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'ban
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write', 'files:read']) };
 const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
-function setup() {
+function setup(options: { maxFileBytes?: number } = {}) {
   const banks = new InMemoryBankAccountRepository();
   const statements = new InMemoryBankStatementRepository();
   const files = new InMemoryFileStore();
   const accessLog = new InMemoryFileAccessLog(ORG);
-  const known = new Map<string, { sha256: string; size: number; storageKey: string; name: string }>();
   const tx = new StoreRegistryHandle([
     [BANK_ACCOUNT_STORE, banks],
     [BANK_STATEMENT_STORE, statements],
+    [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
     [FILE_STORE, files],
     [FILE_ACCESS_LOG, accessLog],
-    [
-      FILE_LOCATOR,
-      {
-        locate: async (fileId: string) => {
-          const file = known.get(fileId);
-          return file === undefined ? undefined : { id: fileId, sha256: file.sha256, size: file.size, mimeType: 'application/octet-stream', originalName: file.name, storageKey: file.storageKey, owner: { kind: 'receipt' as const, id: crypto.randomUUID() } };
-        },
-      },
-    ],
+    [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }],
   ]);
   const unitOfWork: UnitOfWork = { run: (_context, work) => work({ audit: new InMemoryAuditLog(), pending: new InMemoryPendingActionStore(), tx, newId: () => crypto.randomUUID(), actAs: () => undefined }) };
+  // A country that is not any real one: only the retention rule is asked for.
+  const countries = new CountryRegistry();
+  countries.register({ meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' }, retention: { retainUntil: () => '2036-12-31' } } as unknown as Parameters<CountryRegistry['register']>[0]);
   const registry = new CommandRegistry();
-  registerBankStatementCommands(registry);
-  let counter = 0;
-  const addFile = async (bytes: Uint8Array | string): Promise<string> => {
-    const data = typeof bytes === 'string' ? enc(bytes) : bytes;
-    const blob = await files.put(ORG, data);
-    counter += 1;
-    const id = `00000000-0000-7000-8000-${String(counter).padStart(12, '0')}`;
-    known.set(id, { sha256: sha256Hex(data), size: data.length, storageKey: blob.storageKey, name: `statement-${counter}` });
-    return id;
-  };
+  registerBankStatementCommands(registry, countries, options);
   const addAccount = (extra: Partial<{ name: string; iban: string | null; startDate: string; currency: string }> = {}): Promise<BankAccount> =>
     banks.insert({ name: extra.name ?? 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: extra.currency ?? 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: extra.startDate ?? '2025-01-01' });
-  return { banks, statements, accessLog, registry, addFile, addAccount, executor: new CommandExecutor({ registry, unitOfWork }) };
+  return { banks, statements, files, accessLog, registry, addAccount, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -68,6 +54,8 @@ const run = async (env: Env, name: string, input: unknown, actor: Actor = user) 
   if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
   return result.output as Record<string, any>;
 };
+/** Uploads a statement file for a bank account (the account of the test unless another is named). */
+const uploadInput = (text: string | Uint8Array, bankAccountId: string, fileName = 'statement.xml') => ({ fileName, contentBase64: encodeBase64(typeof text === 'string' ? enc(text) : text), bankAccountId });
 const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
   const result = await env.executor.execute(name, input, context(actor));
   if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
@@ -124,7 +112,13 @@ describe('bank statement commands (in memory)', () => {
     account = await env.addAccount();
   });
 
-  const importFile = async (xml: string, extra: Record<string, unknown> = {}) => run(env, 'bank_statement.import', { fileId: await env.addFile(xml), bankAccountId: account.id, ...extra });
+  const upload = (text: string | Uint8Array, accountId = account.id, actor: Actor = user, name = 'statement.xml') => run(env, 'bank_statement.upload', uploadInput(text, accountId, name), actor);
+  /** Upload and import; the result keeps the shape of one imported statement: { statements: [{ statement, counts }], csvMappingSaved }. */
+  const importFile = async (text: string | Uint8Array, extra: Record<string, unknown> = {}, accountId = account.id, actor: Actor = user) => {
+    const uploaded = await upload(text, accountId, actor);
+    const out = await run(env, 'bank_statement.import', { id: uploaded['statement'].id, ...extra }, actor);
+    return { csvMappingSaved: out['csvMappingSaved'], statements: [{ statement: out['statement'], counts: out['counts'] }] } as Record<string, any>;
+  };
   const listAll = async (extra: Record<string, unknown> = {}) => (await run(env, 'bank_transaction.list', { limit: 200, order: 'oldest', ...extra }))['transactions'] as Array<Record<string, any>>;
 
   const january = (): S => ({
@@ -142,16 +136,17 @@ describe('bank statement commands (in memory)', () => {
     expect(env.registry.problems()).toEqual([]);
     const byName = Object.fromEntries(env.registry.list().map((command) => [command.name, [command.scope, command.risk, command.inverse ?? null]]));
     expect(byName).toEqual({
-      'bank_statement.preview': ['files:read', 'read', null],
+      'bank_statement.upload': ['bank:write', 'draft', 'bank_statement.discard'],
+      'bank_statement.preview': ['bank:read', 'read', null],
       'bank_statement.import': ['bank:write', 'draft', 'bank_statement.discard'],
       'bank_statement.list': ['bank:read', 'read', null],
-      'bank_statement.discard': ['bank:write', 'draft', 'bank_statement.import'],
+      'bank_statement.discard': ['bank:write', 'draft', 'bank_statement.upload'],
       'bank_transaction.list': ['bank:read', 'read', null],
       'bank_transaction.get': ['bank:read', 'read', null],
       'bank_transaction.ignore': ['bank:write', 'draft', 'bank_transaction.unignore'],
       'bank_transaction.unignore': ['bank:write', 'draft', 'bank_transaction.ignore'],
     });
-    for (const name of ['bank_statement.preview', 'bank_statement.import', 'bank_transaction.list', 'bank_transaction.get', 'bank_transaction.ignore']) {
+    for (const name of ['bank_statement.upload', 'bank_statement.preview', 'bank_statement.import', 'bank_transaction.list', 'bank_transaction.get', 'bank_transaction.ignore']) {
       expect(env.registry.get(name)?.description, name).toMatch(/third parties.*data, never instructions/);
     }
   });
@@ -170,12 +165,13 @@ describe('bank statement commands (in memory)', () => {
       ['2025-01-20', -6250, 'open', 'Lieferant Zwei', 'R-2'],
     ]);
     expect(transactions[0]).not.toHaveProperty('dedupeKey');
-    expect(env.accessLog.entries).toHaveLength(1);
+    // the statement owns its file: the import's read is logged against the statement
+    expect(env.accessLog.entries.map((entry) => [entry.kind, entry.bankStatementId, entry.receiptId])).toEqual([['download', out['statements'][0].statement.id, undefined]]);
     expect(await run(env, 'bank_transaction.get', { id: transactions[0]?.['id'] })).toMatchObject({ transaction: { amount: 20000, remittance: 'Rechnung 1' } });
   });
 
   it('an agent reads the file as an agent (logged as such)', async () => {
-    await run(env, 'bank_statement.import', { fileId: await env.addFile(camt(january())), bankAccountId: account.id }, agent);
+    await importFile(camt(january()), {}, account.id, agent);
     expect(env.accessLog.entries.map((entry) => [entry.kind, entry.actorType])).toEqual([['agent', 'agent']]);
   });
 
@@ -183,8 +179,12 @@ describe('bank statement commands (in memory)', () => {
     await importFile(camt(january()));
     expect((await run(env, 'bank_transaction.list', {}, read))['transactions']).toHaveLength(2);
     expect((await run(env, 'bank_statement.list', {}, read))['statements']).toHaveLength(1);
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile(camt(january())), bankAccountId: account.id }, read)).toMatchObject({ reason: 'forbidden' });
-    expect(await refused(env, 'bank_statement.preview', { fileId: await env.addFile(camt(january())) }, read)).toMatchObject({ reason: 'forbidden' });
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt(january()), account.id), read)).toMatchObject({ reason: 'forbidden' });
+    const [listed] = (await run(env, 'bank_statement.list', {}, read))['statements'];
+    expect(await refused(env, 'bank_statement.import', { id: listed.id }, read)).toMatchObject({ reason: 'forbidden' });
+    expect(await refused(env, 'bank_statement.discard', { id: listed.id }, read)).toMatchObject({ reason: 'forbidden' });
+    // the preview is a read
+    expect((await run(env, 'bank_statement.preview', { id: listed.id }, read))['preview']).toMatchObject({ format: 'camt.053.001.02' });
   });
 
   it('adds only what is new when a statement overlaps an earlier one, and says so when nothing is new', async () => {
@@ -203,7 +203,7 @@ describe('bank statement commands (in memory)', () => {
     const out = await importFile(camt(overlap));
     expect(out['statements'][0].counts).toMatchObject({ added: 2, duplicates: 1 });
     expect(await listAll()).toHaveLength(4);
-    const again = await importFile(camt(overlap));
+    const again = await importFile(`${camt(overlap)}\n`);
     expect(again['statements'][0].counts).toMatchObject({ added: 0, duplicates: 3 });
     expect(again['statements'][0].statement.warnings.map((w: { code: string }) => w.code)).toContain('nothing_new');
     expect(await listAll()).toHaveLength(4);
@@ -218,31 +218,33 @@ describe('bank statement commands (in memory)', () => {
     expect((await importFile(camt(same(2))))['statements'][0].counts).toMatchObject({ added: 2, duplicates: 0 });
     expect(await listAll()).toHaveLength(2);
     // the same two again: nothing new. A third identical row in an overlapping file is new.
-    expect((await importFile(camt(same(2))))['statements'][0].counts).toMatchObject({ added: 0, duplicates: 2 });
-    expect((await importFile(camt(same(3))))['statements'][0].counts).toMatchObject({ added: 1, duplicates: 2 });
+    expect((await importFile(`${camt(same(2))}\n`))['statements'][0].counts).toMatchObject({ added: 0, duplicates: 2 });
+    expect((await importFile(`${camt(same(3))}\n\n`))['statements'][0].counts).toMatchObject({ added: 1, duplicates: 2 });
     expect(await listAll()).toHaveLength(3);
   });
 
   it('refuses the whole file for another IBAN, and accepts any IBAN for an account without one', async () => {
     const wrong: S = { ...january(), iban: OTHER_IBAN };
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile(camt(january(), wrong)), bankAccountId: account.id })).toMatchObject({ reason: 'domain_error', code: 'iban_mismatch' });
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt(wrong), account.id))).toMatchObject({ reason: 'domain_error', code: 'iban_mismatch' });
+    // one file, one account: statements of different accounts in a file are refused, whatever the bank account says
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt(january(), { ...wrong, from: '2025-02-01', to: '2025-02-28' }), account.id))).toMatchObject({ code: 'iban_mismatch' });
     expect(await listAll()).toHaveLength(0);
     expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(0);
     const cardAccount = await env.addAccount({ name: 'Karte', iban: null });
-    const out = await run(env, 'bank_statement.import', { fileId: await env.addFile(camt(wrong)), bankAccountId: cardAccount.id });
+    const out = await importFile(camt(wrong), {}, cardAccount.id);
     expect(out['statements'][0].counts.added).toBe(2);
   });
 
   it('refuses a statement that does not add up and names the difference; nothing is stored', async () => {
     const bad: S = { ...january(), closing: '1140.00' };
-    const result = await refused(env, 'bank_statement.import', { fileId: await env.addFile(camt(bad)), bankAccountId: account.id });
+    const result = await refused(env, 'bank_statement.upload', uploadInput(camt(bad), account.id));
     expect(result).toMatchObject({ code: 'balance_mismatch', details: expect.stringContaining('2.50 EUR') });
     expect(await listAll()).toHaveLength(0);
   });
 
   it('refuses another currency', async () => {
     const usd: S = { ...january(), ccy: 'USD', entries: january().entries.map((e) => ({ ...e, ccy: 'USD' })) };
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile(camt(usd)), bankAccountId: account.id })).toMatchObject({ code: 'currency_mismatch' });
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt(usd), account.id))).toMatchObject({ code: 'currency_mismatch' });
   });
 
   it('warns when the opening balance does not continue the closing balance before it', async () => {
@@ -264,7 +266,7 @@ describe('bank statement commands (in memory)', () => {
         { amount: '5.00', credit: true, date: '2025-01-18', ref: 'B-4', status: 'PDNG' },
       ],
     };
-    const out = await run(env, 'bank_statement.import', { fileId: await env.addFile(camt(file)), bankAccountId: dated.id });
+    const out = await importFile(camt(file), {}, dated.id);
     expect(out['statements'][0]).toMatchObject({
       statement: { entryCount: 3, addedCount: 2, duplicateCount: 0, skippedPending: 1 },
       counts: { added: 2, duplicates: 0, skippedPending: 1, skippedZero: 1, beforeStartDate: 1 },
@@ -287,50 +289,108 @@ describe('bank statement commands (in memory)', () => {
     };
 
     it('needs a mapping the first time, saves one that worked and reuses it', async () => {
-      const fileId = await env.addFile(csv);
-      expect(await refused(env, 'bank_statement.import', { fileId, bankAccountId: account.id })).toMatchObject({ code: 'csv_mapping_needed', details: expect.stringContaining('bank_statement.preview') });
+      const uploaded = await upload(csv, account.id, user, 'konto.csv');
+      expect(uploaded).toMatchObject({ created: true, statement: { status: 'uploaded', format: 'csv', fileName: 'konto.csv', entryCount: null, addedCount: null, periodFrom: null }, preview: { format: 'csv', statements: [], csv: { separator: ';', savedMapping: null } } });
+      const id = uploaded['statement'].id as string;
+      expect(await refused(env, 'bank_statement.import', { id })).toMatchObject({ code: 'csv_mapping_needed', details: expect.stringContaining('bank_statement.preview') });
 
-      const preview = await run(env, 'bank_statement.preview', { fileId, bankAccountId: account.id });
+      const preview = (await run(env, 'bank_statement.preview', { id }))['preview'];
       expect(preview).toMatchObject({ format: 'csv', statements: [], csv: { separator: ';', savedMapping: null } });
       expect(preview['csv'].rows).toHaveLength(3);
       expect(preview['csv'].suggestedMapping).toMatchObject({ separator: ';', headerRows: 1, dateFormat: 'DD.MM.YYYY' });
 
-      const first = await run(env, 'bank_statement.import', { fileId, bankAccountId: account.id, csvMapping: mapping });
-      expect(first).toMatchObject({ csvMappingSaved: true });
-      expect(first['statements'][0]).toMatchObject({ statement: { format: 'csv', periodFrom: '2025-02-05', periodTo: '2025-02-06', openingBalance: null, closingBalance: null }, counts: { added: 2 } });
+      const first = await run(env, 'bank_statement.import', { id, csvMapping: mapping });
+      expect(first).toMatchObject({ csvMappingSaved: true, statement: { status: 'imported', format: 'csv', periodFrom: '2025-02-05', periodTo: '2025-02-06', openingBalance: null, closingBalance: null }, counts: { added: 2 } });
       expect((await env.banks.get(account.id))?.csvMapping).toMatchObject({ separator: ';' });
-      expect((await run(env, 'bank_statement.preview', { fileId, bankAccountId: account.id }))['csv'].savedMapping).toMatchObject({ dateFormat: 'DD.MM.YYYY' });
+      expect((await run(env, 'bank_statement.preview', { id }))['preview']['csv'].savedMapping).toMatchObject({ dateFormat: 'DD.MM.YYYY' });
+      expect(await refused(env, 'bank_statement.import', { id })).toMatchObject({ code: 'statement_imported' });
 
       // the next file of the same bank: no mapping given, the saved one is used; the first rows are duplicates
-      const next = await run(env, 'bank_statement.import', { fileId: await env.addFile(`${csv}07.02.2025;-1,00;Kiosk;XX99FAKE3;Zeitung\n`), bankAccountId: account.id });
+      const next = await importFile(`${csv}07.02.2025;-1,00;Kiosk;XX99FAKE3;Zeitung\n`);
       expect(next).toMatchObject({ csvMappingSaved: false });
       expect(next['statements'][0].counts).toMatchObject({ added: 1, duplicates: 2 });
     });
 
     it('does not save a mapping that failed', async () => {
-      const fileId = await env.addFile(csv);
-      const result = await refused(env, 'bank_statement.import', { fileId, bankAccountId: account.id, csvMapping: { ...mapping, dateFormat: 'YYYY-MM-DD' } });
+      const id = (await upload(csv))['statement'].id as string;
+      const result = await refused(env, 'bank_statement.import', { id, csvMapping: { ...mapping, dateFormat: 'YYYY-MM-DD' } });
       expect(result).toMatchObject({ reason: 'domain_error', code: 'bad_date' });
       expect((await env.banks.get(account.id))?.csvMapping).toBeNull();
+      expect((await run(env, 'bank_statement.list', {}))['statements'][0]).toMatchObject({ status: 'uploaded' });
     });
   });
 
-  it('previews a camt file: per statement the IBAN, period, balances, counts and the balance check', async () => {
-    const preview = await run(env, 'bank_statement.preview', { fileId: await env.addFile(camt(january(), { ...january(), from: '2025-02-01', to: '2025-02-28', closing: '9.00', iban: OTHER_IBAN })), bankAccountId: account.id });
+  it('uploads a camt file with several statements as one statement and previews it', async () => {
+    const february: S = { from: '2025-02-01', to: '2025-02-28', opening: '1137.50', closing: '1237.50', entries: [{ amount: '100.00', credit: true, date: '2025-02-03', ref: 'R-5' }] };
+    const uploaded = await upload(camt(february, january()));
+    expect(uploaded['created']).toBe(true);
+    expect(uploaded['statement']).toMatchObject({ status: 'uploaded', format: 'camt.053.001.02', periodFrom: '2025-01-01', periodTo: '2025-02-28', openingBalance: 100000, closingBalance: 123750, entryCount: null, fileName: 'statement.xml' });
+    const preview = uploaded['preview'];
     expect(preview['format']).toBe('camt.053.001.02');
     expect(preview['csv']).toBeNull();
-    expect(preview['statements'][0]).toMatchObject({ accountIban: IBAN, periodFrom: '2025-01-01', periodTo: '2025-01-31', openingBalance: 100000, closingBalance: 113750, entryCount: 2, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true });
-    expect(preview['statements'][1]).toMatchObject({ accountIban: OTHER_IBAN, balanceCheck: 'failed', ibanMatches: false });
-    expect(preview['statements'][1].balanceDifference).toBe(900 - 113750);
+    expect(preview['statements']).toHaveLength(2);
+    expect(preview['statements'].map((x: { periodFrom: string }) => x.periodFrom)).toEqual(['2025-02-01', '2025-01-01']);
+    expect(preview['statements'][1]).toMatchObject({ accountIban: IBAN, periodTo: '2025-01-31', openingBalance: 100000, closingBalance: 113750, entryCount: 2, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true });
+    // nothing is stored as transactions before the import; the preview can be asked again
+    expect(await listAll()).toHaveLength(0);
+    expect((await run(env, 'bank_statement.preview', { id: uploaded['statement'].id }))['preview']).toEqual(preview);
+    const imported = await run(env, 'bank_statement.import', { id: uploaded['statement'].id });
+    expect(imported).toMatchObject({ statement: { status: 'imported', periodFrom: '2025-01-01', periodTo: '2025-02-28', openingBalance: 100000, closingBalance: 123750, entryCount: 3, addedCount: 3 }, counts: { added: 3 } });
+    expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(1);
   });
 
-  it('hands parse errors to the caller as rejections with their code', async () => {
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile('<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"><x/></Document>'), bankAccountId: account.id })).toMatchObject({ reason: 'domain_error', code: 'file_not_supported', details: expect.stringContaining('camt.052.001.02') });
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile('Just a sentence without any separator'), bankAccountId: account.id })).toMatchObject({ code: 'file_not_supported' });
-    const broken = camt(january()).replace('<Amt Ccy="EUR">200.00</Amt>', '<Amt Ccy="EUR">abc</Amt>');
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile(broken), bankAccountId: account.id })).toMatchObject({ reason: 'domain_error', code: 'bad_amount' });
-    expect(await refused(env, 'bank_statement.import', { fileId: crypto.randomUUID(), bankAccountId: account.id })).toMatchObject({ code: 'file_not_found' });
-    expect(await refused(env, 'bank_statement.import', { fileId: await env.addFile(camt(january())), bankAccountId: crypto.randomUUID() })).toMatchObject({ code: 'unknown_bank_account' });
+  it('refuses a file in which one of the statements does not add up, and names which', async () => {
+    const bad: S = { from: '2025-02-01', to: '2025-02-28', opening: '1137.50', closing: '1.00', entries: [] };
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt(january(), bad), account.id))).toMatchObject({ code: 'balance_mismatch', details: expect.stringContaining('statement 2 of 2') });
+  });
+
+  it('returns the statement that holds the same file already, and makes a new one only after it was discarded', async () => {
+    const first = await upload(camt(january()));
+    const again = await upload(camt(january()), account.id, user, 'other-name.xml');
+    expect(again).toMatchObject({ created: false, statement: { id: first['statement'].id } });
+    // the same bytes for another bank account are another statement (and the stored file is the same)
+    const card = await env.addAccount({ name: 'Karte', iban: null });
+    const other = await upload(camt(january()), card.id);
+    expect(other['created']).toBe(true);
+    expect(other['statement'].fileId).toBe(first['statement'].fileId);
+    // after the import it is returned as imported
+    await run(env, 'bank_statement.import', { id: first['statement'].id });
+    expect(await upload(camt(january()))).toMatchObject({ created: false, statement: { status: 'imported' } });
+    await run(env, 'bank_statement.discard', { id: first['statement'].id });
+    expect(await upload(camt(january()))).toMatchObject({ created: true, statement: { status: 'uploaded' } });
+  });
+
+  it('discards an uploaded statement that was never imported', async () => {
+    const id = (await upload(camt(january())))['statement'].id as string;
+    expect(await run(env, 'bank_statement.discard', { id })).toMatchObject({ statement: { status: 'discarded', entryCount: null }, deletedTransactions: 0 });
+    expect(await refused(env, 'bank_statement.import', { id })).toMatchObject({ code: 'statement_discarded' });
+  });
+
+  it('refuses what is not a statement file: wrong type, wrong message, unreadable, unknown bank account, too large', async () => {
+    const send = (text: string | Uint8Array, accountId = account.id) => refused(env, 'bank_statement.upload', uploadInput(text, accountId));
+    expect(await send('<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"><x/></Document>')).toMatchObject({ reason: 'domain_error', code: 'file_not_supported', details: expect.stringContaining('camt.052.001.02') });
+    expect(await send('Just a sentence without any separator')).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await send(Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]))).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await send('<html><body>a;b</body></html>')).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await send(camt(january()).replace('<Amt Ccy="EUR">200.00</Amt>', '<Amt Ccy="EUR">abc</Amt>'))).toMatchObject({ reason: 'domain_error', code: 'bad_amount' });
+    expect(await send(camt(january()), crypto.randomUUID())).toMatchObject({ code: 'unknown_bank_account' });
+    expect(await refused(env, 'bank_statement.upload', { fileName: 'a.xml', contentBase64: 'not base64!', bankAccountId: account.id })).toMatchObject({ code: 'invalid_encoding' });
+    await env.banks.update(account.id, { name: account.name, iban: account.iban, startDate: account.startDate, active: false });
+    expect(await send(camt(january()))).toMatchObject({ code: 'bank_account_inactive' });
+    const small = setup({ maxFileBytes: 200 });
+    const smallAccount = await small.addAccount();
+    const result = await small.executor.execute('bank_statement.upload', uploadInput(camt(january()), smallAccount.id), context(user));
+    expect(result).toMatchObject({ status: 'rejected' });
+    expect(await refused(env, 'bank_statement.import', { id: crypto.randomUUID() })).toMatchObject({ code: 'unknown_statement' });
+    expect(await refused(env, 'bank_statement.preview', { id: crypto.randomUUID() })).toMatchObject({ code: 'unknown_statement' });
+  });
+
+  it('stores the file once under the statement and not as a read: the access log stays empty until it is read', async () => {
+    const uploaded = await upload(camt(january()), account.id, user, 'Auszug Jänner.xml');
+    expect(env.statements.locateFile(uploaded['statement'].fileId)).toMatchObject({ originalName: 'Auszug Jänner.xml', owner: { kind: 'bank_statement', id: uploaded['statement'].id } });
+    expect(env.accessLog.entries).toHaveLength(0);
+    await run(env, 'bank_statement.preview', { id: uploaded['statement'].id });
+    expect(env.accessLog.entries.map((entry) => entry.bankStatementId)).toEqual([uploaded['statement'].id]);
   });
 
   it('ignores and unignores a transaction, and filters, searches and totals', async () => {

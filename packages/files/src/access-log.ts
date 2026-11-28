@@ -23,9 +23,10 @@ export interface FileAccessEntry {
   readonly grantId?: string | undefined;
   readonly channel: Channel;
   readonly fileId: string;
-  /** The record the file belongs to: exactly one of the two is set. */
+  /** The record the file belongs to: exactly one of the three is set. */
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;
+  readonly bankStatementId?: string | undefined;
 }
 
 export interface FileAccessRecord extends FileAccessEntry {
@@ -37,6 +38,8 @@ export interface FileAccessRecord extends FileAccessEntry {
   readonly documentNumber?: string | undefined;
   readonly documentRevision?: number | undefined;
   readonly receiptLabel?: string | undefined;
+  /** For a bank statement file: the name the file was uploaded under. */
+  readonly bankStatementLabel?: string | undefined;
 }
 
 export interface FileAccessLog {
@@ -51,9 +54,10 @@ export interface FileAccessQuery {
   readonly beforeId?: string | undefined;
   readonly documentId?: string | undefined;
   readonly receiptId?: string | undefined;
+  readonly bankStatementId?: string | undefined;
   readonly kind?: FileAccessKind | undefined;
-  /** Only the reads of files of issued documents, or only those of receipts. */
-  readonly subject?: 'document' | 'receipt' | undefined;
+  /** Only the reads of files of issued documents, of receipts, or of bank statements. */
+  readonly subject?: 'document' | 'receipt' | 'bank_statement' | undefined;
   /** Only the reads by this person or agent (`actorId`; an agent's reads carry the agent's id, and `grantId` filters one grant). */
   readonly actorId?: string | undefined;
   /** From this instant on (inclusive) and before this instant (exclusive), ISO 8601. */
@@ -85,8 +89,9 @@ export class InMemoryFileAccessLog implements FileAccessLog {
       .filter((record) => options.beforeId === undefined || record.id < options.beforeId)
       .filter((record) => options.documentId === undefined || record.documentId === options.documentId)
       .filter((record) => options.receiptId === undefined || record.receiptId === options.receiptId)
+      .filter((record) => options.bankStatementId === undefined || record.bankStatementId === options.bankStatementId)
       .filter((record) => options.kind === undefined || record.kind === options.kind)
-      .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : record.receiptId !== undefined))
+      .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : options.subject === 'bank_statement' ? record.bankStatementId !== undefined : record.receiptId !== undefined))
       .filter((record) => options.actorId === undefined || record.actorId === options.actorId)
       .filter((record) => options.from === undefined || record.occurredAt >= options.from)
       .filter((record) => options.to === undefined || record.occurredAt < options.to)

@@ -7,7 +7,9 @@ import {
   type BankStatementRepository,
   type BankTransactionFilter,
   type BankTransactionRecord,
+  type NewBankFile,
   type NewBankStatement,
+  type StatementImportResult,
   type NewBankTransaction,
   type StatementWarning,
 } from '@marie/bank';
@@ -16,11 +18,14 @@ import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { BankStatementTable, BankTransactionTable, Database } from './schema.js';
 
-function toStatement(row: Selectable<BankStatementTable>): BankStatementRecord {
+type StatementRow = Selectable<BankStatementTable> & { file_name: string };
+
+function toStatement(row: StatementRow): BankStatementRecord {
   return {
     id: row.id,
     bankAccountId: row.bank_account_id,
     fileId: row.file_id,
+    fileName: row.file_name,
     format: row.format,
     periodFrom: row.period_from,
     periodTo: row.period_to,
@@ -75,6 +80,47 @@ export class PgBankStatementRepository implements BankStatementRepository {
     this.#organizationId = organizationId;
   }
 
+  /** The statement rows with the name of their file. */
+  #statements() {
+    return this.#db
+      .selectFrom('bank_statement')
+      .innerJoin('file', (join) => join.onRef('file.id', '=', 'bank_statement.file_id').onRef('file.organization_id', '=', 'bank_statement.organization_id'))
+      .selectAll('bank_statement')
+      .select('file.original_name as file_name');
+  }
+
+  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string } | undefined> {
+    const row = await this.#db.selectFrom('file').select(['id', 'storage_key']).where('sha256', '=', sha256).executeTakeFirst();
+    return row === undefined ? undefined : { id: row.id, storageKey: row.storage_key };
+  }
+
+  async insertFile(file: NewBankFile): Promise<{ id: string }> {
+    try {
+      const row = await this.#db
+        .insertInto('file')
+        .values({
+          organization_id: this.#organizationId,
+          sha256: file.sha256,
+          size_bytes: file.size,
+          mime_type: file.mimeType,
+          original_name: file.originalName,
+          storage_key: file.storageKey,
+          source: file.source,
+          retain_until: file.retainUntil,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return { id: row.id };
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async findStatementByFile(bankAccountId: string, fileId: string): Promise<BankStatementRecord | undefined> {
+    const row = await this.#statements().where('bank_statement.bank_account_id', '=', bankAccountId).where('bank_statement.file_id', '=', fileId).where('bank_statement.status', '<>', 'discarded').executeTakeFirst();
+    return row === undefined ? undefined : toStatement(row);
+  }
+
   async insertStatement(input: NewBankStatement): Promise<BankStatementRecord> {
     try {
       const row = await this.#db
@@ -88,41 +134,64 @@ export class PgBankStatementRepository implements BankStatementRepository {
           period_to: input.periodTo,
           opening_balance: input.openingBalance,
           closing_balance: input.closingBalance,
-          entry_count: input.entryCount,
-          added_count: input.addedCount,
-          duplicate_count: input.duplicateCount,
-          skipped_pending: input.skippedPending,
-          warnings: JSON.stringify(input.warnings),
+          entry_count: null,
+          added_count: null,
+          duplicate_count: null,
+          skipped_pending: null,
         })
-        .returningAll()
+        .returning('id')
         .executeTakeFirstOrThrow();
-      return toStatement(row);
+      return (await this.getStatement(row.id)) as BankStatementRecord;
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async markImported(id: string, result: StatementImportResult): Promise<BankStatementRecord> {
+    try {
+      const row = await this.#db
+        .updateTable('bank_statement')
+        .set({
+          status: 'imported',
+          period_from: result.periodFrom,
+          period_to: result.periodTo,
+          opening_balance: result.openingBalance,
+          closing_balance: result.closingBalance,
+          entry_count: result.entryCount,
+          added_count: result.addedCount,
+          duplicate_count: result.duplicateCount,
+          skipped_pending: result.skippedPending,
+          warnings: JSON.stringify(result.warnings),
+        })
+        .where('id', '=', id)
+        .returning('id')
+        .executeTakeFirst();
+      if (row === undefined) throw new BankError('unknown_statement', `There is no bank statement ${id}.`);
+      return (await this.getStatement(id)) as BankStatementRecord;
     } catch (error) {
       throw translateDbError(error);
     }
   }
 
   async getStatement(id: string): Promise<BankStatementRecord | undefined> {
-    const row = await this.#db.selectFrom('bank_statement').selectAll().where('id', '=', id).executeTakeFirst();
+    const row = await this.#statements().where('bank_statement.id', '=', id).executeTakeFirst();
     return row === undefined ? undefined : toStatement(row);
   }
 
   async listStatements(filter: BankStatementFilter): Promise<readonly BankStatementRecord[]> {
-    let query = this.#db.selectFrom('bank_statement').selectAll();
-    if (filter.bankAccountId !== undefined) query = query.where('bank_account_id', '=', filter.bankAccountId);
-    return (await query.orderBy('id', 'desc').execute()).map(toStatement);
+    let query = this.#statements();
+    if (filter.bankAccountId !== undefined) query = query.where('bank_statement.bank_account_id', '=', filter.bankAccountId);
+    return (await query.orderBy('bank_statement.id', 'desc').execute()).map(toStatement);
   }
 
   async latestClosingBefore(bankAccountId: string, periodFrom: string): Promise<BankStatementRecord | undefined> {
-    const row = await this.#db
-      .selectFrom('bank_statement')
-      .selectAll()
-      .where('bank_account_id', '=', bankAccountId)
-      .where('status', '=', 'imported')
-      .where('closing_balance', 'is not', null)
-      .where('period_to', '<=', periodFrom)
-      .orderBy('period_to', 'desc')
-      .orderBy('id', 'desc')
+    const row = await this.#statements()
+      .where('bank_statement.bank_account_id', '=', bankAccountId)
+      .where('bank_statement.status', '=', 'imported')
+      .where('bank_statement.closing_balance', 'is not', null)
+      .where('bank_statement.period_to', '<=', periodFrom)
+      .orderBy('bank_statement.period_to', 'desc')
+      .orderBy('bank_statement.id', 'desc')
       .limit(1)
       .executeTakeFirst();
     return row === undefined ? undefined : toStatement(row);
@@ -131,10 +200,10 @@ export class PgBankStatementRepository implements BankStatementRepository {
   async discardStatement(id: string): Promise<{ statement: BankStatementRecord; deleted: number }> {
     try {
       // The statement first: the guard lets a transaction go only once its statement is discarded.
-      const row = await this.#db.updateTable('bank_statement').set({ status: 'discarded' }).where('id', '=', id).returningAll().executeTakeFirst();
+      const row = await this.#db.updateTable('bank_statement').set({ status: 'discarded' }).where('id', '=', id).returning('id').executeTakeFirst();
       if (row === undefined) throw new BankError('unknown_statement', `There is no bank statement ${id}.`);
       const deleted = await this.#db.deleteFrom('bank_transaction').where('statement_id', '=', id).executeTakeFirst();
-      return { statement: toStatement(row), deleted: Number(deleted.numDeletedRows) };
+      return { statement: (await this.getStatement(id)) as BankStatementRecord, deleted: Number(deleted.numDeletedRows) };
     } catch (error) {
       throw translateDbError(error);
     }

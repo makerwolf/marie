@@ -370,6 +370,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.unknown_bank_account': 'There is no such bank account.',
   'error.domain.unknown_statement': 'There is no such bank statement.',
   'error.domain.statement_discarded': 'This statement is discarded already.',
+  'error.domain.statement_imported': 'This statement is imported already.',
   'error.domain.statement_in_use': 'The statement cannot be discarded: some of its transactions are set aside.',
   'error.domain.unknown_transaction': 'There is no such bank transaction.',
   'error.domain.already_ignored': 'This bank transaction is set aside already.',

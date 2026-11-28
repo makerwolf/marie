@@ -207,7 +207,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.capture',
       description:
-        'Store an incoming document (PDF, JPEG, PNG, XML or CSV text, base64) as a receipt in the inbox; a bank statement file (camt.053 XML or CSV) is uploaded this way too, and its file id goes to bank_statement.preview or bank_statement.import. The type is decided from the content, ' +
+        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, ' +
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'No values are extracted: enter them with receipt.update.',
       input: z.object({
@@ -773,10 +773,11 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         /** Only the reads of one issued document (its PDF files, every revision). */
         documentId: id.optional(),
         receiptId: id.optional(),
+        bankStatementId: id.optional(),
         /** Only one kind of read: view, download, agent, export or send. */
         kind: z.enum(FILE_ACCESS_KINDS).optional(),
-        /** Only the reads of issued documents (`document`) or only those of receipts (`receipt`). */
-        subject: z.enum(['document', 'receipt']).optional(),
+        /** Only the reads of issued documents (`document`), of receipts (`receipt`) or of bank statement files (`bank_statement`). */
+        subject: z.enum(['document', 'receipt', 'bank_statement']).optional(),
         /** Only the reads by one person or agent (the actor id of an entry). */
         actorId: z.string().min(1).max(100).optional(),
         /** Period: from this instant (inclusive) to this instant (exclusive), ISO 8601. */
@@ -795,6 +796,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             documentRevision: z.int().nullable(),
             /** For display: the supplier or the number of the receipt the file belongs to. */
             receiptLabel: z.string().nullable(),
+            /** For display: the name under which the bank statement file the read belongs to was uploaded. */
+            bankStatementLabel: z.string().nullable(),
             actorType: z.enum(['user', 'agent', 'system']),
             actorId: z.string(),
             onBehalfOfUserId: z.string().nullable(),
@@ -803,9 +806,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             fileId: id,
             /** How the bytes were read; everything but `view` means the file left MARIE. */
             kind: z.enum(FILE_ACCESS_KINDS),
-            /** The file belongs to a receipt or to an issued document: exactly one of the two is set. */
+            /** The file belongs to a receipt, an issued document or a bank statement: exactly one of the three is set. */
             receiptId: id.nullable(),
             documentId: id.nullable(),
+            bankStatementId: id.nullable(),
           }),
         ),
         nextBeforeId: id.nullable(),
@@ -814,7 +818,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, kind: input.kind, subject: input.subject, actorId: input.actorId, from: input.from, to: input.to });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, kind: input.kind, subject: input.subject, actorId: input.actorId, from: input.from, to: input.to });
         return {
           entries: records.map((record) => ({
             id: record.id,
@@ -823,6 +827,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             documentNumber: record.documentNumber ?? null,
             documentRevision: record.documentRevision ?? null,
             receiptLabel: record.receiptLabel ?? null,
+            bankStatementLabel: record.bankStatementLabel ?? null,
             actorType: record.actorType,
             actorId: record.actorId,
             onBehalfOfUserId: record.onBehalfOfUserId ?? null,
@@ -832,6 +837,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             kind: record.kind,
             receiptId: record.receiptId ?? null,
             documentId: record.documentId ?? null,
+            bankStatementId: record.bankStatementId ?? null,
           })),
           nextBeforeId: records.length === input.limit ? (records.at(-1)?.id ?? null) : null,
         };

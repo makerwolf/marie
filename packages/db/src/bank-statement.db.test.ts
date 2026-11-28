@@ -13,7 +13,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'receipts:read', 'receipts:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -48,11 +48,16 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
   };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const asApp = <T>(org: Org, work: (client: import('pg').PoolClient) => Promise<T>) => inOrganization(t.app, org.id, work, { type: 'user', id: org.user });
-  /** Uploads like the web app does (receipt.capture) and returns the id of the stored file. */
-  const upload = async (org: Org, text: string, name = 'statement.xml'): Promise<string> =>
-    (await run(org, 'receipt.capture', { fileName: name, contentBase64: encodeBase64(enc(text)), kind: 'other' }))['receipt'].files[0].id as string;
-  const importFile = async (org: Org, text: string, extra: Record<string, unknown> = {}) =>
-    run(org, 'bank_statement.import', { fileId: await upload(org, text), bankAccountId: bankAccounts[org === orgs.main ? 'main' : 'other'], ...extra });
+  const accountOf = (org: Org) => bankAccounts[org === orgs.main ? 'main' : 'other'];
+  /** Uploads like the web app does (bank_statement.upload) and returns the statement. */
+  const upload = async (org: Org, text: string, name = 'statement.xml', bankAccountId = accountOf(org)) =>
+    run(org, 'bank_statement.upload', { fileName: name, contentBase64: encodeBase64(enc(text)), bankAccountId });
+  /** Upload and import; the result keeps the shape of one imported statement: { statements: [{ statement, counts }] }. */
+  const importFile = async (org: Org, text: string, extra: Record<string, unknown> = {}) => {
+    const uploaded = await upload(org, text);
+    const out = await run(org, 'bank_statement.import', { id: uploaded['statement'].id, ...extra });
+    return { csvMappingSaved: out['csvMappingSaved'], statements: [{ statement: out['statement'], counts: out['counts'] }] } as Record<string, any>;
+  };
 
   const january = camt('1000.00', '1137.50', [
     ntry('P-1', '2026-01-10', '200.00', true, 'Kundin Eins', 'Rechnung 1'),
@@ -67,7 +72,8 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
     registerLedgerCommands(registry);
     registerTaxProfileCommands(registry, countries);
     registerBankAccountCommands(registry);
-    registerBankStatementCommands(registry);
+    registerBankStatementCommands(registry, countries);
+    // for file_access.list, which names the owner of a read
     registerReceiptCommands(registry, countries);
     expect(registry.problems()).toEqual([]);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
@@ -140,19 +146,22 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
 
     it('refuses a statement that does not add up, and another IBAN, and stores nothing', async () => {
       const before = await rows(`SELECT count(*)::int AS n FROM bank_statement WHERE organization_id = $1`, [orgs.main.id]);
-      expect(await refused(orgs.main, 'bank_statement.import', { fileId: await upload(orgs.main, camt('10.00', '99.00', [ntry('X-1', '2026-04-01', '5.00', true, 'Muster', 'x')], '2026-04-01', '2026-04-30')), bankAccountId: bankAccounts.main })).toMatchObject({ code: 'balance_mismatch' });
+      const bad = camt('10.00', '99.00', [ntry('X-1', '2026-04-01', '5.00', true, 'Muster', 'x')], '2026-04-01', '2026-04-30');
+      await expect(upload(orgs.main, bad)).rejects.toThrow(/balance_mismatch/);
+      await expect(upload(orgs.main, january.replace(IBAN, 'AT483200000012345864'))).rejects.toThrow(/iban_mismatch/);
       expect(await rows(`SELECT count(*)::int AS n FROM bank_statement WHERE organization_id = $1`, [orgs.main.id])).toEqual(before);
     });
 
     it('saves a CSV mapping on the bank account and reads it back, with the key written as jsonb', async () => {
       const csv = 'Buchungsdatum;Betrag;Partner;Verwendungszweck\n05.02.2026;-12,30;Bäckerei Beispiel;Brot\n';
       const mapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3] } };
-      expect(await refused(orgs.other, 'bank_statement.import', { fileId: await upload(orgs.other, csv, 'x.csv'), bankAccountId: bankAccounts.other })).toMatchObject({ code: 'csv_mapping_needed' });
-      const out = await run(orgs.other, 'bank_statement.import', { fileId: await upload(orgs.other, csv, 'x.csv'), bankAccountId: bankAccounts.other, csvMapping: mapping });
+      const uploaded = (await upload(orgs.other, csv, 'x.csv'))['statement'].id as string;
+      expect(await refused(orgs.other, 'bank_statement.import', { id: uploaded })).toMatchObject({ code: 'csv_mapping_needed' });
+      const out = await run(orgs.other, 'bank_statement.import', { id: uploaded, csvMapping: mapping });
       expect(out['csvMappingSaved']).toBe(true);
       expect(await rows(`SELECT csv_mapping FROM bank_account WHERE id = $1`, [bankAccounts.other])).toEqual([{ csv_mapping: mapping }]);
-      const preview = await run(orgs.other, 'bank_statement.preview', { fileId: await upload(orgs.other, `${csv}06.02.2026;1,00;Y;Z\n`, 'y.csv'), bankAccountId: bankAccounts.other });
-      expect(preview['csv'].savedMapping).toEqual(mapping);
+      const second = (await upload(orgs.other, `${csv}06.02.2026;1,00;Y;Z\n`, 'y.csv'))['statement'].id as string;
+      expect((await run(orgs.other, 'bank_statement.preview', { id: second }))['preview']['csv'].savedMapping).toEqual(mapping);
     });
 
     it('ignores and unignores through the repository and stamps who did it', async () => {
@@ -207,10 +216,11 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
     it('lets a statement change only by being discarded, once, and never again', async () => {
       const tx = await firstTransaction();
       for (const set of [`entry_count = 99`, `opening_balance = 1`, `warnings = '[]'::jsonb || '[1]'::jsonb`, `file_id = file_id, period_to = '2030-01-01'`]) {
-        await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET ${set} WHERE id = $1`, [tx.statement_id])), set).rejects.toThrow(/can only be discarded|only the status/);
+        await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET ${set} WHERE id = $1`, [tx.statement_id])), set).rejects.toThrow(/can only move on|only the status/);
       }
       const discarded = (await rows(`SELECT id FROM bank_statement WHERE organization_id = $1 AND status = 'discarded' LIMIT 1`, [orgs.main.id]))[0]?.id as string;
       await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET status = 'imported' WHERE id = $1`, [discarded]))).rejects.toThrow(/discarded bank statement cannot change/);
+      await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET status = 'uploaded' WHERE id = $1`, [tx.statement_id]))).rejects.toThrow(/can only move on/);
       // no transaction can be added by a discarded statement
       await expect(
         asApp(orgs.main, (c) =>
@@ -246,15 +256,74 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
       const file = (await rows(`SELECT file_id FROM bank_statement WHERE id = $1`, [tx.statement_id]))[0]?.file_id as string;
       await expect(
         asApp(orgs.main, (c) =>
-          c.query(`INSERT INTO bank_statement (organization_id, bank_account_id, file_id, format, entry_count, added_count, duplicate_count, skipped_pending, status) VALUES ($1, $2, $3, 'csv', 0, 0, 0, 0, 'discarded')`, [orgs.main.id, tx.bank_account_id, file]),
+          c.query(`INSERT INTO bank_statement (organization_id, bank_account_id, file_id, format, entry_count, added_count, duplicate_count, skipped_pending, status) VALUES ($1, $2, $3, 'csv', NULL, NULL, NULL, NULL, 'discarded')`, [orgs.main.id, tx.bank_account_id, file]),
         ),
-      ).rejects.toThrow(/starts as imported/);
+      ).rejects.toThrow(/starts as uploaded/);
+      // a row that is only uploaded has no counts; an imported one has all of them; counts come all together or not at all
+      await expect(
+        asApp(orgs.main, (c) => c.query(`INSERT INTO bank_statement (organization_id, bank_account_id, file_id, format, entry_count, added_count, duplicate_count, skipped_pending) VALUES ($1, $2, $3, 'csv', 0, 0, 0, 0)`, [orgs.main.id, tx.bank_account_id, file])),
+      ).rejects.toThrow(/bank_statement_counts/);
       await expect(
         asApp(orgs.main, (c) => c.query(`INSERT INTO bank_statement (organization_id, bank_account_id, file_id, format, entry_count, added_count, duplicate_count, skipped_pending) VALUES ($1, $2, $3, 'csv', 1, 1, 1, 0)`, [orgs.main.id, tx.bank_account_id, file])),
-      ).rejects.toThrow(/bank_statement_added_count_check|check constraint/);
+      ).rejects.toThrow(/bank_statement_counts|check constraint/);
+    });
+
+    it('moves a statement uploaded -> imported only with the counts, keeps what must stay, and has one non-discarded statement per file and bank account', async () => {
+      const uploaded = (await upload(orgs.main, camt('0.00', '5.00', [ntry('G-1', '2026-05-02', '5.00', true, 'Muster', 'g')], '2026-05-01', '2026-05-31'), 'may.xml'))['statement'] as { id: string; fileId: string; bankAccountId: string };
+      expect(await rows(`SELECT status, entry_count, added_count, discarded_at FROM bank_statement WHERE id = $1`, [uploaded.id])).toEqual([{ status: 'uploaded', entry_count: null, added_count: null, discarded_at: null }]);
+      // imported without counts is refused, and so is changing what never changes
+      await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET status = 'imported' WHERE id = $1`, [uploaded.id]))).rejects.toThrow(/bank_statement_counts/);
+      await expect(asApp(orgs.main, (c) => c.query(`UPDATE bank_statement SET status = 'imported', entry_count = 1, added_count = 1, duplicate_count = 0, skipped_pending = 0, format = 'csv' WHERE id = $1`, [uploaded.id]))).rejects.toThrow(/only the status and what the import found/);
+      // a transaction cannot be added by a statement that is only uploaded
+      await expect(
+        asApp(orgs.main, (c) =>
+          c.query(`INSERT INTO bank_transaction (organization_id, bank_account_id, statement_id, dedupe_key, booking_date, amount, currency) VALUES ($1, $2, $3, 'early', '2026-05-02', 5, 'EUR')`, [orgs.main.id, uploaded.bankAccountId, uploaded.id]),
+        ),
+      ).rejects.toThrow(/added by an imported statement/);
+      // the same file again for the same bank account: the command returns the statement, the index refuses a second row
+      expect(await upload(orgs.main, camt('0.00', '5.00', [ntry('G-1', '2026-05-02', '5.00', true, 'Muster', 'g')], '2026-05-01', '2026-05-31'), 'again.xml')).toMatchObject({ created: false, statement: { id: uploaded.id } });
+      await expect(
+        asApp(orgs.main, (c) => c.query(`INSERT INTO bank_statement (organization_id, bank_account_id, file_id, format) VALUES ($1, $2, $3, 'csv')`, [orgs.main.id, uploaded.bankAccountId, uploaded.fileId])),
+      ).rejects.toThrow(/bank_statement_one_per_file/);
+      // an uploaded statement is discarded without counts, and its stamp is set
+      await run(orgs.main, 'bank_statement.discard', { id: uploaded.id });
+      expect(await rows(`SELECT status, entry_count, discarded_by_actor_id FROM bank_statement WHERE id = $1`, [uploaded.id])).toEqual([{ status: 'discarded', entry_count: null, discarded_by_actor_id: orgs.main.user }]);
+      // then the file can be uploaded again as a new statement (the file record is shared)
+      const next = await upload(orgs.main, camt('0.00', '5.00', [ntry('G-1', '2026-05-02', '5.00', true, 'Muster', 'g')], '2026-05-01', '2026-05-31'));
+      expect(next).toMatchObject({ created: true, statement: { fileId: uploaded.fileId } });
+      await run(orgs.main, 'bank_statement.discard', { id: next['statement'].id });
     });
   });
 
+  describe('the statement owns its file', () => {
+    it('stores the file as the statement’s, locates it, logs reads against the statement and keeps the one-owner rule', async () => {
+      const uploaded = (await upload(orgs.main, camt('0.00', '7.00', [ntry('H-1', '2026-06-02', '7.00', true, 'Muster', 'h')], '2026-06-01', '2026-06-30'), 'june.xml'))['statement'] as { id: string; fileId: string };
+      expect(await rows(`SELECT mime_type, original_name, source FROM file WHERE id = $1`, [uploaded.fileId])).toEqual([{ mime_type: 'application/xml', original_name: 'june.xml', source: 'upload' }]);
+      expect(await rows(`SELECT count(*)::int AS n FROM receipt_file WHERE file_id = $1`, [uploaded.fileId])).toEqual([{ n: 0 }]);
+      expect(await rows(`SELECT count(*)::int AS n FROM file_access_log WHERE file_id = $1`, [uploaded.fileId])).toEqual([{ n: 0 }]);
+      await run(orgs.main, 'bank_statement.preview', { id: uploaded.id });
+      await run(orgs.main, 'bank_statement.import', { id: uploaded.id });
+      expect(await rows(`SELECT receipt_id, document_id, bank_statement_id, kind, actor_id FROM file_access_log WHERE file_id = $1 ORDER BY id`, [uploaded.fileId])).toEqual([
+        { receipt_id: null, document_id: null, bank_statement_id: uploaded.id, kind: 'download', actor_id: orgs.main.user },
+        { receipt_id: null, document_id: null, bank_statement_id: uploaded.id, kind: 'download', actor_id: orgs.main.user },
+      ]);
+      // the log output names the statement
+      const log = await executor.execute('file_access.list', { subject: 'bank_statement', bankStatementId: uploaded.id }, { ...ctx(orgs.main), actor: { ...user(orgs.main.user), scopes: new Set(['file_access:read']) } });
+      expect(log).toMatchObject({ status: 'executed' });
+      expect((log as { output: { entries: unknown[] } }).output.entries[0]).toMatchObject({ bankStatementId: uploaded.id, bankStatementLabel: 'june.xml', receiptId: null, documentId: null, fileId: uploaded.fileId, actorName: expect.any(String) });
+      // exactly one owner per log entry: none, or two, are refused
+      const entry = (receipt: string | null, statement: string | null) =>
+        asApp(orgs.main, (c) => c.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, channel, file_id, receipt_id, bank_statement_id, kind) VALUES ($1, 'user', 'x', 'api', $2, $3, $4, 'view')`, [orgs.main.id, uploaded.fileId, receipt, statement]));
+      await expect(entry(null, null)).rejects.toThrow(/file_access_log_one_owner/);
+      await expect(entry(null, uploaded.id)).resolves.toBeDefined();
+      // another organization cannot name this statement
+      await expect(
+        asApp(orgs.other, (c) => c.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, channel, file_id, bank_statement_id, kind) VALUES ($1, 'user', 'x', 'api', $2, $3, 'view')`, [orgs.other.id, uploaded.fileId, uploaded.id])),
+      ).rejects.toThrow(/violates foreign key|row-level security/);
+      expect((await asApp(orgs.other, (c) => c.query(`SELECT count(*)::int AS n FROM file_access_log WHERE bank_statement_id = $1`, [uploaded.id]))).rows).toEqual([{ n: 0 }]);
+    });
+  });
+ 
   describe('tenant isolation', () => {
     it('shows an organization only its own statements and transactions and accepts no forged organization id', async () => {
       for (const table of ['bank_statement', 'bank_transaction']) {

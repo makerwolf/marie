@@ -29,7 +29,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
-  registerBankStatementCommands(registry);
+  registerBankStatementCommands(registry, countries, options);
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);

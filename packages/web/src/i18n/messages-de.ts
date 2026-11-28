@@ -371,6 +371,7 @@ export const de = {
   'error.domain.unknown_bank_account': 'Dieses Bankkonto gibt es nicht.',
   'error.domain.unknown_statement': 'Diesen Kontoauszug gibt es nicht.',
   'error.domain.statement_discarded': 'Dieser Kontoauszug ist bereits verworfen.',
+  'error.domain.statement_imported': 'Dieser Kontoauszug ist schon eingelesen.',
   'error.domain.statement_in_use': 'Der Kontoauszug kann nicht verworfen werden: Einzelne Bankbewegungen sind beiseitegelegt.',
   'error.domain.unknown_transaction': 'Diese Bankbewegung gibt es nicht.',
   'error.domain.already_ignored': 'Diese Bankbewegung ist schon beiseitegelegt.',

@@ -335,12 +335,12 @@ export interface BankStatementTable {
   period_to: string | null;
   opening_balance: number | null;
   closing_balance: number | null;
-  entry_count: number;
-  added_count: number;
-  duplicate_count: number;
-  skipped_pending: number;
-  status: Generated<'imported' | 'discarded'>;
-  warnings: unknown;
+  entry_count: number | null;
+  added_count: number | null;
+  duplicate_count: number | null;
+  skipped_pending: number | null;
+  status: Generated<'uploaded' | 'imported' | 'discarded'>;
+  warnings: Generated<unknown>;
   created_at: Created;
   created_by_actor_type: Derived<string>;
   created_by_actor_id: Derived<string>;

@@ -87,8 +87,8 @@ class Client {
   post = (path: string, body: unknown = {}) => this.send('POST', path, body);
 
   /** The raw body is the file itself; its name travels in a header. */
-  upload(bytes: Buffer, name = 'invoice.pdf', query = ''): Promise<Reply> {
-    return this.raw('POST', `/api/files/receipts${query}`, {
+  upload(bytes: Buffer, name = 'invoice.pdf', query = '', path = '/api/files/receipts'): Promise<Reply> {
+    return this.raw('POST', `${path}${query}`, {
       headers: {
         origin: this.origin,
         'sec-fetch-site': 'same-origin',
@@ -987,6 +987,58 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(String(xmlReply.headers['content-disposition'])).toMatch(/^attachment;/u);
       expect(xmlReply.headers['content-security-policy']).toContain('sandbox');
       expect(xmlReply.headers['x-content-type-options']).toBe('nosniff');
+    });
+
+    it('uploads a bank statement as the raw body: its own route, the statement owns the file, reads are logged against it, nothing lands in the receipt inbox', async () => {
+      await client.post('/api/commands/chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-01-01'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+      const account = (await client.post('/api/commands/bank_account.create', { name: 'Girokonto', iban: 'AT611904300234573201', startDate: '2026-01-01' })).json().bankAccount.id as string;
+      const xml = Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>M</MsgId><CreDtTm>2026-02-01T00:00:00</CreDtTm></GrpHdr>' +
+          '<Stmt><Id>S</Id><FrToDt><FrDtTm>2026-01-01T00:00:00</FrDtTm><ToDtTm>2026-01-31T23:59:59</ToDtTm></FrToDt><Acct><Id><IBAN>AT611904300234573201</IBAN></Id><Ccy>EUR</Ccy></Acct>' +
+          '<Ntry><AcctSvcrRef>U-1</AcctSvcrRef><Amt Ccy="EUR">12.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-01-05</Dt></BookgDt></Ntry></Stmt></BkToCstmrStmt></Document>',
+      );
+      const receiptsBefore = (await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM receipt WHERE organization_id = $1`, [orgA])).rows[0]?.n;
+      const reply = await client.upload(xml, 'Auszug Jänner.xml', `?bankAccountId=${account}`, '/api/files/bank-statements');
+      expect(reply.status).toBe(201);
+      const out = reply.json();
+      expect(out).toMatchObject({ created: true, statement: { status: 'uploaded', bankAccountId: account, fileName: 'Auszug Jänner.xml', format: 'camt.053.001.02', periodFrom: '2026-01-01', entryCount: null }, preview: { format: 'camt.053.001.02' } });
+      expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM receipt WHERE organization_id = $1`, [orgA])).rows[0]?.n).toBe(receiptsBefore);
+      const audit = await t.admin.query<{ entry: { channel: string; input: Record<string, unknown> } }>(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'bank_statement.upload'`, [orgA]);
+      expect(audit.rows[0]?.entry).toMatchObject({ channel: 'ui', input: { fileName: 'Auszug Jänner.xml', size: xml.length } });
+      expect(JSON.stringify(audit.rows[0]?.entry)).not.toContain(xml.toString('base64').slice(0, 30));
+
+      const again = await client.upload(xml, 'again.xml', `?bankAccountId=${account}`, '/api/files/bank-statements');
+      expect([again.status, again.json().created, again.json().statement.id]).toEqual([200, false, out.statement.id]);
+
+      // the file is served like any stored file: type from the bytes, attachment, logged against the statement
+      const served = await client.get(`/api/files/${out.statement.fileId}`);
+      expect(served.status).toBe(200);
+      expect(served.body.equals(xml)).toBe(true);
+      expect(served.headers['content-type']).toBe('application/xml');
+      expect(String(served.headers['content-disposition'])).toMatch(/^attachment;/u);
+      const log = await t.admin.query(`SELECT receipt_id, document_id, bank_statement_id, kind FROM file_access_log WHERE organization_id = $1 AND file_id = $2`, [orgA, out.statement.fileId]);
+      expect(log.rows).toEqual([{ receipt_id: null, document_id: null, bank_statement_id: out.statement.id, kind: 'view' }]);
+      const listed = (await client.post('/api/commands/file_access.list', { limit: 5, subject: 'bank_statement' })).json();
+      expect(listed.entries[0]).toMatchObject({ bankStatementId: out.statement.id, bankStatementLabel: 'Auszug Jänner.xml', receiptId: null, documentId: null });
+    });
+
+    it('refuses a statement upload that is not one: no bank account, another type, a form, nobody signed in', async () => {
+      const csv = Buffer.from('Datum;Betrag\n01.02.2026;1,00\n');
+      expect((await newClient().upload(csv, 'a.csv', '?bankAccountId=x', '/api/files/bank-statements')).status).toBe(401);
+      const noAccount = await client.upload(csv, 'a.csv', '', '/api/files/bank-statements');
+      expect([noAccount.status, noAccount.json().error.reason]).toEqual([400, 'invalid_input']);
+      const account = (await client.post('/api/commands/bank_account.list')).json().bankAccounts[0].id as string;
+      const pdfReply = await client.upload(pdf, 'a.pdf', `?bankAccountId=${account}`, '/api/files/bank-statements');
+      expect([pdfReply.status, pdfReply.json().error]).toEqual([422, expect.objectContaining({ code: 'unsupported_file_type' })]);
+      const html = await client.upload(Buffer.from('<html><script>alert(1)</script></html>'), 'a.csv', `?bankAccountId=${account}`, '/api/files/bank-statements');
+      expect(html.json().error).toMatchObject({ code: 'unsupported_file_type' });
+      const form = await client.raw('POST', `/api/files/bank-statements?bankAccountId=${account}`, { headers: { origin: client.origin, 'sec-fetch-site': 'same-origin', 'x-marie-request': '1', 'content-type': 'multipart/form-data; boundary=x', 'x-marie-file-name': 'a.csv' }, body: '--x--' });
+      expect([form.status, form.json().error.reason]).toEqual([415, 'unsupported_media_type']);
+      // a CSV is a statement, but never a receipt
+      const asReceipt = await client.upload(csv, 'a.csv');
+      expect(asReceipt.json().error).toMatchObject({ code: 'unsupported_file_type' });
+      const asStatement = await client.upload(csv, 'a.csv', `?bankAccountId=${account}`, '/api/files/bank-statements');
+      expect([asStatement.status, asStatement.json().statement.format]).toEqual([201, 'csv']);
     });
 
     it('also logs the reads of agents (receipt.get_file) in the same log, and lists the log for owners', async () => {

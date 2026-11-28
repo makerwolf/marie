@@ -8,7 +8,9 @@ import {
   type BankStatementRepository,
   type BankTransactionFilter,
   type BankTransactionRecord,
+  type NewBankFile,
   type NewBankStatement,
+  type StatementImportResult,
   type NewBankTransaction,
   type TransactionState,
 } from './repository.js';
@@ -26,13 +28,59 @@ export function stateOf(transaction: Pick<BankTransactionRecord, 'ignoredReason'
 export class InMemoryBankStatementRepository implements BankStatementRepository {
   readonly #statements: Mutable<BankStatementRecord>[] = [];
   readonly #transactions: Mutable<BankTransactionRecord>[] = [];
+  readonly #files = new Map<string, NewBankFile & { id: string }>();
   /** Who created what; tests set it. The database takes it from the transaction. */
   actor: ActorRef = { type: 'user', id: 'in-memory-user' };
 
+  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string } | undefined> {
+    const found = [...this.#files.values()].find((file) => file.sha256 === sha256);
+    return found === undefined ? undefined : { id: found.id, storageKey: found.storageKey };
+  }
+
+  async insertFile(file: NewBankFile): Promise<{ id: string }> {
+    const id = randomUUID();
+    this.#files.set(id, { ...file, id });
+    return { id };
+  }
+
+  /** What a file locator needs for the files this store holds: the statement is their owner. */
+  locateFile(fileId: string): { id: string; sha256: string; size: number; mimeType: string; originalName: string; storageKey: string; owner: { kind: 'bank_statement'; id: string } } | undefined {
+    const file = this.#files.get(fileId);
+    const statement = [...this.#statements].reverse().find((candidate) => candidate.fileId === fileId);
+    if (file === undefined || statement === undefined) return undefined;
+    return { id: file.id, sha256: file.sha256, size: file.size, mimeType: file.mimeType, originalName: file.originalName, storageKey: file.storageKey, owner: { kind: 'bank_statement', id: statement.id } };
+  }
+
+  async findStatementByFile(bankAccountId: string, fileId: string): Promise<BankStatementRecord | undefined> {
+    const found = this.#statements.find((statement) => statement.bankAccountId === bankAccountId && statement.fileId === fileId && statement.status !== 'discarded');
+    return found === undefined ? undefined : { ...found };
+  }
+
   async insertStatement(input: NewBankStatement): Promise<BankStatementRecord> {
-    const record: Mutable<BankStatementRecord> = { ...input, id: randomUUID(), status: 'imported', createdAt: new Date().toISOString(), createdBy: this.actor };
+    const file = this.#files.get(input.fileId);
+    const record: Mutable<BankStatementRecord> = {
+      ...input,
+      fileName: file?.originalName ?? 'file',
+      entryCount: null,
+      addedCount: null,
+      duplicateCount: null,
+      skippedPending: null,
+      warnings: [],
+      id: randomUUID(),
+      status: 'uploaded',
+      createdAt: new Date().toISOString(),
+      createdBy: this.actor,
+    };
     this.#statements.push(record);
     return { ...record };
+  }
+
+  async markImported(id: string, result: StatementImportResult): Promise<BankStatementRecord> {
+    const statement = this.#statements.find((candidate) => candidate.id === id);
+    if (statement === undefined) throw new BankError('unknown_statement', `There is no bank statement ${id}.`);
+    if (statement.status !== 'uploaded') throw new Error('Only an uploaded statement can be imported.');
+    Object.assign(statement, result, { status: 'imported' as const });
+    return { ...statement };
   }
 
   async getStatement(id: string): Promise<BankStatementRecord | undefined> {
