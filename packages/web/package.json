@@ -6,7 +6,7 @@
   "type": "module",
   "description": "The browser app: React single-page app (sign-in, first-run setup, app shell, journal, settings), built with Vite and served by @marie/server. No business logic: it talks to the command API only.",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build --logLevel warn && echo \"Web app built: packages/web/dist\"",
     "dev": "vite",
     "test:e2e": "playwright test"
   },
