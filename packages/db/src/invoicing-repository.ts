@@ -316,6 +316,7 @@ interface DocumentRow {
   service_date_from: string;
   service_date_to: string;
   due_date: string | null;
+  valid_until: string | null;
   currency: string;
   language: 'de-AT' | 'en';
   price_mode: 'net' | 'gross';
@@ -397,6 +398,7 @@ function toRecord(row: DocumentRow): DocumentRecord {
     serviceFrom: row.service_date_from,
     serviceTo: row.service_date_to,
     dueDate: row.due_date,
+    validUntil: row.valid_until,
     currency: row.currency.trim(),
     language: row.language,
     priceMode: row.price_mode,
@@ -544,9 +546,9 @@ export class PgDocumentRepository implements DocumentRepository {
     return guarded(async () => {
       const row = (
         await sql<{ id: string }>`
-          INSERT INTO document (organization_id, type, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
+          INSERT INTO document (organization_id, type, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
             payment_terms, net_total, tax_total, gross_total, totals)
-          VALUES (${this.#organizationId}, ${input.type}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
+          VALUES (${this.#organizationId}, ${input.type}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
             ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
@@ -559,7 +561,7 @@ export class PgDocumentRepository implements DocumentRepository {
     return guarded(async () => {
       const updated = await sql`
         UPDATE document SET contact_id = ${patch.contactId}, issue_date = ${patch.issueDate}, service_date_from = ${patch.serviceFrom}, service_date_to = ${patch.serviceTo},
-          due_date = ${patch.dueDate}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
+          due_date = ${patch.dueDate}, valid_until = ${patch.validUntil}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
           gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}
         WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING id`.execute(this.#db);
@@ -574,6 +576,8 @@ export class PgDocumentRepository implements DocumentRepository {
 
   discardDraft(id: string): Promise<void> {
     return guarded(async () => {
+      // The conversion link of an estimate goes with the invoice draft made from it (the only link the database lets go).
+      await sql`DELETE FROM document_link WHERE organization_id = ${this.#organizationId} AND to_document_id = ${id} AND relation = 'converted_to'`.execute(this.#db);
       await sql`DELETE FROM document_line WHERE organization_id = ${this.#organizationId} AND document_id = ${id}`.execute(this.#db);
       const result = await sql`DELETE FROM document WHERE organization_id = ${this.#organizationId} AND id = ${id}`.execute(this.#db);
       if (result.numAffectedRows === 0n) throw new InvoicingError('not_found', `No document ${id}.`);
@@ -610,6 +614,8 @@ export class PgDocumentRepository implements DocumentRepository {
     const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
     const overdue = filter.overdueOn === undefined ? sql`` : sql`AND d.status IN ('issued', 'partly_paid') AND d.due_date < ${filter.overdueOn}`;
     const type = filter.type === undefined ? sql`` : sql`AND d.type = ${filter.type}`;
+    const types = filter.types === undefined ? sql`` : sql`AND d.type = ANY(${sql.val([...filter.types])}::text[])`;
+    const expired = filter.expiredOn === undefined ? sql`` : sql`AND d.type = 'estimate' AND d.status = 'issued' AND d.valid_until < ${filter.expiredOn}`;
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;
     const from = filter.from === undefined ? sql`` : sql`AND d.issue_date >= ${filter.from}`;
     const to = filter.to === undefined ? sql`` : sql`AND d.issue_date <= ${filter.to}`;
@@ -618,7 +624,7 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${contact} ${from} ${to} ${after}
+        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({ ...toRecord(row), paidAmount: row.paid_amount ?? 0 }));
@@ -830,6 +836,22 @@ export class PgDocumentRepository implements DocumentRepository {
   linkCancellation(cancellationId: string, invoiceId: string): Promise<void> {
     return guarded(async () => {
       await sql`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES (${this.#organizationId}, ${cancellationId}, ${invoiceId}, 'cancels')`.execute(this.#db);
+    });
+  }
+
+  setEstimateStatus(estimateId: string, status: 'issued' | 'accepted' | 'declined'): Promise<DocumentDetail> {
+    return guarded(async () => {
+      const updated = await sql`
+        UPDATE document SET status = ${status}
+        WHERE organization_id = ${this.#organizationId} AND id = ${estimateId} AND type = 'estimate' AND status <> 'draft' RETURNING id`.execute(this.#db);
+      if (updated.rows.length === 0) throw new InvoicingError('wrong_status', 'Only an issued estimate can be accepted or declined.');
+      return (await this.get(estimateId)) as DocumentDetail;
+    });
+  }
+
+  linkConversion(estimateId: string, invoiceDraftId: string): Promise<void> {
+    return guarded(async () => {
+      await sql`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES (${this.#organizationId}, ${estimateId}, ${invoiceDraftId}, 'converted_to')`.execute(this.#db);
     });
   }
 

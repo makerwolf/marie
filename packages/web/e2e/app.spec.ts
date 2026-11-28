@@ -92,7 +92,7 @@ test('first run: account, authenticator, recovery codes, first sign-in, tax sett
 test('shell: navigation, command palette, shortcuts help', async () => {
   await page.goto('/journal');
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
-  for (const name of ['Belege', 'Rechnungen', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
+  for (const name of ['Belege', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
 
   await nav.getByRole('link', { name: 'Belege' }).click();

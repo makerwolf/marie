@@ -508,7 +508,7 @@ export interface IdentifierCheck {
 }
 
 export const INVOICE_LABEL_KEYS = [
-  'title.invoice', 'title.cancellation', 'number', 'issueDate', 'serviceDate', 'servicePeriod', 'dueDate', 'customerVatId',
+  'title.invoice', 'title.cancellation', 'title.estimate', 'estimateNumber', 'estimateDate', 'validUntil', 'number', 'issueDate', 'serviceDate', 'servicePeriod', 'dueDate', 'customerVatId',
   'sellerVatId', 'sellerTaxNumber', 'position', 'description', 'quantity', 'unit', 'unitPrice', 'discount', 'vatRate', 'amount',
   'net', 'vat', 'gross', 'total', 'netByRate', 'paymentTerms', 'iban', 'bic', 'accountHolder', 'bank', 'paymentReference', 'page',
   'carriedForward', 'carriedOver', 'cancelsInvoice', 'companyRegister', 'phone', 'email', 'web', 'draft', 'reference',

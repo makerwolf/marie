@@ -16,6 +16,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { addressLines } from '../contacts/model';
+import { FromEstimate } from '../estimates/FromEstimate';
 import { EntryLines } from '../journal/JournalDetail';
 import { periodName, periodParams } from '../vat/vatModel';
 import { periodRefOf, useSubmittedFilings } from '../journal/lock';
@@ -356,7 +357,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
-        lead={<StatusWord doc={doc} />}
+        lead={<><StatusWord doc={doc} /><FromEstimate doc={doc} /></>}
         actions={
           <>
             {open && !isCancellation && canPay && (
@@ -431,7 +432,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                   <dd>{dateTime(doc.issuedAt)}</dd>
                 </div>
               )}
-              {doc.links.map((link) => {
+              {doc.links.filter((link) => link.relation !== 'converted_to').map((link) => {
                 const otherId = link.fromDocumentId === doc.id ? link.toDocumentId : link.fromDocumentId;
                 const otherNumber = link.fromDocumentId === doc.id ? link.toNumber : link.fromNumber;
                 return (

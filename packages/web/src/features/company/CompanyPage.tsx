@@ -277,7 +277,7 @@ function Sequences() {
     );
   }
   // A series that has no row yet is shown with its default: it is created with the first document of its kind.
-  const rows = (['invoice', 'cancellation'] as const).map((scope) => ({ scope, sequence: list.data.sequences.find((sequence) => sequence.scope === scope), fallback: list.data.defaults[scope] }));
+  const rows = (['invoice', 'estimate', 'cancellation'] as const).map((scope) => ({ scope, sequence: list.data.sequences.find((sequence) => sequence.scope === scope), fallback: list.data.defaults[scope] }));
   return (
     <div className="stack">
       <p className="muted">{t('sequence.lead')}</p>

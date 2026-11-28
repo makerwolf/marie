@@ -85,7 +85,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const contactRows = new Map<string, ContactRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
-  const links: Array<{ from: string; to: string; relation: 'cancels' }> = [];
+  const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' }> = [];
   const policyChanges: PolicyChange[] = [];
   const noLeft = async (): Promise<LeftMarie | null> => null;
   const leftOf = options.leftMarie ?? noLeft;
@@ -149,7 +149,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
   async function statusOf(stored: StoredDocument, payments: readonly DocumentPayment[]): Promise<DocumentStatus> {
     const { record } = stored;
-    if (record.status === 'draft' || record.status === 'cancelled' || record.status === 'reopened') return record.status;
+    if (record.type === 'estimate' || record.status === 'draft' || record.status === 'cancelled' || record.status === 'reopened') return record.status;
     const paid = paidOf(payments);
     return paid === 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
   }
@@ -235,6 +235,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async discardDraft(documentId) {
       if (draftOf(documentId).record.status === 'reopened') throw new InvoicingError('number_consumed', 'A reopened invoice keeps its number; issue it again or restore it, it cannot be discarded.');
+      // The conversion link of an estimate goes with the invoice draft made from it.
+      for (let index = links.length - 1; index >= 0; index -= 1) {
+        const link = links[index] as (typeof links)[number];
+        if (link.to === documentId && link.relation === 'converted_to') links.splice(index, 1);
+      }
       documentRows.delete(documentId);
     },
 
@@ -253,6 +258,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.status !== undefined && status !== filter.status && !(filter.status === 'issued' && status === 'reopened')) continue;
         if (filter.overdueOn !== undefined && !((status === 'issued' || status === 'partly_paid') && record.dueDate !== null && record.dueDate < filter.overdueOn)) continue;
         if (filter.type !== undefined && record.type !== filter.type) continue;
+        if (filter.types !== undefined && !filter.types.includes(record.type)) continue;
+        if (filter.expiredOn !== undefined && !(record.type === 'estimate' && status === 'issued' && record.validUntil !== null && record.validUntil < filter.expiredOn)) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
         if (filter.from !== undefined && record.issueDate < filter.from) continue;
         if (filter.to !== undefined && record.issueDate > filter.to) continue;
@@ -438,6 +445,24 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (original === undefined) throw new InvoicingError('not_found', `No document ${invoiceId}.`);
       links.push({ from: cancellationId, to: invoiceId, relation: 'cancels' });
       original.record = { ...original.record, status: 'cancelled' };
+    },
+
+    async setEstimateStatus(estimateId, status) {
+      const stored = documentRows.get(estimateId);
+      if (stored === undefined) throw new InvoicingError('not_found', `No document ${estimateId}.`);
+      if (stored.record.type !== 'estimate' || stored.record.status === 'draft') throw new InvoicingError('wrong_status', 'Only an issued estimate can be accepted or declined.');
+      stored.record = { ...stored.record, status };
+      return detail(stored);
+    },
+
+    async linkConversion(estimateId, invoiceDraftId) {
+      const estimate = documentRows.get(estimateId);
+      const target = documentRows.get(invoiceDraftId);
+      if (estimate === undefined || target === undefined) throw new InvoicingError('not_found', 'No such document.');
+      if (estimate.record.type !== 'estimate' || (estimate.record.status !== 'issued' && estimate.record.status !== 'accepted') || target.record.type !== 'invoice' || target.record.status !== 'draft') {
+        throw new InvoicingError('wrong_status', 'An issued or accepted estimate is converted to an invoice draft.');
+      }
+      links.push({ from: estimateId, to: invoiceDraftId, relation: 'converted_to' });
     },
 
     async addPayment(input) {

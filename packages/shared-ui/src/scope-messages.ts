@@ -57,6 +57,18 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Rechnungen ausstellen und stornieren', text: 'Rechnungen mit fortlaufender Nummer ausstellen, stornieren und Nummernkreise einstellen. Eine ausgestellte Rechnung lässt sich nicht mehr ändern; jede dieser Handlungen wartet auf Ihre Freigabe.' },
     en: { title: 'Issue and cancel invoices', text: 'Issue invoices with a consecutive number, cancel them and set number series. An issued invoice can no longer be changed; each of these actions waits for your approval.' },
   },
+  'estimates:read': {
+    'de-AT': { title: 'Angebote ansehen', text: 'Angebote mit Positionen, Beträgen, Status und Gültigkeit lesen, Entwürfe prüfen und als Vorschau ansehen.' },
+    en: { title: 'View estimates', text: 'Read estimates with lines, amounts, status and validity, check drafts and preview them.' },
+  },
+  'estimates:write': {
+    'de-AT': { title: 'Angebotsentwürfe vorbereiten', text: 'Angebotsentwürfe anlegen, ändern, verwerfen und duplizieren, ausgestellte Angebote als angenommen oder abgelehnt markieren. Ausstellen ist eine eigene Berechtigung.' },
+    en: { title: 'Prepare estimate drafts', text: 'Create, change, discard and duplicate estimate drafts, mark issued estimates accepted or declined. Issuing is a permission of its own.' },
+  },
+  'estimates:issue': {
+    'de-AT': { title: 'Angebote ausstellen', text: 'Angebote mit fortlaufender Nummer ausstellen. Ein ausgestelltes Angebot lässt sich nicht mehr ändern; jede dieser Handlungen wartet auf Ihre Freigabe.' },
+    en: { title: 'Issue estimates', text: 'Issue estimates with a consecutive number. An issued estimate can no longer be changed; each of these actions waits for your approval.' },
+  },
   'filings:write': {
     'de-AT': { title: 'Voranmeldungen vorbereiten', text: 'Umsatzsteuervoranmeldungen als Entwurf berechnen und verwerfen. „Als eingereicht markieren“ und Korrekturen warten auf Ihre Freigabe.' },
     en: { title: 'Prepare VAT returns', text: 'Compute and discard VAT return drafts. Marking a return as submitted and starting a correction wait for your approval.' },

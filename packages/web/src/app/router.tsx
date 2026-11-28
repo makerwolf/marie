@@ -15,6 +15,7 @@ import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
+import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { InvoiceList, isInvoiceTab, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import { SetupPage } from '../features/auth/Setup';
@@ -201,6 +202,8 @@ const SettingsPage = lazyRouteComponent(() => import('../features/settings/Setti
 const AccessLogPage = lazyRouteComponent(() => import('../features/settings/AccessLogPage'), 'AccessLogPage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
+const EstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'EstimatePage');
+const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'NewEstimatePage');
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
 const invoicesRoute = createRoute({
@@ -230,6 +233,35 @@ const invoiceRoute = createRoute({
   component: function InvoiceRoute() {
     const { invoiceId } = invoiceRoute.useParams();
     return <InvoicePage invoiceId={invoiceId} />;
+  },
+});
+const estimatesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'estimates',
+  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } => ({
+    ...(isEstimateTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
+    ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+  }),
+  component: function EstimatesRoute() {
+    const { tab, q } = estimatesRoute.useSearch();
+    return <EstimateList tab={tab ?? 'issued'} search={q ?? ''} />;
+  },
+});
+const newEstimateRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'estimates/new',
+  validateSearch: (search: Record<string, unknown>): { contactId?: string } => (typeof search['contactId'] === 'string' ? { contactId: search['contactId'] } : {}),
+  component: function NewEstimateRoute() {
+    const { contactId } = newEstimateRoute.useSearch();
+    return <NewEstimatePage contactId={contactId} />;
+  },
+});
+const estimateRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'estimates/$estimateId',
+  component: function EstimateRoute() {
+    const { estimateId } = estimateRoute.useParams();
+    return <EstimatePage estimateId={estimateId} />;
   },
 });
 const contactsRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts', component: ContactsPage });
@@ -301,7 +333,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

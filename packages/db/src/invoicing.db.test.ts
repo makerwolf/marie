@@ -254,7 +254,7 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
       expect(cancelled['original']).toMatchObject({ status: 'cancelled' });
       expect(await rows(`SELECT relation FROM document_link WHERE to_document_id = $1`, [unpaid['id']])).toEqual([{ relation: 'cancels' }]);
       await expect(asApp(org, (c) => c.query(`UPDATE document_link SET relation = 'corrects'`))).rejects.toThrow(/permission denied/);
-      await expect(asApp(org, (c) => c.query(`DELETE FROM document_link`))).rejects.toThrow(/permission denied/);
+      await expect(asApp(org, (c) => c.query(`DELETE FROM document_link`))).rejects.toThrow(/never changed or deleted/); // only a conversion link of an invoice draft can go (0014)
       // and even the superuser, who is not held back by grants, meets the trigger
       await expect(t.admin.query(`UPDATE document_link SET relation = 'corrects'`)).rejects.toThrow(/never changed or deleted/);
       await expect(t.admin.query(`DELETE FROM document_link`)).rejects.toThrow(/never changed or deleted/);

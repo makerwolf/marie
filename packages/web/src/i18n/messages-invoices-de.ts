@@ -112,6 +112,7 @@ export const invoicesDe = {
   'sequence.lead': 'Jede Rechnung bekommt die nächste Nummer ihrer Reihe, lückenlos. Stornobelege haben eine eigene Reihe.',
   'sequence.scope.invoice': 'Rechnungen',
   'sequence.scope.cancellation': 'Stornobelege',
+  'sequence.scope.estimate': 'Angebote',
   'sequence.pattern': 'Muster',
   'sequence.pattern.hint': 'Zeichen, \'{\'YYYY\'}\' oder \'{\'YY\'}\' für das Jahr und genau einen Zähler wie \'{\'seq:4\'}\'.',
   'sequence.reset': 'Neubeginn',
@@ -167,6 +168,8 @@ export const invoicesDe = {
   'invoices.state.partly_paid': 'Teilweise bezahlt',
   'invoices.state.paid': 'Bezahlt',
   'invoices.state.cancelled': 'Storniert',
+  'invoices.state.accepted': 'Angenommen',
+  'invoices.state.declined': 'Abgelehnt',
   'invoices.state.overdue': 'Überfällig',
   'invoices.type.cancellation': 'Stornobeleg',
 

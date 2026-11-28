@@ -247,7 +247,8 @@ export async function checkDocument(
   }
   const buyer = buyerParty(contact);
   const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null }), buyer, environment.codes);
-  if (profile !== undefined) {
+  // An estimate is not an invoice: the invoice rules (mandatory details, simplified form) do not apply to it.
+  if (profile !== undefined && view.type !== 'estimate') {
     try {
       for (const issue of module.invoiceRules.validate(facts, { sellerScheme: environment.scheme.key, on: view.issueDate })) issues.push(fromCountry(issue));
     } catch (error) {
@@ -260,6 +261,12 @@ export async function checkDocument(
   }
   if (view.currency !== environment.organization.baseCurrency) {
     issues.push(technical('error', 'currency', 'foreign_currency_unsupported', 'Fremdwährungen werden noch nicht unterstützt.', 'Foreign currencies are not supported yet.'));
+  }
+  if (view.type === 'estimate' && view.validUntil != null && view.validUntil < view.issueDate) {
+    issues.push(technical('error', 'validUntil', 'valid_until_before_issue', 'Die Gültigkeit endet vor dem Angebotsdatum.', 'The validity ends before the estimate date.'));
+  }
+  if (view.type === 'estimate' && view.lines.length === 0) {
+    issues.push(technical('error', 'lines', 'no_lines', 'Das Angebot hat keine Positionen.', 'The estimate has no lines.'));
   }
   if (view.type === 'invoice' && view.totals.gross <= 0) {
     issues.push(technical('error', 'lines', 'total_not_positive', 'Der Gesamtbetrag muss größer als null sein.', 'The total must be above zero.'));
@@ -281,7 +288,7 @@ export async function checkDocument(
     }
   }
   // E-invoice data needs a seller identifier (EN 16931 BR-CO-26): without it the invoice is a plain PDF.
-  if (profile !== undefined && (profile.vatId ?? '').trim() === '' && (profile.taxNumber ?? '').trim() === '') {
+  if (view.type !== 'estimate' && profile !== undefined && (profile.vatId ?? '').trim() === '' && (profile.taxNumber ?? '').trim() === '') {
     issues.push(technical('warning', 'seller.taxNumber', 'einvoice_seller_identifier_missing', 'Ohne UID und ohne Steuernummer enthält die Rechnung keine E-Rechnungs-Daten (reines PDF).', 'Without a VAT ID and a tax number the invoice carries no e-invoice data (plain PDF).'));
   }
   // The chosen tax codes against what the module can verify.
@@ -319,14 +326,16 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
   const payments = detail.payments ?? [];
   const paid = 'paidAmount' in document ? document.paidAmount : payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
   const today = todayOf(context);
-  const open = document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' ? 0 : document.grossTotal - paid;
+  const estimate = document.type === 'estimate';
+  const open = estimate || document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' ? 0 : document.grossTotal - paid;
   const link = (detail.links ?? []).map((entry) => ({ ...entry }));
   return documentOutput.parse({
     id: document.id,
     type: document.type,
     status: document.status === 'reopened' ? 'issued' : document.status,
     reopened: document.status === 'reopened',
-    overdue: (document.status === 'issued' || document.status === 'partly_paid') && document.dueDate !== null && document.dueDate < today,
+    overdue: !estimate && (document.status === 'issued' || document.status === 'partly_paid') && document.dueDate !== null && document.dueDate < today,
+    expired: estimate && document.status === 'issued' && document.validUntil !== null && document.validUntil < today,
     number: document.number,
     revision: document.revision,
     contactId: document.contactId,
@@ -335,6 +344,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     serviceFrom: document.serviceFrom,
     serviceTo: document.serviceTo,
     dueDate: document.dueDate,
+    validUntil: document.validUntil,
     currency: document.currency,
     language: document.language,
     priceMode: document.priceMode,

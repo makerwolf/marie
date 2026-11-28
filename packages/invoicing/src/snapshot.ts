@@ -28,12 +28,14 @@ import type {
 
 /** The part of a document the rendering and the rules read. A draft supplies the live profile and contact. */
 export interface DocumentView {
-  readonly type: 'invoice' | 'cancellation';
+  readonly type: 'invoice' | 'cancellation' | 'estimate';
   readonly number: string | null;
   readonly issueDate: string;
   readonly serviceFrom: string;
   readonly serviceTo: string;
   readonly dueDate: string | null;
+  /** Estimates only. */
+  readonly validUntil?: string | null;
   readonly currency: string;
   readonly language: 'de-AT' | 'en';
   readonly priceMode: 'net' | 'gross';
@@ -50,12 +52,13 @@ export interface DocumentView {
 
 export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'], replaces: DocumentView['replaces'] = null): DocumentView {
   return {
-    type: document.type === 'cancellation' ? 'cancellation' : 'invoice',
+    type: document.type === 'cancellation' ? 'cancellation' : document.type === 'estimate' ? 'estimate' : 'invoice',
     number: document.number,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,
     serviceTo: document.serviceTo,
     dueDate: document.dueDate,
+    validUntil: document.validUntil,
     currency: document.currency,
     language: document.language,
     priceMode: document.priceMode,
@@ -112,7 +115,8 @@ export function factsOf(view: DocumentView, seller: InvoiceParty, buyer: Invoice
     tax: line.tax,
   }));
   return {
-    type: view.type,
+    // The country rules know invoices; an estimate is read like one (the notes it needs are those of an invoice).
+    type: view.type === 'estimate' ? 'invoice' : view.type,
     ...(view.number !== null && { number: view.number }),
     issueDate: view.issueDate,
     serviceFrom: view.serviceFrom,
@@ -177,7 +181,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
   });
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
   return {
-    title: labels[view.type === 'cancellation' ? 'title.cancellation' : 'title.invoice'] ?? view.type,
+    title: labels[view.type === 'cancellation' ? 'title.cancellation' : view.type === 'estimate' ? 'title.estimate' : 'title.invoice'] ?? view.type,
     ...(view.number !== null && { number: view.number }),
     isDraft: input.isDraft,
     locale,
@@ -187,6 +191,8 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     serviceFrom: view.serviceFrom,
     serviceTo: view.serviceTo,
     ...(view.dueDate !== null && { dueDate: view.dueDate }),
+    ...(view.type === 'estimate' && { kind: 'estimate' as const }),
+    ...(view.type === 'estimate' && view.validUntil != null && { validUntil: view.validUntil }),
     seller: {
       name: organization.legalName,
       addressLines: addressLines({ line1: organization.addressLine1, line2: organization.addressLine2, postalCode: organization.postalCode, city: organization.city, country: organization.country }, organization.country, locale),

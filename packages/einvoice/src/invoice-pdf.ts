@@ -178,14 +178,19 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // Information block (125 mm from the left edge).
   const infoX = 125 * MM;
   const facts: Array<[string, string]> = [];
-  if (invoice.number !== undefined) facts.push([label(labels, 'number'), invoice.number]);
-  facts.push([label(labels, 'issueDate'), formatDateText(invoice.issueDate, locale)]);
-  facts.push(
-    invoice.serviceFrom === invoice.serviceTo
-      ? [label(labels, 'serviceDate'), formatDateText(invoice.serviceTo, locale)]
-      : [label(labels, 'servicePeriod'), `${formatDateText(invoice.serviceFrom, locale)} – ${formatDateText(invoice.serviceTo, locale)}`],
-  );
-  if (invoice.dueDate !== undefined) facts.push([label(labels, 'dueDate'), formatDateText(invoice.dueDate, locale)]);
+  const estimate = invoice.kind === 'estimate';
+  if (invoice.number !== undefined) facts.push([label(labels, estimate ? 'estimateNumber' : 'number'), invoice.number]);
+  facts.push([label(labels, estimate ? 'estimateDate' : 'issueDate'), formatDateText(invoice.issueDate, locale)]);
+  if (estimate) {
+    if (invoice.validUntil !== undefined) facts.push([label(labels, 'validUntil'), formatDateText(invoice.validUntil, locale)]);
+  } else {
+    facts.push(
+      invoice.serviceFrom === invoice.serviceTo
+        ? [label(labels, 'serviceDate'), formatDateText(invoice.serviceTo, locale)]
+        : [label(labels, 'servicePeriod'), `${formatDateText(invoice.serviceFrom, locale)} – ${formatDateText(invoice.serviceTo, locale)}`],
+    );
+    if (invoice.dueDate !== undefined) facts.push([label(labels, 'dueDate'), formatDateText(invoice.dueDate, locale)]);
+  }
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
   if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
@@ -340,7 +345,7 @@ function paymentLines(invoice: PrintableInvoice): string[] {
       ...(bank.accountHolder === undefined ? [] : [`${label(labels, 'accountHolder')}: ${bank.accountHolder}`]),
       `${label(labels, 'iban')}: ${bank.iban}`,
       ...(bank.bic === undefined ? [] : [`${label(labels, 'bic')}: ${bank.bic}`]),
-      ...(invoice.number === undefined ? [] : [`${label(labels, 'paymentReference')}: ${invoice.number}`]),
+      ...(invoice.number === undefined || invoice.kind === 'estimate' ? [] : [`${label(labels, 'paymentReference')}: ${invoice.number}`]),
     ];
     rows.push(parts.join('  ·  '));
   } else if (bank !== undefined) {

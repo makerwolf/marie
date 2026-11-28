@@ -71,7 +71,7 @@ export interface InvoiceCommandOptions {
   readonly renderer: InvoiceRenderer;
 }
 
-const profileFields = (profile: OrganizationProfileFields): OrganizationProfileFields => ({
+export const profileFields = (profile: OrganizationProfileFields): OrganizationProfileFields => ({
   legalName: profile.legalName,
   addressLine1: profile.addressLine1,
   addressLine2: profile.addressLine2,
@@ -92,7 +92,7 @@ const profileFields = (profile: OrganizationProfileFields): OrganizationProfileF
   defaultIncomeAccountId: profile.defaultIncomeAccountId,
 });
 
-function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate'] }): DocumentTotals {
+export function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate'] }): DocumentTotals {
   return { net: amounts.net, tax: amounts.tax, gross: amounts.gross, byRate: amounts.byRate };
 }
 
@@ -102,9 +102,14 @@ function requireDraft(document: DocumentDetail): void {
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only invoice drafts can be changed here.');
 }
 
+/** Estimates have their own commands (estimate.*); an invoice command does not see them. */
+function requireNotEstimate(document: DocumentDetail): void {
+  if (document.type === 'estimate') throw new InvoicingError('not_found', `${document.id} is an estimate, not an invoice: use estimate.get, estimate.preview or estimate.issue.`);
+}
+
 const viewOfDraft = (document: DocumentDetail): DocumentView => viewOf(document, null);
 
-function recipientOf(contact: { name: string; addressLine1: string | null; addressLine2: string | null; postalCode: string | null; city: string | null; vatId: string | null }) {
+export function recipientOf(contact: { name: string; addressLine1: string | null; addressLine2: string | null; postalCode: string | null; city: string | null; vatId: string | null }) {
   return {
     name: contact.name,
     addressLines: [contact.addressLine1, contact.addressLine2, [contact.postalCode, contact.city].filter((part) => part !== null && part !== '').join(' ')].filter((line): line is string => line !== null && line !== ''),
@@ -281,6 +286,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           serviceFrom,
           serviceTo,
           dueDate,
+          validUntil: null,
           currency: environment.organization.baseCurrency,
           language: input.language ?? contact.defaultLanguage ?? 'de-AT',
           priceMode,
@@ -342,7 +348,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, currency: draft.currency, totals: totalsOf(totals), lines });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, totals: totalsOf(totals), lines });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -395,6 +401,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
+        requireNotEstimate(document);
         let issues: readonly IssueOutput[] = [];
         let numberToBe: string | null = null;
         if ((document.status === 'draft' || document.status === 'reopened') && document.type === 'invoice') {
@@ -425,7 +432,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.list',
       description:
-        'List documents, newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), ' +
+        'List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), ' +
         'contact and issue period. Page with afterId.',
       input: z.object({
         status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue']).optional(),
@@ -445,6 +452,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           status: input.status === 'overdue' ? undefined : input.status,
           overdueOn: overdue ? todayOf(context) : undefined,
           type: input.type,
+          types: input.type === undefined ? ['invoice', 'cancellation'] : undefined,
           contactId: input.contactId,
           from: input.from,
           to: input.to,
@@ -473,6 +481,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
+        requireNotEstimate(document);
         if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice can be validated.');
         const { checked: _checked, recipient: _recipient, totals: _totals, ...rest } = await evaluateDraft(context, document);
         return rest;
@@ -522,6 +531,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       risk: 'read',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id);
+        requireNotEstimate(document);
         if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice has a preview; an issued invoice has its stored PDF (invoice.get_file).');
         const contact = await requireContact(context, document.contactId, { allowArchived: true });
         const profile = await profileOf(context);
@@ -702,6 +712,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       serviceFrom: original.serviceFrom,
       serviceTo: original.serviceTo,
       dueDate: null,
+      validUntil: null,
       currency: original.currency,
       language: original.language,
       priceMode: original.priceMode,
