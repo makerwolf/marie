@@ -71,4 +71,14 @@ export class PgBankAccountRepository implements BankAccountRepository {
       throw translateDbError(error);
     }
   }
+
+  async setCsvMapping(id: string, mapping: Readonly<Record<string, unknown>>): Promise<BankAccount> {
+    try {
+      const row = await this.#db.updateTable('bank_account').set({ csv_mapping: JSON.stringify(mapping) }).where('id', '=', id).returningAll().executeTakeFirst();
+      if (row === undefined) throw new LedgerError('unknown_bank_account', `No bank account ${id}.`);
+      return toBankAccount(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
 }

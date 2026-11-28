@@ -156,6 +156,8 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'accessLog.what.documentNoRevision': 'Invoice {number}',
   'accessLog.what.receipt': 'Receipt {label}',
   'accessLog.what.receiptUnnamed': 'Receipt',
+  'accessLog.what.bankStatement': 'Bank statement {label}',
+  'accessLog.what.bankStatementUnnamed': 'Bank statement',
   'accessLog.channel.ui': 'in the app',
   'accessLog.channel.api': 'API',
   'accessLog.channel.mcp': 'agent',

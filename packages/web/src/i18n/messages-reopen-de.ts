@@ -163,6 +163,8 @@ export const reopenDe = {
   'accessLog.what.documentNoRevision': 'Rechnung {number}',
   'accessLog.what.receipt': 'Beleg {label}',
   'accessLog.what.receiptUnnamed': 'Beleg',
+  'accessLog.what.bankStatement': 'Kontoauszug {label}',
+  'accessLog.what.bankStatementUnnamed': 'Kontoauszug',
   'accessLog.channel.ui': 'in der App',
   'accessLog.channel.api': 'Programmierschnittstelle',
   'accessLog.channel.mcp': 'Agent',

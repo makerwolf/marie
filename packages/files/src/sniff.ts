@@ -5,8 +5,10 @@
  * the sniffer only looks at the beginning of the bytes (and, for XML, at the
  * text of the prologue).
  *
- * Allowed for now: PDF, JPEG, PNG and XML (structured e-invoices, stored but
- * not parsed). Everything else is refused, including HTML, SVG, scripts,
+ * Allowed for now: PDF, JPEG, PNG, XML (structured e-invoices and bank
+ * statements, stored but not parsed here) and CSV text (bank statements: plain
+ * text with a separator in its first line, no control characters, nothing that
+ * starts like markup, JSON or a script). Everything else is refused, including HTML, SVG, scripts,
  * archives (a ZIP can be a Word or Excel file, a ZUGFeRD attachment bundle or
  * an executable payload) and executables.
  *
@@ -16,9 +18,9 @@
  */
 import { FileError } from './errors.js';
 
-export type AllowedMimeType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'application/xml';
+export type AllowedMimeType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'application/xml' | 'text/csv';
 
-export const ALLOWED_MIME_TYPES: readonly AllowedMimeType[] = ['application/pdf', 'image/jpeg', 'image/png', 'application/xml'];
+export const ALLOWED_MIME_TYPES: readonly AllowedMimeType[] = ['application/pdf', 'image/jpeg', 'image/png', 'application/xml', 'text/csv'];
 
 const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0): boolean =>
   bytes.length >= offset + signature.length && signature.every((byte, index) => bytes[offset + index] === byte);
@@ -74,27 +76,62 @@ function sniffXml(bytes: Uint8Array): boolean {
   return true;
 }
 
+/** Longest stretch of a CSV file looked at. */
+const CSV_HEAD_BYTES = 64 * 1024;
+
+/**
+ * Plain text that looks like a delimited table: no control characters except tab and line breaks, a separator in the first
+ * non-blank line, and a first character that is not markup, JSON or the start of a script. UTF-8 (with or without a BOM) or
+ * a single-byte encoding such as windows-1252 (bank exports often use it); the encoding is the parser's business later.
+ */
+function sniffCsv(bytes: Uint8Array): boolean {
+  const head = bytes.subarray(0, Math.min(bytes.length, CSV_HEAD_BYTES));
+  for (const byte of head) {
+    if (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d) return false;
+    if (byte === 0x7f) return false;
+  }
+  // A UTF-8 BOM, else the bytes as latin1 (never fails): the checks below only look at ASCII characters.
+  const offset = head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf ? 3 : 0;
+  const text = new TextDecoder('latin1').decode(head.subarray(offset));
+  const firstLine = text.split(/\r\n|\n|\r/).find((line) => line.trim() !== '');
+  if (firstLine === undefined || !/[;,\t]/.test(firstLine)) return false;
+  const lead = firstLine.trimStart();
+  if (/^[<{[]/.test(lead) || lead.startsWith('#!') || lead.startsWith('%')) return false;
+  // Markup that a browser would run, wherever it sits in the head.
+  if (/<\s*(!doctype|html|head|body|script|svg|iframe|object|embed|img|link|meta|style|form|a\s)/i.test(text)) return false;
+  return true;
+}
+
 /** The allowed type the bytes start like, or `undefined`. */
 export function sniffMimeType(bytes: Uint8Array): AllowedMimeType | undefined {
   if (startsWith(bytes, PDF)) return 'application/pdf';
   if (startsWith(bytes, PNG)) return 'image/png';
   if (startsWith(bytes, JPEG)) return 'image/jpeg';
   if (sniffXml(bytes)) return 'application/xml';
+  if (sniffCsv(bytes)) return 'text/csv';
   return undefined;
 }
 
 export const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-/** Size and type checks of an upload. Throws `FileError`; returns the sniffed type. */
-export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number } = {}): AllowedMimeType {
+/**
+ * Size and type checks of an upload. Throws `FileError`; returns the sniffed type. Delimited text (`text/csv`) is accepted
+ * only where the caller says so (`allowCsv`: bank statements); receipts and the other uploads refuse it.
+ */
+export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number; readonly allowCsv?: boolean } = {}): AllowedMimeType {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_FILE_BYTES;
   if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
   if (bytes.length > maxBytes) {
     throw new FileError('file_too_large', `The file is ${bytes.length} bytes; the limit is ${maxBytes} bytes.`);
   }
   const mime = sniffMimeType(bytes);
-  if (mime === undefined) {
-    throw new FileError('unsupported_file_type', 'Only PDF, JPEG, PNG and XML files are accepted; the content of this file is none of them.');
+  if (mime === undefined || (mime === 'text/csv' && options.allowCsv !== true)) {
+    throw new FileError(
+      'unsupported_file_type',
+      options.allowCsv === true
+        ? 'Only PDF, JPEG, PNG, XML and CSV text files are accepted; the content of this file is none of them.'
+        : 'Only PDF, JPEG, PNG and XML files are accepted; the content of this file is none of them.',
+    );
   }
   return mime;
 }

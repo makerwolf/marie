@@ -19,6 +19,26 @@ describe('type sniffing', () => {
     expect(sniffMimeType(textBytes('<Invoice xmlns="urn:x">\u00e4\u00f6</Invoice>'))).toBe('application/xml');
   });
 
+  it('recognises delimited text (bank statements), in UTF-8 and in a single-byte encoding, and nothing that only looks like it', () => {
+    expect(sniffMimeType(textBytes('Datum;Betrag;Text\n01.02.2025;-12,30;Brot\n'))).toBe('text/csv');
+    expect(sniffMimeType(textBytes('﻿date,amount\r\n2025-02-01,1.00\r\n'))).toBe('text/csv');
+    expect(sniffMimeType(concatBytes(textBytes('Datum;Text\n01.02.2025;B'), Uint8Array.from([0xe4]), textBytes('ckerei\n')))).toBe('text/csv');
+    expect(checkUpload(textBytes('a\tb\n1\t2\n'), { allowCsv: true })).toBe('text/csv');
+    // only where the caller allows it: receipts and the other uploads refuse delimited text
+    expect(() => checkUpload(textBytes('a\tb\n1\t2\n'))).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+    for (const [name, text] of [
+      ['no separator in the first line', 'just words\nand more, words\n'],
+      ['JSON', '{"a": 1, "b": 2}'],
+      ['a list', '[1, 2, 3]'],
+      ['markup with commas', 'a, b <script>x</script>'],
+      ['a script with a comma', '#!/bin/sh\necho a,b\n'],
+      ['a control character', 'a;b\u0007\n1;2\n'],
+      ['a NUL byte', 'a;b\u0000\n'],
+    ] as const) {
+      expect(sniffMimeType(textBytes(text)), name).toBeUndefined();
+    }
+  });
+
   it('refuses executables, archives, scripts and web content, whatever they are called', () => {
     const refused: Array<[string, Uint8Array]> = [
       ['Windows executable', concatBytes(textBytes('MZ'), new Uint8Array(64))],

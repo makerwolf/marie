@@ -1053,20 +1053,28 @@ export class PgFileLocator implements FileLocator {
   }
 
   async locate(fileId: string): Promise<LocatedFile | undefined> {
-    const row = (
-      await sql<{ id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string; kind: 'receipt' | 'document'; owner_id: string }>`
-        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'receipt' AS kind, rf.receipt_id AS owner_id
+    type Row = { id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string; kind: 'receipt' | 'document' | 'bank_statement'; owner_id: string; status: string | null };
+    const rows = (
+      await sql<Row>`
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'receipt' AS kind, rf.receipt_id AS owner_id, NULL::text AS status
         FROM file f JOIN receipt_file rf ON rf.organization_id = f.organization_id AND rf.file_id = f.id
         WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
         UNION ALL
-        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, d.id AS owner_id
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, d.id AS owner_id, NULL::text AS status
         FROM file f JOIN document d ON d.organization_id = f.organization_id AND d.rendered_pdf_file_id = f.id
         WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
         UNION
-        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, r.document_id AS owner_id
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'document' AS kind, r.document_id AS owner_id, NULL::text AS status
         FROM file f JOIN document_revision r ON r.organization_id = f.organization_id AND r.rendered_pdf_file_id = f.id
-        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}`.execute(this.#db)
-    ).rows[0];
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
+        UNION ALL
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'bank_statement' AS kind, bs.id AS owner_id, bs.status
+        FROM file f JOIN bank_statement bs ON bs.organization_id = f.organization_id AND bs.file_id = f.id
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
+        ORDER BY owner_id DESC`.execute(this.#db)
+    ).rows as Row[];
+    // The same bytes can be held by several records; a receipt or document wins, then a statement that is not discarded, the newest first.
+    const row = rows.find((candidate) => candidate.kind !== 'bank_statement') ?? rows.find((candidate) => candidate.status !== 'discarded') ?? rows[0];
     if (row === undefined) return undefined;
     return { id: row.id, sha256: row.sha256.trim(), size: row.size_bytes, mimeType: row.mime_type, originalName: row.original_name, storageKey: row.storage_key, owner: { kind: row.kind, id: row.owner_id } };
   }

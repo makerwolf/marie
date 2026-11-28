@@ -325,6 +325,56 @@ export interface BankAccountTable {
   updated_by_actor_id: Derived<string>;
 }
 
+export interface BankStatementTable {
+  id: Generated<string>;
+  organization_id: string;
+  bank_account_id: string;
+  file_id: string;
+  format: 'camt.053.001.02' | 'camt.053.001.08' | 'csv';
+  period_from: string | null;
+  period_to: string | null;
+  opening_balance: number | null;
+  closing_balance: number | null;
+  entry_count: number | null;
+  added_count: number | null;
+  duplicate_count: number | null;
+  skipped_pending: number | null;
+  status: Generated<'uploaded' | 'imported' | 'discarded'>;
+  warnings: Generated<unknown>;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+  /** Filled by the guard when the status becomes discarded. */
+  discarded_at: Derived<Date | null>;
+  discarded_by_actor_type: Derived<string | null>;
+  discarded_by_actor_id: Derived<string | null>;
+}
+
+export interface BankTransactionTable {
+  id: Generated<string>;
+  organization_id: string;
+  bank_account_id: string;
+  statement_id: string;
+  dedupe_key: string;
+  booking_date: string;
+  value_date: string | null;
+  amount: number;
+  currency: string;
+  counterparty_name: string | null;
+  counterparty_iban: string | null;
+  remittance: string | null;
+  end_to_end_id: string | null;
+  bank_reference: string | null;
+  details: unknown;
+  ignored_reason: string | null;
+  ignored_at: Date | null;
+  ignored_by_actor_type: string | null;
+  ignored_by_actor_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -335,6 +385,8 @@ export interface Database {
   audit_event: AuditEventTable;
   account: AccountTable;
   bank_account: BankAccountTable;
+  bank_statement: BankStatementTable;
+  bank_transaction: BankTransactionTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

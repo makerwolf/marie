@@ -21,6 +21,7 @@
     "bootstrap"
   ],
   "dependencies": {
+    "@marie/bank": "workspace:*",
     "@marie/core": "workspace:*",
     "@marie/files": "workspace:*",
     "@marie/invoicing": "workspace:*",

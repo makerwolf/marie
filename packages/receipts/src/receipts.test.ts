@@ -198,7 +198,7 @@ describe('receipt commands (in memory, toy country)', () => {
     });
 
     it('refuses what is not a PDF, JPEG, PNG or XML file, whatever the name says', async () => {
-      const hostile = [concatBytes(textBytes('MZ'), new Uint8Array(100)), textBytes('<html><script>1</script></html>'), concatBytes(textBytes('PK\u0003\u0004'), new Uint8Array(20))];
+      const hostile = [concatBytes(textBytes('MZ'), new Uint8Array(100)), textBytes('<html><script>1</script></html>'), concatBytes(textBytes('PK\u0003\u0004'), new Uint8Array(20)), textBytes('Datum;Betrag\n01.02.2025;1,00\n')];
       for (const bytes of hostile) {
         expect(await refused(env, 'receipt.capture', { fileName: 'invoice.pdf', contentBase64: encodeBase64(bytes) })).toMatchObject({ reason: 'domain_error', code: 'unsupported_file_type' });
       }

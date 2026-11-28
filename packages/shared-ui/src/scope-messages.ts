@@ -34,12 +34,12 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     en: { title: 'Capture and edit receipts', text: 'Add and change receipts, mark them ready, reject them and prepare draft entries from them.' },
   },
   'bank:read': {
-    'de-AT': { title: 'Bankkonten ansehen', text: 'Die Bankkonten mit Name, IBAN und Startdatum lesen. Es wird nichts verändert.' },
-    en: { title: 'View bank accounts', text: 'Read the bank accounts with name, IBAN and start date. Nothing is changed.' },
+    'de-AT': { title: 'Bankkonten und Bankbewegungen ansehen', text: 'Die Bankkonten (Name, IBAN, Startdatum), die hochgeladenen Kontoauszüge samt Vorschau und die Bankbewegungen mit Betrag, Gegenseite und Verwendungszweck lesen. Es wird nichts verändert.' },
+    en: { title: 'View bank accounts and transactions', text: 'Read the bank accounts (name, IBAN, start date), the uploaded statements with their preview and the bank transactions with amount, counterparty and remittance text. Nothing is changed.' },
   },
   'bank:write': {
-    'de-AT': { title: 'Bankkonten anlegen und ändern', text: 'Bankkonten anlegen und ändern (Name, IBAN, Startdatum, aktiv). Ein weiteres Bankkonto legt auch ein eigenes Konto im Kontenplan an. Bereits gebuchte Einträge bleiben unberührt.' },
-    en: { title: 'Create and edit bank accounts', text: 'Create and change bank accounts (name, IBAN, start date, active). A further bank account also creates an account of its own in the chart. Entries already booked stay untouched.' },
+    'de-AT': { title: 'Bankkonten verwalten und Kontoauszüge einlesen', text: 'Bankkonten anlegen und ändern (Name, IBAN, Startdatum, aktiv; ein weiteres Bankkonto legt auch ein eigenes Konto im Kontenplan an). Kontoauszüge (camt.053, CSV) hochladen, einlesen oder wieder verwerfen und Bankbewegungen beiseitelegen. Gebucht wird dabei nichts.' },
+    en: { title: 'Manage bank accounts and import statements', text: 'Create and change bank accounts (name, IBAN, start date, active; a further bank account also creates an account of its own in the chart). Upload and import bank statements (camt.053, CSV) or discard them again, and set bank transactions aside. Nothing is booked by this.' },
   },
   'files:read': {
     'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien und der ausgestellten Rechnungen (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },

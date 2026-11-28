@@ -4,7 +4,7 @@
   "private": true,
   "license": "EUPL-1.2",
   "type": "module",
-  "description": "Country-neutral bank statement parsers: camt.053 (versions 02 and 08) and CSV with a column mapping. Pure functions, hostile input",
+  "description": "Country-neutral bank statements: parsers for camt.053 (versions 02 and 08) and CSV with a column mapping, and the statement and transaction commands over a repository port",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,7 +16,10 @@
   ],
   "dependencies": {
     "@marie/core": "workspace:*",
-    "fast-xml-parser": "^5.12.1"
+    "@marie/files": "workspace:*",
+    "@marie/ledger": "workspace:*",
+    "fast-xml-parser": "^5.12.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "vitest": "^5.1.1"

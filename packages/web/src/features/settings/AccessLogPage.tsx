@@ -67,6 +67,9 @@ export function AccessLogPage() {
     if (entry.documentId !== null) {
       return entry.documentRevision === null ? t('accessLog.what.documentNoRevision', { number: entry.documentNumber ?? '' }) : t('accessLog.what.document', { number: entry.documentNumber ?? '', revision: entry.documentRevision });
     }
+    if (entry.bankStatementId !== null) {
+      return entry.bankStatementLabel === null ? t('accessLog.what.bankStatementUnnamed') : t('accessLog.what.bankStatement', { label: entry.bankStatementLabel });
+    }
     return entry.receiptLabel === null ? t('accessLog.what.receiptUnnamed') : t('accessLog.what.receipt', { label: entry.receiptLabel });
   };
 

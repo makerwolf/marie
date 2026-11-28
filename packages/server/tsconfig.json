@@ -49,6 +49,9 @@
     },
     {
       "path": "../shared-ui"
+    },
+    {
+      "path": "../bank"
     }
   ]
 }

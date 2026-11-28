@@ -538,4 +538,13 @@ export class InMemoryBankAccountRepository implements BankAccountRepository {
     this.#accounts[index] = updated;
     return updated;
   }
+
+  async setCsvMapping(id: string, mapping: Readonly<Record<string, unknown>>): Promise<BankAccount> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_bank_account', `No bank account ${id}.`);
+    const updated: BankAccount = { ...found, csvMapping: structuredClone(mapping) };
+    this.#accounts[index] = updated;
+    return updated;
+  }
 }

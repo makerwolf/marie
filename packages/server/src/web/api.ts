@@ -405,6 +405,35 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const created = result.status === 'executed' && (result.output as { created?: boolean }).created === true;
     sendJson(res, mapped.status === 200 && created ? 201 : mapped.status, mapped.body, mapped.headers);
   });
+  route('POST', '/api/files/bank-statements', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
+      throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
+    }
+    let fileName: string;
+    try {
+      fileName = decodeURIComponent(String(req.headers['x-marie-file-name'] ?? 'upload'));
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
+    }
+    if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
+    // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
+    const bytes = await readBody(req, options.maxFileBytes);
+    if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
+    const bankAccountId = info.url.searchParams.get('bankAccountId');
+    if (bankAccountId === null) throw new HttpError(400, 'invalid_input', 'Name the bank account in the query: ?bankAccountId=...');
+    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), bankAccountId };
+    let result;
+    try {
+      result = await executor.execute('bank_statement.upload', input, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'bank_statement.upload', error);
+    }
+    const mapped = toHttpResult(result);
+    const created = result.status === 'executed' && (result.output as { created?: boolean }).created === true;
+    sendJson(res, mapped.status === 200 && created ? 201 : mapped.status, mapped.body, mapped.headers);
+  });
   route('GET', '/api/files/([0-9a-f-]{36})', async (req, res, info) => {
     const signed = await authenticate(req);
     const fileId = info.segments[3] as string;
