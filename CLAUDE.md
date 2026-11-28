@@ -125,6 +125,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   filter the access log by agent.
 - A file uploaded first as a bank statement and then as a receipt ends in an
   internal error; it should be a rejection.
+- Bank: enter a part payment when matching; the CSV preview should follow
+  the separator and encoding; a test for the transfer between two bank
+  accounts.
+- A tax code for purchases without input tax (bank fees, insurance); needs a
+  source.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
