@@ -207,7 +207,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.capture',
       description:
-        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, ' +
+        'Store an incoming document (PDF, JPEG, PNG, XML or CSV text, base64) as a receipt in the inbox; a bank statement file (camt.053 XML or CSV) is uploaded this way too, and its file id goes to bank_statement.preview or bank_statement.import. The type is decided from the content, ' +
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'No values are extracted: enter them with receipt.update.',
       input: z.object({

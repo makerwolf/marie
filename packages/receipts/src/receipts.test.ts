@@ -205,7 +205,7 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(env.files.size).toBe(0);
       expect(await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: 'not base64!' })).toMatchObject({ code: 'invalid_encoding' });
       expect(await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: '' })).toMatchObject({ reason: 'invalid_input' });
-      for (const bytes of [sampleJpeg(), sampleXml()]) expect((await capture(env, bytes))['created']).toBe(true);
+      for (const bytes of [sampleJpeg(), sampleXml(), textBytes('Datum;Betrag\n01.02.2025;1,00\n')]) expect((await capture(env, bytes))['created']).toBe(true);
     });
 
     it('refuses files over the configured limit', async () => {
