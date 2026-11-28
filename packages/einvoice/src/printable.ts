@@ -48,7 +48,7 @@ export interface PrintableRateTotal {
 export interface PrintableInvoice {
   /** Resolved heading, e.g. `Rechnung`. */
   readonly title: string;
-  /** Absent on a draft preview: a draft has no number. */
+  /** On a draft preview: the number the invoice would get if issued now. */
   readonly number?: string | undefined;
   readonly isDraft: boolean;
   /** `de-AT` or `en`: decides number and date formats. */

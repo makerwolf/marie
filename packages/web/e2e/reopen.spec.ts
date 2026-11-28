@@ -129,7 +129,7 @@ test('reopen under the default policy: the dialog says what happens, the editor 
   await expect(banner.getByRole('button', { name: 'Änderungen verwerfen und Fassung 1 wiederherstellen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Entwurf verwerfen' })).toHaveCount(0);
   await expect(page.getByTestId('open-issue')).toContainText('Als Fassung 2 ausstellen');
-  await expect(page.getByTestId('number-to-be')).toContainText(number);
+  await expect(page.getByTestId('number-to-be')).toHaveValue(number);
   await page.setViewportSize({ width: 1280, height: 1500 });
   await captureScreen(page, '102-reopened-editor', { fullPage: false });
   await page.setViewportSize({ width: 1280, height: 800 });

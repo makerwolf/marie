@@ -126,6 +126,16 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     return { ...viewOf(document, null, replaces), number: null };
   }
 
+  /** A reopened invoice keeps the number it has; a draft is told the number the sequence would give now (nothing is reserved). */
+  async function numberToBeOf(context: HandlerContext, document: DocumentDetail): Promise<string> {
+    if (document.number !== null) return document.number;
+    const peeked = await context.tx.get(DOCUMENT_STORE).peekNumber('invoice', document.issueDate).catch((error: unknown) => {
+      if (error instanceof InvoicingError) return undefined;
+      throw error;
+    });
+    return peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.invoice.pattern, 1, yearOf(document.issueDate));
+  }
+
   /** The issue-time check of a draft, with the notes, the number to be and what the PDF will contain. */
   async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked }> {
     const contact = await requireContact(context, document.contactId, { allowArchived: true });
@@ -137,15 +147,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const notes: LegalNoteSnapshot[] =
       profile === undefined ? [] : module.invoiceRules.requiredNotes(checked.facts, rulesContext).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
     const simplified = profile === undefined ? false : module.invoiceRules.simplified(checked.facts, rulesContext);
-    // A reopened invoice keeps the number it has; a draft is told the number the sequence would give now.
-    const peeked =
-      document.number !== null
-        ? undefined
-        : await context.tx.get(DOCUMENT_STORE).peekNumber('invoice', document.issueDate).catch((error: unknown) => {
-            if (error instanceof InvoicingError) return undefined;
-            throw error;
-          });
-    const numberToBe = document.number ?? peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.invoice.pattern, 1, yearOf(document.issueDate));
+    const numberToBe = await numberToBeOf(context, document);
     let embedded = false;
     let skipped: string | null = null;
     if (profile !== undefined) {
@@ -512,7 +514,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.preview',
       description:
-        'Render a draft as a PDF marked DRAFT, without a number. Nothing is stored: every call renders again, so there is nothing to clean up. ' +
+        'Render a draft as a PDF marked DRAFT, with the number the invoice would get if issued now (nothing is reserved). Nothing is stored: every call renders again, so there is nothing to clean up. ' +
         'Returns the bytes (base64); the web app fetches the same PDF from GET /api/invoices/<id>/preview.pdf.',
       input: z.object({ id }),
       output: z.object({ fileName: z.string(), mimeType: z.literal('application/pdf'), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
@@ -527,7 +529,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const checked = await checkDocument(context, countries, await draftView(context, document), contact, profile);
         const { module } = checked.environment;
         const notes = module.invoiceRules.requiredNotes(checked.facts, { sellerScheme: checked.environment.scheme.key, on: document.issueDate }).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
-        const printable = printableOf({ view: await draftView(context, document), organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
+        const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
           bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now });
