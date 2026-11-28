@@ -38,7 +38,17 @@ export interface InvoiceRenderOptions {
   readonly producer: string;
   /** The EN 16931 XML to embed (Factur-X). Absent: a plain PDF/A-3 invoice without an attachment. */
   readonly embeddedXml?: string | undefined;
+  /** The company logo (PNG or JPEG bytes), printed top left of the first page. Absent: the page is the one without a logo. */
+  readonly logo?: PrintLogo | undefined;
 }
+
+export interface PrintLogo {
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+}
+
+/** The box the logo is fitted into (aspect ratio kept): 60 mm by 20 mm. */
+const LOGO_BOX = { width: 60 * MM, height: 20 * MM };
 
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -160,7 +170,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
 
   // Letterhead: the sender's name and contact data.
   const seller = invoice.seller;
-  text(seller.name, LEFT, 36, { font: 'bold', size: 13, width: 250 });
+  if (options.logo !== undefined) {
+    // The logo takes the place of the large name: the box reaches down to 93 pt and the window starts at 127 pt, too little room for a
+    // name of any length below it. The name is still printed on the page: in the sender's line above the recipient and in the footer.
+    doc.image(Buffer.from(options.logo.bytes), LEFT, 36, { fit: [LOGO_BOX.width, LOGO_BOX.height] });
+  } else {
+    text(seller.name, LEFT, 36, { font: 'bold', size: 13, width: 250 });
+  }
   const contact = [
     ...seller.addressLines.slice(0, 3),
     ...(seller.phone === undefined ? [] : [`${label(labels, 'phone')} ${seller.phone}`]),
@@ -327,10 +343,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
  * The product's renderer: the page from the printable snapshot, with the EN 16931 XML of `en16931` embedded when
  * there is one. The creation date is the issue date, so the same snapshot gives the same bytes.
  */
-export function renderIssuedInvoice(input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date }, producer = 'MARIE'): Promise<Uint8Array> {
+export function renderIssuedInvoice(
+  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined },
+  producer = 'MARIE',
+): Promise<Uint8Array> {
   return renderInvoicePdf(input.printable, {
     createdAt: input.createdAt,
     producer,
+    ...(input.logo !== undefined && { logo: input.logo }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });
 }

@@ -23,6 +23,7 @@ import {
   describeIssues,
   hasErrors,
   inputOfLine,
+  logoOf,
   materializeLines,
   profileOf,
   requireContact,
@@ -90,6 +91,7 @@ export const profileFields = (profile: OrganizationProfileFields): OrganizationP
   invoiceFooterText: profile.invoiceFooterText,
   defaultPaymentDays: profile.defaultPaymentDays,
   defaultIncomeAccountId: profile.defaultIncomeAccountId,
+  logoFileId: profile.logoFileId ?? null,
 });
 
 export function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate'] }): DocumentTotals {
@@ -207,10 +209,11 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const view = { ...(await draftViewFor(draft, args.cancels)), number };
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
+    const logo = await logoOf(context, args.organization.logoFileId);
     let bytes: Uint8Array;
     try {
       // The creation date of the PDF is a fixed date: the issue date, or the day of the re-issue, so the same snapshot gives the same bytes.
-      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`) });
+      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), logo });
     } catch (error) {
       if (error instanceof InvoicingError) throw error;
       throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
@@ -542,7 +545,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now });
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, logo: await logoOf(context, profile.logoFileId) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }

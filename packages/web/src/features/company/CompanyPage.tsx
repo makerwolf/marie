@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
+import { uploadLogo } from '../../api/files';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
@@ -67,6 +68,8 @@ function ProfileForm() {
         invoiceFooterText: orNull(state.invoiceFooterText),
         defaultPaymentDays: state.defaultPaymentDays.trim() === '' ? null : Number(state.defaultPaymentDays),
         defaultIncomeAccountId: orNull(state.defaultIncomeAccountId),
+        // The logo has its own section; saving the form keeps the one that is set now.
+        logoFileId: profile.data?.current?.logoFileId ?? null,
       }),
     onSuccess: async () => {
       setSaved(true);
@@ -185,6 +188,68 @@ function ProfileForm() {
         </ul>
       )}
     </form>
+  );
+}
+
+/** The logo printed top left on new documents. Setting or removing it is a new version of the company data, like any change. */
+function LogoSection() {
+  const { t } = useI18n();
+  const canWrite = useCan('invoices:write');
+  const client = useQueryClient();
+  const inputId = useId();
+  const profile = useQuery(commandQuery('organization_profile.get', {}, 10_000));
+  const change = useMutation({
+    mutationFn: async (file: File | null) => {
+      const current = profile.data?.current;
+      if (current === null || current === undefined) throw new Error('no profile');
+      const logoFileId = file === null ? null : await uploadLogo(file);
+      const { id: _id, validFrom: _validFrom, createdBy: _createdBy, ...fields } = current;
+      return callCommand('organization_profile.set', { ...fields, logoFileId });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['command', 'organization_profile.get'] });
+    },
+  });
+  if (profile.isError) return <ErrorNotice error={profile.error} />;
+  if (profile.data === undefined) {
+    return (
+      <p role="status" className="muted">
+        {t('common.loading')}
+      </p>
+    );
+  }
+  const current = profile.data.current;
+  const logoFileId = current?.logoFileId ?? null;
+  return (
+    <div className="stack">
+      <p className="muted">{t('company.logo.lead')}</p>
+      {change.error !== null && <ErrorNotice error={change.error} />}
+      {current === null && <p>{t('company.logo.needsProfile')}</p>}
+      {logoFileId !== null && <img src={`/api/organization/logo/${encodeURIComponent(logoFileId)}`} alt={t('company.logo.alt')} data-testid="company-logo" style={{ maxWidth: '60mm', maxHeight: '20mm' }} />}
+      {logoFileId === null && current !== null && <p data-testid="company-logo-none">{t('company.logo.none')}</p>}
+      {canWrite && current !== null && (
+        <div className="cluster">
+          <label htmlFor={inputId}>{t('company.logo.upload')}</label>
+          <input
+            id={inputId}
+            type="file"
+            accept="image/png,image/jpeg"
+            disabled={change.isPending}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file !== undefined) change.mutate(file);
+            }}
+          />
+          {logoFileId !== null && (
+            <button type="button" className="btn" disabled={change.isPending} onClick={() => change.mutate(null)}>
+              {t('company.logo.remove')}
+            </button>
+          )}
+        </div>
+      )}
+      <p className="hint">{t('company.logo.hint')}</p>
+    </div>
   );
 }
 
@@ -321,6 +386,12 @@ export function CompanyPage() {
             {t('company.profile')}
           </h2>
           <ProfileForm />
+        </section>
+        <section className="card stack" aria-labelledby="company-logo">
+          <h2 id="company-logo" className="h3">
+            {t('company.logo.title')}
+          </h2>
+          <LogoSection />
         </section>
         <section className="card stack" aria-labelledby="company-sequences">
           <h2 id="company-sequences" className="h3">

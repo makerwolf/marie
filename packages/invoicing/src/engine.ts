@@ -13,6 +13,7 @@ import {
   type TaxCode,
   type VatScheme,
 } from '@marie/country-api';
+import { FILE_STORE, FileError, sha256Hex } from '@marie/files';
 import { LEDGER_STORE, TAX_PROFILE_STORE, organizationOf, type Account, type OrganizationInfo, type TaxProfilePeriod } from '@marie/ledger';
 import type { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -28,6 +29,7 @@ import {
   type NewDocumentLine,
   type OrganizationProfile,
   type OrganizationProfileFields,
+  type RenderInput,
 } from './repository.js';
 import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
 import { computeDocumentAmounts, type LineInput, type PriceMode } from './totals.js';
@@ -246,7 +248,7 @@ export async function checkDocument(
     issues.push(technical('error', 'organization', 'profile_missing', 'Die Stammdaten der Organisation (Name, Anschrift, UID, Bankverbindung) sind nicht erfasst.', 'The organization profile (name, address, VAT ID, bank details) has not been entered.'));
   }
   const buyer = buyerParty(contact);
-  const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null }), buyer, environment.codes);
+  const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null, logoFileId: null }), buyer, environment.codes);
   // An estimate is not an invoice: the invoice rules (mandatory details, simplified form) do not apply to it.
   if (profile !== undefined && view.type !== 'estimate') {
     try {
@@ -372,3 +374,25 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
 }
 
 export const profileOf = async (context: HandlerContext): Promise<OrganizationProfile | undefined> => context.tx.get(ORGANIZATION_PROFILE_STORE).current();
+
+/** The bytes of a stored logo, checked against the hash recorded with the file; undefined when there is none. */
+async function logoBytes(context: HandlerContext, fileId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined> {
+  const file = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
+  if (file === undefined) return undefined;
+  const bytes = await context.tx.get(FILE_STORE).read(context.organizationId, file.storageKey);
+  if (sha256Hex(bytes) !== file.sha256 || bytes.length !== file.size) throw new FileError('blob_corrupt', 'The stored file does not match what was recorded when it was stored.');
+  return { bytes, mimeType: file.mimeType, sha256: file.sha256 };
+}
+
+/** The logo a document is rendered with: the one a profile (or a frozen organization snapshot) names. Old snapshots have no field: no logo. */
+export async function logoOf(context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> {
+  if (logoFileId === null || logoFileId === undefined) return undefined;
+  const logo = await logoBytes(context, logoFileId);
+  return logo === undefined ? undefined : { bytes: logo.bytes, mimeType: logo.mimeType };
+}
+
+/** For the endpoint that shows a logo: only a file that some version of the profile names as logo; undefined for anything else. Writes no file access log row. */
+export async function readLogo(context: HandlerContext, fileId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined> {
+  if (!(await context.tx.get(ORGANIZATION_PROFILE_STORE).isLogo(fileId))) return undefined;
+  return logoBytes(context, fileId);
+}

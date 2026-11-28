@@ -31,6 +31,8 @@ export const profileFieldsInput = z.object({
   invoiceFooterText: optionalText(500).default(null),
   defaultPaymentDays: z.int().min(0).max(365).nullable().default(null),
   defaultIncomeAccountId: id.nullable().default(null),
+  /** A file stored with `organization_logo.store`; null: no logo. */
+  logoFileId: id.nullable().default(null),
 });
 
 export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string(), createdBy: actorOutput });

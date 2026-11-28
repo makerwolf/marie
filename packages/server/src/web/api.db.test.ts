@@ -10,7 +10,7 @@ import { austria } from '@marie/country-at';
 import { createOrganization } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
-import { samplePdf, samplePng, sampleXml } from '@marie/files/testing';
+import { sampleCmykJpeg, sampleImagePng, samplePdf, samplePng, sampleXml } from '@marie/files/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnknownUserError, resetCredentials } from './admin.js';
 import { hashPassword } from './password.js';
@@ -1001,6 +1001,67 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(reply.body.toString()).not.toContain('blob_corrupt');
       expect(lines.some((line) => line.includes('blob_corrupt'))).toBe(true);
       expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n).toBe(before);
+    });
+  });
+
+  describe('company logo', () => {
+    const png = Buffer.from(sampleImagePng());
+    const headers = (client: Client, name = 'logo.png') => ({ origin: client.origin, 'sec-fetch-site': 'same-origin', 'x-marie-request': '1', 'content-type': 'application/octet-stream', 'x-marie-file-name': encodeURIComponent(name) });
+    const profile = { legalName: 'Muster e.U.', addressLine1: 'Gasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT' };
+    let client: Client;
+    let fileId: string;
+    beforeAll(async () => {
+      client = await signedIn(owner);
+    });
+
+    it('stores a PNG, names it in the profile, and shows it to members of the organization only, with the hardening headers and no access log row', async () => {
+      const stored = await client.raw('POST', '/api/files/logo', { headers: headers(client), body: png });
+      expect([stored.status, Object.keys(stored.json())]).toEqual([201, ['fileId']]);
+      fileId = stored.json().fileId;
+      // not named by any profile version yet: not served
+      expect((await client.get(`/api/organization/logo/${fileId}`)).status).toBe(404);
+      expect((await client.post('/api/commands/organization_profile.set', { ...profile, logoFileId: fileId })).status).toBe(200);
+      const before = (await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n;
+      const reply = await client.get(`/api/organization/logo/${fileId}`);
+      expect(reply.status).toBe(200);
+      expect(reply.body.equals(png)).toBe(true);
+      expect(reply.headers).toMatchObject({
+        'content-type': 'image/png',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+        'cache-control': 'private, no-store',
+      });
+      expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n).toBe(before);
+      // still served after a newer profile version took the logo away: an issued document may name it
+      expect((await client.post('/api/commands/organization_profile.set', { ...profile, logoFileId: null })).status).toBe(200);
+      expect((await client.get(`/api/organization/logo/${fileId}`)).status).toBe(200);
+    });
+
+    it('refuses what it should: nobody signed in, a form, other types, a CMYK JPEG, an empty file and more than 1 MB', async () => {
+      expect((await newClient().raw('POST', '/api/files/logo', { headers: headers(client), body: png })).status).toBe(401);
+      const form = await client.raw('POST', '/api/files/logo', { headers: { ...headers(client), 'content-type': 'multipart/form-data; boundary=x' }, body: '--x--' });
+      expect([form.status, form.json().error.reason]).toEqual([415, 'unsupported_media_type']);
+      const pdf = await client.raw('POST', '/api/files/logo', { headers: headers(client, 'logo.pdf'), body: Buffer.from(samplePdf('logo')) });
+      expect([pdf.status, pdf.json().error]).toEqual([422, expect.objectContaining({ code: 'unsupported_file_type' })]);
+      const cmyk = await client.raw('POST', '/api/files/logo', { headers: headers(client, 'logo.jpg'), body: Buffer.from(sampleCmykJpeg()) });
+      expect([cmyk.status, cmyk.json().error]).toEqual([422, expect.objectContaining({ code: 'unsupported_logo' })]);
+      const empty = await client.raw('POST', '/api/files/logo', { headers: headers(client), body: Buffer.alloc(0) });
+      expect([empty.status, empty.json().error.reason]).toEqual([400, 'empty_file']);
+      const big = await client.raw('POST', '/api/files/logo', { headers: headers(client), body: Buffer.concat([png, Buffer.alloc(1024 * 1024)]) });
+      expect([big.status, big.json().error.reason]).toEqual([413, 'payload_too_large']);
+    });
+
+    it('keeps it from another organization and from a role that cannot change the profile', async () => {
+      const other = await signedIn(ownerB);
+      const foreign = await other.get(`/api/organization/logo/${fileId}`);
+      expect([foreign.status, foreign.json().error.reason]).toEqual([404, 'file_not_found']);
+      expect((await newClient().get(`/api/organization/logo/${fileId}`)).status).toBe(401);
+      const accountant = await addAccount({ email: 'logo-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const readonly = await signedIn(accountant);
+      expect((await readonly.raw('POST', '/api/files/logo', { headers: headers(readonly), body: png })).status).toBe(403);
+      expect((await readonly.get(`/api/organization/logo/${fileId}`)).status).toBe(200);
+      // another organization cannot name the file in its own profile either
+      expect((await other.post('/api/commands/organization_profile.set', { ...profile, logoFileId: fileId })).json().error.code).toBe('file_not_found');
     });
   });
 

@@ -12,6 +12,7 @@ import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/d
 
 type Db = ReturnType<typeof createDatabase>;
 import { sniffMimeType } from '@marie/files';
+import { MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
@@ -440,6 +441,58 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     res.end(Buffer.from(content.bytes));
+  });
+
+  // The company logo: stored by `organization_logo.store` (the command checks type, size and colour model), shown from the Company page.
+  route('POST', '/api/files/logo', async (req, res) => {
+    const signed = await authenticate(req);
+    const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
+      throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
+    }
+    let fileName: string;
+    try {
+      fileName = decodeURIComponent(String(req.headers['x-marie-file-name'] ?? 'logo'));
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
+    }
+    if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
+    const bytes = await readBody(req, MAX_LOGO_BYTES);
+    if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
+    let result;
+    try {
+      result = await executor.execute('organization_logo.store', { fileName, contentBase64: bytes.toString('base64') }, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'organization_logo.store', error);
+    }
+    const mapped = toHttpResult(result);
+    sendJson(res, mapped.status === 200 ? 201 : mapped.status, mapped.body, mapped.headers);
+  });
+  // A logo is not a document: no file access log row. Only a file that some version of the profile names as logo is served.
+  route('GET', '/api/organization/logo/([0-9a-f-]{36})', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const fileId = info.segments[4] as string;
+    const context = commandContext(signed);
+    let logo;
+    try {
+      logo = await unitOfWork.run(context, (scope) => readLogo({ ...context, tx: scope.tx }, fileId));
+    } catch (error) {
+      return internalError(res, 'GET /api/organization/logo', error instanceof FileError ? new Error(`${error.code}: ${error.message}`) : error);
+    }
+    if (logo === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
+    const sniffed = sniffMimeType(logo.bytes);
+    const type = sniffed !== undefined && sniffed === logo.mimeType && INLINE_TYPES.has(sniffed) ? sniffed : 'application/octet-stream';
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Length': logo.bytes.length,
+      'Content-Disposition': contentDisposition(type === 'application/octet-stream' ? 'attachment' : 'inline', type === 'image/jpeg' ? 'logo.jpg' : 'logo.png'),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      ETag: `"${logo.sha256}"`,
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(logo.bytes));
   });
 
   // A draft invoice as a PDF, rendered on demand and never stored: nothing to clean up, nothing outlives the request.

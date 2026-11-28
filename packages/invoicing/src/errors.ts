@@ -8,6 +8,7 @@ export type InvoicingErrorCode =
   | 'wrong_status'
   | 'frozen'
   | 'invalid_input'
+  | 'unsupported_logo'
   | 'invalid_line'
   | 'tax_code_not_allowed'
   | 'profile_missing'
