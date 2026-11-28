@@ -231,9 +231,15 @@ importers:
       '@marie/files':
         specifier: workspace:*
         version: link:../files
+      '@marie/invoicing':
+        specifier: workspace:*
+        version: link:../invoicing
       '@marie/ledger':
         specifier: workspace:*
         version: link:../ledger
+      '@marie/receipts':
+        specifier: workspace:*
+        version: link:../receipts
       fast-xml-parser:
         specifier: ^5.12.1
         version: 5.12.1

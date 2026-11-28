@@ -1,4 +1,4 @@
-import { registerBankStatementCommands } from '@marie/bank';
+import { registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
@@ -30,6 +30,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerBankStatementCommands(registry, countries, options);
+  registerBankMatchingCommands(registry, countries);
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);

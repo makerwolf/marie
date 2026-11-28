@@ -10,6 +10,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
+import { InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type MailMessage, type PaymentState } from '@marie/invoicing';
@@ -30,12 +31,13 @@ import {
   registerBookingCommands,
   type Account,
 } from '@marie/ledger';
+import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer } from './commands.js';
 
 export { austria };
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
-export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write']);
+export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write']);
 export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
@@ -62,11 +64,36 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
     return hit === undefined ? null : { at: hit.occurredAt, kind: hit.actorType === 'agent' ? 'agent' : hit.kind };
   };
   const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie });
+  const banks = new InMemoryBankAccountRepository();
+  const receipts = new InMemoryReceiptRepository(ledger);
+  // What the in-memory bank store needs to know of the entries, which live in the ledger and the invoice store.
+  const bankLinks: BankLinkEnvironment = {
+    entryStatus: entryState,
+    entryMovement: async (entryId, bankAccountId) => {
+      const account = await banks.get(bankAccountId);
+      const entry = await ledger.getEntry(entryId);
+      if (account === undefined || entry === undefined) return 0;
+      return entry.lines.filter((line) => line.accountId === account.ledgerAccountId).reduce((sum, line) => sum + line.amount, 0);
+    },
+    entryOrigin: async (entryId) => {
+      const lines = (await ledger.getEntry(entryId))?.lines ?? [];
+      const documentId = lines.find((line) => line.documentId !== undefined)?.documentId;
+      if (documentId !== undefined) {
+        const document = await stores.documents.get(documentId);
+        return { kind: 'invoice' as const, id: documentId, number: document?.number ?? null, ...(document !== undefined && { contactId: document.contactId }) };
+      }
+      const receiptId = lines.find((line) => line.receiptId !== undefined)?.receiptId;
+      return receiptId === undefined ? null : { kind: 'receipt' as const, id: receiptId };
+    },
+  };
+  const statements = new InMemoryBankStatementRepository(bankLinks);
   const tx = new StoreRegistryHandle([
     [LEDGER_STORE, ledger],
     [FILING_STORE, filings],
     [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
-    [BANK_ACCOUNT_STORE, new InMemoryBankAccountRepository()],
+    [BANK_ACCOUNT_STORE, banks],
+    [BANK_STATEMENT_STORE, statements],
+    [RECEIPT_STORE, receipts],
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
     [ORGANIZATION_PROFILE_STORE, stores.profiles],
     [CONTACT_STORE, stores.contacts],
@@ -97,6 +124,9 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
+  registerReceiptCommands(registry, countries);
+  registerBankStatementCommands(registry, countries);
+  registerBankMatchingCommands(registry, countries);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
   registerInvoicingCommands(registry, countries, {
@@ -112,7 +142,7 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
       sealer: { seal: (password, organizationId) => Buffer.from(`sealed:${organizationId}:${Buffer.from(password).toString('hex')}`) },
     },
   });
-  return { ledger, files, accessLog, audit, mailbox, registry, stores, executor: new CommandExecutor({ registry, unitOfWork }) };
+  return { ledger, filings, banks, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 export type Env = ReturnType<typeof setup>;
 

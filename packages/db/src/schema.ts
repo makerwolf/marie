@@ -375,6 +375,17 @@ export interface BankTransactionTable {
   created_by_actor_id: Derived<string>;
 }
 
+export interface BankMatchTable {
+  id: Generated<string>;
+  organization_id: string;
+  transaction_id: string;
+  journal_entry_id: string;
+  amount: number;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+}
+
 export interface Database {
   organization: OrganizationTable;
   app_user: AppUserTable;
@@ -387,6 +398,7 @@ export interface Database {
   bank_account: BankAccountTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
+  bank_match: BankMatchTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

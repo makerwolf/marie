@@ -3,34 +3,79 @@ import {
   BankError,
   type ActorRef,
   type BankAccountCoverage,
+  type BankMatchRecord,
+  type BankMatchView,
   type BankStatementFilter,
   type BankStatementRecord,
   type BankStatementRepository,
   type BankTransactionFilter,
   type BankTransactionRecord,
+  type LinkEntryStatus,
+  type LinkOrigin,
   type NewBankFile,
+  type NewBankMatch,
   type NewBankStatement,
   type StatementImportResult,
   type NewBankTransaction,
   type TransactionState,
 } from './repository.js';
+import { counts, deriveState } from './state.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
-/** The state of a transaction, derived: ignored, before the start date of its bank account, else open. */
-export function stateOf(transaction: Pick<BankTransactionRecord, 'ignoredReason' | 'bookingDate' | 'bankAccountId'>, startDates: ReadonlyMap<string, string>): TransactionState {
-  if (transaction.ignoredReason !== null) return 'ignored';
-  const start = startDates.get(transaction.bankAccountId);
-  return start !== undefined && transaction.bookingDate < start ? 'before_start' : 'open';
+/**
+ * What the in-memory repository needs to know about journal entries, which live in another store. Tests wire the in-memory
+ * ledger (and the invoice store) in here, the way the in-memory invoicing store is given `entryState`.
+ */
+export interface BankLinkEnvironment {
+  /** Where an entry stands in the journal; `gone` for a discarded draft. */
+  entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'>;
+  /** What the entry moves on the ledger account of the bank account, in signed minor units (money in positive). */
+  entryMovement(entryId: string, bankAccountId: string): Promise<number>;
+  /** What the entry belongs to; for an invoice also its contact. */
+  entryOrigin(entryId: string): Promise<(LinkOrigin & { readonly contactId?: string | undefined }) | null>;
 }
+
+const NO_ENVIRONMENT: BankLinkEnvironment = {
+  entryStatus: async () => 'gone',
+  entryMovement: async () => 0,
+  entryOrigin: async () => null,
+};
 
 /** Bank statements over plain arrays for fast unit tests and demos. Applies the rules of the database; no tenants, no transactions. */
 export class InMemoryBankStatementRepository implements BankStatementRepository {
   readonly #statements: Mutable<BankStatementRecord>[] = [];
   readonly #transactions: Mutable<BankTransactionRecord>[] = [];
   readonly #files = new Map<string, NewBankFile & { id: string }>();
+  readonly #matches: Mutable<BankMatchRecord>[] = [];
+  readonly #environment: BankLinkEnvironment;
   /** Who created what; tests set it. The database takes it from the transaction. */
   actor: ActorRef = { type: 'user', id: 'in-memory-user' };
+
+  constructor(environment: BankLinkEnvironment = NO_ENVIRONMENT) {
+    this.#environment = environment;
+  }
+
+  /** A discarded draft takes its links with it (the database does it with a trigger). */
+  async #pruneGone(): Promise<void> {
+    for (let i = this.#matches.length - 1; i >= 0; i -= 1) {
+      if ((await this.#environment.entryStatus((this.#matches[i] as BankMatchRecord).entryId)) === 'gone') this.#matches.splice(i, 1);
+    }
+  }
+
+  async #views(transactionId: string): Promise<BankMatchView[]> {
+    const views: BankMatchView[] = [];
+    for (const match of this.#matches.filter((candidate) => candidate.transactionId === transactionId)) {
+      const found = await this.#environment.entryOrigin(match.entryId);
+      const origin: LinkOrigin | null = found === null ? null : found.kind === 'invoice' ? { kind: 'invoice', id: found.id, number: found.number } : { kind: 'receipt', id: found.id };
+      views.push({ ...match, entryStatus: (await this.#environment.entryStatus(match.entryId)) as LinkEntryStatus, origin });
+    }
+    return views;
+  }
+
+  async #derive(transaction: BankTransactionRecord, startDates: ReadonlyMap<string, string>) {
+    return deriveState(transaction, startDates, await this.#views(transaction.id));
+  }
 
   async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string } | undefined> {
     const found = [...this.#files.values()].find((file) => file.sha256 === sha256);
@@ -150,11 +195,14 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   async listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]> {
     const text = filter.text?.trim().toLowerCase();
     const ibanText = filter.text?.replace(/\s+/g, '').toLowerCase();
+    await this.#pruneGone();
+    const states = new Map<string, TransactionState>();
+    for (const t of this.#transactions) states.set(t.id, (await this.#derive(t, filter.startDates)).state);
     const matching = this.#transactions
       .map((transaction, index) => ({ transaction, index }))
       .filter(({ transaction: t }) => {
         if (filter.bankAccountId !== undefined && t.bankAccountId !== filter.bankAccountId) return false;
-        if (filter.state !== undefined && stateOf(t, filter.startDates) !== filter.state) return false;
+        if (filter.state !== undefined && states.get(t.id) !== filter.state) return false;
         if (filter.from !== undefined && t.bookingDate < filter.from) return false;
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
         if (text !== undefined && text !== '') {
@@ -177,19 +225,26 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   }
 
   async coverage(bankAccountIds: readonly string[], startDates: ReadonlyMap<string, string>): Promise<readonly BankAccountCoverage[]> {
-    return bankAccountIds.map((bankAccountId) => {
+    await this.#pruneGone();
+    const result: BankAccountCoverage[] = [];
+    for (const bankAccountId of bankAccountIds) {
       const own = this.#transactions.filter((transaction) => transaction.bankAccountId === bankAccountId);
-      const open = own.filter((transaction) => stateOf(transaction, startDates) === 'open');
-      const sum = (rows: readonly BankTransactionRecord[]) => ({ count: rows.length, sum: rows.reduce((total, row) => total + row.amount, 0) });
+      const derived = await Promise.all(own.map(async (transaction) => ({ transaction, ...(await this.#derive(transaction, startDates)) })));
+      const sum = (rows: readonly { amount: number }[]) => ({ count: rows.length, sum: rows.reduce((total, row) => total + row.amount, 0) });
+      const open = derived.filter((row) => row.state === 'open').map((row) => ({ amount: row.openAmount, credit: row.transaction.amount > 0 }));
+      const drafted = derived.filter((row) => row.state === 'drafted').map((row) => ({ amount: row.transaction.amount, credit: row.transaction.amount > 0 }));
       const dates = own.map((transaction) => transaction.bookingDate).sort();
-      return {
+      result.push({
         bankAccountId,
-        openCredits: sum(open.filter((transaction) => transaction.amount > 0)),
-        openDebits: sum(open.filter((transaction) => transaction.amount < 0)),
+        openCredits: sum(open.filter((row) => row.credit)),
+        openDebits: sum(open.filter((row) => !row.credit)),
+        draftedCredits: sum(drafted.filter((row) => row.credit)),
+        draftedDebits: sum(drafted.filter((row) => !row.credit)),
         firstBookingDate: dates[0] ?? null,
         lastBookingDate: dates.at(-1) ?? null,
-      };
-    });
+      });
+    }
+    return result;
   }
 
   async ignoredOfStatement(statementId: string): Promise<number> {
@@ -203,5 +258,81 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     found.ignoredAt = mark === null ? null : mark.at.toISOString();
     found.ignoredBy = mark === null ? null : mark.by;
     return { ...found };
+  }
+
+  async linkedOfStatement(statementId: string): Promise<number> {
+    await this.#pruneGone();
+    const ids = new Set(this.#transactions.filter((transaction) => transaction.statementId === statementId).map((transaction) => transaction.id));
+    return new Set(this.#matches.filter((match) => ids.has(match.transactionId)).map((match) => match.transactionId)).size;
+  }
+
+  async insertMatch(input: NewBankMatch): Promise<BankMatchRecord> {
+    await this.#pruneGone();
+    const transaction = this.#transactions.find((candidate) => candidate.id === input.transactionId);
+    if (transaction === undefined) throw new BankError('unknown_transaction', `There is no bank transaction ${input.transactionId}.`);
+    if (input.amount === 0) throw new Error('A link has an amount other than 0.');
+    if (transaction.ignoredReason !== null) throw new BankError('transaction_ignored', 'An ignored bank transaction cannot be linked.');
+    const status = await this.#environment.entryStatus(input.entryId);
+    if (status === 'gone') throw new BankError('unknown_entry', `There is no journal entry ${input.entryId}.`);
+    if (status === 'reversed') throw new BankError('entry_not_linkable', 'The entry is reversed.');
+    if (this.#matches.some((match) => match.transactionId === input.transactionId && match.entryId === input.entryId)) {
+      throw new BankError('already_linked', 'This transaction is linked to this entry already.');
+    }
+    if (Math.sign(input.amount) !== Math.sign(transaction.amount)) {
+      throw new BankError('wrong_direction', `The link (${input.amount}) must have the direction of the transaction (${transaction.amount}).`);
+    }
+    const covered = (await this.#views(transaction.id)).filter(counts).reduce((sum, link) => sum + link.amount, 0);
+    if (Math.abs(covered + input.amount) > Math.abs(transaction.amount)) {
+      throw new BankError('amount_exceeds_remaining', `The links would cover ${covered + input.amount} of a transaction of ${transaction.amount}.`);
+    }
+    const moved = await this.#environment.entryMovement(input.entryId, transaction.bankAccountId);
+    if (moved === 0 || Math.sign(moved) !== Math.sign(input.amount)) {
+      throw new BankError('amount_exceeds_entry', `The entry moves ${moved} on the ledger account of this bank account, not in the direction of the link (${input.amount}).`);
+    }
+    const linked = await this.linkedAmountOfEntry(input.entryId, transaction.bankAccountId);
+    if (Math.abs(linked + input.amount) > Math.abs(moved)) {
+      throw new BankError('amount_exceeds_entry', `The links would cover ${linked + input.amount} of the ${moved} the entry moves on this bank account.`);
+    }
+    const record: Mutable<BankMatchRecord> = { id: randomUUID(), ...input, createdAt: new Date().toISOString(), createdBy: this.actor };
+    this.#matches.push(record);
+    return { ...record };
+  }
+
+  async deleteMatch(transactionId: string, entryId: string): Promise<boolean> {
+    const index = this.#matches.findIndex((match) => match.transactionId === transactionId && match.entryId === entryId);
+    if (index < 0) return false;
+    this.#matches.splice(index, 1);
+    return true;
+  }
+
+  async matchesOf(transactionIds: readonly string[]): Promise<ReadonlyMap<string, readonly BankMatchView[]>> {
+    await this.#pruneGone();
+    const result = new Map<string, readonly BankMatchView[]>();
+    for (const id of transactionIds) {
+      const views = await this.#views(id);
+      if (views.length > 0) result.set(id, views);
+    }
+    return result;
+  }
+
+  async entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'> {
+    return this.#environment.entryStatus(entryId);
+  }
+
+  async linkedAmountOfEntry(entryId: string, bankAccountId: string): Promise<number> {
+    const ids = new Set(this.#transactions.filter((transaction) => transaction.bankAccountId === bankAccountId).map((transaction) => transaction.id));
+    return this.#matches.filter((match) => match.entryId === entryId && ids.has(match.transactionId)).reduce((sum, match) => sum + match.amount, 0);
+  }
+
+  async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {
+    await this.#pruneGone();
+    const contacts = new Set<string>();
+    const wanted = new Set(this.#transactions.filter((transaction) => transaction.counterpartyIban === counterpartyIban).map((transaction) => transaction.id));
+    for (const match of this.#matches.filter((candidate) => wanted.has(candidate.transactionId))) {
+      if ((await this.#environment.entryStatus(match.entryId)) !== 'posted') continue;
+      const origin = await this.#environment.entryOrigin(match.entryId);
+      if (origin?.kind === 'invoice' && origin.contactId !== undefined) contacts.add(origin.contactId);
+    }
+    return contacts;
   }
 }

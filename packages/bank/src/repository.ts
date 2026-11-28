@@ -19,7 +19,23 @@ export type BankErrorCode =
   | 'statement_in_use'
   | 'unknown_transaction'
   | 'already_ignored'
-  | 'not_ignored';
+  | 'not_ignored'
+  | 'missing_scope'
+  | 'transaction_ignored'
+  | 'transaction_before_start'
+  | 'transaction_covered'
+  | 'transaction_linked'
+  | 'wrong_direction'
+  | 'amount_exceeds_remaining'
+  | 'amount_exceeds_entry'
+  | 'amount_mismatch'
+  | 'unknown_entry'
+  | 'unknown_invoice'
+  | 'entry_not_linkable'
+  | 'already_linked'
+  | 'link_not_found'
+  | 'transfer_invalid'
+  | 'missing_system_account';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {
@@ -128,7 +144,39 @@ export interface BankTransactionRecord {
 
 export type NewBankTransaction = Omit<BankTransactionRecord, 'id' | 'ignoredReason' | 'ignoredAt' | 'ignoredBy' | 'createdAt'>;
 
-export type TransactionState = 'open' | 'ignored' | 'before_start';
+/**
+ * open: nothing counted is linked, or the counted links do not add up to the amount yet; drafted: they add up and an entry is
+ * still a draft; matched: they add up and every entry is posted; ignored and before_start as set by the person or the date.
+ */
+export type TransactionState = 'open' | 'drafted' | 'matched' | 'ignored' | 'before_start';
+
+/** Where the entry of a link stands: a draft, posted, or posted and reversed (a reversed entry does not count). */
+export type LinkEntryStatus = 'draft' | 'posted' | 'reversed';
+
+/** What an entry belongs to: an invoice (its lines carry the document), a receipt, or nothing (a plain or manual entry). */
+export type LinkOrigin = { readonly kind: 'invoice'; readonly id: string; readonly number: string | null } | { readonly kind: 'receipt'; readonly id: string };
+
+export interface BankMatchRecord {
+  readonly id: string;
+  readonly transactionId: string;
+  readonly entryId: string;
+  /** Signed like the transaction; never 0. */
+  readonly amount: number;
+  readonly createdAt: string;
+  readonly createdBy: ActorRef;
+}
+
+/** A link with what the commands show of its entry. */
+export interface BankMatchView extends BankMatchRecord {
+  readonly entryStatus: LinkEntryStatus;
+  readonly origin: LinkOrigin | null;
+}
+
+export interface NewBankMatch {
+  readonly transactionId: string;
+  readonly entryId: string;
+  readonly amount: number;
+}
 
 export interface BankTransactionFilter {
   readonly bankAccountId?: string | undefined;
@@ -149,8 +197,12 @@ export interface BankTransactionFilter {
 
 export interface BankAccountCoverage {
   readonly bankAccountId: string;
+  /** Open transactions; the sum is what is still open of them (the amount less the counted links). */
   readonly openCredits: { readonly count: number; readonly sum: number };
   readonly openDebits: { readonly count: number; readonly sum: number };
+  /** Drafted transactions (covered, an entry is still a draft), with their amounts. */
+  readonly draftedCredits: { readonly count: number; readonly sum: number };
+  readonly draftedDebits: { readonly count: number; readonly sum: number };
   /** First and last booking date of all stored transactions of the account; null without any. */
   readonly firstBookingDate: string | null;
   readonly lastBookingDate: string | null;
@@ -192,8 +244,33 @@ export interface BankStatementRepository {
   coverage(bankAccountIds: readonly string[], startDates: ReadonlyMap<string, string>): Promise<readonly BankAccountCoverage[]>;
   /** How many transactions of a statement are ignored (they stop a discard). */
   ignoredOfStatement(statementId: string): Promise<number>;
+  /** How many transactions of a statement have a link of any kind, also one to a reversed entry (they stop a discard). */
+  linkedOfStatement(statementId: string): Promise<number>;
   /** Sets (a mark given) or clears (null) the ignored mark; nothing else of a transaction can change. */
   setIgnored(id: string, mark: { readonly reason: string; readonly at: Date; readonly by: ActorRef } | null): Promise<BankTransactionRecord>;
+
+  // --- links between transactions and journal entries (migration 0019) ---
+
+  /**
+   * Links a transaction to an entry. The database refuses what the guards forbid (the sign, more than the transaction, more
+   * than the entry moves on the bank account, an entry that does not count, an ignored transaction, the same pair twice) and
+   * the in-memory twin does the same: those come back as `BankError`s (`wrong_direction`, `amount_exceeds_remaining`,
+   * `amount_exceeds_entry`, `entry_not_linkable`, `transaction_ignored`, `already_linked`).
+   */
+  insertMatch(input: NewBankMatch): Promise<BankMatchRecord>;
+  /** Removes the link between a transaction and an entry; false when there is none. */
+  deleteMatch(transactionId: string, entryId: string): Promise<boolean>;
+  /** The links of these transactions, oldest first, with the status and origin of their entries. A transaction without links is absent. */
+  matchesOf(transactionIds: readonly string[]): Promise<ReadonlyMap<string, readonly BankMatchView[]>>;
+  /** Where the entry stands, or `gone` for an entry that does not exist (a discarded draft). */
+  entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'>;
+  /** What the links of the entry add up to on this bank account's transactions (signed like them). */
+  linkedAmountOfEntry(entryId: string, bankAccountId: string): Promise<number>;
+  /**
+   * The contacts of the invoices that were paid by a transaction with this counterparty IBAN: a counted link to a posted
+   * entry whose lines carry an invoice. Derived by a query, nothing is stored.
+   */
+  contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>>;
 }
 
 export const BANK_STATEMENT_STORE = storeKey<BankStatementRepository>('bank-statement');

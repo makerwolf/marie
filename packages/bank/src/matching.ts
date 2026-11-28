@@ -1,0 +1,487 @@
+/**
+ * Matching bank transactions to the books (ADR-0020, sections 3 to 6). A match joins a transaction to a journal entry, with
+ * the amount it covers. The entry is made by the commands that exist: a payment on an invoice (`invoice.record_payment`'s
+ * logic), the booking of a receipt (`receipt.book`'s logic), or it is an entry that is there already. Whatever is made is a
+ * DRAFT entry; posting stays `journal.post`. Nothing here is automatic: a suggestion becomes a draft only by a command.
+ *
+ * Scopes: `bank:write` for the commands (risk draft), `bank:read` for `suggest`. The handlers also need `ledger:write` in
+ * the caller's scopes for invoices, entries and the bookings without a document, and `receipts:write` for a receipt.
+ *
+ * A booking made by `match` or `book` is undone with `journal.draft.discard` (a draft) or `journal.reverse` (posted), which
+ * frees the transaction again; `unmatch` removes only the link and leaves the entry.
+ */
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment } from '@marie/invoicing';
+import { LEDGER_STORE, entryOutput, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
+import { RECEIPT_STORE, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
+import { z } from 'zod';
+import { BankError } from './repository.js';
+import { deriveState } from './state.js';
+import { rankCandidates, type SuggestCandidate } from './suggest.js';
+import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
+import type { BankTransactionRecord } from './repository.js';
+
+const id = z.uuid();
+const isoDate = z.iso.date();
+const minor = z.int();
+const positive = z.int().min(1);
+
+const warningOutput = z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() }));
+
+const reasonOutput = z.discriminatedUnion('code', [
+  z.object({ code: z.literal('number_in_remittance'), number: z.string() }),
+  z.object({ code: z.literal('amount_equal'), amount: minor }),
+  z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
+  z.object({ code: z.literal('iban_known'), iban: z.string(), source: z.enum(['receipt_hint', 'earlier_payment']) }),
+  z.object({ code: z.literal('name_close'), transactionName: z.string(), candidateName: z.string(), how: z.enum(['equal', 'contains', 'overlap']) }),
+  z.object({ code: z.literal('date_distance'), days: z.int() }),
+]);
+
+const suggestionOutput = z.object({
+  kind: z.enum(['invoice', 'receipt']),
+  id,
+  number: z.string().nullable(),
+  name: z.string().nullable(),
+  /** Positive: what is open on the invoice, or what the receipt would move on the bank account. */
+  openAmount: minor,
+  /** Invoice: due date, else issue date. Receipt: issue date. */
+  date: isoDate.nullable(),
+  /** 1 (number found, amount equal) to 5 (amount equal); lower comes first. */
+  step: z.int().min(1).max(5),
+  /** Stable codes with the values found, so a person or an agent sees why. */
+  reasons: z.array(reasonOutput),
+});
+
+const SHORT_DESCRIPTION = 140;
+
+/** The default description of an entry made from a transaction: counterparty name and remittance, shortened. Third-party text, as data. */
+function describe(transaction: BankTransactionRecord): string {
+  const text = [transaction.counterpartyName, transaction.remittance]
+    .filter((part): part is string => part !== null && part.trim() !== '')
+    .join(' – ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text === '') return `Bank transaction ${transaction.bookingDate}`;
+  return text.length > SHORT_DESCRIPTION ? `${text.slice(0, SHORT_DESCRIPTION - 1)}…` : text;
+}
+
+/** Handlers that make or link entries need scopes beyond `bank:write`; the executor checks only the scope of the command. */
+function requireScopes(context: HandlerContext, scopes: readonly string[], what: string): void {
+  for (const scope of scopes) {
+    if (!context.actor.scopes.has(scope)) {
+      throw new BankError('missing_scope', `Forbidden: ${what} also needs the scope ${scope}, which this caller does not have.`);
+    }
+  }
+}
+
+interface OpenTransaction {
+  readonly transaction: BankTransactionRecord;
+  readonly bankAccount: BankAccount;
+  /** What the counted links leave open, signed like the transaction; never 0. */
+  readonly remaining: number;
+}
+
+/** The transaction as a match or booking needs it: not ignored, not before the start date, with something left to cover. */
+async function openTransactionOf(context: HandlerContext, transactionId: string): Promise<OpenTransaction> {
+  const transaction = await requireTransaction(context, transactionId);
+  const { startDates } = await startDatesOf(context);
+  const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
+  if (derived.state === 'ignored') throw new BankError('transaction_ignored', 'This transaction is set aside (ignored). Take it back with bank_transaction.unignore first.');
+  if (derived.state === 'before_start') {
+    throw new BankError('transaction_before_start', 'This transaction lies before the start date of its bank account: it belongs to the time before MARIE and is not matched.');
+  }
+  if (derived.openAmount === 0) {
+    throw new BankError('transaction_covered', 'The links of this transaction cover its whole amount already. Remove one with bank_transaction.unmatch, or discard or reverse its entry, to match it again.');
+  }
+  return { transaction, bankAccount: await requireBankAccount(context, transaction.bankAccountId), remaining: derived.openAmount };
+}
+
+const sumOn = (lines: readonly JournalLine[], accountId: string): number => lines.filter((line) => line.accountId === accountId).reduce((sum, line) => sum + line.amount, 0);
+
+/** What an entry the planner made moves on the bank account must have the direction of the transaction and fit the remaining amount. */
+function assertFits(moved: number, open: OpenTransaction, what: string): void {
+  const { transaction, remaining, bankAccount } = open;
+  if (moved === 0 || Math.sign(moved) !== Math.sign(transaction.amount)) {
+    throw new BankError(
+      'wrong_direction',
+      `${what} would move ${formatMinor(moved, bankAccount.currency)} on the bank account, but the transaction is ${formatMinor(transaction.amount, transaction.currency)}: ` +
+        'money paid out (a debit) matches an expense, money received (a credit) matches an invoice payment or a credit note.',
+    );
+  }
+  if (Math.abs(moved) > Math.abs(remaining)) {
+    throw new BankError(
+      'amount_exceeds_remaining',
+      `${what} would move ${formatMinor(moved, bankAccount.currency)} on the bank account, but only ${formatMinor(remaining, transaction.currency)} of the transaction is not covered by links yet.`,
+    );
+  }
+}
+
+async function periodOpen(context: HandlerContext, countries: CountryRegistry, entryDate: string, lines: readonly JournalLine[]): Promise<void> {
+  await assertPaymentPeriodOpen(context, countries, [entryDate, ...lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate]))]);
+}
+
+/** Links the new entry, and returns the transaction as it stands then. */
+async function linkAndShow(context: HandlerContext, transaction: BankTransactionRecord, entryId: string, amount: number) {
+  await repo(context).insertMatch({ transactionId: transaction.id, entryId, amount });
+  return viewOf(context, transaction);
+}
+
+async function mustHaveSystemAccount(context: HandlerContext, role: string): Promise<string> {
+  const account = (await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).find((candidate) => candidate.systemRole === role);
+  if (account === undefined) throw new BankError('missing_system_account', `The chart has no account with the system role "${role}".`);
+  return account.id;
+}
+
+function assertActive(account: BankAccount): void {
+  if (!account.active) throw new BankError('bank_account_inactive', `The bank account "${account.name}" is deactivated. Activate it again with bank_account.update.`);
+}
+
+const matchTarget = z.union([
+  z.object({ invoiceId: id, amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.') }).strict(),
+  z.object({ receiptId: id }).strict(),
+  z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
+]);
+
+const transferTarget = z.union([
+  z.object({ transactionId: id }).strict(),
+  z.object({ bankAccountId: id }).strict(),
+  z.literal('cash'),
+]);
+
+const bookingSpec = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('category'),
+    lines: z
+      .array(z.object({ accountId: id, taxCodeKey: z.string().min(1).max(100), net: z.int(), tax: z.int().default(0) }))
+      .min(1)
+      .max(100),
+    description: z.string().min(1).max(500).optional(),
+    supplyDate: isoDate.optional(),
+  }),
+  z.object({ kind: z.literal('private'), description: z.string().min(1).max(500).optional() }),
+  z.object({ kind: z.literal('transfer'), to: transferTarget, description: z.string().min(1).max(500).optional() }),
+]);
+
+export function registerBankMatchingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.match',
+      description:
+        'Match a bank transaction to the books: creates or links a journal entry and links it to the transaction. Whatever is created is a DRAFT entry; post it with journal.post. ' +
+        'The payment date defaults to the booking date of the transaction. What is "left" of a transaction is its amount less the links that count (an entry that is a draft or posted and not reversed). ' +
+        'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
+        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense needs a debit, a credit note a credit, and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
+        '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
+        'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
+        'Undo the booking with journal.draft.discard (a draft) or journal.reverse (posted), not with bank_transaction.unmatch, which removes only the link. ' +
+        THIRD_PARTY,
+      input: z.object({ id, target: matchTarget, paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
+      output: z.object({ transaction: transactionOutput, entry: entryOutput, warnings: warningOutput }),
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => {
+        const target = input.target;
+        requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));
+        const open = await openTransactionOf(context, input.id);
+        const { transaction, bankAccount, remaining } = open;
+        const paymentDate = input.paymentDate ?? transaction.bookingDate;
+
+        if ('invoiceId' in target) {
+          if (transaction.amount < 0) {
+            throw new BankError('wrong_direction', 'An invoice is paid by money received (a credit); this transaction is a debit. A payment you made is matched to a receipt, or booked with bank_transaction.book.');
+          }
+          assertActive(bankAccount);
+          const document = await context.tx.get(DOCUMENT_STORE).get(target.invoiceId);
+          if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${target.invoiceId}. List them with invoice.list.`);
+          const documentOpen = openAmountOf(document);
+          const amount = target.amount ?? (documentOpen > 0 ? Math.min(remaining, documentOpen) : remaining);
+          if (amount > remaining) {
+            throw new BankError(
+              'amount_exceeds_remaining',
+              `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
+            );
+          }
+          const paid = await recordInvoicePayment(context, countries, { id: target.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id });
+          return { transaction: await linkAndShow(context, transaction, paid.entry.id, amount), entry: paid.entry, warnings: paid.warnings };
+        }
+
+        if ('receiptId' in target) {
+          const planned = await planReceiptBooking(context, countries, { id: target.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id });
+          const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
+          assertFits(moved, open, 'Booking this receipt');
+          await periodOpen(context, countries, planned.plan.result.entryDate, planned.plan.result.lines);
+          const booked = await storeReceiptBooking(context, countries, planned);
+          return { transaction: await linkAndShow(context, transaction, booked.entry.id, moved), entry: booked.entry, warnings: booked.warnings };
+        }
+
+        const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
+        if (entry === undefined) throw new BankError('unknown_entry', `There is no journal entry ${target.entryId}. List them with journal.list.`);
+        if (entry.reversesEntryId !== null) throw new BankError('entry_not_linkable', 'This entry is a reversal; a reversal is not linked to a bank transaction.');
+        if ((await repo(context).entryStatus(entry.id)) === 'reversed') throw new BankError('entry_not_linkable', 'This entry is reversed and no longer counts. Link the entry that replaced it.');
+        if ((await linksOf(context, transaction.id)).some((link) => link.entryId === entry.id)) {
+          throw new BankError('already_linked', 'This transaction is linked to this entry already.');
+        }
+        const moved = sumOn(entry.lines, bankAccount.ledgerAccountId);
+        if (moved === 0) throw new BankError('entry_not_linkable', `This entry moves nothing on the ledger account of the bank account "${bankAccount.name}".`);
+        if (Math.sign(moved) !== Math.sign(transaction.amount)) {
+          throw new BankError(
+            'wrong_direction',
+            `The entry moves ${formatMinor(moved, bankAccount.currency)} on the bank account, but the transaction is ${formatMinor(transaction.amount, transaction.currency)}: they must go the same way.`,
+          );
+        }
+        const free = moved - (await repo(context).linkedAmountOfEntry(entry.id, bankAccount.id));
+        if (free === 0) throw new BankError('amount_exceeds_entry', 'The links to this entry cover everything it moves on this bank account already.');
+        const sign = Math.sign(transaction.amount);
+        const amount = target.amount === undefined ? sign * Math.min(Math.abs(remaining), Math.abs(free)) : sign * target.amount;
+        if (Math.abs(amount) > Math.abs(remaining)) {
+          throw new BankError(
+            'amount_exceeds_remaining',
+            `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
+          );
+        }
+        if (Math.abs(amount) > Math.abs(free)) {
+          throw new BankError(
+            'amount_exceeds_entry',
+            `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(free, bankAccount.currency)} that the entry moves on this bank account and no other link covers.`,
+          );
+        }
+        return { transaction: await linkAndShow(context, transaction, entry.id, amount), entry: entryOutput.parse(entry), warnings: [] };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.unmatch',
+      description:
+        'Remove the link between a bank transaction and a journal entry. The entry stays as it is, a draft or posted. ' +
+        'A booking made by bank_transaction.match or bank_transaction.book is not undone by this: discard its draft with journal.draft.discard, or reverse the posted entry with journal.reverse (which also frees the transaction). ' +
+        'Use unmatch to detach an entry that belongs to something else, or to let a statement be discarded. ' + THIRD_PARTY,
+      input: z.object({ id, entryId: id }),
+      output: z.object({ transaction: transactionOutput }),
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'bank_transaction.match',
+      handler: async (input, context) => {
+        const transaction = await requireTransaction(context, input.id);
+        if (!(await repo(context).deleteMatch(transaction.id, input.entryId))) {
+          throw new BankError('link_not_found', 'This transaction is not linked to that entry. The links are listed by bank_transaction.get.');
+        }
+        return { transaction: await viewOf(context, transaction) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.book',
+      description:
+        'Book a bank transaction that has no document, always for the whole amount that no link covers yet: creates a DRAFT journal entry and links it. Post it with journal.post. The payment date defaults to the booking date. ' +
+        'booking {kind: "category", lines: [{accountId, taxCodeKey, net, tax}], description?, supplyDate?}: an expense for a debit, income for a credit, through the posting policy on the bank account of the transaction (this is how bank fees are booked); ' +
+        'the gross of the lines must equal what is left of the transaction. ' +
+        '{kind: "private", description?}: a plain entry between the bank account and the private account (a private withdrawal or deposit), without tax lines. ' +
+        '{kind: "transfer", to}: a plain entry between two money accounts. to is {transactionId} (a transaction on another bank account with the opposite amount, whose whole amount is still open: both transactions are linked to the one entry), ' +
+        '{bankAccountId} (only this transaction is linked; link the other side later with bank_transaction.match {entryId} when its statement arrives) or "cash". ' +
+        'The default description is the counterparty name and the remittance, shortened. A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write. ' +
+        'Undo with journal.draft.discard or journal.reverse. ' + THIRD_PARTY,
+      input: z.object({ id, booking: bookingSpec, paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
+      output: z.object({
+        transaction: transactionOutput,
+        entry: entryOutput,
+        /** A transfer that names the other transaction links that one as well. */
+        otherTransaction: transactionOutput.nullable(),
+        warnings: warningOutput,
+      }),
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => {
+        requireScopes(context, ['ledger:write'], 'booking a transaction');
+        const open = await openTransactionOf(context, input.id);
+        const { transaction, bankAccount, remaining } = open;
+        const booking = input.booking;
+        const paymentDate = input.paymentDate ?? transaction.bookingDate;
+        assertActive(bankAccount);
+        const ledger = context.tx.get(LEDGER_STORE);
+
+        if (booking.kind === 'category') {
+          const lines: BookingLine[] = booking.lines;
+          const plan = await planBooking(
+            context,
+            countries,
+            {
+              kind: transaction.amount < 0 ? 'expense_paid' : 'income_received',
+              paymentDate,
+              supplyDate: booking.supplyDate,
+              paymentRole: 'bank',
+              currency: bankAccount.currency,
+              description: booking.description ?? describe(transaction),
+              lines,
+            },
+            bankAccount.id,
+          );
+          const moved = sumOn(plan.result.lines, bankAccount.ledgerAccountId);
+          if (moved !== remaining) {
+            throw new BankError(
+              'amount_mismatch',
+              `The lines come to ${formatMinor(moved, bankAccount.currency)} on the bank account, but ${formatMinor(remaining, transaction.currency)} of the transaction is left: ` +
+                'the gross amount of the lines (net plus tax, for a purchase with reverse charge the net amount) must equal it, with the sign of the transaction.',
+            );
+          }
+          await periodOpen(context, countries, plan.result.entryDate, plan.result.lines);
+          const entry = await ledger.createDraft({ entryDate: plan.result.entryDate, description: plan.result.description, sourceType: 'manual', lines: plan.result.lines });
+          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })) };
+        }
+
+        // The plain entries: the bank account against another money account, no tax lines.
+        let counterAccountId: string;
+        let other: OpenTransaction | undefined;
+        if (booking.kind === 'private') {
+          counterAccountId = await mustHaveSystemAccount(context, 'private');
+        } else if (booking.to === 'cash') {
+          counterAccountId = await mustHaveSystemAccount(context, 'cash');
+        } else if ('bankAccountId' in booking.to) {
+          if (booking.to.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'A transfer goes to another bank account, not to the one of the transaction.');
+          const target = await requireBankAccount(context, booking.to.bankAccountId);
+          assertActive(target);
+          counterAccountId = target.ledgerAccountId;
+        } else {
+          other = await openTransactionOf(context, booking.to.transactionId);
+          if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
+          if (other.remaining !== -remaining) {
+            throw new BankError(
+              'transfer_invalid',
+              `The other transaction has ${formatMinor(other.remaining, other.transaction.currency)} still open, which is not the opposite of the ${formatMinor(remaining, transaction.currency)} of this one.`,
+            );
+          }
+          if (other.transaction.amount !== other.remaining) {
+            throw new BankError('transfer_invalid', 'The other transaction is partly linked already; a transfer takes both transactions in full.');
+          }
+          assertActive(other.bankAccount);
+          counterAccountId = other.bankAccount.ledgerAccountId;
+        }
+        const currency = bankAccount.currency;
+        const lines: JournalLine[] = [
+          { accountId: bankAccount.ledgerAccountId, amount: remaining, currency },
+          { accountId: counterAccountId, amount: -remaining, currency },
+        ];
+        await periodOpen(context, countries, paymentDate, lines);
+        const description = booking.description ?? describe(transaction);
+        const entry: JournalEntry = await ledger.createDraft({ entryDate: paymentDate, description, sourceType: 'manual', lines });
+        await repo(context).insertMatch({ transactionId: transaction.id, entryId: entry.id, amount: remaining });
+        let otherView: z.output<typeof transactionOutput> | null = null;
+        if (other !== undefined) {
+          await repo(context).insertMatch({ transactionId: other.transaction.id, entryId: entry.id, amount: other.remaining });
+          otherView = await viewOf(context, other.transaction);
+        }
+        return { transaction: await viewOf(context, transaction), entry: entryOutput.parse(entry), otherTransaction: otherView, warnings: [] };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.suggest',
+      description:
+        'Candidates for the part of a bank transaction that no link covers yet, in the direction of the transaction: issued invoices with an open amount for a credit; ' +
+        'receipts that are ready and not booked for a debit (expenses) or a credit (credit notes). Fixed rules, no model; nothing is matched. ' +
+        'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
+        'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
+        '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
+        '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
+        'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
+        'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' + THIRD_PARTY,
+      input: z.object({ id, limit: z.int().min(1).max(50).default(10) }),
+      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput) }),
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const transaction = await requireTransaction(context, input.id);
+        const { startDates } = await startDatesOf(context);
+        const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [] };
+        const credit = derived.openAmount > 0;
+        const wanted = Math.abs(derived.openAmount);
+        const candidates: SuggestCandidate[] = [];
+
+        if (credit) {
+          const documents = context.tx.get(DOCUMENT_STORE);
+          for (const status of ['issued', 'partly_paid'] as const) {
+            let afterId: string | undefined;
+            for (let page = 0; page < 5; page += 1) {
+              const batch = await documents.list({ type: 'invoice', status, limit: 200, afterId });
+              for (const summary of batch) {
+                const detail = await documents.get(summary.id);
+                if (detail === undefined) continue;
+                const openAmount = openAmountOf(detail);
+                if (openAmount <= 0 || detail.currency !== transaction.currency) continue;
+                candidates.push({
+                  kind: 'invoice',
+                  id: detail.id,
+                  number: detail.number,
+                  name: detail.contactSnapshot?.name ?? null,
+                  openAmount,
+                  date: detail.dueDate ?? detail.issueDate,
+                  numbers: detail.number === null ? [] : [detail.number],
+                  ibans: [],
+                  contactId: detail.contactId,
+                });
+              }
+              if (batch.length < 200) break;
+              afterId = batch.at(-1)?.id;
+            }
+          }
+        }
+        const receipts = context.tx.get(RECEIPT_STORE);
+        let afterReceipt: string | undefined;
+        for (let page = 0; page < 5; page += 1) {
+          const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
+          for (const receipt of batch) {
+            if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0) continue;
+            if ((receipt.kind === 'credit_note') !== credit || receipt.currency !== transaction.currency) continue;
+            const hints = receipt.paymentHints;
+            candidates.push({
+              kind: 'receipt',
+              id: receipt.id,
+              number: receipt.documentNumber,
+              name: receipt.supplierName,
+              openAmount: receipt.grossTotal,
+              date: receipt.issueDate,
+              numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
+              ibans: hints.iban === undefined ? [] : [hints.iban.replace(/\s+/g, '').toUpperCase()],
+            });
+          }
+          if (batch.length < 200) break;
+          afterReceipt = batch.at(-1)?.id;
+        }
+
+        const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
+        const ranked = rankCandidates(
+          {
+            bookingDate: transaction.bookingDate,
+            remaining: wanted,
+            counterpartyName: transaction.counterpartyName,
+            counterpartyIban: transaction.counterpartyIban,
+            remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null),
+          },
+          candidates,
+          { contactsPaidFromIban: paidFrom },
+        );
+        return {
+          remaining: derived.openAmount,
+          suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
+            kind: candidate.kind,
+            id: candidate.id,
+            number: candidate.number,
+            name: candidate.name,
+            openAmount: candidate.openAmount,
+            date: candidate.date,
+            step,
+            reasons: reasons.map((reason) => ({ ...reason })),
+          })),
+        };
+      },
+    }),
+  );
+}

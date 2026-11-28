@@ -7,3 +7,7 @@ export type { CsvMapping, ParsedEntry, ParsedEntryDetail, ParsedStatement, State
 export * from './commands.js';
 export * from './memory.js';
 export * from './repository.js';
+export * from './matching.js';
+export * from './state.js';
+export * from './suggest.js';
+export { THIRD_PARTY, transactionOutput } from './transactions.js';

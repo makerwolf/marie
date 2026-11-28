@@ -2,12 +2,16 @@ import {
   BankError,
   type ActorRef,
   type BankAccountCoverage,
+  type BankMatchRecord,
+  type BankMatchView,
   type BankStatementFilter,
   type BankStatementRecord,
   type BankStatementRepository,
   type BankTransactionFilter,
   type BankTransactionRecord,
+  type LinkEntryStatus,
   type NewBankFile,
+  type NewBankMatch,
   type NewBankStatement,
   type StatementImportResult,
   type NewBankTransaction,
@@ -16,7 +20,7 @@ import {
 import type { ParsedEntryDetail } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
-import type { BankStatementTable, BankTransactionTable, Database } from './schema.js';
+import type { BankMatchTable, BankStatementTable, BankTransactionTable, Database } from './schema.js';
 
 type StatementRow = Selectable<BankStatementTable> & { file_name: string };
 
@@ -62,6 +66,17 @@ function toTransaction(row: Selectable<BankTransactionTable>): BankTransactionRe
     ignoredAt: row.ignored_at === null ? null : row.ignored_at.toISOString(),
     ignoredBy: row.ignored_by_actor_type === null || row.ignored_by_actor_id === null ? null : { type: row.ignored_by_actor_type, id: row.ignored_by_actor_id },
     createdAt: row.created_at.toISOString(),
+  };
+}
+
+function toMatch(row: Selectable<BankMatchTable>): BankMatchRecord {
+  return {
+    id: row.id,
+    transactionId: row.transaction_id,
+    entryId: row.journal_entry_id,
+    amount: Number(row.amount),
+    createdAt: row.created_at.toISOString(),
+    createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
   };
 }
 
@@ -282,10 +297,16 @@ export class PgBankStatementRepository implements BankStatementRepository {
         const conditions = [];
         if (filter.bankAccountId !== undefined) conditions.push(eb('bank_account_id', '=', filter.bankAccountId));
         if (filter.state === 'ignored') conditions.push(eb('ignored_reason', 'is not', null));
-        if (filter.state === 'open' || filter.state === 'before_start') {
+        if (filter.state !== undefined && filter.state !== 'ignored') {
           conditions.push(eb('ignored_reason', 'is', null));
-          const compare = filter.state === 'open' ? '>=' : '<';
+          const compare = filter.state === 'before_start' ? '<' : '>=';
           conditions.push(eb.or(starts.map(([bankAccountId, startDate]) => eb.and([eb('bank_account_id', '=', bankAccountId), eb('booking_date', compare, startDate)]))));
+          // covered: what the links that count add up to (0019); drafted and matched are the covered ones, told apart by a draft entry
+          if (filter.state === 'open') conditions.push(sql<boolean>`bank_transaction_covered(bank_transaction.organization_id, bank_transaction.id) <> bank_transaction.amount`);
+          if (filter.state === 'drafted' || filter.state === 'matched') {
+            conditions.push(sql<boolean>`bank_transaction_covered(bank_transaction.organization_id, bank_transaction.id) = bank_transaction.amount`);
+            conditions.push(sql<boolean>`${filter.state === 'drafted' ? sql`` : sql`NOT `}bank_transaction_has_draft(bank_transaction.organization_id, bank_transaction.id)`);
+          }
         }
         if (filter.from !== undefined) conditions.push(eb('booking_date', '>=', filter.from));
         if (filter.to !== undefined) conditions.push(eb('booking_date', '<=', filter.to));
@@ -320,19 +341,42 @@ export class PgBankStatementRepository implements BankStatementRepository {
     for (const bankAccountId of bankAccountIds) {
       const start = startDates.get(bankAccountId) ?? '0001-01-01';
       const row = (
-        await sql<{ credit_count: number; credit_sum: number; debit_count: number; debit_sum: number; first_date: string | null; last_date: string | null }>`
-          SELECT count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND amount > 0)::int AS credit_count,
-                 COALESCE(sum(amount) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND amount > 0), 0)::bigint AS credit_sum,
-                 count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND amount < 0)::int AS debit_count,
-                 COALESCE(sum(amount) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND amount < 0), 0)::bigint AS debit_sum,
+        await sql<{
+          credit_count: number;
+          credit_sum: number;
+          debit_count: number;
+          debit_sum: number;
+          drafted_credit_count: number;
+          drafted_credit_sum: number;
+          drafted_debit_count: number;
+          drafted_debit_sum: number;
+          first_date: string | null;
+          last_date: string | null;
+        }>`
+          WITH t AS (
+            SELECT amount, booking_date, ignored_reason,
+                   bank_transaction_covered(organization_id, id) AS covered,
+                   bank_transaction_has_draft(organization_id, id) AS has_draft
+            FROM bank_transaction WHERE bank_account_id = ${bankAccountId}::uuid
+          )
+          SELECT count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered <> amount AND amount > 0)::int AS credit_count,
+                 COALESCE(sum(amount - covered) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered <> amount AND amount > 0), 0)::bigint AS credit_sum,
+                 count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered <> amount AND amount < 0)::int AS debit_count,
+                 COALESCE(sum(amount - covered) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered <> amount AND amount < 0), 0)::bigint AS debit_sum,
+                 count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered = amount AND has_draft AND amount > 0)::int AS drafted_credit_count,
+                 COALESCE(sum(amount) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered = amount AND has_draft AND amount > 0), 0)::bigint AS drafted_credit_sum,
+                 count(*) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered = amount AND has_draft AND amount < 0)::int AS drafted_debit_count,
+                 COALESCE(sum(amount) FILTER (WHERE ignored_reason IS NULL AND booking_date >= ${start}::date AND covered = amount AND has_draft AND amount < 0), 0)::bigint AS drafted_debit_sum,
                  min(booking_date)::text AS first_date,
                  max(booking_date)::text AS last_date
-          FROM bank_transaction WHERE bank_account_id = ${bankAccountId}::uuid`.execute(this.#db)
+          FROM t`.execute(this.#db)
       ).rows[0];
       result.push({
         bankAccountId,
         openCredits: { count: row?.credit_count ?? 0, sum: Number(row?.credit_sum ?? 0) },
         openDebits: { count: row?.debit_count ?? 0, sum: Number(row?.debit_sum ?? 0) },
+        draftedCredits: { count: row?.drafted_credit_count ?? 0, sum: Number(row?.drafted_credit_sum ?? 0) },
+        draftedDebits: { count: row?.drafted_debit_count ?? 0, sum: Number(row?.drafted_debit_sum ?? 0) },
         firstBookingDate: row?.first_date ?? null,
         lastBookingDate: row?.last_date ?? null,
       });
@@ -367,5 +411,123 @@ export class PgBankStatementRepository implements BankStatementRepository {
     } catch (error) {
       throw translateDbError(error);
     }
+  }
+
+  async linkedOfStatement(statementId: string): Promise<number> {
+    const row = (
+      await sql<{ n: number }>`
+        SELECT count(DISTINCT m.transaction_id)::int AS n FROM bank_match m
+        JOIN bank_transaction t ON t.organization_id = m.organization_id AND t.id = m.transaction_id
+        WHERE t.statement_id = ${statementId}::uuid`.execute(this.#db)
+    ).rows[0];
+    return Number(row?.n ?? 0);
+  }
+
+  async insertMatch(input: NewBankMatch): Promise<BankMatchRecord> {
+    try {
+      const row = await this.#db
+        .insertInto('bank_match')
+        .values({ organization_id: this.#organizationId, transaction_id: input.transactionId, journal_entry_id: input.entryId, amount: input.amount })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toMatch(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async deleteMatch(transactionId: string, entryId: string): Promise<boolean> {
+    try {
+      const deleted = await this.#db.deleteFrom('bank_match').where('transaction_id', '=', transactionId).where('journal_entry_id', '=', entryId).executeTakeFirst();
+      return Number(deleted.numDeletedRows) > 0;
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async matchesOf(transactionIds: readonly string[]): Promise<ReadonlyMap<string, readonly BankMatchView[]>> {
+    const result = new Map<string, BankMatchView[]>();
+    for (let i = 0; i < transactionIds.length; i += CHUNK) {
+      const ids = transactionIds.slice(i, i + CHUNK);
+      if (ids.length === 0) continue;
+      const rows = (
+        await sql<{
+          id: string;
+          transaction_id: string;
+          journal_entry_id: string;
+          amount: string | number;
+          created_at: Date;
+          created_by_actor_type: string;
+          created_by_actor_id: string;
+          entry_status: LinkEntryStatus;
+          document_id: string | null;
+          document_number: string | null;
+          receipt_id: string | null;
+        }>`
+          SELECT m.id, m.transaction_id, m.journal_entry_id, m.amount, m.created_at, m.created_by_actor_type, m.created_by_actor_id,
+                 CASE WHEN e.status = 'draft' THEN 'draft'
+                      WHEN EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted') THEN 'reversed'
+                      ELSE 'posted' END AS entry_status,
+                 o.document_id, d.number AS document_number, o.receipt_id
+          FROM bank_match m
+          JOIN journal_entry e ON e.organization_id = m.organization_id AND e.id = m.journal_entry_id
+          LEFT JOIN LATERAL (
+            SELECT max(l.document_id::text)::uuid AS document_id, max(l.receipt_id::text)::uuid AS receipt_id
+            FROM journal_line l WHERE l.organization_id = m.organization_id AND l.entry_id = m.journal_entry_id
+          ) o ON true
+          LEFT JOIN document d ON d.organization_id = m.organization_id AND d.id = o.document_id
+          WHERE m.transaction_id = ANY(${ids}::uuid[])
+          ORDER BY m.id`.execute(this.#db)
+      ).rows;
+      for (const row of rows) {
+        const view: BankMatchView = {
+          id: row.id,
+          transactionId: row.transaction_id,
+          entryId: row.journal_entry_id,
+          amount: Number(row.amount),
+          createdAt: row.created_at.toISOString(),
+          createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
+          entryStatus: row.entry_status,
+          origin: row.document_id !== null ? { kind: 'invoice', id: row.document_id, number: row.document_number } : row.receipt_id !== null ? { kind: 'receipt', id: row.receipt_id } : null,
+        };
+        result.set(row.transaction_id, [...(result.get(row.transaction_id) ?? []), view]);
+      }
+    }
+    return result;
+  }
+
+  async entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'> {
+    const row = (
+      await sql<{ status: LinkEntryStatus }>`
+        SELECT CASE WHEN e.status = 'draft' THEN 'draft'
+                    WHEN EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted') THEN 'reversed'
+                    ELSE 'posted' END AS status
+        FROM journal_entry e WHERE e.id = ${entryId}::uuid`.execute(this.#db)
+    ).rows[0];
+    return row?.status ?? 'gone';
+  }
+
+  async linkedAmountOfEntry(entryId: string, bankAccountId: string): Promise<number> {
+    const row = (
+      await sql<{ total: string | number }>`
+        SELECT COALESCE(sum(m.amount), 0)::bigint AS total FROM bank_match m
+        JOIN bank_transaction t ON t.organization_id = m.organization_id AND t.id = m.transaction_id
+        WHERE m.journal_entry_id = ${entryId}::uuid AND t.bank_account_id = ${bankAccountId}::uuid`.execute(this.#db)
+    ).rows[0];
+    return Number(row?.total ?? 0);
+  }
+
+  async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {
+    const rows = (
+      await sql<{ contact_id: string }>`
+        SELECT DISTINCT d.contact_id FROM bank_transaction t
+        JOIN bank_match m ON m.organization_id = t.organization_id AND m.transaction_id = t.id
+        JOIN journal_entry e ON e.organization_id = m.organization_id AND e.id = m.journal_entry_id AND e.status = 'posted'
+          AND NOT EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')
+        JOIN journal_line l ON l.organization_id = e.organization_id AND l.entry_id = e.id AND l.document_id IS NOT NULL
+        JOIN document d ON d.organization_id = l.organization_id AND d.id = l.document_id AND d.type = 'invoice'
+        WHERE t.counterparty_iban = ${counterpartyIban}`.execute(this.#db)
+    ).rows;
+    return new Set(rows.map((row) => row.contact_id));
   }
 }
