@@ -164,7 +164,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - Confidence per field, plausibility checks, duplicate detection, review
   screen with the document beside the fields
 - Supplier rules learned from corrections
-- Bank: EBICS statement retrieval; camt.053/CSV file import
+- Bank: EBICS statement retrieval; camt.053/CSV file import. **Planned
+  2026-11-28:** file import, matching and suggestions as the next slice
+  ([ADR-0020](adr/0020-bank-statements-and-matching.md), proposed)
 - Matching suggestions between bank transactions, invoices and receipts
 - Not yet: watched folder, inbound mail address, card and PayPal connectors
 

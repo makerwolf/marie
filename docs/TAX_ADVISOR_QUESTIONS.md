@@ -67,7 +67,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 7 | E 1a categories and lines | Q-24 to Q-29 |
 | 8 | Deductibility and fixed assets | Q-30 to Q-32 |
 | 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
-| 10 | Booking incoming receipts | Q-37 to Q-39 |
+| 10 | Booking incoming receipts and bank movements | Q-37 to Q-39, Q-49, Q-50 |
 | 11 | Invoices | Q-40, Q-48 |
 | 12 | Kleinunternehmer | Q-41, Q-42 |
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
@@ -802,6 +802,39 @@ The first user is the project owner, a sole proprietor in Austria:
 - **MARIE assumes.** One entry per receipt.
 - **Relies on.** Nothing.
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q5.
+- **Priority.** B
+
+### Q-49 Which date of a bank movement is the day of payment
+
+- **Question.** For cash-basis accounting and the VAT tax point under
+  Istbesteuerung: is the day a payment counts the booking date or the value
+  date on the bank statement, where the two differ (for example a transfer
+  booked on a Friday with value date Monday, or around the turn of a month
+  or year)?
+- **Why it matters.** MARIE imports bank statements and creates the
+  payment entries from them (ADR-0020). The date decides the VAT period
+  and, at the turn of the year, the income year.
+- **What MARIE currently assumes.** The booking date; both dates are
+  shown, and the person can change the payment date before posting.
+- **Source MARIE relies on.** None checked. The inflow principle of § 19
+  EStG and the tax point of § 19 Abs 2 Z 1 lit b UStG were not re-read for
+  this question **[?]**.
+- **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
+- **Priority.** A
+
+### Q-50 Bank fees deducted from an incoming payment
+
+- **Question.** A customer pays an invoice and the bank (or a payment
+  service) deducts a fee, so less arrives than the invoice total. Is it
+  right to book the full invoice amount as received, with the fee as an
+  expense in the same entry, so that the VAT owed follows the full invoice
+  amount? Or is the invoice only partly paid, with VAT owed on what arrived?
+- **Why it matters.** Matching a bank transaction to an invoice needs one
+  rule for this case (ADR-0020).
+- **What MARIE currently assumes.** Full amount received, fee as an
+  expense without VAT, one entry.
+- **Source MARIE relies on.** None checked **[?]**.
+- **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
 - **Priority.** B
 
 ## 11. Invoices
