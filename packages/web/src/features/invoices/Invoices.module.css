@@ -198,13 +198,6 @@
   white-space: nowrap;
 }
 
-.numberLine {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
 .grow {
   field-sizing: content;
   min-height: var(--tap);

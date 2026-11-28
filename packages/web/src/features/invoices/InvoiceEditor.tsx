@@ -415,6 +415,9 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           )}
         </div>
         <div className={styles['info']} aria-label={t('invoice.info')} role="group">
+          <Field label={t('invoice.number')} hint={initial.reopened ? undefined : t('invoice.number.hint')}>
+            {(aria) => <input className="input" {...aria} readOnly value={initial.reopened ? (initial.number ?? '') : (validation.data?.numberToBe ?? '–')} data-testid="number-to-be" />}
+          </Field>
           <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setIssue(text)} required readOnly={!canWrite} />
           <div className={styles['serviceBlock']}>
             <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
@@ -460,9 +463,6 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
               </select>
             )}
           </Field>
-          <p className={styles['numberLine']} data-testid="number-to-be">
-            {initial.reopened ? t('reopen.issue.note', { next: initial.revision + 1, number: initial.number ?? '' }) : t('invoice.numberToBe', { number: validation.data?.numberToBe ?? '–' })}
-          </p>
         </div>
       </section>
 

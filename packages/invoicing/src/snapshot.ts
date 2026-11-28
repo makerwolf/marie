@@ -178,7 +178,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
   return {
     title: labels[view.type === 'cancellation' ? 'title.cancellation' : 'title.invoice'] ?? view.type,
-    ...(view.number !== null && !input.isDraft && { number: view.number }),
+    ...(view.number !== null && { number: view.number }),
     isDraft: input.isDraft,
     locale,
     currency: view.currency,

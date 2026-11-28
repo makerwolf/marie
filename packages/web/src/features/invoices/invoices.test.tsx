@@ -240,6 +240,15 @@ describe('the draft editor', () => {
       ...overrides,
     });
 
+  it('shows the number the invoice would get as a read-only field', async () => {
+    mockApi(routes());
+    renderApp('/invoices/inv-1');
+    const field = await screen.findByLabelText('Rechnungsnummer');
+    expect(field).toHaveValue('2026-0001');
+    expect(field).toHaveAttribute('readonly');
+    expect(screen.getByText('wird beim Ausstellen vergeben')).toBeInTheDocument();
+  });
+
   it('saves by itself after typing, sends only readable rows, and shows the totals the server returned', async () => {
     const saved: any[] = [];
     mockApi(

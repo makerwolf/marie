@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "67adb40642434920";
+export const GENERATED_COMMANDS_VERSION = "3a826c8d1fc7d571";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1728,7 +1728,7 @@ export interface CommandTypes {
       nextAfterId: string | null;
     };
   };
-  /** Render a draft as a PDF marked DRAFT, without a number. Nothing is stored: every call renders again, so there is nothing to clean up. Returns the bytes (base64); the web app fetches the same PDF from GET /api/invoices/<id>/preview.pdf. */
+  /** Render a draft as a PDF marked DRAFT, with the number the invoice would get if issued now (nothing is reserved). Nothing is stored: every call renders again, so there is nothing to clean up. Returns the bytes (base64); the web app fetches the same PDF from GET /api/invoices/<id>/preview.pdf. */
   "invoice.preview": {
     input: {
       id: string;

@@ -3,6 +3,7 @@
  * check, issuing, cancelling, payments and the risk classes. The database rules (triggers, gapless numbers under
  * concurrency, tenant isolation) and the HTTP and MCP paths are in invoicing.db.test.ts.
  */
+import { inflateSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PROFILE, agent, austria, context, refused, run, setup, user, type Env } from './invoicing-setup.js';
 import { decodeBase64, sha256Hex } from '@marie/files';
@@ -148,6 +149,38 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect(issue.source).toMatchObject({ reviewedByTaxAdvisor: false, checkedOn: '2026-11-26' });
       expect(issue.source.url).toContain('Gesetzesnummer=10004873');
       expect(issue.source.citation).toContain('§ 11 Abs 1 Z 3 lit b UStG');
+    });
+  });
+
+  describe('draft preview number', () => {
+    /** The PDF with its Flate content streams inflated, to look for the printed text. */
+    const pdfText = (bytes: Uint8Array): string => {
+      const raw = Buffer.from(bytes).toString('latin1');
+      let out = raw;
+      for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/gu)) {
+        try {
+          out += '\n' + inflateSync(Buffer.from(match[1] as string, 'latin1')).toString('latin1');
+        } catch {
+          // not a Flate stream
+        }
+      }
+      return out;
+    };
+    const previewBytes = async (id: string) => decodeBase64((await run(env, 'invoice.preview', { id }))['contentBase64'], 10_000_000);
+
+    it('prints the number the invoice gets when issued now, consumes nothing, and issuing yields exactly that number', async () => {
+      const contact = await newContact();
+      const drafted = await draft(contact['id']);
+      const before = await run(env, 'number_sequence.list', {});
+      const one = await previewBytes(drafted['id'] as string);
+      const two = await previewBytes(drafted['id'] as string);
+      expect(await run(env, 'number_sequence.list', {})).toEqual(before);
+      expect(pdfText(one)).toContain('2026-0001');
+      expect(pdfText(two)).toContain('2026-0001');
+      const issued = await run(env, 'invoice.issue', { id: drafted['id'] });
+      expect(issued['number']).toBe('2026-0001');
+      const next = await draft(contact['id']);
+      expect(pdfText(await previewBytes(next['id'] as string))).toContain('2026-0002');
     });
   });
 

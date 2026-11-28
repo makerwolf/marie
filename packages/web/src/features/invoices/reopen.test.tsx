@@ -120,7 +120,7 @@ describe('reopening an issued invoice', () => {
     expect(screen.getByRole('button', { name: 'Änderungen verwerfen und Fassung 1 wiederherstellen' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Entwurf verwerfen' })).not.toBeInTheDocument();
     expect(screen.getByTestId('open-issue')).toHaveTextContent('Als Fassung 2 ausstellen');
-    expect(screen.getByTestId('number-to-be')).toHaveTextContent('Das ist Fassung 2 der Rechnung 2026-0001; die Nummer bleibt.');
+    expect(screen.getByTestId('number-to-be')).toHaveValue('2026-0001');
   });
 
   it('lists every revision with who, when, why and the policy, and marks the current one', async () => {
