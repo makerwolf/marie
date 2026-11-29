@@ -406,7 +406,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} />
           </section>
           <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} />
-          <BookWithoutDocument transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
+          <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
         </>
       )}
 
