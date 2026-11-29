@@ -115,21 +115,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Backlog (small, bundle into one run)
 
-- Invoice editor head: the hint under "Rechnungsnummer" wraps and pushes the
-  supply date to its own row; the English column header "Quantity" is cut
-  off.
-- Person or business as the default for a new contact.
-- Search in lists over line texts.
-- Approvals: show the warnings the agent acknowledged.
-- Lock information from the server; names of other persons in the history;
-  filter the access log by agent.
-- A file uploaded first as a bank statement and then as a receipt ends in an
-  internal error; it should be a rejection.
-- Bank: enter a part payment when matching; the CSV preview should follow
-  the separator and encoding; a test for the transfer between two bank
-  accounts.
-- Receipt review: the 0 % rate chip should pick the tax code
-  `AT:vat.input.none`.
+- Lock information from the server (today the browser matches a
+  `period_filed` error against the filings list; larger than a bundled
+  item).
+- Search in lists: accents are no longer ignored since the search moved to
+  the server (`unaccent`).
+- Names of agents in the invoice history (persons have names now).
+- Bank: the part amount on the matching screen is checked against the
+  transaction, not against the invoice; re-reading the CSV preview keeps
+  the header-row count and the mapping; one transaction for several
+  invoices.
+- An existing organization gets new template defaults only when
+  `chart.install_country_template` runs again; nothing runs it by itself.
+- Receipt review: the part amount for receipts (a receipt is booked whole).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement

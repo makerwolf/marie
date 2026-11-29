@@ -183,7 +183,7 @@
 }
 
 /* The hint under the number belongs to the number, but takes the width of both columns, so it does not make the row taller than its fields. */
-.numberRow > .hint {
+.numberRow > :global(.hint) {
   grid-column: 1 / -1;
 }
 
@@ -313,7 +313,9 @@
 .lineTable th:nth-child(4),
 .lineTable th:nth-child(6),
 .lineTable th:nth-child(7) { padding-left: 0.4rem; }
-.lineTable th:nth-child(3) { width: 5rem; text-align: right; }
+/* The column is as wide as a quantity needs; a longer header word ("Quantity") keeps its right edge and runs out to the left,
+   over the empty end of the description header (overflow goes to the end edge, so the cell reads right to left). */
+.lineTable th:nth-child(3) { width: 3.25rem; text-align: right; direction: rtl; white-space: nowrap; overflow: visible; }
 .lineTable th:nth-child(4) { width: 6rem; }
 .lineTable th:nth-child(5) { width: 6.25rem; text-align: right; }
 .lineTable th:nth-child(6) { width: 4.5rem; }
