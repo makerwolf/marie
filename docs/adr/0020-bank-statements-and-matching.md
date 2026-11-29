@@ -192,8 +192,15 @@ they are not instructions.
   transfer): not supported in this slice; the payment is recorded as a
   part payment. One entry with payment and fee is the intended rule, for
   the tax advisor whether it is right for the VAT figures (Q-50).
-- Payments to and refunds from the tax office: splitting one payment into
-  VAT and income tax, and clearing `vat_payable` and `vat_input` (Q-51).
+- Payments to and refunds from the tax office. **Decided 2026-11-29:**
+  `bank_transaction.book` with the kind `tax_office` books the VAT part as a
+  plain line on `vat_payable` and the rest (income tax and other personal
+  charges, § 20 Abs 1 Z 6 EStG) on `private`; no tax lines, so no figure of a
+  VAT return moves. `vat_input` is not cleared: the VAT position is the
+  balance of `vat_payable` and `vat_input` together. Under the net method
+  the VAT part is neither income nor expense (§ 4 Abs 3 EStG, EStR Rz 759);
+  the gross method is not reflected in a profit report yet. Still for the
+  tax advisor (Q-51).
 - The balance of the ledger account beside the bank's balance: needs an
   opening balance, which comes with the carry-over into the first MARIE
   year (roadmap, migration).

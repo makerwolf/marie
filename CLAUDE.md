@@ -128,8 +128,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Bank: enter a part payment when matching; the CSV preview should follow
   the separator and encoding; a test for the transfer between two bank
   accounts.
-- A tax code for purchases without input tax (bank fees, insurance); needs a
-  source.
+- Receipt review: the 0 % rate chip should pick the tax code
+  `AT:vat.input.none`.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement

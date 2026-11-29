@@ -932,8 +932,10 @@ The first user is the project owner, a sole proprietor in Austria:
   that is used for another tax, and never paid out, to be shown?
 - **Why it matters.** Without a rule, transfers to the tax office stay
   unbooked when bank statements are matched (ADR-0020).
-- **What MARIE currently assumes.** Nothing; such transfers are booked by
-  a manual entry.
+- **What MARIE currently assumes.** Since 2026-11-29: the VAT part of a
+  transfer is booked on `vat_payable` without touching income or expense,
+  the rest as a private withdrawal or deposit; `vat_input` is not cleared
+  separately (ADR-0020). The gross method is not reflected yet.
 - **Source MARIE relies on.** None checked **[?]**.
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
 - **Research 2026-11-29.** Partly. (a) Net method: VAT payments and refunds are neither income nor expense (§ 4 Abs 3 EStG; EStR Rz 759); gross method: they are. (b) Income tax is not deductible (§ 20 Abs 1 Z 6 EStG; EStR Rz 4847 ff); prepayments are not named. The split of one transfer follows the stated purpose (§ 214 Abs 4 BAO). (c) A credit is set off against due debts (§ 215 Abs 1 BAO) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.

@@ -64,8 +64,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   intra-community acquisitions at the invoice date (at the latest the 15th of
   the next month), credit notes and refunds in the period of the change,
   errors in the original period
-  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Open: due dates,
-  whether filing is mandatory, tax number on the organization
+  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Due date of each
+  period (§ 21 Abs 1 und 2 UStG, moved by § 108 Abs 3 BAO) in the list of
+  periods, overdue periods marked. Open: a reminder, whether filing is
+  mandatory, tax number on the organization
 - **Started 2026-11-26:** web app, first slice ([ADR-0018](adr/0018-web-app-first-slice.md)).
   Step 1a done: HTTP API generated from the command registry, sign-in with
   password and mandatory TOTP, server-side sessions, first-run setup, upload
@@ -178,9 +180,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   [notes](spikes/0030-bank-notes.md)). **Screens done 2026-11-29:** bank
   accounts, statement import with preview, transactions, matching
-  ([notes](spikes/0031-web-bank-notes.md)). Open: a real statement of the
-  first user, payments to the tax office, a tax code for purchases without
-  input tax, EBICS
+  ([notes](spikes/0031-web-bank-notes.md)). **Done 2026-11-29:** payments to and
+  refunds from the tax office (kind `tax_office`, ADR-0020), a tax code for
+  purchases without input tax (§ 12 Abs 1 Z 1 lit a UStG). Open: a real
+  statement of the first user, EBICS
 - Matching suggestions between bank transactions, invoices and receipts
 - Not yet: watched folder, inbound mail address, card and PayPal connectors
 
