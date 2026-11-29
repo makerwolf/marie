@@ -292,6 +292,11 @@ export class PgBankStatementRepository implements BankStatementRepository {
     return created;
   }
 
+  async findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined> {
+    const row = await this.#db.selectFrom('bank_transaction').selectAll().where('bank_account_id', '=', bankAccountId).where('dedupe_key', '=', key).executeTakeFirst();
+    return row === undefined ? undefined : toTransaction(row);
+  }
+
   async getTransaction(id: string): Promise<BankTransactionRecord | undefined> {
     const row = await this.#db.selectFrom('bank_transaction').selectAll().where('id', '=', id).executeTakeFirst();
     return row === undefined ? undefined : toTransaction(row);

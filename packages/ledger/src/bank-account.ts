@@ -106,32 +106,7 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
       // Reversible in effect: deactivating it hides it again. The ledger account it created stays (accounts are never deleted).
       risk: 'draft',
       inverse: 'bank_account.update',
-      handler: async (input, context) => {
-        const repo = repository(context);
-        const ledger = context.tx.get(LEDGER_STORE);
-        const organization = await organizationOf(context);
-        const iban = checkedIban(input.iban);
-        const existing = await repo.list();
-        if (iban !== null && existing.some((account) => account.iban === iban)) {
-          throw new LedgerError('duplicate_iban', `Another bank account has the IBAN ${iban}.`);
-        }
-        const accounts = await ledger.listAccounts({ activeOnly: false });
-        let ledgerAccountId: string;
-        if (existing.length === 0) {
-          const role = accounts.find((account) => account.systemRole === 'bank');
-          if (role === undefined) {
-            throw new LedgerError('no_bank_ledger_account', 'The chart has no account with the system role "bank" yet. Install the chart of accounts first.');
-          }
-          ledgerAccountId = role.id;
-        } else {
-          const taken = new Set(accounts.map((account) => account.key));
-          let n = existing.length + 1;
-          while (taken.has(`bank.${n}`)) n += 1;
-          ledgerAccountId = (await ledger.createAccount({ key: `bank.${n}`, name: input.name, kind: 'asset' })).id;
-        }
-        const created = await repo.insert({ name: input.name, iban, currency: organization.baseCurrency, ledgerAccountId, startDate: input.startDate, seamDate: input.seamDate ?? null });
-        return { bankAccount: toOutput(created) };
-      },
+      handler: async (input, context) => ({ bankAccount: toOutput((await createBankAccountRecord(context, input)).account) }),
     }),
   );
 
@@ -189,6 +164,37 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
       handler: async (_input, context) => ({ bankAccounts: (await repository(context).list()).map(toOutput) }),
     }),
   );
+}
+
+/** What `bank_account.create` does, for the commands that make a bank account as a part of something else (the import). */
+export async function createBankAccountRecord(
+  context: HandlerContext,
+  input: { readonly name: string; readonly iban?: string | null | undefined; readonly startDate: string; readonly seamDate?: string | null | undefined },
+): Promise<{ readonly account: BankAccount }> {
+  const repo = repository(context);
+  const ledger = context.tx.get(LEDGER_STORE);
+  const organization = await organizationOf(context);
+  const iban = checkedIban(input.iban);
+  const existing = await repo.list();
+  if (iban !== null && existing.some((account) => account.iban === iban)) {
+    throw new LedgerError('duplicate_iban', `Another bank account has the IBAN ${iban}.`);
+  }
+  const accounts = await ledger.listAccounts({ activeOnly: false });
+  let ledgerAccountId: string;
+  if (existing.length === 0) {
+    const role = accounts.find((account) => account.systemRole === 'bank');
+    if (role === undefined) {
+      throw new LedgerError('no_bank_ledger_account', 'The chart has no account with the system role "bank" yet. Install the chart of accounts first.');
+    }
+    ledgerAccountId = role.id;
+  } else {
+    const taken = new Set(accounts.map((account) => account.key));
+    let n = existing.length + 1;
+    while (taken.has(`bank.${n}`)) n += 1;
+    ledgerAccountId = (await ledger.createAccount({ key: `bank.${n}`, name: input.name, kind: 'asset' })).id;
+  }
+  const created = await repo.insert({ name: input.name, iban, currency: organization.baseCurrency, ledgerAccountId, startDate: input.startDate, seamDate: input.seamDate ?? null });
+  return { account: created };
 }
 
 /** The seam rules of ADR-0022, section 5; the database refuses the same cases (migration 0023). */

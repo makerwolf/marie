@@ -116,3 +116,8 @@ export async function inspectFiles(exportDir: string, files: ReadonlyMap<string,
 export async function readVoucherFile(exportDir: string, fileName: string): Promise<Uint8Array> {
   return readFile(join(exportDir, 'files', fileName));
 }
+
+/** The transaction file of the export, as it is: the bank statement import (format sevdesk) reads it itself. */
+export async function readTransactionFile(exportDir: string): Promise<Uint8Array> {
+  return readFile(join(exportDir, RESOURCE_FILES.checkAccountTransactions));
+}

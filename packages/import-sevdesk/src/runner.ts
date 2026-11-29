@@ -3,7 +3,8 @@
  * entry is made by a command (validated, audited, one transaction each, external reference written with the record).
  * The runner knows no database and no file system path: it talks to an `execute` function and a file reader.
  *
- * Order: accounts, receipts (with their files), entries, then the accounts are archived and the years closed. A run
+ * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping), receipts (with their
+ * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed. A run
  * that stops half-way leaves consistent records (each command is atomic) and no closed year; running again skips
  * what exists (the plan is matched to the external references) and continues. A year is closed only when nothing
  * in it failed.
@@ -12,13 +13,15 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
-import type { AppliedSummary } from './report.js';
+import type { AppliedBank, AppliedSummary } from './report.js';
 
 export interface RunnerPorts {
   /** Runs one command as the importing user. */
   execute(name: string, input: unknown): Promise<ExecutionResult>;
   /** The bytes of a voucher file of the export, by the name the plan holds. */
   readFile(fileName: string): Promise<Uint8Array>;
+  /** The transaction file of the export (`checkAccountTransactions.json`); only asked for when the plan has bank accounts. */
+  readTransactionFile?(): Promise<Uint8Array>;
 }
 
 export interface RunnerOptions {
@@ -110,6 +113,74 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     }
     log(`accounts: ${counts.accounts.created} created, ${counts.accounts.existing} already there`);
 
+    // bank accounts and the transactions of the old system (only for the check accounts the person mapped)
+    const bankOf = new Map<string, { readonly bankAccountId: string }>();
+    const bank = {
+      accounts: { created: 0, existing: 0 },
+      statements: { created: 0, existing: 0 },
+      transactions: { added: 0, duplicates: 0, skippedAfterSeam: 0, skippedZero: 0, unreadable: {} as Record<string, number> },
+      matches: { created: 0, existing: 0 },
+    };
+    if (plan.bankAccounts.length > 0) {
+      let transactionFile: string | undefined;
+      for (const planned of plan.bankAccounts) {
+        let bankAccountId: string;
+        let currentSeam: string | null;
+        try {
+          const output = await call('import.bank_account', {
+            runId,
+            sourceSystem: SOURCE_SYSTEM,
+            sourceKind: 'bank_account',
+            sourceId: planned.checkAccountId,
+            name: planned.name,
+            iban: planned.iban,
+            startDate: planned.startDate,
+          });
+          const account = output['bankAccount'] as { id: string; ledgerAccountId: string; seamDate: string | null };
+          bankAccountId = account.id;
+          currentSeam = account.seamDate;
+          accountIds.set(refKey({ kind: 'bank_ledger', id: planned.checkAccountId }), account.ledgerAccountId);
+          bank.accounts[output['created'] === true ? 'created' : 'existing'] += 1;
+          bankOf.set(planned.checkAccountId, { bankAccountId });
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          problems.add(rejectedReason(error.code), 'account');
+          continue;
+        }
+        try {
+          if (currentSeam !== planned.seamDate) await call('bank_account.update', { id: bankAccountId, seamDate: planned.seamDate });
+          if (ports.readTransactionFile === undefined) throw new RunnerError('The plan has bank accounts but the runner has no way to read the transaction file.');
+          transactionFile ??= encodeBase64(await ports.readTransactionFile());
+          const uploaded = await call('bank_statement.upload', {
+            fileName: 'checkAccountTransactions.json',
+            contentBase64: transactionFile,
+            bankAccountId,
+            format: 'sevdesk',
+            checkAccountId: planned.checkAccountId,
+          });
+          const statement = uploaded['statement'] as { id: string; status: string };
+          if (statement.status === 'uploaded') {
+            const imported = await call('bank_statement.import', { id: statement.id });
+            const result = imported['counts'] as { added: number; duplicates: number; skippedAfterSeam: number; skippedZero: number; unreadable: Record<string, number> };
+            bank.statements.created += 1;
+            bank.transactions.added += result.added;
+            bank.transactions.duplicates += result.duplicates;
+            bank.transactions.skippedAfterSeam += result.skippedAfterSeam;
+            bank.transactions.skippedZero += result.skippedZero;
+            for (const [reason, count] of Object.entries(result.unreadable)) bank.transactions.unreadable[reason] = (bank.transactions.unreadable[reason] ?? 0) + count;
+          } else {
+            bank.statements.existing += 1;
+          }
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          // The bank account stays; its entries are booked on it, without links, and a later run stores the transactions.
+          problems.add(rejectedReason(error.code), 'account');
+          problems.add('bank_transactions_not_stored', 'account');
+        }
+      }
+      log(`bank: ${bank.accounts.created} accounts created, ${bank.accounts.existing} already there; ${bank.transactions.added} transactions added`);
+    }
+
     // receipts
     const receiptIds = new Map<string, string>();
     const receiptsKnown = known.get('voucher') as Map<string, string>;
@@ -174,9 +245,12 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
 
     // entries; accounts that an earlier run archived are reopened for the entries that need them
     const closed = new Set(((await call('fiscal_year.list', {}))['years'] as Array<{ year: number; status: string }>).filter((year) => year.status === 'closed').map((year) => year.year));
-    const accountState = new Map(
-      ((await call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean }>).map((account) => [account.id, account.active] as const),
-    );
+    const allAccounts = (await call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; imported: boolean }>;
+    const accountState = new Map(allAccounts.map((account) => [account.id, account.active] as const));
+    /** Only an account of the import is reopened for its entries; a bank's ledger account is the person's and is left as it is. */
+    const reopenable = new Set(allAccounts.filter((account) => account.imported).map((account) => account.id));
+    /** The entry of each payment of the plan that exists now (made by this run or an earlier one), by its source record. */
+    const entryIds = new Map<PlannedEntry, string>();
     const entriesKnown = new Map<string, Map<string, string>>([
       ['payment_link', known.get('payment_link') as Map<string, string>],
       ['unlinked_payment', known.get('unlinked_payment') as Map<string, string>],
@@ -187,7 +261,9 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       done += 1;
       if (done % 500 === 0) log(`entries: ${done} of ${plan.entries.length}`);
       const year = Number(entry.entryDate.slice(0, 4));
-      if (entriesKnown.get(entry.sourceKind)?.has(entry.sourceId) === true) {
+      const knownEntry = entriesKnown.get(entry.sourceKind)?.get(entry.sourceId);
+      if (knownEntry !== undefined) {
+        entryIds.set(entry, knownEntry);
         counts.entries.existing += 1;
         continue;
       }
@@ -204,7 +280,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       }
       try {
         for (const { accountId } of lines) {
-          if (accountState.get(accountId as string) === false) {
+          if (accountState.get(accountId as string) === false && reopenable.has(accountId as string)) {
             await call('account.set_active', { id: accountId, active: true });
             accountState.set(accountId as string, true);
           }
@@ -224,6 +300,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
             ...(receiptId !== undefined && { receiptId }),
           })),
         });
+        entryIds.set(entry, output['id'] as string);
         counts.entries[output['created'] === true ? 'created' : 'existing'] += 1;
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
@@ -232,6 +309,25 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       }
     }
     log(`entries: ${counts.entries.created} created, ${counts.entries.existing} already there`);
+
+    // the links between the payments and the stored transactions of the old system; an entry is in, whatever happens here
+    if (bankOf.size > 0) {
+      for (const entry of plan.entries) {
+        const entryId = entryIds.get(entry);
+        const bankLine = entry.lines.find((line) => line.accountRef.kind === 'bank_ledger');
+        const target = entry.payment === null ? undefined : bankOf.get(entry.payment.checkAccountId);
+        if (entryId === undefined || bankLine === undefined || entry.payment === null || target === undefined) continue;
+        try {
+          const output = await call('import.bank_match', { bankAccountId: target.bankAccountId, transactionKey: `sevdesk:${entry.payment.transactionId}`, entryId, amount: bankLine.amount });
+          if (output['result'] === 'transaction_missing') problems.add('bank_match_transaction_missing', 'payment');
+          else bank.matches[output['result'] === 'created' ? 'created' : 'existing'] += 1;
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          problems.add(rejectedReason(error.code), 'payment');
+        }
+      }
+      log(`bank matches: ${bank.matches.created} created, ${bank.matches.existing} already there`);
+    }
 
     // nobody books on imported accounts
     const accounts = (await call('account.list', { activeOnly: true }))['accounts'] as Array<{ id: string; imported: boolean }>;
@@ -267,6 +363,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       accountsArchived: archived,
       yearsClosed,
       yearsLeftOpen: left,
+      ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
       problems: problems.list(),
     };
     await call('import.finish_run', { id: runId, status: 'completed', counts: summaryCounts(summary) });
@@ -295,6 +392,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     accountsArchived: summary.accountsArchived,
     yearsClosed: summary.yearsClosed,
     yearsLeftOpen: summary.yearsLeftOpen,
+    ...(summary.bank !== undefined && { bank: summary.bank }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }
