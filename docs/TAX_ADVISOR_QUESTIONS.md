@@ -1173,6 +1173,7 @@ code).
 | `building_maintenance` | 9150 | 33 | std | - |
 | `travel` | 9160 | 34 | std | Q-27 |
 | `vehicle_costs` | 9170 | 36 | nd | Q-31 |
+| `vehicle_costs_zero_emission` (0 g CO2/km, § 12 Abs 2 Z 2a UStG; cost limits open) | 9170 | 36 | std | Q-31 |
 | `rent_leasing` | 9180 | 37 | std | Q-26, Q-29 |
 | `commissions` | 9190 | 38 | std | Q-25 |
 | `license_fees` | 9190 | 38 | std | Q-25 |
