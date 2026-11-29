@@ -29,6 +29,7 @@ export const bankAccountOutput = z.object({
   currency: z.string(),
   ledgerAccountId: id,
   startDate: isoDate,
+  seamDate: isoDate.nullable(),
   csvMapping: z.record(z.string(), z.unknown()).nullable(),
   active: z.boolean(),
   createdAt: z.string(),
@@ -97,8 +98,9 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
         'Create a bank account (a current account, a card or PayPal account) in the base currency of the organization. ' +
         'The first bank account books to the existing account with the system role bank; every further one gets an asset account of its own (key bank.2, bank.3, ...) named like the bank account. ' +
         'The IBAN is optional (checked for layout and check digits, stored without spaces, unique per organization). ' +
-        'startDate: transactions before it are out of scope for the later statement import.',
-      input: z.object({ name: z.string().min(1).max(200), iban: z.string().max(60).nullable().optional(), startDate: isoDate }),
+        'startDate: transactions before it are stored by the statement import but are not open. ' +
+        'seamDate (optional): the day up to and including which the transactions come from an old system (statement format sevdesk); bank files then count only after it.',
+      input: z.object({ name: z.string().min(1).max(200), iban: z.string().max(60).nullable().optional(), startDate: isoDate, seamDate: isoDate.nullable().optional() }),
       output: z.object({ bankAccount: bankAccountOutput }),
       scope: 'bank:write',
       // Reversible in effect: deactivating it hides it again. The ledger account it created stays (accounts are never deleted).
@@ -127,7 +129,7 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
           while (taken.has(`bank.${n}`)) n += 1;
           ledgerAccountId = (await ledger.createAccount({ key: `bank.${n}`, name: input.name, kind: 'asset' })).id;
         }
-        const created = await repo.insert({ name: input.name, iban, currency: organization.baseCurrency, ledgerAccountId, startDate: input.startDate });
+        const created = await repo.insert({ name: input.name, iban, currency: organization.baseCurrency, ledgerAccountId, startDate: input.startDate, seamDate: input.seamDate ?? null });
         return { bankAccount: toOutput(created) };
       },
     }),
@@ -137,13 +139,17 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
     defineCommand({
       name: 'bank_account.update',
       description:
-        'Change a bank account: name, IBAN (null removes it), start date, active. What is left out stays. ' +
+        'Change a bank account: name, IBAN (null removes it), start date, seam date (null removes it), active. What is left out stays. ' +
+        'The seam date separates the transactions of an old system (up to and including it) from bank files (after it). ' +
+        'A change is refused while a stored transaction of a statement that is not discarded would lie on the wrong side of the new seam ' +
+        '(an old system transaction after it, a bank file transaction on or before it), and removing it is refused while a statement of the old system exists that is not discarded. ' +
         'Deactivating hides the bank account from new bookings; its ledger account and everything booked on it stay as they are.',
       input: z.object({
         id,
         name: z.string().min(1).max(200).optional(),
         iban: z.string().max(60).nullable().optional(),
         startDate: isoDate.optional(),
+        seamDate: isoDate.nullable().optional(),
         active: z.boolean().optional(),
       }),
       output: z.object({ bankAccount: bankAccountOutput }),
@@ -158,10 +164,13 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
         if (iban !== null && iban !== current.iban && (await repo.list()).some((account) => account.iban === iban)) {
           throw new LedgerError('duplicate_iban', `Another bank account has the IBAN ${iban}.`);
         }
+        const seamDate = input.seamDate === undefined ? current.seamDate : input.seamDate;
+        if (seamDate !== current.seamDate) await assertSeamCanMove(repo, current, seamDate);
         const updated = await repo.update(input.id, {
           name: input.name ?? current.name,
           iban,
           startDate: input.startDate ?? current.startDate,
+          seamDate,
           active: input.active ?? current.active,
         });
         return { bankAccount: toOutput(updated) };
@@ -180,6 +189,32 @@ export function registerBankAccountCommands(registry: CommandRegistry): void {
       handler: async (_input, context) => ({ bankAccounts: (await repository(context).list()).map(toOutput) }),
     }),
   );
+}
+
+/** The seam rules of ADR-0022, section 5; the database refuses the same cases (migration 0023). */
+async function assertSeamCanMove(repo: BankAccountRepository, account: BankAccount, seam: string | null): Promise<void> {
+  const found = await repo.seamConflicts(account.id, seam);
+  if (seam === null) {
+    if (found.oldSystemStatements > 0) {
+      throw new LedgerError(
+        'seam_in_use',
+        `The bank account "${account.name}" holds ${found.oldSystemStatements} statement${found.oldSystemStatements === 1 ? '' : 's'} of the old system that ${found.oldSystemStatements === 1 ? 'is' : 'are'} not discarded; they need the seam. Discard ${found.oldSystemStatements === 1 ? 'it' : 'them'} first (bank_statement.discard), then remove the seam.`,
+      );
+    }
+    return;
+  }
+  if (found.oldSystemAfter > 0) {
+    throw new LedgerError(
+      'seam_in_use',
+      `${found.oldSystemAfter} transaction${found.oldSystemAfter === 1 ? '' : 's'} of the old system lie${found.oldSystemAfter === 1 ? 's' : ''} after ${seam}. Move the seam to a later day, or discard the statement of the old system and import it again.`,
+    );
+  }
+  if (found.fileOnOrBefore > 0) {
+    throw new LedgerError(
+      'seam_in_use',
+      `${found.fileOnOrBefore} transaction${found.fileOnOrBefore === 1 ? '' : 's'} of bank files lie${found.fileOnOrBefore === 1 ? 's' : ''} on or before ${seam}. Move the seam to an earlier day, or discard the bank statement${found.fileOnOrBefore === 1 ? '' : 's'} and import ${found.fileOnOrBefore === 1 ? 'it' : 'them'} again.`,
+    );
+  }
 }
 
 function toOutput(account: BankAccount): z.output<typeof bankAccountOutput> {

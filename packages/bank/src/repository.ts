@@ -35,7 +35,10 @@ export type BankErrorCode =
   | 'already_linked'
   | 'link_not_found'
   | 'transfer_invalid'
-  | 'missing_system_account';
+  | 'missing_system_account'
+  | 'seam_needed'
+  | 'transaction_seam'
+  | 'statement_option_mismatch';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {
@@ -77,6 +80,12 @@ export interface BankStatementRecord {
   readonly addedCount: number | null;
   readonly duplicateCount: number | null;
   readonly skippedPending: number | null;
+  /** Entries of a bank file dated on or before the seam of the bank account (not stored); null while only uploaded. */
+  readonly skippedBeforeSeam: number | null;
+  /** Rows of an old system dated after the seam (not stored); null while only uploaded. */
+  readonly skippedAfterSeam: number | null;
+  /** Format `sevdesk`: the id of the check account of the old system whose rows this statement reads; null for the other formats. */
+  readonly sourceAccountRef: string | null;
   readonly status: StatementStatus;
   readonly warnings: readonly StatementWarning[];
   readonly createdAt: string;
@@ -92,6 +101,8 @@ export interface NewBankStatement {
   readonly periodTo: string | null;
   readonly openingBalance: number | null;
   readonly closingBalance: number | null;
+  /** Format `sevdesk` only: the check account whose rows are read. */
+  readonly sourceAccountRef?: string | null;
 }
 
 /** What the import found; the statement becomes `imported` with it. */
@@ -104,6 +115,8 @@ export interface StatementImportResult {
   readonly addedCount: number;
   readonly duplicateCount: number;
   readonly skippedPending: number;
+  readonly skippedBeforeSeam: number;
+  readonly skippedAfterSeam: number;
   readonly warnings: readonly StatementWarning[];
 }
 
@@ -235,6 +248,8 @@ export interface BankStatementRepository {
   /** Marks the statement (uploaded or imported) discarded and deletes the transactions it added. Returns how many were deleted. */
   discardStatement(id: string): Promise<{ readonly statement: BankStatementRecord; readonly deleted: number }>;
 
+  /** What a seam would break on a bank account (see `SeamConflicts` of the ledger); the database adapter answers for `bank_account.update`. */
+  seamConflicts(bankAccountId: string, seam: string | null): Promise<{ readonly oldSystemAfter: number; readonly fileOnOrBefore: number; readonly oldSystemStatements: number }>;
   /** Which of these dedupe keys the bank account has stored already. */
   existingKeys(bankAccountId: string, keys: readonly string[]): Promise<ReadonlySet<string>>;
   insertTransactions(inputs: readonly NewBankTransaction[]): Promise<readonly BankTransactionRecord[]>;

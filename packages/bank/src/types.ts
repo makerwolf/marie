@@ -1,4 +1,4 @@
-export type StatementFormat = 'camt.053.001.02' | 'camt.053.001.08' | 'csv';
+export type StatementFormat = 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk';
 
 export interface ParsedEntryDetail {
   /** Signed minor units; null when the bank gives no amount per detail. */
@@ -40,6 +40,8 @@ export interface ParsedStatement {
   closingBalance: number | null;
   entries: ParsedEntry[];
   skippedPending: number;
+  /** Rows of the file that could not be read, by reason (the `sevdesk` format); absent for the others. */
+  unreadable?: Readonly<Record<string, number>>;
 }
 
 export interface CsvMapping {

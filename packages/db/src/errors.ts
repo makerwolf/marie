@@ -7,7 +7,7 @@ interface PgError extends Error {
   constraint?: string;
 }
 
-const KNOWN: ReadonlySet<string> = new Set<LedgerErrorCode>(['period_closed', 'period_filed', 'unbalanced', 'not_a_draft', 'import_conflict', 'bank_account_invalid']);
+const KNOWN: ReadonlySet<string> = new Set<LedgerErrorCode>(['period_closed', 'period_filed', 'unbalanced', 'not_a_draft', 'import_conflict', 'bank_account_invalid', 'seam_in_use']);
 
 /** The links between bank transactions and entries (0019): what the guards say, as the codes of the bank commands. */
 const BANK_CODES: Readonly<Record<string, BankErrorCode>> = {
@@ -17,6 +17,7 @@ const BANK_CODES: Readonly<Record<string, BankErrorCode>> = {
   bank_match_entry_not_counting: 'entry_not_linkable',
   bank_match_ignored: 'transaction_ignored',
   bank_transaction_linked: 'transaction_linked',
+  bank_transaction_seam: 'transaction_seam',
 };
 
 /**

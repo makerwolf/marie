@@ -15,6 +15,7 @@ import {
   type BankAccountChanges,
   type BankAccountRepository,
   type NewBankAccount,
+  type SeamConflicts,
   type Account,
   type AccountMovement,
   type EntryStatus,
@@ -537,6 +538,16 @@ export class InMemoryImportRepository implements ImportRepository {
 
 export class InMemoryBankAccountRepository implements BankAccountRepository {
   readonly #accounts: BankAccount[] = [];
+  readonly #seamProbe: (bankAccountId: string, seam: string | null) => Promise<SeamConflicts>;
+
+  /** The statements live in another store: tests that need the seam rules wire the bank statements in as `seamProbe`. */
+  constructor(seamProbe: (bankAccountId: string, seam: string | null) => Promise<SeamConflicts> = async () => ({ oldSystemAfter: 0, fileOnOrBefore: 0, oldSystemStatements: 0 })) {
+    this.#seamProbe = seamProbe;
+  }
+
+  async seamConflicts(id: string, seam: string | null): Promise<SeamConflicts> {
+    return this.#seamProbe(id, seam);
+  }
 
   async list(): Promise<readonly BankAccount[]> {
     return [...this.#accounts];
@@ -553,7 +564,7 @@ export class InMemoryBankAccountRepository implements BankAccountRepository {
     if (this.#accounts.some((account) => account.ledgerAccountId === input.ledgerAccountId)) {
       throw new LedgerError('bank_account_invalid', 'Another bank account books to this ledger account.');
     }
-    const created: BankAccount = { ...input, id: randomUUID(), csvMapping: null, active: true, createdAt: new Date().toISOString() };
+    const created: BankAccount = { ...input, seamDate: input.seamDate ?? null, id: randomUUID(), csvMapping: null, active: true, createdAt: new Date().toISOString() };
     this.#accounts.push(created);
     return created;
   }
