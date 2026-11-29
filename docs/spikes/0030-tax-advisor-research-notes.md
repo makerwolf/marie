@@ -10,7 +10,10 @@ Not researched: Q-44, Q-45, Q-46 (they concern the data of the old system,
 not a legal rule).
 
 Method: five research agents, one per topic group, then a sixth that
-re-read the guideline margin numbers verbatim in the official Findok PDFs.
+re-read the guideline margin numbers verbatim in the official Findok PDFs,
+and a seventh that read documents the owner downloaded (forms E 1, E 1a,
+E 1a-K 2025, BGBl. II 466/2004, BMF pages on electronic receipts and the
+Registrierkassen handbook, VwGH decisions; group 7).
 The main session checked a sample at RIS on 2026-11-29: § 16 Abs 1 Z 2,
 § 12 Abs 1 Z 1 lit a and b, § 12 Abs 2 Z 2a UStG (quotes as in group 2 and
 5 below).
@@ -1784,3 +1787,190 @@ Late-filing surcharges, interest on back taxes (Nachforderungszinsen) and Säumn
 (c) § 16 corrections go into the period of the change: confirmed (Rz 2386); omitted corrections cannot be made up later.
 (d) Card payment flows out at the account debit: confirmed (EStR Rz 4624, VwGH 26.3.2025). Transfers: debit/value date (Rz 4625). Card receipts: at credit (Rz 4617).
 (e) 1,000 Euro GWG limit net if input tax deductible: confirmed (EStR Rz 740).
+
+---
+
+## Group 7: what the owner's official documents add
+
+Read 2026-11-29. [L] = read in these documents. [W] / [?] = not in these documents (from earlier research or unknown). German quotes are short; "S." is the page of the PDF as printed by the BMF/RIS.
+
+### Documents
+
+| Short name | Title | Version / date | Pages |
+|---|---|---|---|
+| E1 | BMF form E 1 (income tax return) 2025 | "E 1, Seite 2, Version vom 22.10.2025" | 9 |
+| E1a | BMF Beilage E 1a (sole proprietors, business income) 2025 | "Version vom 24.10.2025" | 6 |
+| E1a-K | BMF Beilage E 1a-K (Kleinbetriebe) 2025, with its own Erläuterungen (notes 1 to 42) | "Version vom 29.10.2025" | 8 |
+| PKW-VO | BGBl. II Nr. 466/2004, PKW-Angemessenheitsverordnung | issued 9.12.2004; RIS print signed 23.11.2017; no amendment visible in the print | 2 |
+| Beleg | "Elektronischer Beleg und digitale Belegmitnahme ab 1. Oktober 2026", BMF web page (source line: bmf.gv.at/public/top-themen/elektronischer-beleg.html) | no date on the page; printed 29.11.2026; text speaks of the change "mit 1. Oktober 2026" in § 132a BAO | 2 |
+| RK-Handbuch | BMF "Handbuch Registrierkassen in FinanzOnline" | "Stand: 7. Jänner 2021" (PDF made April 2021) | 65 |
+| VwGH 88/13/0063 | VwGH 8.2.1989, Rechtssatz only (GRS like 86/13/0039 of 11.11.1987) | RIS print, 2008 | 1 |
+| VwGH 89/13/0038 | VwGH 7.2.1990, full text (photographer; Vorerkenntnis 86/13/0039 not supplied) | RIS print, 2008 | 3 |
+| VwGH Ro 2021/13/0003 | VwGH 26.3.2025, seven Rechtssätze and full text (credit card, § 19 Abs 2 EStG) | in RIS since 22.4.2025, updated 19.5.2025; printed 29.11.2026 | 5 |
+| ebInterface page | e-Rechnung.gv.at, page "ebInterface" (rules for invoices to the public administration) | printed 29.11.2026; "Copyright 2026 BMF"; recommends ebInterface 4.3, 5.0, 6.0, 6.1 | 3 |
+
+---
+
+### Q-24 Foreign (EU, non-EU) revenue and line 9040
+
+**Finding.**
+- The 2025 forms have no line, tick box or note for revenue from foreign customers. The label of 9040 is not limited to domestic revenue: "Erträge/Betriebseinnahmen (Waren-/Leistungserlöse) ohne solche, die in einer Mitteilung gemäß §109a erfasst sind - EKR 40-44 - einschließlich Eigenverbrauch" (E1a S. 2, Z 18). It must always be filled: "Gegebenenfalls ist der Wert „0" einzutragen" (§ 61 Abs 5 BAO).
+- 9090 is labelled "Übrige Erträge/Betriebseinnahmen (z.B. Finanzerträge, Gewinnanteile aus einer stillen Beteiligung)" (E1a S. 2, Z 23). Service revenue from a foreign customer is not of that kind, so the form text points to 9040 and not to 9090. The E 2 phrase "im Inland erzielte" does not appear on any of the three forms [L].
+- E1a-K note 18 defines 9090 as all received business revenue "mit Ausnahme der in den Kennzahlen 9040, 9050 und 9060" (E1a-K S. 6). Same residual logic, no domestic/foreign split.
+- Adjacent, not the same thing: E1a S. 1 has a tick box (Z 16) "Entlastung von der Doppelbesteuerung auf Grund der Verordnung BGBl. II Nr. 474/2002", and E1a-K condition 6 excludes foreign business capital income. Neither concerns service revenue from foreign customers.
+
+**Sources.** E1a S. 1 (Z 16), S. 2 (Z 18, 19, 23); E1a-K S. 1 (condition 6), S. 2 (Part 3.2), S. 6 (note 18); E1 (only the carry-over of the result from E 1a / E 1a-K, S. 2).
+
+**Still open.** Whether the tax office accepts 9040 for EU and non-EU customers in every case: the forms contain no sentence on it. E 2 note 18.2 ("im Inland erzielte") is still unexplained; the forms themselves do not repeat it.
+
+**Effect on the earlier line.** Changes slightly, towards the template: "Open" becomes "Open in the guide, but the form wording of 9040 and 9090 supports 9040". Still not a confirmation.
+
+---
+
+### Q-25 Wording of 9190, 9210, 9230; software
+
+**Finding.** Form wording (E1a 2025):
+- 9190 (Z 38, S. 2): "Provisionen an Dritte, Lizenzgebühren" with "EKR 754-757, 748-749".
+- 9210 (Z 40, S. 2): "Buchwert abgegangener Anlagen" with "EKR 782".
+- 9230 (Z 53, S. 3): "In den obigen Kennzahlen nicht erfasste übrige Aufwendungen/Betriebsausgaben (ohne pauschalierte Betriebsausgaben), Kapitalveränderungen - Saldo (Bei USt-Bruttosystem: inkl. USt-Zahllast, jedoch ohne Kennzahl 9233)".
+- The words software, Abonnement, Cloud, Lizenz für Programme appear nowhere on E1a, E1a-K or E1 [L]. "Lizenzgebühren" in 9190 is the only candidate word; whether a SaaS subscription is a "Lizenzgebühr" in the sense of 9190 (EKR 748-749 is not explained in the documents) is not answered.
+- E1a-K has no 9190, 9200, 9210 or 9170; everything else lands in 9230 ("Übrige, in den obigen Kennzahlen nicht erfasste, Betriebsausgaben", Z 43, S. 3). So for an E 1a-K return, software, licences and book values of disposed assets all go to 9230 [L].
+
+**Sources.** E1a S. 2 and 3; E1a-K S. 3 (Z 43).
+
+**Still open.** Software and cloud subscriptions: 9190 vs 9230 stays an unconfirmed default (9230 is the safe residual). The content of EKR 748-749 / 754-757 is not in these documents (needs the Einheitskontenrahmen, not supplied).
+
+**Effect.** Confirms (wording of 9190, 9210, 9230 as in the template). Adds: the E 1a-K mapping needs a collapse of 9190/9200/9210/9170 into 9230.
+
+---
+
+### Q-27 9165, 9215, 9217
+
+**Finding.**
+- Wording (E1a): 9165 "Pauschale von 50% der Kosten einer Wochen-, Monats- oder Jahreskarte für Massenbeförderungsmittel" (Z 35, S. 2); 9215 "Kleines Arbeitsplatzpauschale (300 Euro für ein volles Wirtschaftsjahr)" (Z 42, S. 2); 9217 "Großes Arbeitsplatzpauschale (1.200 Euro für ein volles Wirtschaftsjahr)" (Z 44, S. 3). 9216 (ergonomic furniture, up to 300 Euro) is a third line with its own entries; 9275 (Arbeitszimmer) excludes 9215/9216/9217.
+- E1a-K notes give conditions. Note 25: "Wenn glaubhaft gemacht werden kann, dass die Karte im Wirtschaftsjahr auch für betriebliche Fahrten verwendet wurde, können 50% der Ausgaben ... als Betriebsausgabe berücksichtigt werden" (non-transferable pass). Note 28 (small): 300 Euro "wenn im Kalenderjahr andere Einkünfte aus einer aktiven Erwerbstätigkeit von mehr als 13.308 Euro erzielt wurden, für die außerhalb der Wohnung ein anderer Raum zur Verfügung steht"; pro rata 25 Euro per month; with several businesses only once, split by revenue. Note 30 (large): 1.200 Euro, 100 Euro per month, same sharing rule; both require that no other room is available for the business activity.
+- In E1a-K Part 2 (Kleinunternehmerpauschalierung) 9165, 9215, 9217 are deducted besides the flat rate (S. 4, note 1).
+
+**Sources.** E1a S. 2 and 3; E1a-K S. 2 to 3 (Z 25, 28, 29, 30), S. 4 (note 1), S. 7 (notes 25, 28, 30).
+
+**Still open.** Whether the annual form engine may compute them without user input: nothing in the forms forbids; the pass flat rate needs the booked pass costs and a plausibility statement ("glaubhaft"). The test of "other income from active work > 13 308 Euro" needs data MARIE does not hold (E 1 level).
+
+**Effect.** Confirms, and adds the conditions (13 308 Euro test, pro rata, once per person across businesses) that MARIE cannot know from its books.
+
+---
+
+### Q-28 E 1a-K: conditions, turnover limit, electronic transmission
+
+**Finding.**
+- German wording, E1a-K S. 1: the Beilage "muss an Stelle der Beilage E 1a verwendet werden", if profit is determined only by Kleinunternehmerpauschalierung (§ 17 Abs 3a) and no sale/closure, no Umgründung, no Übergangsgewinn, no Grundstücksentnahme. Otherwise it "kann an Stelle der Beilage E 1a verwendet werden, wenn folgende Voraussetzungen vorliegen":
+  1. full cash-basis calculation or a flat rate for independent/commercial income (not the Kleinunternehmer, agriculture or food-retail flat rates) -> only Part 3 to fill;
+  2. "Die Summe der Betriebseinnahmen ohne Anlagenerträge ... (Summe der Kennzahlen 9040, 9050 und 9090) hat ... 55.000 Euro (bei USt-Nettosystem) bzw. ... 66.000 Euro (bei USt-Bruttosystem) nicht überstiegen";
+  3. no sale/closure, Umgründung, Übergangsgewinn, Grundstücksentnahme;
+  4. no investment-related Gewinnfreibetrag claimed or recaptured;
+  5. domestic business capital income left with KESt (not in 9090);
+  6. no foreign business capital income;
+  7. no Substanzgewinne on business land at the special rate;
+  8. no Leitungsrechte/Hochwasserschutz income under the tariff option.
+  Footnotes 2 and 3 (S. 1): Nettosystem = VAT in neither revenue nor expense; Bruttosystem = incl. VAT; "Kleinunternehmer gemäß § 6 Abs. 1 Z 27 UStG 1994 müssen den Gewinn stets nach dem USt-Bruttosystem ermitteln".
+- The limit is therefore confirmed in German: 9040 + 9050 + 9090, 55 000 Euro net system / 66 000 Euro gross system, per calendar year. 9090 in the gross system includes VAT credits (E1a-K note 4, S. 5).
+- E1a-K has no block of corrections (no 9240, 9260, 9270, 9280 and so on) and fewer lines than E1a: missing 9140, 9142, 9150, 9170, 9190, 9200, 9210, 9258, 9233/9093 (the gross-system VAT is handled by notes 4/5). Car costs: note 24 puts "tatsächliche Kfz-Kosten ohne Kfz-Leasing und Kfz-AfA sowie Kilometergelder" into 9160, whereas E1a has 9170 for them. Line numbers (Z) differ from E1a.
+- Electronic transmission: only "Noch einfacher können Sie diese Erklärung papierlos über bmf.gv.at (FinanzOnline) einbringen. FinanzOnline ... bedarf keiner speziellen Software." (E1a-K S. 3; same on E1a). No mention of XML, upload files or interfaces.
+- All three forms are 2025; no 2026 version in the documents.
+
+**Sources.** E1a-K S. 1 (conditions, footnotes), S. 2 to 3 (Part 3), S. 3 (FinanzOnline sentence), S. 5 (note 4), S. 6 (note 18), S. 7 (note 24).
+
+**Still open.** XML transmission of E 1a-K (the documents say only FinanzOnline input); whether 2026 keeps limits and line numbers; whether the limit test uses the net or gross system when the person is a Kleinunternehmer (the footnote forces gross for § 6 Abs 1 Z 27 persons).
+
+**Effect.** Confirms the limit and moves it from [L] English aid to [L] German form. Adds: the eight conditions, that E 1a-K is mandatory for the pure Kleinunternehmer flat rate, that E 1a-K has a different line set (no correction block, car costs in 9160), and that the form does not mention XML.
+
+---
+
+### Q-30 (brief) 9200 / 9280
+
+**Finding.** E1a Z 39 (S. 2): 9200 "Werbe- und Repräsentationsaufwendungen, nicht in den Kennzahlen 9243 bis 9209 zu erfassenden Spenden, Trinkgelder" with "EKR 765-769". E1a Z 68 (S. 4): 9280 "Korrekturen zu Werbe- und Repräsentationsaufwendungen, Spenden, Trinkgelder (EKR 765-769) - Kennzahl 9200". So the form expects the booked amount in 9200 and the non-deductible part as a correction in 9280, which fits MARIE's "derive 9280 from the cap". The 50 % rule and the advertising-purpose proof are not on the forms (they are in E 2). E1a-K has neither 9200 nor 9280: there only the deductible part can be entered (into 9230); inference, not stated.
+
+**Still open.** Input tax (the actual core of Q-30): nothing in these documents.
+
+**Effect.** Confirms the 9200/9280 mechanics; adds the E 1a-K gap.
+
+---
+
+### Q-31 Cars: Angemessenheitsverordnung, input tax, E 1a lines
+
+**Finding.**
+- Legal basis of the VO: "Zu § 20 Abs. 1 Z 2 lit. b des Einkommensteuergesetzes 1988 ... und § 12 Abs. 1 Z 2 des Körperschaftsteuergesetzes 1988" (S. 1). It is an income tax and corporate tax rule only. It does not mention § 12 UStG, input tax or electric cars [L].
+- § 1: expenses for buying a passenger or combination car are appropriate only as far as "die Anschaffungskosten inklusive Umsatzsteuer und Normverbrauchsabgabe im Kalenderjahr 2004 34.000 Euro und ab dem Kalenderjahr 2005 40.000 Euro nicht übersteigen". Includes special equipment; separately valued special equipment is excluded; cost-dependent running costs are cut proportionally.
+- § 2: used cars bought within 5 years (60 months) of first registration: cut by the conditions at first registration if the new price less usual local discounts exceeds the limit; older than 5 years: actual acquisition cost counts.
+- § 3: leased cars: cut where the cost base of the lease rate at the start exceeds the limit; applies by analogy to rented cars unless rented for at most 21 days.
+- § 4: first applied to assessment 2004. No later amount in this print (RIS print of 2017).
+- Form lines (E1a 2025): 9130 depreciation (note E1a-K 21: "inklusive Kfz"), 9170 "Tatsächliche Kfz-Kosten (ohne AfA, Leasing und Kilometergeld)" (Z 36), 9180 rent/leasing (E1a-K note 26: "inklusive Kfz-Leasing"), 9160 travel costs incl. Kilometergeld, and correction lines 9240 (depreciation), 9260 "Korrekturen zu Kfz-Kosten" (Z 66), 9270 (rent/leasing). That is where an Angemessenheit cut belongs on E 1a (inference from the layout; no sentence on it). In E1a-K there are no correction lines; note 22 excludes "nicht schadstofffreie Kfz" from degressive depreciation.
+
+**Sources.** BGBl. II 466/2004 S. 1 to 2 (§§ 1 to 4); E1a S. 2 to 4; E1a-K S. 3, S. 6 to 7 (notes 21, 22, 24, 26).
+
+**Still open.** Whether "inklusive Umsatzsteuer" means the gross price also for a taxpayer who deducts the input tax (zero-emission cars under § 12 Abs 2 Z 2a UStG); the VO text says gross, the EStR treatment is not in these documents. Whether the VO was changed after 2004 (the 2017 print shows no change; no later check). Z 2a is not mentioned.
+
+**Effect.** Adds: the amount (40 000 Euro gross, incl. VAT and NoVA, from 2005), the scope (income tax only, no VAT link), the leasing and used-car rules. The earlier contradiction about Z 2a (electric cars) is unaffected: these documents are silent on it.
+
+---
+
+### Q-36 Electronic receipt, cash register, invoicing software
+
+**Finding.**
+- Beleg page: the change to § 132a BAO "tritt ... mit 1. Oktober 2026 in Kraft". The receipt must "unmittelbar im Zusammenhang mit der Barzahlung ... mit der Registrierkasse erstellt und signiert" be (so the duty is tied to cash payments recorded with a Registrierkasse). New: the receipt may be sent into the customer's sphere (e-mail, app) or be shown on a customer-facing screen to be taken away without moving; delivery is a "Bringschuld". No special format is required (PDF, text, XML allowed). "Die Art der Belegerteilung ist im elektronischen Aufzeichnungssystem zu dokumentieren." The customer or a tax officer can always demand a paper receipt, up to close of business of the same day, naming amount, date, time and item.
+- The page says nothing about card payments, invoicing software, exemptions for rare or small cash payments, or thresholds [L].
+- RK-Handbuch S. 4 (Stand 7.1.2021): "Die Registrierkassenpflicht ist die Verpflichtung, alle Bareinnahmen mit einer elektronischen Registrierkasse (elektronischem Aufzeichnungssystem) einzeln zu erfassen." and "Registrierkasse" is "jedes elektronische Aufzeichnungssystem, das zur Losungsermittlung bzw. Dokumentation einzelner Bareinnahmen eingesetzt wird"; also "serverbasierte Aufzeichnungssysteme" can serve. The handbook is a FinanzOnline registration manual (65 pages of screens and web services); it contains no word on card payments, invoicing programs, small cash amounts or the 15 000 / 7 500 Euro limits.
+- So both documents agree with the broad reading found earlier (Erlass section 3.1.3.3): a system "zur Dokumentation einzelner Bareinnahmen" is a candidate, whatever the product is called. That is an inference; neither document says that invoicing software counts.
+
+**Sources.** Beleg S. 1 to 2; RK-Handbuch S. 4 (section 1.2); S. 4 (section 1.1 legal basis: RKSV, § 131 Abs 1 Z 2, §§ 131a, 131b BAO).
+
+**Still open.** Whether MARIE (cash payment method on a payment, simple receipt) is an "electronic recording system"; duties for rare small cash payments (exemption thresholds, § 131 Abs 1 Z 2 lit c BAO); whether any receipt would have to be signed (RKSV) if MARIE were one. Not answered by these documents.
+
+**Effect.** Adds (new rules from 1.10.2026 on electronic receipts, relevant only if a register duty exists) and confirms the caution ("not a cash register" is no safe harbour). The handbook is dated 2021 and predates the 2026 changes, so it is weak evidence.
+
+---
+
+### Q-01 Photographer: artist or commercial
+
+**Finding.**
+- A photographer is not excluded as an artist: the VwGH "hat ... einem Fotografen die Fähigkeit zu künstlerischer Tätigkeit nicht schon grundsätzlich abgesprochen" (89/13/0038, S. 2).
+- Test: decisive is "ausschließlich die Art und Weise seiner Gestaltung" (88/13/0063, Rechtssatz, S. 1). Art if the work follows design principles typical of a full art subject (painting, sculpture, architecture), or is on the same level because it needs "eine vergleichbar weitreichende künstlerische Ausbildung und Begabung".
+- Delimitation from commercial Kunsthandwerk case by case by which component predominates (the artistic, "eigenschöpferischen" one, or the craft one); "persönliche Note und großes Können allein" do not make craft art (89/13/0038, S. 2).
+- Evidence accepted there: four expert opinions (photo archive of a museum, artists' association, museum of modern art, a sworn expert), and the authority's own look at the works: composition, orientation on painting, "Interpretation und nicht bloß Abbildung der Realität", artistic choices of light, contrast, crop, angle. Supporting indications "zur ABRUNDUNG DES GESAMTBILDES": exhibitions at home and abroad, purchases by museums and galleries, description as art in trade journals, membership in artists' associations. No single feature suffices; they must be seen together (S. 3). The assessment covered the whole activity of the years in dispute on a "repräsentativen Querschnitt" of works, so mixed activity (architecture photography and other photography) was judged as a whole (S. 3).
+- Legal basis in both: § 10 Abs 2 Z 8 UStG 1972 and § 22 Abs 1 Z 1 EStG 1972, versus § 23 Z 1 EStG 1972 (commercial). Old law; the later EStR (Rz 5417, 5237, 5238) are the current statement.
+- The earlier decision 86/13/0039 (Vorerkenntnis) is cited but not supplied.
+
+**Sources.** VwGH 88/13/0063 S. 1; VwGH 89/13/0038 S. 1 to 3.
+
+**Still open.** Whether the owner's work qualifies: a fact question. These documents give no list of photographic genres (portrait, event, product, wedding) that count or not; they are 1989/1990 and concern the 1972 acts.
+
+**Effect.** Confirms ("exception, case by case") and adds the criteria and the typical evidence, which the tax advisor can use as a checklist. Supports the owner's decision (artist rules off by default, tax code selectable).
+
+---
+
+### Q-38 Payment date of a card or cash receipt; Q-49 booking date or value date
+
+**Finding.** VwGH 26.3.2025, Ro 2021/13/0003 (income tax, § 19 Abs 2 EStG, case: credit card charges of an employee, deduction as Werbungskosten):
+- Outflow moment: when the amount left the person's assets and he lost the economic power of disposal (RS 2, from 92/14/0011). Due date is irrelevant (RS 6).
+- Credit card: at the time of the card payment there is no outflow yet; decisive is "die Abbuchung vom Girokonto des Steuerpflichtigen", as with transfer orders (RS 5; Entscheidungstext Rn 5). "Bis zum Zeitpunkt des Einzugs befinden sich die eingezogenen Beträge noch im Verfügungsbereich des Steuerpflichtigen" (RS 5). The merits: the card company pays the merchant first and recovers from the holder (RS 3).
+- General formula (RS 4): the act of performance is complete when the taxpayer "alles von seiner Seite Erforderliche getan hat"; the moment the result occurs is irrelevant. The court distinguishes a covered cheque, where handing over is the moment (VwGH 87/13/0147, Rn 6), because the account debit had failed for lack of cover here.
+- The decision does not decide: debit card or Bankomat (immediate debit), cash, value date versus booking date, receipts (inflow), VAT (§ 19 UStG), or the date on a receipt. The phrase "Abbuchung vom Girokonto" is not defined by booking or value date.
+- So for Q-38: a receipt marked "paid by card" is not paid on the document date if it is a credit card with later settlement; for an immediate debit the account debit day is the natural reading (inference). Cash: no source here.
+- For Q-49: supports the account debit as the outflow moment for card and transfer; says nothing about booking versus value date.
+
+**Sources.** Ro 2021/13/0003: Rechtssätze 2 to 6 and Entscheidungstext Rn 1 to 8 (S. 1 to 5).
+
+**Still open.** Value date versus booking date (outflow and inflow); inflows by card or transfer; debit card; cash payments; the VAT tax point of § 19 Abs 2 Z 1 lit b UStG, where the decision does not reach. It is also not stated in these documents that § 19 Abs 2 EStG governs § 4 Abs 3 cash-basis profit; the decision is a Werbungskosten case (the earlier research already links it to EStR Rz 4624).
+
+**Effect.** Confirms the line for Q-38 (credit card outflow at the account debit, not at document date); adds the cheque exception and the clean limits. Changes nothing for Q-49 (still open), only that "booking date" for outflows has support for credit cards and transfers.
+
+---
+
+### Q-13 VAT category for a service to an EU business (AE, K, O)
+
+**Finding.** The ebInterface page of e-Rechnung.gv.at contains no VAT category codes, no reverse-charge rule and no mapping to EN 16931. It lists special filling rules for invoices to the public administration (versions 4.3, 5.0, 6.0, 6.1; DocumentType values; mandatory order reference; at least one e-mail of the biller; Firmensitz, FN and court in FurtherIdentification; payment cards not supported; and so on). Nothing on VAT categories [L].
+
+**Sources.** ebInterface page S. 1 to 3.
+
+**Still open.** Everything the question asks: the Austrian assignment of AE/K/O stays unsourced; the Peppol-based reading (AE) stands as before [W]. Note for later: the page is about the syntax ebInterface for public buyers, which is not the syntax of MARIE's hybrid invoice (EN 16931 / Factur-X).
+
+**Effect.** Adds nothing on the question. No change to the earlier line. (Side note for MARIE if ebInterface output is ever planned: the filling rules above.)

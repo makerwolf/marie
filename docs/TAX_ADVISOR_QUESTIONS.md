@@ -120,7 +120,7 @@ The first user is the project owner, a sole proprietor in Austria:
   [?]); § 17 Abs 1 and 2 UStG [V] (conditions of cash-basis VAT).
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 1 and section 3 (T1);
   `docs/REQUIREMENTS_AT.md` 2.5, 3.1, 12 item 1, 13.
-- **Research 2026-11-29.** Confirms. EStR Rz 5417: photographer "idR Gewerbebetrieb, in Ausnahmefällen künstlerische Tätigkeit"; UStR Rz 1386 ties the 13 % rate to § 22 Z 1 lit a EStG. Whether the owner's work is artistic is a case-by-case question (EStR Rz 5237, 5238) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Confirms. EStR Rz 5417: photographer "idR Gewerbebetrieb, in Ausnahmefällen künstlerische Tätigkeit"; UStR Rz 1386 ties the 13 % rate to § 22 Z 1 lit a EStG. Whether the owner's work is artistic is a case-by-case question (EStR Rz 5237, 5238) [L]. Documents supplied by the owner: VwGH 89/13/0038 and 88/13/0063: a photographer can be an artist when the artistic part outweighs the craft part, judged by the design as in painting or architecture; personal style and skill alone do not suffice; evidence: expert opinions, works, exhibitions. A question of fact for the owner. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** A
 
 ### Q-02 Bookkeeping thresholds for independent professionals
@@ -381,7 +381,7 @@ The first user is the project owner, a sole proprietor in Austria:
   source (AE, K or O).
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 2
   item 9 and section 7; `docs/spikes/0001-hybrid-invoice.md`.
-- **Research 2026-11-29.** Partly. Peppol: AE with VATEX-EU-AE for reverse charge; K requires delivery data and is meant for intra-community supplies of goods; O forbids the buyer's VAT ID. This supports AE for the EU service, but no Austrian source assigns the code [W]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly. Peppol: AE with VATEX-EU-AE for reverse charge; K requires delivery data and is meant for intra-community supplies of goods; O forbids the buyer's VAT ID. This supports AE for the EU service, but no Austrian source assigns the code [W]. Documents supplied by the owner: The e-Rechnung.gv.at page on ebInterface has no VAT category mapping; unchanged. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-14 Goods supplies abroad and import VAT
@@ -584,7 +584,7 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Relies on.** E 2 2025 notes 18, 18.2 [L].
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U1 and
   section 7 ("Whether line 9040 covers revenue from foreign (EU) customers").
-- **Research 2026-11-29.** Open. E 2 note 18.2 says "im Inland erzielte" revenue; note 23.3 makes 9090 the residual line. No source confirms 9040 for foreign customers [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Open. E 2 note 18.2 says "im Inland erzielte" revenue; note 23.3 makes 9090 the residual line. No source confirms 9040 for foreign customers [L]. Documents supplied by the owner: The forms E 1a and E 1a-K 2025 do not limit 9040 to domestic revenue ("Waren-/Leistungserlöse ... EKR 40-44"), and 9090 is for other revenue such as financial income; the form text points to 9040. "Im Inland erzielte" appears only in E 2. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-25 Software subscriptions and licence fees: line 9230 or 9190; wording of 9190 and 9210
@@ -601,7 +601,7 @@ The first user is the project owner, a sole proprietor in Austria:
   [?].
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U3 and
   section 7; `docs/REQUIREMENTS_AT.md` 5.2, 12 item 11.
-- **Research 2026-11-29.** Partly. Wording of notes 38 (9190) and 40 (9210) now read and consistent with the template. Software is not mentioned anywhere, so 9230 stays an unconfirmed default [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly. Wording of notes 38 (9190) and 40 (9210) now read and consistent with the template. Software is not mentioned anywhere, so 9230 stays an unconfirmed default [L]. Documents supplied by the owner: Form E 1a 2025: 9190 "Provisionen an Dritte, Lizenzgebühren", 9210 "Buchwert abgegangener Anlagen"; software still not named. E 1a-K has no 9170, 9190, 9200 or 9210. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-26 Equipment rental (studio, lighting)
@@ -626,7 +626,7 @@ The first user is the project owner, a sole proprietor in Austria:
 - **MARIE assumes.** The form engine, not a category.
 - **Relies on.** E 2 2025 notes for lines 9165, 9215, 9217 [L].
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U7.
-- **Research 2026-11-29.** Confirms for 9215 and 9217 (flat amounts on the return). Line 9165 is 50 % of a real ticket expense, so the form engine needs the booked cost [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Confirms for 9215 and 9217 (flat amounts on the return). Line 9165 is 50 % of a real ticket expense, so the form engine needs the booked cost [L]. Documents supplied by the owner: E 1a-K notes 25, 28, 30 add conditions for 9165, 9215, 9217 (pro-rata monthly amounts, once across businesses). [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** C
 
 ### Q-28 E 1a for 2026 and the short form E 1a-K
@@ -647,7 +647,7 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/adr/0017-rules-by-date-and-imported-years.md` point 4;
   `docs/spikes/0011-at-chart-tax-codes-notes.md` section 3;
   `docs/OPEN_QUESTIONS.md` section 4.
-- **Research 2026-11-29.** Partly. No 2026 E 2 or E 1a exists yet; the structure document of 04.11.2026 lists additions only and has no own E 1a-K block. E 1a-K limit: 9040 + 9050 + 9090 at most 55 000 Euro (net) or 66 000 Euro (gross), read in the English aid only [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly. No 2026 E 2 or E 1a exists yet; the structure document of 04.11.2026 lists additions only and has no own E 1a-K block. E 1a-K limit: 9040 + 9050 + 9090 at most 55 000 Euro (net) or 66 000 Euro (gross), read in the English aid only [L]. Documents supplied by the owner: German form E 1a-K 2025 confirms the limit: 9040 + 9050 + 9090 at most 55 000 Euro (net) or 66 000 Euro (gross), with eight conditions; no correction lines; transmission via FinanzOnline, XML not mentioned. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-29 Recurring payments around the year end; prepayments
@@ -694,7 +694,7 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U2, F1, F3,
   section 7; `docs/REQUIREMENTS_AT.md` 5.2 ("partly deductible expenses"),
   12 item 11.
-- **Research 2026-11-29.** Partly. 50 % cap and proof of the advertising purpose confirmed (§ 20 Abs 1 Z 3 EStG; EStR Rz 4808 ff). UStR Rz 1925 to 1927 tie the input tax to the advertising purpose. "Full input tax at half deductibility" has only secondary support [L]/[S]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly. 50 % cap and proof of the advertising purpose confirmed (§ 20 Abs 1 Z 3 EStG; EStR Rz 4808 ff). UStR Rz 1925 to 1927 tie the input tax to the advertising purpose. "Full input tax at half deductibility" has only secondary support [L]/[S]. Documents supplied by the owner: Form E 1a: 9200 "Werbe- und Repräsentationsaufwendungen" and 9280 "Korrekturen ... Kennzahl 9200" confirm booked amount plus correction; nothing on input tax. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-31 Non-deductible input tax: passenger cars and presentation in E 1a
@@ -719,7 +719,7 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6 Q5
   and section 5 point 4; `docs/spikes/0011-at-chart-tax-codes-notes.md` F2,
   F3, F13, section 7, section 10; `docs/REQUIREMENTS_AT.md` 2.4 ("cars").
-- **Research 2026-11-29.** Partly, **one contradiction.** lit a and lit b as read. § 12 Abs 2 Z 2a UStG (checked at RIS): vehicles with 0 g CO2 per km "berechtigen nach den allgemeinen Vorschriften des § 12 zum Vorsteuerabzug" (UStR Rz 1984, 1985), so the default "not deductible" is wrong for electric cars. Non-deductible input tax is part of the cost (EStR Rz 740) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly, **one contradiction.** lit a and lit b as read. § 12 Abs 2 Z 2a UStG (checked at RIS): vehicles with 0 g CO2 per km "berechtigen nach den allgemeinen Vorschriften des § 12 zum Vorsteuerabzug" (UStR Rz 1984, 1985), so the default "not deductible" is wrong for electric cars. Non-deductible input tax is part of the cost (EStR Rz 740) [L]. Documents supplied by the owner: BGBl. II 466/2004 § 1: cars are appropriate up to 40 000 Euro "inklusive Umsatzsteuer und Normverbrauchsabgabe" (income tax only, no link to § 12 Abs 2 Z 2a UStG); E 1a corrections for cars are 9240, 9260, 9270. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-32 Low-value assets: limit net or gross
@@ -833,7 +833,7 @@ The first user is the project owner, a sole proprietor in Austria:
   invoicing application that records cash payments is such a system [?].
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T4);
   `docs/REQUIREMENTS_AT.md` 8, 12 item 9, 0a.
-- **Research 2026-11-29.** Partly, **needs an update.** Limits 15 000 / 7 500 Euro and "card on site counts as cash" confirmed. The cited decree BMF-AV Nr. 2/2026 is superseded (Erlass 175/2026); its section 3.1.3.3 says invoicing programs that record cash sales must meet § 131b BAO, so "MARIE is not a cash register" is no safe harbour by itself [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly, **needs an update.** Limits 15 000 / 7 500 Euro and "card on site counts as cash" confirmed. The cited decree BMF-AV Nr. 2/2026 is superseded (Erlass 175/2026); its section 3.1.3.3 says invoicing programs that record cash sales must meet § 131b BAO, so "MARIE is not a cash register" is no safe harbour by itself [L]. Documents supplied by the owner: BMF page on electronic receipts: from 1.10.2026 § 132a BAO allows receipts by e-mail, app or screen, for cash payments recorded in a cash register. Registrierkassen handbook (Stand 7.1.2021): a cash register is any system that records single cash receipts. Nothing on invoicing software or card payments; the caution stands. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ## 10. Booking incoming receipts
@@ -869,7 +869,7 @@ The first user is the project owner, a sole proprietor in Austria:
   the payment date.
 - **Relies on.** § 19 Abs 1, 2 EStG [L]; § 19 Abs 2 Z 1 lit b UStG [V].
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q4.
-- **Research 2026-11-29.** Income tax: a card payment flows out at "die Abbuchung vom Konto des Zahlers" (EStR Rz 4624, VwGH 26.3.2025), a card receipt is received at the credit (Rz 4617); not the document date. VAT side open [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Income tax: a card payment flows out at "die Abbuchung vom Konto des Zahlers" (EStR Rz 4624, VwGH 26.3.2025), a card receipt is received at the credit (Rz 4617); not the document date. VAT side open [L]. Documents supplied by the owner: VwGH 26.3.2025, Ro 2021/13/0003 (full text): a credit-card payment flows out at the debit of the giro account, not at the card payment. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
 ### Q-39 One entry per receipt or one per tax rate
@@ -901,7 +901,7 @@ The first user is the project owner, a sole proprietor in Austria:
   EStG and the tax point of § 19 Abs 2 Z 1 lit b UStG were not re-read for
   this question **[?]**.
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
-- **Research 2026-11-29.** Open. EStR Rz 4625 accepts the value date for outflows; nothing for inflows or for VAT [L]/[?]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Open. EStR Rz 4625 accepts the value date for outflows; nothing for inflows or for VAT [L]/[?]. Documents supplied by the owner: The same VwGH decision speaks of the "Abbuchung" without separating booking date and value date; still open. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** A
 
 ### Q-50 Bank fees deducted from an incoming payment
