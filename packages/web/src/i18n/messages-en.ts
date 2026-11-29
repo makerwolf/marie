@@ -343,7 +343,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.duplicate_account_key': 'An account with this key already exists.',
   'error.domain.duplicate_template_key': 'The chart of accounts contains a key twice.',
   'error.domain.duplicate_system_role': 'The chart of accounts assigns a system role twice.',
-  'error.domain.period_filed': 'This period is marked as submitted: bookings and reversals with VAT are locked until you start a correction under VAT.',
+  'error.domain.period_filed': 'This period is marked as submitted: bookings and reversals with VAT are locked until you start a correction under VAT. A credit note or refund is not a correction of that period: book it with its own date.',
   'error.domain.period_closed': 'This period is closed.',
   'error.domain.year_already_closed': 'This year is already closed.',
   'error.domain.filing_wrong_status': 'That is not possible in the current state of the filing.',

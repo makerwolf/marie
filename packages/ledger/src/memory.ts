@@ -58,7 +58,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       const date = line.tax.pointDate ?? entry.entryDate;
       const filing = this.#filings.submittedCovering(date);
       if (filing !== undefined) {
-        throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first.`);
+        throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first (an error); a credit note or refund is booked with its own date instead (ADR-0021).`);
       }
     }
   }
