@@ -45,14 +45,18 @@ function StatusWord({ doc }: { doc: Doc }) {
 
 // --- payment -----------------------------------------------------------------------------------------------------
 
-function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+/** One dialog for both directions: money received (`payment`) and money paid back (`refund`, ADR-0021). The refund texts live under `refund.*`, the rest is shared. */
+function PaymentDialog({ doc, onClose, mode = 'payment' }: { doc: Doc; onClose: () => void; mode?: 'payment' | 'refund' }) {
   const i18n = useI18n();
-  const { t, locale, date } = i18n;
+  const { locale, date } = i18n;
+  const refund = mode === 'refund';
+  const t = (key: string, values?: Record<string, string | number>): string => i18n.t((refund && i18n.has(`refund.${key}`) ? `refund.${key}` : `payment.${key}`) as 'payment.title', values);
+  const tAny = i18n.t;
   const client = useQueryClient();
   const titleId = useId();
   const [step, setStep] = useState<'form' | 'preview' | 'done'>('form');
   const [dateText, setDateText] = useState(isoToInput(todayIso()));
-  const [amountText, setAmountText] = useState(minorToInput(doc.openAmount, locale));
+  const [amountText, setAmountText] = useState(minorToInput(refund ? doc.paidAmount : doc.openAmount, locale));
   const [account, setAccount] = useState<'bank' | 'cash'>('bank');
   const [entry, setEntry] = useState<Entry | undefined>(undefined);
   const [warnings, setWarnings] = useState<CommandOutput<'invoice.record_payment'>['warnings']>([]);
@@ -66,7 +70,11 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   };
   const record = useMutation({
     mutationFn: async () => {
-      const result = await callCommand('invoice.record_payment', { id: doc.id, paymentDate: when.ok ? when.iso : todayIso(), amount: amount.ok ? amount.minor : 0, account });
+      const day = when.ok ? when.iso : todayIso();
+      const minor = amount.ok ? amount.minor : 0;
+      const result = refund
+        ? await callCommand('invoice.record_refund', { id: doc.id, refundDate: day, amount: minor, account })
+        : await callCommand('invoice.record_payment', { id: doc.id, paymentDate: day, amount: minor, account });
       const drafted = await callCommand('journal.get', { id: result.entry.id });
       return { result, drafted };
     },
@@ -97,7 +105,7 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const error = record.error ?? post.error;
   const periodLock = error instanceof ApiError && error.code === 'period_filed' && when.ok ? filings.data?.filings.find((filing) => filing.period.from <= when.iso && when.iso <= filing.period.to) : undefined;
   const busy = record.isPending || post.isPending || discard.isPending;
-  const amountError = amount.ok ? undefined : amount.code === 'empty' ? t('form.required') : amount.code === 'ambiguous' ? t('invoice.line.price.ambiguous') : t('invoice.line.price.invalid');
+  const amountError = amount.ok ? undefined : amount.code === 'empty' ? tAny('form.required') : amount.code === 'ambiguous' ? tAny('invoice.line.price.ambiguous') : tAny('invoice.line.price.invalid');
 
   return (
     <Dialog
@@ -109,40 +117,40 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         step === 'form' ? (
           <div className="cluster">
             <button type="submit" form="payment-form" className="btn btn-primary" disabled={busy || !when.ok || !amount.ok}>
-              {t('payment.toPreview')}
+              {t('toPreview')}
             </button>
             <button type="button" className="btn" onClick={onClose}>
-              {t('common.cancel')}
+              {tAny('common.cancel')}
             </button>
           </div>
         ) : step === 'preview' && entry !== undefined ? (
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post.mutate(entry.id)} data-testid="post-payment">
-              {t('payment.post')}
+              {t('post')}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
-              {t('payment.discard')}
+              {t('discard')}
             </button>
             <button type="button" className="btn btn-quiet" onClick={onClose}>
-              {t('book.later')}
+              {tAny('book.later')}
             </button>
           </div>
         ) : (
           <div className="cluster">
             {entry !== undefined && (
               <Link to="/journal/$entryId" params={{ entryId: entry.id }} className="btn" onClick={onClose}>
-                {t('book.toEntry')}
+                {tAny('book.toEntry')}
               </Link>
             )}
             <button type="button" className="btn btn-primary" onClick={onClose}>
-              {t('common.close')}
+              {tAny('common.close')}
             </button>
           </div>
         )
       }
     >
       <div className="stack">
-        <h2 id={titleId}>{step === 'form' ? t('payment.title') : step === 'preview' ? t('payment.preview.title') : t('payment.done.title')}</h2>
+        <h2 id={titleId}>{step === 'form' ? t('title') : step === 'preview' ? t('preview.title') : t('done.title')}</h2>
         {step === 'form' && (
           <form
             id="payment-form"
@@ -159,43 +167,43 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
                 {periodLock !== undefined && (
                   <p data-testid="payment-period-link">
                     <Link to="/vat/$kind/$year/$number" params={periodParams(periodRefOf(periodLock))} onClick={onClose}>
-                      {t('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
+                      {tAny('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
                     </Link>
                   </p>
                 )}
               </div>
             )}
-            <DateField label={t('payment.date')} text={dateText} onTextChange={setDateText} required />
+            <DateField label={t('date')} text={dateText} onTextChange={setDateText} required />
             <div className="field">
-              <label htmlFor="payment-amount">{t('payment.amount')}</label>
+              <label htmlFor="payment-amount">{t('amount')}</label>
               <input id="payment-amount" className="input" inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} aria-invalid={amountError === undefined ? undefined : true} style={{ maxWidth: '12rem' }} />
-              <div className="hint">{t('payment.amount.hint', { open: i18n.money(doc.openAmount, doc.currency) })}</div>
+              <div className="hint">{t('amount.hint', { open: i18n.money(refund ? doc.paidAmount : doc.openAmount, doc.currency) })}</div>
               {amountError !== undefined && <div className="field-error">{amountError}</div>}
             </div>
             <fieldset>
-              <legend>{t('book.account')}</legend>
+              <legend>{tAny('book.account')}</legend>
               <div className="stack-sm">
                 {(['bank', 'cash'] as const).map((value) => (
                   <label key={value} className="choice">
                     <input type="radio" name="payment-account" checked={account === value} onChange={() => setAccount(value)} />
-                    <span>{t(`book.account.${value}`)}</span>
+                    <span>{tAny(`book.account.${value}` as 'book.account.bank')}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <p className="hint">{t('payment.draftNote')}</p>
+            <p className="hint">{t('draftNote')}</p>
           </form>
         )}
         {step === 'preview' && entry !== undefined && (
           <div className="stack">
             <Alert kind="info" live={false}>
-              <span>{t('payment.preview.lead')}</span>
+              <span>{t('preview.lead')}</span>
             </Alert>
             {warnings.length > 0 && (
-              <Alert kind="warn" title={t('book.warnings.title')}>
+              <Alert kind="warn" title={tAny('book.warnings.title')}>
                 <ul className="stack-sm" data-testid="payment-warnings">
                   {warnings.map((warning, position) => (
-                    <li key={`${warning.code}-${position}`}>{i18n.has(`book.warning.${warning.code}`) ? t(`book.warning.${warning.code}` as 'book.warnings.title', { line: warning.lineIndex + 1 }) : warning.message}</li>
+                    <li key={`${warning.code}-${position}`}>{i18n.has(`book.warning.${warning.code}`) ? tAny(`book.warning.${warning.code}` as 'book.warnings.title', { line: warning.lineIndex + 1 }) : warning.message}</li>
                   ))}
                 </ul>
               </Alert>
@@ -206,14 +214,14 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
             <EntryLines entry={entry} />
             {post.error !== null && (
               <div className="stack-sm">
-                <Alert kind="error" title={t('book.postFailed.title')}>
-                  <span>{t('payment.postFailed.body')}</span>
+                <Alert kind="error" title={tAny('book.postFailed.title')}>
+                  <span>{t('postFailed.body')}</span>
                 </Alert>
                 <ErrorNotice error={post.error} />
                 {periodLock !== undefined && (
                   <p data-testid="payment-period-link">
                     <Link to="/vat/$kind/$year/$number" params={periodParams(periodRefOf(periodLock))} onClick={onClose}>
-                      {t('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
+                      {tAny('lock.openPeriod', { period: periodName(i18n, periodRefOf(periodLock), periodLock.period.from) })}
                     </Link>
                   </p>
                 )}
@@ -224,7 +232,7 @@ function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         {step === 'done' && entry !== undefined && (
           <div className="stack">
             <Alert kind="ok" live={false}>
-              <span>{t('payment.done.body')}</span>
+              <span>{t('done.body')}</span>
             </Alert>
             <EntryLines entry={entry} />
           </div>
@@ -310,6 +318,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const canWrite = useCan('invoices:write');
   const navigate = useNavigate();
   const [paying, setPaying] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const contact = useQuery(commandQuery('contact.get', { id: doc.contactId }, 30_000));
   const [downloading, setDownloading] = useState(false);
@@ -365,6 +374,11 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
             {open && !isCancellation && canPay && (
               <button type="button" className="btn btn-primary" onClick={() => setPaying(true)} data-testid="record-payment">
                 {t('payment.button')}
+              </button>
+            )}
+            {(doc.status === 'partly_paid' || doc.status === 'paid') && !isCancellation && canPay && doc.paidAmount > 0 && (
+              <button type="button" className="btn" onClick={() => setRefunding(true)} data-testid="record-refund">
+                {t('refund.button')}
               </button>
             )}
             {doc.pdfFileId !== null && <SendAction id={doc.id} number={doc.number} kind={isCancellation ? 'cancellation' : 'invoice'} />}
@@ -593,6 +607,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         <InvoiceProtocol invoiceId={doc.id} />
       </div>
       {paying && <PaymentDialog doc={doc} onClose={() => setPaying(false)} />}
+      {refunding && <PaymentDialog doc={doc} mode="refund" onClose={() => setRefunding(false)} />}
       {cancelling && <CancelDialog doc={doc} onClose={() => setCancelling(false)} />}
     </>
   );

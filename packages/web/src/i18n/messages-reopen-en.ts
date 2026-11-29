@@ -92,6 +92,7 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'protocol.event.invoice.reopen': 'Reopened (version {revision} is being replaced)',
   'protocol.event.invoice.reopen.cancel': 'Version {revision} restored, changes discarded',
   'protocol.event.invoice.record_payment': 'Payment recorded',
+  'protocol.event.invoice.record_refund': 'Refund recorded',
   'protocol.event.invoice.cancel': 'Cancelled',
   'protocol.event.other': 'Change ({command})',
   'protocol.detail.reason': 'Reason: {reason}',

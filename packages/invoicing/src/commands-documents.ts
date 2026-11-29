@@ -642,7 +642,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       description:
         'Cancel an issued invoice: issues a cancellation document with its own number (series "cancellation") that names the original number and date, mirrors the lines with negated amounts, ' +
         'is linked both ways and has its own PDF. The original becomes cancelled. Refused while payments are recorded on the invoice: reverse them first (journal.reverse for a posted payment, ' +
-        'journal.draft.discard for a draft), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing.',
+        'journal.draft.discard for a draft) or pay everything back with invoice.record_refund (posted refunds that net the payments to zero), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing.',
       input: z.object({ id, reason: z.string().trim().min(1).max(500).optional(), issueDate: isoDate.optional(), acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
       output: z.object({ cancellation: documentOutput, original: documentOutput }),
       scope: 'invoices:issue',
@@ -687,10 +687,11 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     if (original.status === 'draft') throw new InvoicingError('wrong_status', 'A draft is discarded (invoice.draft.discard), not cancelled.');
     if (original.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again or restore it (invoice.reopen.cancel) before cancelling it.');
     if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
-    if (original.payments.some((payment) => payment.state !== 'reversed')) {
+    const live = original.payments.filter((payment) => payment.state !== 'reversed');
+    if (live.some((payment) => payment.state === 'draft') || live.reduce((sum, payment) => sum + payment.amount, 0) !== 0) {
       throw new InvoicingError(
         'has_payments',
-        'Payments are recorded on this invoice. Reverse the posted payment entries (journal.reverse) or discard the draft ones (journal.draft.discard) first; then cancel the invoice.',
+        'Payments are recorded on this invoice. Pay back what was paid in full (invoice.record_refund, then post it), or reverse the posted payment entries (journal.reverse) or discard the draft ones (journal.draft.discard) first; then cancel the invoice.',
       );
     }
     if (original.organizationSnapshot === null || original.contactSnapshot === null || original.number === null) {

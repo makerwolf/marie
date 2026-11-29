@@ -80,6 +80,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'invoice_policy.get': ['invoices:read', 'read'],
       'invoice_policy.set': ['invoices:issue', 'irreversible'],
       'invoice.record_payment': ['ledger:write', 'draft'],
+      'invoice.record_refund': ['ledger:write', 'draft'],
     });
   });
 
@@ -384,6 +385,82 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const contact = await newContact();
       const out = await draft(contact['id']);
       expect(await refused(env, 'invoice.record_payment', { id: out['id'], paymentDate: '2026-06-03', amount: 100, account: 'bank' })).toMatchObject({ code: 'wrong_status' });
+    });
+  });
+
+  describe('refunds (ADR-0021)', () => {
+    const entryLines = (entry: Record<string, any>) => entry['lines'] as Array<{ accountId: string; amount: number; tax?: { baseAmount: number; amount: number; pointDate: string } }>;
+    async function paidInvoice() {
+      const invoice = await run(env, 'invoice.issue', { id: (await draft((await newContact())['id']))['id'] });
+      const paid = await run(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-03', amount: 1200_00, account: 'bank' });
+      await run(env, 'journal.post', { id: paid['entry'].id });
+      return invoice;
+    }
+    const refund = (id: string, amount: number, refundDate = '2026-07-08') => run(env, 'invoice.record_refund', { id, refundDate, amount, account: 'bank' });
+    const status = async (id: string) => (await run(env, 'invoice.get', { id }))['document'];
+
+    it('books negative income and VAT with the refund date as tax point; the status follows the posting (paid, partly paid, issued)', async () => {
+      const invoice = await paidInvoice();
+      const first = await refund(invoice['id'], 600_00);
+      expect(first['payment']).toMatchObject({ amount: -600_00, state: 'draft', allocation: [{ position: 1, net: -500_00, tax: -100_00, gross: -600_00 }] });
+      expect(first['entry']).toMatchObject({ status: 'draft', sourceType: 'document' });
+      const taxed = entryLines(first['entry']).find((line) => line.tax !== undefined);
+      expect(taxed?.tax).toMatchObject({ baseAmount: -500_00, amount: -100_00, pointDate: '2026-07-08' });
+      // income is debited (it falls), the money is credited
+      expect(entryLines(first['entry']).find((line) => line.accountId === incomeId)?.amount).toBe(500_00);
+      // a draft refund changes nothing yet
+      expect(await status(invoice['id'])).toMatchObject({ status: 'paid', paidAmount: 1200_00 });
+      await run(env, 'journal.post', { id: first['entry'].id });
+      expect(await status(invoice['id'])).toMatchObject({ status: 'partly_paid', paidAmount: 600_00, openAmount: 600_00 });
+      // too much: only 600,00 is left to pay back
+      expect(await refused(env, 'invoice.record_refund', { id: invoice['id'], refundDate: '2026-07-09', amount: 600_01, account: 'bank' })).toMatchObject({ code: 'overrefund' });
+      const rest = await refund(invoice['id'], 600_00, '2026-07-09');
+      await run(env, 'journal.post', { id: rest['entry'].id });
+      expect(await status(invoice['id'])).toMatchObject({ status: 'issued', paidAmount: 0, openAmount: 1200_00 });
+      expect(await refused(env, 'invoice.record_refund', { id: invoice['id'], refundDate: '2026-07-10', amount: 1, account: 'bank' })).toMatchObject({ code: 'wrong_status' });
+    });
+
+    it('a draft refund reserves its share; discarding or reversing it gives the status back; an unpaid or draft invoice has nothing to refund', async () => {
+      const invoice = await paidInvoice();
+      const draftRefund = await refund(invoice['id'], 1000_00);
+      expect(await refused(env, 'invoice.record_refund', { id: invoice['id'], refundDate: '2026-07-09', amount: 300_00, account: 'bank' })).toMatchObject({ code: 'overrefund' });
+      await run(env, 'journal.draft.discard', { id: draftRefund['entry'].id });
+      const again = await refund(invoice['id'], 1200_00);
+      await run(env, 'journal.post', { id: again['entry'].id });
+      expect((await status(invoice['id']))['status']).toBe('issued');
+      await run(env, 'journal.reverse', { id: again['entry'].id });
+      expect((await status(invoice['id']))['status']).toBe('paid');
+      const unpaid = await run(env, 'invoice.issue', { id: (await draft((await newContact())['id']))['id'] });
+      expect(await refused(env, 'invoice.record_refund', { id: unpaid['id'], refundDate: '2026-07-09', amount: 100, account: 'bank' })).toMatchObject({ code: 'wrong_status' });
+    });
+
+    it('a paid invoice that was paid back in full can be cancelled; a draft or partial refund blocks it', async () => {
+      const invoice = await paidInvoice();
+      const part = await refund(invoice['id'], 200_00);
+      expect(await refused(env, 'invoice.cancel', { id: invoice['id'] })).toMatchObject({ code: 'has_payments' });
+      await run(env, 'journal.post', { id: part['entry'].id });
+      const rest = await refund(invoice['id'], 1000_00, '2026-07-09');
+      expect(await refused(env, 'invoice.cancel', { id: invoice['id'] })).toMatchObject({ code: 'has_payments' });
+      await run(env, 'journal.post', { id: rest['entry'].id });
+      expect((await run(env, 'invoice.cancel', { id: invoice['id'] }))['original']['status']).toBe('cancelled');
+    });
+
+    it('takes the refund date as the tax point: allowed after the period of the payment was submitted, refused in a submitted period of the refund', async () => {
+      const invoice = await paidInvoice();
+      const other = await paidInvoice();
+      const form = austria.forms.versions('2026-06-10').find((version) => version.purpose === 'periodic_vat_return') as { formKey: string; version: string };
+      const file = async (start: string, end: string) => {
+        const filing = await env.filings.create({ formKey: form.formKey, formVersion: form.version, periodKind: 'month', periodStart: start, periodEnd: end, lines: [], summary: [], diagnostics: { problems: [] } as never, correctsFilingId: null, actor: { type: 'user', id: 'u1' } });
+        await env.filings.markSubmitted(filing.id, { submittedOn: '2026-07-10', actor: { type: 'user', id: 'u1' } });
+      };
+      await file('2026-06-01', '2026-06-30');
+      // reversing the payment would land in June (refused); a refund in July does not
+      const ok = await refund(invoice['id'], 1200_00, '2026-07-08');
+      expect(ok['entry']['lines'].find((line: { tax?: unknown }) => line.tax !== undefined).tax.pointDate).toBe('2026-07-08');
+      await run(env, 'journal.post', { id: ok['entry'].id });
+      expect((await status(invoice['id']))['status']).toBe('issued');
+      expect(await refused(env, 'invoice.record_refund', { id: invoice['id'], refundDate: '2026-06-20', amount: 1, account: 'bank' })).toMatchObject({ code: 'wrong_status' });
+      expect(await refused(env, 'invoice.record_refund', { id: other['id'], refundDate: '2026-06-20', amount: 100_00, account: 'bank' })).toMatchObject({ code: 'period_filed' });
     });
   });
 

@@ -165,7 +165,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     const { record } = stored;
     if (record.type === 'estimate' || record.status === 'draft' || record.status === 'cancelled' || record.status === 'reopened') return record.status;
     const paid = paidOf(payments);
-    return paid === 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
+    return paid <= 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
   }
 
   async function detail(stored: StoredDocument): Promise<DocumentDetail> {
@@ -457,6 +457,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async linkCancellation(cancellationId, invoiceId) {
       const original = documentRows.get(invoiceId);
       if (original === undefined) throw new InvoicingError('not_found', `No document ${invoiceId}.`);
+      const rows = (await paymentsOf(original)).filter((row) => row.state !== 'reversed');
+      if (rows.some((row) => row.state === 'draft') || rows.reduce((sum, row) => sum + row.amount, 0) !== 0) {
+        throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first (or pay back what was paid in full).');
+      }
       links.push({ from: cancellationId, to: invoiceId, relation: 'cancels' });
       original.record = { ...original.record, status: 'cancelled' };
     },
@@ -482,6 +486,16 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async addPayment(input) {
       const stored = documentRows.get(input.documentId);
       if (stored === undefined) throw new InvoicingError('not_found', `No document ${input.documentId}.`);
+      // the database triggers (0011, 0020) enforce the same: a refund goes on a paid or partly paid invoice and stays within what is paid
+      const existing = await paymentsOf(stored);
+      const status = await statusOf(stored, existing);
+      if (input.amount < 0) {
+        const refundable = existing.filter((row) => row.state === 'posted' || (row.state === 'draft' && row.amount < 0)).reduce((sum, row) => sum + row.amount, 0);
+        if (status !== 'partly_paid' && status !== 'paid') throw new InvoicingError('wrong_status', 'A refund is recorded on a partly paid or paid invoice.');
+        if (refundable + input.amount < 0) throw new InvoicingError('overrefund', `The refund (${-input.amount}) is more than the posted payments less refunds cover (${refundable}).`);
+      } else if (status !== 'issued' && status !== 'partly_paid') {
+        throw new InvoicingError('wrong_status', 'A payment is recorded on an issued, unpaid or partly paid invoice.');
+      }
       const payment = { id: id(), documentId: input.documentId, journalEntryId: input.journalEntryId, paymentDate: input.paymentDate, amount: input.amount, role: input.role, bankAccountId: input.bankAccountId, allocation: input.allocation, createdAt: now().toISOString() };
       stored.payments.push(payment);
       return { ...payment, state: 'draft' as const };

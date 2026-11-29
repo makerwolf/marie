@@ -78,6 +78,8 @@ export function translateInvoicingDbError(error: unknown): unknown {
       return new InvoicingError('number_sequence_invalid', message);
     case 'overpayment':
       return new InvoicingError('overpayment', message);
+    case 'overrefund':
+      return new InvoicingError('overrefund', message);
     case 'has_payments':
       return new InvoicingError('has_payments', message);
     case 'document_totals':
