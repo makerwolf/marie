@@ -453,6 +453,52 @@ describe('booking a payment to the tax office', () => {
   });
 });
 
+describe('booking a transfer to a transaction on a second bank account', () => {
+  const SECOND = { ...ACCOUNT, id: 'ba-2', name: 'Sparkonto', iban: 'AT483200000012345864', ledgerAccountId: 'a-savings' };
+  const entry = { id: 'e-transfer', entryDate: '2026-03-05', description: 'Umbuchung', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [{ accountId: 'a-bank', amount: -450, currency: 'EUR' }, { accountId: 'a-savings', amount: 450, currency: 'EUR' }] };
+  const debit = transaction({ id: 'tx-2', amount: -450, openAmount: -450, counterpartyName: 'Sparkonto', remittance: 'Umbuchung' });
+  const counterpart = (overrides: Record<string, unknown> = {}) => transaction({ id: 'tx-3', bankAccountId: 'ba-2', amount: 450, openAmount: 450, counterpartyName: 'Girokonto', remittance: 'Eingang', ...overrides });
+
+  it('offers only the open opposite movement of the other account and books the transfer against it', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT, SECOND] }),
+        'POST /api/commands/bank_transaction.list': () =>
+          ok({
+            transactions: [
+              debit,
+              counterpart(),
+              counterpart({ id: 'tx-4', amount: 450, openAmount: 100, remittance: 'schon teilweise zugeordnet' }),
+              counterpart({ id: 'tx-5', amount: 460, openAmount: 460, remittance: 'anderer Betrag' }),
+              transaction({ id: 'tx-6', amount: 450, openAmount: 450, remittance: 'gleiches Konto' }),
+            ],
+            nextAfterId: null,
+            accounts: [SUMMARY],
+          }),
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: debit }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -450, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.book': () => ok({ transaction: transaction({ id: 'tx-2', state: 'drafted', amount: -450, matchedAmount: -450, openAmount: 0 }), entry, otherTransaction: transaction({ id: 'tx-3', bankAccountId: 'ba-2', state: 'drafted', amount: 450, matchedAmount: 450, openAmount: 0 }), warnings: [] }),
+        'POST /api/commands/journal.get': () => ok(entry),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-2');
+    await user.click(await screen.findByTestId('book-without-toggle'));
+    await user.click(screen.getByRole('radio', { name: /Umbuchung/u }));
+    const candidates = await screen.findByRole('list', { name: 'Passende Bewegungen auf anderen Bankkonten' });
+    expect(within(candidates).getAllByRole('radio')).toHaveLength(1);
+    expect(within(candidates).getByText('Sparkonto')).toBeInTheDocument();
+    expect(screen.getByTestId('book-submit')).toBeDisabled();
+
+    await user.click(within(candidates).getByRole('radio'));
+    await user.click(screen.getByTestId('book-submit'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({ id: 'tx-2', booking: { kind: 'transfer', to: { transactionId: 'tx-3' } } });
+  });
+});
+
 describe('importing a statement', () => {
   const CSV_PREVIEW = {
     format: 'csv',
