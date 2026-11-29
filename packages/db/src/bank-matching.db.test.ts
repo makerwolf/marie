@@ -219,6 +219,16 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect((await run(orgs.main, 'bank_statement.discard', { id: statementId }))['deletedTransactions']).toBe(1);
     });
 
+    it('a payment to the tax office splits into a VAT line and a private line, and the draft can be discarded', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-05-18', amount: -250_00 }]);
+      const id = (tx as { id: string }).id;
+      const booked = await run(orgs.main, 'bank_transaction.book', { id, booking: { kind: 'tax_office', vatAmount: 100_00 } });
+      expect(booked['entry'].lines.map((l: { amount: number }) => l.amount)).toEqual([-250_00, 100_00, 150_00]);
+      expect(await view(orgs.main, id)).toMatchObject({ state: 'drafted' });
+      await run(orgs.main, 'journal.draft.discard', { id: booked['entry'].id });
+      expect(await view(orgs.main, id)).toMatchObject({ state: 'open', links: [] });
+    });
+
     it('a transfer between two bank accounts links both transactions to the one entry', async () => {
       const [out] = await importRows(orgs.main, banks.main.id, [{ date: '2026-05-16', amount: -300_00 }]);
       const [arrives] = await importRows(orgs.main, banks.second.id, [{ date: '2026-05-17', amount: 300_00 }]);

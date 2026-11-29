@@ -44,6 +44,19 @@ Screens are not built yet.
 - The IBAN of a contact is not stored: "IBAN known" is derived from earlier
   posted matches by a query.
 
+## Payments to the tax office (Q-51)
+
+- `bank_transaction.book` with `{kind: "tax_office", vatAmount?}` books a
+  payment or a refund: the VAT part as a plain line on `vat_payable`, the
+  rest on `private` (income tax and its prepayments are not deductible,
+  § 20 Abs 1 Z 6 EStG), no tax lines, so no U 30 figure is touched.
+- Limits: `vat_input` is not cleared (the VAT position is the balance of both
+  accounts); under the gross method the VAT part is not yet taken out of any
+  profit report (under the net method it is neither income nor expense,
+  EStR Rz 759); one transfer that covers other taxes (for example payroll
+  or social insurance contributions) lands in the private part. Not
+  reviewed by a tax advisor.
+
 ## Known limits
 
 - Not tested with a real bank file. The camt layout comes from the
@@ -61,8 +74,7 @@ Screens are not built yet.
   at the same moment could deadlock; not tested.
 - The retention period of a statement file is the country's rule for
   receipts; there is no rule of its own.
-- Not built (ADR-0020, open points): payments to the tax office (Q-51),
-  fees deducted from an incoming payment (Q-50), one transaction for the
+- Not built (ADR-0020, open points): fees deducted from an incoming payment (Q-50), one transaction for the
   sum of several invoices, cash discounts, a receipt paid in instalments,
   the ledger balance beside the bank balance. Booking date versus value
   date is open (Q-49).

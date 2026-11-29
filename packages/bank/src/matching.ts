@@ -163,6 +163,11 @@ const bookingSpec = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('private'), description: z.string().min(1).max(500).optional() }),
   z.object({ kind: z.literal('transfer'), to: transferTarget, description: z.string().min(1).max(500).optional() }),
+  z.object({
+    kind: z.literal('tax_office'),
+    vatAmount: z.int().min(0).optional().describe('The part of the transaction that is VAT, positive, in minor units; default: all that is left of the transaction.'),
+    description: z.string().min(1).max(500).optional(),
+  }),
 ]);
 
 export function registerBankMatchingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -303,6 +308,9 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '{kind: "private", description?}: a plain entry between the bank account and the private account (a private withdrawal or deposit), without tax lines. ' +
         '{kind: "transfer", to}: a plain entry between two money accounts. to is {transactionId} (a transaction on another bank account with the opposite amount, whose whole amount is still open: both transactions are linked to the one entry), ' +
         '{bankAccountId} (only this transaction is linked; link the other side later with bank_transaction.match {entryId} when its statement arrives) or "cash". ' +
+        '{kind: "tax_office", vatAmount?, description?}: a payment to the tax office (a debit) or a refund from it (a credit). vatAmount is the part that is VAT, positive, in minor units, between 0 and the absolute amount that is left (default: all of it); it is booked on the VAT payable account as a plain line and the rest (income tax and its prepayments, other charges: not deductible) on the private account, as a private withdrawal or deposit. ' +
+        'No tax lines and no tax code: the entry never enters a VAT return figure, and the input tax account is not cleared (the VAT position is the balance of the VAT account and the input tax account together). ' +
+        'Under the net method the VAT part is neither income nor expense (sources in docs/spikes/0030-tax-advisor-research-notes.md); under the gross method this is not yet reflected in any profit report. One transfer that covers other taxes as well goes to the private account in the rest. Not reviewed by a tax advisor (Q-51). ' +
         'The default description is the counterparty name and the remittance, shortened. A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write. ' +
         'Undo with journal.draft.discard or journal.reverse. ' + THIRD_PARTY,
       input: z.object({ id, booking: bookingSpec, paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
@@ -353,6 +361,25 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           await periodOpen(context, countries, plan.result.entryDate, plan.result.lines);
           const entry = await ledger.createDraft({ entryDate: plan.result.entryDate, description: plan.result.description, sourceType: 'manual', lines: plan.result.lines });
           return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })) };
+        }
+
+        if (booking.kind === 'tax_office') {
+          const absolute = Math.abs(remaining);
+          const vat = booking.vatAmount ?? absolute;
+          if (vat > absolute) {
+            throw new BankError(
+              'amount_mismatch',
+              `The VAT part of ${formatMinor(vat, transaction.currency)} is more than the ${formatMinor(absolute, transaction.currency)} that is left of the transaction; it must be between 0 and that amount.`,
+            );
+          }
+          const currency = bankAccount.currency;
+          const sign = remaining < 0 ? -1 : 1;
+          const lines: JournalLine[] = [{ accountId: bankAccount.ledgerAccountId, amount: remaining, currency }];
+          if (vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'vat_payable'), amount: -sign * vat, currency });
+          if (absolute - vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'private'), amount: -sign * (absolute - vat), currency });
+          await periodOpen(context, countries, paymentDate, lines);
+          const entry: JournalEntry = await ledger.createDraft({ entryDate: paymentDate, description: booking.description ?? describe(transaction), sourceType: 'manual', lines });
+          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: [] };
         }
 
         // The plain entries: the bank account against another money account, no tax lines.

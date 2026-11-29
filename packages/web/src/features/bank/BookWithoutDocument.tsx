@@ -7,13 +7,17 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AmountBlock } from '../receipts/AmountBlock';
 import { emptyLine, toDeriveInput, type LineForm, type OverrideForm } from '../receipts/reviewForm';
 import { useDebounced } from '../receipts/useDebounced';
+import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import type { TaxCodeInfo } from '../receipts/taxCodes';
 import { counterpartyOf, type BankAccount, type Transaction } from './bankModel';
 import styles from './Bank.module.css';
 
 export type BookResult = CommandOutput<'bank_transaction.book'>;
-type Kind = 'category' | 'private' | 'transfer';
+type Kind = 'category' | 'private' | 'transfer' | 'tax_office';
 type TransferTarget = 'transaction' | 'account' | 'cash';
+
+const KIND_LABEL = { category: 'bankBook.kind.category', private: 'bankBook.kind.private', transfer: 'bankBook.kind.transfer', tax_office: 'bankBook.kind.tax_office' } as const;
+const KIND_HINT = { category: 'bankBook.kind.category.hint', private: 'bankBook.kind.private.hint', transfer: 'bankBook.kind.transfer.hint', tax_office: 'bankBook.kind.tax_office.hint' } as const;
 
 const NO_OVERRIDE: OverrideForm = { open: false, net: '', tax: '', gross: '' };
 
@@ -92,6 +96,10 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
   const [target, setTarget] = useState<TransferTarget>('transaction');
   const [otherTransactionId, setOtherTransactionId] = useState<string | undefined>(undefined);
   const [otherAccountId, setOtherAccountId] = useState('');
+  const [vatText, setVatText] = useState(() => minorToInput(wanted, i18n.locale));
+  const vat = parseMoneyText(vatText);
+  const vatError = vat.ok ? (vat.minor > wanted ? t('bankBook.taxOffice.vatTooHigh', { max: i18n.money(wanted, transaction.currency) }) : undefined) : vat.code === 'empty' ? i18n.t('form.required') : vat.code === 'ambiguous' ? i18n.t('invoice.line.price.ambiguous') : i18n.t('invoice.line.price.invalid');
+  const vatMinor = vat.ok && vatError === undefined ? vat.minor : undefined;
 
   const otherAccounts = bankAccounts.filter((account) => account.id !== transaction.bankAccountId && account.active);
   const candidates = useQuery({
@@ -115,13 +123,14 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
   const categoryLines = kind === 'category' && !calculating ? categoryBooking(derived.data, lines, wanted) : undefined;
 
   const transferTo = target === 'cash' ? ('cash' as const) : target === 'account' ? (otherAccountId === '' ? undefined : { bankAccountId: otherAccountId }) : otherTransactionId === undefined ? undefined : { transactionId: otherTransactionId };
-  const ready = kind === 'private' || (kind === 'category' && categoryLines !== undefined) || (kind === 'transfer' && transferTo !== undefined);
+  const ready = kind === 'private' || (kind === 'tax_office' && vatMinor !== undefined) || (kind === 'category' && categoryLines !== undefined) || (kind === 'transfer' && transferTo !== undefined);
 
   const book = useMutation({
     mutationFn: () => {
       const text = description.trim();
       const extra = text === '' ? {} : { description: text };
       if (kind === 'private') return callCommand('bank_transaction.book', { id: transaction.id, booking: { kind: 'private', ...extra } });
+      if (kind === 'tax_office' && vatMinor !== undefined) return callCommand('bank_transaction.book', { id: transaction.id, booking: { kind: 'tax_office', vatAmount: vatMinor, ...extra } });
       if (kind === 'transfer' && transferTo !== undefined) return callCommand('bank_transaction.book', { id: transaction.id, booking: { kind: 'transfer', to: transferTo, ...extra } });
       return callCommand('bank_transaction.book', { id: transaction.id, booking: { kind: 'category', lines: categoryLines ?? [], ...extra } });
     },
@@ -152,12 +161,12 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
           <fieldset>
             <legend>{t('bankBook.kind')}</legend>
             <div className="stack-sm">
-              {(['category', 'private', 'transfer'] as const).map((value) => (
+              {(['category', 'private', 'transfer', 'tax_office'] as const).map((value) => (
                 <label key={value} className="choice">
                   <input type="radio" name="bank-book-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
                   <span className="stack-sm">
-                    <strong>{t(`bankBook.kind.${value}`)}</strong>
-                    <span className="hint">{t(`bankBook.kind.${value}.hint`)}</span>
+                    <strong>{t(KIND_LABEL[value])}</strong>
+                    <span className="hint">{t(KIND_HINT[value])}</span>
                   </span>
                 </label>
               ))}
@@ -165,6 +174,22 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
           </fieldset>
 
           {kind === 'category' && <CategoryLines transaction={transaction} lines={lines} onLines={setLines} derived={derived.data} pending={calculating} />}
+
+          {kind === 'tax_office' && (
+            <div className="stack-sm" data-testid="tax-office-fields">
+              <div className="field">
+                <label htmlFor="bank-book-vat">{t('bankBook.taxOffice.vat')}</label>
+                <input id="bank-book-vat" className="input" inputMode="decimal" autoComplete="off" value={vatText} onChange={(event) => setVatText(event.target.value)} aria-invalid={vatError === undefined ? undefined : true} aria-describedby="bank-book-vat-hint" style={{ maxWidth: '12rem' }} />
+                <div className="hint" id="bank-book-vat-hint">
+                  {t('bankBook.taxOffice.vat.hint')}
+                </div>
+                {vatError !== undefined && <div className="field-error">{vatError}</div>}
+              </div>
+              {vatMinor !== undefined && (
+                <p data-testid="tax-office-rest">{t('bankBook.taxOffice.rest', { amount: i18n.money(wanted - vatMinor, transaction.currency) })}</p>
+              )}
+            </div>
+          )}
 
           {kind === 'transfer' && (
             <fieldset>

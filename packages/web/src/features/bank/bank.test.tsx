@@ -387,6 +387,41 @@ describe('matching', () => {
   });
 });
 
+describe('booking a payment to the tax office', () => {
+  it('prefills the VAT part with the whole amount, shows the rest as private and books the chosen split', async () => {
+    const entry = { id: 'e-tax', entryDate: '2026-03-05', description: 'Muster Bank', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [{ accountId: 'a-bank', amount: -450, currency: 'EUR' }, { accountId: 'a-vat', amount: 450, currency: 'EUR' }] };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ id: 'tx-2', amount: -45_000, openAmount: -45_000, counterpartyName: 'Finanzamt', remittance: 'Zahlung' }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -45_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.book': () => ok({ transaction: transaction({ id: 'tx-2', state: 'drafted', amount: -45_000, matchedAmount: -45_000, openAmount: 0 }), entry, otherTransaction: null, warnings: [] }),
+        'POST /api/commands/journal.get': () => ok(entry),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-2');
+    await user.click(await screen.findByTestId('book-without-toggle'));
+    await user.click(screen.getByRole('radio', { name: /Finanzamt/u }));
+    const field = screen.getByLabelText('davon Umsatzsteuer');
+    expect(field).toHaveValue('450,00');
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Rest (Einkommensteuer und andere private Abgaben): 0,00 € → Privat');
+
+    await user.clear(field);
+    await user.type(field, '600,00');
+    expect(screen.getByText(/mehr als der offene Betrag/u)).toBeInTheDocument();
+    expect(screen.getByTestId('book-submit')).toBeDisabled();
+
+    await user.clear(field);
+    await user.type(field, '120,50');
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('329,50 €');
+    await user.click(screen.getByTestId('book-submit'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({ id: 'tx-2', booking: { kind: 'tax_office', vatAmount: 120_50 } });
+  });
+});
+
 describe('importing a statement', () => {
   const CSV_PREVIEW = {
     format: 'csv',
