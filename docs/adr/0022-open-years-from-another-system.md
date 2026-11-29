@@ -1,8 +1,8 @@
 # ADR-0022: Years from another system come in closed or open; bank data and a sealed export come with them
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
-- Decided by: waiting for the project owner (drafted by the main session)
+- Decided by: project owner (drafted by the main session)
 
 Amends [ADR-0017](0017-rules-by-date-and-imported-years.md), points 5 and 6.
 Points 1 to 4 and 7 stay as they are.

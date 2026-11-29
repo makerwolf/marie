@@ -25,12 +25,12 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0014](0014-receipt-benchmark.md) | Receipt benchmark as release gate | Accepted |
 | [0015](0015-tech-stack.md) | Tech stack | Accepted |
 | [0016](0016-persistence.md) | Persistence on PostgreSQL with integrity rules in the database | Accepted |
-| [0017](0017-rules-by-date-and-imported-years.md) | Rules by date, form mappings by form version, earlier years imported as booked | Accepted |
+| [0017](0017-rules-by-date-and-imported-years.md) | Rules by date, form mappings by form version, earlier years imported as booked | Accepted (points 5 and 6 amended by ADR-0022) |
 | [0018](0018-web-app-first-slice.md) | Web app, HTTP API and human sign-in: shape of the first slice | Accepted |
 | [0019](0019-reopening-issued-invoices.md) | Issued invoices can be reopened under a policy; every version is kept | Accepted |
 | [0020](0020-bank-statements-and-matching.md) | Bank statements by file import, and matching them to invoices and receipts | Accepted |
 | [0021](0021-tax-period-of-corrections.md) | The tax period of corrections: change of the consideration or error | Accepted |
-| [0022](0022-open-years-from-another-system.md) | Years from another system come in closed or open; bank data and a sealed export come with them | Proposed |
+| [0022](0022-open-years-from-another-system.md) | Years from another system come in closed or open; bank data and a sealed export come with them | Accepted |
 
 ## Template
 

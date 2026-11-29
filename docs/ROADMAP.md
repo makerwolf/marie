@@ -156,12 +156,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   years closed and excluded from filings; dry run with a report of reason
   codes. Open: the real run, issued invoices as documents, contacts,
   carry-over into the first MARIE year (assets, open items, last VAT period)
-- **Proposed 2026-11-29:** years come in closed or open by the person's
+- **Decided 2026-11-29:** years come in closed or open by the person's
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
   manifest that seals the export
-  ([ADR-0022](adr/0022-open-years-from-another-system.md)). Not built;
-  waits for the owner's decision.
+  ([ADR-0022](adr/0022-open-years-from-another-system.md)). Not built.
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
