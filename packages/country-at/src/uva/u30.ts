@@ -198,7 +198,7 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
 
   for (const item of input.reverseChargeReceived ?? []) {
     requireCents(item.net, 'reverseChargeReceived.net');
-    if (item.net < 0) throw new UvaError('Negative reverse-charge amounts are not supported.');
+    if (item.net < 0) throw new UvaError('Negative reverse-charge amounts are not supported: no rule for reporting them was found (open question Q-19 for the tax advisor).');
     const tax = taxOn(item.net, item.rate);
     add('057', tax);
     if (item.deductible !== false) add('066', tax);
@@ -209,9 +209,13 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
   for (const [key, , kz] of RATE_LINES) {
     const base = input.acquisitions?.[key] ?? 0;
     requireCents(base, `acquisitions.${key}`);
-    if (base < 0) throw new UvaError(`Negative acquisition base (${key}): no rule for this was found; handle it with a tax advisor.`);
-    add(kz, base);
-    acquisitionsTaxed += base;
+    // A negative base is reported "analog" to a domestic one (BMF note, Q-09): zero in the rate line and in line 070,
+    // its tax in line 090, its deduction in line 065 (a negative total of it in line 067).
+    if (base < 0) correction090 += taxOn(base, RATE_OF[key]);
+    else {
+      add(kz, base);
+      acquisitionsTaxed += base;
+    }
     acquisitionTax += taxOn(base, RATE_OF[key]);
   }
   const exemptAcq = input.acquisitionsExempt ?? 0;
@@ -220,6 +224,8 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
   if (acquisitionsTaxed + exemptAcq > 0) lines['070'] = acquisitionsTaxed + exemptAcq;
   if (exemptAcq > 0) lines['071'] = exemptAcq;
   if (input.acquisitionTaxDeductible !== false && acquisitionTax > 0) lines['065'] = acquisitionTax;
+  let correction067 = 0;
+  if (input.acquisitionTaxDeductible !== false && acquisitionTax < 0) correction067 += acquisitionTax;
 
   for (const [kz, value] of [
     ['061', input.importVatPaid],
@@ -233,7 +239,6 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
   }
   const inputTax = input.inputTax ?? 0;
   requireCents(inputTax, 'inputTax');
-  let correction067 = 0;
   if (inputTax < 0) correction067 += inputTax;
   else add('060', inputTax);
 

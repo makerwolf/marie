@@ -75,6 +75,14 @@ describe('deriveU30Lines', () => {
     expect(lines['057']).toBe(820_00);
     expect(lines['066']).toBe(800_00);
   });
+  it('reports a negative acquisition base analog to a domestic one: rate line zero, tax in 090, deduction in 067', () => {
+    const lines = deriveU30Lines({ acquisitions: { standard20: -100_00, reduced10: 500_00 } });
+    // 070 stays the sum of the rate lines; the negative tax (-20) goes to 090, the deduction of 50 less 20 is 30 in 065.
+    expect(lines).toEqual({ '000': 0, '070': 500_00, '073': 500_00, '090': -20_00, '065': 30_00 });
+    const onlyNegative = deriveU30Lines({ acquisitions: { standard20: -100_00 } });
+    expect(onlyNegative).toEqual({ '000': 0, '090': -20_00, '067': -20_00 });
+  });
+
   it('moves a negative rate base to line 090 and a negative input tax to line 067', () => {
     const lines = deriveU30Lines({ taxedSupplies: { standard20: -100_00, reduced10: 500_00 }, inputTax: -30_00 });
     expect(lines['022']).toBeUndefined();

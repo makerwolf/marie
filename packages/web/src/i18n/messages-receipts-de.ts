@@ -223,7 +223,7 @@ export const receiptsDe = {
   'book.preview.lead': 'Das ist ein Entwurf, noch nicht gebucht. Prüfen Sie die Zeilen und die Hinweise, dann buchen Sie oder verwerfen den Entwurf.',
   'book.warnings.title': 'Bitte beachten',
   'book.warning.tax_differs_from_rate': 'Zeile {line}: Die Steuer auf dem Beleg weicht vom Satz des Steuercodes ab. Gebucht wird die Steuer des Belegs.',
-  'book.warning.tax_point_assumed': 'Zeile {line}: Der Zeitpunkt der Steuer wurde angenommen (Zahlungstag), weil das Leistungsdatum fehlt.',
+  'book.warning.tax_point_assumed': 'Zeile {line}: Der Zeitpunkt der Steuer wurde angenommen, weil das Leistungs- oder das Rechnungsdatum fehlt.',
   'book.warning.rate_date_assumed': 'Zeile {line}: Der Steuersatz richtet sich nach dem Zahlungstag, weil kein Leistungsdatum angegeben ist. Wenn sich der Satz um den Zahlungstag geändert hat, tragen Sie das Leistungsdatum ein.',
   'book.post': 'Jetzt buchen',
   'book.discard': 'Entwurf verwerfen',

@@ -215,7 +215,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'book.preview.lead': 'This is a draft, not booked yet. Check the lines and the notes, then book it or discard the draft.',
   'book.warnings.title': 'Please note',
   'book.warning.tax_differs_from_rate': 'Line {line}: the tax on the receipt differs from the rate of the tax code. The tax of the receipt is booked.',
-  'book.warning.tax_point_assumed': 'Line {line}: the time of the tax was assumed (payment day) because the supply date is missing.',
+  'book.warning.tax_point_assumed': 'Line {line}: the time of the tax was assumed because the supply date or the invoice date is missing.',
   'book.warning.rate_date_assumed': 'Line {line}: the tax rate follows the payment day because no supply date is given. If the rate changed around the payment day, enter the supply date.',
   'book.post': 'Book now',
   'book.discard': 'Discard the draft',

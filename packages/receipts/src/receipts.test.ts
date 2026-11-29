@@ -9,7 +9,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode, type TaxPointInput } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
 import {
@@ -37,12 +37,18 @@ const source: SourceRef = { citation: 'toy', url: 'https://example.test', checke
 const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({ key, direction: 'both', category: 'taxable', rate: 1000, validFrom: '2026-01-01', source, ...extra });
 
 /** A country that is not any real one: ten percent VAT, and a retention period of seven years from the end of the year. */
+/** What the posting policy asked the country module about tax points. */
+const asked: TaxPointInput[] = [];
+
 const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
     codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' })],
-    taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    taxPointDate: (input) => {
+      asked.push(input);
+      return { date: input.paymentDate, assumed: false, source };
+    },
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => {
       const date = input.supplyDate ?? input.paymentDate;
@@ -389,8 +395,11 @@ describe('receipt commands (in memory, toy country)', () => {
 
     it('books a credit note with reversed signs', async () => {
       const receiptId = await readyReceipt({ kind: 'credit_note', netTotal: 50_00, taxTotal: 5_00, grossTotal: 55_00, lines: [{ description: 'Refund', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 50_00, tax: 5_00 }] });
+      asked.length = 0;
       const { entry, warnings } = await book(receiptId);
       expect(warnings).toEqual([]);
+      // the date on the document is the invoice date; a negative line is a change of the consideration (ADR-0021)
+      expect(asked).toEqual([expect.objectContaining({ side: 'input', invoiceDate: '2026-03-10', considerationChange: true })]);
       const amounts = Object.fromEntries(entry.lines.map((line: { accountId: string; amount: number }) => [line.accountId, line.amount]));
       expect(amounts[id('cost')]).toBe(-50_00);
       expect(amounts[id('vat_input')]).toBe(-5_00);

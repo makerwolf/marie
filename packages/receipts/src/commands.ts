@@ -246,6 +246,8 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
       kind: 'expense_paid',
       paymentDate: input.paymentDate,
       supplyDate,
+      // The date on the document (a credit note's own date included) decides the tax point of the input tax (ADR-0021).
+      invoiceDate: receipt.issueDate ?? undefined,
       paymentRole: input.paymentAccount,
       currency: receipt.currency as string,
       description,

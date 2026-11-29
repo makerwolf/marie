@@ -59,6 +59,8 @@ export interface BookingEvent {
   readonly paymentDate: string;
   /** Date of the supply (or the end of the service period), if known. */
   readonly supplyDate?: string | undefined;
+  /** Date of the invoice or credit note, if known. The input-tax side needs it for the tax point (ADR-0021). */
+  readonly invoiceDate?: string | undefined;
   /** Which system account the money moved on. */
   readonly paymentRole: PaymentRole;
   /**
@@ -207,14 +209,19 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const point = context.taxPointDate({
       category: code.category,
       vatBasis: context.vatBasis,
+      side: expense ? 'input' : 'output',
       paymentDate: event.paymentDate,
       ...(event.supplyDate !== undefined && { supplyDate: event.supplyDate }),
+      ...(event.invoiceDate !== undefined && { invoiceDate: event.invoiceDate }),
+      ...(line.net < 0 && { considerationChange: true }),
     });
     if (point.assumed) {
+      const names = (point.missing ?? []).map((m) => (m === 'supply_date' ? 'the date of the supply' : 'the date of the invoice'));
+      const need = names.length > 0 ? names.join(' and ') : 'the dates of the document';
       warnings.push({
         code: 'tax_point_assumed',
         lineIndex: index,
-        message: `${at}: the tax point is assumed to be ${point.date}; give the date of the supply to get it right.`,
+        message: `${at}: the tax point is assumed to be ${point.date}; give ${need} to get it right.`,
       });
     }
 

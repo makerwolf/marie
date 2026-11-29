@@ -157,6 +157,8 @@ const bookingSpec = z.discriminatedUnion('kind', [
       .max(100),
     description: z.string().min(1).max(500).optional(),
     supplyDate: isoDate.optional(),
+    /** Date of the invoice or credit note (purchases): decides the tax point of the input tax. */
+    invoiceDate: isoDate.optional(),
   }),
   z.object({ kind: z.literal('private'), description: z.string().min(1).max(500).optional() }),
   z.object({ kind: z.literal('transfer'), to: transferTarget, description: z.string().min(1).max(500).optional() }),
@@ -278,7 +280,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       name: 'bank_transaction.book',
       description:
         'Book a bank transaction that has no document, always for the whole amount that no link covers yet: creates a DRAFT journal entry and links it. Post it with journal.post. The payment date defaults to the booking date. ' +
-        'booking {kind: "category", lines: [{accountId, taxCodeKey, net, tax}], description?, supplyDate?}: an expense for a debit, income for a credit, through the posting policy on the bank account of the transaction (this is how bank fees are booked); ' +
+        'booking {kind: "category", lines: [{accountId, taxCodeKey, net, tax}], description?, supplyDate?, invoiceDate?}: an expense for a debit, income for a credit, through the posting policy on the bank account of the transaction (this is how bank fees are booked); ' +
         'the gross of the lines must equal what is left of the transaction. ' +
         '{kind: "private", description?}: a plain entry between the bank account and the private account (a private withdrawal or deposit), without tax lines. ' +
         '{kind: "transfer", to}: a plain entry between two money accounts. to is {transactionId} (a transaction on another bank account with the opposite amount, whose whole amount is still open: both transactions are linked to the one entry), ' +
@@ -314,6 +316,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
               kind: transaction.amount < 0 ? 'expense_paid' : 'income_received',
               paymentDate,
               supplyDate: booking.supplyDate,
+              invoiceDate: booking.invoiceDate,
               paymentRole: 'bank',
               currency: bankAccount.currency,
               description: booking.description ?? describe(transaction),
