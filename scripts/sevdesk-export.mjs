@@ -7,9 +7,15 @@
 // - Raw responses and files are written only under private/sevdesk-export/ (git-ignored).
 // - Console output and summary.json contain STRUCTURE ONLY: counts, field names, types,
 //   fill rates, distributions of whitelisted non-personal enum-like fields, date ranges, sizes.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+// - manifest.json is written last and seals the export (docs/adr/0022, section 6): for every file written
+//   its path, size, SHA-256, fetch time and API request path (never host, query or token). A run that
+//   ends early writes no manifest, so an incomplete export never looks sealed.
+// - Importing this file runs nothing: `buildManifest` is exported for tests; the export starts only when
+//   the file is run as a script.
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'private/sevdesk-export');
@@ -24,8 +30,72 @@ function loadToken() {
   if (!m) throw new Error('SEVDESK_API_TOKEN not found in private/sevdesk.env');
   return m[1].replace(/^["']|["']$/g, '');
 }
-const TOKEN = loadToken();
-mkdirSync(resolve(OUT, 'files'), { recursive: true });
+let TOKEN = null; // read when the export starts, never on import
+
+const MANIFEST_VERSION = 1;
+const SCRIPT_VERSION = '1';
+const MANIFEST_NAME = 'manifest.json';
+/** Every file written under OUT: path (relative, forward slashes) -> manifest entry. */
+const written = new Map();
+
+/** Same ordering the verifier requires: by UTF-16 code units, not by locale. */
+const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * The manifest of an export. Pure: `files` is a list of {path, size, sha256, fetchedAt, requestPath}; they are
+ * copied, sorted by path. `requestPath` is the API path only (no host, no query string), null where no request
+ * made the file.
+ */
+export function buildManifest({ files, scriptVersion, createdAt }) {
+  return {
+    manifestVersion: MANIFEST_VERSION,
+    sourceSystem: 'sevdesk',
+    scriptVersion,
+    createdAt,
+    files: files
+      .map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, fetchedAt: f.fetchedAt, requestPath: f.requestPath }))
+      .sort(byPath)
+  };
+}
+
+/** The bytes of manifest.json for a manifest object. */
+export function serializeManifest(manifest) {
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/** Writes bytes under OUT and records them (hash of exactly the bytes written). */
+function writeRecorded(relPath, bytes, requestPath) {
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+  writeFileSync(resolve(OUT, relPath), buf);
+  written.set(relPath, {
+    path: relPath,
+    size: buf.length,
+    sha256: createHash('sha256').update(buf).digest('hex'),
+    fetchedAt: new Date().toISOString(),
+    requestPath
+  });
+}
+
+/** API path of a request: the path of BASE plus `path`; no host, no query string. */
+const apiPath = (path) => new URL(BASE).pathname + path;
+
+function listFiles(dir, prefix = '') {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix + e.name;
+    if (e.isDirectory()) out.push(...listFiles(resolve(dir, e.name), rel + '/'));
+    else out.push(rel);
+  }
+  return out;
+}
+
+function writeManifest() {
+  const manifest = buildManifest({ files: [...written.values()], scriptVersion: SCRIPT_VERSION, createdAt: new Date().toISOString() });
+  writeFileSync(resolve(OUT, MANIFEST_NAME), serializeManifest(manifest));
+  const unlisted = listFiles(OUT).filter((f) => f !== MANIFEST_NAME && !f.endsWith('.DS_Store') && !written.has(f)).length;
+  log(`\nmanifest.json written: ${manifest.files.length} files sealed.`);
+  if (unlisted > 0) log(`WARNING: ${unlisted} files in the export directory were not written by this run; the import will refuse it. Export into an empty directory.`);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
@@ -77,7 +147,7 @@ async function get(path, params = {}, { binary = false } = {}) {
   throw new Error('still rate limited after retries on ' + path);
 }
 
-const save = (name, data) => writeFileSync(resolve(OUT, name), JSON.stringify(data));
+const save = (name, data, requestPath) => writeRecorded(name, JSON.stringify(data), requestPath === null ? null : apiPath(requestPath));
 
 /** Page through a list endpoint. Returns {status, objects, total}. */
 async function fetchAll(path, params = {}) {
@@ -191,7 +261,7 @@ async function resource(name, path, params = {}, objectName = null) {
   if (r.status === 200) {
     entry.count = r.objects.length;
     if (r.total !== null) entry.totalReportedByCountAll = r.total;
-    save(`${name}.json`, { total: r.total, objects: r.objects });
+    save(`${name}.json`, { total: r.total, objects: r.objects }, path);
     data[name] = r.objects;
     if (objectName) idSets[objectName] = new Set(r.objects.map((o) => String(o.id)));
     Object.assign(entry, { analysis: analyze(r.objects, resolver) });
@@ -204,6 +274,9 @@ async function resource(name, path, params = {}, objectName = null) {
 }
 
 async function main() {
+  TOKEN = loadToken();
+  mkdirSync(resolve(OUT, 'files'), { recursive: true });
+  rmSync(resolve(OUT, MANIFEST_NAME), { force: true }); // a manifest of an earlier run must not seal this one
   log(`sevdesk read-only export; all-files=${ALL_FILES}`);
 
   // system version + settings
@@ -249,7 +322,7 @@ async function main() {
         const rr = await fetchAll(path, { [`${parentKey}[id]`]: p.id, [`${parentKey}[objectName]`]: parentObj });
         if (rr.status === 200) extra.push(...rr.objects);
       }
-      save(`${name}.json`, { total: extra.length, objects: extra });
+      save(`${name}.json`, { total: extra.length, objects: extra }, path);
       data[name] = extra;
       summary.resources[name].count = extra.length;
       summary.resources[name].fallbackPerParentUsed = true;
@@ -268,7 +341,7 @@ async function main() {
   // documented single GETs
   const nn = await get('/Contact/Factory/getNextCustomerNumber');
   summary.nextCustomerNumberEndpoint = { httpStatus: nn.status, responseKeys: nn.json ? Object.keys(nn.json) : [] };
-  if (nn.status === 200) save('nextCustomerNumber.json', nn.json);
+  if (nn.status === 200) save('nextCustomerNumber.json', nn.json, '/Contact/Factory/getNextCustomerNumber');
 
   // UNDOCUMENTED collection GETs (not in openapi.yaml): probe once each, status only if refused
   const undocumented = [
@@ -303,7 +376,8 @@ async function main() {
   await exportFiles();
 
   summary.http = { methodsUsed: ['GET'], hosts: ['my.sevdesk.de'], requestCount, statusCounts: requestLog.reduce((a, s) => ((a[s] = (a[s] ?? 0) + 1), a), {}), rateLimitHeadersSeen: rateHeaders };
-  writeFileSync(resolve(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
+  writeRecorded('summary.json', JSON.stringify(summary, null, 2), null);
+  writeManifest();
   printSummary();
 }
 
@@ -329,7 +403,7 @@ async function voucherFiles(list, label) {
     if (r.status === 200 && o?.content) {
       const buf = Buffer.from(o.content, o.base64Encoded === false ? 'utf8' : 'base64');
       const t = sniff(buf);
-      writeFileSync(resolve(OUT, 'files', `voucher-${v.id}.${EXT[t] ?? 'bin'}`), buf);
+      writeRecorded(`files/voucher-${v.id}.${EXT[t] ?? 'bin'}`, buf, apiPath(`/Document/${v.document.id}/download`));
       st.ok++; st.totalBytes += buf.length; st.maxBytes = Math.max(st.maxBytes, buf.length);
       st.minBytes = st.minBytes === null ? buf.length : Math.min(st.minBytes, buf.length);
       st.sniffedTypes[t] = (st.sniffedTypes[t] ?? 0) + 1;
@@ -369,7 +443,7 @@ async function exportFiles() {
       const o = r.json?.objects;
       if (r.status === 200 && o?.content) {
         const buf = Buffer.from(o.content, o.base64encoded === false ? 'utf8' : 'base64');
-        writeFileSync(resolve(OUT, 'files', `${label}-${d.id}.pdf`), buf);
+        writeRecorded(`files/${label}-${d.id}.pdf`, buf, apiPath(`${path}/${d.id}/getPdf`));
         st.ok++; st.totalBytes += buf.length;
         const mt = String(o.mimetype ?? o.mimeType ?? 'unknown'); st.mimeTypes[mt] = (st.mimeTypes[mt] ?? 0) + 1;
         if (buf.slice(0, 4).toString() === '%PDF') st.pdfMagicOk++;
@@ -407,7 +481,8 @@ function printSummary() {
   log(JSON.stringify(summary.http));
 }
 
-main().catch((e) => {
+// An export that ends early writes summary.json (with the failure) but no manifest: it must not look sealed.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch((e) => {
   console.error('FAILED:', e.message);
   summary.failed = e.message;
   summary.http = { methodsUsed: ['GET'], hosts: ['my.sevdesk.de'], requestCount, statusCounts: requestLog.reduce((a, s) => ((a[s] = (a[s] ?? 0) + 1), a), {}) };

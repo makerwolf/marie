@@ -89,6 +89,8 @@ Everything a report may say besides counts, field and resource names and year la
 
 | Code | | Meaning |
 | --- | --- | --- |
+| `manifest_missing` | flagged | The export has no `manifest.json`: nobody can tell whether it is unchanged since it was fetched. A dry run reports it; a real run refuses unless `--allow-unsealed` is given. |
+| `manifest_mismatch` | skipped | The files of the export do not match their manifest (counts by kind: `file_changed`, `file_missing`, `file_unlisted`, `manifest_unreadable`). The command stops before reading anything, exit code 1; never overridden by a flag. |
 | `resource_missing` | flagged | A resource file of the export is not there (the import needs it for the part it feeds). |
 | `resource_unreadable` | flagged | A resource file of the export is not valid JSON of the expected shape. |
 | `row_unreadable` | skipped | A row has no usable id. |
@@ -155,7 +157,7 @@ Dry run (reads the export, builds and checks the plan, prints the report; needs 
 pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --dry-run [--report <file>]
 ```
 
-`--until` must be the first of January; only bookings dated before it are imported. `--report` writes the same report as JSON (counts and codes only). Add `--assume-eur-if-currency-missing` to take EUR for documents without a currency (default: they are skipped and counted). Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open.
+The manifest is checked first (see Manifest below); `--allow-unsealed` lets a real run apply an export that has no `manifest.json` (flagged as `manifest_missing`). `--until` must be the first of January; only bookings dated before it are imported. `--report` writes the same report as JSON (counts and codes only). Add `--assume-eur-if-currency-missing` to take EUR for documents without a currency (default: they are skipped and counted). Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open.
 
 Real run (after `pnpm db:migrate`; **against the owner's dev database only when the owner says so**):
 
@@ -165,6 +167,21 @@ MARIE_DATABASE_URL=<application role url> pnpm import:sevdesk -- --export-dir <d
 ```
 
 The database URL is the application role (`marie_app`; a superuser or a role that bypasses row-level security is refused). The file store directory defaults to `MARIE_DEV_FILE_DIR` or `.data/files`, the organization and user to the development ones; the organization must exist. The command refuses a database whose schema is not up to date (the existing schema check). Stop it any time; run the same command again to continue. Console output and report hold codes, kinds and counts only; error messages name the class of an unexpected error and never its text.
+
+### Manifest
+
+What is written: `scripts/sevdesk-export.mjs` records every file it writes under the export directory (the resource files, `nextCustomerNumber.json`, `summary.json`, everything under `files/`) and writes `manifest.json` last: `manifestVersion` (1), `sourceSystem` (`sevdesk`), `scriptVersion`, `createdAt` and `files`, sorted by path, each with `path` (relative, forward slashes), `size`, `sha256` (of the bytes written), `fetchedAt` and `requestPath`. `requestPath` is the API path only (`/api/v1/Invoice`; no host, no query string, never the token); for a resource assembled from several pages it is the resource path; for `summary.json` it is null. A run that ends early through the error path writes no manifest (it also removes the manifest of an earlier run in the same directory at the start), so an incomplete export never looks sealed. Export into an empty directory: a file left over from an earlier run is not listed and makes the check fail.
+
+What is checked (`packages/import-sevdesk/src/manifest.ts`, before the import reads anything): the manifest has exactly the documented shape (unknown keys, another version, unsorted or repeated paths, a path with `..`, a backslash or an absolute path, a request path with a host or query make it unreadable); every listed file exists with the listed size and SHA-256; no other file is in the directory (a symbolic link or other non-plain entry counts as unlisted). The result is `ok` (with the SHA-256 of `manifest.json` itself), `missing`, or `mismatch` with counts by kind. Neither the report nor the console ever names a file, a hash of a single file or content. A `.DS_Store` that the macOS file manager leaves in a folder is ignored; the import never reads it.
+
+What the command does with it:
+
+- `mismatch`: stop with exit code 1 and `manifest_mismatch` with the counts by kind. Not overridable, in a dry run as well.
+- `missing` and `--dry-run`: continue; the report flags `manifest_missing`.
+- `missing` and a real run: refuse with exit code 1, unless `--allow-unsealed` is given: then it continues and flags `manifest_missing`. The run is recorded without a hash.
+- `ok`: the SHA-256 of `manifest.json` is passed to `import.start_run` (`manifestSha256`), stored on `import_run.manifest_sha256` (migration 0021; set at the insert, a trigger refuses any later change, also on a running run), returned by `import.list_runs` and, as an input of the command, written to the audit log.
+
+What it proves: the files are the bytes that were hashed when the script finished, unchanged since retrieval (and the run says which manifest that was). What it does not prove: what sevdesk sent. The old system signs nothing, and a manifest written for an export that already exists would prove the time since the manifest only, so such an export is fetched again with the manifest. The manifest is not signed either: someone who can change the files can write a new manifest; the stored hash lets a later reader notice that the manifest used at import time is not the one in the directory now.
 
 ## 9. Tests
 

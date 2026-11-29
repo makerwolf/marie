@@ -24,13 +24,16 @@ import {
   buildReport,
   buildTotals,
   formatReport,
+  formatManifestProblems,
   planFromDirectory,
   readVoucherFile,
   totalsRowCount,
   totalsToCsv,
   totalsToJson,
+  verifyManifest,
   type ImportPlan,
   type ImportReport,
+  type ProblemCount,
 } from '@marie/import-sevdesk';
 import { DiskFileStore } from '@marie/storage-disk';
 import { createCommandRegistry } from './commands.js';
@@ -43,6 +46,8 @@ export interface CliOptions {
   readonly report: string | undefined;
   readonly totals: string | undefined;
   readonly assumeBaseCurrency: boolean;
+  /** Apply an export that has no manifest (it is flagged). */
+  readonly allowUnsealed: boolean;
   readonly databaseUrl: string | undefined;
   readonly fileDir: string | undefined;
   readonly organizationId: string;
@@ -64,6 +69,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --report <file>                  also write the report (counts and reason codes only) as JSON
   --totals <file>                  write the sums per year for reconciliation: <file> as CSV and <file>.json. They hold AMOUNTS
                                    of the account, so the path must be ignored by git (or outside any repository); mode 0600
+  --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
+                                   An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
   --database-url <url>             application role (default: MARIE_DATABASE_URL); not needed with --dry-run
   --file-dir <dir>                 file store directory (default: MARIE_FILE_DIR or .data/files)
@@ -77,7 +84,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const values = new Map<string, string>();
   const flags = new Set<string>();
   const valued = new Set(['--export-dir', '--until', '--report', '--totals', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
-  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing']);
+  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
     if (boolean.has(arg)) flags.add(arg);
@@ -104,6 +111,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     report: values.get('--report'),
     totals: values.get('--totals'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
+    allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
     fileDir: values.get('--file-dir') ?? env['MARIE_FILE_DIR'],
     organizationId,
@@ -147,6 +155,25 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     return 2;
   }
 
+  // The seal comes first: nothing of the export is read before it is known that it is unchanged.
+  const manifest = await verifyManifest(options.exportDir);
+  let manifestSha256: string | undefined;
+  const manifestProblems: ProblemCount[] = [];
+  if (manifest.status === 'mismatch') {
+    deps.err(`Refusing to read the export: manifest_mismatch (${formatManifestProblems(manifest.problems)}). The files are not what the manifest sealed; fetch the export again.\n`);
+    return 1;
+  }
+  if (manifest.status === 'missing') {
+    if (!options.dryRun && !options.allowUnsealed) {
+      deps.err('Refusing to import an export without a manifest (manifest_missing): nobody can tell whether it is unchanged since it was fetched. Fetch it again with the current scripts/sevdesk-export.mjs, or pass --allow-unsealed to import it anyway.\n');
+      return 1;
+    }
+    manifestProblems.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+  } else {
+    manifestSha256 = manifest.manifestSha256;
+    deps.out(`Manifest: ok (${manifest.fileCount} files unchanged since they were fetched).\n`);
+  }
+
   let plan: ImportPlan;
   try {
     plan = await planFromDirectory(options.exportDir, {
@@ -178,14 +205,14 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   }
 
   if (options.dryRun) {
-    const report = buildReport(plan, 'dry_run');
+    const report = buildReport(plan, 'dry_run', undefined, manifestProblems);
     deps.out(formatReport(report));
     await writeReport(report);
     return plan.blockingResources.length > 0 ? 1 : 0;
   }
 
   if (plan.blockingResources.length > 0) {
-    deps.out(formatReport(buildReport(plan, 'dry_run')));
+    deps.out(formatReport(buildReport(plan, 'dry_run', undefined, manifestProblems)));
     deps.err(`Refusing to import: essential resources of the export are missing (${plan.blockingResources.join(', ')}).\n`);
     return 1;
   }
@@ -234,9 +261,9 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
         execute: (name, input) => executor.execute(name, input, context()),
         readFile: (name) => readVoucherFile(options.exportDir, name),
       },
-      { log: (line) => deps.out(`${line}\n`) },
+      { log: (line) => deps.out(`${line}\n`), manifestSha256 },
     );
-    const report = buildReport(plan, 'applied', applied);
+    const report = buildReport(plan, 'applied', applied, manifestProblems);
     deps.out(formatReport(report));
     await writeReport(report);
     const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed');

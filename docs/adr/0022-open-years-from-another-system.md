@@ -171,3 +171,4 @@ the tax code `imported`; no filings; the year closed and marked imported.
 Nothing is built. Suggested order: manifest; choice of mode per year; bank
 accounts and transactions with the seam; the mapping and ordinary receipts;
 issued documents and contacts; periods filed elsewhere.
+The manifest is built (export script, check before the import, hash on the import run; see the spike notes 0017, section 8).

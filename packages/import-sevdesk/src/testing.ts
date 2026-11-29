@@ -5,9 +5,11 @@
  *
  * Not part of the public API; tests of this package and of the server import it as `@marie/import-sevdesk/testing`.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { samplePdf, samplePng, sampleJpeg } from '@marie/files/testing';
+import { MANIFEST_FILE_NAME, MANIFEST_VERSION, type Manifest, type ManifestFile } from './manifest.js';
 import { RESOURCE_FILES, checkFileBytes, type ExportData, type FileCheck, type ResourceName } from './export-reader.js';
 
 /** Values that must never show up in a report or on the console. */
@@ -321,6 +323,40 @@ export async function writeExport(directory: string, exported: SyntheticExport):
     await writeFile(join(directory, file), JSON.stringify({ total: rows.length, objects: rows }));
   }
   for (const [name, bytes] of exported.files) await writeFile(join(directory, 'files', name), bytes);
+  await writeManifestFor(directory);
+}
+
+/** Every file below `directory` except the manifest, as relative paths with forward slashes. */
+async function listRelative(directory: string, prefix = ''): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(join(directory, prefix), { withFileTypes: true })) {
+    const relative = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...(await listRelative(directory, relative)));
+    else if (relative !== MANIFEST_FILE_NAME) found.push(relative);
+  }
+  return found;
+}
+
+/**
+ * Seals a directory the way the export script does: `manifest.json` listing every file in it with size and SHA-256.
+ * Call it again after changing the directory on purpose. Returns the manifest written.
+ */
+export async function writeManifestFor(directory: string, options: { readonly createdAt?: string; readonly scriptVersion?: string } = {}): Promise<Manifest> {
+  const createdAt = options.createdAt ?? '2026-11-29T10:00:00.000Z';
+  const files: ManifestFile[] = [];
+  for (const path of (await listRelative(directory)).sort()) {
+    const bytes = await readFile(join(directory, path));
+    files.push({
+      path,
+      size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      fetchedAt: createdAt,
+      requestPath: path.endsWith('.json') ? `/api/v1/${path.replace(/\.json$/, '')}` : null,
+    });
+  }
+  const manifest: Manifest = { manifestVersion: MANIFEST_VERSION, sourceSystem: 'sevdesk', scriptVersion: options.scriptVersion ?? 'test', createdAt, files };
+  await writeFile(join(directory, MANIFEST_FILE_NAME), `${JSON.stringify(manifest, null, 2)}\n`);
+  return manifest;
 }
 
 /**

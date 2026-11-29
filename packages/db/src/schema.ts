@@ -292,6 +292,7 @@ export interface ImportRunTable {
   started_by_actor_id: Generated<string>;
   finished_at: Date | null;
   counts: ColumnType<unknown, string, string>;
+  manifest_sha256: string | null;
 }
 
 export interface ExternalReferenceTable {

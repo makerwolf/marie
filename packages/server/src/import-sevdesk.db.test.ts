@@ -3,7 +3,8 @@
  * the Austrian country module and the command line. Needs MARIE_TEST_DATABASE_URL (pnpm test:db); skipped otherwise.
  * The data is invented (`@marie/import-sevdesk/testing`).
  */
-import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandExecutor, type Actor, type CommandContext, type ExecutionResult } from '@marie/core';
@@ -208,6 +209,16 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(runRow.counts).toMatchObject({ accounts: { created: 9, existing: 0 }, receipts: { created: 13 }, entries: { created: 8 }, yearsClosed: [2023, 2024, 2025] });
     });
 
+    it('keeps the hash of the manifest on the run, in import.list_runs and in the audit log', async () => {
+      const manifestSha256 = createHash('sha256').update(await readFile(join(exportDir, 'manifest.json'))).digest('hex');
+      expect(first.out).toMatch(/^Manifest: ok \(\d+ files unchanged since they were fetched\)\./m);
+      expect(first.out).not.toContain(manifestSha256);
+      expect((await rows(`SELECT manifest_sha256 FROM import_run WHERE organization_id = $1`, [org.id]))[0]?.manifest_sha256).toBe(manifestSha256);
+      expect((await run(org, 'import.list_runs', {}))['runs']).toEqual([expect.objectContaining({ status: 'completed', manifestSha256 })]);
+      const logged = await rows(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'import.start_run'`, [org.id]);
+      expect(JSON.stringify(logged[0]?.entry)).toContain(manifestSha256);
+    });
+
     it('imports nothing twice on a second run, and writes nothing but its own run record', async () => {
       const before = { entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id]), receipts: await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [org.id]), refs: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id]), files: await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1`, [org.id]), events: await count(`SELECT count(*) AS n FROM audit_event WHERE organization_id = $1`, [org.id]) };
       const second = await cli(org);
@@ -230,6 +241,19 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       await expect(t.admin.query(`DELETE FROM external_reference WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
       await expect(t.admin.query(`UPDATE import_run SET status = 'running', finished_at = NULL WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
       await expect(t.admin.query(`TRUNCATE external_reference`)).rejects.toThrow(/import_kept/);
+      // the manifest hash is set when the run starts and never changes: not on a finished run, not on a running one
+      await expect(t.admin.query(`UPDATE import_run SET manifest_sha256 = $2 WHERE organization_id = $1`, [org.id, 'f'.repeat(64)])).rejects.toThrow(/import_kept/);
+      const open = await rows(
+        `INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, manifest_sha256)
+         VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', $2) RETURNING id`,
+        [org.id, 'a'.repeat(64)],
+      );
+      await expect(t.admin.query(`UPDATE import_run SET manifest_sha256 = $2 WHERE id = $1`, [open[0]?.id, 'b'.repeat(64)])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`UPDATE import_run SET manifest_sha256 = NULL WHERE id = $1`, [open[0]?.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, manifest_sha256) VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', 'ABC')`, [org.id])).rejects.toThrow(/import_run_manifest_sha256_format/);
+      // the run that is still open is abandoned by the next start (a status change keeps the hash)
+      await t.admin.query(`UPDATE import_run SET status = 'abandoned', finished_at = now() WHERE id = $1`, [open[0]?.id]);
+      expect((await rows(`SELECT manifest_sha256 FROM import_run WHERE id = $1`, [open[0]?.id]))[0]?.manifest_sha256).toBe('a'.repeat(64));
       // an imported receipt is frozen: header, lines, files
       await expect(t.admin.query(`UPDATE receipt SET supplier_name = 'x' WHERE id = $1`, [receipt])).rejects.toThrow(/receipt_frozen/);
       await expect(t.admin.query(`UPDATE receipt SET status = 'ready' WHERE id = $1`, [receipt])).rejects.toThrow(/receipt_frozen/);
@@ -352,7 +376,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         const result = await cli({ id: '00000000-0000-7000-8000-0000000000aa', user: '00000000-0000-7000-8000-0000000000bb' }, [], { database: old });
         expect(result.code).toBe(1);
         expect(result.err).toMatch(/schema is behind this code.*0008_import\.sql/);
-        expect(result.out).toBe('');
+        expect(result.out).toMatch(/^Manifest: ok \(\d+ files unchanged since they were fetched\)\.\n$/);
       } finally {
         await rm(directory, { recursive: true, force: true });
         await old.drop();
@@ -364,6 +388,69 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(await runImportCli(['--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
       expect(await cli(null, ['--dry-run'], { until: '2026-07-01' })).toMatchObject({ code: 2 });
       expect(await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
+    });
+  });
+
+  describe('the seal of the export', () => {
+    const copyOfExport = async (name: string): Promise<string> => {
+      const directory = join(work, name);
+      await cp(exportDir, directory, { recursive: true });
+      return directory;
+    };
+    const runsOf = (org: Org) => count(`SELECT count(*) AS n FROM import_run WHERE organization_id = $1`, [org.id]);
+
+    it('refuses an export whose files changed, before anything is read or written, in a dry run as well', async () => {
+      const org = await newOrg('Tampered Org');
+      const dir = await copyOfExport('export-tampered');
+      await writeFile(join(dir, 'vouchers.json'), `${await readFile(join(dir, 'vouchers.json'), 'utf8')} `);
+      await writeFile(join(dir, 'extra.json'), '{}');
+      for (const extra of [[], ['--dry-run']]) {
+        const result = await cli(org, extra, { dir });
+        expect(result.code).toBe(1);
+        expect(result.out).toBe('');
+        expect(result.err).toContain('manifest_mismatch (file_changed=1, file_unlisted=1)');
+        for (const text of ['vouchers', 'extra', '.json']) expect(result.err).not.toContain(text);
+      }
+      expect(await runsOf(org)).toBe(0);
+    });
+
+    it('refuses a manifest that cannot be read', async () => {
+      const dir = await copyOfExport('export-broken-manifest');
+      await writeFile(join(dir, 'manifest.json'), '{ not json');
+      const result = await cli(null, ['--dry-run'], { dir });
+      expect(result.code).toBe(1);
+      expect(result.err).toContain('manifest_mismatch (manifest_unreadable=1)');
+    });
+
+    it('refuses an export without a manifest for a real run, flags it in a dry run, and applies it only with --allow-unsealed', async () => {
+      const org = await newOrg('Unsealed Org');
+      const dir = await copyOfExport('export-unsealed');
+      await rm(join(dir, 'manifest.json'));
+
+      const refusal = await cli(org, [], { dir });
+      expect(refusal.code).toBe(1);
+      expect(refusal.err).toContain('manifest_missing');
+      expect(refusal.out).toBe('');
+      expect(await runsOf(org)).toBe(0);
+
+      const dry = await cli(org, ['--dry-run', '--report', join(work, 'report-unsealed-dry.json')], { dir });
+      expect(dry).toMatchObject({ code: 0, err: '' });
+      expect(dry.out).toMatch(/manifest_missing \[flagged\] resource: 1/);
+      expect(JSON.parse(await readFile(join(work, 'report-unsealed-dry.json'), 'utf8')).problems).toContainEqual({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+      expect(await runsOf(org)).toBe(0);
+
+      const allowed = await cli(org, ['--allow-unsealed'], { dir });
+      expect(allowed).toMatchObject({ code: 0, err: '' });
+      expect(allowed.out).toContain('Applied (completed)');
+      expect(allowed.out).toMatch(/manifest_missing \[flagged\] resource: 1/);
+      expect(await rows(`SELECT manifest_sha256 FROM import_run WHERE organization_id = $1`, [org.id])).toEqual([{ manifest_sha256: null }]);
+      expect((await run(org, 'import.list_runs', {}))['runs']).toEqual([expect.objectContaining({ manifestSha256: null })]);
+    });
+
+    it('does not let --allow-unsealed wave through files that do not match their manifest', async () => {
+      const dir = await copyOfExport('export-tampered-allowed');
+      await writeFile(join(dir, 'extra.json'), '{}');
+      expect(await cli(null, ['--dry-run', '--allow-unsealed'], { dir })).toMatchObject({ code: 1 });
     });
   });
 
