@@ -131,7 +131,7 @@ describe.skipIf(!databaseTestsEnabled)('estimates on PostgreSQL', () => {
       const e = await sent();
       await expect(
         asApp((c) => c.query(`INSERT INTO document_payment (organization_id, document_id, journal_entry_id, payment_date, amount, role, allocation) VALUES ($1, $2, gen_random_uuid(), '2026-05-20', 100, 'bank', '[]')`, [org.id, e['id']])),
-      ).rejects.toThrow(/issued, unpaid or partly paid invoice/);
+      ).rejects.toThrow(/a payment is recorded on an invoice/);
       await expect(asApp((c) => c.query(`INSERT INTO document_reopen (organization_id, document_id, revision, reason, policy, left_marie) VALUES ($1, $2, 1, NULL, 'until_released', false)`, [org.id, e['id']]))).rejects.toThrow(/only an invoice can be reopened/);
       expect(await refused('invoice.cancel', { id: e['id'] })).toMatchObject({ code: 'wrong_status' });
     });
