@@ -25,6 +25,7 @@ export const FORM_YEAR = '2026';
 
 const TAX_STANDARD = 'AT:vat.standard';
 const TAX_NON_DEDUCTIBLE = 'AT:vat.input.non_deductible';
+const TAX_NONE = 'AT:vat.input.none';
 const TAX_SMALL_BUSINESS = 'AT:vat.exempt.small_business';
 
 const line = (lineKey: string): readonly ReportLineRef[] => [{ formKey: E1A, formVersion: FORM_YEAR, lineKey }];
@@ -54,7 +55,7 @@ const categories: readonly CategorySpec[] = [
   // Expenses with a line of their own
   { key: 'goods_materials', kind: 'expense', de: 'Waren, Roh- und Hilfsstoffe', line: '9100', note: '25', tax: TAX_STANDARD },
   { key: 'external_services', kind: 'expense', de: 'Fremdleistungen und Fremdpersonal (Subunternehmer)', line: '9110', note: '26', tax: TAX_STANDARD },
-  { key: 'wages', kind: 'expense', de: 'Löhne, Gehälter und Lohnnebenkosten', line: '9120', note: '27' },
+  { key: 'wages', kind: 'expense', de: 'Löhne, Gehälter und Lohnnebenkosten', line: '9120', note: '27', tax: TAX_NONE },
   { key: 'depreciation', kind: 'expense', de: 'Abschreibungen (AfA)', line: '9130', note: '28' },
   { key: 'low_value_assets', kind: 'expense', de: 'Geringwertige Wirtschaftsgüter (sofort abgesetzt)', line: '9130', note: '28', tax: TAX_STANDARD },
   { key: 'building_maintenance', kind: 'expense', de: 'Instandhaltung von Betriebsräumen (Gebäude)', line: '9150', note: '33', tax: TAX_STANDARD },
@@ -78,22 +79,22 @@ const categories: readonly CategorySpec[] = [
     deductibleBasisPoints: 5000,
     deductibilitySource: HOSPITALITY_SOURCE,
   },
-  { key: 'interest', kind: 'expense', de: 'Zinsen und ähnliche Aufwendungen', line: '9220', note: '45' },
-  { key: 'own_social_insurance', kind: 'expense', de: 'Eigene Sozialversicherung (SVS-Beiträge)', line: '9225', note: '47' },
+  { key: 'interest', kind: 'expense', de: 'Zinsen und ähnliche Aufwendungen', line: '9220', note: '45', tax: TAX_NONE },
+  { key: 'own_social_insurance', kind: 'expense', de: 'Eigene Sozialversicherung (SVS-Beiträge)', line: '9225', note: '47', tax: TAX_NONE },
 
   // Everything else is the balance line 9230 (E 2 note 17.5 and 53)
   { key: 'office_supplies', kind: 'expense', de: 'Büromaterial', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'software_subscriptions', kind: 'expense', de: 'Software und Online-Dienste', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'telecom', kind: 'expense', de: 'Telefon und Internet', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'insurance', kind: 'expense', de: 'Betriebsversicherungen', line: '9230', note: '53' },
+  { key: 'insurance', kind: 'expense', de: 'Betriebsversicherungen', line: '9230', note: '53', tax: TAX_NONE },
   { key: 'professional_services', kind: 'expense', de: 'Steuer-, Rechts- und Beratungskosten', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'training', kind: 'expense', de: 'Aus- und Fortbildung', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'books_media', kind: 'expense', de: 'Fachliteratur und Zeitschriften', line: '9230', note: '53' },
-  { key: 'memberships', kind: 'expense', de: 'Mitgliedsbeiträge und Kammerumlagen', line: '9230', note: '53' },
+  { key: 'memberships', kind: 'expense', de: 'Mitgliedsbeiträge und Kammerumlagen', line: '9230', note: '53', tax: TAX_NONE },
   { key: 'postage', kind: 'expense', de: 'Porto und Versand', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'repairs', kind: 'expense', de: 'Reparaturen und Wartung von Geräten', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'utilities', kind: 'expense', de: 'Betriebskosten, Energie und Reinigung', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', line: '9230', note: '53' },
+  { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', line: '9230', note: '53', tax: TAX_NONE },
   { key: 'other_expenses', kind: 'expense', de: 'Sonstige Betriebsausgaben', line: '9230', note: '53', tax: TAX_STANDARD },
 ];
 

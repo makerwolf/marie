@@ -602,6 +602,12 @@ export interface CountryModule {
      * `finalize` still stand), `invalid_parameters`, `checks_failed`.
      */
     exportFile(input: ExportFormInput): FormExport;
+    /**
+     * The last day to submit (and pay) the form for a periodic return period,
+     * with the rule it follows; `undefined` for a form without a rule. Pure:
+     * does not throw outside the knowledge range.
+     */
+    dueDate(formKey: string, period: ReturnPeriod): { readonly date: IsoDate; readonly source: SourceRef } | undefined;
   };
 
   readonly thresholds: {

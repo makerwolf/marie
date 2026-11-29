@@ -29,6 +29,7 @@ import {
 } from '@marie/country-api';
 import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
+import { dueDateOf } from './due-dates.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
@@ -222,6 +223,21 @@ const taxCodes: readonly TaxCode[] = [
     inputDeductible: false,
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 12 Abs 2 Z 2 lit a und lit b UStG (exception: Z 2a, vehicles with 0 g CO2/km)', USTG_URL('12')),
+  },
+  {
+    // A purchase whose invoice shows no VAT: bank fees, insurance, interest, wages, suppliers under the
+    // small-business rule. Input tax is the tax shown separately on an invoice (§ 12 Abs 1 Z 1 lit a UStG:
+    // "die von anderen Unternehmern in einer Rechnung (§ 11) an ihn gesondert ausgewiesene Steuer", wording
+    // read at RIS on 2026-11-29); nothing shown, nothing to deduct. The category is 'exempt': the posting
+    // policy refuses a tax amount other than 0 (tax_not_allowed) and books no VAT line, and the code has
+    // no report lines, so it feeds no U 30 figure. Not reviewed by a tax advisor.
+    key: 'AT:vat.input.none',
+    labels: { 'de-AT': 'Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)', en: 'No input tax (no VAT shown)' },
+    direction: 'input',
+    category: 'exempt',
+    rate: 0,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 12 Abs 1 Z 1 lit a UStG', USTG_URL('12')),
   },
   {
     // Foreign supplier without a business seat or establishment in Austria, recipient a business:
@@ -868,6 +884,7 @@ export const austria: CountryModule = {
       assertKnown(to);
       return exportU30(input);
     },
+    dueDate: (formKey, period) => (formKey === U30_FORM_KEY ? dueDateOf(period) : undefined),
   },
 
   thresholds: {

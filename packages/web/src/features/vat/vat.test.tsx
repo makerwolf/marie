@@ -10,7 +10,7 @@ const row = (month: number, extra: Record<string, unknown> = {}) => ({
   period: { kind: 'month', year: 2026, month },
   from: `2026-${String(month).padStart(2, '0')}-01`,
   to: `2026-${String(month).padStart(2, '0')}-28`,
-  state: 'empty', filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: null,
+  state: 'empty', filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: null, dueDate: `2027-${String(month).padStart(2, '0')}-15`,
   ...extra,
 });
 
@@ -86,6 +86,32 @@ describe('VAT overview', () => {
       expect(cell.firstElementChild?.tagName).toBe('DIV');
       expect(Array.from((row as HTMLElement).children).map((child) => child.tagName)).toEqual(['TH', 'TD', 'TD', 'TD', 'TD']);
     }
+  });
+
+  it('shows the due date, and flags a period past it that is not submitted as overdue', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/vat_return.periods': () =>
+          ok({
+            ...PERIODS,
+            periods: [
+              row(1, { state: 'figures', hasFigures: true, dueDate: '2020-03-16' }),
+              row(2, { state: 'submitted', hasFigures: true, dueDate: '2020-04-15', filing: { id: 'f-9', status: 'submitted', submittedOn: '2020-04-01', preparedAt: '2020-04-01T08:00:00Z' } }),
+              row(3, { state: 'figures', hasFigures: true, dueDate: '2099-05-15' }),
+              row(4, { dueDate: null }),
+            ],
+          }),
+      }),
+    );
+    renderApp('/vat?year=2026');
+    const table = await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(within(rows[0] as HTMLElement).getByText(/fällig am 16\.03\.2020/u)).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('überfällig')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).queryByText('überfällig')).not.toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText(/fällig am 15\.05\.2099/u)).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).queryByText('überfällig')).not.toBeInTheDocument();
+    expect(within(rows[3] as HTMLElement).queryByText(/fällig/u)).not.toBeInTheDocument();
   });
 
   it('names months in the language, and a period opens the period page', async () => {

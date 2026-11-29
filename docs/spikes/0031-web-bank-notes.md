@@ -23,11 +23,10 @@ Date: 2026-11-29. Server side: [0030](0030-bank-notes.md). Decision:
 
 ## Known limits
 
-- A bank fee is offered with the category's default tax code, which is the
-  standard rate. The Austrian module has no tax code for a purchase without
-  input tax (bank fees, insurance, suppliers under the small-business
-  rule); the person has to set the rate to 0 % by hand. Needs a code with a
-  source; it also affects receipts.
+- A bank fee is offered with the category's default tax code, which is now
+  `AT:vat.input.none` (no input tax) for bank fees, insurance, interest and
+  similar categories; any other category still starts with the standard rate.
+  The code's source is § 12 Abs 1 Z 1 UStG; not reviewed by a tax advisor.
 - The CSV preview rows do not change with separator or encoding; the two
   settings only take effect at import.
 - A part payment cannot be entered on the screen: matching takes the

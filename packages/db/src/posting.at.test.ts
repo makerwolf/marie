@@ -45,6 +45,7 @@ const STD = 'AT:vat.standard';
 const RC = 'AT:vat.reverse_charge.foreign_service';
 const IC = 'AT:vat.intra_community_acquisition';
 const NON_DEDUCTIBLE = 'AT:vat.input.non_deductible';
+const NO_INPUT_TAX = 'AT:vat.input.none';
 const SMALL_CODE = 'AT:vat.exempt.small_business';
 const OUT_OF_SCOPE = 'AT:vat.out_of_scope.eu_b2b_service';
 
@@ -100,6 +101,20 @@ describe('cash_basis posting, AT:standard: expenses', () => {
       [ACCOUNTS.bank, -120_00],
     ]);
     expect(result.lines[0]?.tax).toMatchObject({ code: NON_DEDUCTIBLE, rateBp: 2000, baseAmount: 100_00, amount: 20_00 });
+  });
+
+  it('a purchase without input tax (AT:vat.input.none): the amount alone, no VAT line, no U 30 line', () => {
+    const result = post(STANDARD, { lines: [line(ACCOUNTS.office, NO_INPUT_TAX, 100_00, 0)] });
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.office, 100_00],
+      [ACCOUNTS.bank, -100_00],
+    ]);
+    expect(result.warnings).toEqual([]);
+    expect(austria.tax.codes('2026-03-15').find((code) => code.key === NO_INPUT_TAX)?.reportLines ?? []).toEqual([]);
+  });
+
+  it('a tax amount on AT:vat.input.none is refused', () => {
+    expect(errorOf(() => post(STANDARD, { lines: [line(ACCOUNTS.office, NO_INPUT_TAX, 100_00, 20_00)] }))).toBe('tax_not_allowed');
   });
 
   it('reverse charge: the supplier is paid net, the tax is computed and owed and deducted', () => {
