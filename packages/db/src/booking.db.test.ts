@@ -131,6 +131,7 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
 
       const expense = await run(c, 'booking.record_expense', {
         paymentDate: '2026-03-15',
+        invoiceDate: '2026-03-10',
         paymentAccount: 'bank',
         description: 'Printer paper',
         lines: [{ accountId: await accountId(c, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
