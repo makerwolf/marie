@@ -24,6 +24,8 @@ export interface RunnerPorts {
 export interface RunnerOptions {
   /** Progress, counts only. */
   readonly log?: (line: string) => void;
+  /** SHA-256 of the manifest that sealed the export; recorded on the run. Omitted for an unsealed export. */
+  readonly manifestSha256?: string | undefined;
 }
 
 export class RunnerError extends Error {
@@ -61,7 +63,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     throw new RunnerError(`${name} was held for confirmation; the import must run as a person.`);
   };
 
-  const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover });
+  const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover, ...(options.manifestSha256 !== undefined && { manifestSha256: options.manifestSha256 }) });
   const runId = run['id'] as string;
 
   try {

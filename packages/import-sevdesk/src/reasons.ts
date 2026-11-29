@@ -21,6 +21,8 @@ export interface ReasonInfo {
 
 export const REASONS = {
   // the export itself
+  manifest_missing: { disposition: 'flagged', text: 'The export has no manifest.json: nobody can tell whether it is unchanged since it was fetched.' },
+  manifest_mismatch: { disposition: 'skipped', text: 'The files of the export do not match their manifest (changed, missing or extra files, or an unreadable manifest); the import stops before reading anything.' },
   resource_missing: { disposition: 'flagged', text: 'A resource file of the export is not there (the import needs it for the part it feeds).' },
   resource_unreadable: { disposition: 'flagged', text: 'A resource file of the export is not valid JSON of the expected shape.' },
   row_unreadable: { disposition: 'skipped', text: 'A row has no usable id.' },

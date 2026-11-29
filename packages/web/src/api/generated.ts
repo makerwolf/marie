@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "39de1cf02cbdd6e9";
+export const GENERATED_COMMANDS_VERSION = "8f2ce5c85d614e5c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2869,6 +2869,7 @@ export interface CommandTypes {
       counts: {
         [key: string]: unknown;
       };
+      manifestSha256: string | null;
     };
   };
   /** List the external references of a source system (what was imported from it), optionally of one kind. Page with afterId. */
@@ -2913,14 +2914,16 @@ export interface CommandTypes {
         counts: {
           [key: string]: unknown;
         };
+        manifestSha256: string | null;
       }[];
     };
   };
-  /** Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. Earlier runs of the same system that never finished are marked abandoned. */
+  /** Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes. */
   "import.start_run": {
     input: {
       sourceSystem: string;
       cutoverDate: string;
+      manifestSha256?: string;
     };
     output: {
       id: string;
@@ -2936,6 +2939,7 @@ export interface CommandTypes {
       counts: {
         [key: string]: unknown;
       };
+      manifestSha256: string | null;
     };
   };
   /** Cancel an issued invoice: issues a cancellation document with its own number (series "cancellation") that names the original number and date, mirrors the lines with negated amounts, is linked both ways and has its own PDF. The original becomes cancelled. Refused while payments are recorded on the invoice: reverse them first (journal.reverse for a posted payment, journal.draft.discard for a draft) or pay everything back with invoice.record_refund (posted refunds that net the payments to zero), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing. */

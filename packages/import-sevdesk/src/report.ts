@@ -54,7 +54,8 @@ function mergeProblems(...lists: ReadonlyArray<readonly ProblemCount[]>): Proble
   return [...merged.values()].sort((a, b) => (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 }
 
-export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary): ImportReport {
+/** `extraProblems`: findings that do not come from the plan (the manifest check), merged into the report's problems. */
+export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary, extraProblems: readonly ProblemCount[] = []): ImportReport {
   const count = (kind: string): number => plan.accounts.filter((account) => account.ref.kind === kind).length;
   return {
     sourceSystem: plan.sourceSystem,
@@ -72,7 +73,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       years: plan.years,
       yearsToClose: plan.closeYears,
     },
-    problems: applied === undefined ? [...plan.problems] : mergeProblems(plan.problems, applied.problems),
+    problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
     ...(applied !== undefined && { applied }),
   };
 }

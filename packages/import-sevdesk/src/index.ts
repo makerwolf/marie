@@ -5,6 +5,7 @@ import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
 export * from './allocate.js';
 export * from './decimal.js';
 export * from './export-reader.js';
+export * from './manifest.js';
 export * from './plan.js';
 export * from './reasons.js';
 export * from './report.js';

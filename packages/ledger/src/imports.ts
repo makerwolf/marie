@@ -37,6 +37,8 @@ export interface ImportRun {
   readonly finishedAt: string | null;
   /** Counts by record kind and reason code. Never values of the source. */
   readonly counts: Readonly<Record<string, unknown>>;
+  /** SHA-256 of the manifest of the export the run read; null when the export was not sealed. Set at the start, never changed. */
+  readonly manifestSha256: string | null;
 }
 
 export interface ExternalReference {
@@ -62,7 +64,7 @@ export interface NewExternalReference {
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
 export interface ImportRepository {
   /** Starts a run. Runs of the same system that are still `running` were interrupted: they become `abandoned`. */
-  startRun(input: { readonly sourceSystem: string; readonly cutoverDate: string }): Promise<ImportRun>;
+  startRun(input: { readonly sourceSystem: string; readonly cutoverDate: string; readonly manifestSha256?: string | undefined }): Promise<ImportRun>;
   finishRun(id: string, input: { readonly status: 'completed' | 'failed'; readonly counts: Readonly<Record<string, unknown>> }): Promise<ImportRun>;
   /** Newest first. */
   listRuns(filter: { readonly sourceSystem?: string | undefined; readonly limit: number }): Promise<readonly ImportRun[]>;
@@ -89,6 +91,7 @@ const runOutput = z.object({
   startedBy: z.object({ type: z.string(), id: z.string() }),
   finishedAt: z.string().nullable(),
   counts: z.record(z.string(), z.unknown()),
+  manifestSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
 });
 
 const referenceOutput = z.object({
@@ -121,8 +124,8 @@ export function registerImportCommands(registry: CommandRegistry): void {
       name: 'import.start_run',
       description:
         'Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. ' +
-        'Earlier runs of the same system that never finished are marked abandoned.',
-      input: z.object({ sourceSystem: name, cutoverDate: isoDate }),
+        'Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes.',
+      input: z.object({ sourceSystem: name, cutoverDate: isoDate, manifestSha256: z.string().regex(/^[0-9a-f]{64}$/, '64 lower-case hex digits').optional() }),
       output: runOutput,
       scope: 'import:write',
       risk: 'irreversible',
