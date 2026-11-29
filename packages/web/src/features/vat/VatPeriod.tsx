@@ -11,7 +11,7 @@ import { VatActions } from './VatActions';
 import styles from './Vat.module.css';
 import { invoicesOf } from '../journal/JournalDetail';
 import { useEntry } from '../journal/shared';
-import { VatState, commandPeriod, lineWording, periodName, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
+import { VatState, commandPeriod, lineWording, periodName, periodRange, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
 type Line = Computed['lines'][number];
 
@@ -294,15 +294,72 @@ function Compare({ stored, live, keys, status }: { stored: Filing; live: Compute
   );
 }
 
+/**
+ * A period the person filed in another system: when, what they wrote, that it is locked, and that MARIE has no figures for it.
+ * No figures, no estimate, no export and no correction are offered; the one action is to withdraw the record.
+ */
+function ExternalPeriod({ period, filing, range, notice, onNotice }: { period: PeriodRef; filing: FilingSummary; range: { from: string; to: string }; notice: string | undefined; onNotice: (message: string | undefined) => void }) {
+  const i18n = useI18n();
+  const { t, date } = i18n;
+  const canFile = useCan('filings:write');
+  const name = periodName(i18n, period, range.from);
+  return (
+    <>
+      <div className={styles['crumb']}>
+        <Link to="/vat" search={{ year: period.year }}>
+          ‹ {t('vat.back')}
+        </Link>
+      </div>
+      <PageHeader title={name} titleSuffix={t('vat.title')} lead={t('vat.dates', { from: date(range.from), to: date(range.to) })} />
+      <div className="stack-lg">
+        <div className={styles['head']}>
+          <VatState state="external" submittedOn={filing.submittedOn} />
+        </div>
+        <section className="card stack-sm" aria-labelledby="external-title" data-testid="vat-external">
+          <h2 id="external-title" className="h3">
+            {t('vat.external.title')}
+          </h2>
+          <p>{t('vat.external.lead', { date: filing.submittedOn === null ? '–' : date(filing.submittedOn) })}</p>
+          <p>{t('vat.external.locked', { from: date(range.from), to: date(range.to) })}</p>
+          {(filing.submissionReference !== null || filing.note !== null) && (
+            <dl className={styles['summary']} aria-label={t('vat.external.facts')}>
+              {filing.submissionReference !== null && (
+                <div>
+                  <dt>{t('vat.external.reference')}</dt>
+                  <dd>{filing.submissionReference}</dd>
+                </div>
+              )}
+              {filing.note !== null && (
+                <div>
+                  <dt>{t('vat.external.note')}</dt>
+                  <dd>{filing.note}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+          <p className="muted">{t('vat.external.noFigures')}</p>
+          <p className="muted">{t('vat.external.correctionHint')}</p>
+        </section>
+        <VatActions period={period} range={range} state="external" active={filing} errorCount={0} drift={false} canFile={canFile} notice={notice} onNotice={onNotice} />
+      </div>
+    </>
+  );
+}
+
 /** One period: the state, the figures with the bookings behind each, the estimate, the problems, what changed, and the actions. */
 export function VatPeriod({ period }: { period: PeriodRef }) {
   const i18n = useI18n();
   const { t, date } = i18n;
   const canFile = useCan('filings:write');
-  const compute = useQuery({ ...commandQuery('vat_return.compute', { period: commandPeriod(period) }, 0), refetchOnMount: 'always' });
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+  // The stored filings come first: a period filed in another system has no figures to compute (the command refuses it).
+  const days = periodRange(period);
+  const filings = useQuery({ ...commandQuery('vat_return.list', { from: days.from, to: days.to, limit: 50 }, 0), refetchOnMount: 'always' });
+  const exactFilings: FilingSummary[] = (filings.data?.filings ?? []).filter((filing) => filing.period.from === days.from && filing.period.to === days.to);
+  const elsewhere = exactFilings.find((filing) => filing.origin === 'external' && filing.status === 'submitted');
+  const compute = useQuery({ ...commandQuery('vat_return.compute', { period: commandPeriod(period) }, 0), refetchOnMount: 'always', enabled: filings.isSuccess && elsewhere === undefined });
   const range = compute.data?.period;
-  const filings = useQuery({ ...commandQuery('vat_return.list', { from: range?.from ?? '2000-01-01', to: range?.to ?? '2000-01-01', limit: 50 }, 0), enabled: range !== undefined, refetchOnMount: 'always' });
-  const exact: FilingSummary[] = (filings.data?.filings ?? []).filter((filing) => filing.period.from === range?.from && filing.period.to === range?.to);
+  const exact = exactFilings;
   const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
   const superseded = exact.filter((filing) => filing.status === 'superseded').at(-1);
   const snapshot = useQuery({ ...commandQuery('vat_return.get', { filingId: active?.id ?? '00000000-0000-0000-0000-000000000000' }, 0), enabled: active !== undefined, refetchOnMount: 'always' });
@@ -314,6 +371,8 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
   const drift = live?.filing.differsFromActive === true && stored !== undefined && active !== undefined;
   const figures = stored ?? live;
   const errorCount = live?.problems.filter((problem) => problem.severity === 'error').length ?? 0;
+
+  if (elsewhere !== undefined) return <ExternalPeriod period={period} filing={elsewhere} range={days} notice={notice} onNotice={setNotice} />;
 
   return (
     <>
@@ -329,7 +388,7 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
         </div>
       )}
       {filings.isError && <ErrorNotice error={filings.error} />}
-      {(compute.isPending || (live !== undefined && filings.isPending)) && (
+      {(compute.isPending || filings.isPending) && !compute.isError && !filings.isError && (
         <p role="status" className="muted">
           {t('common.loading')}
         </p>
@@ -349,6 +408,8 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
             errorCount={errorCount}
             drift={drift}
             canFile={canFile}
+            notice={notice}
+            onNotice={setNotice}
           />
 
           <Problems problems={live.problems} warnings={live.warnings} />

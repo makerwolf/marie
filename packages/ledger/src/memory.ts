@@ -6,6 +6,7 @@ import {
   type FilingDetail,
   type FilingFilter,
   type FilingRepository,
+  type NewExternalFiling,
   type NewFiling,
 } from './filing-repository.js';
 import type { ExternalReference, ImportRepository, ImportRun, NewExternalReference } from './imports.js';
@@ -61,7 +62,10 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       const date = line.tax.pointDate ?? entry.entryDate;
       const filing = this.#filings.submittedCovering(date);
       if (filing !== undefined) {
-        throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first (an error); a credit note or refund is booked with its own date instead (ADR-0021).`);
+        if (filing.origin === 'external') {
+        throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed in another system on ${filing.submittedOn ?? 'an unknown date'}; a line with tax point ${date} cannot be posted unless that record is withdrawn.`);
+      }
+      throw new LedgerError('period_filed', `The tax period ${filing.periodStart} to ${filing.periodEnd} was filed (${filing.formKey}); a line with tax point ${date} cannot be posted. Start a correction first (an error); a credit note or refund is booked with its own date instead (ADR-0021).`);
       }
     }
   }
@@ -387,6 +391,7 @@ export class InMemoryFilingRepository implements FilingRepository {
       periodStart: input.periodStart,
       periodEnd: input.periodEnd,
       status: 'prepared',
+      origin: 'marie',
       preparedAt: new Date().toISOString(),
       preparedBy: input.actor,
       submittedOn: null,
@@ -396,12 +401,50 @@ export class InMemoryFilingRepository implements FilingRepository {
       supersededAt: null,
       discardedAt: null,
       correctsFilingId: input.correctsFilingId,
+      note: null,
+      withdrawnReason: null,
       lines: input.lines,
       summary: input.summary,
       diagnostics: input.diagnostics,
     };
     this.#filings.push(filing);
     return filing;
+  }
+
+  async createExternal(input: NewExternalFiling): Promise<Filing> {
+    if (this.#filings.some((f) => f.formKey === input.formKey && f.status === 'submitted' && f.periodStart <= input.periodEnd && input.periodStart <= f.periodEnd)) {
+      throw new LedgerError('filing_wrong_status', 'A submitted filing of this form already covers part of the period.');
+    }
+    if (this.#filings.some((f) => f.formKey === input.formKey && f.periodStart === input.periodStart && f.periodEnd === input.periodEnd && f.status === 'prepared')) {
+      throw new LedgerError('filing_wrong_status', 'The period already has a prepared filing.');
+    }
+    const now = new Date().toISOString();
+    const filing: FilingDetail = {
+      id: randomUUID(),
+      formKey: input.formKey,
+      formVersion: input.formVersion,
+      periodKind: input.periodKind,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
+      status: 'submitted',
+      origin: 'external',
+      preparedAt: now,
+      preparedBy: input.actor,
+      submittedOn: input.submittedOn,
+      markedSubmittedAt: now,
+      markedSubmittedBy: input.actor,
+      submissionReference: input.reference ?? null,
+      supersededAt: null,
+      discardedAt: null,
+      correctsFilingId: null,
+      note: input.note ?? null,
+      withdrawnReason: null,
+      lines: [],
+      summary: [],
+      diagnostics: { problems: [], warnings: [] },
+    };
+    this.#filings.push(filing);
+    return withoutLines(filing);
   }
 
   async get(id: string): Promise<FilingDetail | undefined> {
@@ -452,7 +495,17 @@ export class InMemoryFilingRepository implements FilingRepository {
   }
 
   async supersede(id: string): Promise<Filing> {
+    if (this.#filings.find((filing) => filing.id === id)?.origin === 'external') {
+      throw new LedgerError('filing_wrong_status', 'A period filed in another system cannot be superseded.');
+    }
     return this.#transition(id, 'submitted', { status: 'superseded', supersededAt: new Date().toISOString() });
+  }
+
+  async withdrawExternal(id: string, reason: string): Promise<Filing> {
+    if (this.#filings.find((filing) => filing.id === id)?.origin === 'marie') {
+      throw new LedgerError('filing_wrong_status', 'Only a record of a period filed in another system can be withdrawn.');
+    }
+    return this.#transition(id, 'submitted', { status: 'discarded', discardedAt: new Date().toISOString(), withdrawnReason: reason });
   }
 }
 

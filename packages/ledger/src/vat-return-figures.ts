@@ -7,8 +7,10 @@
  * the ledger only sums (`report-lines.ts`).
  */
 import { DomainError, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FormError, OutsideKnowledgeError, returnPeriodDates, type FormVersion, type ReturnPeriod } from '@marie/country-api';
+import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule, type FormVersion, type ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
+import { FILING_STORE, type Filing } from './filing-repository.js';
+import { IMPORT_STORE } from './imports.js';
 import { aggregateReportLines } from './report-lines.js';
 import { LEDGER_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
@@ -27,7 +29,9 @@ export type VatReturnErrorCode =
   | 'changed_since_prepared'
   | 'invalid_submission_date'
   | 'invalid_input'
-  | 'imported_year';
+  | 'imported_year'
+  | 'filed_elsewhere'
+  | 'correction_of_external_not_supported';
 
 /** The return cannot be computed or exported; the message says why. */
 export class VatReturnError extends DomainError<VatReturnErrorCode> {
@@ -116,7 +120,25 @@ export function mapFormError(error: unknown): never {
   throw error;
 }
 
-export async function computeVatReturn(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry): Promise<VatReturn> {
+/** The submitted record of a period that the person says was filed in another system, if one overlaps the days. */
+export async function externalFilingOver(formKey: string, from: string, to: string, context: HandlerContext): Promise<Filing | undefined> {
+  return (await context.tx.get(FILING_STORE).overlapping(formKey, from, to)).find((filing) => filing.origin === 'external' && filing.status === 'submitted');
+}
+
+export function filedElsewhereError(filing: Pick<Filing, 'periodStart' | 'periodEnd' | 'submittedOn'>): VatReturnError {
+  return new VatReturnError(
+    'filed_elsewhere',
+    `The period ${filing.periodStart} to ${filing.periodEnd} was filed in another system on ${filing.submittedOn ?? 'an unknown date'} (as recorded by a person). MARIE computes no figures for it and does not know the amount that was filed. ` +
+      'If the record is wrong, withdraw it with vat_return.withdraw_external.',
+  );
+}
+
+/**
+ * The periodic return form of the country module for the days of a period, with the checks every VAT command shares: years that
+ * came from another system as closed are never filed from MARIE, the period must not span two versions of the form, and the
+ * module must know the form. Throws a `VatReturnError` otherwise.
+ */
+export async function resolveReturnForm(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry): Promise<{ module: CountryModule; form: FormVersion; dates: { from: string; to: string } }> {
   const organization = await organizationOf(context);
   const module = countries.get(organization.country);
   const dates = returnPeriodDates(period);
@@ -145,6 +167,39 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
   if (form === undefined) {
     throw new VatReturnError('no_vat_return_form', `Country ${organization.country} has no periodic VAT return form for ${dates.from}.`);
   }
+  return { module, form, dates };
+}
+
+/**
+ * A warning when the period starts before the cut-over of a completed import run and lies in a year that run left open: the
+ * figures then hold only what was taken over from the other system and booked in MARIE (ADR-0022). Uses what the run stores.
+ */
+async function cutoverWarning(dates: { from: string; to: string }, context: HandlerContext): Promise<VatReturn['warnings'][number] | undefined> {
+  let runs;
+  try {
+    runs = await context.tx.get(IMPORT_STORE).listRuns({ limit: 50 });
+  } catch (error) {
+    // A unit of work without import support has no runs.
+    if (error instanceof Error && error.message.includes('is not available in this unit of work')) return undefined;
+    throw error;
+  }
+  const year = Number(dates.from.slice(0, 4));
+  const run = runs.find((candidate) => candidate.status === 'completed' && dates.from < candidate.cutoverDate && (candidate.closedThroughYear === null || year > candidate.closedThroughYear));
+  if (run === undefined) return undefined;
+  return {
+    code: 'period_before_cutover',
+    message:
+      `The period ${dates.from} to ${dates.to} starts before the cut-over date ${run.cutoverDate} of an import from ${run.sourceSystem}. The figures hold only what was taken over from the old system and booked in MARIE. ` +
+      'If this period was filed in the old system, record it as filed elsewhere (vat_return.record_external) instead of using these figures.',
+  };
+}
+
+export async function computeVatReturn(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry): Promise<VatReturn> {
+  const { module, form, dates } = await resolveReturnForm(period, context, countries);
+
+  // A period the person says was filed in another system has no figures here.
+  const external = await externalFilingOver(form.formKey, dates.from, dates.to, context);
+  if (external !== undefined) throw filedElsewhereError(external);
 
   const profiles = await context.tx.get(TAX_PROFILE_STORE).list();
   const schemes = module.taxProfile.schemes();
@@ -228,6 +283,9 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
           : `The tax profile of ${dates.to} says ${profile.vatFilingFrequency} filing; this is a ${period.kind} return.`,
     });
   }
+
+  const cutover = await cutoverWarning(dates, context);
+  if (cutover !== undefined) warnings.push(cutover);
 
   return {
     formKey: form.formKey,

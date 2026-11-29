@@ -29,7 +29,7 @@ const overviewOutput = z.object({
   vat: z.object({
     /** What the organization owes the tax office by the posted entries of all time; negative: a credit. */
     position: minor,
-    /** The running period and the three before it that are not submitted, oldest first. Empty without a filing frequency. */
+    /** The running period and the three before it that are not submitted (nor filed in another system), oldest first. Empty without a filing frequency. */
     periods: z.array(
       z.object({
         period: periodStateOutput.shape.period,
@@ -124,7 +124,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           const module = countries.get(organization.country);
           for (const period of vatReturnPeriodsAround(frequency === 'monthly' ? 'month' : 'quarter', on)) {
             const state = await vatPeriodState(period, context, countries, module);
-            if (state.state === 'submitted' || state.state === 'unavailable') continue;
+            if (state.state === 'submitted' || state.state === 'external' || state.state === 'unavailable') continue;
             periods.push({
               period: state.period,
               from: state.from,

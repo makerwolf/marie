@@ -346,7 +346,7 @@ export const de = {
   'error.domain.duplicate_account_key': 'Ein Konto mit diesem Schlüssel gibt es schon.',
   'error.domain.duplicate_template_key': 'Der Kontenplan enthält einen Schlüssel doppelt.',
   'error.domain.duplicate_system_role': 'Der Kontenplan vergibt eine Systemrolle doppelt.',
-  'error.domain.period_filed': 'Dieser Zeitraum ist als eingereicht markiert: Buchungen und Stornos mit Umsatzsteuer sind gesperrt, bis Sie unter Umsatzsteuer eine Korrektur beginnen. Eine Gutschrift oder Rückzahlung ist keine Korrektur dieses Zeitraums: Buchen Sie sie mit ihrem eigenen Datum.',
+  'error.domain.period_filed': 'Dieser Zeitraum ist als eingereicht markiert: Buchungen und Stornos mit Umsatzsteuer sind gesperrt, bis Sie unter Umsatzsteuer eine Korrektur beginnen (oder, bei einem in anderem System eingereichten Zeitraum, die Erfassung zurücknehmen). Eine Gutschrift oder Rückzahlung ist keine Korrektur dieses Zeitraums: Buchen Sie sie mit ihrem eigenen Datum.',
   'error.domain.period_closed': 'Dieser Zeitraum ist abgeschlossen.',
   'error.domain.year_already_closed': 'Dieses Jahr ist bereits abgeschlossen.',
   'error.domain.filing_wrong_status': 'Das ist in diesem Stand der Meldung nicht möglich.',

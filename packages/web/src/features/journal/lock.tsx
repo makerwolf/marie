@@ -1,6 +1,6 @@
 /**
  * Why an entry cannot be changed, said where the entry is shown. The server locks every entry that has VAT in the period of
- * a submitted return (no reversal, no posting into the period, see `period_filed`): here the person sees that, and which
+ * a submitted return, or a period the person filed in another system (no reversal, no posting into the period, see `period_filed`): here the person sees that, and which
  * period it is, with a link. The information is the read-only list of submitted returns (`vat_return.list`); the browser
  * only compares dates, the server remains the one that decides.
  */
@@ -20,6 +20,8 @@ export interface EntryLockInfo {
   readonly from: string;
   readonly to: string;
   readonly submittedOn: string | null;
+  /** `external`: the person filed the period in another system; MARIE has no figures for it. */
+  readonly origin: 'marie' | 'external';
   readonly ref: PeriodRef;
 }
 
@@ -39,7 +41,7 @@ export function locksOf(entry: Pick<Entry, 'entryDate' | 'lines'>, filings: read
   if (dates.length === 0) return [];
   return filings
     .filter((filing) => filing.status === 'submitted' && dates.some((date) => filing.period.from <= date && date <= filing.period.to))
-    .map((filing) => ({ filingId: filing.id, from: filing.period.from, to: filing.period.to, submittedOn: filing.submittedOn, ref: periodRefOf(filing) }));
+    .map((filing) => ({ filingId: filing.id, from: filing.period.from, to: filing.period.to, submittedOn: filing.submittedOn, origin: filing.origin, ref: periodRefOf(filing) }));
 }
 
 export function useSubmittedFilings() {
@@ -64,10 +66,10 @@ export function EntryLock({ entry }: { entry: Entry }) {
   const locks = locksOf(entry, filings.data?.filings ?? []);
   if (locks.length === 0) return null;
   return (
-    <Alert kind="info" title={t('lock.title')} live={false}>
+    <Alert kind="info" title={locks.every((lock) => lock.origin === 'external') ? t('lock.title.external') : t('lock.title')} live={false}>
       {locks.map((lock) => (
         <p key={lock.filingId} data-testid="entry-lock">
-          {t(entry.status === 'posted' ? 'lock.posted' : 'lock.draft', {
+          {t(entry.status === 'posted' ? (lock.origin === 'external' ? 'lock.posted.external' : 'lock.posted') : lock.origin === 'external' ? 'lock.draft.external' : 'lock.draft', {
             period: periodName(i18n, lock.ref, lock.from),
             from: date(lock.from),
             to: date(lock.to),
@@ -93,7 +95,7 @@ export function EntryLockNote({ entryId }: { entryId: string }) {
       {locks.map((lock) => (
         <span key={lock.filingId} className="muted" data-testid="entry-lock-note">
           {' · '}
-          {i18n.t('lock.note', { period: periodName(i18n, lock.ref, lock.from) })} <PeriodLink lock={lock} i18n={i18n} />
+          {i18n.t(lock.origin === 'external' ? 'lock.note.external' : 'lock.note', { period: periodName(i18n, lock.ref, lock.from) })} <PeriodLink lock={lock} i18n={i18n} />
         </span>
       ))}
     </>

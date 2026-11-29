@@ -5,13 +5,14 @@ import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { downloadBlob } from '../../lib/hooks';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { nextDay } from './vatModel';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { commandPeriod, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
-type Dialogs = 'export' | 'submit' | 'correct' | 'discard' | undefined;
+type Dialogs = 'export' | 'submit' | 'correct' | 'discard' | 'record' | 'withdraw' | undefined;
 
 /** Strips the separators of a tax number (`12-345/6789`); the server wants nine digits. */
 export function cleanTaxNumber(text: string): string {
@@ -111,6 +112,121 @@ function SubmitForm({ range, active, onDone }: { range: { from: string; to: stri
   );
 }
 
+/** Records a period as filed in another system: the date, an optional reference and note. MARIE then locks the period and computes nothing for it. */
+function RecordExternalForm({ period, range, onDone }: { period: PeriodRef; range: { from: string; to: string }; onDone: () => void }) {
+  const { t, date } = useI18n();
+  const client = useQueryClient();
+  const [text, setText] = useState('');
+  const [reference, setReference] = useState('');
+  const [note, setNote] = useState('');
+  const [touched, setTouched] = useState(false);
+  const read = parseDateText(text);
+  const valid = read.ok && read.iso >= nextDay(range.to) && read.iso <= todayIso();
+  const mutation = useMutation({
+    mutationFn: () =>
+      callCommand('vat_return.record_external', {
+        period: commandPeriod(period),
+        submittedOn: read.ok ? read.iso : todayIso(),
+        ...(reference.trim() !== '' && { reference: reference.trim() }),
+        ...(note.trim() !== '' && { note: note.trim() }),
+      }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ predicate: (query) => String(query.queryKey[1] ?? '').startsWith('vat_return') });
+      onDone();
+    },
+  });
+  return (
+    <form
+      className="stack"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        setTouched(true);
+        if (valid) mutation.mutate();
+      }}
+    >
+      <h2 id="vat-record-title">{t('vat.recordExternal.title')}</h2>
+      <p>{t('vat.recordExternal.lead')}</p>
+      <Alert kind="warn" live={false}>
+        <span>{t('vat.recordExternal.locks', { from: date(range.from), to: date(range.to) })}</span>
+      </Alert>
+      {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+      <DateField
+        label={t('vat.recordExternal.date')}
+        text={text}
+        onTextChange={setText}
+        hint={t('vat.recordExternal.date.hint')}
+        min={nextDay(range.to)}
+        max={todayIso()}
+        error={touched && text.trim() === '' ? t('form.required') : undefined}
+        required
+      />
+      <TextField label={t('vat.recordExternal.reference')} hint={t('vat.recordExternal.reference.hint')} value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" maxLength={200} name="reference" />
+      <TextField label={t('vat.recordExternal.note')} hint={t('vat.recordExternal.note.hint')} value={note} onChange={(event) => setNote(event.target.value)} autoComplete="off" maxLength={2000} name="note" />
+      <div className="cluster">
+        <button type="submit" className="btn btn-primary" disabled={mutation.isPending} data-testid="confirm-record-external">
+          {t('vat.recordExternal.confirm')}
+        </button>
+        <button type="button" className="btn" onClick={onDone}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Withdraws the record of a period filed in another system, with the reason. The period is an ordinary one again. */
+function WithdrawExternalForm({ range, active, onDone }: { range: { from: string; to: string }; active: FilingSummary; onDone: () => void }) {
+  const { t, date } = useI18n();
+  const client = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [touched, setTouched] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () => callCommand('vat_return.withdraw_external', { filingId: active.id, reason: reason.trim() }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ predicate: (query) => String(query.queryKey[1] ?? '').startsWith('vat_return') });
+      onDone();
+    },
+  });
+  return (
+    <form
+      className="stack"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        setTouched(true);
+        if (reason.trim() !== '') mutation.mutate();
+      }}
+    >
+      <h2 id="vat-withdraw-title">{t('vat.withdraw.title')}</h2>
+      <p>{t('vat.withdraw.lead')}</p>
+      <Alert kind="info" live={false}>
+        <span>{t('vat.withdraw.unlocks', { from: date(range.from), to: date(range.to) })}</span>
+      </Alert>
+      {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+      <TextField
+        label={t('vat.withdraw.reason')}
+        hint={t('vat.withdraw.reason.hint')}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        error={touched && reason.trim() === '' ? t('form.required') : undefined}
+        autoComplete="off"
+        maxLength={2000}
+        required
+        name="reason"
+      />
+      <div className="cluster">
+        <button type="submit" className="btn btn-danger" disabled={mutation.isPending} data-testid="confirm-withdraw-external">
+          {t('vat.withdraw.confirm')}
+        </button>
+        <button type="button" className="btn" onClick={onDone}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function ConfirmForm({ kind, range, active, onDone }: { kind: 'correct' | 'discard'; range: { from: string; to: string }; active: FilingSummary; onDone: () => void }) {
   const { t, date } = useI18n();
   const client = useQueryClient();
@@ -156,6 +272,8 @@ export function VatActions({
   errorCount,
   drift,
   canFile,
+  notice,
+  onNotice,
 }: {
   period: PeriodRef;
   range: { from: string; to: string };
@@ -164,11 +282,16 @@ export function VatActions({
   errorCount: number;
   drift: boolean;
   canFile: boolean;
+  /** The sentence about what was just done, kept by the page: recording or withdrawing swaps the whole view, which would lose it. */
+  notice?: string | undefined;
+  onNotice?: ((message: string | undefined) => void) | undefined;
 }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [dialog, setDialog] = useState<Dialogs>(undefined);
-  const [message, setMessage] = useState<string | undefined>(undefined);
+  const [localMessage, setLocalMessage] = useState<string | undefined>(undefined);
+  const message = onNotice === undefined ? localMessage : notice;
+  const setMessage = onNotice ?? setLocalMessage;
   const headingId = useId();
   const refresh = (): Promise<void> => client.invalidateQueries({ predicate: (query) => String(query.queryKey[1] ?? '').startsWith('vat_return') });
   const prepare = useMutation({
@@ -192,7 +315,8 @@ export function VatActions({
   }
   const exportable = state === 'prepared' || state === 'submitted' || state === 'figures' || state === 'correction';
   const canPrepare = state === 'figures' || state === 'prepared' || state === 'correction' || state === 'empty';
-  const titles: Record<Exclude<Dialogs, undefined>, string> = { export: 'vat-export-title', submit: 'vat-submit-title', correct: 'vat-correct-title', discard: 'vat-discard-title' };
+  const titles: Record<Exclude<Dialogs, undefined>, string> = { export: 'vat-export-title', submit: 'vat-submit-title', correct: 'vat-correct-title', discard: 'vat-discard-title', record: 'vat-record-title', withdraw: 'vat-withdraw-title' };
+  const external = state === 'external';
   return (
     <section className="stack-sm" aria-labelledby={headingId}>
       <h2 id={headingId} className="visually-hidden">
@@ -231,14 +355,27 @@ export function VatActions({
             {t('vat.action.correct')}
           </button>
         )}
+        {(state === 'figures' || state === 'empty') && (
+          <button type="button" className="btn" onClick={() => setDialog('record')} data-testid="record-external">
+            {t('vat.action.recordExternal')}
+          </button>
+        )}
+        {external && active !== undefined && (
+          <button type="button" className="btn btn-danger" onClick={() => setDialog('withdraw')} data-testid="withdraw-external">
+            {t('vat.action.withdrawExternal')}
+          </button>
+        )}
       </div>
       {errorCount > 0 && canPrepare && <p className="hint">{t('vat.prepare.blocked')}</p>}
       {(state === 'figures' || state === 'empty') && <p className="hint">{t('vat.prepare.hint')}</p>}
+      {(state === 'figures' || state === 'empty') && <p className="hint">{t('vat.hint.recordExternal')}</p>}
       <Dialog open={dialog !== undefined} onClose={() => setDialog(undefined)} labelledBy={dialog === undefined ? titles.export : titles[dialog]}>
         {dialog === 'export' && <ExportForm period={period} active={active} onDone={() => close()} />}
         {dialog === 'submit' && active !== undefined && <SubmitForm range={range} active={active} onDone={() => close(t('vat.done.submitted'))} />}
         {dialog === 'correct' && active !== undefined && <ConfirmForm kind="correct" range={range} active={active} onDone={() => close(t('vat.done.corrected'))} />}
         {dialog === 'discard' && active !== undefined && <ConfirmForm kind="discard" range={range} active={active} onDone={() => close(t('vat.done.discarded'))} />}
+        {dialog === 'record' && <RecordExternalForm period={period} range={range} onDone={() => close(t('vat.done.recordedExternal'))} />}
+        {dialog === 'withdraw' && active !== undefined && <WithdrawExternalForm range={range} active={active} onDone={() => close(t('vat.done.withdrawnExternal'))} />}
       </Dialog>
     </section>
   );

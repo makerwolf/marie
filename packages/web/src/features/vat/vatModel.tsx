@@ -24,15 +24,30 @@ export function periodName(i18n: Translator, ref: PeriodRef, from: string): stri
   return ref.kind === 'month' ? i18n.month(from) : i18n.t('vat.period.quarter', { quarter: ref.number, year: ref.year });
 }
 
+/** The first and last day of a period (ISO dates), the same days the server gives. */
+export function periodRange(ref: PeriodRef): { readonly from: string; readonly to: string } {
+  const firstMonth = ref.kind === 'month' ? ref.number : (ref.number - 1) * 3 + 1;
+  const lastMonth = ref.kind === 'month' ? ref.number : ref.number * 3;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(ref.year, lastMonth, 0)).getUTCDate();
+  return { from: `${ref.year}-${pad(firstMonth)}-01`, to: `${ref.year}-${pad(lastMonth)}-${pad(lastDay)}` };
+}
+
+/** The day after an ISO date. */
+export function nextDay(iso: string): string {
+  const next = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)) + 1));
+  return next.toISOString().slice(0, 10);
+}
+
 export const periodParams = (ref: PeriodRef) => ({ kind: ref.kind, year: String(ref.year), number: String(ref.number) });
 
-/** A state is a word and a shape: hollow (nothing booked, or only figures), half (prepared), filled (submitted), diamond (correction), square (not available). */
+/** A state is a word and a shape: hollow (nothing booked, or only figures), half (prepared), filled (submitted), diamond (correction), filled diamond (filed in another system), square (not available). */
 export function VatState({ state, submittedOn }: { state: State; submittedOn?: string | null }) {
   const { t, date } = useI18n();
   return (
     <span className={`status status-v-${state}`}>
       {t(`vat.state.${state}`)}
-      {state === 'submitted' && submittedOn !== undefined && submittedOn !== null && <span className="muted"> {t('vat.state.submittedOn', { date: date(submittedOn) })}</span>}
+      {(state === 'submitted' || state === 'external') && submittedOn !== undefined && submittedOn !== null && <span className="muted"> {t('vat.state.submittedOn', { date: date(submittedOn) })}</span>}
     </span>
   );
 }

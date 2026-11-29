@@ -9,6 +9,7 @@ import {
   type FilingLineData,
   type FilingRepository,
   type FilingSummaryItem,
+  type NewExternalFiling,
   type NewFiling,
 } from '@marie/ledger';
 import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
@@ -26,6 +27,7 @@ function toFiling(row: FilingRow): Filing {
     periodStart: row.period_start,
     periodEnd: row.period_end,
     status: row.status,
+    origin: row.origin,
     preparedAt: row.prepared_at.toISOString(),
     preparedBy: { type: row.prepared_by_actor_type, id: row.prepared_by_actor_id },
     submittedOn: row.submitted_on,
@@ -38,6 +40,8 @@ function toFiling(row: FilingRow): Filing {
     supersededAt: row.superseded_at === null ? null : row.superseded_at.toISOString(),
     discardedAt: row.discarded_at === null ? null : row.discarded_at.toISOString(),
     correctsFilingId: row.corrects_filing_id,
+    note: row.external_note,
+    withdrawnReason: row.withdrawn_reason,
   };
 }
 
@@ -118,6 +122,38 @@ export class PgFilingRepository implements FilingRepository {
         await this.#db.insertInto('filing_line_source').values(sources.slice(start, start + CHUNK)).execute();
       }
       return { ...toFiling(filing), lines: input.lines, summary: input.summary, diagnostics: input.diagnostics };
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async createExternal(input: NewExternalFiling): Promise<Filing> {
+    try {
+      const row = await this.#db
+        .insertInto('filing')
+        .values({
+          organization_id: this.#organizationId,
+          origin: 'external',
+          status: 'submitted',
+          form_key: input.formKey,
+          form_version: input.formVersion,
+          period_kind: input.periodKind,
+          period_start: input.periodStart,
+          period_end: input.periodEnd,
+          prepared_by_actor_type: input.actor.type,
+          prepared_by_actor_id: input.actor.id,
+          submitted_on: input.submittedOn,
+          marked_submitted_by_actor_type: input.actor.type,
+          marked_submitted_by_actor_id: input.actor.id,
+          submission_reference: input.reference ?? null,
+          external_note: input.note ?? null,
+          corrects_filing_id: null,
+          summary: '[]',
+          diagnostics: JSON.stringify({ problems: [], warnings: [] }),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toFiling(row);
     } catch (error) {
       throw translateDbError(error);
     }
@@ -235,6 +271,25 @@ export class PgFilingRepository implements FilingRepository {
 
   async supersede(id: string): Promise<Filing> {
     return this.#transition(id, 'submitted', { status: 'superseded' });
+  }
+
+  async withdrawExternal(id: string, reason: string): Promise<Filing> {
+    try {
+      const row = await this.#db
+        .updateTable('filing')
+        .set({ status: 'discarded', withdrawn_reason: reason })
+        .where('id', '=', id)
+        .where('status', '=', 'submitted')
+        .where('origin', '=', 'external')
+        .returningAll()
+        .executeTakeFirst();
+      if (row !== undefined) return toFiling(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+    const existing = await this.#db.selectFrom('filing').select(['status', 'origin']).where('id', '=', id).executeTakeFirst();
+    if (existing === undefined) throw new LedgerError('not_found', `No filing ${id}.`);
+    throw new LedgerError('filing_wrong_status', `The filing is ${existing.origin === 'external' ? existing.status : 'one of MARIE'}, not a submitted record of a period filed in another system.`);
   }
 
   async #transition(id: string, from: FilingRow['status'], set: Updateable<FilingTable>): Promise<Filing> {

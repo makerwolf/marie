@@ -36,12 +36,15 @@ export interface FilingPreview {
   readonly period: { readonly from: string; readonly to: string };
   readonly submittedOn?: string;
   readonly payable?: number;
+  /** The reason given for withdrawing a period recorded as filed in another system. */
+  readonly reason?: string;
 }
 
-/** The period, and for a submission the date and the estimated amount, from the preview of the two VAT commands. */
+/** The period, and for a submission the date and the estimated amount, from the preview of the VAT commands that lock or unlock a period. */
 export function asFilingPreview(command: string, preview: unknown): FilingPreview | undefined {
   if (!isRecord(preview)) return undefined;
-  const filing = preview[command === 'vat_return.mark_submitted' ? 'wouldSubmit' : 'wouldSupersede'];
+  const key = { 'vat_return.mark_submitted': 'wouldSubmit', 'vat_return.record_external': 'wouldRecord', 'vat_return.withdraw_external': 'wouldWithdraw' }[command] ?? 'wouldSupersede';
+  const filing = preview[key];
   if (!isRecord(filing) || !isRecord(filing['period'])) return undefined;
   const { from, to } = filing['period'];
   if (typeof from !== 'string' || typeof to !== 'string') return undefined;
@@ -50,6 +53,7 @@ export function asFilingPreview(command: string, preview: unknown): FilingPrevie
     period: { from, to },
     ...(typeof preview['submittedOn'] === 'string' && { submittedOn: preview['submittedOn'] }),
     ...(isRecord(summary) && typeof summary['amount'] === 'number' && { payable: summary['amount'] }),
+    ...(typeof preview['reason'] === 'string' && { reason: preview['reason'] }),
   };
 }
 

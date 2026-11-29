@@ -43,8 +43,11 @@ const COMPUTED = (extra: Record<string, unknown> = {}) => ({
 });
 const FILING = (status: 'prepared' | 'submitted', extra: Record<string, unknown> = {}) => ({
   id: 'f-1', formKey: 'AT:U30', formVersion: '2026-07', period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' }, status, preparedAt: '2026-08-02T08:00:00Z', preparedBy: { type: 'user', id: 'u' },
-  submittedOn: status === 'submitted' ? '2026-08-12' : null, markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null, ...extra,
+  submittedOn: status === 'submitted' ? '2026-08-12' : null, markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null,
+  origin: 'marie', note: null, withdrawnReason: null, ...extra,
 });
+/** A period the person filed in another system: submitted, without lines. */
+const EXTERNAL = (extra: Record<string, unknown> = {}) => FILING('submitted', { id: 'f-x', origin: 'external', submissionReference: 'FO-OLD', note: 'sevdesk', ...extra });
 
 function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'accountant_readonly' = 'owner') {
   return signedInRoutes({
@@ -112,6 +115,28 @@ describe('VAT overview', () => {
     expect(within(rows[2] as HTMLElement).getByText(/fällig am 15\.05\.2099/u)).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).queryByText('überfällig')).not.toBeInTheDocument();
     expect(within(rows[3] as HTMLElement).queryByText(/fällig/u)).not.toBeInTheDocument();
+  });
+
+  it('shows a period filed in another system as that, with its date and no amount, never a zero', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/vat_return.periods': () =>
+          ok({
+            ...PERIODS,
+            periods: [row(2, { state: 'external', filing: { id: 'f-x', status: 'submitted', origin: 'external', submittedOn: '2026-03-12', preparedAt: '2026-04-01T08:00:00Z' } }), row(3, { state: 'figures', hasFigures: true, payable: 0 })],
+          }),
+      }),
+    );
+    renderApp('/vat?year=2026');
+    const table = await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    const external = within(rows[0] as HTMLElement);
+    expect(external.getByText('In anderem System eingereicht')).toBeInTheDocument();
+    expect(external.getByText(/am 12\.03\.2026/u)).toBeInTheDocument();
+    expect(external.getByText('Betrag unbekannt')).toBeInTheDocument();
+    expect(external.queryByText(/0,00/u)).not.toBeInTheDocument();
+    expect(external.queryByText('überfällig')).not.toBeInTheDocument();
+    expect(external.getByRole('link', { name: /öffnen/u })).toBeInTheDocument();
   });
 
   it('names months in the language, and a period opens the period page', async () => {
@@ -342,6 +367,86 @@ describe('VAT period', () => {
     mockApi(routes({ 'POST /api/commands/vat_return.compute': () => fail(422, 'domain_error', 'Imported year.', { code: 'imported_year' }) }));
     renderApp('/vat/month/2026/1');
     expect(await screen.findByRole('alert')).toHaveTextContent('Importiertes Jahr');
+  });
+
+  it('a period filed in another system shows when and what was written, offers only to withdraw the record, and computes nothing', async () => {
+    let withdrawn = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: withdrawn ? [EXTERNAL({ status: 'discarded', withdrawnReason: 'Wrong month' })] : [EXTERNAL()], nextAfterId: null }),
+        'POST /api/commands/vat_return.withdraw_external': () => {
+          withdrawn = true;
+          return ok(EXTERNAL({ status: 'discarded', withdrawnReason: 'Wrong month' }));
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    const card = within(await screen.findByTestId('vat-external'));
+    expect(card.getByText(/am 12\.08\.2026 in einem anderen System eingereicht/u)).toBeInTheDocument();
+    expect(card.getByText(/kennt den eingereichten Betrag nicht/u)).toBeInTheDocument();
+    expect(card.getByText(/Buchungen und Stornos mit Umsatzsteuer vom 01\.07\.2026 bis 31\.07\.2026/u)).toBeInTheDocument();
+    expect(card.getByText('FO-OLD')).toBeInTheDocument();
+    expect(card.getByText('sevdesk')).toBeInTheDocument();
+    // Nothing the figures would offer: no prepare, no export, no correction, no figures table, no estimate.
+    for (const testId of ['prepare', 'export', 'submit', 'correct', 'record-external']) expect(screen.queryByTestId(testId)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vat-lines')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vat-estimate')).not.toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/vat_return.compute')).toHaveLength(0);
+
+    // Withdrawing needs a reason, says it unlocks, and the period is ordinary afterwards.
+    await user.click(screen.getByTestId('withdraw-external'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/Der Zeitraum wird wieder frei/u)).toBeInTheDocument();
+    await user.click(dialog.getByTestId('confirm-withdraw-external'));
+    expect(await dialog.findByText('Bitte füllen Sie dieses Feld aus.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/vat_return.withdraw_external')).toHaveLength(0);
+    await user.type(dialog.getByLabelText('Begründung'), 'Wrong month');
+    await user.click(dialog.getByTestId('confirm-withdraw-external'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.withdraw_external')[0]?.body).toEqual({ filingId: 'f-x', reason: 'Wrong month' }));
+    expect(await screen.findByText('Die Erfassung ist zurückgenommen. Der Zeitraum ist wieder frei.')).toBeInTheDocument();
+    expect(await screen.findByTestId('vat-lines')).toBeInTheDocument();
+    expect(screen.getByTestId('record-external')).toBeInTheDocument();
+  });
+
+  it('offers to record a period as filed in another system, says what it locks, checks the date, and sends date, reference and note', async () => {
+    let recorded = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.list': () => ok({ filings: recorded ? [EXTERNAL()] : [], nextAfterId: null }),
+        'POST /api/commands/vat_return.record_external': () => {
+          recorded = true;
+          return ok(EXTERNAL());
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    await user.click(await screen.findByTestId('record-external'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/sperrt dann den Zeitraum 01\.07\.2026 bis 31\.07\.2026 und berechnet dafür nichts/u)).toBeInTheDocument();
+    // No date yet: refused in the form, nothing is sent. A date inside the period is refused as well.
+    await user.click(dialog.getByTestId('confirm-record-external'));
+    expect(await dialog.findByText('Bitte füllen Sie dieses Feld aus.')).toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Eingereicht am'), '15.7.2026');
+    await user.click(dialog.getByTestId('confirm-record-external'));
+    expect(api.callsTo('POST /api/commands/vat_return.record_external')).toHaveLength(0);
+    await user.clear(dialog.getByLabelText('Eingereicht am'));
+    await user.type(dialog.getByLabelText('Eingereicht am'), '12.8.2026');
+    await user.type(dialog.getByLabelText('Referenz (optional)'), 'FO-OLD');
+    await user.type(dialog.getByLabelText('Notiz (optional)'), 'sevdesk');
+    await user.click(dialog.getByTestId('confirm-record-external'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.record_external')[0]?.body).toEqual({ period: { kind: 'month', year: 2026, month: 7 }, submittedOn: '2026-08-12', reference: 'FO-OLD', note: 'sevdesk' }));
+    expect(await screen.findByTestId('vat-external')).toBeInTheDocument();
+  });
+
+  it('says the same in English, and a refused correction is explained', async () => {
+    mockApi(routes({ 'POST /api/commands/vat_return.list': () => ok({ filings: [EXTERNAL()], nextAfterId: null }) }));
+    renderApp('/vat/month/2026/7', { locale: 'en' });
+    const card = within(await screen.findByTestId('vat-external'));
+    expect(card.getByText(/You filed this period in another system on/u)).toBeInTheDocument();
+    expect(card.getByText(/does not support a correction of a period filed in another system yet/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Withdraw the record …' })).toBeInTheDocument();
   });
 
   it('a period that does not exist is not found', async () => {

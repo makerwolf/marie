@@ -407,7 +407,7 @@ legend {
   border-radius: 0;
 }
 
-/* VAT period states: hollow = nothing booked or only figures, half = prepared, filled = submitted, diamond = correction, square = not available. */
+/* VAT period states: hollow = nothing booked or only figures, half = prepared, filled = submitted, diamond = correction, filled diamond = filed in another system, square = not available. */
 .status-v-empty,
 .status-v-unavailable {
   color: var(--text-muted);
@@ -429,6 +429,14 @@ legend {
   color: var(--ok);
 }
 .status-v-submitted::before {
+  background: currentcolor;
+}
+.status-v-external {
+  color: var(--ok);
+}
+.status-v-external::before {
+  border-radius: 0;
+  transform: rotate(45deg);
   background: currentcolor;
 }
 .status-v-correction {

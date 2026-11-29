@@ -6,8 +6,8 @@ import { locksOf, periodRefOf } from './lock';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const filing = (id: string, kind: 'month' | 'quarter', from: string, to: string, status: 'submitted' | 'prepared' | 'superseded' = 'submitted') => ({
-  id, formKey: 'AT:U30', formVersion: '2026', period: { kind, from, to }, status, preparedAt: '2026-04-02T08:00:00Z', preparedBy: { type: 'user', id: 'u' },
+const filing = (id: string, kind: 'month' | 'quarter', from: string, to: string, status: 'submitted' | 'prepared' | 'superseded' = 'submitted', origin: 'marie' | 'external' = 'marie') => ({
+  id, formKey: 'AT:U30', formVersion: '2026', period: { kind, from, to }, status, origin, note: null, withdrawnReason: null, preparedAt: '2026-04-02T08:00:00Z', preparedBy: { type: 'user', id: 'u' },
   submittedOn: '2026-04-12', markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null,
 });
 const MARCH = filing('f-3', 'month', '2026-03-01', '2026-03-31');
@@ -20,6 +20,7 @@ describe('which entries a submitted return locks', () => {
   it('compares the tax point of the lines (the entry date without one) with the period of each submitted return', () => {
     const entry = { entryDate: '2026-04-02', lines: [{ accountId: 'a', amount: 100, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 100, amount: 20, pointDate: '2026-03-30' } }] };
     expect(locksOf(entry, [MARCH]).map((lock) => lock.filingId)).toEqual(['f-3']);
+    expect(locksOf(entry, [filing('f-x', 'month', '2026-03-01', '2026-03-31', 'submitted', 'external')]).map((lock) => lock.origin)).toEqual(['external']);
     // The entry date alone does not decide: this line's tax point is in March.
     expect(locksOf(entry, [filing('f-4', 'month', '2026-04-01', '2026-04-30')])).toEqual([]);
     const withoutPoint = { entryDate: '2026-03-15', lines: [{ accountId: 'a', amount: 100, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 100, amount: 20 } }] };
@@ -44,6 +45,16 @@ describe('the lock on the entry page and on the receipt page', () => {
     expect(within(notice).getByText(/kann nicht storniert werden/)).toBeInTheDocument();
     expect(within(notice).getByRole('link', { name: /Zum Zeitraum/ })).toHaveAttribute('href', '/vat/month/2026/3');
     expect(screen.getByText('Gesperrt durch eine eingereichte Umsatzsteuervoranmeldung')).toBeInTheDocument();
+  });
+
+  it('says that a period filed in another system locks the entry, without a correction to start', async () => {
+    mockApi(routes([filing('f-x', 'month', '2026-03-01', '2026-03-31', 'submitted', 'external')]));
+    renderApp('/journal/e-1');
+    const notice = await screen.findByTestId('entry-lock');
+    expect(within(notice).getByText(/in einem anderen System eingereicht/)).toBeInTheDocument();
+    expect(notice).not.toHaveTextContent('Korrektur');
+    expect(screen.getByText('Gesperrt: in einem anderen System eingereicht')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: /Zum Zeitraum/ })).toHaveAttribute('href', '/vat/month/2026/3');
   });
 
   it('says nothing for an entry no submitted return locks, and works in English', async () => {

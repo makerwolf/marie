@@ -162,7 +162,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   manifest that seals the export
   ([ADR-0022](adr/0022-open-years-from-another-system.md)). Built so far: the
   manifest, and the choice per year (`--closed-through`, open years counted but
-  not imported yet).
+  not imported yet). **Done 2026-11-30:** periods filed in the old system are
+  recorded as filed elsewhere (no figures, locked like a submitted period,
+  withdrawable); a correction of such a period is open
+  ([notes](spikes/0015-filings-notes.md)).
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by

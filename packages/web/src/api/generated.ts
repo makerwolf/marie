@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "5c92fea3a74d11b4";
+export const GENERATED_COMMANDS_VERSION = "596841c6a284e6d2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5360,7 +5360,7 @@ export interface CommandTypes {
           from: string;
           to: string;
           dueDate: string | null;
-          state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction";
+          state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction" | "external";
           payable: number | null;
           overdue: boolean;
         }[];
@@ -6360,6 +6360,7 @@ export interface CommandTypes {
             to: string;
           };
           status: "prepared" | "submitted" | "superseded" | "discarded";
+          origin: "marie" | "external";
           preparedAt: string;
           preparedBy: {
             type: string;
@@ -6375,6 +6376,8 @@ export interface CommandTypes {
           supersededAt: string | null;
           discardedAt: string | null;
           correctsFilingId: string | null;
+          note: string | null;
+          withdrawnReason: string | null;
         } | null;
         differsFromActive: boolean | null;
         differingKeys: string[];
@@ -6388,6 +6391,7 @@ export interface CommandTypes {
             to: string;
           };
           status: "prepared" | "submitted" | "superseded" | "discarded";
+          origin: "marie" | "external";
           preparedAt: string;
           preparedBy: {
             type: string;
@@ -6403,6 +6407,8 @@ export interface CommandTypes {
           supersededAt: string | null;
           discardedAt: string | null;
           correctsFilingId: string | null;
+          note: string | null;
+          withdrawnReason: string | null;
         }[];
       };
     };
@@ -6422,6 +6428,7 @@ export interface CommandTypes {
         to: string;
       };
       status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
       preparedAt: string;
       preparedBy: {
         type: string;
@@ -6437,6 +6444,8 @@ export interface CommandTypes {
       supersededAt: string | null;
       discardedAt: string | null;
       correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
     };
   };
   /** Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger (same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. Refuses while the figures have problems of severity error, and for periods the country module has no file format for. The tax number is an input because the organization does not store one yet. Read-only: nothing is submitted. */
@@ -6477,6 +6486,7 @@ export interface CommandTypes {
         to: string;
       };
       status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
       preparedAt: string;
       preparedBy: {
         type: string;
@@ -6492,6 +6502,8 @@ export interface CommandTypes {
       supersededAt: string | null;
       discardedAt: string | null;
       correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
       lines: {
         lineKey: string;
         label?: string;
@@ -6561,6 +6573,7 @@ export interface CommandTypes {
           to: string;
         };
         status: "prepared" | "submitted" | "superseded" | "discarded";
+        origin: "marie" | "external";
         preparedAt: string;
         preparedBy: {
           type: string;
@@ -6576,6 +6589,8 @@ export interface CommandTypes {
         supersededAt: string | null;
         discardedAt: string | null;
         correctsFilingId: string | null;
+        note: string | null;
+        withdrawnReason: string | null;
       }[];
       nextAfterId: string | null;
     };
@@ -6599,6 +6614,7 @@ export interface CommandTypes {
         to: string;
       };
       status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
       preparedAt: string;
       preparedBy: {
         type: string;
@@ -6614,9 +6630,11 @@ export interface CommandTypes {
       supersededAt: string | null;
       discardedAt: string | null;
       correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
     };
   };
-  /** The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; whether the live figures differ from the stored ones; a submitted filing of another period that covers it; counts of problems and warnings; the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) is listed as unavailable with the reason, not as an error. Read-only. */
+  /** The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; whether the live figures differ from the stored ones; a submitted filing of another period that covers it; a period recorded as filed in another system (state external, no figures); counts of problems and warnings; the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) is listed as unavailable with the reason, not as an error. Read-only. */
   "vat_return.periods": {
     input: {
       year: number;
@@ -6635,10 +6653,11 @@ export interface CommandTypes {
         };
         from: string;
         to: string;
-        state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction";
+        state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction" | "external";
         filing: {
           id: string;
           status: "prepared" | "submitted" | "superseded";
+          origin: "marie" | "external";
           submittedOn: string | null;
           preparedAt: string;
         } | null;
@@ -6680,6 +6699,7 @@ export interface CommandTypes {
         to: string;
       };
       status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
       preparedAt: string;
       preparedBy: {
         type: string;
@@ -6695,6 +6715,8 @@ export interface CommandTypes {
       supersededAt: string | null;
       discardedAt: string | null;
       correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
       lines: {
         lineKey: string;
         label?: string;
@@ -6744,10 +6766,25 @@ export interface CommandTypes {
       replacedFilingId: string | null;
     };
   };
-  /** Supersede a submitted filing so that its period can change again: entries can be posted and reversed there, and the next vat_return.prepare for the period records that it corrects this filing. The superseded filing and its figures stay stored. Irreversible: needs a human when called by an agent. */
-  "vat_return.start_correction": {
+  /** Record that the return of a calendar month or quarter was already filed in another system (the old system of an import). MARIE stores it as a submitted filing without lines and without figures, trusts your word, and locks the period like any submitted filing: no entry with a tax line can be posted or reversed there. MARIE then computes no figures, prepares no filing, exports nothing and starts no correction for that period. Refused when a prepared or submitted filing covers any day of the period, and for periods the country module does not know. Irreversible in the sense of vat_return.mark_submitted: needs a human when called by an agent; a wrong record is withdrawn with vat_return.withdraw_external. Nothing is sent to an authority. */
+  "vat_return.record_external": {
     input: {
-      filingId: string;
+      /** A calendar month (kind "month", month 1 to 12) or quarter (kind "quarter", quarter 1 to 4). */
+      period: {
+        kind: "month";
+        year: number;
+        month: number;
+      } | {
+        kind: "quarter";
+        year: number;
+        quarter: number;
+      };
+      /** The date the return was submitted in the other system; after the end of its period, not in the future. */
+      submittedOn: string;
+      /** The reference the authority gave, if any. */
+      reference?: string;
+      /** A note of your own, for example which system it was filed from. */
+      note?: string;
     };
     output: {
       id: string;
@@ -6759,6 +6796,7 @@ export interface CommandTypes {
         to: string;
       };
       status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
       preparedAt: string;
       preparedBy: {
         type: string;
@@ -6774,6 +6812,80 @@ export interface CommandTypes {
       supersededAt: string | null;
       discardedAt: string | null;
       correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
+    };
+  };
+  /** Supersede a submitted filing so that its period can change again: entries can be posted and reversed there, and the next vat_return.prepare for the period records that it corrects this filing. The superseded filing and its figures stay stored. Irreversible: needs a human when called by an agent. */
+  "vat_return.start_correction": {
+    input: {
+      filingId: string;
+    };
+    output: {
+      id: string;
+      formKey: string;
+      formVersion: string;
+      period: {
+        kind: "month" | "quarter";
+        from: string;
+        to: string;
+      };
+      status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
+      preparedAt: string;
+      preparedBy: {
+        type: string;
+        id: string;
+      };
+      submittedOn: string | null;
+      markedSubmittedAt: string | null;
+      markedSubmittedBy: {
+        type: string;
+        id: string;
+      } | null;
+      submissionReference: string | null;
+      supersededAt: string | null;
+      discardedAt: string | null;
+      correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
+    };
+  };
+  /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Irreversible: needs a human when called by an agent. */
+  "vat_return.withdraw_external": {
+    input: {
+      filingId: string;
+      /** Why the record is withdrawn. */
+      reason: string;
+    };
+    output: {
+      id: string;
+      formKey: string;
+      formVersion: string;
+      period: {
+        kind: "month" | "quarter";
+        from: string;
+        to: string;
+      };
+      status: "prepared" | "submitted" | "superseded" | "discarded";
+      origin: "marie" | "external";
+      preparedAt: string;
+      preparedBy: {
+        type: string;
+        id: string;
+      };
+      submittedOn: string | null;
+      markedSubmittedAt: string | null;
+      markedSubmittedBy: {
+        type: string;
+        id: string;
+      } | null;
+      submissionReference: string | null;
+      supersededAt: string | null;
+      discardedAt: string | null;
+      correctsFilingId: string | null;
+      note: string | null;
+      withdrawnReason: string | null;
     };
   };
 }
@@ -6899,5 +7011,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "vat_return.mark_submitted": { scope: "filings:write", risk: "irreversible", inverse: null },
   "vat_return.periods": { scope: "ledger:read", risk: "read", inverse: null },
   "vat_return.prepare": { scope: "filings:write", risk: "draft", inverse: "vat_return.discard" },
+  "vat_return.record_external": { scope: "filings:write", risk: "irreversible", inverse: null },
   "vat_return.start_correction": { scope: "filings:write", risk: "irreversible", inverse: null },
+  "vat_return.withdraw_external": { scope: "filings:write", risk: "irreversible", inverse: null },
 };
