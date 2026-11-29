@@ -99,6 +99,26 @@ describe('the approvals screen', () => {
     expect(within(generic).getByText('AT:small_business')).toBeInTheDocument();
   });
 
+  it('shows the warnings the agent acknowledged when issuing an invoice, in words where the check gave them, else by code', async () => {
+    const would = {
+      documentId: 'inv-1', numberToBe: '2026-0001', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: null, language: 'de-AT', canIssue: true, requiredNotes: [],
+      recipient: { name: 'Muster GmbH', addressLines: [], vatId: null }, totals: { gross: 12_000 },
+      issues: [{ id: 'no_vat_id@contact', severity: 'warning', message: { 'de-AT': 'Der Kunde hat keine UID-Nummer.', en: 'The customer has no VAT ID.' } }],
+    };
+    mockApi(
+      routes(() => [
+        pending('p-7', 'invoice.issue', { id: 'inv-1', acknowledgedWarnings: ['no_vat_id@contact', 'unknown_code@lines'] }, { wouldIssue: would }),
+        pending('p-8', 'invoice.issue', { id: 'inv-2' }, { wouldIssue: { ...would, issues: [] } }),
+      ]),
+    );
+    renderApp('/approvals');
+    const sections = await screen.findAllByTestId('acknowledged-warnings');
+    expect(within(sections[0] as HTMLElement).getByText('Vom Agenten als gelesen bestätigte Warnungen')).toBeInTheDocument();
+    expect(within(sections[0] as HTMLElement).getByText(/Der Kunde hat keine UID-Nummer\./)).toBeInTheDocument();
+    expect(within(sections[0] as HTMLElement).getByText('(unknown_code@lines)')).toBeInTheDocument();
+    expect(within(sections[1] as HTMLElement).getByText('Der Agent hat keine Warnung bestätigt.')).toBeInTheDocument();
+  });
+
   it('names a command it has no title for by its name instead of hiding it', () => {
     const { t, has } = createTranslator('de-AT');
     expect(commandTitle({ t, has }, 'journal.post')).toBe('Buchung festschreiben');

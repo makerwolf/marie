@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -14,8 +14,6 @@ export const isEstimateTab = (value: unknown): value is EstimateTab => typeof va
 
 type Row = CommandOutput<'estimate.list'>['documents'][number];
 
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 /** Estimates by state; "Abgelaufen" is a filter the server derives from the validity, not a state. */
 export function EstimateList({ tab, search }: { tab: EstimateTab; search: string }) {
   const { t, money, date } = useI18n();
@@ -23,16 +21,22 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
   const canWrite = useCan('estimates:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
+  // The server searches the number, the contact name and the text of the lines; the request follows the typing after a short pause.
+  const [searched, setSearched] = useState(query.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setSearched(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
   const list = useInfiniteQuery({
-    queryKey: ['command', 'estimate.list', 'pages', tab],
+    queryKey: ['command', 'estimate.list', 'pages', tab, searched],
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
-  const words = fold(query).split(/\s+/u).filter(Boolean);
-  const rows = all.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.contactName}`).includes(word)));
+  const rows = all;
 
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const current = ESTIMATE_TABS.indexOf((event.target as HTMLElement).id.replace('estimates-tab-', '') as EstimateTab);

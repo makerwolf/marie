@@ -33,6 +33,8 @@ export const DEFAULT_INVOICE_POLICY: InvoicePolicy = 'until_released';
 export interface ActorRef {
   readonly type: string;
   readonly id: string;
+  /** A person's display name where the repository can look it up (revisions, reopen episodes, policy changes); for display only. */
+  readonly name?: string | undefined;
 }
 
 // --- organization profile ----------------------------------------------------------------------------------------
@@ -422,6 +424,8 @@ export interface DocumentFilter {
   /** Issue date range, both inclusive. */
   readonly from?: IsoDate | undefined;
   readonly to?: IsoDate | undefined;
+  /** Words separated by blanks; every word must be found, case-insensitively, in the number, the contact name or the description of any line. */
+  readonly search?: string | undefined;
   readonly limit: number;
   /** Keyset cursor: only documents older than this one (newest first). */
   readonly afterId?: string | undefined;

@@ -494,6 +494,20 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
   });
 
   describe('listing', () => {
+    it('finds a document by its number, the contact name or the text of a line, all words, in any case', async () => {
+      const a = await newContact({ name: 'Alpha Studio' });
+      const b = await newContact({ name: 'Beta KG' });
+      const photo = await run(env, 'invoice.issue', { id: (await draft(a['id']))['id'] });
+      const print = await run(env, 'invoice.issue', { id: (await draft(b['id'], { lines: [{ description: 'Großformat Druck', unitPrice: 50_00 }, { description: 'Rahmen', unitPrice: 20_00 }] }))['id'] });
+      const numbers = async (search: string) => ((await run(env, 'invoice.list', { search }))['documents'] as Array<Record<string, any>>).map((d) => d['number']);
+      expect(await numbers('FOTOSHOOT')).toEqual([photo['number']]);
+      expect(await numbers('rahmen beta')).toEqual([print['number']]);
+      expect(await numbers('rahmen alpha')).toEqual([]);
+      expect(await numbers('alpha')).toEqual([photo['number']]);
+      expect(await numbers(String(print['number']))).toEqual([print['number']]);
+      expect(await numbers('100%')).toEqual([]);
+    });
+
     it('filters by status, contact and period, derives overdue, and pages newest first', async () => {
       const a = await newContact({ name: 'Alpha' });
       const b = await newContact({ name: 'Beta' });

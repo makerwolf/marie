@@ -133,6 +133,9 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       expect(second['pdfFileId']).not.toBe(first['pdfFileId']);
       const revisions = (await run(org, 'invoice.get', { id: first['id'] }))['revisions'];
       expect(revisions.map((r: any) => [r.revision, r.isCurrent, r.supersededByRevision, r.reason, r.policy])).toEqual([[1, false, 2, 'Tippfehler', 'until_released'], [2, true, null, null, null]]);
+      // The server names the person behind a revision, an episode and a policy change (an id alone says nothing to the reader).
+      const [name] = await rows(`SELECT display_name FROM app_user WHERE id = $1`, [org.user]);
+      expect(revisions[0]).toMatchObject({ issuedBy: { type: 'user', id: org.user, name: name?.display_name }, supersededBy: { name: name?.display_name } });
       expect(await rows(`SELECT state FROM document_reopen WHERE document_id = $1`, [first['id']])).toEqual([{ state: 'reissued' }]);
       for (const revision of [1, 2]) {
         const file = await run(org, 'invoice.get_file', { id: first['id'], revision });

@@ -7,6 +7,7 @@ import {
   type ContactFields,
   type ContactFilter,
   type ContactRecord,
+  type ActorRef,
   type ContactRepository,
   type DocumentDetail,
   type DocumentFilter,
@@ -563,6 +564,12 @@ const toEpisode = (row: EpisodeRow): ReopenEpisode => ({
   closedBy: row.closed_by_actor_type === null || row.closed_by_actor_id === null ? null : { type: row.closed_by_actor_type, id: row.closed_by_actor_id },
 });
 
+/** The actor with the person's name, when it is known. */
+const named = (actor: ActorRef, names: ReadonlyMap<string, string>): ActorRef => {
+  const name = actor.type === 'user' ? names.get(actor.id) : undefined;
+  return name === undefined ? actor : { ...actor, name };
+};
+
 export class PgDocumentRepository implements DocumentRepository {
   readonly #db: Db;
   readonly #organizationId: string;
@@ -679,11 +686,21 @@ export class PgDocumentRepository implements DocumentRepository {
     const from = filter.from === undefined ? sql`` : sql`AND d.issue_date >= ${filter.from}`;
     const to = filter.to === undefined ? sql`` : sql`AND d.issue_date <= ${filter.to}`;
     const after = filter.afterId === undefined ? sql`` : sql`AND d.id < ${filter.afterId}::uuid`;
+    // One condition per word: found in the number, the name of the contact or the description of any line (one query, no extra index).
+    const search = (filter.search ?? '')
+      .split(/\s+/u)
+      .filter((word) => word !== '')
+      .map((word) => {
+        const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+        return sql`AND (d.number ILIKE ${pattern}
+          OR coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id)) ILIKE ${pattern}
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND l.description ILIKE ${pattern}))`;
+      });
     const rows = (
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after}
+        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after} ${sql.join(search, sql` `)}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({ ...toRecord(row), paidAmount: row.paid_amount ?? 0 }));
@@ -773,9 +790,19 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
+  /** The display names of persons, for showing who did something (an agent has no person's name here). */
+  async #userNames(actors: readonly (ActorRef | null)[]): Promise<ReadonlyMap<string, string>> {
+    const ids = [...new Set(actors.filter((actor): actor is ActorRef => actor !== null && actor.type === 'user').map((actor) => actor.id))];
+    if (ids.length === 0) return new Map();
+    const rows = (await sql<{ id: string; display_name: string }>`SELECT id::text AS id, display_name FROM app_user WHERE id::text = ANY(${sql.val(ids)}::text[])`.execute(this.#db)).rows;
+    return new Map(rows.map((row) => [row.id, row.display_name]));
+  }
+
   async policyHistory(limit: number): Promise<readonly PolicyChange[]> {
     const rows = (await sql<PolicyRow>`SELECT * FROM invoice_policy_change WHERE organization_id = ${this.#organizationId} ORDER BY id DESC LIMIT ${limit}`.execute(this.#db)).rows;
-    return rows.map(toPolicyChange);
+    const changes = rows.map(toPolicyChange);
+    const names = await this.#userNames(changes.map((change) => change.changedBy));
+    return changes.map((change) => ({ ...change, changedBy: named(change.changedBy, names) }));
   }
 
   async history(documentId: string, options: { readonly limit: number; readonly beforeSeq?: number | undefined }): Promise<readonly DocumentEvent[]> {
@@ -825,6 +852,8 @@ export class PgDocumentRepository implements DocumentRepository {
         LEFT JOIN LATERAL document_file_left(r.organization_id, r.rendered_pdf_file_id) l ON r.superseded_at IS NULL
         WHERE r.organization_id = ${this.#organizationId} AND r.document_id = ${documentId} ORDER BY r.revision`.execute(this.#db)
     ).rows;
+    const revisionRows = rows;
+    const names = await this.#userNames(revisionRows.flatMap((row) => [{ type: row.issued_by_actor_type, id: row.issued_by_actor_id }, row.superseded_by_actor_type === null || row.superseded_by_actor_id === null ? null : { type: row.superseded_by_actor_type, id: row.superseded_by_actor_id }]));
     return rows.map((row) => ({
       revision: row.revision,
       number: row.number,
@@ -834,10 +863,10 @@ export class PgDocumentRepository implements DocumentRepository {
       structuredFileId: row.structured_file_id,
       contentHash: row.content_hash.trim(),
       issuedAt: row.issued_at.toISOString(),
-      issuedBy: { type: row.issued_by_actor_type, id: row.issued_by_actor_id },
+      issuedBy: named({ type: row.issued_by_actor_type, id: row.issued_by_actor_id }, names),
       isCurrent: row.superseded_at === null,
       supersededAt: iso(row.superseded_at),
-      supersededBy: row.superseded_by_actor_type === null || row.superseded_by_actor_id === null ? null : { type: row.superseded_by_actor_type, id: row.superseded_by_actor_id },
+      supersededBy: row.superseded_by_actor_type === null || row.superseded_by_actor_id === null ? null : named({ type: row.superseded_by_actor_type, id: row.superseded_by_actor_id }, names),
       supersededByRevision: row.superseded_by_revision,
       supersedeReason: row.supersede_reason,
       supersedePolicy: row.supersede_policy,
@@ -850,7 +879,9 @@ export class PgDocumentRepository implements DocumentRepository {
 
   async episodes(documentId: string): Promise<readonly ReopenEpisode[]> {
     const rows = (await sql<EpisodeRow>`SELECT * FROM document_reopen WHERE organization_id = ${this.#organizationId} AND document_id = ${documentId} ORDER BY id`.execute(this.#db)).rows;
-    return rows.map(toEpisode);
+    const episodes = rows.map(toEpisode);
+    const names = await this.#userNames(episodes.flatMap((episode) => [episode.reopenedBy, episode.closedBy]));
+    return episodes.map((episode) => ({ ...episode, reopenedBy: named(episode.reopenedBy, names), closedBy: episode.closedBy === null ? null : named(episode.closedBy, names) }));
   }
 
   reopen(documentId: string, input: { readonly reason: string | null }): Promise<ReopenEpisode> {

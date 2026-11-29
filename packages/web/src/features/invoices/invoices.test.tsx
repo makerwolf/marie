@@ -246,7 +246,9 @@ describe('the draft editor', () => {
     const field = await screen.findByLabelText('Rechnungsnummer');
     expect(field).toHaveValue('2026-0001');
     expect(field).toHaveAttribute('readonly');
-    expect(screen.getByText('wird beim Ausstellen vergeben')).toBeInTheDocument();
+    const hint = screen.getByText('wird beim Ausstellen vergeben');
+    expect(field).toHaveAccessibleDescription('wird beim Ausstellen vergeben');
+    expect(hint).toHaveAttribute('id', 'invoice-number-hint');
   });
 
   it('saves by itself after typing, sends only readable rows, and shows the totals the server returned', async () => {
@@ -343,5 +345,26 @@ describe('the draft editor', () => {
     expect(within(dialog).getByTestId('issue-acknowledged')).toHaveTextContent('Spät ausgestellt.');
     await user.click(within(dialog).getByRole('button', { name: 'Ausstellen als 2026-0001' }));
     await waitFor(() => expect(issued).toEqual([{ id: 'inv-1', acknowledgedWarnings: ['w@x'] }]));
+  });
+});
+
+describe('the invoice list search', () => {
+  it('asks the server, which also searches the text of the lines, after a short pause', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/invoice.list': (call) => {
+          bodies.push(call.body as Record<string, unknown>);
+          return ok({ documents: [], nextAfterId: null });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/invoices');
+    const field = await screen.findByRole('searchbox', { name: 'Suchen' });
+    await waitFor(() => expect(bodies.length).toBeGreaterThan(0));
+    expect(bodies[0]).not.toHaveProperty('search');
+    await user.type(field, 'Rahmen');
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ search: 'Rahmen', type: 'invoice' }));
   });
 });

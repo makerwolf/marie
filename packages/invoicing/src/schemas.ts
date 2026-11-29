@@ -9,6 +9,8 @@ export const country = z.string().regex(/^[A-Z]{2}$/, 'ISO 3166-1 alpha-2 code, 
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable();
 
 export const actorOutput = z.object({ type: z.string(), id: z.string() });
+/** The same with the name of a person, for display (absent for an agent or when unknown). */
+export const namedActorOutput = actorOutput.extend({ name: z.string().optional() });
 
 // --- organization profile ----------------------------------------------------------------------------------------
 

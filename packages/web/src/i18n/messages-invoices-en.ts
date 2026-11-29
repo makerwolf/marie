@@ -421,6 +421,8 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'approvals.invoice.total': 'Total',
   'approvals.invoice.notes': 'Notes on the invoice',
   'approvals.invoice.issues': 'Check',
+  'approvals.invoice.acknowledged': 'Warnings the agent acknowledged',
+  'approvals.invoice.acknowledged.none': 'The agent acknowledged no warning.',
   'approvals.invoice.canIssue': 'The check finds no error.',
   'approvals.invoice.cannotIssue': 'The check finds errors: issuing would fail.',
   'approvals.invoice.open': 'View the invoice',

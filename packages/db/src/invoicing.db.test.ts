@@ -140,6 +140,17 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
       expect(first['pdfFileId']).toBeTruthy();
     });
 
+    it('lists by search: the number, the contact name or the text of a line, every word, any case, and a wildcard character is only itself', async () => {
+      const org = orgs.main;
+      const names = async (search: string) => ((await run(org, 'invoice.list', { search }))['documents'] as Array<Record<string, any>>).map((d) => d['number']);
+      expect(await names('2026-0001')).toEqual(['2026-0001']);
+      const lineText = ((await run(org, 'invoice.get', { id: first['id'] }))['document']['lines'][0]['description'] as string).toUpperCase();
+      expect(await names(lineText)).toContain('2026-0001');
+      expect(await names(`${lineText} no-such-word`)).toEqual([]);
+      expect(await names('%')).toEqual([]);
+      expect(await names('_')).toEqual([]);
+    });
+
     it('an issued document, its lines and its snapshots never change; nothing issued is ever deleted', async () => {
       const org = orgs.main;
       const id = first['id'];

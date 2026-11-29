@@ -115,7 +115,7 @@ function ChartPreview({ preview }: { preview: NonNullable<ReturnType<typeof asCh
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const num = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
 
-function InvoiceIssuePreview({ preview }: { preview: Json }) {
+function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowledged: unknown }) {
   const { t, date, money, locale } = useI18n();
   const recipient = isRecord(preview['recipient']) ? preview['recipient'] : {};
   const totals = isRecord(preview['totals']) ? preview['totals'] : {};
@@ -135,6 +135,13 @@ function InvoiceIssuePreview({ preview }: { preview: Json }) {
   if (issue !== undefined && from !== undefined && to !== undefined) rows.push([t('approvals.invoice.dates'), t('invoice.issue.datesValue', { issue: date(issue), service: from === to ? date(from) : `${date(from)} – ${date(to)}`, due: due === undefined ? '–' : date(due) })]);
   if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, 'EUR')]);
   const documentId = str(preview['documentId']);
+  // The warnings the agent listed in `acknowledgedWarnings`, in the words the check gave them (by id), else the code itself.
+  const acknowledgedIds = Array.isArray(acknowledged) ? acknowledged.filter((value): value is string => typeof value === 'string') : [];
+  const acknowledgedText = (code: string): string => {
+    const found = issues.find((entry) => entry['id'] === code);
+    const message = found !== undefined && isRecord(found['message']) ? found['message'] : {};
+    return str(message[locale]) ?? str(message['en']) ?? code;
+  };
   return (
     <div className="stack-sm" data-testid="invoice-issue-preview">
       <p>{t('approvals.invoice.issue.lead')}</p>
@@ -166,6 +173,20 @@ function InvoiceIssuePreview({ preview }: { preview: Json }) {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </div>
+      <div className="stack-sm" data-testid="acknowledged-warnings">
+        <h4 className={styles['subhead']}>{t('approvals.invoice.acknowledged')}</h4>
+        {acknowledgedIds.length === 0 ? (
+          <p className="muted">{t('approvals.invoice.acknowledged.none')}</p>
+        ) : (
+          <ul className={styles['plain']}>
+            {acknowledgedIds.map((code) => (
+              <li key={code}>
+                {acknowledgedText(code)} <span className="muted mono">({code})</span>
+              </li>
+            ))}
           </ul>
         )}
       </div>
@@ -333,7 +354,7 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
         const chart = asChartPreview(preview);
         if (chart !== undefined) return <ChartPreview preview={chart} />;
       }
-      if (command === 'invoice.issue' && isRecord(preview['wouldIssue'])) return <InvoiceIssuePreview preview={preview['wouldIssue']} />;
+      if (command === 'invoice.issue' && isRecord(preview['wouldIssue'])) return <InvoiceIssuePreview preview={preview['wouldIssue']} acknowledged={isRecord(input) ? input['acknowledgedWarnings'] : undefined} />;
       if (command === 'invoice.cancel' && isRecord(preview['wouldCancel'])) return <InvoiceCancelPreview preview={preview} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice.reopen' && isRecord(preview['wouldReopen'])) return <InvoiceReopenPreview would={preview['wouldReopen']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;

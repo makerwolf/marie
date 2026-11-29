@@ -19,7 +19,7 @@ import { addDays, requireContact, requireDocument, todayOf, toDocumentOutput } f
 import { InvoicingError } from './errors.js';
 import { decideReopen, assertReopenAllowed, type ReopenDecision } from './reopen.js';
 import { DOCUMENT_STORE, INVOICE_POLICIES, type DocumentDetail, type InvoicePolicy, type ReopenEpisode, type RevisionRecord } from './repository.js';
-import { actorOutput, documentOutput, id, isoDate } from './schemas.js';
+import { actorOutput, documentOutput, id, isoDate, namedActorOutput } from './schemas.js';
 
 const policy = z.enum(INVOICE_POLICIES);
 
@@ -38,9 +38,9 @@ export const revisionOutput = z.object({
   issueDate: isoDate,
   grossTotal: z.int(),
   issuedAt: z.string(),
-  issuedBy: actorOutput,
+  issuedBy: namedActorOutput,
   supersededAt: z.string().nullable(),
-  supersededBy: actorOutput.nullable(),
+  supersededBy: namedActorOutput.nullable(),
   supersededByRevision: z.int().nullable(),
   /** Why it was reopened. */
   reason: z.string().nullable(),
@@ -58,13 +58,13 @@ export const episodeOutput = z.object({
   id,
   revision: z.int(),
   reopenedAt: z.string(),
-  reopenedBy: actorOutput,
+  reopenedBy: namedActorOutput,
   reason: z.string().nullable(),
   policy,
   leftMarie: leftMarieOutput,
   state: z.enum(['open', 'cancelled', 'reissued']),
   closedAt: z.string().nullable(),
-  closedBy: actorOutput.nullable(),
+  closedBy: namedActorOutput.nullable(),
 });
 
 export const reopenInfoOutput = z.object({
@@ -180,7 +180,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
       output: z.object({
         policy,
         isDefault: z.boolean(),
-        history: z.array(z.object({ policy, previousPolicy: policy, changedAt: z.string(), changedBy: actorOutput })),
+        history: z.array(z.object({ policy, previousPolicy: policy, changedAt: z.string(), changedBy: namedActorOutput })),
       }),
       scope: 'invoices:read',
       risk: 'read',

@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -14,8 +14,6 @@ export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof valu
 
 type Row = CommandOutput<'invoice.list'>['documents'][number];
 
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 /** Invoices by state; "Überfällig" is a filter the server derives from the due date, not a state. */
 export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }) {
   const { t, money, date } = useI18n();
@@ -23,16 +21,22 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
   const canWrite = useCan('invoices:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
+  // The server searches the number, the contact name and the text of the lines; the request follows the typing after a short pause.
+  const [searched, setSearched] = useState(query.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setSearched(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
   const list = useInfiniteQuery({
-    queryKey: ['command', 'invoice.list', 'pages', tab],
+    queryKey: ['command', 'invoice.list', 'pages', tab, searched],
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
-  const words = fold(query).split(/\s+/u).filter(Boolean);
-  const rows = all.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.contactName}`).includes(word)));
+  const rows = all;
   // The sum of what is still open in the rows shown, per currency: the rows' own numbers, added for the eye.
   const openByCurrency = new Map<string, number>();
   for (const row of rows) if (row.status === 'issued' || row.status === 'partly_paid') openByCurrency.set(row.currency, (openByCurrency.get(row.currency) ?? 0) + row.openAmount);

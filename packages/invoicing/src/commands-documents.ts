@@ -440,13 +440,14 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       name: 'invoice.list',
       description:
         'List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), ' +
-        'contact and issue period. Page with afterId.',
+        'contact and issue period. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.',
       input: z.object({
         status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue']).optional(),
         type: z.enum(['invoice', 'cancellation']).optional(),
         contactId: id.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
+        search: z.string().trim().min(1).max(200).optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
       }),
@@ -463,6 +464,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           contactId: input.contactId,
           from: input.from,
           to: input.to,
+          search: input.search,
           limit: input.limit,
           afterId: input.afterId,
         });

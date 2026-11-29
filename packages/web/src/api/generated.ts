@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e5ee149d149e8344";
+export const GENERATED_COMMANDS_VERSION = "bc0485d5b613960c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2498,13 +2498,14 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `issued` includes the expired ones (they carry expired: true). Page with afterId. */
+  /** List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. `issued` includes the expired ones (they carry expired: true). Page with afterId. */
   "estimate.list": {
     input: {
       status?: "draft" | "issued" | "accepted" | "declined" | "expired";
       contactId?: string;
       from?: string;
       to?: string;
+      search?: string;
       limit?: number;
       afterId?: string;
     };
@@ -3670,11 +3671,13 @@ export interface CommandTypes {
         issuedBy: {
           type: string;
           id: string;
+          name?: string;
         };
         supersededAt: string | null;
         supersededBy: {
           type: string;
           id: string;
+          name?: string;
         } | null;
         supersededByRevision: number | null;
         reason: string | null;
@@ -3703,6 +3706,7 @@ export interface CommandTypes {
         reopenedBy: {
           type: string;
           id: string;
+          name?: string;
         };
         reason: string | null;
         policy: "strict" | "until_released" | "with_warning";
@@ -3716,6 +3720,7 @@ export interface CommandTypes {
         closedBy: {
           type: string;
           id: string;
+          name?: string;
         } | null;
       } | null;
       deliveries: {
@@ -3909,7 +3914,7 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), contact and issue period. Page with afterId. */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), contact and issue period. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId. */
   "invoice.list": {
     input: {
       status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "overdue";
@@ -3917,6 +3922,7 @@ export interface CommandTypes {
       contactId?: string;
       from?: string;
       to?: string;
+      search?: string;
       limit?: number;
       afterId?: string;
     };
@@ -4502,6 +4508,7 @@ export interface CommandTypes {
         reopenedBy: {
           type: string;
           id: string;
+          name?: string;
         };
         reason: string | null;
         policy: "strict" | "until_released" | "with_warning";
@@ -4515,6 +4522,7 @@ export interface CommandTypes {
         closedBy: {
           type: string;
           id: string;
+          name?: string;
         } | null;
       };
     };
@@ -4661,6 +4669,7 @@ export interface CommandTypes {
         reopenedBy: {
           type: string;
           id: string;
+          name?: string;
         };
         reason: string | null;
         policy: "strict" | "until_released" | "with_warning";
@@ -4674,6 +4683,7 @@ export interface CommandTypes {
         closedBy: {
           type: string;
           id: string;
+          name?: string;
         } | null;
       };
     };
@@ -4762,6 +4772,7 @@ export interface CommandTypes {
         changedBy: {
           type: string;
           id: string;
+          name?: string;
         };
       }[];
     };
