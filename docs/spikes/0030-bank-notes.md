@@ -68,8 +68,19 @@ Screens are not built yet.
   until it is removed with `unmatch`.
 - `receipt.book` called directly does not check for a submitted VAT period
   before it creates the draft (matching does); `journal.post` refuses.
-- The same bytes uploaded first as a statement and then as a receipt end
-  in an internal error instead of a rejection.
+- The same bytes uploaded as a statement and as a receipt (either order)
+  are rejected with `file_kind_conflict`; a file has one owner. The check
+  is in the repositories (`findFileBySha256` says whether a statement holds
+  the file; `createFromFile` finds bytes no receipt holds), so the in-memory
+  repositories, which do not share files, do not show it; the database
+  test does.
+- `bank_statement.preview` takes `separator` and `encoding` to read a CSV
+  file as chosen; every such preview is a read in the file access log.
+- A template install (`chart.install_template`, `chart.install_country_template`)
+  now also gives an installed account that has no default tax code the one
+  the template names. It never replaces a default that is set (no command
+  changes one). Nothing runs it again by itself: an organization gets a
+  new default only when someone runs the install again.
 - Two transfers that take the same pair of transactions in opposite order
   at the same moment could deadlock; not tested.
 - The retention period of a statement file is the country's rule for
