@@ -219,6 +219,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(await failing('bank_transaction.match', { id: june.id, target: { invoiceId: second['id'] } })).toMatchObject({ code: 'period_filed' });
       expect(await failing('bank_transaction.match', { id: other.id, target: { invoiceId: second['id'] }, paymentDate: '2026-06-30' })).toMatchObject({ code: 'period_filed' });
       expect(await failing('bank_transaction.book', { id: june.id, booking: { kind: 'private' } })).toMatchObject({ code: 'period_filed' });
+      expect(await failing('bank_transaction.book', { id: june.id, booking: { kind: 'tax_office' } })).toMatchObject({ code: 'period_filed' });
       expect(await view(june.id)).toMatchObject({ state: 'open', links: [] });
     });
   });
@@ -414,6 +415,57 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(deposit['transaction']).toMatchObject({ state: 'drafted' });
       await post(withdrawal['entry'].id);
       expect(await view(out.id)).toMatchObject({ state: 'matched' });
+    });
+
+    it('books a payment to the tax office: the VAT part on the VAT account, the rest on the private account, without tax lines', async () => {
+      const accountsNow = await env.ledger.listAccounts({ activeOnly: false });
+      const role = (name: string) => accountsNow.find((a) => a.systemRole === name) as Account;
+      const vatPayable = role('vat_payable');
+      const privateAccount = role('private');
+      const whole = await one({ amount: -300_00, bookingDate: '2026-05-05', counterpartyName: 'Finanzamt', remittance: 'USt 03/2026' });
+      const all = await book(whole.id, { kind: 'tax_office' });
+      expect(all['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: -300_00, currency: 'EUR' },
+        { accountId: vatPayable.id, amount: 300_00, currency: 'EUR' },
+      ]);
+      expect(all['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
+      await post(all['entry'].id);
+      expect(await view(whole.id)).toMatchObject({ state: 'matched' });
+
+      const split = await one({ amount: -500_00, bookingDate: '2026-05-06' });
+      const part = await book(split.id, { kind: 'tax_office', vatAmount: 120_00, description: 'USt und ESt-Vorauszahlung' });
+      expect(part['entry']).toMatchObject({ description: 'USt und ESt-Vorauszahlung' });
+      expect(part['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: -500_00, currency: 'EUR' },
+        { accountId: vatPayable.id, amount: 120_00, currency: 'EUR' },
+        { accountId: privateAccount.id, amount: 380_00, currency: 'EUR' },
+      ]);
+
+      const none = await one({ amount: -200_00, bookingDate: '2026-05-07' });
+      expect((await book(none.id, { kind: 'tax_office', vatAmount: 0 }))['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: -200_00, currency: 'EUR' },
+        { accountId: privateAccount.id, amount: 200_00, currency: 'EUR' },
+      ]);
+    });
+
+    it('books a refund from the tax office with the opposite signs', async () => {
+      const accountsNow = await env.ledger.listAccounts({ activeOnly: false });
+      const role = (name: string) => accountsNow.find((a) => a.systemRole === name) as Account;
+      const credit = await one({ amount: 450_00, bookingDate: '2026-05-08', counterpartyName: 'Finanzamt' });
+      const refund = await book(credit.id, { kind: 'tax_office', vatAmount: 100_00 });
+      expect(refund['entry'].lines).toEqual([
+        { accountId: main.ledgerAccountId, amount: 450_00, currency: 'EUR' },
+        { accountId: role('vat_payable').id, amount: -100_00, currency: 'EUR' },
+        { accountId: role('private').id, amount: -350_00, currency: 'EUR' },
+      ]);
+      expect(refund['entry'].lines.reduce((sum: number, l: { amount: number }) => sum + l.amount, 0)).toBe(0);
+    });
+
+    it('refuses a VAT part outside 0 and the amount that is left, and a negative one', async () => {
+      const t = await one({ amount: -100_00, bookingDate: '2026-05-09' });
+      expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', vatAmount: 100_01 } })).toMatchObject({ code: 'amount_mismatch' });
+      expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', vatAmount: -1 } })).toMatchObject({ reason: expect.any(String) });
+      expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
     });
 
     it('books a transfer to another bank account: one side now, the other with match {entryId} when its statement arrives', async () => {
