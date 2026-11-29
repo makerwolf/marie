@@ -19,6 +19,28 @@ const id = z.uuid();
 export function registerBankImportCommands(registry: CommandRegistry): void {
   registry.register(
     defineCommand({
+      name: 'import.find_bank_transaction',
+      description:
+        'Find a bank transaction of an old system by its key sevdesk:<id> on the bank account (what a statement of the format sevdesk stored). ' +
+        'Read only: it returns the id of the transaction in MARIE, or null when it is not stored (after the seam, unreadable). ' +
+        'The transaction is then matched with the ordinary bank_transaction.match.',
+      input: z.object({
+        bankAccountId: id,
+        transactionKey: z.string().regex(new RegExp(`^${SEVDESK_REFERENCE_PREFIX}[A-Za-z0-9._-]{1,100}$`), `${SEVDESK_REFERENCE_PREFIX} and the id of the transaction`),
+      }),
+      output: z.object({ transactionId: id.nullable() }),
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        await requireBankAccount(context, input.bankAccountId);
+        const transaction = await repo(context).findTransactionByKey(input.bankAccountId, input.transactionKey);
+        return { transactionId: transaction?.id ?? null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'import.bank_match',
       description:
         'Link a bank transaction of an old system (found by its key sevdesk:<id> on the bank account) to an entry the import made (source type import), with the amount of the link: ' +

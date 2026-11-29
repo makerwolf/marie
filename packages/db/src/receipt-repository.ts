@@ -207,7 +207,8 @@ export class PgReceiptRepository implements ReceiptRepository {
         fileId = file?.id;
         fileShared = file === undefined;
       }
-      // Born in the inbox as an imported receipt, written in full, then frozen by the move to `imported` (0008_import.sql).
+      // Born in the inbox as an imported receipt, written in full, then frozen by the move to `imported` (0008_import.sql) or, for an
+      // ordinary one, released by the move to `needs_review` (0025_import_open_receipts.sql).
       const receipt = await this.#db
         .insertInto('receipt')
         .values({
@@ -240,7 +241,7 @@ export class PgReceiptRepository implements ReceiptRepository {
               position: index + 1,
               description: line.description,
               account_id: line.accountId,
-              tax_code: null,
+              tax_code: line.taxCodeKey ?? null,
               net: line.net,
               tax: line.tax,
               rate_bp_snapshot: line.rateBp,
@@ -248,7 +249,11 @@ export class PgReceiptRepository implements ReceiptRepository {
           )
           .execute();
       }
-      await this.#db.updateTable('receipt').set({ status: 'imported' }).where('id', '=', receipt.id).execute();
+      await this.#db
+        .updateTable('receipt')
+        .set({ status: input.frozen === false ? 'needs_review' : 'imported' })
+        .where('id', '=', receipt.id)
+        .execute();
       return { receipt: (await this.get(receipt.id)) as ReceiptDetail, fileShared };
     } catch (error) {
       throw translateReceiptDbError(error);

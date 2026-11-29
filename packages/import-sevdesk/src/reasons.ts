@@ -93,6 +93,15 @@ export const REASONS = {
   open_receipt_zero_total: { disposition: 'flagged', text: 'An expense voucher of an open year has a total of zero: it is not planned.' },
   open_receipt_payment_opposite: { disposition: 'flagged', text: 'A payment of an expense voucher of an open year has the opposite sign (a refund): the voucher is not planned.' },
   open_receipt_payment_unresolved: { disposition: 'flagged', text: 'The payment of an expense voucher of an open year cannot be used: it has no link, its check account is not in the export or is not mapped to a bank account, or the payment itself was refused. The voucher is not planned.' },
+  // applying the plan for open years (ADR-0022, section 3, part 2)
+  open_category_missing: { disposition: 'flagged', text: 'A category key of the account mapping is not in the chart of the organization (no account carries it as its template key): the receipts of open years are not applied. Count: keys.' },
+  open_category_archived: { disposition: 'flagged', text: 'The account of a category key of the account mapping is archived: the receipts of open years are not applied. Count: keys.' },
+  open_category_not_expense: { disposition: 'flagged', text: 'The account of a category key of the account mapping is not an expense category: the receipts of open years are not applied. Count: keys.' },
+  open_tax_code_invalid: { disposition: 'flagged', text: 'A tax code of the account mapping is not valid for input tax on a date the booking of the receipt uses (the date of the document, the payment date, the date that selects the rate), or its rate does not fit the line: the receipts of open years are not applied. Count: receipts.' },
+  open_part_not_applied: { disposition: 'flagged', text: 'The receipts of an open year were planned but not applied, because the check before them failed (see the codes above). The closed years are as usual; run again once the cause is removed. Count: years.' },
+  open_receipt_needs_review: { disposition: 'flagged', text: 'A receipt of an open year does not pass the checks of an ordinary receipt (receipt.mark_ready): it is in review and a person completes it.' },
+  open_receipt_not_booked: { disposition: 'flagged', text: 'A paid receipt of an open year is not booked (the bank transaction is not stored, or a command refused the match or the posting, counted next to it as rejected:<code>): it stays ready and is booked by hand, or by the next run.' },
+  open_receipt_amount_differs: { disposition: 'flagged', text: 'The booking of a paid receipt of an open year would move another amount on the bank account than the payment of the old system: the draft was discarded and the receipt stays ready.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
   dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },

@@ -403,45 +403,221 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(await shapeOf(org)).toEqual(await shapeOf(once));
     });
 
-    it('a real run with an account mapping changes nothing in the database compared with one without it: the plan for open years is not applied yet', async () => {
-      const dir = join(work, 'export-open-year');
-      await writeExport(
-        dir,
-        openYearExport((b) => {
-          b.transaction(401, 201, '2025-03-10', { amount: -12000 });
-          b.voucher({ id: 7100, date: '2025-03-01', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 closed') });
-          b.link({ object: 'Voucher', documentId: 7100, transaction: 401, amount: 12000, date: '2025-03-10' });
-        }),
-      );
-      const options = { dir, until: '2026-11-30' };
-      const template = join(work, 'accounts-template.json');
-      expect(await cli(null, ['--dry-run', '--write-account-mapping', template], options)).toMatchObject({ code: 0, err: '' });
-      const mapping = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
-      for (const row of mapping.combinations) {
-        row['category'] = 'AT:ea.office_supplies';
-        row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
-      }
-      const filled = join(work, 'accounts-filled.json');
-      await writeFile(filled, JSON.stringify(mapping));
+    describe('the receipts of open years, with the Austrian module and a 2026 open year', () => {
+      const FROM = '2026-11-30';
+      let dir: string;
+      let org: Org;
+      let first: Cli;
+      let reportPath: string;
+      let bankMappingFile: string;
+      let accountMappingFile: string;
+      const receiptOf = async (number: string) => {
+        const found = (await rows(`SELECT id FROM receipt WHERE organization_id = $1 AND document_number = $2`, [org.id, number]))[0];
+        return run(org, 'receipt.get', { id: found?.id });
+      };
+      const prepare = async (name: string): Promise<Org> => {
+        const created = await newOrg(name);
+        await run(created, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-03-15' });
+        await run(created, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+        return created;
+      };
+      const tally = async (target: Org) => ({
+        receipts: await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [target.id]),
+        lines: await count(`SELECT count(*) AS n FROM receipt_line WHERE organization_id = $1`, [target.id]),
+        entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [target.id]),
+        journalLines: await count(`SELECT count(*) AS n FROM journal_line WHERE organization_id = $1`, [target.id]),
+        references: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [target.id]),
+        matches: await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [target.id]),
+        transactions: await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [target.id]),
+        files: await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1`, [target.id]),
+        statuses: (await rows(`SELECT status, count(*)::int AS n FROM receipt WHERE organization_id = $1 GROUP BY status ORDER BY status`, [target.id])).map((row) => `${row.status}:${row.n}`),
+      });
+      const camt = (entries: Array<{ ref: string; date: string; amount: number; text: string }>): string =>
+        `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>M1</MsgId><CreDtTm>2026-12-05T00:00:00</CreDtTm></GrpHdr>` +
+        `<Stmt><Id>S1</Id><FrToDt><FrDtTm>2026-12-01T00:00:00</FrDtTm><ToDtTm>2026-12-31T23:59:59</ToDtTm></FrToDt><Acct><Id><IBAN>${BANK_IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct>` +
+        entries
+          .map(
+            (row) =>
+              `<Ntry><AcctSvcrRef>${row.ref}</AcctSvcrRef><Amt Ccy="EUR">${(Math.abs(row.amount) / 100).toFixed(2)}</Amt><CdtDbtInd>${row.amount > 0 ? 'CRDT' : 'DBIT'}</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${row.date}</Dt></BookgDt><ValDt><Dt>${row.date}</Dt></ValDt>` +
+              `<NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Papierhandel</Nm></Cdtr></RltdPties><RmtInf><Ustrd>${row.text}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`,
+          )
+          .join('') +
+        `</Stmt></BkToCstmrStmt></Document>`;
 
-      const plain = await newOrg('Plain Org');
-      const mapped = await newOrg('Mapped Org');
-      const withoutMapping = await cli(plain, [], options);
-      const withMapping = await cli(mapped, ['--account-mapping', filled], options);
-      expect(withoutMapping).toMatchObject({ code: 0, err: '' });
-      expect(withMapping).toMatchObject({ code: 0, err: '' });
-      expect(withMapping.out).toContain('plan for open years (not applied yet):');
-      expect(withoutMapping.out).not.toContain('plan for open years');
+      beforeAll(async () => {
+        dir = join(work, 'export-open-year');
+        await writeExport(
+          dir,
+          openYearExport((b) => {
+            // a voucher of the closed year 2025, paid in 2025
+            b.transaction(401, 201, '2025-03-10', { amount: -12000 });
+            b.voucher({ id: 7100, date: '2025-03-01', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 closed') });
+            b.link({ object: 'Voucher', documentId: 7100, transaction: 401, amount: 12000, date: '2025-03-10' });
+            // a purchase whose document shows no tax, with a code that computes it (reverse charge), paid in July
+            b.transaction(350, 201, '2026-07-06', { amount: -5000 });
+            b.voucher({ id: 7050, date: '2026-07-02', positions: [{ account: 102, rate: 0, net: 5000 }], file: new TextEncoder().encode('%PDF-1.7 reverse') });
+            b.link({ object: 'Voucher', documentId: 7050, transaction: 350, amount: 5000, date: '2026-07-06' });
+          }),
+        );
+        const bankTemplate = join(work, 'open-bank-template.json');
+        expect(await cli(null, ['--dry-run', '--write-bank-mapping', bankTemplate], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        const bankFile = JSON.parse(await readFile(bankTemplate, 'utf8')) as { checkAccounts: Array<Record<string, any>> };
+        for (const account of bankFile.checkAccounts) {
+          account['target'] = account['id'] === '201' ? 'bank_account' : 'none';
+          if (account['id'] === '201') account['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+        }
+        bankMappingFile = join(work, 'open-bank-filled.json');
+        await writeFile(bankMappingFile, JSON.stringify(bankFile));
+        const template = join(work, 'open-accounts-template.json');
+        expect(await cli(null, ['--dry-run', '--bank-mapping', bankMappingFile, '--write-account-mapping', template], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        const mapping = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
+        for (const row of mapping.combinations) {
+          row['category'] = 'AT:ea.office_supplies';
+          row['taxCodeKey'] = row['accountId'] === '102' ? 'AT:vat.reverse_charge.foreign_service' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+        }
+        accountMappingFile = join(work, 'open-accounts-filled.json');
+        await writeFile(accountMappingFile, JSON.stringify(mapping));
+        org = await prepare('Open Years Org');
+        reportPath = join(work, 'report-open.json');
+        first = await cli(org, ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile, '--report', reportPath], { dir, until: FROM });
+      });
 
-      for (const table of ['journal_entry', 'journal_line', 'receipt', 'receipt_line', 'account', 'external_reference', 'import_run', 'fiscal_period', 'file', 'bank_account', 'bank_transaction']) {
-        expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [mapped.id]), table).toBe(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [plain.id]));
-      }
-      expect(await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [mapped.id])).toBe(1);
-      expect(await shapeOf(mapped)).toEqual(await shapeOf(plain));
-      const kinds = async (org: Org) => await rows(`SELECT source_kind AS kind, count(*)::int AS n FROM external_reference WHERE organization_id = $1 GROUP BY source_kind ORDER BY source_kind`, [org.id]);
-      expect(await kinds(mapped)).toEqual(await kinds(plain));
-      const counts = async (org: Org) => ((await run(org, 'import.list_runs', {}))['runs'] as Array<Record<string, any>>).map((runRecord) => runRecord['counts']);
-      expect(await counts(mapped)).toEqual(await counts(plain));
+      it('finishes and says, in codes and counts only, what it did with the receipts of the open year', async () => {
+        expect(first.err).toBe('');
+        expect(first.code).toBe(0);
+        expect(first.out).not.toContain('not applied yet');
+        expect(first.out).toContain('2026: 7 receipts created, 0 already there; now 4 ready, 0 in review, 3 booked; refused: none');
+        const report = await readFile(reportPath, 'utf8');
+        for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.office_supplies', 'AT:vat.standard', 'RN-7002']) {
+          expect(first.out, secret).not.toContain(secret);
+          expect(report, secret).not.toContain(secret);
+        }
+        for (const row of await rows(`SELECT counts::text AS counts FROM import_run WHERE organization_id = $1`, [org.id])) for (const secret of [...FIXTURE_SECRETS, 'AT:ea.office_supplies']) expect(row.counts, secret).not.toContain(secret);
+        expect(JSON.parse(report)).toMatchObject({ applied: { status: 'completed', open: { stopped: false, years: [{ year: 2026, ready: 4, booked: 3, inReview: 0 }] } } });
+      });
+
+      it('leaves the closed year as before: frozen, imported, excluded from the filings; the open year is not closed', async () => {
+        expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);
+        const frozen = await rows(`SELECT id, status, origin FROM receipt WHERE organization_id = $1 AND status = 'imported'`, [org.id]);
+        expect(frozen).toHaveLength(1);
+        expect(frozen[0]).toMatchObject({ status: 'imported', origin: 'import' });
+        await expect(t.admin.query(`UPDATE receipt SET supplier_name = 'x' WHERE id = $1`, [frozen[0]?.id])).rejects.toThrow(/receipt_frozen/);
+        expect((await refused(org, 'receipt.update', { id: frozen[0]?.id, supplierName: 'x' })).code).toBe('frozen');
+        expect((await refused(org, 'vat_return.compute', { period: { kind: 'month', year: 2025, month: 3 } })).code).toBe('imported_year');
+        expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'import'`, [org.id])).toBe(1);
+      });
+
+      it('makes ordinary receipts: origin import, not frozen, with the category, tax code and file the mapping gave, and the retention of a receipt', async () => {
+        const open = await rows(`SELECT r.id, r.status, r.origin, r.reviewed_by_actor_id FROM receipt r WHERE r.organization_id = $1 AND r.status <> 'imported'`, [org.id]);
+        expect(open).toHaveLength(7);
+        for (const receipt of open) expect(receipt).toMatchObject({ origin: 'import', reviewed_by_actor_id: org.user });
+        expect(open.map((receipt) => receipt.status).sort()).toEqual(['booked', 'booked', 'booked', 'ready', 'ready', 'ready', 'ready']);
+        const paid = await receiptOf('RN-7002');
+        expect(paid).toMatchObject({ status: 'booked', origin: 'import', supplierName: 'Zzyzx Papier', netTotal: 10000, taxTotal: 2000, grossTotal: 12000 });
+        expect(paid['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'AT:vat.standard', net: 10000, tax: 2000, rateBpSnapshot: 2000 })]);
+        expect((await rows(`SELECT template_key, kind FROM account WHERE id = $1`, [paid['lines'][0].accountId]))[0]).toEqual({ template_key: 'AT:ea.office_supplies', kind: 'expense' });
+        expect(paid['files']).toEqual([expect.objectContaining({ source: 'import', mimeType: 'application/pdf', retainUntil: '2033-12-31' })]);
+        // six of the seven have a file (7015 has none)
+        expect(await count(`SELECT count(*) AS n FROM receipt_file rf JOIN receipt r ON r.id = rf.receipt_id WHERE rf.organization_id = $1 AND r.status <> 'imported'`, [org.id])).toBe(6);
+      });
+
+      it('has booked the paid ones the ordinary way: a posted entry of the receipt on the bank account, and the stored transaction is matched', async () => {
+        const bank = (await rows(`SELECT id, ledger_account_id FROM bank_account WHERE organization_id = $1`, [org.id]))[0];
+        for (const [number, date, bankAmount] of [['RN-7002', '2026-03-10', -12000], ['RN-7015', '2026-08-01', -12000], ['RN-7050', '2026-07-06', -5000]] as const) {
+          const receipt = await receiptOf(number);
+          expect(receipt['status'], number).toBe('booked');
+          const entry = await run(org, 'journal.get', { id: receipt['entries'][0].id });
+          expect(entry, number).toMatchObject({ sourceType: 'receipt', status: 'posted', entryDate: date });
+          expect(entry['lines'].filter((line: any) => line.accountId === bank?.ledger_account_id).map((line: any) => line.amount), number).toEqual([bankAmount]);
+        }
+        const transactions = (await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, limit: 100, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+        const state = (key: string) => (transactions.find((transaction) => transaction['bankReference'] === key) as Record<string, any>)['state'];
+        for (const key of ['sevdesk:301', 'sevdesk:307', 'sevdesk:350']) expect(state(key), key).toBe('matched');
+        // a transaction nobody paid a document with is stored and open
+        expect(state('sevdesk:302')).toBe('open');
+        // 7001, 7006, 7007 and 7013 are ready and unpaid: no entry
+        for (const number of ['RN-7001', 'RN-7006', 'RN-7007', 'RN-7013']) expect(await receiptOf(number)).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+      });
+
+      it('counts in the VAT return of the period: the entry is an ordinary entry, and the reverse-charge receipt has its tax computed', async () => {
+        const lines = async (month: number) => ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
+        expect(await lines(3)).toEqual([expect.objectContaining({ lineKey: '060', amount: 2000 })]);
+        // the tax owed (057) and the tax deducted (066) on the net amount of 50.00 at the standard rate
+        expect((await lines(7)).map((line) => [line['lineKey'], line['amount']]).sort()).toEqual([['057', 1000], ['066', 1000]]);
+        expect(await lines(8)).toEqual([expect.objectContaining({ lineKey: '060', amount: 2000 })]);
+        const entry = await run(org, 'journal.get', { id: (await receiptOf('RN-7050'))['entries'][0].id });
+        expect(entry['lines'].map((line: any) => line.amount).sort((a: number, b: number) => a - b)).toEqual([-5000, -1000, 1000, 5000]);
+      });
+
+      it('lets the person edit, reject, reopen and book a ready receipt like any other, and refuses to change a booked one', async () => {
+        const ready = await receiptOf('RN-7006');
+        expect(await run(org, 'receipt.update', { id: ready['id'], supplierName: 'Reisebüro' })).toMatchObject({ status: 'needs_review', origin: 'import', supplierName: 'Reisebüro' });
+        expect(await run(org, 'receipt.mark_ready', { id: ready['id'] })).toMatchObject({ status: 'ready' });
+        expect(await run(org, 'receipt.reject', { id: ready['id'], reason: 'test' })).toMatchObject({ status: 'rejected' });
+        expect(await run(org, 'receipt.reopen', { id: ready['id'] })).toMatchObject({ status: 'needs_review' });
+        await run(org, 'receipt.mark_ready', { id: ready['id'] });
+        const booked = await run(org, 'receipt.book', { id: ready['id'], paymentDate: '2026-09-15', paymentAccount: 'bank' });
+        await run(org, 'journal.post', { id: booked['entry'].id });
+        expect(await run(org, 'receipt.get', { id: ready['id'] })).toMatchObject({ status: 'booked' });
+        expect((await refused(org, 'receipt.update', { id: ready['id'], supplierName: 'x' })).code).toBe('frozen');
+        // released only along with its entry, as any booked receipt
+        await run(org, 'journal.reverse', { id: booked['entry'].id });
+        expect(await run(org, 'receipt.get', { id: ready['id'] })).toMatchObject({ status: 'ready', origin: 'import' });
+      });
+
+      it('suggests an unpaid receipt for a transaction of a bank file after the seam, and matches and posts it the ordinary way', async () => {
+        const bank = (await rows(`SELECT id FROM bank_account WHERE organization_id = $1`, [org.id]))[0];
+        const uploaded = await run(org, 'bank_statement.upload', { fileName: 'dezember.xml', contentBase64: Buffer.from(camt([{ ref: 'DEC-1', date: '2026-12-03', amount: -12000, text: 'Rechnung RN-7001' }])).toString('base64'), bankAccountId: bank?.id });
+        await run(org, 'bank_statement.import', { id: uploaded['statement'].id });
+        const transaction = ((await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, state: 'open', from: '2026-12-01', limit: 10, order: 'oldest' }))['transactions'] as Array<Record<string, any>>)[0] as Record<string, any>;
+        expect(transaction['bookingDate']).toBe('2026-12-03');
+        const unpaid = await receiptOf('RN-7001');
+        const suggestions = (await run(org, 'bank_transaction.suggest', { id: transaction['id'] }))['suggestions'] as Array<Record<string, any>>;
+        expect(suggestions[0]).toMatchObject({ kind: 'receipt', id: unpaid['id'], openAmount: 12000 });
+        const matched = await run(org, 'bank_transaction.match', { id: transaction['id'], target: { receiptId: unpaid['id'] } });
+        expect(matched['entry']).toMatchObject({ status: 'draft', entryDate: '2026-12-03' });
+        await run(org, 'journal.post', { id: matched['entry'].id });
+        expect(await run(org, 'receipt.get', { id: unpaid['id'] })).toMatchObject({ status: 'booked' });
+        expect((await run(org, 'bank_transaction.get', { id: transaction['id'] }))['transaction']).toMatchObject({ state: 'matched' });
+        const december = (await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 12 } }))['lines'] as Array<Record<string, any>>;
+        expect(december.filter((line) => line['amount'] !== 0)).toEqual([expect.objectContaining({ lineKey: '060', amount: 2000 })]);
+      });
+
+      it('keeps the audit chain intact, and the commands of the open part are in it', async () => {
+        expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
+        const commands = new Set((await rows(`SELECT DISTINCT command FROM audit_event WHERE organization_id = $1 AND actor_id = $2`, [org.id, org.user])).map((row) => row.command));
+        for (const name of ['receipt.import', 'receipt.import_open', 'bank_transaction.match', 'journal.post']) expect(commands.has(name), name).toBe(true);
+      });
+
+      it('changes nothing when it runs again', async () => {
+        const fresh = await prepare('Open Years Again Org');
+        const args = ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile];
+        expect(await cli(fresh, args, { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        const before = await tally(fresh);
+        expect(before.statuses).toEqual(['booked:3', 'imported:1', 'ready:4']);
+        const again = await cli(fresh, args, { dir, until: FROM });
+        expect(again).toMatchObject({ code: 0, err: '' });
+        expect(again.out).toContain('2026: 0 receipts created, 7 already there; now 4 ready, 0 in review, 3 booked; refused: none');
+        expect(await tally(fresh)).toEqual(before);
+        expect(await run(fresh, 'audit.verify')).toMatchObject({ intact: true });
+      });
+
+      it('stops the open part when the account of a category is archived, still applies the closed part, and applies the open part on the next run', async () => {
+        const archived = await prepare('Archived Category Org');
+        const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.office_supplies'`, [archived.id]))[0];
+        await run(archived, 'account.set_active', { id: category?.id, active: false });
+        const args = ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile];
+        const stopped = await cli(archived, args, { dir, until: FROM });
+        expect(stopped.code).toBe(3);
+        expect(stopped.out).toContain('open_category_archived [flagged] account: 1');
+        expect(stopped.out).toContain('open_part_not_applied [flagged] year: 1');
+        expect(stopped.out).toContain('NOT applied');
+        // the closed part is there, nothing of the open part
+        expect(await tally(archived)).toMatchObject({ receipts: 1, entries: 1, statuses: ['imported:1'] });
+        await run(archived, 'account.set_active', { id: category?.id, active: true });
+        expect(await cli(archived, args, { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        expect((await tally(archived)).statuses).toEqual(['booked:3', 'imported:1', 'ready:4']);
+      });
     });
 
     it('refuses a database whose schema is not up to date', async () => {

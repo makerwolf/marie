@@ -4,7 +4,8 @@
  * The runner knows no database and no file system path: it talks to an `execute` function and a file reader.
  *
  * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping), receipts (with their
- * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed. A run
+ * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed, and
+ * last the receipts of open years (only with an account mapping; `runner-open.ts`), which are ordinary receipts. A run
  * that stops half-way leaves consistent records (each command is atomic) and no closed year; running again skips
  * what exists (the plan is matched to the external references) and continues. A year is closed only when nothing
  * in it failed.
@@ -13,7 +14,9 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
+import { Refused, applyOpenReceipts } from './runner-open.js';
 import type { AppliedBank, AppliedSummary } from './report.js';
+import type { OpenYearCountry } from './account-mapping.js';
 
 export interface RunnerPorts {
   /** Runs one command as the importing user. */
@@ -22,6 +25,8 @@ export interface RunnerPorts {
   readFile(fileName: string): Promise<Uint8Array>;
   /** The transaction file of the export (`checkAccountTransactions.json`); only asked for when the plan has bank accounts. */
   readTransactionFile?(): Promise<Uint8Array>;
+  /** The country of the plan for open years (a port, as in the plan); needed when the plan has receipts of open years. */
+  readonly openYearCountry?: OpenYearCountry;
 }
 
 export interface RunnerOptions {
@@ -40,17 +45,13 @@ export class RunnerError extends Error {
 
 type Output = Record<string, any>;
 
-/** A command refused something: the code of the refusal, never its text. */
-class Refused extends Error {
-  constructor(readonly code: string | undefined) {
-    super('A command was refused.');
-  }
-}
-
 export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: RunnerOptions = {}): Promise<AppliedSummary> {
   const log = options.log ?? (() => undefined);
   if (plan.blockingResources.length > 0) {
     throw new RunnerError(`The export lacks essential resources (${plan.blockingResources.join(', ')}); refusing to import a plan built without them.`);
+  }
+  if (plan.openReceipts.length > 0 && ports.openYearCountry === undefined) {
+    throw new RunnerError('The plan has receipts of open years but the runner has no country to check their tax codes against.');
   }
   const problems = new Problems();
   const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 } };
@@ -354,6 +355,20 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     }
     const left = plan.closeYears.filter((year) => !closed.has(year) && !yearsClosed.includes(year));
 
+    // the receipts of open years: ordinary receipts, after the closed part, which they do not change
+    const open = await applyOpenReceipts(
+      plan,
+      { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
+      {
+        runId,
+        sourceSystem: SOURCE_SYSTEM,
+        problems,
+        bankAccountOf: new Map([...bankOf].map(([checkAccountId, target]) => [checkAccountId, target.bankAccountId])),
+        knownVouchers: receiptsKnown,
+        log,
+      },
+    );
+
     const summary: AppliedSummary = {
       status: 'completed',
       accounts: counts.accounts,
@@ -364,6 +379,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       yearsClosed,
       yearsLeftOpen: left,
       ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
+      ...(open !== undefined && { open }),
       problems: problems.list(),
     };
     await call('import.finish_run', { id: runId, status: 'completed', counts: summaryCounts(summary) });
@@ -393,6 +409,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     yearsClosed: summary.yearsClosed,
     yearsLeftOpen: summary.yearsLeftOpen,
     ...(summary.bank !== undefined && { bank: summary.bank }),
+    ...(summary.open !== undefined && { open: summary.open }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

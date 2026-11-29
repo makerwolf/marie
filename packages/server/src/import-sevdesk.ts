@@ -104,9 +104,12 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    years use, with a help block (the tax codes and expense categories the country knows) and the fields to fill in: category and taxCodeKey.
                                    It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
                                    overwritten, and nothing of it goes to the console or the report
-  --account-mapping <file>         read the filled-in mapping: the expense vouchers of open years are PLANNED as receipts (unpaid or paid once, on a check account that
-                                   is mapped to a bank account). Nothing of this is applied yet. Refused as a whole when a combination has no target, a category is not in
-                                   the country template, a tax code is not valid on a date it is used on or has another rate than the source. Without it open years are only counted
+  --account-mapping <file>         read the filled-in mapping: the expense vouchers of open years are PLANNED as receipts (unpaid, or paid once on a check account
+                                   that is mapped to a bank account); a dry run only plans them, a run APPLIES them after the closed part as ordinary receipts: ready or
+                                   in review, the paid ones booked and posted through their stored bank transaction. Refused as a whole when a combination has no target,
+                                   a category is not in the country template, a tax code is not valid on a date it is used on or has another rate than the source (a
+                                   reverse-charge code fits a source with rate 0 and tax 0). The run also checks the categories against the real chart and stops the open
+                                   part, with codes, if one is missing or archived. Without it open years are only counted
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -408,13 +411,14 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
         execute: (name, input) => executor.execute(name, input, context()),
         readFile: (name) => readVoucherFile(options.exportDir, name),
         readTransactionFile: () => readTransactionFile(options.exportDir),
+        openYearCountry,
       },
       { log: (line) => deps.out(`${line}\n`), manifestSha256 },
     );
     const report = buildReport(plan, 'applied', applied, manifestProblems);
     deps.out(formatReport(report));
     await writeReport(report);
-    const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed');
+    const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed') || applied.open?.stopped === true;
     return refused || applied.yearsLeftOpen.length > 0 ? 3 : 0;
   } catch (error) {
     deps.err(`The import stopped (${describeError(error)}). Everything imported so far is kept; run the same command again to continue.\n`);

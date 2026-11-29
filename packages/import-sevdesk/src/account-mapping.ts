@@ -28,6 +28,11 @@ export interface OpenYearTaxCode {
   readonly direction: 'input' | 'output' | 'both';
   /** Basis points; `null` for a code that carries no rate of its own (it then fits a source whose tax is zero). */
   readonly rateBp: number | null;
+  /**
+   * The code makes the buyer compute the tax himself (reverse charge, intra-community acquisition): the document shows none, the
+   * booking computes it from the net amount at the rate of the code. Such a code may be chosen for a source whose rate and tax are 0.
+   */
+  readonly reverseCharge: boolean;
   readonly validFrom: string;
   readonly validUntil: string | null;
   readonly label: string | null;
@@ -49,6 +54,22 @@ export interface OpenYearCountry {
   readonly knowledgeUntil: string;
   taxCodes(on: string): readonly OpenYearTaxCode[];
   expenseCategories(on: string): readonly OpenYearCategory[];
+  /**
+   * The date whose tax codes a booking of a receipt uses (what `receipt.book` takes for the rate, from the payment date and the
+   * date of the supply), so that the apply step checks the codes on the date that will decide. May throw outside the range.
+   */
+  rateDate(input: { readonly paymentDate: string; readonly supplyDate?: string }): string;
+}
+
+/**
+ * Whether a tax code fits a line of the source: the rates are equal, or the code carries no rate of its own and the source shows
+ * no tax, or the code is of the reverse-charge kind and the source shows neither a rate nor a tax. Shared by the check of the
+ * mapping file and the check before the receipts are applied.
+ */
+export function taxCodeFits(code: OpenYearTaxCode, source: { readonly rateBp: number; readonly taxZero: boolean }): boolean {
+  if (code.rateBp === null) return source.taxZero;
+  if (code.rateBp === source.rateBp) return true;
+  return code.reverseCharge && source.rateBp === 0 && source.taxZero;
 }
 
 /** What a refusal of a mapping says: a code and how many places it was found in. Never a value of the file or the export. */
@@ -63,7 +84,7 @@ export const ACCOUNT_MAPPING_PROBLEMS = {
   account_mapping_undecided: 'A combination in use has no category or no tax code key (null), or is missing from the file.',
   account_mapping_category_unknown: 'A category key is not an expense category of the country template. (The real chart of the organization is checked when the plan is applied.)',
   account_mapping_tax_code_invalid: 'A tax code key is not one the country lists as valid for input tax on a date the combination is used on.',
-  account_mapping_tax_code_rate_mismatch: 'The rate of the tax code differs from the rate of the source (a code without a rate needs a source whose tax is 0).',
+  account_mapping_tax_code_rate_mismatch: 'The rate of the tax code differs from the rate of the source (a code without a rate needs a source whose tax is 0; a reverse-charge code also fits a source with rate 0 and tax 0).',
 } as const;
 export type AccountMappingProblemCode = keyof typeof ACCOUNT_MAPPING_PROBLEMS;
 
@@ -181,7 +202,7 @@ export interface AccountMappingHelp {
   readonly knowledge: { readonly from: string; readonly until: string };
   /** The open years and whether the country module answers for them in full (nothing of an open year it does not answer for is planned). */
   readonly openYears: readonly { readonly year: number; readonly inside: boolean }[];
-  readonly taxCodes: readonly { readonly key: string; readonly direction: string; readonly ratePercent: number | null; readonly validFrom: string; readonly validUntil: string | null; readonly label: string | null }[];
+  readonly taxCodes: readonly { readonly key: string; readonly direction: string; readonly ratePercent: number | null; readonly reverseCharge: boolean; readonly validFrom: string; readonly validUntil: string | null; readonly label: string | null }[];
   readonly expenseCategories: readonly { readonly key: string; readonly label: string | null }[];
 }
 
@@ -218,7 +239,7 @@ export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearC
   for (const date of helpDates(plan, country, combinations)) {
     for (const code of country.taxCodes(date)) {
       if (code.direction === 'output' || codes.has(code.key)) continue;
-      codes.set(code.key, { key: code.key, direction: code.direction, ratePercent: code.rateBp === null ? null : percent(code.rateBp), validFrom: code.validFrom, validUntil: code.validUntil, label: code.label });
+      codes.set(code.key, { key: code.key, direction: code.direction, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, validFrom: code.validFrom, validUntil: code.validUntil, label: code.label });
     }
     for (const category of country.expenseCategories(date)) if (!categories.has(category.key)) categories.set(category.key, { key: category.key, label: category.label });
   }
@@ -228,7 +249,7 @@ export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearC
     until: plan.cutover,
     closedThrough: plan.closedThroughYear,
     help: {
-      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate. The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
+      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
       knowledge: { from: country.knowledgeFrom, until: country.knowledgeUntil },
       openYears: plan.openYears.map((year) => ({ year, inside: insideYears(plan, country).has(year) })),
       taxCodes: [...codes.values()].sort(byKey),
@@ -358,7 +379,7 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
     const codes = dates.map((date) => codeAt(date, taxCodeKey));
     if (codes.some((code) => code === undefined || code.direction === 'output')) {
       problem('account_mapping_tax_code_invalid');
-    } else if (codes.some((code) => (code as OpenYearTaxCode).rateBp === null ? !combination.taxAllZero : (code as OpenYearTaxCode).rateBp !== combination.rateBp)) {
+    } else if (codes.some((code) => !taxCodeFits(code as OpenYearTaxCode, { rateBp: combination.rateBp, taxZero: combination.taxAllZero }))) {
       problem('account_mapping_tax_code_rate_mismatch');
     }
     targets.set(key, { category, taxCodeKey });
@@ -375,8 +396,8 @@ export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge'
 /**
  * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
  * planned receipt (`openReceipts`), the others stay left for later with the reason of today and one flagged reason that
- * says why. Pure; the entries, receipts and accounts of the closed years are not touched, and the runner ignores
- * `openReceipts` (part 2 applies them). Apply the bank mapping first: a payment is usable only on a check account that is
+ * says why. Pure; the entries, receipts and accounts of the closed years are not touched; the runner applies
+ * `openReceipts` after the closed part. Apply the bank mapping first: a payment is usable only on a check account that is
  * mapped to a bank account.
  */
 export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, country: OpenYearCountry): ImportPlan {
@@ -435,6 +456,8 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments });
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
+    if (candidate.recurring) problems.add('voucher_recurring', 'voucher');
+    problems.add('position_asset', 'position', candidate.assetPositions);
   }
 
   const openYearPlans: OpenYearPlan[] = [...years.entries()]

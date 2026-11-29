@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9cdaf933a37b6880";
+export const GENERATED_COMMANDS_VERSION = "5c92fea3a74d11b4";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2925,6 +2925,16 @@ export interface CommandTypes {
       created: boolean;
     };
   };
+  /** Find a bank transaction of an old system by its key sevdesk:<id> on the bank account (what a statement of the format sevdesk stored). Read only: it returns the id of the transaction in MARIE, or null when it is not stored (after the seam, unreadable). The transaction is then matched with the ordinary bank_transaction.match. */
+  "import.find_bank_transaction": {
+    input: {
+      bankAccountId: string;
+      transactionKey: string;
+    };
+    output: {
+      transactionId: string | null;
+    };
+  };
   /** Finish an import run with its status and the counts of what it made, by record kind. Counts only, never values of the source. */
   "import.finish_run": {
     input: {
@@ -5759,6 +5769,53 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
+  /** Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed. Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. */
+  "receipt.import_open": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      kind: "invoice" | "till_receipt" | "credit_note" | "other";
+      supplierName: string | null;
+      supplierVatId: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      dueDate: string | null;
+      currency: string | null;
+      netTotal: number | null;
+      taxTotal: number | null;
+      grossTotal: number | null;
+      paymentHints: {
+        iban?: string;
+        reference?: string;
+        alreadyPaid?: boolean;
+        note?: string;
+      };
+      lines: {
+        description: string;
+        accountId?: string | null;
+        taxCodeKey?: string | null;
+        net: number;
+        tax?: number;
+      }[];
+      relatesTo: string;
+      file?: {
+        fileName: string;
+        contentBase64: string;
+      };
+    };
+    output: {
+      id: string;
+      created: boolean;
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      problems: string[];
+      fileStored: boolean;
+      fileShared: boolean;
+      retentionBasis: ("record_date" | "capture_date") | null;
+      retentionExpired: boolean;
+    };
+  };
   /** List receipts, oldest first (order newest: newest first), optionally by status. Page with afterId. Each receipt carries the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
@@ -6778,6 +6835,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.bank_match": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.entry": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.find_bank_transaction": { scope: "bank:read", risk: "read", inverse: null },
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
@@ -6822,6 +6880,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },
+  "receipt.import_open": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt.list": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.mark_ready": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
