@@ -43,6 +43,7 @@ function toy(over: { from?: string; until?: string; codes?: readonly OpenYearTax
       { key: 'XX:office', label: 'Office' },
       { key: 'XX:travel', label: 'Travel' },
     ],
+    incomeCategories: () => [{ key: 'XX:sales', label: 'Sales' }],
     rateDate: (input) => input.supplyDate ?? input.paymentDate,
   };
 }

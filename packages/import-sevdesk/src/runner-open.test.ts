@@ -119,6 +119,7 @@ function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYe
       { key: 'XX:office', label: null },
       { key: 'XX:travel', label: null },
     ],
+    incomeCategories: () => [{ key: 'XX:sales', label: null }],
     rateDate: (input) => input.supplyDate ?? input.paymentDate,
   };
 }

@@ -4,7 +4,7 @@
  * below leave no room for them, and a test runs a fixture full of distinctive values and looks for any of them.
  */
 import { REASONS, type ProblemCount } from './reasons.js';
-import type { ImportPlan, OpenYearPlan, YearSummary } from './plan.js';
+import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
 
 export interface Created {
   readonly created: number;
@@ -89,6 +89,13 @@ export interface ImportReport {
      * left for later, by flagged reason. In a dry run these are planned, nothing is written; the applied report says what was done (`applied.open`).
      */
     readonly openYearPlans?: readonly OpenYearPlan[];
+    /**
+     * Only with an invoice mapping: per open year, how many issued invoices are planned (by state), how many contacts they use and how many invoices
+     * are left for later, by flagged reason. Planned only: the run does not apply them yet (nothing is written, in a dry run or a real run).
+     */
+    readonly openInvoiceYearPlans?: readonly OpenInvoiceYearPlan[];
+    /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
+    readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -124,6 +131,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       years: plan.years,
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
+      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: plan.openContacts.length, numberFormats: plan.invoiceNumberFormats.length } }),
       ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
@@ -163,6 +171,16 @@ export function formatReport(report: ImportReport): string {
       const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
       lines.push(`    ${year.year}: ${year.unpaid + year.paid} receipts planned (${year.unpaid} unpaid, ${year.paid} paid); not planned: ${left.length === 0 ? 'none' : left.join(', ')}`);
     }
+  }
+  if (planned.openInvoiceYearPlans !== undefined) {
+    lines.push(report.mode === 'applied' ? '  plan for open invoices (planned; not applied yet, a later version of the import applies them):' : '  plan for open invoices (planned, nothing is written):');
+    for (const year of planned.openInvoiceYearPlans) {
+      const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(
+        `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
+      );
+    }
+    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts planned: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}`);
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');
