@@ -64,6 +64,24 @@ function CamtPreview({ preview, currency }: { preview: Preview; currency: string
                 <dd>{t('bankImport.camt.pending.value', { count: entry.skippedPending })}</dd>
               </>
             )}
+            {entry.skippedBeforeSeam > 0 && (
+              <>
+                <dt>{t('bankImport.camt.beforeSeam')}</dt>
+                <dd data-testid="preview-before-seam">{t('bankImport.camt.seam.value', { count: entry.skippedBeforeSeam })}</dd>
+              </>
+            )}
+            {entry.skippedAfterSeam > 0 && (
+              <>
+                <dt>{t('bankImport.camt.afterSeam')}</dt>
+                <dd data-testid="preview-after-seam">{t('bankImport.camt.seam.value', { count: entry.skippedAfterSeam })}</dd>
+              </>
+            )}
+            {Object.keys(entry.unreadable).length > 0 && (
+              <>
+                <dt>{t('bankImport.camt.unreadable')}</dt>
+                <dd>{t('bankImport.camt.unreadable.value', { count: Object.values(entry.unreadable).reduce((sum, count) => sum + count, 0) })}</dd>
+              </>
+            )}
             <dt>{t('bankImport.camt.check')}</dt>
             <dd>
               {entry.balanceCheck === 'ok' && t('bankImport.camt.check.ok')}
@@ -305,6 +323,7 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
           {state.preview.csv === null ? <CamtPreview preview={state.preview} currency={account.currency} /> : form !== undefined && <CsvPreview csv={state.preview.csv} form={form} onChange={changeForm} problems={problems} />}
           {rereadError !== undefined && <ErrorNotice error={rereadError} />}
           <p className="hint">{t('bankImport.startNote', { date: date(account.startDate) })}</p>
+          {account.seamDate !== null && <p className="hint">{t('bankImport.seamNote', { date: date(account.seamDate) })}</p>}
           {run.error !== null && (
             <div data-testid="import-error">
               <ErrorNotice error={run.error} />
@@ -336,7 +355,16 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
             <dd data-testid="count-skipped">{state.result.counts.skippedPending + state.result.counts.skippedZero}</dd>
             <dt>{t('bankImport.count.beforeStart')}</dt>
             <dd data-testid="count-before-start">{state.result.counts.beforeStartDate}</dd>
+            {state.result.counts.skippedBeforeSeam + state.result.counts.skippedAfterSeam > 0 && (
+              <>
+                <dt>{t('bankImport.count.seam')}</dt>
+                <dd data-testid="count-seam">{state.result.counts.skippedBeforeSeam + state.result.counts.skippedAfterSeam}</dd>
+              </>
+            )}
           </dl>
+          {state.result.counts.skippedBeforeSeam > 0 && <p className="hint">{t('bankImport.count.seam.before', { count: state.result.counts.skippedBeforeSeam })}</p>}
+          {state.result.counts.skippedAfterSeam > 0 && <p className="hint">{t('bankImport.count.seam.after', { count: state.result.counts.skippedAfterSeam })}</p>}
+          {Object.keys(state.result.counts.unreadable).length > 0 && <p className="hint">{t('bankImport.count.unreadable', { count: Object.values(state.result.counts.unreadable).reduce((sum, count) => sum + count, 0) })}</p>}
           {state.result.counts.skippedPending > 0 && <p className="hint">{t('bankImport.count.skipped.pending', { count: state.result.counts.skippedPending })}</p>}
           {state.result.counts.skippedZero > 0 && <p className="hint">{t('bankImport.count.skipped.zero', { count: state.result.counts.skippedZero })}</p>}
           {state.result.csvMappingSaved && <p data-testid="mapping-saved">{t('bankImport.mappingSaved', { name: account.name })}</p>}

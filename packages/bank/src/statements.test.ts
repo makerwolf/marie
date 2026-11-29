@@ -1,6 +1,6 @@
 import { CommandExecutor, CommandRegistry, CountryRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64 } from '@marie/files';
-import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, InMemoryOrganizationRepository, ORGANIZATION_STORE, type BankAccount } from '@marie/ledger';
+import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, InMemoryOrganizationRepository, ORGANIZATION_STORE, registerBankAccountCommands, type BankAccount } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBankStatementCommands } from './commands.js';
 import { InMemoryBankStatementRepository } from './memory.js';
@@ -24,9 +24,9 @@ const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'ban
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write', 'files:read']) };
 const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
-function setup(options: { maxFileBytes?: number } = {}) {
-  const banks = new InMemoryBankAccountRepository();
+function setup(options: { maxFileBytes?: number; withBankAccountCommands?: boolean } = {}) {
   const statements = new InMemoryBankStatementRepository();
+  const banks = new InMemoryBankAccountRepository((bankAccountId, seam) => statements.seamConflicts(bankAccountId, seam));
   const files = new InMemoryFileStore();
   const accessLog = new InMemoryFileAccessLog(ORG);
   const tx = new StoreRegistryHandle([
@@ -43,8 +43,9 @@ function setup(options: { maxFileBytes?: number } = {}) {
   countries.register({ meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' }, retention: { retainUntil: () => '2036-12-31' } } as unknown as Parameters<CountryRegistry['register']>[0]);
   const registry = new CommandRegistry();
   registerBankStatementCommands(registry, countries, options);
-  const addAccount = (extra: Partial<{ name: string; iban: string | null; startDate: string; currency: string }> = {}): Promise<BankAccount> =>
-    banks.insert({ name: extra.name ?? 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: extra.currency ?? 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: extra.startDate ?? '2025-01-01' });
+  if (options.withBankAccountCommands === true) registerBankAccountCommands(registry);
+  const addAccount = (extra: Partial<{ name: string; iban: string | null; startDate: string; currency: string; seamDate: string | null }> = {}): Promise<BankAccount> =>
+    banks.insert({ name: extra.name ?? 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: extra.currency ?? 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: extra.startDate ?? '2025-01-01', seamDate: extra.seamDate ?? null });
   return { banks, statements, files, accessLog, registry, addAccount, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 type Env = ReturnType<typeof setup>;
@@ -382,7 +383,7 @@ describe('bank statement commands (in memory)', () => {
     expect(await send(camt(january()).replace('<Amt Ccy="EUR">200.00</Amt>', '<Amt Ccy="EUR">abc</Amt>'))).toMatchObject({ reason: 'domain_error', code: 'bad_amount' });
     expect(await send(camt(january()), crypto.randomUUID())).toMatchObject({ code: 'unknown_bank_account' });
     expect(await refused(env, 'bank_statement.upload', { fileName: 'a.xml', contentBase64: 'not base64!', bankAccountId: account.id })).toMatchObject({ code: 'invalid_encoding' });
-    await env.banks.update(account.id, { name: account.name, iban: account.iban, startDate: account.startDate, active: false });
+    await env.banks.update(account.id, { name: account.name, iban: account.iban, startDate: account.startDate, seamDate: account.seamDate, active: false });
     expect(await send(camt(january()))).toMatchObject({ code: 'bank_account_inactive' });
     const small = setup({ maxFileBytes: 200 });
     const smallAccount = await small.addAccount();
@@ -449,5 +450,232 @@ describe('bank statement commands (in memory)', () => {
     expect(again['statements'][0].counts).toMatchObject({ added: 2, duplicates: 0 });
     // a discarded statement no longer counts for the gap warning
     expect(again['statements'][0].statement.warnings).toEqual([]);
+  });
+});
+
+// --- the seam and the format of the old system (ADR-0022, section 5) -----------------------------------------------------
+
+/** One row of the transaction file of a sevdesk export (a row says which check account it belongs to). */
+interface Old {
+  id: string;
+  date: string;
+  amount: string | number;
+  check?: string;
+  text?: string;
+  name?: string;
+  extra?: Record<string, unknown>;
+}
+const oldRow = (r: Old) => ({
+  id: r.id,
+  checkAccount: { id: r.check ?? '77', objectName: 'CheckAccount' },
+  valueDate: `${r.date}T00:00:00+01:00`,
+  entryDate: `${r.date}T00:00:00+01:00`,
+  amount: r.amount,
+  paymtPurpose: r.text ?? `Zahlung ${r.id}`,
+  payeePayerName: r.name ?? 'Partner',
+  status: '100',
+  ...r.extra,
+});
+const oldFile = (rows: Old[]): string => JSON.stringify({ total: rows.length, objects: rows.map(oldRow) });
+
+describe('the seam and the old system format (in memory)', () => {
+  let env: Env;
+  let account: BankAccount;
+
+  beforeEach(async () => {
+    env = setup({ withBankAccountCommands: true });
+    account = await env.addAccount();
+  });
+
+  const setSeam = (seamDate: string | null, id = account.id) => run(env, 'bank_account.update', { id, seamDate });
+  const uploadOld = (rows: Old[] | string, checkAccountId = '77', accountId = account.id, name = 'transactions.json') =>
+    run(env, 'bank_statement.upload', { ...uploadInput(typeof rows === 'string' ? rows : oldFile(rows), accountId, name), format: 'sevdesk', checkAccountId });
+  const importOld = async (rows: Old[] | string, checkAccountId = '77', accountId = account.id) => {
+    const uploaded = await uploadOld(rows, checkAccountId, accountId);
+    return run(env, 'bank_statement.import', { id: uploaded['statement'].id });
+  };
+  const upload = (text: string) => run(env, 'bank_statement.upload', uploadInput(text, account.id));
+  const importFile = async (text: string, extra: Record<string, unknown> = {}) => {
+    const uploaded = await upload(text);
+    return run(env, 'bank_statement.import', { id: uploaded['statement'].id, ...extra });
+  };
+  const listAll = async (bankAccountId = account.id) => (await run(env, 'bank_transaction.list', { limit: 200, order: 'oldest', bankAccountId }))['transactions'] as Array<Record<string, any>>;
+  const january = (prefix = ''): S => ({
+    from: '2025-01-01',
+    to: '2025-01-31',
+    opening: '1000.00',
+    closing: '1137.50',
+    entries: [
+      { amount: '200.00', credit: true, date: '2025-01-10', ref: `${prefix}R-1`, name: 'Kundin Eins', text: 'Rechnung 1' },
+      { amount: '62.50', credit: false, date: '2025-01-20', ref: `${prefix}R-2`, name: 'Lieferant Zwei', text: 'Papier' },
+    ],
+  });
+  const OLD: Old[] = [
+    { id: '1', date: '2025-01-10', amount: '200.00' },
+    { id: '2', date: '2025-01-20', amount: '-62.50' },
+    { id: '3', date: '2025-02-10', amount: -10 },
+    { id: '4', date: '2025-02-11', amount: 5, check: '78' },
+  ];
+
+  it('refuses the old system format without a seam, and says to set one', async () => {
+    const uploaded = await uploadOld(OLD);
+    expect(uploaded['statement']).toMatchObject({ format: 'sevdesk', sourceAccountRef: '77', status: 'uploaded', skippedBeforeSeam: null, skippedAfterSeam: null });
+    expect(uploaded['preview']).toMatchObject({ format: 'sevdesk', csv: null, statements: [{ entryCount: 3, skippedAfterSeam: 0, unreadable: {} }] });
+    const refusal = await refused(env, 'bank_statement.import', { id: uploaded['statement'].id });
+    expect(refusal).toMatchObject({ code: 'seam_needed' });
+    expect(JSON.stringify(refusal)).toMatch(/seamDate/);
+    expect(await listAll()).toHaveLength(0);
+  });
+
+  it('imports the old system up to and including the seam, counts the later rows, and reads only its own check account', async () => {
+    await setSeam('2025-02-10');
+    const out = await importOld([...OLD, { id: '5', date: '2025-02-11', amount: '1.00' }, { id: '6', date: '2025-03-01', amount: '2.00' }]);
+    expect(out['counts']).toEqual({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 2, unreadable: {} });
+    expect(out['statement']).toMatchObject({ format: 'sevdesk', entryCount: 5, addedCount: 3, skippedAfterSeam: 2, skippedBeforeSeam: 0, periodFrom: '2025-01-10', periodTo: '2025-02-10', openingBalance: null, closingBalance: null, warnings: [] });
+    const rows = await listAll();
+    expect(rows.map((t) => [t['bookingDate'], t['amount'], t['bankReference'], t['state']])).toEqual([
+      ['2025-01-10', 20000, 'sevdesk:1', 'open'],
+      ['2025-01-20', -6250, 'sevdesk:2', 'open'],
+      ['2025-02-10', -1000, 'sevdesk:3', 'open'],
+    ]);
+  });
+
+  it('reports rows that cannot be read by reason and counts zero amounts as skipped zero entries', async () => {
+    await setSeam('2025-12-31');
+    const out = await importOld([
+      { id: '1', date: '2025-01-10', amount: '200.00' },
+      { id: '2', date: '2025-01-11', amount: '1.005' },
+      { id: '3', date: '2025-01-12', amount: 0 },
+      { id: '4', date: '2025-01-13', amount: 1, extra: { currency: 'USD' } },
+      { id: '5', date: '2025-01-14', amount: 1, extra: { valueDate: 'x' } },
+    ]);
+    expect(out['counts']).toMatchObject({ added: 1, skippedZero: 1, unreadable: { bad_amount: 1, wrong_currency: 1, bad_date: 1 } });
+    expect(out['statement']).toMatchObject({ entryCount: 2, addedCount: 1 });
+  });
+
+  it('a newer export adds only the new transactions; the same transaction is never stored twice', async () => {
+    await setSeam('2025-12-31');
+    const first = await importOld(OLD);
+    expect(first['counts']).toMatchObject({ added: 3, duplicates: 0 });
+    // the same file again is the same statement: nothing new is made
+    const again = await uploadOld(OLD);
+    expect(again).toMatchObject({ created: false, statement: { id: first['statement'].id, status: 'imported' } });
+    expect(await refused(env, 'bank_statement.import', { id: first['statement'].id })).toMatchObject({ code: 'statement_imported' });
+    // a newer export: the old rows again plus two new ones, in another order
+    const newer = await importOld([{ id: '8', date: '2025-03-01', amount: '9.99' }, ...OLD, { id: '9', date: '2025-03-02', amount: '-3.33' }]);
+    expect(newer['counts']).toMatchObject({ added: 2, duplicates: 3 });
+    expect(newer['statement'].warnings).toEqual([]);
+    expect(await listAll()).toHaveLength(5);
+    // a third export with nothing new says so
+    const third = await importOld([{ id: '9', date: '2025-03-02', amount: '-3.33' }, { id: '1', date: '2025-01-10', amount: '200.00' }]);
+    expect(third['counts']).toMatchObject({ added: 0, duplicates: 2 });
+    expect(third['statement'].warnings.map((w: { code: string }) => w.code)).toEqual(['nothing_new']);
+  });
+
+  it('the same file is imported once per bank account, each for its own check account', async () => {
+    const other = await env.addAccount({ name: 'Kreditkarte', iban: OTHER_IBAN });
+    await setSeam('2025-12-31');
+    await setSeam('2025-12-31', other.id);
+    const file = oldFile([...OLD, { id: '10', date: '2025-02-12', amount: '7.00', check: '78' }]);
+    const a = await importOld(file, '77');
+    const b = await importOld(file, '78', other.id);
+    expect(a['counts']).toMatchObject({ added: 3 });
+    expect(b['counts']).toMatchObject({ added: 2 });
+    expect((await listAll(other.id)).map((t) => t['bankReference'])).toEqual(['sevdesk:4', 'sevdesk:10']);
+    // the same file for the same bank account but another check account is not a second reading
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput(file, account.id), format: 'sevdesk', checkAccountId: '78' })).toMatchObject({ code: 'statement_option_mismatch' });
+  });
+
+  it('accepts JSON for the old system format only, and refuses what is not its file', async () => {
+    const json = oldFile(OLD);
+    expect(await refused(env, 'bank_statement.upload', uploadInput(json, account.id))).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput(camt({ from: '2025-01-01', to: '2025-01-31', entries: [] }), account.id), format: 'sevdesk', checkAccountId: '77' })).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput(json, account.id), format: 'sevdesk' })).toMatchObject({ code: 'statement_option_mismatch' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput('a;b\n1;2\n', account.id), checkAccountId: '77' })).toMatchObject({ code: 'statement_option_mismatch' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput('{"total": 0}', account.id), format: 'sevdesk', checkAccountId: '77' })).toMatchObject({ code: 'wrong_file_shape' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput('[1, 2]', account.id), format: 'sevdesk', checkAccountId: '77' })).toMatchObject({ code: 'unsupported_file_type' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput('{"objects": [}', account.id), format: 'sevdesk', checkAccountId: '77' })).toMatchObject({ code: 'not_json' });
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput('{"objects": [] x', account.id), format: 'sevdesk', checkAccountId: '77' })).toMatchObject({ code: 'not_json' });
+    // no row of the check account at all: probably the wrong id
+    expect(await refused(env, 'bank_statement.upload', { ...uploadInput(json, account.id), format: 'sevdesk', checkAccountId: '999' })).toMatchObject({ code: 'file_not_supported' });
+    expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(0);
+  });
+
+  it('a large file of tens of thousands of rows imports within the size limit', async () => {
+    await setSeam('2030-01-01');
+    const rows = Array.from({ length: 30_000 }, (_, i): Old => ({ id: String(1000 + i), date: `2025-0${(i % 9) + 1}-1${i % 9}`, amount: ((i % 2 === 0 ? 1 : -1) * (i + 1)) / 100, text: `Zahlung ${i}` }));
+    const out = await importOld(rows);
+    expect(out['counts']).toMatchObject({ added: 30_000, duplicates: 0, skippedAfterSeam: 0 });
+  });
+
+  it('skips bank file entries on or before the seam and counts them; the balance check still covers the whole file', async () => {
+    await setSeam('2025-01-15');
+    const out = await importFile(camt(january()));
+    expect(out['counts']).toMatchObject({ added: 1, duplicates: 0, skippedBeforeSeam: 1, skippedAfterSeam: 0, unreadable: {} });
+    expect(out['statement']).toMatchObject({ entryCount: 2, addedCount: 1, skippedBeforeSeam: 1, skippedAfterSeam: 0, openingBalance: 100000, closingBalance: 113750 });
+    expect((await listAll()).map((t) => t['bookingDate'])).toEqual(['2025-01-20']);
+
+    // the entry on the seam day itself is before the seam; the day after is not
+    const edge: S = { from: '2025-02-01', to: '2025-02-28', entries: [{ amount: '1.00', credit: true, date: '2025-01-15', ref: 'E-1' }, { amount: '2.00', credit: true, date: '2025-01-16', ref: 'E-2' }] };
+    expect(await importFile(camt(edge))).toMatchObject({ counts: { added: 1, skippedBeforeSeam: 1 } });
+
+    // a file that does not add up is refused although the wrong entry lies before the seam
+    expect(await refused(env, 'bank_statement.upload', uploadInput(camt({ ...january('X'), closing: '1100.00' }), account.id))).toMatchObject({ code: 'balance_mismatch' });
+    // a file whose skipped entries are needed to add up is fine: the check is over all rows
+    expect(await importFile(camt(january('Y')))).toMatchObject({ counts: { added: 1, skippedBeforeSeam: 1 } });
+  });
+
+  it('skips CSV rows on or before the seam and counts them', async () => {
+    await setSeam('2025-01-15');
+    const csv = 'Datum;Betrag;Text\n10.01.2025;200,00;Eins\n15.01.2025;1,00;Zwei\n16.01.2025;-62,50;Drei\n';
+    const mapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, remittance: [2] } };
+    const out = await importFile(csv, { csvMapping: mapping });
+    expect(out['counts']).toMatchObject({ added: 1, skippedBeforeSeam: 2 });
+    expect((await listAll()).map((t) => [t['bookingDate'], t['amount']])).toEqual([['2025-01-16', -6250]]);
+  });
+
+  it('without a seam nothing is skipped, and the preview tells what a seam would skip', async () => {
+    const out = await importFile(camt(january()));
+    expect(out['counts']).toMatchObject({ added: 2, skippedBeforeSeam: 0, skippedAfterSeam: 0 });
+    // the entries are stored on both sides of 2025-01-15 now, so the seam cannot be set on this account (see the next test): use another one
+    const other = await env.addAccount({ name: 'Zweitkonto', iban: OTHER_IBAN, seamDate: '2025-01-15' });
+    const second = await run(env, 'bank_statement.upload', uploadInput(camt({ ...january('Q'), iban: OTHER_IBAN }), other.id));
+    expect(second['preview'].statements[0]).toMatchObject({ skippedBeforeSeam: 1, skippedAfterSeam: 0 });
+    expect((await run(env, 'bank_statement.preview', { id: second['statement'].id }))['preview'].statements[0]).toMatchObject({ skippedBeforeSeam: 1 });
+  });
+
+  it('moves and removes the seam only where no stored transaction ends on the wrong side', async () => {
+    expect((await setSeam('2025-02-10'))['bankAccount']).toMatchObject({ seamDate: '2025-02-10' });
+    const old = await importOld(OLD);
+    expect(old['counts']).toMatchObject({ added: 3 });
+    // an old system transaction (2025-02-10) would lie after an earlier seam
+    expect(await refused(env, 'bank_account.update', { id: account.id, seamDate: '2025-02-09' })).toMatchObject({ code: 'seam_in_use' });
+    // later is fine for the old system ...
+    await setSeam('2025-02-20');
+    // ... until a bank file has stored transactions on or before it
+    const file = await importFile(camt({ from: '2025-02-21', to: '2025-02-28', entries: [{ amount: '5.00', credit: true, date: '2025-02-25', ref: 'F-1' }] }));
+    expect(file['counts']).toMatchObject({ added: 1, skippedBeforeSeam: 0 });
+    expect(await refused(env, 'bank_account.update', { id: account.id, seamDate: '2025-02-25' })).toMatchObject({ code: 'seam_in_use' });
+    expect(await refused(env, 'bank_account.update', { id: account.id, seamDate: '2025-03-01' })).toMatchObject({ code: 'seam_in_use' });
+    await setSeam('2025-02-24');
+    // removing it is refused while the old system's statement is not discarded
+    expect(await refused(env, 'bank_account.update', { id: account.id, seamDate: null })).toMatchObject({ code: 'seam_in_use' });
+    await run(env, 'bank_statement.discard', { id: old['statement'].id });
+    // a statement of the old system that is only uploaded needs the seam, too
+    const uploaded = await uploadOld(OLD);
+    expect(await refused(env, 'bank_account.update', { id: account.id, seamDate: null })).toMatchObject({ code: 'seam_in_use' });
+    await run(env, 'bank_statement.discard', { id: uploaded['statement'].id });
+    // with only a bank file left, removing the seam is fine
+    expect((await setSeam(null))['bankAccount']).toMatchObject({ seamDate: null });
+    // other fields change without touching the seam
+    await setSeam('2025-02-24');
+    expect((await run(env, 'bank_account.update', { id: account.id, name: 'Neu' }))['bankAccount']).toMatchObject({ name: 'Neu', seamDate: '2025-02-24' });
+  });
+
+  it('keeps the start date rule: transactions before the start date are stored but not open', async () => {
+    const early = await env.addAccount({ name: 'Alt', iban: OTHER_IBAN, startDate: '2025-02-01', seamDate: '2025-12-31' });
+    const out = await importOld(OLD, '77', early.id);
+    expect(out['counts']).toMatchObject({ added: 3, beforeStartDate: 2 });
+    expect((await listAll(early.id)).map((t) => t['state'])).toEqual(['before_start', 'before_start', 'open']);
   });
 });

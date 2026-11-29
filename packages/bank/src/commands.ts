@@ -15,6 +15,7 @@ import { BANK_ACCOUNT_STORE, organizationOf, type BankAccount } from '@marie/led
 import { z } from 'zod';
 import { parseCamt053 } from './camt.js';
 import { parseCsv, previewCsv } from './csv.js';
+import { parseSevdeskTransactions, unreadableCounts } from './sevdesk.js';
 import { checkBalance, dedupeKey, detectFormat, identityOf } from './helpers.js';
 import { matchedAmountOf } from './state.js';
 import {
@@ -56,6 +57,8 @@ export const csvMappingSchema = z.object({
   }),
 });
 
+const statementFormatOutput = z.enum(['camt.053.001.02', 'camt.053.001.08', 'csv', 'sevdesk']);
+
 const warningOutput = z.object({ code: z.enum(['statement_gap', 'nothing_new']), message: z.string() });
 
 export const statementOutput = z.object({
@@ -63,7 +66,7 @@ export const statementOutput = z.object({
   bankAccountId: id,
   fileId: id,
   fileName: z.string(),
-  format: z.enum(['camt.053.001.02', 'camt.053.001.08', 'csv']),
+  format: statementFormatOutput,
   periodFrom: isoDate.nullable(),
   periodTo: isoDate.nullable(),
   openingBalance: minor.nullable(),
@@ -73,6 +76,12 @@ export const statementOutput = z.object({
   addedCount: z.int().nullable(),
   duplicateCount: z.int().nullable(),
   skippedPending: z.int().nullable(),
+  /** Entries of a bank file dated on or before the seam of the bank account (not stored). */
+  skippedBeforeSeam: z.int().nullable(),
+  /** Rows of the old system dated after the seam (not stored). */
+  skippedAfterSeam: z.int().nullable(),
+  /** Format sevdesk: the id of the check account of the old system this statement reads. */
+  sourceAccountRef: z.string().nullable(),
   status: z.enum(['uploaded', 'imported', 'discarded']),
   warnings: z.array(warningOutput),
   createdAt: z.string(),
@@ -96,7 +105,13 @@ function savedMappingOf(account: BankAccount): CsvMapping | undefined {
   return parsed.success ? (parsed.data as CsvMapping) : undefined;
 }
 
-type Sniffed = { format: 'camt'; statements: ParsedStatement[] } | { format: 'csv' };
+type Sniffed = { format: 'camt'; statements: ParsedStatement[] } | { format: 'csv' } | { format: 'sevdesk'; statements: ParsedStatement[] };
+
+/** What a stored statement file is read as: the old system's file by the format the statement was uploaded with, any other by its content. */
+function readStatementFile(bytes: Uint8Array, statement: Pick<BankStatementRecord, 'format' | 'sourceAccountRef'>, account: BankAccount): Sniffed {
+  if (statement.format !== 'sevdesk') return sniffStatementFile(bytes);
+  return { format: 'sevdesk', statements: [parseSevdeskTransactions(bytes, { checkAccountId: statement.sourceAccountRef ?? '', currency: account.currency })] };
+}
 
 /** Decides the kind of the file from its bytes. A message type or a file kind that is not supported is refused with what is expected. */
 function sniffStatementFile(bytes: Uint8Array): Sniffed {
@@ -140,7 +155,7 @@ interface KeyedEntry {
 }
 
 const previewOutput = z.object({
-  format: z.enum(['camt.053.001.02', 'camt.053.001.08', 'csv']),
+  format: statementFormatOutput,
   /** One per statement (Stmt) of a camt file; empty for a CSV file. */
   statements: z.array(
     z.object({
@@ -152,6 +167,11 @@ const previewOutput = z.object({
       closingBalance: minor.nullable(),
       entryCount: z.int(),
       skippedPending: z.int(),
+      /** What an import would skip for the seam of the bank account now: bank file entries on or before it, old system rows after it. */
+      skippedBeforeSeam: z.int(),
+      skippedAfterSeam: z.int(),
+      /** Rows of an old system's file that cannot be read, by reason (no_id, no_date, bad_date, bad_amount, zero_amount, wrong_currency). */
+      unreadable: z.record(z.string(), z.int()),
       /** ok: it adds up; failed: it does not (balanceDifference says by how much); not_checked: the file states no balances. */
       balanceCheck: z.enum(['ok', 'failed', 'not_checked']),
       balanceDifference: minor.nullable(),
@@ -186,10 +206,11 @@ function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount,
     };
   }
   return {
-    format: detectFormat(bytes) as 'camt.053.001.02' | 'camt.053.001.08',
+    format: sniffed.format === 'sevdesk' ? 'sevdesk' : (detectFormat(bytes) as 'camt.053.001.02' | 'camt.053.001.08'),
     csv: null,
     statements: sniffed.statements.map((statement) => {
       const balance = checkBalance(statement);
+      const seamSplit = splitAtSeam(statement, account.seamDate, sniffed.format === 'sevdesk');
       return {
         accountIban: statement.accountIban,
         currency: statement.currency,
@@ -199,12 +220,26 @@ function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount,
         closingBalance: statement.closingBalance,
         entryCount: statement.entries.length,
         skippedPending: statement.skippedPending,
+        skippedBeforeSeam: seamSplit.skippedBeforeSeam,
+        skippedAfterSeam: seamSplit.skippedAfterSeam,
+        unreadable: unreadableCounts(statement),
         balanceCheck: balance.ok === null ? ('not_checked' as const) : balance.ok ? ('ok' as const) : ('failed' as const),
         balanceDifference: balance.ok === false ? balance.difference : null,
         ibanMatches: account.iban === null || statement.accountIban === null ? null : account.iban === statement.accountIban,
       };
     }),
   };
+}
+
+/**
+ * The seam (ADR-0022, section 5): rows of the old system after it and entries of a bank file on or before it are not imported.
+ * Counts only what the date says; the balance check has been made over the whole file before.
+ */
+function splitAtSeam(part: ParsedStatement, seam: string | null, oldSystem: boolean): { entries: ParsedEntry[]; skippedBeforeSeam: number; skippedAfterSeam: number } {
+  if (seam === null) return { entries: part.entries, skippedBeforeSeam: 0, skippedAfterSeam: 0 };
+  const entries = part.entries.filter((entry) => (oldSystem ? entry.bookingDate <= seam : entry.bookingDate > seam));
+  const skipped = part.entries.length - entries.length;
+  return { entries, skippedBeforeSeam: oldSystem ? 0 : skipped, skippedAfterSeam: oldSystem ? skipped : 0 };
 }
 
 /** Period and balances of a camt file as one statement: earliest start to latest end, opening of the first, closing of the last. */
@@ -246,12 +281,18 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         '(per statement of a camt file the account IBAN, period, balances, entry counts and the balance check; for CSV the first rows, a suggested column mapping and the mapping saved on the bank account). ' +
         'A camt file is refused (nothing is stored) when its statements are for different accounts, for another IBAN or currency than the bank account, or do not add up. ' +
         'If the bank account holds this very file in a statement that is not discarded, nothing new is made and that statement is returned (created false). Then import it with bank_statement.import. ' +
+        'format sevdesk (with checkAccountId, the id of one check account of the old system): the file is the transaction file of the export (JSON); only the rows of that check account are read. ' +
+        'It is imported only up to the seam date of the bank account (set it with bank_account.update first; the import is refused without one). The same file can be uploaded for every bank account, once each. ' +
         THIRD_PARTY,
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
         contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
         bankAccountId: id,
+        /** Only 'sevdesk': the transaction file of the old system's export. Left out: camt.053 or CSV, decided from the content. */
+        format: z.literal('sevdesk').optional(),
+        /** With format sevdesk: the id of the check account of the old system whose rows are read. */
+        checkAccountId: z.string().min(1).max(100).optional(),
       }),
       output: z.object({ created: z.boolean(), statement: statementOutput, preview: previewOutput }),
       scope: 'bank:write',
@@ -260,20 +301,43 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       // The audit log says what was offered, not the statement again.
       auditInput: (input) => {
         const bytes = Buffer.from(input.contentBase64, 'base64');
-        return { fileName: input.fileName, bankAccountId: input.bankAccountId, size: bytes.length, sha256: sha256Hex(bytes) };
+        return {
+          fileName: input.fileName,
+          bankAccountId: input.bankAccountId,
+          size: bytes.length,
+          sha256: sha256Hex(bytes),
+          ...(input.format !== undefined && { format: input.format }),
+          ...(input.checkAccountId !== undefined && { checkAccountId: input.checkAccountId }),
+        };
       },
       handler: async (input, context) => {
         const bytes = decodeBase64(input.contentBase64, maxFileBytes);
-        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: true });
-        if (mimeType !== 'application/xml' && mimeType !== 'text/csv') {
-          throw new FileError('unsupported_file_type', 'A bank statement is a camt.053 XML file or a CSV text file; the content of this file is neither.');
+        const oldSystem = input.format === 'sevdesk';
+        if (oldSystem !== (input.checkAccountId !== undefined)) {
+          throw new BankError('statement_option_mismatch', 'The format sevdesk needs checkAccountId (the id of the check account), and checkAccountId is for the format sevdesk only.');
+        }
+        // JSON is accepted for the old system's format only; for the others the sniffer refuses it as before.
+        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: !oldSystem, allowJson: oldSystem });
+        if (oldSystem ? mimeType !== 'application/json' : mimeType !== 'application/xml' && mimeType !== 'text/csv') {
+          throw new FileError(
+            'unsupported_file_type',
+            oldSystem ? 'The format sevdesk is the JSON transaction file of the export; the content of this file is not.' : 'A bank statement is a camt.053 XML file or a CSV text file; the content of this file is neither.',
+          );
         }
         const account = await requireBankAccount(context, input.bankAccountId);
         if (!account.active) {
           throw new BankError('bank_account_inactive', `The bank account "${account.name}" is deactivated. Activate it again with bank_account.update before uploading.`);
         }
-        const sniffed = sniffStatementFile(bytes);
+        const sniffed: Sniffed = oldSystem
+          ? readStatementFile(bytes, { format: 'sevdesk', sourceAccountRef: input.checkAccountId ?? null }, account)
+          : sniffStatementFile(bytes);
         if (sniffed.format === 'camt') checkFile(sniffed.statements, account);
+        if (sniffed.format === 'sevdesk') {
+          const part = sniffed.statements[0] as ParsedStatement;
+          if (part.entries.length === 0 && Object.values(part.unreadable ?? {}).every((count) => count === 0)) {
+            throw new BankError('file_not_supported', `The file holds no transaction of the check account ${input.checkAccountId}. Nothing was stored; check the id.`);
+          }
+        }
         const preview = buildPreview(bytes, sniffed, account);
 
         const store = repo(context);
@@ -308,12 +372,19 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           await blobs.put(context.organizationId, bytes);
         }
         const existing = await store.findStatementByFile(account.id, file.id);
+        if (existing !== undefined && existing.sourceAccountRef !== (input.checkAccountId ?? null)) {
+          throw new BankError(
+            'statement_option_mismatch',
+            `This bank account holds this file already, read for ${existing.sourceAccountRef === null ? 'no check account' : `the check account ${existing.sourceAccountRef}`}. Discard that statement first to read it differently.`,
+          );
+        }
         if (existing !== undefined) return { created: false, statement: toStatement(existing), preview };
         const statement = await store.insertStatement({
           bankAccountId: account.id,
           fileId: file.id,
-          format: sniffed.format === 'csv' ? 'csv' : (preview.format as 'camt.053.001.02' | 'camt.053.001.08'),
+          format: sniffed.format === 'csv' ? 'csv' : sniffed.format === 'sevdesk' ? 'sevdesk' : (preview.format as 'camt.053.001.02' | 'camt.053.001.08'),
           ...(sniffed.format === 'camt' ? summarize(sniffed.statements) : { periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null }),
+          ...(sniffed.format === 'sevdesk' && { sourceAccountRef: input.checkAccountId as string }),
         });
         return { created: true, statement: toStatement(statement), preview };
       },
@@ -336,7 +407,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         const statement = await requireStatement(context, input.id);
         const account = await requireBankAccount(context, statement.bankAccountId);
         const { bytes } = await readFileContent(context, statement.fileId, { kind: 'download' });
-        return { statement: toStatement(statement), preview: buildPreview(bytes, sniffStatementFile(bytes), account, { separator: input.separator, encoding: input.encoding }) };
+        return { statement: toStatement(statement), preview: buildPreview(bytes, readStatementFile(bytes, statement, account), account, { separator: input.separator, encoding: input.encoding }) };
       },
     }),
   );
@@ -350,7 +421,10 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         'An entry that the bank account has stored already (same bank reference, or same date, amount, counterparty IBAN and remittance and position among identical ones) is not added again and counted as a duplicate. ' +
         'The file is refused (nothing is stored) when a statement is for another IBAN or currency than the bank account or does not add up. ' +
         'A statement whose opening balance does not continue the closing balance of the one before it is imported with the warning statement_gap; one with nothing new gets nothing_new. ' +
-        'A CSV mapping that worked is saved on the bank account. Transactions before the start date of the bank account are stored but are not open. Undo with bank_statement.discard. ' +
+        'A CSV mapping that worked is saved on the bank account. Transactions before the start date of the bank account are stored but are not open. ' +
+        'The seam date of the bank account (bank_account.update): entries of a camt or CSV file dated on or before it are skipped and counted (skippedBeforeSeam; the balance check is still made over the whole file); ' +
+        'a statement of the old system (format sevdesk) imports only rows up to and including it, skips and counts the later ones (skippedAfterSeam), and is refused (seam_needed) while the bank account has no seam. ' +
+        'Rows of the old system that cannot be read are skipped and counted by reason (unreadable). A newer export of the old system adds only the transactions that are new. Undo with bank_statement.discard. ' +
         THIRD_PARTY,
       input: z.object({ id, csvMapping: csvMappingSchema.optional() }),
       output: z.object({
@@ -363,6 +437,12 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           skippedZero: z.int(),
           /** Of the added ones, how many are dated before the start date of the bank account (stored, not open). */
           beforeStartDate: z.int(),
+          /** Entries of a bank file on or before the seam of the bank account (not stored). */
+          skippedBeforeSeam: z.int(),
+          /** Rows of the old system after the seam (not stored). */
+          skippedAfterSeam: z.int(),
+          /** Rows of the old system that could not be read, by reason; reasons with no row are left out. Zero amounts are in skippedZero. */
+          unreadable: z.record(z.string(), z.int()),
         }),
         csvMappingSaved: z.boolean(),
       }),
@@ -378,11 +458,20 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           throw new BankError('bank_account_inactive', `The bank account "${account.name}" is deactivated. Activate it again with bank_account.update before importing.`);
         }
         const { bytes } = await readFileContent(context, statement.fileId, { kind: 'download' });
-        const sniffed = sniffStatementFile(bytes);
+        const oldSystem = statement.format === 'sevdesk';
+        if (oldSystem && account.seamDate === null) {
+          throw new BankError(
+            'seam_needed',
+            `The bank account "${account.name}" has no seam date. Set the day up to which the old system's transactions count with bank_account.update (seamDate), then import again.`,
+          );
+        }
+        const sniffed = readStatementFile(bytes, statement, account);
 
         let parts: ParsedStatement[];
         let mappingToSave: CsvMapping | undefined;
-        if (sniffed.format === 'camt') {
+        if (sniffed.format === 'sevdesk') {
+          parts = sniffed.statements;
+        } else if (sniffed.format === 'camt') {
           parts = [...sniffed.statements].sort((a, b) => (a.from ?? '9999-12-31').localeCompare(b.from ?? '9999-12-31'));
           checkFile(parts, account);
         } else {
@@ -398,15 +487,36 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           checkFile(parts, account);
           if (input.csvMapping !== undefined && JSON.stringify(account.csvMapping) !== JSON.stringify(mapping)) mappingToSave = mapping;
         }
-        const overall = summarize(parts);
+        // The balance check above was made over every entry of the file; the seam only decides what is stored.
+        let skippedBeforeSeam = 0;
+        let skippedAfterSeam = 0;
+        let skippedZero = 0;
+        let entryCount = 0;
+        const unreadable: Record<string, number> = {};
+        const kept: ParsedStatement[] = parts.map((part) => {
+          const split = splitAtSeam(part, account.seamDate, oldSystem);
+          skippedBeforeSeam += split.skippedBeforeSeam;
+          skippedAfterSeam += split.skippedAfterSeam;
+          entryCount += part.entries.length;
+          for (const [reason, count] of Object.entries(unreadableCounts(part))) {
+            if (reason === 'zero_amount') {
+              // A row of amount 0 is an entry of amount 0, like in a bank file.
+              skippedZero += count;
+              entryCount += count;
+            } else {
+              unreadable[reason] = count;
+            }
+          }
+          if (!oldSystem) return { ...part, entries: split.entries };
+          const dates = split.entries.map((entry) => entry.bookingDate).sort();
+          return { ...part, entries: split.entries, from: dates[0] ?? null, to: dates.at(-1) ?? null };
+        });
+        const overall = summarize(kept);
 
         const store = repo(context);
         const positions = new Map<string, number>();
         const keyed: KeyedEntry[] = [];
-        let skippedZero = 0;
-        let entryCount = 0;
-        for (const part of parts) {
-          entryCount += part.entries.length;
+        for (const part of kept) {
           for (const entry of part.entries) {
             if (entry.amount === 0) {
               skippedZero += 1;
@@ -416,7 +526,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
             const group = identityOf(entry);
             const position = positions.get(group) ?? 0;
             positions.set(group, position + 1);
-            keyed.push({ entry, key: dedupeKey(account.id, entry, position) });
+            // The old system's id is unique and is the key; a bank file's rows are told apart by a hash.
+            keyed.push({ entry, key: oldSystem && entry.bankReference !== null ? entry.bankReference : dedupeKey(account.id, entry, position) });
           }
         }
         const stored = await store.existingKeys(account.id, keyed.map((item) => item.key));
@@ -442,9 +553,9 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           }
         }
         // Statements inside one file follow each other, too.
-        for (let i = 1; i < parts.length; i += 1) {
-          const before = parts[i - 1] as ParsedStatement;
-          const next = parts[i] as ParsedStatement;
+        for (let i = 1; i < kept.length; i += 1) {
+          const before = kept[i - 1] as ParsedStatement;
+          const next = kept[i] as ParsedStatement;
           if (before.closingBalance !== null && next.openingBalance !== null && before.closingBalance !== next.openingBalance && next.from !== null && before.to !== null && before.to <= next.from) {
             warnings.push({
               code: 'statement_gap',
@@ -463,6 +574,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           addedCount: fresh.length,
           duplicateCount: duplicates,
           skippedPending,
+          skippedBeforeSeam,
+          skippedAfterSeam,
           warnings,
         });
         const rows: NewBankTransaction[] = fresh.map(({ entry, key }) => ({
@@ -484,7 +597,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         if (mappingToSave !== undefined) await context.tx.get(BANK_ACCOUNT_STORE).setCsvMapping(account.id, mappingToSave as unknown as Record<string, unknown>);
         return {
           statement: toStatement(imported),
-          counts: { added: fresh.length, duplicates, skippedPending, skippedZero, beforeStartDate: fresh.filter(({ entry }) => entry.bookingDate < account.startDate).length },
+          counts: { added: fresh.length, duplicates, skippedPending, skippedZero, beforeStartDate: fresh.filter(({ entry }) => entry.bookingDate < account.startDate).length, skippedBeforeSeam, skippedAfterSeam, unreadable },
           csvMappingSaved: mappingToSave !== undefined,
         };
       },

@@ -89,3 +89,116 @@ Screens are not built yet.
   sum of several invoices, cash discounts, a receipt paid in instalments,
   the ledger balance beside the bank balance. Booking date versus value
   date is open (Q-49).
+
+## Transactions from the old system and the seam
+
+Built for [ADR-0022](../adr/0022-open-years-from-another-system.md), section
+5 (part A: the bank side; the import that creates bank accounts, uploads
+the export's transaction file and links entries is part B and is not built).
+Migration 0023.
+
+**What was built**
+
+- A fourth statement format `sevdesk` (`parseSevdeskTransactions` in
+  `@marie/bank`, no database access). Input: the bytes of the export's
+  transaction file (`{ total, objects: [...] }` of `CheckAccountTransaction`
+  rows) and the id of one check account; output: a statement with the rows
+  of that check account only. Rows of other check accounts are left out and
+  not counted.
+- Fields read: `checkAccount.id`, `valueDate`, `entryDate`, `amount`,
+  `paymtPurpose` (remittance), `payeePayerName`, `payeePayerAcctNo`
+  (counterparty IBAN only if it has the layout of an IBAN, spaces and case
+  ignored; no check digits), `id`; a `currency` on a row, if there is one,
+  must be the bank account's.
+- Dates are the first ten characters of the ISO datetime as printed (never
+  converted to UTC). Booking date = `valueDate`, else `entryDate`; value
+  date = `valueDate`. **Open:** which of the two is the bank's booking date
+  is not verified against a real account.
+- Amounts: a JSON number or a numeric string, turned into minor units by
+  string arithmetic; more than two decimals (after trailing zeros) is
+  refused (`0.1 + 0.2` as a double is refused, `19.99` is read as 1999).
+- The bank reference is `sevdesk:<id>` and is also the dedupe key (not a
+  hash). A newer export that contains the old rows adds only the new ones;
+  an id seen twice in one file counts as a duplicate.
+- No balances, no period check, no balance check. The period of the
+  statement is the first and last booking date of the rows that were kept.
+- All statuses are imported: the row is a bank movement whatever the old
+  system did with it. The status is **not kept**: a bank transaction has no
+  place for it (`details` is for the parts of a batch).
+- Rows that cannot be read are skipped and counted by reason in the import
+  result (`counts.unreadable`: `no_id`, `no_date`, `bad_date`, `bad_amount`,
+  `wrong_currency`); a row of amount 0 counts as `skippedZero` like a bank
+  file. The reasons are not stored on the statement (only in the result and
+  the preview). A file with no row at all for the check account is refused
+  at upload (probably the wrong id).
+- Commands: `bank_statement.upload` takes `format: 'sevdesk'` and
+  `checkAccountId` (both or neither). The check account is stored on the
+  statement (`bank_statement.source_account_ref`, never changed), so
+  `preview` and `import` need only the statement id. The same file can be
+  uploaded once per bank account, each for its own check account; the same
+  bank account with another check account for the same bytes is refused
+  (`statement_option_mismatch`).
+- Upload size and type: the limit is the existing one (20 MB by default,
+  `MARIE_MAX_FILE_MB`, `--max-file-mb` of the import). A generated file of
+  60 000 rows and over 10 MB is parsed in under half a second, and 30 000
+  rows are imported through the commands (in memory) in under two seconds;
+  nothing was measured on PostgreSQL or with a real export. JSON is accepted only for this format (`checkUpload` with
+  `allowJson`: an opening brace and a first key, strict UTF-8 over the head;
+  the parser checks the rest). It is not part of `sniffMimeType`, so a
+  stored JSON file is served as an opaque download, never inline, and the
+  browser upload route (`POST /api/files/bank-statements`) cannot offer the
+  format: the command line does (part B). While testing a large file,
+  `decodeBase64` overflowed the stack of the regular expression engine on
+  files of a few megabytes (a repeated group); it now checks length and
+  alphabet without one. That also helps large camt files.
+
+**The seam**
+
+- `bank_account.seam_date` (nullable), set by `bank_account.create` and
+  `bank_account.update` (`seamDate`, null removes it). The old system's
+  transactions lie on or before it, bank files after it.
+- Import of `sevdesk`: rows after the seam are skipped and counted
+  (`skippedAfterSeam`); without a seam the import is refused (`seam_needed`,
+  the message says to set one).
+- Import of camt.053 and CSV: entries on or before the seam are skipped and
+  counted (`skippedBeforeSeam`). The balance check of a camt file is made
+  over all entries of the file before the filter; `entryCount` still counts
+  all booked entries of the file. The preview shows what the import would
+  skip now.
+- `bank_statement` has `skipped_before_seam` and `skipped_after_seam` next
+  to `skipped_pending` (all six counts are null together, or none; the
+  migration set 0 on statements imported before it).
+- A change of the seam is refused (`seam_in_use`) if a stored transaction of
+  a statement that is not discarded would lie on the wrong side (an old
+  system's transaction after the new seam, a file transaction on or before
+  it); removing it is refused while a `sevdesk` statement that is not
+  discarded exists (also one that is only uploaded). The command asks the
+  repository (`seamConflicts`) and says what is in the way; the database
+  refuses the same (`bank_account_guard`) and refuses an insert of a
+  transaction on the wrong side, or of an old system's transaction without a
+  seam (`bank_transaction_guard`, `marie:bank_transaction_seam`).
+- The start date rule is unchanged: transactions before it are stored and
+  not open.
+- Web app: the statement list labels the format and shows the two skipped
+  counts; the import preview and result show them (and unreadable rows); the
+  bank account form and list show and edit the seam date with a sentence of
+  explanation. Uploading a `sevdesk` file in the browser is not offered. A
+  `sevdesk` statement uploaded from the command line shows in the list and
+  can be continued or discarded there.
+
+**Limits and open points**
+
+- Booking date versus value date of the old system: see above, unverified.
+- A row without a `checkAccount` reference belongs to no account and is
+  ignored without a count.
+- The row's own status is dropped. Whether a "private" or "transfer" status
+  of the old system should mark the transaction is for part B (the links).
+- The check digits of a counterparty IBAN are not tested; a wrong IBAN of
+  the right layout is stored.
+- Only the seam on the bank account separates the two sources. A bank file
+  whose entries are all on or before the seam is imported as an empty
+  statement (everything counted as skipped).
+- The in-memory repositories do not enforce the transaction rule of the
+  database (the commands do); the database test does.
+- Not tried with a real export; the tests use rows of the shape in spike
+  0005.

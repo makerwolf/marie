@@ -5,7 +5,9 @@ export function base64Length(bytes: number): number {
   return Math.ceil(bytes / 3) * 4;
 }
 
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// A body of the alphabet and at most two padding characters at the end, in whole groups of four. Deliberately not a regular
+// expression with a repeated group: that overflows the stack of the regex engine on a file of several megabytes.
+const BASE64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /**
  * Strict standard base64 (RFC 4648, with padding, no whitespace, no URL-safe
@@ -17,7 +19,7 @@ export function decodeBase64(text: string, maxBytes: number): Uint8Array {
   if (text.length > base64Length(maxBytes)) {
     throw new FileError('file_too_large', `The file is larger than the limit of ${maxBytes} bytes.`);
   }
-  if (!BASE64.test(text)) throw new FileError('invalid_encoding', 'The content is not valid base64 (standard alphabet, with padding, without line breaks).');
+  if (text.length % 4 !== 0 || !BASE64_BODY.test(text)) throw new FileError('invalid_encoding', 'The content is not valid base64 (standard alphabet, with padding, without line breaks).');
   return new Uint8Array(Buffer.from(text, 'base64'));
 }
 

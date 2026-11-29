@@ -20,6 +20,7 @@ import {
 import type { ParsedEntryDetail } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
+import { seamConflictsOf } from './seam.js';
 import type { BankMatchTable, BankStatementTable, BankTransactionTable, Database } from './schema.js';
 
 type StatementRow = Selectable<BankStatementTable> & { file_name: string };
@@ -39,6 +40,9 @@ function toStatement(row: StatementRow): BankStatementRecord {
     addedCount: row.added_count,
     duplicateCount: row.duplicate_count,
     skippedPending: row.skipped_pending,
+    skippedBeforeSeam: row.skipped_before_seam,
+    skippedAfterSeam: row.skipped_after_seam,
+    sourceAccountRef: row.source_account_ref,
     status: row.status,
     warnings: row.warnings as StatementWarning[],
     createdAt: row.created_at.toISOString(),
@@ -156,6 +160,9 @@ export class PgBankStatementRepository implements BankStatementRepository {
           added_count: null,
           duplicate_count: null,
           skipped_pending: null,
+          skipped_before_seam: null,
+          skipped_after_seam: null,
+          source_account_ref: input.sourceAccountRef ?? null,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -179,6 +186,8 @@ export class PgBankStatementRepository implements BankStatementRepository {
           added_count: result.addedCount,
           duplicate_count: result.duplicateCount,
           skipped_pending: result.skippedPending,
+          skipped_before_seam: result.skippedBeforeSeam,
+          skipped_after_seam: result.skippedAfterSeam,
           warnings: JSON.stringify(result.warnings),
         })
         .where('id', '=', id)
@@ -225,6 +234,10 @@ export class PgBankStatementRepository implements BankStatementRepository {
     } catch (error) {
       throw translateDbError(error);
     }
+  }
+
+  async seamConflicts(bankAccountId: string, seam: string | null): Promise<{ oldSystemAfter: number; fileOnOrBefore: number; oldSystemStatements: number }> {
+    return seamConflictsOf(this.#db, bankAccountId, seam);
   }
 
   async existingKeys(bankAccountId: string, keys: readonly string[]): Promise<ReadonlySet<string>> {

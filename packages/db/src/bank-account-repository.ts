@@ -1,7 +1,8 @@
-import { LedgerError, type BankAccount, type BankAccountChanges, type BankAccountRepository, type NewBankAccount } from '@marie/ledger';
+import { LedgerError, type BankAccount, type BankAccountChanges, type BankAccountRepository, type NewBankAccount, type SeamConflicts } from '@marie/ledger';
 import { type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { BankAccountTable, Database } from './schema.js';
+import { seamConflictsOf } from './seam.js';
 
 function toBankAccount(row: Selectable<BankAccountTable>): BankAccount {
   return {
@@ -11,6 +12,7 @@ function toBankAccount(row: Selectable<BankAccountTable>): BankAccount {
     currency: row.currency.trim(),
     ledgerAccountId: row.ledger_account_id,
     startDate: row.start_date,
+    seamDate: row.seam_date,
     csvMapping: row.csv_mapping === null || row.csv_mapping === undefined ? null : (row.csv_mapping as Record<string, unknown>),
     active: row.active,
     createdAt: row.created_at.toISOString(),
@@ -47,6 +49,7 @@ export class PgBankAccountRepository implements BankAccountRepository {
           currency: input.currency,
           ledger_account_id: input.ledgerAccountId,
           start_date: input.startDate,
+          seam_date: input.seamDate ?? null,
           csv_mapping: null,
         })
         .returningAll()
@@ -61,7 +64,7 @@ export class PgBankAccountRepository implements BankAccountRepository {
     try {
       const row = await this.#db
         .updateTable('bank_account')
-        .set({ name: changes.name, iban: changes.iban, start_date: changes.startDate, active: changes.active })
+        .set({ name: changes.name, iban: changes.iban, start_date: changes.startDate, seam_date: changes.seamDate, active: changes.active })
         .where('id', '=', id)
         .returningAll()
         .executeTakeFirst();
@@ -70,6 +73,10 @@ export class PgBankAccountRepository implements BankAccountRepository {
     } catch (error) {
       throw translateDbError(error);
     }
+  }
+
+  async seamConflicts(id: string, seam: string | null): Promise<SeamConflicts> {
+    return seamConflictsOf(this.#db, id, seam);
   }
 
   async setCsvMapping(id: string, mapping: Readonly<Record<string, unknown>>): Promise<BankAccount> {

@@ -317,6 +317,7 @@ export interface BankAccountTable {
   currency: string;
   ledger_account_id: string;
   start_date: string;
+  seam_date: string | null;
   csv_mapping: unknown;
   active: Generated<boolean>;
   created_at: Created;
@@ -332,7 +333,8 @@ export interface BankStatementTable {
   organization_id: string;
   bank_account_id: string;
   file_id: string;
-  format: 'camt.053.001.02' | 'camt.053.001.08' | 'csv';
+  format: 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk';
+  source_account_ref: string | null;
   period_from: string | null;
   period_to: string | null;
   opening_balance: number | null;
@@ -341,6 +343,8 @@ export interface BankStatementTable {
   added_count: number | null;
   duplicate_count: number | null;
   skipped_pending: number | null;
+  skipped_before_seam: number | null;
+  skipped_after_seam: number | null;
   status: Generated<'uploaded' | 'imported' | 'discarded'>;
   warnings: Generated<unknown>;
   created_at: Created;

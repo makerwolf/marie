@@ -103,7 +103,7 @@ export function StatementList({ bankAccountId, onResume }: { bankAccountId: stri
               </div>
               <dl className={styles['facts']}>
                 <dt>{t('statements.format')}</dt>
-                <dd>{statement.format === 'csv' ? 'CSV' : statement.format}</dd>
+                <dd>{statement.format === 'csv' ? 'CSV' : statement.format === 'sevdesk' ? t('statements.format.sevdesk') : statement.format}</dd>
                 <dt>{t('statements.period')}</dt>
                 <dd>{statement.periodFrom !== null && statement.periodTo !== null ? `${date(statement.periodFrom)} – ${date(statement.periodTo)}` : '–'}</dd>
                 <dt>{t('statements.uploaded')}</dt>
@@ -114,6 +114,12 @@ export function StatementList({ bankAccountId, onResume }: { bankAccountId: stri
                     <dd>
                       {t('statements.counts.value', { added: statement.addedCount ?? 0, duplicates: statement.duplicateCount ?? 0, pending: statement.skippedPending ?? 0 })}
                     </dd>
+                    {((statement.skippedBeforeSeam ?? 0) > 0 || (statement.skippedAfterSeam ?? 0) > 0) && (
+                      <>
+                        <dt>{t('statements.seam')}</dt>
+                        <dd data-testid="statement-seam">{t('statements.seam.value', { before: statement.skippedBeforeSeam ?? 0, after: statement.skippedAfterSeam ?? 0 })}</dd>
+                      </>
+                    )}
                   </>
                 )}
               </dl>

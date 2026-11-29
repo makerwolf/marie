@@ -179,6 +179,7 @@ export type LedgerErrorCode =
   | 'bank_account_inactive'
   | 'bank_account_needs_bank_role'
   | 'bank_account_invalid'
+  | 'seam_in_use'
   | 'invalid_iban'
   | 'duplicate_iban'
   | 'no_bank_ledger_account';
@@ -316,6 +317,11 @@ export interface BankAccount {
   readonly ledgerAccountId: string;
   /** Transactions before this date are out of scope for the statement import. */
   readonly startDate: string;
+  /**
+   * The seam (ADR-0022, section 5): transactions of an old system (statement format `sevdesk`) lie on or before it, bank
+   * files (camt.053, CSV) after it. Null: no old system's transactions on this bank account.
+   */
+  readonly seamDate: string | null;
   /** How a CSV statement is read; written by the statement import after a successful CSV import, null until then. Opaque to the ledger. */
   readonly csvMapping: Readonly<Record<string, unknown>> | null;
   readonly active: boolean;
@@ -328,13 +334,25 @@ export interface NewBankAccount {
   readonly currency: string;
   readonly ledgerAccountId: string;
   readonly startDate: string;
+  readonly seamDate?: string | null;
 }
 
 export interface BankAccountChanges {
   readonly name: string;
   readonly iban: string | null;
   readonly startDate: string;
+  readonly seamDate: string | null;
   readonly active: boolean;
+}
+
+/**
+ * What a seam date would break on a bank account, counted over the statements that are not discarded: transactions of an old
+ * system after the seam, bank file transactions on or before it, and the statements of an old system at all (they need a seam).
+ */
+export interface SeamConflicts {
+  readonly oldSystemAfter: number;
+  readonly fileOnOrBefore: number;
+  readonly oldSystemStatements: number;
 }
 
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
@@ -347,6 +365,8 @@ export interface BankAccountRepository {
   update(id: string, changes: BankAccountChanges): Promise<BankAccount>;
   /** Saves how CSV statements of this account are read (an object the ledger does not interpret). Throws `unknown_bank_account` when there is none. */
   setCsvMapping(id: string, mapping: Readonly<Record<string, unknown>>): Promise<BankAccount>;
+  /** What the seam `seam` (null: none) would break on this bank account; read only. */
+  seamConflicts(id: string, seam: string | null): Promise<SeamConflicts>;
 }
 
 export type PaymentRoleName = 'bank' | 'cash' | 'private';

@@ -26,17 +26,21 @@ function AccountForm({ account, titleId, onClose }: { account: BankAccount | 'ne
   const [name, setName] = useState(editing?.name ?? '');
   const [iban, setIban] = useState(editing?.iban == null ? '' : groupIban(editing.iban));
   const [startText, setStartText] = useState(isoToInput(editing?.startDate ?? `${new Date().getFullYear()}-01-01`));
+  const [seamText, setSeamText] = useState(editing?.seamDate == null ? '' : isoToInput(editing.seamDate));
   const [active, setActive] = useState(editing?.active ?? true);
   const [showMissing, setShowMissing] = useState(false);
   const start = parseDateText(startText);
+  const seam = parseDateText(seamText);
+  const seamValid = seam.ok || seam.code === 'empty';
 
   const save = useMutation({
     mutationFn: () => {
       const cleanIban = iban.replace(/\s+/gu, '').toUpperCase();
       const startDate = start.ok ? start.iso : '';
+      const seamDate = seam.ok ? seam.iso : null;
       return editing === undefined
-        ? callCommand('bank_account.create', { name: name.trim(), ...(cleanIban !== '' && { iban: cleanIban }), startDate })
-        : callCommand('bank_account.update', { id: editing.id, name: name.trim(), iban: cleanIban === '' ? null : cleanIban, startDate, active });
+        ? callCommand('bank_account.create', { name: name.trim(), ...(cleanIban !== '' && { iban: cleanIban }), startDate, ...(seamDate !== null && { seamDate }) })
+        : callCommand('bank_account.update', { id: editing.id, name: name.trim(), iban: cleanIban === '' ? null : cleanIban, startDate, seamDate, active });
     },
     onSuccess: async () => {
       await refresh();
@@ -47,7 +51,7 @@ function AccountForm({ account, titleId, onClose }: { account: BankAccount | 'ne
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setShowMissing(true);
-    if (name.trim() === '' || !start.ok) return;
+    if (name.trim() === '' || !start.ok || !seamValid) return;
     save.mutate();
   };
 
@@ -59,6 +63,7 @@ function AccountForm({ account, titleId, onClose }: { account: BankAccount | 'ne
         <TextField label={t('bankAccounts.name')} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" required error={showMissing && name.trim() === '' ? t('form.required') : undefined} />
         <TextField label={t('bankAccounts.iban')} hint={t('bankAccounts.iban.hint')} value={iban} onChange={(event) => setIban(event.target.value)} autoComplete="off" spellCheck={false} />
         <DateField label={t('bankAccounts.start')} text={startText} onTextChange={setStartText} hint={t('bankAccounts.start.hint')} required error={showMissing && !start.ok && start.code === 'empty' ? t('form.required') : undefined} />
+        <DateField label={t('bankAccounts.seam')} text={seamText} onTextChange={setSeamText} hint={t('bankAccounts.seam.hint')} />
         {editing !== undefined && (
           <label className="check">
             <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
@@ -138,6 +143,8 @@ export function BankAccountsPage() {
                     <dd className="mono">{account.iban === null ? t('bankAccounts.noIban') : groupIban(account.iban)}</dd>
                     <dt>{t('bankAccounts.start')}</dt>
                     <dd>{date(account.startDate)}</dd>
+                    <dt>{t('bankAccounts.seam')}</dt>
+                    <dd data-testid="bank-account-seam">{account.seamDate === null ? t('bankAccounts.seam.none') : date(account.seamDate)}</dd>
                     <dt>{t('bankAccounts.state')}</dt>
                     <dd>{account.active ? t('bankAccounts.state.active') : t('bankAccounts.state.inactive')}</dd>
                     <dt>{t('bankAccounts.mapping')}</dt>

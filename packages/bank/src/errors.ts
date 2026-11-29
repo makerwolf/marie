@@ -13,7 +13,10 @@ export type BankParseErrorCode =
   | 'bad_encoding'
   | 'csv_bad_mapping'
   | 'csv_column_count'
-  | 'csv_no_rows';
+  | 'csv_no_rows'
+  | 'bad_option'
+  | 'not_json'
+  | 'wrong_file_shape';
 
 /** A bank file was refused. The message says what to fix and never contains file contents beyond a short value. */
 export class BankParseError extends DomainError<BankParseErrorCode> {

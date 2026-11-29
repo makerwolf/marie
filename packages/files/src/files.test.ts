@@ -64,6 +64,19 @@ describe('type sniffing', () => {
     }
   });
 
+  it('accepts a JSON object document only when the caller allows it, and never as a type of its own', () => {
+    const json = textBytes('{ "total": 1, "objects": [] }');
+    expect(sniffMimeType(json)).toBeUndefined();
+    expect(() => checkUpload(json)).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+    expect(() => checkUpload(json, { allowCsv: true })).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+    expect(checkUpload(json, { allowJson: true })).toBe('application/json');
+    expect(checkUpload(concatBytes(new Uint8Array([0xef, 0xbb, 0xbf]), textBytes('\n {"objects":[]}')), { allowJson: true })).toBe('application/json');
+    for (const bad of ['[1,2]', '{', '{ not json', '<html></html>', '{"a" 1}', 'MZ{"a":1}']) {
+      expect(() => checkUpload(textBytes(bad), { allowJson: true }), bad).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+    }
+    expect(() => checkUpload(new Uint8Array([0x7b, 0x22, 0x61, 0x22, 0x3a, 0xff, 0xfe]), { allowJson: true })).toThrow(FileError);
+  });
+
   it('ignores any claim of the client: only bytes count', () => {
     // There is no parameter for a name or a claimed type; a PDF is a PDF and an executable stays one, whatever it is called.
     expect(checkUpload(samplePdf())).toBe('application/pdf');
@@ -106,6 +119,12 @@ describe('base64', () => {
       expect(() => decodeBase64(bad, 1000), bad).toThrowError(expect.objectContaining({ code: 'invalid_encoding' }));
     }
     expect(() => decodeBase64(encodeBase64(new Uint8Array(100)), 10)).toThrowError(expect.objectContaining({ code: 'file_too_large' }));
+  });
+
+  it('decodes a file of many megabytes (a regular expression with a repeated group overflowed the stack here)', () => {
+    const big = new Uint8Array(15 * 1024 * 1024).fill(0x41);
+    expect(decodeBase64(encodeBase64(big), 20 * 1024 * 1024)).toHaveLength(big.length);
+    expect(() => decodeBase64(`${encodeBase64(big)}=`, 20 * 1024 * 1024)).toThrowError(expect.objectContaining({ code: 'invalid_encoding' }));
   });
 });
 

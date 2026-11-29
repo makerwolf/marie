@@ -18,9 +18,9 @@
  */
 import { FileError } from './errors.js';
 
-export type AllowedMimeType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'application/xml' | 'text/csv';
+export type AllowedMimeType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'application/xml' | 'text/csv' | 'application/json';
 
-export const ALLOWED_MIME_TYPES: readonly AllowedMimeType[] = ['application/pdf', 'image/jpeg', 'image/png', 'application/xml', 'text/csv'];
+export const ALLOWED_MIME_TYPES: readonly AllowedMimeType[] = ['application/pdf', 'image/jpeg', 'image/png', 'application/xml', 'text/csv', 'application/json'];
 
 const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0): boolean =>
   bytes.length >= offset + signature.length && signature.every((byte, index) => bytes[offset + index] === byte);
@@ -102,6 +102,27 @@ function sniffCsv(bytes: Uint8Array): boolean {
   return true;
 }
 
+/**
+ * A JSON object document (the transaction file of an old system's export): after an optional byte order mark and white space
+ * an opening brace, then the first key, and strict UTF-8 over the head. Deliberately NOT part of `sniffMimeType`: JSON is
+ * accepted only where the caller asks for it (`allowJson`), and a stored JSON file is served as an opaque download, never
+ * inline. Only the beginning is looked at; the parser of the format checks the rest.
+ */
+export function sniffJsonDocument(bytes: Uint8Array): boolean {
+  let text: string | undefined;
+  for (let cut = 0; cut <= 3 && text === undefined; cut += 1) {
+    const end = bytes.length > XML_HEAD_BYTES ? XML_HEAD_BYTES - cut : bytes.length;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, end));
+    } catch {
+      if (bytes.length <= XML_HEAD_BYTES) return false;
+    }
+  }
+  if (text === undefined || text.includes('\u0000')) return false;
+  const rest = (text.startsWith('\uFEFF') ? text.slice(1) : text).replace(/^\s+/, '');
+  return /^\{\s*"[^"\\]{1,100}"\s*:/.test(rest);
+}
+
 /** The allowed type the bytes start like, or `undefined`. */
 export function sniffMimeType(bytes: Uint8Array): AllowedMimeType | undefined {
   if (startsWith(bytes, PDF)) return 'application/pdf';
@@ -118,13 +139,14 @@ export const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024;
  * Size and type checks of an upload. Throws `FileError`; returns the sniffed type. Delimited text (`text/csv`) is accepted
  * only where the caller says so (`allowCsv`: bank statements); receipts and the other uploads refuse it.
  */
-export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number; readonly allowCsv?: boolean } = {}): AllowedMimeType {
+export function checkUpload(bytes: Uint8Array, options: { readonly maxBytes?: number; readonly allowCsv?: boolean; readonly allowJson?: boolean } = {}): AllowedMimeType {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_FILE_BYTES;
   if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
   if (bytes.length > maxBytes) {
     throw new FileError('file_too_large', `The file is ${bytes.length} bytes; the limit is ${maxBytes} bytes.`);
   }
   const mime = sniffMimeType(bytes);
+  if (mime === undefined && options.allowJson === true && sniffJsonDocument(bytes)) return 'application/json';
   if (mime === undefined || (mime === 'text/csv' && options.allowCsv !== true)) {
     throw new FileError(
       'unsupported_file_type',

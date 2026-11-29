@@ -110,6 +110,9 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
       addedCount: null,
       duplicateCount: null,
       skippedPending: null,
+      skippedBeforeSeam: null,
+      skippedAfterSeam: null,
+      sourceAccountRef: input.sourceAccountRef ?? null,
       warnings: [],
       id: randomUUID(),
       status: 'uploaded',
@@ -158,6 +161,17 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
       if (this.#transactions[i]?.statementId === id) this.#transactions.splice(i, 1);
     }
     return { statement: { ...statement }, deleted: before - this.#transactions.length };
+  }
+
+  async seamConflicts(bankAccountId: string, seam: string | null): Promise<{ oldSystemAfter: number; fileOnOrBefore: number; oldSystemStatements: number }> {
+    const live = new Map(this.#statements.filter((statement) => statement.bankAccountId === bankAccountId && statement.status !== 'discarded').map((statement) => [statement.id, statement]));
+    const own = this.#transactions.filter((transaction) => live.has(transaction.statementId));
+    const oldSystem = (transaction: BankTransactionRecord) => live.get(transaction.statementId)?.format === 'sevdesk';
+    return {
+      oldSystemStatements: [...live.values()].filter((statement) => statement.format === 'sevdesk').length,
+      oldSystemAfter: seam === null ? 0 : own.filter((transaction) => oldSystem(transaction) && transaction.bookingDate > seam).length,
+      fileOnOrBefore: seam === null ? 0 : own.filter((transaction) => !oldSystem(transaction) && transaction.bookingDate <= seam).length,
+    };
   }
 
   async existingKeys(bankAccountId: string, keys: readonly string[]): Promise<ReadonlySet<string>> {
