@@ -246,6 +246,13 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   data; benchmark comparison against commercial services
 - Native capture apps for iOS and Android (scan with edge detection, offline
   queue, share-to-MARIE, inbox review, approvals, push)
+- Private bookings broken down by purpose (living, insurance, tax
+  payments, savings, ...), so the owner sees where private withdrawals go.
+  A label on the private line, not further ledger accounts: the books and
+  the tax figures stay as they are. Today a private movement is one line on
+  the account with the role `private`, with the bank's text kept on the
+  transaction (ADR-0020), so nothing booked until then is lost for a later
+  breakdown
 - Hosted offering, if decided: sign-up, billing, operator tooling,
   sub-processor documentation
 
