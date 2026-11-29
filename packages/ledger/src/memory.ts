@@ -467,7 +467,7 @@ export class InMemoryImportRepository implements ImportRepository {
   /** Who starts runs; tests set it. The database takes it from the transaction. */
   actor: { type: string; id: string } = { type: 'user', id: 'in-memory-user' };
 
-  async startRun(input: { sourceSystem: string; cutoverDate: string; manifestSha256?: string | undefined }): Promise<ImportRun> {
+  async startRun(input: { sourceSystem: string; cutoverDate: string; manifestSha256?: string | undefined; closedThroughYear?: number | null | undefined }): Promise<ImportRun> {
     this.#runs.forEach((run, index) => {
       if (run.sourceSystem === input.sourceSystem && run.status === 'running') this.#runs[index] = { ...run, status: 'abandoned', finishedAt: new Date().toISOString() };
     });
@@ -481,6 +481,7 @@ export class InMemoryImportRepository implements ImportRepository {
       finishedAt: null,
       counts: {},
       manifestSha256: input.manifestSha256 ?? null,
+      closedThroughYear: input.closedThroughYear ?? null,
     };
     this.#runs.push(run);
     return run;

@@ -3,7 +3,7 @@
  * because it needs the database, the file store and the command registry together; the mapping and the runner are in
  * `@marie/import-sevdesk`.
  *
- *   pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-MM-DD> [--dry-run] [--report <file>]
+ *   pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-MM-DD> --closed-through <YYYY|none> [--dry-run] [--report <file>]
  *
  * `--dry-run` reads the export, builds and checks the plan and prints the report; it needs no database and writes
  * nothing. Without it the plan is applied through the command layer as the importing user: the database URL
@@ -42,6 +42,8 @@ import { mayWriteSecrets } from './totals-guard.js';
 export interface CliOptions {
   readonly exportDir: string;
   readonly until: string;
+  /** The last year imported as closed; null: none. */
+  readonly closedThrough: number | null;
   readonly dryRun: boolean;
   readonly report: string | undefined;
   readonly totals: string | undefined;
@@ -62,9 +64,12 @@ export class UsageError extends Error {
   }
 }
 
-export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-01-01> [--dry-run] [--report <file>]
+export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <YYYY-MM-DD> --closed-through <YYYY|none> [--dry-run] [--report <file>]
   --export-dir <dir>               the directory scripts/sevdesk-export.mjs wrote
-  --until <YYYY-01-01>             cut-over date, the first of January: only bookings dated before it are imported
+  --until <YYYY-MM-DD>             the day up to which the old system was used: records dated on or after it are out of scope
+  --closed-through <YYYY|none>     the last year imported as CLOSED (required, no default). A year imported as closed can never be
+                                   opened again. Its 31 December must lie before --until. Every later year up to the year of the last
+                                   day before --until is OPEN: recognised and counted, not imported yet. "none": no year is closed
   --dry-run                        build and check the plan, print the report, touch no database and no file store
   --report <file>                  also write the report (counts and reason codes only) as JSON
   --totals <file>                  write the sums per year for reconciliation: <file> as CSV and <file>.json. They hold AMOUNTS
@@ -83,7 +88,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--report', '--totals', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -99,7 +104,20 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const until = values.get('--until');
   if (exportDir === undefined) throw new UsageError('--export-dir is required.');
   if (until === undefined) throw new UsageError('--until is required.');
-  if (!/^\d{4}-01-01$/.test(until)) throw new UsageError('--until must be the first of January of a year (YYYY-01-01): the switch happens at a year boundary.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(`${until}T00:00:00Z`)) || new Date(`${until}T00:00:00Z`).toISOString().slice(0, 10) !== until) {
+    throw new UsageError('--until must be a calendar date (YYYY-MM-DD).');
+  }
+  const closedThroughText = values.get('--closed-through');
+  if (closedThroughText === undefined) {
+    throw new UsageError('--closed-through is required: name the last year to import as closed (YYYY), or "none". A year imported as closed can never be opened again, so there is no default.');
+  }
+  let closedThrough: number | null = null;
+  if (closedThroughText !== 'none') {
+    if (!/^\d{4}$/.test(closedThroughText)) throw new UsageError('--closed-through must be a year (YYYY) or "none".');
+    closedThrough = Number(closedThroughText);
+    if (closedThrough < 2000) throw new UsageError('--closed-through must be a year from 2000 on, or "none".');
+    if (`${closedThroughText}-12-31` >= until) throw new UsageError('--closed-through: 31 December of that year must lie before --until; a year that is not over cannot be imported as closed.');
+  }
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -107,6 +125,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   return {
     exportDir: resolve(exportDir),
     until,
+    closedThrough,
     dryRun: flags.has('--dry-run'),
     report: values.get('--report'),
     totals: values.get('--totals'),
@@ -178,6 +197,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   try {
     plan = await planFromDirectory(options.exportDir, {
       cutover: options.until,
+      closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
       assumeBaseCurrencyWhenMissing: options.assumeBaseCurrency,
       maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024),

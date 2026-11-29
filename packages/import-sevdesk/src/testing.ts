@@ -231,8 +231,8 @@ export class ExportBuilder {
 }
 
 /**
- * The small export that exercises every rule: see the comments for what each record is for. Cut-over 2026-01-01;
- * years 2023 to 2025.
+ * The small export that exercises every rule: see the comments for what each record is for. Cut-over 2026-01-01,
+ * years up to 2025 closed; years 2023 to 2025.
  */
 export function syntheticExport(): SyntheticExport {
   const b = new ExportBuilder();
@@ -296,15 +296,24 @@ export function syntheticExport(): SyntheticExport {
   b.voucher({ id: 5011, date: '1899-01-01', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5011') });
   b.voucher({ id: 5016, date: '2025-06-01', currency: null, positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5016') });
   b.voucher({ id: 5012, date: '2026-02-01', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5012') });
-  // dated before the cut-over, paid after it: the receipt comes in, the payment does not
+  // dated before the cut-over, paid after it: nothing of it is imported (it is open at the boundary of the closed years)
   b.voucher({ id: 5013, date: '2025-12-20', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5013') });
   b.link({ object: 'Voucher', documentId: 5013, transaction: 306, amount: 1200, date: '2026-01-15' });
 
-  // files: none at all, referenced but not in the export, the same bytes as another voucher, not a document
-  b.voucher({ id: 5014, date: '2025-07-01', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: null });
-  b.voucher({ id: 5015, date: '2025-07-02', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: 'missing' });
-  b.voucher({ id: 5018, date: '2025-07-03', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5001') });
-  b.voucher({ id: 5019, date: '2025-07-04', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: new TextEncoder().encode('<html>not a document</html>') });
+  // dated in 2025, paid half in 2025 and half after the cut-over: imported with the first payment, flagged
+  b.voucher({ id: 5020, date: '2025-09-01', status: '750', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5020') });
+  b.link({ object: 'Voucher', documentId: 5020, transaction: 302, amount: 600, date: '2025-09-10' });
+  b.link({ object: 'Voucher', documentId: 5020, transaction: 306, amount: 600, date: '2026-01-15' });
+
+  // files: none at all, referenced but not in the export, the same bytes as another voucher, not a document (all paid, so they are imported)
+  b.voucher({ id: 5014, date: '2025-07-01', positions: [{ account: 101, rate: 20, net: 1000 }], file: null });
+  b.link({ object: 'Voucher', documentId: 5014, transaction: 301, amount: 1200, date: '2025-07-10' });
+  b.voucher({ id: 5015, date: '2025-07-02', positions: [{ account: 101, rate: 20, net: 1000 }], file: 'missing' });
+  b.link({ object: 'Voucher', documentId: 5015, transaction: 301, amount: 1200, date: '2025-07-10' });
+  b.voucher({ id: 5018, date: '2025-07-03', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5001') });
+  b.link({ object: 'Voucher', documentId: 5018, transaction: 301, amount: 1200, date: '2025-07-10' });
+  b.voucher({ id: 5019, date: '2025-07-04', positions: [{ account: 101, rate: 20, net: 1000 }], file: new TextEncoder().encode('<html>not a document</html>') });
+  b.link({ object: 'Voucher', documentId: 5019, transaction: 301, amount: 1200, date: '2025-07-10' });
 
   // links that point nowhere or at something else
   b.link({ object: 'Voucher', documentId: 424242, transaction: 301, amount: 100, date: '2025-01-01' });

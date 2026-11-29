@@ -63,7 +63,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     throw new RunnerError(`${name} was held for confirmation; the import must run as a person.`);
   };
 
-  const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover, ...(options.manifestSha256 !== undefined && { manifestSha256: options.manifestSha256 }) });
+  const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover, closedThroughYear: plan.closedThroughYear, ...(options.manifestSha256 !== undefined && { manifestSha256: options.manifestSha256 }) });
   const runId = run['id'] as string;
 
   try {

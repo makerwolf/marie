@@ -4,7 +4,8 @@ import { buildPlan, PlanOptionsError, refKey, type ImportPlan, type PlanOptions,
 import { REASONS, type ReasonCode } from './reasons.js';
 import { ExportBuilder, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
-const OPTIONS: PlanOptions = { cutover: '2026-01-01', today: '2026-11-26' };
+const OPTIONS: PlanOptions = { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' };
+const open = (cutover: string, closedThroughYear: number | null): Partial<PlanOptions> => ({ cutover, closedThroughYear });
 
 function planOf(exported: SyntheticExport, options: Partial<PlanOptions> = {}, patch: (data: ExportData) => ExportData = (data) => data): ImportPlan {
   return buildPlan(patch(toExportData(exported)), fileChecksOf(exported), { ...OPTIONS, ...options });
@@ -37,14 +38,17 @@ describe('the synthetic export, as a whole', () => {
   });
 
   it('plans the receipts, entries, accounts and years the rules lead to', () => {
-    expect(plan.receipts).toHaveLength(13);
-    expect(plan.receipts.filter((receipt) => receipt.fileName !== null)).toHaveLength(9);
-    expect(plan.entries).toHaveLength(8);
+    expect(plan.receipts).toHaveLength(11);
+    expect(plan.receipts.filter((receipt) => receipt.fileName !== null)).toHaveLength(7);
+    expect(plan.entries).toHaveLength(13);
+    const later = { documentsLater: 0, paymentsLater: 0 };
     expect(plan.years).toEqual([
-      { year: 2023, receipts: 1, receiptsWithFile: 1, entries: 1 },
-      { year: 2024, receipts: 5, receiptsWithFile: 5, entries: 5 },
-      { year: 2025, receipts: 7, receiptsWithFile: 3, entries: 2 },
+      { year: 2023, mode: 'closed', receipts: 1, receiptsWithFile: 1, entries: 1, ...later },
+      { year: 2024, mode: 'closed', receipts: 4, receiptsWithFile: 4, entries: 5, ...later },
+      { year: 2025, mode: 'closed', receipts: 6, receiptsWithFile: 2, entries: 7, ...later },
     ]);
+    expect(plan.openYears).toEqual([]);
+    expect(plan.closedThroughYear).toBe(2025);
     expect(plan.closeYears).toEqual([2023, 2024, 2025]);
     const kinds = (kind: string) => plan.accounts.filter((account) => account.ref.kind === kind).length;
     expect([kinds('booking_account'), kinds('check_account'), kinds('technical_account')]).toEqual([4, 2, 3]);
@@ -122,23 +126,28 @@ describe('the synthetic export, as a whole', () => {
       { accountRef: { kind: 'technical_account', id: 'vat_output' }, amount: -20000 },
       { accountRef: { kind: 'check_account', id: '201' }, amount: 120000 },
     ]);
-    expect(count(plan, 'invoice_document_not_stored', 'invoice')).toBe(2);
+    expect(count(plan, 'invoice_document_not_stored', 'invoice')).toBe(1);
   });
 
-  it('rule: unpaid and draft documents make no entry; vouchers dated before the cut-over still come in as receipts', () => {
+  it('rule: an unpaid document dated in a closed year is not imported at all (open at the boundary); a draft is skipped for its own reason', () => {
     expect(entriesOf(plan, '5005')).toEqual([]);
-    expect(plan.receipts.find((receipt) => receipt.sourceId === '5005')).toBeDefined();
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '5005')).toBeUndefined();
     expect(plan.receipts.find((receipt) => receipt.sourceId === '5006')).toBeUndefined();
-    expect(count(plan, 'document_unpaid', 'voucher')).toBe(5);
-    expect(count(plan, 'document_unpaid', 'invoice')).toBe(1);
+    // 5005 unpaid, 5013 paid after the cut-over, 5017 overpaid (its payment is refused)
+    expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(3);
+    expect(count(plan, 'document_open_at_boundary', 'invoice')).toBe(1);
     expect(count(plan, 'document_draft', 'voucher')).toBe(1);
     expect(count(plan, 'document_draft', 'invoice')).toBe(1);
   });
 
-  it('rule: a payment after the cut-over is not imported; the receipt is', () => {
+  it('rule: a document paid only after the cut-over is not imported; the payment of a partly paid one is left out and the document flagged', () => {
     expect(entriesOf(plan, '5013')).toEqual([]);
-    expect(plan.receipts.find((receipt) => receipt.sourceId === '5013')?.relatesTo).toBe('2025-12-20');
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '5013')).toBeUndefined();
+    // 5013 is skipped as a whole, so only the second payment of 5020 is counted on its own
     expect(count(plan, 'payment_after_cutover', 'payment')).toBe(1);
+    expect(entriesOf(plan, '5020').map((entry) => entry.entryDate)).toEqual(['2025-09-10']);
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '5020')?.relatesTo).toBe('2025-09-10');
+    expect(count(plan, 'document_partly_paid_at_boundary', 'voucher')).toBe(1);
     // and a voucher dated after the cut-over without any payment before it is not imported at all
     expect(plan.receipts.find((receipt) => receipt.sourceId === '5012')).toBeUndefined();
     expect(count(plan, 'document_after_cutover', 'voucher')).toBe(1);
@@ -155,8 +164,8 @@ describe('the synthetic export, as a whole', () => {
     expect(count(plan, 'payment_link_unsupported_object', 'payment')).toBe(1);
     expect(count(plan, 'row_duplicate_merged', 'voucher')).toBe(1);
     for (const id of ['5008', '5010', '5011', '5016']) expect(plan.receipts.find((receipt) => receipt.sourceId === id), id).toBeUndefined();
-    // the overpaid voucher still comes in as a receipt, without the entry
-    expect(plan.receipts.find((receipt) => receipt.sourceId === '5017')).toBeDefined();
+    // the overpaid voucher has no payment that can be imported: it is not imported (the refusal of the payment stays visible)
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '5017')).toBeUndefined();
     expect(entriesOf(plan, '5017')).toEqual([]);
   });
 
@@ -190,19 +199,30 @@ describe('the synthetic export, as a whole', () => {
 });
 
 describe('the rules one by one', () => {
-  it('is strict about the cut-over: a year boundary', () => {
-    expect(() => planOf(small(() => undefined), { cutover: '2026-07-01' })).toThrow(PlanOptionsError);
+  it('takes any calendar date as the cut-over, and refuses what is not one', () => {
+    expect(() => planOf(small(() => undefined), open('2026-07-01', 2025))).not.toThrow();
     expect(() => planOf(small(() => undefined), { cutover: 'x' })).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), { cutover: '2026-02-30' })).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), { cutover: '2026-1-1' })).toThrow(PlanOptionsError);
+  });
+
+  it('refuses a last closed year whose 31 December is not before the cut-over', () => {
+    expect(() => planOf(small(() => undefined), open('2026-01-01', 2026))).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), open('2026-07-01', 2026))).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), open('2026-12-31', 2026))).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), open('2027-01-01', 2026))).not.toThrow();
+    expect(() => planOf(small(() => undefined), open('2026-01-01', 1999))).toThrow(PlanOptionsError);
+    expect(() => planOf(small(() => undefined), open('2026-01-01', 2025.5))).toThrow(PlanOptionsError);
   });
 
   it('reads the date as printed, in the offset of the value', () => {
-    const plan = planOf(small((b) => b.voucher({ id: 1, date: '2025-12-31', positions: [{ account: 101, rate: 20, net: 1000 }], status: '100' })));
+    const plan = planOf(small((b) => b.voucher({ id: 1, date: '2025-12-31', positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01' })));
     expect(plan.receipts[0]?.issueDate).toBe('2025-12-31');
   });
 
   it('skips a position amount that is not a number, an inconsistent one and an unreadable rate', () => {
     const exp = small((b) => {
-      for (const id of [1, 2, 3, 4]) b.voucher({ id, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], status: '100', file: pdf });
+      for (const id of [1, 2, 3, 4]) b.voucher({ id, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01', file: pdf });
     });
     const position = (voucher: string) => exp.resources.voucherPositions.find((row) => (row as any).voucher.id === voucher) as Record<string, unknown>;
     position('1')['sumNet'] = 'abc';
@@ -219,8 +239,8 @@ describe('the rules one by one', () => {
 
   it('skips a voucher whose totals differ from its positions, and one that is neither expense nor revenue', () => {
     const exp = small((b) => {
-      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], status: '100' });
-      b.voucher({ id: 2, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], status: '100', extra: { creditDebit: 'X' } });
+      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 2, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01', extra: { creditDebit: 'X' } });
     });
     (exp.resources.vouchers[0] as Record<string, unknown>)['sumGross'] = '99.00';
     const plan = planOf(exp);
@@ -230,7 +250,7 @@ describe('the rules one by one', () => {
   });
 
   it('takes a missing currency for the base currency only when told to, and says so', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', currency: null, positions: [{ account: 101, rate: 20, net: 1000 }], status: '100' }));
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', currency: null, positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01' }));
     expect(planOf(exp).receipts).toHaveLength(0);
     const assumed = planOf(exp, { assumeBaseCurrencyWhenMissing: true });
     expect(assumed.receipts).toHaveLength(1);
@@ -240,8 +260,8 @@ describe('the rules one by one', () => {
 
   it('skips dates that are missing or implausible, for documents and for payments', () => {
     const exp = small((b) => {
-      b.voucher({ id: 1, date: null, positions: [{ account: 101, rate: 20, net: 1000 }], status: '100' });
-      b.voucher({ id: 2, date: '2030-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], status: '100' });
+      b.voucher({ id: 1, date: null, positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 2, date: '2030-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], payDate: '2024-02-01' });
       b.voucher({ id: 3, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
       b.link({ object: 'Voucher', documentId: 3, transaction: 301, amount: 1200, date: null });
       b.voucher({ id: 4, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
@@ -312,7 +332,7 @@ describe('the rules one by one', () => {
   it('says so when the total is zero, and leaves out positions that are all zero', () => {
     const exp = small((b) => {
       b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 101, rate: 20, net: 0 }] });
-      b.voucher({ id: 2, date: '2024-01-10', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }, { account: 101, rate: 20, net: 0 }] });
+      b.voucher({ id: 2, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }, { account: 101, rate: 20, net: 0 }] });
     });
     const plan = planOf(exp);
     expect(count(plan, 'document_total_zero', 'voucher')).toBe(1);
@@ -362,7 +382,9 @@ describe('the rules one by one', () => {
     const plan = planOf(exp);
     expect(plan.entries).toEqual([]);
     expect(count(plan, 'payment_negative_total', 'payment')).toBe(2);
-    expect(plan.receipts).toHaveLength(1);
+    // no payment can be imported, so the voucher is open at the boundary
+    expect(plan.receipts).toHaveLength(0);
+    expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(1);
   });
 
   it('reads a payment as a JSON number or a numeric string, without float errors, and refuses what loses more than rounding', () => {
@@ -395,7 +417,7 @@ describe('the rules one by one', () => {
   });
 
   it('cuts texts that are longer than MARIE stores, and says so', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', status: '100', supplier: 'S'.repeat(400), positions: [{ account: 101, rate: 20, net: 1000 }] }));
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', supplier: 'S'.repeat(400), positions: [{ account: 101, rate: 20, net: 1000 }] }));
     const plan = planOf(exp);
     expect([...(plan.receipts[0]?.supplierName ?? '')]).toHaveLength(300);
     expect(count(plan, 'field_truncated', 'voucher')).toBe(1);
@@ -406,7 +428,7 @@ describe('the rules one by one', () => {
       b.transaction(302, 202, '2024-03-11');
       b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 555, rate: 20, net: 1000 }] });
       b.link({ object: 'Voucher', documentId: 1, transaction: 302, amount: 1200, date: '2024-03-11' });
-      b.voucher({ id: 2, date: '2024-01-10', status: '100', positions: [{ account: 556, rate: 20, net: 1000 }] });
+      b.voucher({ id: 2, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 556, rate: 20, net: 1000 }] });
     });
     (exp.resources.accountingTypes as Array<Record<string, unknown>>).push({ id: '556', name: '' });
     exp.resources.checkAccounts.push({ id: '202' });
@@ -418,7 +440,7 @@ describe('the rules one by one', () => {
   });
 
   it('flags recurring vouchers and asset positions, and imports them as booked', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], extra: { voucherType: 'RV' } }));
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], extra: { voucherType: 'RV' } }));
     (exp.resources.voucherPositions[0] as Record<string, unknown>)['isAsset'] = '1';
     const plan = planOf(exp);
     expect(plan.receipts).toHaveLength(1);
@@ -428,7 +450,7 @@ describe('the rules one by one', () => {
 
   it('leaves a voucher without a file when the file cannot be used, with the reason', () => {
     const exp = small((b) => {
-      for (const id of [1, 2, 3, 4]) b.voucher({ id, date: '2024-01-10', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf });
+      for (const id of [1, 2, 3, 4]) b.voucher({ id, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf });
     });
     const checks = fileChecksOf(exp);
     checks.set('1', { ok: false, reason: 'file_empty' });
@@ -443,7 +465,7 @@ describe('the rules one by one', () => {
   });
 
   it('survives rows that are not records, and drops conflicting duplicates', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }] }));
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }] }));
     exp.resources.vouchers.push(null, 'text', 7, [], { objectName: 'Voucher' }, { id: '1', voucherDate: '2024-01-11T00:00:00+01:00' });
     exp.resources.voucherPositions.push(null, 'x', { voucher: null });
     exp.resources.transactionLog.push(null, { id: '1' });
@@ -456,7 +478,7 @@ describe('the rules one by one', () => {
   });
 
   it('reports missing and unreadable resources; essential ones block applying the plan', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', status: '100', positions: [{ account: 101, rate: 20, net: 1000 }] }));
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }] }));
     const plan = planOf(exp, {}, (data) => ({ ...data, missing: ['transactionLog'], unreadable: ['accountingTypes'] }));
     expect(plan.missingResources).toEqual(['transactionLog', 'accountingTypes']);
     expect(plan.blockingResources).toEqual(['transactionLog']);

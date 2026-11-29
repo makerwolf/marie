@@ -36,7 +36,7 @@ describe('reading an export directory', () => {
     expect(data.missing).toContain('transactionLog');
     expect(data.missing).not.toContain('voucherPositions');
     expect(data.voucherFiles.size).toBe(0);
-    const plan = await planFromDirectory(directory, { cutover: '2026-01-01', today: '2026-11-26' });
+    const plan = await planFromDirectory(directory, { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' });
     expect(plan.receipts).toEqual([]);
     expect(plan.blockingResources).toContain('vouchers');
     expect(plan.blockingResources).toContain('transactionLog');

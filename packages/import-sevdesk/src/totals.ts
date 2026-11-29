@@ -16,6 +16,8 @@ type Direction = 'revenue' | 'expense';
 export interface TotalsHeader {
   readonly sourceSystem: string;
   readonly cutover: string;
+  /** The last year imported as closed, or null. */
+  readonly closedThroughYear: number | null;
   readonly missingCurrencyAssumedAsBase: boolean;
   /** ISO date and time of the run. */
   readonly runAt: string;
@@ -126,7 +128,7 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
     else row.amount += item.amount;
   }
   const notInSums: NotInSums[] = [...excluded.values()]
-    .filter((row) => (REASONS as Record<string, { disposition: string }>)[row.reason]?.disposition === 'skipped' || row.reason === 'document_unpaid')
+    .filter((row) => (REASONS as Record<string, { disposition: string }>)[row.reason]?.disposition === 'skipped')
     .sort((a, b) => (a.year ?? 1e9) - (b.year ?? 1e9) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : 1))
     .map((row) => ({ year: row.year, reason: row.reason, kind: row.kind, count: row.count, amount: row.allKnown ? formatMajor(row.amount) : '' }));
 
@@ -134,6 +136,7 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
     header: {
       sourceSystem: plan.sourceSystem,
       cutover: plan.cutover,
+      closedThroughYear: plan.closedThroughYear,
       missingCurrencyAssumedAsBase: plan.assumedBaseCurrency,
       runAt: runAt.toISOString(),
       note: TOTALS_NOTE,
@@ -174,6 +177,7 @@ export function totalsToCsv(totals: Totals): string {
   block('header', ['key', 'value'], [
     ['source_system', h.sourceSystem],
     ['cutover', h.cutover],
+    ['closed_through_year', h.closedThroughYear === null ? 'none' : h.closedThroughYear],
     ['missing_currency_assumed_as_base_currency', h.missingCurrencyAssumedAsBase ? 'yes' : 'no'],
     ['run_at', h.runAt],
     ['note', h.note],

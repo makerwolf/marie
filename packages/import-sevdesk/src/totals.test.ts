@@ -3,7 +3,7 @@ import { buildPlan, refKey, type ImportPlan } from './plan.js';
 import { buildTotals, formatMajor, totalsRowCount, totalsToCsv, totalsToJson } from './totals.js';
 import { ExportBuilder, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
-const planOf = (exported: SyntheticExport): ImportPlan => buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', today: '2026-11-26' });
+const planOf = (exported: SyntheticExport): ImportPlan => buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' });
 const RUN = new Date('2026-11-26T10:00:00Z');
 
 describe('reconciliation totals', () => {
@@ -19,8 +19,8 @@ describe('reconciliation totals', () => {
     expect(year(2023)).toEqual({ year: 2023, revenueNet: '0.00', expensesNet: '50.00', outputTax: '0.00', inputTax: '10.00', entries: 1 });
     // 5001: 100.00; 5002 (two payments): 41.67 + 40.00; 5003: 20.00 + 10.00; 5004: 99.00
     expect(year(2024)).toEqual({ year: 2024, revenueNet: '0.00', expensesNet: '310.67', outputTax: '0.00', inputTax: '57.43', entries: 5 });
-    // 5007 revenue voucher 500.00 and invoice 1000.00
-    expect(year(2025)).toEqual({ year: 2025, revenueNet: '1500.00', expensesNet: '0.00', outputTax: '300.00', inputTax: '0.00', entries: 2 });
+    // 5007 revenue voucher 500.00 and invoice 1000.00; four vouchers of 10.00 paid in July; 5020 paid half in 2025 (5.00 net)
+    expect(year(2025)).toEqual({ year: 2025, revenueNet: '1500.00', expensesNet: '45.00', outputTax: '300.00', inputTax: '9.00', entries: 7 });
     expect(totals.years.map((row) => row.year)).toEqual([2023, 2024, 2025]);
   });
 
@@ -59,9 +59,12 @@ describe('reconciliation totals', () => {
 
   it('says what is not in the sums, with an amount only where it is known for every record', () => {
     const row = (y: number | null, reason: string) => totals.notInSums.find((item) => item.year === y && item.reason === reason);
-    expect(row(2024, 'document_unpaid')).toMatchObject({ kind: 'voucher', count: 1, amount: '12.00' }); // 5005
-    expect(row(2025, 'document_unpaid')).toMatchObject({ kind: 'invoice', count: 1, amount: '12.00' }); // 6002
-    expect(row(2026, 'payment_after_cutover')).toMatchObject({ count: 1, amount: '12.00' });
+    expect(row(2024, 'document_open_at_boundary')).toMatchObject({ kind: 'voucher', count: 1, amount: '12.00' }); // 5005, unpaid
+    expect(totals.notInSums.filter((item) => item.year === 2025 && item.reason === 'document_open_at_boundary').map((item) => [item.kind, item.count, item.amount]).sort()).toEqual([
+      ['invoice', 1, '12.00'], // 6002, unpaid
+      ['voucher', 2, '24.00'], // 5013 paid after the cut-over, 5017 overpaid
+    ]);
+    expect(row(2026, 'payment_after_cutover')).toMatchObject({ count: 1, amount: '6.00' }); // the second half of 5020
     expect(row(2025, 'payment_exceeds_document')).toMatchObject({ count: 1, amount: '50.00' });
     expect(row(2025, 'currency_foreign')).toMatchObject({ count: 1, amount: '' });
     expect(row(2026, 'document_after_cutover')).toMatchObject({ count: 1, amount: '12.00' });
@@ -93,7 +96,8 @@ describe('reconciliation totals', () => {
     expect(csv).toContain('2024;0,00;310,67;0,00;57,43;5');
     expect(csv).toContain('# by_rate');
     expect(csv).toContain('# by_account');
-    expect(csv).toContain('2024;document_unpaid;voucher;1;12,00');
+    expect(csv).toContain('2024;document_open_at_boundary;voucher;1;12,00');
+    expect(csv).toContain('closed_through_year;2025');
     expect(csv).toContain('2025;currency_foreign;voucher;1;\r\n');
     expect(JSON.parse(totalsToJson(totals))).toEqual(JSON.parse(JSON.stringify(totals)));
     expect(totalsRowCount(totals)).toBe(totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length);
@@ -103,7 +107,7 @@ describe('reconciliation totals', () => {
     const b = new ExportBuilder();
     b.accountingType(101, '=SUM(A1); "x"', '6000');
     b.voucher({ id: 1, date: '2024-12-01', currency: null, payDate: '2024-12-02', positions: [{ account: 101, rate: 20, net: 1000 }] });
-    const plan = buildPlan(toExportData(b.build()), fileChecksOf(b.build()), { cutover: '2026-01-01', today: '2026-11-26', assumeBaseCurrencyWhenMissing: true });
+    const plan = buildPlan(toExportData(b.build()), fileChecksOf(b.build()), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', assumeBaseCurrencyWhenMissing: true });
     const csv = totalsToCsv(buildTotals(plan, RUN));
     expect(csv).toContain('missing_currency_assumed_as_base_currency;yes');
     expect(csv).toContain('"\'=SUM(A1); ""x"""');

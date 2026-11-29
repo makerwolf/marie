@@ -160,7 +160,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
   manifest that seals the export
-  ([ADR-0022](adr/0022-open-years-from-another-system.md)). Not built.
+  ([ADR-0022](adr/0022-open-years-from-another-system.md)). Built so far: the
+  manifest, and the choice per year (`--closed-through`, open years counted but
+  not imported yet).
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
