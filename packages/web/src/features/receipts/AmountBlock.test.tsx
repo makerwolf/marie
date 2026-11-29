@@ -49,7 +49,7 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
   };
 }
 
-function Harness({ initial = [emptyLine()], disabled = false }: { initial?: LineForm[]; disabled?: boolean }) {
+function Harness({ initial = [emptyLine()], disabled = false, codes = CODES }: { initial?: LineForm[]; disabled?: boolean; codes?: TaxCodeInfo[] }) {
   const [lines, setLines] = useState<readonly LineForm[]>(initial);
   const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
   return (
@@ -61,7 +61,7 @@ function Harness({ initial = [emptyLine()], disabled = false }: { initial?: Line
       derived={fakeServer(lines, override)}
       pending={false}
       accounts={ACCOUNTS}
-      taxCodes={CODES}
+      taxCodes={codes}
       currency="EUR"
       disabled={disabled}
       showMissing={false}
@@ -92,6 +92,24 @@ describe('the amount block', () => {
     expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('10');
     expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.reduced_10');
     expect(firstLine().getByRole('button', { name: /^10\s%$/u })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the 0 % chip picks the purchase code without tax when the country offers one, and only sets the rate when it does not', async () => {
+    const none: TaxCodeInfo = { key: 'AT:vat.input.none', direction: 'input', category: 'exempt', rateBp: 0, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': 'Ohne Vorsteuer', en: 'No input tax' } };
+    const smallBusiness: TaxCodeInfo = { key: 'AT:vat.exempt.small_business', direction: 'output', category: 'small_business', rateBp: 0, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': 'Kleinunternehmer', en: 'Small business' } };
+    const user = userEvent.setup();
+    const offered = renderIn(<Harness codes={[...CODES, smallBusiness, none]} />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '3,50');
+    await user.click(firstLine().getByRole('button', { name: /^0\s%$/u }));
+    expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('0');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.input.none');
+    offered.unmount();
+
+    renderIn(<Harness />);
+    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '3,50');
+    await user.click(firstLine().getByRole('button', { name: /^0\s%$/u }));
+    expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('0');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('');
   });
 
   it('the linked pair: typing the tax makes the rate calculated, typing the rate makes the tax calculated', async () => {
