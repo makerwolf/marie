@@ -74,7 +74,7 @@ The ones that affect design or defaults:
 | T1 | Confirm the income type that follows from "not an artist" (planning assumes commercial income) |
 | T2 | Confirm MARIE's switch logic at the Kleinunternehmer threshold (VAT guidelines Rz 995–996) |
 | T3 | Does MARIE's storage meet the conditions for not keeping paper invoices (Rz 1566), also when self-hosted; what applies to receipts that are not invoices |
-| T4 | Does recording occasional cash payments in MARIE touch the cash-register rules |
+| T4 | Does recording occasional cash payments in MARIE touch the cash-register rules. Decree BMF-AV Nr. 175/2026, section 3.1.3.3: invoicing programs that record cash sales must meet § 131b BAO and issue receipts (§ 132a BAO) **[L]**; "MARIE is not a cash register" is no safe harbour by itself. Tax advisor: Q-36 in `docs/TAX_ADVISOR_QUESTIONS.md` |
 | T5 | Invoice-number gaps |
 | T6 | Complete mapping of categories to E 1a lines and of tax codes to U 30 lines, including the lines for EU services and the recapitulative statement |
 | T7 | Recapitulative statement: periods and deadlines |
