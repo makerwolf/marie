@@ -288,7 +288,7 @@ describe.skipIf(!databaseTestsEnabled)('migration 0023 on a database with data i
       await admin.query(`UPDATE bank_statement SET status = 'imported', entry_count = 1, added_count = 1, duplicate_count = 0, skipped_pending = 0 WHERE id = $1`, [importedThenDiscarded]);
       await admin.query(`UPDATE bank_statement SET status = 'discarded' WHERE id = $1`, [importedThenDiscarded]);
 
-      expect((await migrate({ connectionString: t.ownerUrl })).applied).toEqual(['0023_bank_seam.sql']);
+      expect((await migrate({ connectionString: t.ownerUrl })).applied.slice(0, 1)).toEqual(['0023_bank_seam.sql']);
 
       const after = (await t.admin.query(`SELECT id, status, format, source_account_ref, entry_count, skipped_pending, skipped_before_seam, skipped_after_seam FROM bank_statement ORDER BY created_at, id`)).rows;
       const byId = Object.fromEntries(after.map((row) => [row.id, row]));

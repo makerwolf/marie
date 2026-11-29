@@ -253,6 +253,8 @@ export interface BankStatementRepository {
   /** Which of these dedupe keys the bank account has stored already. */
   existingKeys(bankAccountId: string, keys: readonly string[]): Promise<ReadonlySet<string>>;
   insertTransactions(inputs: readonly NewBankTransaction[]): Promise<readonly BankTransactionRecord[]>;
+  /** The transaction of the bank account stored under this dedupe key (the old system's `sevdesk:<id>`), if there is one. */
+  findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined>;
   getTransaction(id: string): Promise<BankTransactionRecord | undefined>;
   listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]>;
   /** Count, sums and covered dates per bank account (those of `bankAccountIds`). */

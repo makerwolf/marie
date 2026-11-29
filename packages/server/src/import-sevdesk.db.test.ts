@@ -13,7 +13,7 @@ import { MIGRATIONS_DIRECTORY, PgLedgerRepository, PgUnitOfWork, bindTransaction
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from '@marie/db/testing';
 import { FILE_STORE } from '@marie/files';
 import { applyPlan, planFromDirectory } from '@marie/import-sevdesk';
-import { ExportBuilder, FIXTURE_SECRETS, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
+import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
 import { DiskFileStore } from '@marie/storage-disk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCommandRegistry } from './commands.js';
@@ -524,6 +524,228 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         await rm(directory, { recursive: true, force: true });
         await blank.drop();
       }
+    });
+  });
+
+  describe('with a bank mapping', () => {
+    const SECRETS = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN];
+    let dirA: string;
+    let dirB: string;
+
+    /** The bank (201) becomes a bank account, the cash desk (202) is left out. The template is made by the command line itself. */
+    const mappingFor = async (dir: string, name: string, until = '2026-01-01', change: (alpha: Record<string, any>) => void = () => undefined): Promise<string> => {
+      const template = join(work, `${name}-template.json`);
+      const written = await cli(null, ['--dry-run', '--write-bank-mapping', template], { dir, until });
+      expect(written).toMatchObject({ code: 0, err: '' });
+      const file = JSON.parse(await readFile(template, 'utf8')) as { checkAccounts: Array<Record<string, any>> };
+      for (const account of file.checkAccounts) {
+        account['target'] = account['id'] === '201' ? 'bank_account' : 'none';
+        if (account['id'] === '201') {
+          account['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+          change(account);
+        }
+      }
+      const filled = join(work, `${name}-filled.json`);
+      await writeFile(filled, JSON.stringify(file));
+      return filled;
+    };
+    const bankOrg = async (name: string): Promise<Org> => {
+      const org = await newOrg(name);
+      await run(org, 'chart.install_country_template', { vatScheme: 'AT:standard', on: austria.meta.knowledgeFrom });
+      return org;
+    };
+    const bankAccountOf = async (org: Org) => (await rows(`SELECT id, name, iban, start_date::text AS start_date, seam_date::text AS seam_date, ledger_account_id, active FROM bank_account WHERE organization_id = $1`, [org.id]))[0];
+    const tally = async (org: Org) => ({
+      entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id]),
+      matches: await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [org.id]),
+      transactions: await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [org.id]),
+      statements: await count(`SELECT count(*) AS n FROM bank_statement WHERE organization_id = $1`, [org.id]),
+      references: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id]),
+    });
+
+    beforeAll(async () => {
+      dirA = join(work, 'export-bank-a');
+      await writeExport(dirA, syntheticExport());
+      dirB = join(work, 'export-bank-b');
+      await writeExport(
+        dirB,
+        syntheticExport((b) => {
+          b.transaction(310, 201, '2025-12-01', { amount: -1200 });
+          b.voucher({ id: 5021, date: '2025-11-20', positions: [{ account: 101, rate: 20, net: 1000 }] });
+          b.link({ object: 'Voucher', documentId: 5021, transaction: 310, amount: 1200, date: '2025-12-01' });
+        }),
+      );
+    });
+
+    describe('one run through 2025', () => {
+      let org: Org;
+      let first: Cli;
+      let report: string;
+
+      beforeAll(async () => {
+        org = await bankOrg('Bank Mapping Org');
+        const mapping = await mappingFor(dirA, 'one');
+        report = join(work, 'report-bank-first.json');
+        first = await cli(org, ['--bank-mapping', mapping, '--report', report], { dir: dirA });
+      });
+
+      it('finishes, and says only codes and counts: not the names, the IBANs or the texts of the account', async () => {
+        expect(first.err).toBe('');
+        expect(first.code).toBe(0);
+        expect(first.out).toContain('bank transactions: 6 added, 0 duplicates, 1 after the seam, 0 of amount 0, unreadable: bad_amount 1');
+        expect(first.out).toContain('bank matches: 10 created, 0 already there');
+        const text = await readFile(report, 'utf8');
+        for (const secret of SECRETS) {
+          expect(first.out, secret).not.toContain(secret);
+          expect(text, secret).not.toContain(secret);
+        }
+        for (const row of await rows(`SELECT counts::text AS counts FROM import_run WHERE organization_id = $1`, [org.id])) for (const secret of SECRETS) expect(row.counts, secret).not.toContain(secret);
+        expect(JSON.parse(text)).toMatchObject({ applied: { status: 'completed', accounts: { created: 8 }, entries: { created: 13 }, bank: { accounts: { created: 1 }, matches: { created: 10 } } } });
+      });
+
+      it('makes the bank account on the ledger account of the chart, with the seam and a start date after the closed years, and remembers it by a reference', async () => {
+        const bank = await bankAccountOf(org);
+        expect(bank).toMatchObject({ name: 'Plover Girokonto', iban: BANK_IBAN, start_date: '2026-01-01', seam_date: '2025-09-10', active: true });
+        expect(await rows(`SELECT key, origin, active FROM account WHERE organization_id = $1 AND id = $2`, [org.id, bank?.ledger_account_id])).toEqual([{ key: 'at:sys.bank', origin: 'native', active: true }]);
+        expect(await rows(`SELECT source_kind, source_id, target_type, target_id FROM external_reference WHERE organization_id = $1 AND source_kind = 'bank_account'`, [org.id])).toEqual([
+          { source_kind: 'bank_account', source_id: '201', target_type: 'bank_account', target_id: bank?.id },
+        ]);
+        // no imported account for the mapped check account
+        expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1 AND origin = 'import'`, [org.id])).toBe(8);
+        expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND source_kind = 'check_account'`, [org.id])).toBe(1);
+      });
+
+      it('stores the transactions of the closed years, none of them open, and counts what it left out', async () => {
+        const bank = await bankAccountOf(org);
+        expect(await rows(`SELECT format, status, source_account_ref, added_count, skipped_after_seam FROM bank_statement WHERE organization_id = $1`, [org.id])).toEqual([
+          { format: 'sevdesk', status: 'imported', source_account_ref: '201', added_count: 6, skipped_after_seam: 1 },
+        ]);
+        expect((await rows(`SELECT dedupe_key FROM bank_transaction WHERE organization_id = $1 ORDER BY booking_date, dedupe_key`, [org.id])).map((row) => row.dedupe_key)).toEqual([
+          'sevdesk:307', 'sevdesk:301', 'sevdesk:304', 'sevdesk:305', 'sevdesk:302', 'sevdesk:308',
+        ]);
+        const listed = (await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, limit: 100, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+        expect(listed).toHaveLength(6);
+        for (const transaction of listed) expect(transaction['state']).toBe('before_start');
+        expect((await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, state: 'open', limit: 100, order: 'oldest' }))['transactions']).toEqual([]);
+      });
+
+      it('books the payments on the ledger account of the bank account, as imported entries of closed years, and links them with the amount of the payment', async () => {
+        const bank = await bankAccountOf(org);
+        const onBank = await rows(
+          `SELECT e.id, e.source_type, e.status FROM journal_entry e JOIN journal_line l ON l.entry_id = e.id WHERE e.organization_id = $1 AND l.account_id = $2 GROUP BY e.id`,
+          [org.id, bank?.ledger_account_id],
+        );
+        expect(onBank).toHaveLength(11);
+        for (const entry of onBank) expect(entry).toMatchObject({ source_type: 'import', status: 'posted' });
+        expect(await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [org.id])).toBe(10);
+        // every link has the amount of what the entry moves on the bank account
+        expect(
+          await count(
+            `SELECT count(*) AS n FROM bank_match m JOIN (SELECT entry_id, sum(amount) AS moved FROM journal_line WHERE organization_id = $1 AND account_id = $2 GROUP BY entry_id) l ON l.entry_id = m.journal_entry_id
+             WHERE m.organization_id = $1 AND m.amount <> l.moved`,
+            [org.id, bank?.ledger_account_id],
+          ),
+        ).toBe(0);
+        expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([2023, 2024, 2025].map((year) => ({ year, status: 'closed', imported: true })));
+        // the transaction that was paid by two documents is covered by both links
+        const listed = (await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, limit: 100, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+        const two = listed.find((transaction) => transaction['bankReference'] === 'sevdesk:305') as Record<string, any>;
+        expect(two).toMatchObject({ matchedAmount: -9830, openAmount: 0 });
+      });
+
+      it('keeps the audit chain intact and the filings away from the imported years', async () => {
+        expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
+        const commands = new Set((await rows(`SELECT DISTINCT command FROM audit_event WHERE organization_id = $1 AND actor_id = $2`, [org.id, org.user])).map((row) => row.command));
+        for (const name of ['import.bank_account', 'bank_account.update', 'bank_statement.upload', 'bank_statement.import', 'import.bank_match', 'import.entry']) expect(commands.has(name), name).toBe(true);
+        const result = await refused(org, 'vat_return.compute', { period: { kind: 'month', year: 2025, month: 3 } });
+        expect(result.code).toBe('imported_year');
+      });
+
+      it('does nothing at all when it runs again with the same export', async () => {
+        const mapping = await mappingFor(dirA, 'one-again');
+        const before = await tally(org);
+        const again = await cli(org, ['--bank-mapping', mapping, '--report', join(work, 'report-bank-again.json')], { dir: dirA });
+        expect(again.code).toBe(0);
+        expect(JSON.parse(await readFile(join(work, 'report-bank-again.json'), 'utf8')).applied.bank).toEqual({
+          accounts: { created: 0, existing: 1 },
+          statements: { created: 0, existing: 1 },
+          transactions: { added: 0, duplicates: 0, skippedAfterSeam: 0, skippedZero: 0, unreadable: {} },
+          matches: { created: 0, existing: 10 },
+        });
+        expect(await tally(org)).toEqual(before);
+      });
+
+      it('refuses to move the seam to before stored transactions: nothing is stored for the account in that run, said with codes, and the data is as it was', async () => {
+        const earlier = await mappingFor(dirA, 'one-earlier', '2026-01-01', (alpha) => (alpha['seamDate'] = '2025-03-20'));
+        const before = await tally(org);
+        const refusedRun = await cli(org, ['--bank-mapping', earlier, '--report', join(work, 'report-bank-seam.json')], { dir: dirA });
+        expect(refusedRun.code).toBe(3);
+        const applied = JSON.parse(await readFile(join(work, 'report-bank-seam.json'), 'utf8')).applied;
+        const reasons = applied.problems.map((problem: { reason: string }) => problem.reason);
+        expect(reasons).toContain('rejected:seam_in_use');
+        expect(reasons).toContain('bank_transactions_not_stored');
+        expect(applied.bank.statements).toEqual({ created: 0, existing: 0 });
+        expect((await bankAccountOf(org))?.seam_date).toBe('2025-09-10');
+        expect(await tally(org)).toEqual(before);
+        for (const secret of SECRETS) expect(refusedRun.out + refusedRun.err, secret).not.toContain(secret);
+      });
+    });
+
+    it('adds only the new transactions and their links when a newer export comes, and links entries of a year that was closed by that run', async () => {
+      const org = await bankOrg('Newer Export Org');
+      const one = await cli(org, ['--bank-mapping', await mappingFor(dirA, 'step1')], { dir: dirA, closedThrough: '2024' });
+      expect(one).toMatchObject({ code: 0, err: '' });
+      expect(await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [org.id])).toBe(5);
+      expect((await bankAccountOf(org))?.start_date).toBe('2025-01-01');
+      // 2025 is not closed yet: its transactions are stored, and are open to match
+      const bank = await bankAccountOf(org);
+      expect(((await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, state: 'open', limit: 100, order: 'oldest' }))['transactions'] as unknown[]).length).toBe(2);
+
+      const two = await cli(org, ['--bank-mapping', await mappingFor(dirB, 'step2'), '--report', join(work, 'report-bank-newer.json')], { dir: dirB, closedThrough: '2025' });
+      expect(two).toMatchObject({ code: 0, err: '' });
+      const applied = JSON.parse(await readFile(join(work, 'report-bank-newer.json'), 'utf8')).applied;
+      expect(applied.bank.statements).toEqual({ created: 1, existing: 0 });
+      expect(applied.bank.transactions).toEqual({ added: 1, duplicates: 6, skippedAfterSeam: 1, skippedZero: 0, unreadable: { bad_amount: 1 } });
+      expect(applied.bank.matches).toEqual({ created: 6, existing: 5 });
+      expect((await bankAccountOf(org))?.seam_date).toBe('2025-12-01');
+      expect(await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [org.id])).toBe(7);
+      expect(await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [org.id])).toBe(11);
+      expect(await count(`SELECT count(*) AS n FROM bank_statement WHERE organization_id = $1 AND status = 'imported'`, [org.id])).toBe(2);
+      expect(await rows(`SELECT year FROM fiscal_period WHERE organization_id = $1 AND status = 'closed' AND imported ORDER BY year`, [org.id])).toEqual([{ year: 2023 }, { year: 2024 }, { year: 2025 }]);
+      expect(await run(org, 'audit.verify')).toMatchObject({ intact: true });
+    });
+
+    it('finds a bank account that was there before by its IBAN, and leaves its name and start date alone', async () => {
+      const org = await bankOrg('Existing Bank Org');
+      const mine = (await run(org, 'bank_account.create', { name: 'Mein Girokonto', iban: BANK_IBAN, startDate: '2024-01-01' }))['bankAccount'];
+      const result = await cli(org, ['--bank-mapping', await mappingFor(dirA, 'existing')], { dir: dirA });
+      expect(result).toMatchObject({ code: 0, err: '' });
+      expect(await rows(`SELECT id, name, start_date::text AS start_date, seam_date::text AS seam_date FROM bank_account WHERE organization_id = $1`, [org.id])).toEqual([
+        { id: mine['id'], name: 'Mein Girokonto', start_date: '2024-01-01', seam_date: '2025-09-10' },
+      ]);
+      expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND source_kind = 'bank_account' AND target_id = $2`, [org.id, mine['id']])).toBe(1);
+    });
+
+    it('is the former result without a mapping: the check account is an imported, archived account, no bank account and no transaction exists', async () => {
+      const org = await bankOrg('No Mapping Org');
+      const result = await cli(org, ['--report', join(work, 'report-no-mapping.json')], { dir: dirA });
+      expect(result).toMatchObject({ code: 0, err: '' });
+      expect(await count(`SELECT count(*) AS n FROM bank_account WHERE organization_id = $1`, [org.id])).toBe(0);
+      expect(await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [org.id])).toBe(0);
+      expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1 AND origin = 'import' AND active = false`, [org.id])).toBe(9);
+      expect(JSON.parse(await readFile(join(work, 'report-no-mapping.json'), 'utf8')).problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+    });
+
+    it('refuses a mapping that leaves a check account undecided before anything is written', async () => {
+      const org = await bankOrg('Refused Mapping Org');
+      const template = join(work, 'refused-template.json');
+      expect((await cli(null, ['--dry-run', '--write-bank-mapping', template], { dir: dirA })).code).toBe(0);
+      const accountsBefore = await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1`, [org.id]);
+      const result = await cli(org, ['--bank-mapping', template], { dir: dirA });
+      expect(result.code).toBe(1);
+      expect(result.err).toContain('bank_mapping_undecided: 2');
+      for (const table of ['journal_entry', 'bank_account', 'import_run']) expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [org.id]), table).toBe(0);
+      expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1`, [org.id])).toBe(accountsBefore);
     });
   });
 });

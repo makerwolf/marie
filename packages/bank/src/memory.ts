@@ -201,6 +201,11 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     return created;
   }
 
+  async findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined> {
+    const found = this.#transactions.find((transaction) => transaction.bankAccountId === bankAccountId && transaction.dedupeKey === key);
+    return found === undefined ? undefined : { ...found };
+  }
+
   async getTransaction(id: string): Promise<BankTransactionRecord | undefined> {
     const found = this.#transactions.find((transaction) => transaction.id === id);
     return found === undefined ? undefined : { ...found };

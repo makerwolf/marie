@@ -82,6 +82,10 @@ export const REASONS = {
   file_content_shared: { disposition: 'flagged', text: 'Another voucher has exactly the same file; a file belongs to one receipt, so this voucher is imported without it.' },
   retention_capture_date_used: { disposition: 'flagged', text: 'The country module could not give a retention period for the date of the record; the file keeps the period of the day of the import. Needs the tax advisor.' },
   retention_already_expired: { disposition: 'flagged', text: 'The retention period given for the file had ended before the import.' },
+  // bank accounts and transactions (ADR-0022, section 5)
+  bank_mapping_missing: { disposition: 'flagged', text: 'The run has no bank mapping (--bank-mapping): the old bank transactions are not imported, and payments move the imported check accounts, as before.' },
+  bank_transactions_not_stored: { disposition: 'flagged', text: 'A command refused something while the transactions of a mapped check account were being stored (the seam date or the statement): nothing of that check account is stored in this run. Its entries are booked on the bank account anyway; run again once the cause is removed.' },
+  bank_match_transaction_missing: { disposition: 'flagged', text: 'The bank transaction of a payment is not stored (it lies after the seam date, could not be read, or its check account was not stored in this run): the entry is imported without a link to it.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
   dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },

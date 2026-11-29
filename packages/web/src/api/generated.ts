@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "47a2e08ca73292b6";
+export const GENERATED_COMMANDS_VERSION = "9cdaf933a37b6880";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2856,6 +2856,48 @@ export interface CommandTypes {
       created: boolean;
     };
   };
+  /** Make sure a payment account of another system has a bank account in MARIE, and remember which one (an external reference, source kind of the caller, target type bank_account). In this order: the bank account the reference names; else the existing bank account with the same IBAN (the reference is added to it); else a new bank account is created (name, IBAN, start date, as bank_account.create does, with its own ledger account for every one after the first). Asking again changes nothing. The seam date is not set here: set it with bank_account.update. The bank account and its ledger account are not imported accounts and are never archived by an import. */
+  "import.bank_account": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      name: string;
+      iban?: string | null;
+      startDate: string;
+    };
+    output: {
+      bankAccount: {
+        id: string;
+        name: string;
+        iban: string | null;
+        currency: string;
+        ledgerAccountId: string;
+        startDate: string;
+        seamDate: string | null;
+        csvMapping: {
+          [key: string]: unknown;
+        } | null;
+        active: boolean;
+        createdAt: string;
+      };
+      created: boolean;
+      foundBy: ("reference" | "iban") | null;
+    };
+  };
+  /** Link a bank transaction of an old system (found by its key sevdesk:<id> on the bank account) to an entry the import made (source type import), with the amount of the link: signed like the transaction, money in positive. Works for entries of closed years and for transactions before the start date of the bank account. Asking again for the same pair changes nothing (result existing). A transaction that was not stored (after the seam, unreadable) is result transaction_missing and nothing is written. The database refuses a link in the wrong direction, a link that covers more than the transaction or more than the entry moves on the bank account, and an entry that does not count. */
+  "import.bank_match": {
+    input: {
+      bankAccountId: string;
+      transactionKey: string;
+      entryId: string;
+      amount: number;
+    };
+    output: {
+      result: "created" | "existing" | "transaction_missing";
+    };
+  };
   /** Import one booking of another system as a posted entry (source type import) with an external reference. Lines are signed integer minor units and must balance; their tax information (rate, base, tax) is kept as the source had it under the tax code "imported" and feeds no filing. If the source booking was imported before, nothing changes. Posting into a closed year is refused. */
   "import.entry": {
     input: {
@@ -2925,7 +2967,7 @@ export interface CommandTypes {
         sourceKind: string;
         sourceId: string;
         sourceNumber: string | null;
-        targetType: "account" | "receipt" | "journal_entry";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -6733,6 +6775,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.bank_match": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.entry": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },

@@ -12,6 +12,9 @@ import { samplePdf, samplePng, sampleJpeg } from '@marie/files/testing';
 import { MANIFEST_FILE_NAME, MANIFEST_VERSION, type Manifest, type ManifestFile } from './manifest.js';
 import { RESOURCE_FILES, checkFileBytes, type ExportData, type FileCheck, type ResourceName } from './export-reader.js';
 
+/** The IBAN of the first check account of the synthetic export (valid check digits). */
+export const BANK_IBAN = 'AT483200000012345864';
+
 /** Values that must never show up in a report or on the console. */
 export const FIXTURE_SECRETS = [
   'Zzyzx Papier',
@@ -22,6 +25,9 @@ export const FIXTURE_SECRETS = [
   'Xyzzy Lieferant',
   'ATU99887766',
   'AT611904300234573201',
+  'AT483200000012345864',
+  'Plover Girokonto',
+  'Plover Verwendungszweck',
   'RN-2024-0042',
   'Bürobedarf Marke Foo',
   '5001',
@@ -60,21 +66,29 @@ export class ExportBuilder {
     return this;
   }
 
-  checkAccount(id: number, name: string): this {
-    this.resources.checkAccounts.push({ id: String(id), objectName: 'CheckAccount', name, type: 'offline', currency: 'EUR', surprise: [1, 2, 3] });
+  checkAccount(id: number, name: string, extra: { readonly iban?: string; readonly type?: string } = {}): this {
+    this.resources.checkAccounts.push({ id: String(id), objectName: 'CheckAccount', name, type: extra.type ?? 'offline', currency: 'EUR', ...(extra.iban !== undefined && { iban: extra.iban }), surprise: [1, 2, 3] });
     return this;
   }
 
-  transaction(id: number, checkAccount: number, valueDate: string): this {
+  /**
+   * A bank transaction as sevdesk exports it (the fields `packages/bank/src/sevdesk.ts` reads). `amount` is in cents and signed
+   * (a JSON number, as the real ones are; a string is written as given, for a row that cannot be read); the default is a
+   * payment of 1.00 out.
+   */
+  transaction(id: number, checkAccount: number, valueDate: string, options: { readonly amount?: number | string; readonly purpose?: string } = {}): this {
+    const amount = options.amount ?? -100;
     this.resources.checkAccountTransactions.push({
       id: String(id),
       objectName: 'CheckAccountTransaction',
       checkAccount: ref(checkAccount, 'CheckAccount'),
       valueDate: at(valueDate),
       entryDate: at(valueDate),
-      amount: '-1.00',
+      amount: typeof amount === 'number' ? amount / 100 : amount,
+      status: '100',
       payeePayerName: 'Xyzzy Lieferant',
       payeePayerAcctNo: 'AT611904300234573201',
+      paymtPurpose: options.purpose ?? 'Plover Verwendungszweck',
     });
     return this;
   }
@@ -234,12 +248,15 @@ export class ExportBuilder {
  * The small export that exercises every rule: see the comments for what each record is for. Cut-over 2026-01-01,
  * years up to 2025 closed; years 2023 to 2025.
  */
-export function syntheticExport(): SyntheticExport {
+export function syntheticExport(extend?: (builder: ExportBuilder) => void): SyntheticExport {
   const b = new ExportBuilder();
   b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Quux Beratung', '4000').accountingType(103, 'Plugh Reisen', '7000');
-  b.checkAccount(201, 'Fixture Bank Alpha').checkAccount(202, 'Fixture Cash Desk');
-  b.transaction(301, 201, '2024-03-10').transaction(302, 201, '2025-03-20').transaction(303, 202, '2025-02-01').transaction(304, 201, '2024-05-10').transaction(305, 201, '2024-06-12');
-  b.transaction(306, 201, '2026-01-15').transaction(307, 201, '2023-11-05');
+  b.checkAccount(201, 'Fixture Bank Alpha', { iban: BANK_IBAN, type: 'online' }).checkAccount(202, 'Fixture Cash Desk');
+  // each transaction is as large as the payment links to it (301 also covers a link that is refused); 309 cannot be read
+  b.transaction(301, 201, '2024-03-10', { amount: -21800 }).transaction(302, 201, '2025-03-20', { amount: 120000 }).transaction(303, 202, '2025-02-01', { amount: 60000 });
+  b.transaction(304, 201, '2024-05-10', { amount: -3100 }).transaction(305, 201, '2024-06-12', { amount: -9830 });
+  b.transaction(306, 201, '2026-01-15', { amount: -1800 }).transaction(307, 201, '2023-11-05', { amount: -6000 });
+  b.transaction(308, 201, '2025-09-10', { amount: -600 }).transaction(309, 201, '2025-07-10', { amount: 'not a number' });
   const pdf = (salt: string) => samplePdf(salt);
 
   // 2023: one voucher paid in full
@@ -302,7 +319,7 @@ export function syntheticExport(): SyntheticExport {
 
   // dated in 2025, paid half in 2025 and half after the cut-over: imported with the first payment, flagged
   b.voucher({ id: 5020, date: '2025-09-01', status: '750', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5020') });
-  b.link({ object: 'Voucher', documentId: 5020, transaction: 302, amount: 600, date: '2025-09-10' });
+  b.link({ object: 'Voucher', documentId: 5020, transaction: 308, amount: 600, date: '2025-09-10' });
   b.link({ object: 'Voucher', documentId: 5020, transaction: 306, amount: 600, date: '2026-01-15' });
 
   // files: none at all, referenced but not in the export, the same bytes as another voucher, not a document (all paid, so they are imported)
@@ -313,12 +330,13 @@ export function syntheticExport(): SyntheticExport {
   b.voucher({ id: 5018, date: '2025-07-03', positions: [{ account: 101, rate: 20, net: 1000 }], file: pdf('v5001') });
   b.link({ object: 'Voucher', documentId: 5018, transaction: 301, amount: 1200, date: '2025-07-10' });
   b.voucher({ id: 5019, date: '2025-07-04', positions: [{ account: 101, rate: 20, net: 1000 }], file: new TextEncoder().encode('<html>not a document</html>') });
-  b.link({ object: 'Voucher', documentId: 5019, transaction: 301, amount: 1200, date: '2025-07-10' });
+  b.link({ object: 'Voucher', documentId: 5019, transaction: 309, amount: 1200, date: '2025-07-10' });
 
   // links that point nowhere or at something else
   b.link({ object: 'Voucher', documentId: 424242, transaction: 301, amount: 100, date: '2025-01-01' });
   b.link({ object: 'CreditNote', documentId: 1, transaction: 301, amount: 100, date: '2025-01-01' });
 
+  extend?.(b);
   const exported = b.build();
   // a record that the paginated export listed twice
   exported.resources.vouchers.push(structuredClone(exported.resources.vouchers[0]));

@@ -303,7 +303,7 @@ export interface ExternalReferenceTable {
   source_kind: string;
   source_id: string;
   source_number: string | null;
-  target_type: 'account' | 'receipt' | 'journal_entry';
+  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account';
   target_id: string;
   import_run_id: string | null;
   created_at: Created;

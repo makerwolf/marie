@@ -12,6 +12,24 @@ export interface Created {
   readonly existing: number;
 }
 
+/** What the run did about the old bank transactions (only when a bank mapping was given). Counts only. */
+export interface AppliedBank {
+  readonly accounts: Created;
+  /** Statements of the old system's transaction file: one per mapped check account. `existing`: imported by an earlier run. */
+  readonly statements: Created;
+  /** The sums of the results of the statement imports of this run. */
+  readonly transactions: {
+    readonly added: number;
+    readonly duplicates: number;
+    readonly skippedAfterSeam: number;
+    readonly skippedZero: number;
+    /** Rows that could not be read, by reason (`no_id`, `no_date`, `bad_date`, `bad_amount`, `wrong_currency`). */
+    readonly unreadable: Readonly<Record<string, number>>;
+  };
+  /** Links between a stored transaction and an entry. */
+  readonly matches: Created;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -21,6 +39,7 @@ export interface AppliedSummary {
   readonly accountsArchived: number;
   readonly yearsClosed: readonly number[];
   readonly yearsLeftOpen: readonly number[];
+  readonly bank?: AppliedBank;
   readonly problems: readonly ProblemCount[];
 }
 
@@ -41,6 +60,8 @@ export interface ImportReport {
     readonly entryLines: number;
     readonly years: readonly YearSummary[];
     readonly yearsToClose: readonly number[];
+    /** Only with a bank mapping: the check accounts that become bank accounts, and the entries that move the bank's ledger account. */
+    readonly bank?: { readonly accounts: number; readonly entries: number };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -75,6 +96,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
       yearsToClose: plan.closeYears,
+      ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
     ...(applied !== undefined && { applied }),
@@ -105,6 +127,7 @@ export function formatReport(report: ImportReport): string {
       `    ${year.year} ${year.mode === 'closed' ? 'closed' : 'open (not imported yet)'}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries${later}`,
     );
   }
+  if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');
   if (report.applied !== undefined) {
     const applied = report.applied;
@@ -113,6 +136,17 @@ export function formatReport(report: ImportReport): string {
     lines.push(`  accounts: ${applied.accounts.created} created, ${applied.accounts.existing} already there, ${applied.accountsArchived} archived`);
     lines.push(`  receipts: ${applied.receipts.created} created, ${applied.receipts.existing} already there, ${applied.receiptsWithFileStored} files stored`);
     lines.push(`  entries: ${applied.entries.created} created, ${applied.entries.existing} already there`);
+    if (applied.bank !== undefined) {
+      const bank = applied.bank;
+      const unreadable = Object.entries(bank.transactions.unreadable).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(`  bank accounts: ${bank.accounts.created} created, ${bank.accounts.existing} already there`);
+      lines.push(`  bank statements: ${bank.statements.created} imported, ${bank.statements.existing} already there`);
+      lines.push(
+        `  bank transactions: ${bank.transactions.added} added, ${bank.transactions.duplicates} duplicates, ${bank.transactions.skippedAfterSeam} after the seam, ${bank.transactions.skippedZero} of amount 0` +
+          `${unreadable.length === 0 ? '' : `, unreadable: ${unreadable.join(', ')}`}`,
+      );
+      lines.push(`  bank matches: ${bank.matches.created} created, ${bank.matches.existing} already there`);
+    }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }
   lines.push('');

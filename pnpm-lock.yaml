@@ -410,6 +410,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@marie/bank':
+        specifier: workspace:*
+        version: link:../bank
       '@marie/country-api':
         specifier: workspace:*
         version: link:../country-api

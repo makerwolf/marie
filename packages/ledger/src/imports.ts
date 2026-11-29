@@ -19,12 +19,13 @@
 import { defineCommand, storeKey, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { balancedPerCurrency } from './balance.js';
-import { LEDGER_STORE } from './repository.js';
+import { bankAccountOutput, createBankAccountRecord, normalizeIban } from './bank-account.js';
+import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from './repository.js';
 
 /** The tax code of every line of an imported entry. No country module has it, so no filing can pick the line up. */
 export const IMPORTED_TAX_CODE = 'imported';
 
-export type ImportTargetType = 'account' | 'receipt' | 'journal_entry';
+export type ImportTargetType = 'account' | 'receipt' | 'journal_entry' | 'bank_account';
 export type ImportRunStatus = 'running' | 'completed' | 'failed' | 'abandoned';
 
 export interface ImportRun {
@@ -106,7 +107,7 @@ const referenceOutput = z.object({
   sourceKind: z.string(),
   sourceId: z.string(),
   sourceNumber: z.string().nullable(),
-  targetType: z.enum(['account', 'receipt', 'journal_entry']),
+  targetType: z.enum(['account', 'receipt', 'journal_entry', 'bank_account']),
   targetId: id,
 });
 
@@ -220,6 +221,51 @@ export function registerImportCommands(registry: CommandRegistry): void {
           importRunId: input.runId ?? null,
         });
         return { id: account.id, created: true };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import.bank_account',
+      description:
+        'Make sure a payment account of another system has a bank account in MARIE, and remember which one (an external reference, source kind of the caller, target type bank_account). ' +
+        'In this order: the bank account the reference names; else the existing bank account with the same IBAN (the reference is added to it); else a new bank account is created (name, IBAN, start date, as bank_account.create does, with its own ledger account for every one after the first). ' +
+        'Asking again changes nothing. The seam date is not set here: set it with bank_account.update. The bank account and its ledger account are not imported accounts and are never archived by an import.',
+      input: z.object({
+        runId: id.optional(),
+        sourceSystem: name,
+        sourceKind: name,
+        sourceId,
+        name: z.string().min(1).max(200),
+        iban: z.string().max(60).nullable().optional(),
+        startDate: isoDate,
+      }),
+      output: z.object({ bankAccount: bankAccountOutput, created: z.boolean(), foundBy: z.enum(['reference', 'iban']).nullable() }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const imports = repository(context);
+        const banks = context.tx.get(BANK_ACCOUNT_STORE);
+        const existing = await imports.findReference(input);
+        if (existing !== undefined) {
+          const found = await banks.get(existing.targetId);
+          if (found === undefined) throw new LedgerError('unknown_bank_account', 'The bank account of this reference does not exist.');
+          return { bankAccount: bankAccountOutput.parse(found), created: false, foundBy: 'reference' as const };
+        }
+        const iban = input.iban === null || input.iban === undefined || input.iban.trim() === '' ? null : normalizeIban(input.iban);
+        const sameIban = iban === null ? undefined : (await banks.list()).find((account) => account.iban === iban);
+        let target = sameIban;
+        if (target === undefined) target = (await createBankAccountRecord(context, { name: input.name, iban, startDate: input.startDate, seamDate: null })).account;
+        await imports.addReference({
+          sourceSystem: input.sourceSystem,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          targetType: 'bank_account',
+          targetId: target.id,
+          importRunId: input.runId ?? null,
+        });
+        return { bankAccount: bankAccountOutput.parse(target), created: sameIban === undefined, foundBy: sameIban === undefined ? null : ('iban' as const) };
       },
     }),
   );

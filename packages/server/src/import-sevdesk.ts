@@ -12,20 +12,25 @@
  *
  * Console output and report hold reason codes, record kinds, field names, counts and year labels only.
  */
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createDatabase, createPool, describeSchemaCheck, organizationExists } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import {
+  BankMappingError,
   PlanOptionsError,
   applyPlan,
   buildReport,
+  bankMappingTemplateFromDirectory,
   buildTotals,
+  formatBankMappingProblems,
   formatReport,
   formatManifestProblems,
   planFromDirectory,
+  readTransactionFile,
   readVoucherFile,
   totalsRowCount,
   totalsToCsv,
@@ -47,6 +52,10 @@ export interface CliOptions {
   readonly dryRun: boolean;
   readonly report: string | undefined;
   readonly totals: string | undefined;
+  /** Write a template of the bank mapping here (needs --dry-run). */
+  readonly writeBankMapping: string | undefined;
+  /** Read the bank mapping from here. */
+  readonly bankMapping: string | undefined;
   readonly assumeBaseCurrency: boolean;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
@@ -74,6 +83,13 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --report <file>                  also write the report (counts and reason codes only) as JSON
   --totals <file>                  write the sums per year for reconciliation: <file> as CSV and <file>.json. They hold AMOUNTS
                                    of the account, so the path must be ignored by git (or outside any repository); mode 0600
+  --write-bank-mapping <file>      with --dry-run: write a template that lists every check account of the export (id, name, IBAN, type, number and dates
+                                   of its transactions before --until) and the fields to fill in: target ("bank_account", "none"), the bank account (name, IBAN) and the
+                                   seam date. It holds names and IBANs of real accounts: the path must be ignored by git (or outside any repository), mode 0600,
+                                   an existing file is not overwritten, and nothing of it goes to the console or the report
+  --bank-mapping <file>            read the filled-in mapping: each mapped check account becomes a bank account of MARIE, its transactions are stored (up to its seam
+                                   date) and its payments are linked to them. Refused as a whole when a check account with transactions or payments is undecided, an id
+                                   is unknown, a seam is missing, not before --until or later than the last transaction. Without it nothing of the old bank transactions is imported
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -88,7 +104,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -118,6 +134,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     if (closedThrough < 2000) throw new UsageError('--closed-through must be a year from 2000 on, or "none".');
     if (`${closedThroughText}-12-31` >= until) throw new UsageError('--closed-through: 31 December of that year must lie before --until; a year that is not over cannot be imported as closed.');
   }
+  if (values.has('--write-bank-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-bank-mapping needs --dry-run: the template is written before anything is imported.');
+  if (values.has('--write-bank-mapping') && values.has('--bank-mapping')) throw new UsageError('--write-bank-mapping and --bank-mapping are two steps: write the template, fill it in, then run with --bank-mapping.');
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -129,6 +147,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     dryRun: flags.has('--dry-run'),
     report: values.get('--report'),
     totals: values.get('--totals'),
+    writeBankMapping: values.get('--write-bank-mapping'),
+    bankMapping: values.get('--bank-mapping'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
@@ -174,6 +194,18 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     return 2;
   }
 
+  // The mapping template holds names and IBANs of the account: the same guards as for the totals, and a file that is there is kept.
+  if (options.writeBankMapping !== undefined) {
+    if (!mayWriteSecrets(options.writeBankMapping)) {
+      deps.err('Refusing to write the bank mapping template: it holds names and IBANs of the account, so the file must be git-ignored (or outside any git repository).\n');
+      return 2;
+    }
+    if (existsSync(options.writeBankMapping)) {
+      deps.err('Refusing to write the bank mapping template: the file exists already and is not overwritten. Choose another path or remove it yourself.\n');
+      return 2;
+    }
+  }
+
   // The seal comes first: nothing of the export is read before it is known that it is unchanged.
   const manifest = await verifyManifest(options.exportDir);
   let manifestSha256: string | undefined;
@@ -193,9 +225,36 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     deps.out(`Manifest: ok (${manifest.fileCount} files unchanged since they were fetched).\n`);
   }
 
+  if (options.writeBankMapping !== undefined) {
+    try {
+      const template = await bankMappingTemplateFromDirectory(options.exportDir, options.until);
+      await mkdir(dirname(resolve(options.writeBankMapping)), { recursive: true });
+      await writeFile(options.writeBankMapping, `${JSON.stringify(template, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+      await chmod(options.writeBankMapping, 0o600);
+      // nothing of the template goes to the console
+      deps.out(`Bank mapping template written: ${template.checkAccounts.length} check accounts to decide.\n`);
+    } catch (error) {
+      deps.err(`The bank mapping template could not be written (${describeError(error)}).\n`);
+      return 1;
+    }
+  }
+
+  let bankMapping: unknown;
+  if (options.bankMapping !== undefined) {
+    try {
+      bankMapping = JSON.parse(await readFile(options.bankMapping, 'utf8'));
+    } catch {
+      deps.err('Refusing the bank mapping: bank_mapping_unreadable: 1 (the file cannot be read or is not JSON).\n');
+      return 1;
+    }
+  } else {
+    manifestProblems.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+  }
+
   let plan: ImportPlan;
   try {
     plan = await planFromDirectory(options.exportDir, {
+      ...(bankMapping !== undefined && { bankMapping }),
       cutover: options.until,
       closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
@@ -203,6 +262,10 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024),
     });
   } catch (error) {
+    if (error instanceof BankMappingError) {
+      deps.err(`Refusing the bank mapping (${formatBankMappingProblems(error.problems)}). Nothing was imported; fix the file and run again.\n`);
+      return 1;
+    }
     deps.err(error instanceof PlanOptionsError ? `${error.message}\n` : `The export could not be read (${describeError(error)}).\n`);
     return 1;
   }
@@ -280,6 +343,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       {
         execute: (name, input) => executor.execute(name, input, context()),
         readFile: (name) => readVoucherFile(options.exportDir, name),
+        readTransactionFile: () => readTransactionFile(options.exportDir),
       },
       { log: (line) => deps.out(`${line}\n`), manifestSha256 },
     );

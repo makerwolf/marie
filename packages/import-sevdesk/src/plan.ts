@@ -19,11 +19,15 @@ import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo,
 export const SOURCE_SYSTEM = 'sevdesk';
 /** Booking accounts are created once per direction: an accounting type used for expenses and for revenue gives two. */
 export type Direction = 'expense' | 'income';
-export type AccountSourceKind = 'booking_account' | 'check_account' | 'technical_account';
+/**
+ * `bank_ledger` is never the kind of a planned account: it names the ledger account of the bank account that a mapped
+ * check account was given (see `applyBankMapping`); the runner resolves it when it has made or found the bank account.
+ */
+export type AccountSourceKind = 'booking_account' | 'check_account' | 'technical_account' | 'bank_ledger';
 
 export interface AccountRef {
   readonly kind: AccountSourceKind;
-  /** Booking accounts: `<accounting type id>:<direction>`. Check accounts: the id. Technical accounts: a fixed name. */
+  /** Booking accounts: `<accounting type id>:<direction>`. Check accounts and their bank ledger accounts: the id. Technical accounts: a fixed name. */
   readonly id: string;
 }
 export const refKey = (ref: AccountRef): string => `${ref.kind}:${ref.id}`;
@@ -85,6 +89,20 @@ export interface PlannedEntry {
   readonly lines: readonly PlannedEntryLine[];
   /** The voucher id of the receipt that carries the lines, if the entry belongs to a voucher. */
   readonly receiptSourceId: string | null;
+  /** The bank transaction of the payment link and its check account, when both are in the export; null otherwise. */
+  readonly payment: { readonly checkAccountId: string; readonly transactionId: string } | null;
+}
+
+/** A check account the person mapped to a bank account of MARIE (see `bank-mapping.ts`). */
+export interface PlannedBankAccount {
+  /** The id of the check account in the export; also the source id of the external reference. */
+  readonly checkAccountId: string;
+  readonly name: string;
+  readonly iban: string | null;
+  /** The last day of the old system's transactions on this account. */
+  readonly seamDate: string;
+  /** For a bank account that has to be made: the first of January after the closed years, else the earliest transaction. */
+  readonly startDate: string;
 }
 
 /**
@@ -131,6 +149,10 @@ export interface ImportPlan {
   /** Years after the last closed year, up to the year of the last day before the cut-over: recognised and counted, not imported yet. */
   readonly openYears: readonly number[];
   readonly accounts: readonly PlannedAccount[];
+  /** Whether a bank mapping was applied (see `applyBankMapping`); without one the old bank transactions are not imported. */
+  readonly bankMapping: boolean;
+  /** The bank accounts of the mapping (empty without one): their check accounts have no planned account, their payments move the bank's ledger account. */
+  readonly bankAccounts: readonly PlannedBankAccount[];
   readonly receipts: readonly PlannedReceipt[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
@@ -517,6 +539,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       readonly counter: AccountRef | null;
       /** The check account could not be resolved from the link. */
       readonly unresolved: boolean;
+      /** The transaction of the link, when its check account is known. */
+      readonly bankTransaction: { readonly checkAccountId: string; readonly transactionId: string } | null;
     }
     const payments: Payment[] = [];
     const links = linksByDocument.get(`${doc.kind}:${doc.id}`) ?? [];
@@ -534,6 +558,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           date: link.bookingDate ?? transaction?.valueDate,
           counter: resolved ? { kind: 'check_account', id: checkAccountId } : null,
           unresolved: !resolved,
+          bankTransaction: resolved && link.transactionId !== null ? { checkAccountId, transactionId: link.transactionId } : null,
         });
       }
       const linked = links.reduce((sum, link) => sum + Math.abs(parseMinorUnits(link.amount) ?? 0), 0);
@@ -552,6 +577,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         date: doc.row['payDate'],
         counter: null,
         unresolved: false,
+        bankTransaction: null,
       });
       local.add('payment_without_link', 'payment');
     }
@@ -635,6 +661,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         description: clip(doc.description, 500) ?? 'Imported payment',
         lines,
         receiptSourceId: doc.receiptSourceId,
+        payment: payment.bankTransaction,
       });
     }
     return { entries: result, local, laterPayments: later, zeroTotal: false };
@@ -866,6 +893,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     closedThroughYear: closedThrough,
     openYears,
     accounts: [...accounts.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    bankMapping: false,
+    bankAccounts: [],
     receipts,
     entries,
     closeYears,
