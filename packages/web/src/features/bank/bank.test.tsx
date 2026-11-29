@@ -309,6 +309,37 @@ describe('matching', () => {
     expect(within(screen.getByTestId('tx-links')).getByRole('link', { name: 'Rechnung RE-2026-0001' })).toHaveAttribute('href', '/invoices/inv-1');
   });
 
+  it('sends a typed part amount with an invoice, refuses a wrong one, and sends nothing extra when the field is empty', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [SUGGESTION] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.match': () => ok({ transaction: transaction({ state: 'drafted', matchedAmount: 5_000, openAmount: 7_000 }), entry: ENTRY, warnings: [] }),
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const suggestions = await screen.findByTestId('suggestions');
+    const assign = within(suggestions).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' });
+    const field = screen.getByLabelText('Teilzahlung (optional)');
+    await user.type(field, '120,01');
+    expect(await screen.findByText(/mehr als der Rest dieser Transaktion/u)).toBeInTheDocument();
+    expect(assign).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, '0');
+    expect(await screen.findByText('Der Betrag muss größer als 0 sein.')).toBeInTheDocument();
+    expect(assign).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, '50,00');
+    expect(assign).toBeEnabled();
+    await user.click(assign);
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { invoiceId: 'inv-1', amount: 5_000 } });
+  });
+
   it('shows the actions of a prepared transaction again when it is opened later, and discards the draft', async () => {
     let discarded = false;
     const link = { entryId: 'e-draft', entryStatus: 'draft', amount: 12_000, invoice: null, receiptId: 'r-1', createdAt: '2026-03-06T08:00:00.000Z', createdBy: { type: 'agent', id: 'ag-1' } };
