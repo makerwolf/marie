@@ -1,0 +1,36 @@
+/* The overview: four plain sections under each other, tables for the figures. */
+.sections {
+  max-width: 52rem;
+}
+
+/* One fact as a term and its figure on one line. */
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.facts dt {
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The line that sums up a table stands out by weight only. */
+.result th,
+.result td {
+  font-weight: 600;
+}

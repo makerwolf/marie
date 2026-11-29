@@ -1,0 +1,276 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { pendingListQuery } from '../../api/pending';
+import type { CommandOutput } from '../../api/client';
+import { useCommandQuery, useSession } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
+import styles from './Overview.module.css';
+
+type Overview = CommandOutput<'overview.get'>;
+
+/** One row of the list of what waits: a link to the list, and how many. A count of zero is shown quietly. */
+function TodoRow({ count, children }: { count: number; children: ReactNode }) {
+  return (
+    <tr data-zero={count === 0}>
+      <th scope="row">{children}</th>
+      <td className={count === 0 ? 'num muted' : 'num'}>{count}</td>
+    </tr>
+  );
+}
+
+function TodoSection({ todo, approvals }: { todo: Overview['todo']; approvals: number | undefined }) {
+  const { t } = useI18n();
+  const counts = [todo.receiptsToReview, todo.receiptsToBook, todo.bankOpen, todo.bankDrafted, todo.journalDrafts, approvals].filter((count): count is number => count !== null && count !== undefined);
+  const nothing = counts.every((count) => count === 0);
+  return (
+    <section aria-labelledby="overview-todo" className="stack-sm">
+      <h2 id="overview-todo">{t('overview.todo.title')}</h2>
+      {nothing ? (
+        <p>{t('overview.todo.empty')}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">{t('overview.todo.caption')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.todo.col.item')}</th>
+                <th scope="col" className="num">
+                  {t('overview.todo.col.count')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {todo.receiptsToReview !== null && (
+                <TodoRow count={todo.receiptsToReview}>
+                  <Link to="/receipts">{t('overview.todo.receiptsToReview')}</Link>
+                </TodoRow>
+              )}
+              {todo.receiptsToBook !== null && (
+                <TodoRow count={todo.receiptsToBook}>
+                  <Link to="/receipts" search={{ status: 'ready' }}>
+                    {t('overview.todo.receiptsToBook')}
+                  </Link>
+                </TodoRow>
+              )}
+              {todo.bankOpen !== null && (
+                <TodoRow count={todo.bankOpen}>
+                  <Link to="/bank">{t('overview.todo.bankOpen')}</Link>
+                </TodoRow>
+              )}
+              {todo.bankDrafted !== null && (
+                <TodoRow count={todo.bankDrafted}>
+                  <Link to="/bank" search={{ state: 'drafted' }}>
+                    {t('overview.todo.bankDrafted')}
+                  </Link>
+                </TodoRow>
+              )}
+              <TodoRow count={todo.journalDrafts}>
+                <Link to="/journal" search={{ status: 'draft' }}>
+                  {t('overview.todo.journalDrafts')}
+                </Link>
+              </TodoRow>
+              {approvals !== undefined && (
+                <TodoRow count={approvals}>
+                  <Link to="/approvals">{t('overview.todo.approvals')}</Link>
+                </TodoRow>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function VatSection({ vat, currency }: { vat: Overview['vat']; currency: string }) {
+  const i18n = useI18n();
+  const { t, money, date } = i18n;
+  return (
+    <section aria-labelledby="overview-vat" className="stack-sm">
+      <h2 id="overview-vat">{t('overview.vat.title')}</h2>
+      <dl className={styles['facts']}>
+        <div>
+          <dt>{vat.position < 0 ? t('overview.vat.credit') : t('overview.vat.owed')}</dt>
+          <dd className="num">{money(Math.abs(vat.position), currency)}</dd>
+        </div>
+      </dl>
+      <p className="muted">{t('overview.vat.hint')}</p>
+      {vat.periods.length === 0 ? (
+        <p className="muted">{t('overview.vat.noPeriods')}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">{t('overview.vat.caption')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.vat.col.period')}</th>
+                <th scope="col">{t('overview.vat.col.due')}</th>
+                <th scope="col">{t('overview.vat.col.state')}</th>
+                <th scope="col" className="num">
+                  {t('overview.vat.col.payable')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {vat.periods.map((row) => {
+                const ref = refOf(row.period);
+                const name = periodName(i18n, ref, row.from);
+                return (
+                  <tr key={row.from} data-state={row.state}>
+                    <th scope="row">
+                      <Link to="/vat/$kind/$year/$number" params={periodParams(ref)} aria-label={t('overview.vat.periodLink', { period: name })}>
+                        {name}
+                      </Link>
+                    </th>
+                    <td>
+                      {row.dueDate === null ? (
+                        <span className="muted">–</span>
+                      ) : (
+                        <>
+                          {date(row.dueDate)}
+                          {row.overdue && (
+                            <>
+                              {' '}
+                              <span className="status status-r-rejected">{t('vat.overdue')}</span>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      <VatState state={row.state} />
+                    </td>
+                    <td className="num">
+                      {row.payable === null || row.state === 'empty' ? <span className="muted">–</span> : row.payable < 0 ? t('vat.payable.credit', { amount: money(-row.payable, currency) }) : money(row.payable, currency)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p>
+        <Link to="/vat">{t('overview.vat.link')}</Link>
+      </p>
+    </section>
+  );
+}
+
+function InvoicesSection({ invoices, currency }: { invoices: NonNullable<Overview['invoices']>; currency: string }) {
+  const { t, money } = useI18n();
+  return (
+    <section aria-labelledby="overview-invoices" className="stack-sm">
+      <h2 id="overview-invoices">{t('overview.invoices.title')}</h2>
+      <div className="table-wrap">
+        <table>
+          <caption className="visually-hidden">{t('overview.invoices.caption')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('overview.invoices.col.what')}</th>
+              <th scope="col" className="num">
+                {t('overview.invoices.col.count')}
+              </th>
+              <th scope="col" className="num">
+                {t('overview.invoices.col.amount')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-zero={invoices.openCount === 0}>
+              <th scope="row">
+                <Link to="/invoices">{t('overview.invoices.open')}</Link>
+              </th>
+              <td className={invoices.openCount === 0 ? 'num muted' : 'num'}>{invoices.openCount}</td>
+              <td className={invoices.openCount === 0 ? 'num muted' : 'num'}>{money(invoices.openAmount, currency)}</td>
+            </tr>
+            <tr data-zero={invoices.overdueCount === 0}>
+              <th scope="row">
+                <Link to="/invoices" search={{ tab: 'overdue' }}>
+                  {t('overview.invoices.overdue')}
+                </Link>
+              </th>
+              <td className={invoices.overdueCount === 0 ? 'num muted' : 'num'}>{invoices.overdueCount}</td>
+              <td className={invoices.overdueCount === 0 ? 'num muted' : 'num'}>{money(invoices.overdueAmount, currency)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {invoices.otherCurrencies > 0 && <p className="muted">{t('overview.invoices.otherCurrencies', { count: invoices.otherCurrencies })}</p>}
+    </section>
+  );
+}
+
+function YearSection({ profit, currency }: { profit: Overview['profit']; currency: string }) {
+  const { t, money, date } = useI18n();
+  return (
+    <section aria-labelledby="overview-year" className="stack-sm">
+      <h2 id="overview-year">{t('overview.year.title')}</h2>
+      <p className="muted">{t('overview.year.period', { from: date(profit.from), to: date(profit.to) })}</p>
+      <div className="table-wrap">
+        <table>
+          <caption className="visually-hidden">{t('overview.year.caption')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('overview.year.col.what')}</th>
+              <th scope="col" className="num">
+                {t('overview.year.col.amount')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{t('overview.year.income')}</th>
+              <td className="num">{money(profit.income, currency)}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('overview.year.expenses')}</th>
+              <td className="num">{money(profit.expenses, currency)}</td>
+            </tr>
+            <tr className={styles['result']}>
+              <th scope="row">{t('overview.year.result')}</th>
+              <td className={profit.result < 0 ? 'num neg' : 'num'}>{money(profit.result, currency)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">{t('overview.year.hint')}</p>
+      <p>
+        <Link to="/journal">{t('overview.year.link')}</Link>
+      </p>
+    </section>
+  );
+}
+
+/** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request. */
+export function OverviewPage() {
+  const { t } = useI18n();
+  const session = useSession();
+  const overview = useCommandQuery('overview.get', {}, { staleTime: 0 });
+  // Approvals are the agents' requests to this person: they come from their own endpoint, not from the books. A failure here only leaves the row out.
+  const approvals = useQuery({ ...pendingListQuery, enabled: session.organization.role !== 'accountant_readonly' });
+  const data = overview.data;
+  return (
+    <>
+      <PageHeader title={t('overview.title')} lead={t('overview.lead')} />
+      {overview.isError && <ErrorNotice error={overview.error} />}
+      {overview.isPending && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {data !== undefined && (
+        <div className={`stack-lg ${styles['sections']}`}>
+          <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} />
+          <VatSection vat={data.vat} currency={data.currency} />
+          {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}
+          <YearSection profit={data.profit} currency={data.currency} />
+        </div>
+      )}
+    </>
+  );
+}

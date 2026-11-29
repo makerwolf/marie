@@ -75,9 +75,9 @@ function EmptyState({ filtered }: { filtered: boolean }) {
   );
 }
 
-export function JournalList() {
+export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusFilter } = {}) {
   const { t } = useI18n();
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const filterId = useId();
   const query = useInfiniteQuery({
     queryKey: ['command', 'journal.list', 'pages', status],

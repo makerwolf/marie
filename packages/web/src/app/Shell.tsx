@@ -30,7 +30,7 @@ function OrganizationSwitcher() {
     mutationFn: (organizationId: string) => authApi.switchOrganization(organizationId),
     onSuccess: async (next) => {
       updater.set(next);
-      await navigate({ to: '/journal' });
+      await navigate({ to: '/' });
     },
   });
   const current = session.organization;
@@ -211,7 +211,7 @@ function ShellFrame() {
           <ul>
             {items.map((item, index) => (
               <li key={item.id} className={index > 0 && items[index - 1]?.group !== item.group ? styles['groupStart'] : undefined}>
-                <Link to={item.to} className={styles['link']} activeProps={{ className: `${styles['link']} ${styles['active']}` }}>
+                <Link to={item.to} activeOptions={{ exact: item.to === '/' }} className={styles['link']} activeProps={{ className: `${styles['link']} ${styles['active']}` }}>
                   <Icon name={item.icon} />
                   <span>{t(item.label)}</span>
                   {item.id === 'approvals' && <ApprovalsBadge />}

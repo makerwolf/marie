@@ -12,11 +12,13 @@ import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
 import { vatDe } from './messages-vat-de';
 import { bankDe } from './messages-bank-de';
+import { overviewDe } from './messages-overview-de';
 
 export const de = {
   ...receiptsDe,
   ...vatDe,
   ...bankDe,
+  ...overviewDe,
   ...agentsDe,
   ...invoicesDe,
   ...estimatesDe,

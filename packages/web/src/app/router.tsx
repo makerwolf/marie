@@ -22,6 +22,7 @@ import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
+import { OverviewPage } from '../features/overview/OverviewPage';
 import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
@@ -161,11 +162,11 @@ const startRoute = createRoute({
   beforeLoad: async ({ context, location }) => {
     const session = await loadSession(context.queryClient);
     if (session === undefined) throw redirect({ to: '/sign-in', search: { redirect: location.href } });
-    if (!(await needsOrganizationStart(context.queryClient, session))) throw redirect({ to: '/journal' });
+    if (!(await needsOrganizationStart(context.queryClient, session))) throw redirect({ to: '/' });
   },
   component: function StartRoute() {
     const navigate = useNavigate();
-    return <OrganizationStartPage onDone={() => void navigate({ to: '/journal' })} />;
+    return <OrganizationStartPage onDone={() => void navigate({ to: '/' })} />;
   },
 });
 
@@ -187,7 +188,7 @@ const appRoute = createRoute({
   notFoundComponent: NotFound,
 });
 
-const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/journal' }); } });
+const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: OverviewPage });
 
 const receiptsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -339,7 +340,15 @@ const vatPeriodRoute = createRoute({
     return <VatPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
   },
 });
-const journalRoute = createRoute({ getParentRoute: () => appRoute, path: 'journal', component: JournalList });
+const journalRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'journal',
+  validateSearch: (search: Record<string, unknown>): { status?: 'draft' } => (search['status'] === 'draft' ? { status: 'draft' } : {}),
+  component: function JournalRoute() {
+    const { status } = journalRoute.useSearch();
+    return <JournalList initialStatus={status ?? 'all'} />;
+  },
+});
 const journalEntryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal/$entryId',
