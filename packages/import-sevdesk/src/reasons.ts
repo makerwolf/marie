@@ -86,6 +86,13 @@ export const REASONS = {
   bank_mapping_missing: { disposition: 'flagged', text: 'The run has no bank mapping (--bank-mapping): the old bank transactions are not imported, and payments move the imported check accounts, as before.' },
   bank_transactions_not_stored: { disposition: 'flagged', text: 'A command refused something while the transactions of a mapped check account were being stored (the seam date or the statement): nothing of that check account is stored in this run. Its entries are booked on the bank account anyway; run again once the cause is removed.' },
   bank_match_transaction_missing: { disposition: 'flagged', text: 'The bank transaction of a payment is not stored (it lies after the seam date, could not be read, or its check account was not stored in this run): the entry is imported without a link to it.' },
+  // the plan for open years (ADR-0022, section 3; only with an account mapping)
+  open_year_outside_knowledge: { disposition: 'flagged', text: 'The country module has no verified rules for every day of an open year (or for the date of a document): nothing of that year is planned as a receipt; its documents keep their reasons.' },
+  open_receipt_part_payments: { disposition: 'flagged', text: 'An expense voucher of an open year has several payments or a part payment: MARIE books a receipt whole by one entry, so it is not planned.' },
+  open_receipt_negative: { disposition: 'flagged', text: 'An expense voucher of an open year has a negative total (a credit): it is not planned.' },
+  open_receipt_zero_total: { disposition: 'flagged', text: 'An expense voucher of an open year has a total of zero: it is not planned.' },
+  open_receipt_payment_opposite: { disposition: 'flagged', text: 'A payment of an expense voucher of an open year has the opposite sign (a refund): the voucher is not planned.' },
+  open_receipt_payment_unresolved: { disposition: 'flagged', text: 'The payment of an expense voucher of an open year cannot be used: it has no link, its check account is not in the export or is not mapped to a bank account, or the payment itself was refused. The voucher is not planned.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
   dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },

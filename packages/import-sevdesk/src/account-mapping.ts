@@ -1,0 +1,447 @@
+/**
+ * The account mapping (ADR-0022, section 3; spike notes 0017, "Open years" and "Account mapping"): which category and which
+ * tax code of the country an old booking account, with its tax type and rate, becomes in an open year. The person fills in a
+ * JSON file; the import reads it strictly and refuses it as a whole when anything in it is wrong. Three parts:
+ *
+ *  - `buildAccountMappingTemplate` lists every combination that the expense vouchers of open years use, with a help block
+ *    (the tax codes and expense categories the country knows) and the two fields to fill in;
+ *  - `parseAccountMapping` checks a filled file against the combinations and the country;
+ *  - `applyAccountMapping` turns the candidates of a plan into the planned receipts of open years.
+ *
+ * This package knows no country. What it needs from one comes through the port `OpenYearCountry`, which the command line
+ * fills from the country module (a toy in the tests). The file holds names of booking accounts of the real account: nothing of
+ * it is ever returned in a message, a refusal is a list of codes with counts.
+ *
+ * Nothing here is a legal or tax statement. The choice of category and tax code is the person's; MARIE checks only that the
+ * category is in the template, that the tax code is one the country lists as valid for input tax on the dates it is used on,
+ * and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
+ */
+import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, ReceiptHeader } from './plan.js';
+import { Problems, type ReasonCode } from './reasons.js';
+
+export const ACCOUNT_MAPPING_VERSION = 1;
+
+/** A tax code as the port gives it. */
+export interface OpenYearTaxCode {
+  /** The stable key of the country module, for example `AT:vat.standard`. */
+  readonly key: string;
+  readonly direction: 'input' | 'output' | 'both';
+  /** Basis points; `null` for a code that carries no rate of its own (it then fits a source whose tax is zero). */
+  readonly rateBp: number | null;
+  readonly validFrom: string;
+  readonly validUntil: string | null;
+  readonly label: string | null;
+}
+
+/** An expense category of the country's chart template. The key is the template key (for example `AT:ea.office_supplies`). */
+export interface OpenYearCategory {
+  readonly key: string;
+  readonly label: string | null;
+}
+
+/**
+ * What the plan for open years needs from a country, as a port: the range the module answers for, the tax codes valid on a
+ * date and the expense categories of its chart template on a date. Both lists may throw outside the range; the caller asks
+ * only inside it. Filled from the country module by `@marie/server`.
+ */
+export interface OpenYearCountry {
+  readonly knowledgeFrom: string;
+  readonly knowledgeUntil: string;
+  taxCodes(on: string): readonly OpenYearTaxCode[];
+  expenseCategories(on: string): readonly OpenYearCategory[];
+}
+
+/** What a refusal of a mapping says: a code and how many places it was found in. Never a value of the file or the export. */
+export const ACCOUNT_MAPPING_PROBLEMS = {
+  account_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1, "until", "closedThrough" and the list "combinations"; every combination with accountId, taxType, taxSetId and ratePercent).',
+  account_mapping_wrong_until: 'The "until" of the file is not the --until of this run: the template was made for another cut-over date.',
+  account_mapping_wrong_closed_through: 'The "closedThrough" of the file is not the --closed-through of this run.',
+  account_mapping_unknown_field: 'A field the mapping does not have (a typo would otherwise be ignored).',
+  account_mapping_duplicate_combination: 'A combination is listed twice.',
+  account_mapping_unknown_combination: 'A combination is listed that the expense vouchers of the open years do not use.',
+  account_mapping_target_invalid: 'A category or tax code key is neither a text nor null.',
+  account_mapping_undecided: 'A combination in use has no category or no tax code key (null), or is missing from the file.',
+  account_mapping_category_unknown: 'A category key is not an expense category of the country template. (The real chart of the organization is checked when the plan is applied.)',
+  account_mapping_tax_code_invalid: 'A tax code key is not one the country lists as valid for input tax on a date the combination is used on.',
+  account_mapping_tax_code_rate_mismatch: 'The rate of the tax code differs from the rate of the source (a code without a rate needs a source whose tax is 0).',
+} as const;
+export type AccountMappingProblemCode = keyof typeof ACCOUNT_MAPPING_PROBLEMS;
+
+export interface AccountMappingProblem {
+  readonly code: AccountMappingProblemCode;
+  readonly count: number;
+}
+
+export class AccountMappingError extends Error {
+  constructor(readonly problems: readonly AccountMappingProblem[]) {
+    super('The account mapping was refused.');
+    this.name = 'AccountMappingError';
+  }
+}
+
+export const formatAccountMappingProblems = (problems: readonly AccountMappingProblem[]): string => problems.map((problem) => `${problem.code}: ${problem.count}`).join(', ');
+
+/** One combination of the expense vouchers of open years: what the person decides on. */
+export interface AccountCombination {
+  readonly accountId: string;
+  readonly accountNumber: string | null;
+  readonly accountName: string | null;
+  readonly taxType: string;
+  /** Only for tax type `custom`. */
+  readonly taxSetId: string | null;
+  readonly rateBp: number;
+  readonly positions: number;
+  readonly firstDate: string;
+  readonly lastDate: string;
+  /** Every position of the combination has a tax of zero. */
+  readonly taxAllZero: boolean;
+}
+
+export const combinationKey = (accountId: string, taxType: string, taxSetId: string | null, rateBp: number): string => JSON.stringify([accountId, taxType, taxSetId, rateBp]);
+
+/** The last day before a date. */
+function dayBefore(date: string): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+/** An open year as far as the run looks at it: its first day up to its last day before the cut-over. */
+function yearSpan(plan: ImportPlan, year: number): { readonly from: string; readonly to: string } {
+  const last = dayBefore(plan.cutover);
+  return { from: `${year}-01-01`, to: last < `${year}-12-31` ? last : `${year}-12-31` };
+}
+
+const answers = (country: OpenYearCountry, from: string, to: string): boolean => country.knowledgeFrom <= from && to <= country.knowledgeUntil;
+
+/** The open years the country module answers for in full. */
+function insideYears(plan: ImportPlan, country: OpenYearCountry): Set<number> {
+  return new Set(plan.openYears.filter((year) => answers(country, yearSpan(plan, year).from, yearSpan(plan, year).to)));
+}
+
+/** The candidates the mapping is about: not held back whatever the mapping says, in a year and on a date the country answers for. */
+function plannable(plan: ImportPlan, country: OpenYearCountry): OpenCandidate[] {
+  const inside = insideYears(plan, country);
+  return plan.openCandidates.filter((candidate) => candidate.hold === null && inside.has(candidate.planYear) && answers(country, candidate.issueDate, candidate.issueDate));
+}
+
+/**
+ * Every combination (booking account, tax type, tax set, rate) that the plannable expense vouchers use. A voucher that is
+ * not planned for a reason of its own (part payments, a negative total, a payment that cannot be used, a year the country
+ * does not answer for) adds none. Whether its check account is mapped to a bank account is not asked here: a combination
+ * that only such vouchers use still has to be decided, so the list does not change with the bank mapping.
+ */
+export function accountCombinations(plan: ImportPlan, country: OpenYearCountry): AccountCombination[] {
+  const found = new Map<string, { combination: AccountCombination }>();
+  for (const candidate of plannable(plan, country)) {
+    for (const line of candidate.candidateLines) {
+      const key = combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp);
+      const earlier = found.get(key)?.combination;
+      found.set(key, {
+        combination: {
+          accountId: line.accountingTypeId,
+          accountNumber: line.accountNumber,
+          accountName: line.accountName,
+          taxType: candidate.taxType,
+          taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
+          rateBp: line.rateBp,
+          positions: (earlier?.positions ?? 0) + 1,
+          firstDate: earlier === undefined || candidate.issueDate < earlier.firstDate ? candidate.issueDate : earlier.firstDate,
+          lastDate: earlier === undefined || candidate.issueDate > earlier.lastDate ? candidate.issueDate : earlier.lastDate,
+          taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
+        },
+      });
+    }
+  }
+  const compare = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a.length !== b.length ? a.length - b.length : a < b ? -1 : 1);
+  return [...found.values()]
+    .map((entry) => entry.combination)
+    .sort((a, b) => compare(a.accountId, b.accountId) || compare(a.taxType, b.taxType) || compare(a.taxSetId, b.taxSetId) || a.rateBp - b.rateBp);
+}
+
+export interface AccountMappingRow {
+  readonly accountId: string;
+  /** The next four are information from the export and are not read back. */
+  readonly accountNumber: string | null;
+  readonly accountName: string | null;
+  readonly taxType: string;
+  readonly taxSetId: string | null;
+  /** In percent (20, 10, 19.5). */
+  readonly ratePercent: number;
+  readonly positions: number;
+  readonly firstDate: string;
+  readonly lastDate: string;
+  /** The key of an expense category of the country template; `null`: not decided. */
+  readonly category: string | null;
+  /** The key of a tax code of the country; `null`: not decided. */
+  readonly taxCodeKey: string | null;
+}
+
+export interface AccountMappingHelp {
+  readonly note: string;
+  readonly knowledge: { readonly from: string; readonly until: string };
+  /** The open years and whether the country module answers for them in full (nothing of an open year it does not answer for is planned). */
+  readonly openYears: readonly { readonly year: number; readonly inside: boolean }[];
+  readonly taxCodes: readonly { readonly key: string; readonly direction: string; readonly ratePercent: number | null; readonly validFrom: string; readonly validUntil: string | null; readonly label: string | null }[];
+  readonly expenseCategories: readonly { readonly key: string; readonly label: string | null }[];
+}
+
+export interface AccountMappingFile {
+  readonly version: typeof ACCOUNT_MAPPING_VERSION;
+  readonly until: string;
+  readonly closedThrough: number | null;
+  readonly help: AccountMappingHelp;
+  readonly combinations: readonly AccountMappingRow[];
+}
+
+const percent = (rateBp: number): number => rateBp / 100;
+
+/** The dates the help block asks the country about: the dates of use and the ends of the open years it answers for. */
+function helpDates(plan: ImportPlan, country: OpenYearCountry, combinations: readonly AccountCombination[]): string[] {
+  const dates = new Set<string>();
+  for (const combination of combinations) {
+    dates.add(combination.firstDate);
+    dates.add(combination.lastDate);
+  }
+  for (const year of insideYears(plan, country)) {
+    const span = yearSpan(plan, year);
+    dates.add(span.from);
+    dates.add(span.to);
+  }
+  return [...dates].filter((date) => answers(country, date, date)).sort();
+}
+
+/** The file the person edits: every combination in use, nothing decided, and what the country offers. */
+export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearCountry): AccountMappingFile {
+  const combinations = accountCombinations(plan, country);
+  const codes = new Map<string, AccountMappingHelp['taxCodes'][number]>();
+  const categories = new Map<string, { key: string; label: string | null }>();
+  for (const date of helpDates(plan, country, combinations)) {
+    for (const code of country.taxCodes(date)) {
+      if (code.direction === 'output' || codes.has(code.key)) continue;
+      codes.set(code.key, { key: code.key, direction: code.direction, ratePercent: code.rateBp === null ? null : percent(code.rateBp), validFrom: code.validFrom, validUntil: code.validUntil, label: code.label });
+    }
+    for (const category of country.expenseCategories(date)) if (!categories.has(category.key)) categories.set(category.key, { key: category.key, label: category.label });
+  }
+  const byKey = (a: { key: string }, b: { key: string }): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  return {
+    version: ACCOUNT_MAPPING_VERSION,
+    until: plan.cutover,
+    closedThrough: plan.closedThroughYear,
+    help: {
+      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate. The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
+      knowledge: { from: country.knowledgeFrom, until: country.knowledgeUntil },
+      openYears: plan.openYears.map((year) => ({ year, inside: insideYears(plan, country).has(year) })),
+      taxCodes: [...codes.values()].sort(byKey),
+      expenseCategories: [...categories.values()].sort(byKey),
+    },
+    combinations: combinations.map((combination) => ({
+      accountId: combination.accountId,
+      accountNumber: combination.accountNumber,
+      accountName: combination.accountName,
+      taxType: combination.taxType,
+      taxSetId: combination.taxSetId,
+      ratePercent: percent(combination.rateBp),
+      positions: combination.positions,
+      firstDate: combination.firstDate,
+      lastDate: combination.lastDate,
+      category: null,
+      taxCodeKey: null,
+    })),
+  };
+}
+
+/** A mapping that was checked: the target of every combination in use. */
+export interface AccountMapping {
+  readonly targets: ReadonlyMap<string, { readonly category: string; readonly taxCodeKey: string }>;
+}
+
+const FILE_KEYS = new Set(['version', 'until', 'closedThrough', 'help', 'combinations']);
+const ROW_KEYS = new Set(['accountId', 'accountNumber', 'accountName', 'taxType', 'taxSetId', 'ratePercent', 'positions', 'firstDate', 'lastDate', 'category', 'taxCodeKey']);
+
+const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export interface ParseAccountMappingOptions {
+  readonly until: string;
+  readonly closedThroughYear: number | null;
+}
+
+/**
+ * Checks a mapping file against the combinations in use and the country. Returns the targets, or throws
+ * `AccountMappingError` with every problem found (codes and counts). Nothing of the file is in the error.
+ */
+export function parseAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: ParseAccountMappingOptions): AccountMapping {
+  const found = new Map<AccountMappingProblemCode, number>();
+  const problem = (code: AccountMappingProblemCode, count = 1): void => {
+    found.set(code, (found.get(code) ?? 0) + count);
+  };
+  const fail = (): never => {
+    throw new AccountMappingError([...found.entries()].map(([code, count]) => ({ code, count })).sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)));
+  };
+
+  if (!isRow(raw) || raw['version'] !== ACCOUNT_MAPPING_VERSION || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
+    problem('account_mapping_unreadable');
+    return fail();
+  }
+  if (raw['until'] !== options.until) problem('account_mapping_wrong_until');
+  if (raw['closedThrough'] !== options.closedThroughYear) problem('account_mapping_wrong_closed_through');
+  for (const key of Object.keys(raw)) if (!FILE_KEYS.has(key)) problem('account_mapping_unknown_field');
+
+  const known = new Map(combinations.map((combination) => [combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp), combination]));
+  const seen = new Set<string>();
+  const targets = new Map<string, { category: string; taxCodeKey: string }>();
+  const categoriesOn = new Map<string, ReadonlySet<string>>();
+  const categoriesAt = (date: string): ReadonlySet<string> => {
+    let set = categoriesOn.get(date);
+    if (set === undefined) {
+      try {
+        set = new Set(country.expenseCategories(date).map((category) => category.key));
+      } catch {
+        set = new Set();
+      }
+      categoriesOn.set(date, set);
+    }
+    return set;
+  };
+  const codeAt = (date: string, key: string): OpenYearTaxCode | undefined => {
+    try {
+      return country.taxCodes(date).find((code) => code.key === key);
+    } catch {
+      return undefined;
+    }
+  };
+
+  for (const entry of raw['combinations'] as unknown[]) {
+    if (!isRow(entry)) {
+      problem('account_mapping_unreadable');
+      continue;
+    }
+    for (const key of Object.keys(entry)) if (!ROW_KEYS.has(key)) problem('account_mapping_unknown_field');
+    const accountId = typeof entry['accountId'] === 'string' ? entry['accountId'].trim() : null;
+    const taxType = entry['taxType'];
+    const taxSetRaw = entry['taxSetId'];
+    const ratePercent = entry['ratePercent'];
+    const rateBp = typeof ratePercent === 'number' && Number.isFinite(ratePercent) ? Math.round(ratePercent * 100) : null;
+    if (
+      accountId === null ||
+      accountId === '' ||
+      typeof taxType !== 'string' ||
+      !(taxSetRaw === null || taxSetRaw === undefined || typeof taxSetRaw === 'string') ||
+      rateBp === null ||
+      Math.abs((ratePercent as number) * 100 - rateBp) > 1e-6
+    ) {
+      problem('account_mapping_unreadable');
+      continue;
+    }
+    const key = combinationKey(accountId, taxType, taxSetRaw === undefined ? null : taxSetRaw, rateBp);
+    if (seen.has(key)) {
+      problem('account_mapping_duplicate_combination');
+      continue;
+    }
+    seen.add(key);
+    const combination = known.get(key);
+    if (combination === undefined) {
+      problem('account_mapping_unknown_combination');
+      continue;
+    }
+    const category = entry['category'];
+    const taxCodeKey = entry['taxCodeKey'];
+    if ((category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string')) {
+      problem('account_mapping_target_invalid');
+      continue;
+    }
+    if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') {
+      problem('account_mapping_undecided');
+      continue;
+    }
+    const dates = [combination.firstDate, combination.lastDate];
+    if (!dates.every((date) => categoriesAt(date).has(category))) problem('account_mapping_category_unknown');
+    const codes = dates.map((date) => codeAt(date, taxCodeKey));
+    if (codes.some((code) => code === undefined || code.direction === 'output')) {
+      problem('account_mapping_tax_code_invalid');
+    } else if (codes.some((code) => (code as OpenYearTaxCode).rateBp === null ? !combination.taxAllZero : (code as OpenYearTaxCode).rateBp !== combination.rateBp)) {
+      problem('account_mapping_tax_code_rate_mismatch');
+    }
+    targets.set(key, { category, taxCodeKey });
+  }
+  // a combination in use that the file does not list at all is undecided, too
+  for (const key of known.keys()) if (!seen.has(key)) problem('account_mapping_undecided');
+  if (found.size > 0) return fail();
+  return { targets };
+}
+
+/** The reason codes that explain why a document of an open year is left unplanned, in the order they are looked at. */
+export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved'>;
+
+/**
+ * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
+ * planned receipt (`openReceipts`), the others stay left for later with the reason of today and one flagged reason that
+ * says why. Pure; the entries, receipts and accounts of the closed years are not touched, and the runner ignores
+ * `openReceipts` (part 2 applies them). Apply the bank mapping first: a payment is usable only on a check account that is
+ * mapped to a bank account.
+ */
+export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, country: OpenYearCountry): ImportPlan {
+  const inside = insideYears(plan, country);
+  const problems = new Problems();
+  problems.merge(plan.problems);
+  const mapped = new Set(plan.bankAccounts.map((account) => account.checkAccountId));
+  const years = new Map<number, { unpaid: number; paid: number; notPlanned: Map<string, number> }>();
+  for (const year of plan.openYears) {
+    years.set(year, { unpaid: 0, paid: 0, notPlanned: new Map() });
+    if (!inside.has(year)) problems.add('open_year_outside_knowledge', 'year');
+  }
+  const receipts: PlannedOpenReceipt[] = [];
+
+  for (const candidate of plan.openCandidates) {
+    const year = years.get(candidate.planYear) as { unpaid: number; paid: number; notPlanned: Map<string, number> };
+    let reason: NotPlannedReason | null = null;
+    let reasonOfYear = false;
+    if (!inside.has(candidate.planYear)) {
+      reason = 'open_year_outside_knowledge';
+      reasonOfYear = true;
+    } else if (candidate.hold !== null) {
+      reason = candidate.hold;
+    } else if (!answers(country, candidate.issueDate, candidate.issueDate)) {
+      reason = 'open_year_outside_knowledge';
+    } else if (candidate.payments.length > 0 && !mapped.has(candidate.payments[0]?.checkAccountId ?? '')) {
+      reason = 'open_receipt_payment_unresolved';
+    }
+    if (reason !== null) {
+      year.notPlanned.set(reason, (year.notPlanned.get(reason) ?? 0) + 1);
+      if (!reasonOfYear) problems.add(reason, 'voucher');
+      continue;
+    }
+    const lines = candidate.candidateLines.map((line) => {
+      const target = mapping.targets.get(combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp));
+      if (target === undefined) throw new Error('A combination of a plannable voucher has no target: the mapping was not checked against this plan.');
+      return { description: line.description, categoryKey: target.category, taxCodeKey: target.taxCodeKey, net: line.net, tax: line.tax, rateBp: line.rateBp };
+    });
+    const { planYear, relatesTo, fileName, fileProblem, truncated, payments } = candidate;
+    const header: ReceiptHeader = {
+      sourceId: candidate.sourceId,
+      kind: candidate.kind,
+      supplierName: candidate.supplierName,
+      supplierVatId: candidate.supplierVatId,
+      documentNumber: candidate.documentNumber,
+      issueDate: candidate.issueDate,
+      dueDate: candidate.dueDate,
+      currency: candidate.currency,
+      netTotal: candidate.netTotal,
+      taxTotal: candidate.taxTotal,
+      grossTotal: candidate.grossTotal,
+      iban: candidate.iban,
+    };
+    const state = payments.length === 0 ? 'unpaid' : 'paid';
+    year[state] += 1;
+    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments });
+    if (fileProblem !== null) problems.add(fileProblem, 'file');
+    if (truncated) problems.add('field_truncated', 'voucher');
+  }
+
+  const openYearPlans: OpenYearPlan[] = [...years.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([year, counts]) => ({ year, insideKnowledge: inside.has(year), unpaid: counts.unpaid, paid: counts.paid, notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) }));
+  return { ...plan, accountMapping: true, openReceipts: receipts, openYearPlans, problems: problems.list() };
+}
+
+/** The booking accounts that need a decision, as a count: what the console may say about the template. */
+export const combinationCount = (file: AccountMappingFile): number => file.combinations.length;

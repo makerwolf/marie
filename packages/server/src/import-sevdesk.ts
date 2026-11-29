@@ -20,12 +20,15 @@ import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createDatabase, createPool, describeSchemaCheck, organizationExists } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import {
+  AccountMappingError,
   BankMappingError,
   PlanOptionsError,
   applyPlan,
   buildReport,
   bankMappingTemplateFromDirectory,
+  buildAccountMappingTemplate,
   buildTotals,
+  formatAccountMappingProblems,
   formatBankMappingProblems,
   formatReport,
   formatManifestProblems,
@@ -38,10 +41,13 @@ import {
   verifyManifest,
   type ImportPlan,
   type ImportReport,
+  type OpenYearCountry,
   type ProblemCount,
 } from '@marie/import-sevdesk';
+import { austria } from '@marie/country-at';
 import { DiskFileStore } from '@marie/storage-disk';
 import { createCommandRegistry } from './commands.js';
+import { openYearCountryOf } from './import-open-year-country.js';
 import { mayWriteSecrets } from './totals-guard.js';
 
 export interface CliOptions {
@@ -56,6 +62,10 @@ export interface CliOptions {
   readonly writeBankMapping: string | undefined;
   /** Read the bank mapping from here. */
   readonly bankMapping: string | undefined;
+  /** Write a template of the account mapping for open years here (needs --dry-run). */
+  readonly writeAccountMapping: string | undefined;
+  /** Read the account mapping for open years from here. */
+  readonly accountMapping: string | undefined;
   readonly assumeBaseCurrency: boolean;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
@@ -90,6 +100,13 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --bank-mapping <file>            read the filled-in mapping: each mapped check account becomes a bank account of MARIE, its transactions are stored (up to its seam
                                    date) and its payments are linked to them. Refused as a whole when a check account with transactions or payments is undecided, an id
                                    is unknown, a seam is missing, not before --until or later than the last transaction. Without it nothing of the old bank transactions is imported
+  --write-account-mapping <file>   with --dry-run: write a template that lists every combination (booking account, tax type, tax set, rate) that the expense vouchers of open
+                                   years use, with a help block (the tax codes and expense categories the country knows) and the fields to fill in: category and taxCodeKey.
+                                   It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
+                                   overwritten, and nothing of it goes to the console or the report
+  --account-mapping <file>         read the filled-in mapping: the expense vouchers of open years are PLANNED as receipts (unpaid or paid once, on a check account that
+                                   is mapped to a bank account). Nothing of this is applied yet. Refused as a whole when a combination has no target, a category is not in
+                                   the country template, a tax code is not valid on a date it is used on or has another rate than the source. Without it open years are only counted
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -104,7 +121,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -136,6 +153,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   }
   if (values.has('--write-bank-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-bank-mapping needs --dry-run: the template is written before anything is imported.');
   if (values.has('--write-bank-mapping') && values.has('--bank-mapping')) throw new UsageError('--write-bank-mapping and --bank-mapping are two steps: write the template, fill it in, then run with --bank-mapping.');
+  if (values.has('--write-account-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-account-mapping needs --dry-run: the template is written before anything is imported.');
+  if (values.has('--write-account-mapping') && values.has('--account-mapping')) throw new UsageError('--write-account-mapping and --account-mapping are two steps: write the template, fill it in, then run with --account-mapping.');
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -149,6 +168,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     totals: values.get('--totals'),
     writeBankMapping: values.get('--write-bank-mapping'),
     bankMapping: values.get('--bank-mapping'),
+    writeAccountMapping: values.get('--write-account-mapping'),
+    accountMapping: values.get('--account-mapping'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
@@ -166,6 +187,8 @@ export interface CliDeps {
   readonly today?: () => string;
   /** The time of the run, for the header of the totals file. */
   readonly now?: () => Date;
+  /** For tests: a country for the plan of open years instead of the Austrian module. */
+  readonly openYearCountry?: OpenYearCountry;
   /** For tests: a file store instead of the directory. */
   readonly fileStore?: FileStore;
 }
@@ -202,6 +225,17 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     }
     if (existsSync(options.writeBankMapping)) {
       deps.err('Refusing to write the bank mapping template: the file exists already and is not overwritten. Choose another path or remove it yourself.\n');
+      return 2;
+    }
+  }
+
+  if (options.writeAccountMapping !== undefined) {
+    if (!mayWriteSecrets(options.writeAccountMapping)) {
+      deps.err('Refusing to write the account mapping template: it holds names of booking accounts of the account, so the file must be git-ignored (or outside any git repository).\n');
+      return 2;
+    }
+    if (existsSync(options.writeAccountMapping)) {
+      deps.err('Refusing to write the account mapping template: the file exists already and is not overwritten. Choose another path or remove it yourself.\n');
       return 2;
     }
   }
@@ -251,10 +285,22 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     manifestProblems.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
   }
 
+  let accountMapping: unknown;
+  if (options.accountMapping !== undefined) {
+    try {
+      accountMapping = JSON.parse(await readFile(options.accountMapping, 'utf8'));
+    } catch {
+      deps.err('Refusing the account mapping: account_mapping_unreadable: 1 (the file cannot be read or is not JSON).\n');
+      return 1;
+    }
+  }
+  const openYearCountry = deps.openYearCountry ?? openYearCountryOf(austria);
+
   let plan: ImportPlan;
   try {
     plan = await planFromDirectory(options.exportDir, {
       ...(bankMapping !== undefined && { bankMapping }),
+      ...(accountMapping !== undefined && { accountMapping, openYearCountry }),
       cutover: options.until,
       closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
@@ -262,12 +308,30 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024),
     });
   } catch (error) {
+    if (error instanceof AccountMappingError) {
+      deps.err(`Refusing the account mapping (${formatAccountMappingProblems(error.problems)}). Nothing was imported; fix the file and run again.\n`);
+      return 1;
+    }
     if (error instanceof BankMappingError) {
       deps.err(`Refusing the bank mapping (${formatBankMappingProblems(error.problems)}). Nothing was imported; fix the file and run again.\n`);
       return 1;
     }
     deps.err(error instanceof PlanOptionsError ? `${error.message}\n` : `The export could not be read (${describeError(error)}).\n`);
     return 1;
+  }
+
+  if (options.writeAccountMapping !== undefined) {
+    try {
+      const template = buildAccountMappingTemplate(plan, openYearCountry);
+      await mkdir(dirname(resolve(options.writeAccountMapping)), { recursive: true });
+      await writeFile(options.writeAccountMapping, `${JSON.stringify(template, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+      await chmod(options.writeAccountMapping, 0o600);
+      // nothing of the template goes to the console
+      deps.out(`Account mapping template written: ${template.combinations.length} combinations to decide.\n`);
+    } catch (error) {
+      deps.err(`The account mapping template could not be written (${describeError(error)}).\n`);
+      return 1;
+    }
   }
 
   const writeReport = async (report: ImportReport): Promise<void> => {

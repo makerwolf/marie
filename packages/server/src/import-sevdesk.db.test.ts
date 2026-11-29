@@ -13,7 +13,7 @@ import { MIGRATIONS_DIRECTORY, PgLedgerRepository, PgUnitOfWork, bindTransaction
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from '@marie/db/testing';
 import { FILE_STORE } from '@marie/files';
 import { applyPlan, planFromDirectory } from '@marie/import-sevdesk';
-import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
+import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
 import { DiskFileStore } from '@marie/storage-disk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCommandRegistry } from './commands.js';
@@ -401,6 +401,47 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       const once = await newOrg('One Step Org');
       expect((await cli(once)).code).toBe(0);
       expect(await shapeOf(org)).toEqual(await shapeOf(once));
+    });
+
+    it('a real run with an account mapping changes nothing in the database compared with one without it: the plan for open years is not applied yet', async () => {
+      const dir = join(work, 'export-open-year');
+      await writeExport(
+        dir,
+        openYearExport((b) => {
+          b.transaction(401, 201, '2025-03-10', { amount: -12000 });
+          b.voucher({ id: 7100, date: '2025-03-01', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 closed') });
+          b.link({ object: 'Voucher', documentId: 7100, transaction: 401, amount: 12000, date: '2025-03-10' });
+        }),
+      );
+      const options = { dir, until: '2026-11-30' };
+      const template = join(work, 'accounts-template.json');
+      expect(await cli(null, ['--dry-run', '--write-account-mapping', template], options)).toMatchObject({ code: 0, err: '' });
+      const mapping = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
+      for (const row of mapping.combinations) {
+        row['category'] = 'AT:ea.office_supplies';
+        row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      }
+      const filled = join(work, 'accounts-filled.json');
+      await writeFile(filled, JSON.stringify(mapping));
+
+      const plain = await newOrg('Plain Org');
+      const mapped = await newOrg('Mapped Org');
+      const withoutMapping = await cli(plain, [], options);
+      const withMapping = await cli(mapped, ['--account-mapping', filled], options);
+      expect(withoutMapping).toMatchObject({ code: 0, err: '' });
+      expect(withMapping).toMatchObject({ code: 0, err: '' });
+      expect(withMapping.out).toContain('plan for open years (not applied yet):');
+      expect(withoutMapping.out).not.toContain('plan for open years');
+
+      for (const table of ['journal_entry', 'journal_line', 'receipt', 'receipt_line', 'account', 'external_reference', 'import_run', 'fiscal_period', 'file', 'bank_account', 'bank_transaction']) {
+        expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [mapped.id]), table).toBe(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [plain.id]));
+      }
+      expect(await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [mapped.id])).toBe(1);
+      expect(await shapeOf(mapped)).toEqual(await shapeOf(plain));
+      const kinds = async (org: Org) => await rows(`SELECT source_kind AS kind, count(*)::int AS n FROM external_reference WHERE organization_id = $1 GROUP BY source_kind ORDER BY source_kind`, [org.id]);
+      expect(await kinds(mapped)).toEqual(await kinds(plain));
+      const counts = async (org: Org) => ((await run(org, 'import.list_runs', {}))['runs'] as Array<Record<string, any>>).map((runRecord) => runRecord['counts']);
+      expect(await counts(mapped)).toEqual(await counts(plain));
     });
 
     it('refuses a database whose schema is not up to date', async () => {
