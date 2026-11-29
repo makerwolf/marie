@@ -53,7 +53,7 @@ function post(schemeKey: string, event: Partial<BookingEvent> & { lines: readonl
   const scheme = austria.taxProfile.schemes().find((s) => s.key === schemeKey);
   if (scheme === undefined) throw new Error('scheme');
   return postCashBasis(
-    { kind: 'expense_paid', paymentDate: on, paymentRole: 'bank', currency: 'EUR', description: 'test', ...event },
+    { kind: 'expense_paid', paymentDate: on, invoiceDate: on, paymentRole: 'bank', currency: 'EUR', description: 'test', ...event },
     {
       baseCurrency: 'EUR',
       accounts: chart(schemeKey, options.without),
@@ -120,15 +120,16 @@ describe('cash_basis posting, AT:standard: expenses', () => {
     expect(result.warnings).toEqual([expect.objectContaining({ code: 'tax_point_assumed', lineIndex: 0 })]);
   });
 
-  it('intra-community acquisition posts like reverse charge and flags the assumed tax point', () => {
-    const result = post(STANDARD, { supplyDate: '2026-03-01', lines: [line(ACCOUNTS.office, IC, 500_00, 0)] });
+  it('intra-community acquisition posts like reverse charge; tax point the invoice date, at the latest the 15th of the next month', () => {
+    const result = post(STANDARD, { supplyDate: '2026-03-01', invoiceDate: '2026-04-20', lines: [line(ACCOUNTS.office, IC, 500_00, 0)] });
     expect(shape(result)).toEqual([
       [ACCOUNTS.office, 500_00],
       [ACCOUNTS.vatInput, 100_00],
       [ACCOUNTS.vatPayable, -100_00],
       [ACCOUNTS.bank, -500_00],
     ]);
-    expect(result.warnings.map((w) => w.code)).toEqual(['tax_point_assumed']);
+    expect(result.warnings).toEqual([]);
+    expect(result.lines[0]?.tax?.pointDate).toBe('2026-04-15');
   });
 
   it('several lines with different rates are summed into one VAT line and one payment', () => {
