@@ -365,6 +365,7 @@ export const de = {
   'error.domain.blob_missing': 'Die gespeicherte Datei fehlt auf dem Server.',
   'error.domain.blob_corrupt': 'Die gespeicherte Datei ist beschädigt.',
   'error.domain.blob_conflict': 'Für diese Datei gibt es einen Widerspruch im Speicher.',
+  'error.domain.file_kind_conflict': 'Diese Datei ist in MARIE bereits als andere Art von Dokument gespeichert (Beleg oder Kontoauszug). Sie kann nicht zweimal als verschiedene Art gespeichert werden.',
   'error.domain.invalid_input': 'Die Eingabe passt nicht.',
   'error.domain.file_not_supported': 'Diese Datei ist kein Kontoauszug, den MARIE lesen kann (erwartet: camt.053 oder CSV).',
   'error.domain.iban_mismatch': 'Der Kontoauszug gehört zu einer anderen IBAN als das gewählte Bankkonto. Es wurde nichts eingelesen.',

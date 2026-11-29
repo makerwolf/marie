@@ -10,7 +10,7 @@ import { EntryLines } from '../journal/JournalDetail';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
-import { FindDocument, Suggestions, type MatchResult } from './Matching';
+import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { SignedAmount, StateBadge } from './parts';
 import styles from './Bank.module.css';
 
@@ -197,6 +197,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[] } | undefined>(undefined);
   const [unmatching, setUnmatching] = useState<TransactionLink | undefined>(undefined);
   const [ignoring, setIgnoring] = useState(false);
+  const [partText, setPartText] = useState('');
   const headingId = useId();
   const dataHeading = useRef<HTMLHeadingElement>(null);
 
@@ -403,9 +404,10 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
               </h3>
               {transaction.matchedAmount !== 0 && <p className="muted">{t('bankSuggest.remaining', { amount: money(transaction.openAmount, transaction.currency) })}</p>}
             </div>
-            <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} />
+            <PartAmountField text={partText} onChange={setPartText} transaction={transaction} />
+            <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
           </section>
-          <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} />
+          <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
           <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
         </>
       )}

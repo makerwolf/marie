@@ -3,12 +3,13 @@ import { useMemo, useState } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n, type Translator } from '../../i18n';
+import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { reasonsOf, type Reason, type Suggestion, type Transaction } from './bankModel';
 import styles from './Bank.module.css';
 
 export type MatchResult = CommandOutput<'bank_transaction.match'>;
-export type MatchTarget = { readonly invoiceId: string } | { readonly receiptId: string };
+export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string };
 
 /** One reason of a suggestion in words. The names come from third parties and are put into the sentence as plain text. */
 export function reasonText(i18n: Translator, reason: Reason, currency: string): string {
@@ -37,6 +38,41 @@ export function useMatch(transaction: Transaction, onMatched: (result: MatchResu
   });
 }
 
+/**
+ * The part amount of a payment to an invoice: empty means the default of the server (the smaller of what is left of the
+ * transaction and what is open on the invoice). A typed amount is read by `parseMoneyText` and must be above 0 and at most
+ * what is left of the transaction. `amount` is undefined while the field is empty or wrong; `problem` is the text for a wrong one.
+ */
+export function readPartAmount(text: string, transaction: Transaction, i18n: Translator): { amount: number | undefined; problem: string | undefined } {
+  if (text.trim() === '') return { amount: undefined, problem: undefined };
+  const parsed = parseMoneyText(text);
+  if (!parsed.ok) return { amount: undefined, problem: parsed.code === 'ambiguous' ? i18n.t('invoice.line.price.ambiguous') : i18n.t('invoice.line.price.invalid') };
+  if (parsed.minor <= 0) return { amount: undefined, problem: i18n.t('bankPart.positive') };
+  const left = Math.abs(transaction.openAmount);
+  if (parsed.minor > left) return { amount: undefined, problem: i18n.t('bankPart.tooHigh', { max: i18n.money(left, transaction.currency) }) };
+  return { amount: parsed.minor, problem: undefined };
+}
+
+/** The field for a part payment. Only money received for an invoice has one; a receipt is booked whole. */
+export function PartAmountField({ text, onChange, transaction }: { text: string; onChange: (text: string) => void; transaction: Transaction }) {
+  const i18n = useI18n();
+  const { problem } = readPartAmount(text, transaction, i18n);
+  if (transaction.amount <= 0) return null;
+  return (
+    <div className="field">
+      <label htmlFor="bank-part-amount">{i18n.t('bankPart.label')}</label>
+      <input id="bank-part-amount" className="input" inputMode="decimal" autoComplete="off" value={text} onChange={(event) => onChange(event.target.value)} placeholder={minorToInput(Math.abs(transaction.openAmount), i18n.locale)} aria-invalid={problem === undefined ? undefined : true} aria-describedby="bank-part-amount-hint" style={{ maxWidth: '12rem' }} />
+      <div id="bank-part-amount-hint" className="hint">
+        {i18n.t('bankPart.hint')}
+      </div>
+      {problem !== undefined && <div className="field-error">{problem}</div>}
+    </div>
+  );
+}
+
+/** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
+const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
+
 /** What the person may do with a document of this kind: matching an invoice needs the books, a receipt the receipts. */
 export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean } {
   const bank = useCan('bank:write');
@@ -45,13 +81,12 @@ export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt
   return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts };
 }
 
-const targetOf = (kind: 'invoice' | 'receipt', id: string): MatchTarget => (kind === 'invoice' ? { invoiceId: id } : { receiptId: id });
-
 /** The candidates of `bank_transaction.suggest`, each with the reasons in words and a button that makes the draft. */
-export function Suggestions({ transaction, onMatched }: { transaction: Transaction; onMatched: (result: MatchResult) => void }) {
+export function Suggestions({ transaction, onMatched, partText = '' }: { transaction: Transaction; onMatched: (result: MatchResult) => void; partText?: string }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
   const rights = useMatchRights();
+  const part = readPartAmount(partText, transaction, i18n);
   const query = useQuery({ ...commandQuery('bank_transaction.suggest', { id: transaction.id, limit: 8 }, 0), refetchOnMount: 'always' });
   const match = useMatch(transaction, onMatched);
   const [chosen, setChosen] = useState<string | undefined>(undefined);
@@ -100,11 +135,11 @@ export function Suggestions({ transaction, onMatched }: { transaction: Transacti
                 <button
                   type="button"
                   className={`btn btn-sm ${suggestion.step <= 1 ? 'btn-primary' : ''}`}
-                  disabled={!allowed || match.isPending}
+                  disabled={!allowed || match.isPending || (suggestion.kind === 'invoice' && part.problem !== undefined)}
                   aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${suggestion.kind}`), name: label })}
                   onClick={() => {
                     setChosen(suggestion.id);
-                    match.mutate(targetOf(suggestion.kind, suggestion.id));
+                    match.mutate(targetWith(suggestion.kind, suggestion.id, part.amount));
                   }}
                   data-testid="assign"
                 >
@@ -121,10 +156,11 @@ export function Suggestions({ transaction, onMatched }: { transaction: Transacti
 }
 
 /** A search for any open invoice or ready receipt, for the ones no suggestion names. */
-export function FindDocument({ transaction, onMatched }: { transaction: Transaction; onMatched: (result: MatchResult) => void }) {
+export function FindDocument({ transaction, onMatched, partText = '' }: { transaction: Transaction; onMatched: (result: MatchResult) => void; partText?: string }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
   const rights = useMatchRights();
+  const part = readPartAmount(partText, transaction, i18n);
   const [text, setText] = useState('');
   const credit = transaction.amount > 0;
   const issued = useQuery({ ...commandQuery('invoice.list', { status: 'issued', type: 'invoice', limit: 100 }, 10_000), enabled: credit });
@@ -185,7 +221,7 @@ export function FindDocument({ transaction, onMatched }: { transaction: Transact
                     </p>
                   </div>
                   <div>
-                    <button type="button" className="btn btn-sm" disabled={!allowed || match.isPending} aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${row.kind}`), name: row.number ?? row.name ?? '' })} onClick={() => match.mutate(targetOf(row.kind, row.id))}>
+                    <button type="button" className="btn btn-sm" disabled={!allowed || match.isPending || (row.kind === 'invoice' && part.problem !== undefined)} aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${row.kind}`), name: row.number ?? row.name ?? '' })} onClick={() => match.mutate(targetWith(row.kind, row.id, part.amount))}>
                       {t('bankSuggest.assign')}
                     </button>
                   </div>

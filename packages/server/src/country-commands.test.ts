@@ -104,7 +104,7 @@ describe('first-run commands from the country module', () => {
     // German labels: the first locale of the module.
     expect(accounts.some((account) => /[a-zäöü]/u.test(account['name']))).toBe(true);
     const again = await run(env, 'chart.install_country_template', { vatScheme: 'AT:standard', on: austria.meta.knowledgeFrom });
-    expect(again).toEqual({ created: 0, existing: first['created'] });
+    expect(again).toEqual({ created: 0, existing: first['created'], updated: 0 });
   });
 
   it('refuses a scheme the country does not have', async () => {

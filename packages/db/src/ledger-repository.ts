@@ -169,6 +169,12 @@ export class PgLedgerRepository implements LedgerRepository {
     return toAccount(row);
   }
 
+  async setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account> {
+    const row = await this.#db.updateTable('account').set({ default_tax_code: taxCode }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return toAccount(row);
+  }
+
   async createDraft(input: NewDraft): Promise<JournalEntry> {
     return this.#insertDraft(input, null);
   }

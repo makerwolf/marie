@@ -215,7 +215,7 @@ export interface BankStatementFilter {
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
 export interface BankStatementRepository {
   /** The stored file with these bytes (any owner), if there is one. */
-  findFileBySha256(sha256: string): Promise<{ readonly id: string; readonly storageKey: string } | undefined>;
+  findFileBySha256(sha256: string): Promise<{ readonly id: string; readonly storageKey: string; readonly isStatementFile: boolean } | undefined>;
   /** Records a file whose bytes are in the store. Never called for bytes that `findFileBySha256` knows. */
   insertFile(file: NewBankFile): Promise<{ readonly id: string }>;
   /** The statement of this bank account that holds this file and is not discarded. */

@@ -1,3 +1,4 @@
+import { FileError } from '@marie/files';
 import {
   ReceiptError,
   type ActorRef,
@@ -161,7 +162,10 @@ export class PgReceiptRepository implements ReceiptRepository {
         .executeTakeFirst();
       if (file === undefined) {
         const existing = await this.findByContent(input.file.sha256);
-        if (existing === undefined) throw new Error('A file with these bytes exists but belongs to no receipt.');
+        if (existing === undefined) {
+          // The bytes are stored, but not as a receipt: a bank statement or a document owns them (a file has one owner).
+          throw new FileError('file_kind_conflict', 'This file is already stored as a bank statement or another document, so it cannot also be a receipt.');
+        }
         return { receipt: existing, duplicate: true };
       }
       const receipt = await this.#db

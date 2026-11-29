@@ -77,9 +77,9 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     return deriveState(transaction, startDates, await this.#views(transaction.id));
   }
 
-  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string } | undefined> {
+  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string; isStatementFile: boolean } | undefined> {
     const found = [...this.#files.values()].find((file) => file.sha256 === sha256);
-    return found === undefined ? undefined : { id: found.id, storageKey: found.storageKey };
+    return found === undefined ? undefined : { id: found.id, storageKey: found.storageKey, isStatementFile: true };
   }
 
   async insertFile(file: NewBankFile): Promise<{ id: string }> {

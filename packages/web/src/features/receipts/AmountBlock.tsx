@@ -82,7 +82,8 @@ export function AmountBlock(props: AmountBlockProps) {
 
   const chooseRate = (index: number, bp: number): void => {
     const line = lines[index] as LineForm;
-    const matching = taxCodes.find((code) => code.rateBp === bp && code.category === 'taxable');
+    // 0 %: the purchase code without tax (direction input, category exempt), if the country offers one; else only the rate is set.
+    const matching = bp === 0 ? taxCodes.find((code) => code.rateBp === 0 && code.category === 'exempt' && code.direction === 'input') : taxCodes.find((code) => code.rateBp === bp && code.category === 'taxable');
     const keep = line.taxCodeKey !== null && codeByKey.get(line.taxCodeKey)?.rateBp === bp;
     update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
   };

@@ -27,10 +27,18 @@ Date: 2026-11-29. Server side: [0030](0030-bank-notes.md). Decision:
   `AT:vat.input.none` (no input tax) for bank fees, insurance, interest and
   similar categories; any other category still starts with the standard rate.
   The code's source is § 12 Abs 1 Z 1 UStG; not reviewed by a tax advisor.
-- The CSV preview rows do not change with separator or encoding; the two
-  settings only take effect at import.
-- A part payment cannot be entered on the screen: matching takes the
-  smaller of what is open on both sides.
-- The transfer to a matching transaction on a second bank account has no
-  component or end-to-end test.
+- Changing separator or encoding asks the server for the preview again
+  (`bank_statement.preview` with both); the roles of the columns keep their
+  position and new columns start as "ignore". The header-row count and the
+  suggested mapping are not recomputed.
+- A part payment is typed in one field above the suggestions (credits
+  only); it applies to invoices, not to receipts (booked whole) and not to
+  an existing entry, which the screen does not offer. The field is checked
+  against what is left of the transaction, not against what is open on the
+  invoice: the server refuses that case with a message.
+- The transfer to a matching transaction on a second bank account has a
+  component test (`bank.test.tsx`), no end-to-end test.
+- The 0 % chip of the receipt review picks the purchase code of category
+  `exempt`, direction `input` and rate 0, if the country offers exactly
+  such a code; with none it only sets the rate.
 - Not checked by hand: a person with `bank:read` but without `bank:write`.

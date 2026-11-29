@@ -364,6 +364,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.blob_missing': 'The stored file is missing on the server.',
   'error.domain.blob_corrupt': 'The stored file is damaged.',
   'error.domain.blob_conflict': 'The storage has a conflict for this file.',
+  'error.domain.file_kind_conflict': 'This file is already stored in MARIE as another kind of document (a receipt or a bank statement). It cannot be stored twice as different kinds.',
   'error.domain.invalid_input': 'The input does not fit.',
   'error.domain.file_not_supported': 'This file is not a bank statement MARIE can read (expected: camt.053 or CSV).',
   'error.domain.iban_mismatch': 'The statement is for another IBAN than the chosen bank account. Nothing was imported.',
