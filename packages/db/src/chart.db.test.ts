@@ -85,6 +85,17 @@ describe.skipIf(!databaseTestsEnabled)('chart template installation on PostgreSQ
     expect(row.rows[0]).toEqual({ name: 'Mein Büromaterial', active: false });
   });
 
+  it('gives an account installed earlier the default tax code the template gained, and leaves a default that is set', async () => {
+    // an organization that installed the template before bank fees had a default; another default is set on wages
+    await t.admin.query(`UPDATE account SET default_tax_code = NULL WHERE organization_id = $1 AND template_key = 'AT:ea.bank_fees'`, [orgA]);
+    await t.admin.query(`UPDATE account SET default_tax_code = 'AT:vat.reduced_10' WHERE organization_id = $1 AND template_key = 'AT:ea.wages'`, [orgA]);
+    const again = (await install(orgA, user(ownerA), 'AT:standard')) as Installed & { updated: Array<{ templateKey: string }> };
+    expect(again.created).toEqual([]);
+    expect(again.updated.map((account) => account.templateKey)).toEqual(['AT:ea.bank_fees']);
+    const rows = await t.admin.query(`SELECT template_key, default_tax_code FROM account WHERE organization_id = $1 AND template_key IN ('AT:ea.bank_fees', 'AT:ea.wages')`, [orgA]);
+    expect(Object.fromEntries(rows.rows.map((row) => [row.template_key, row.default_tax_code]))).toEqual({ 'AT:ea.bank_fees': 'AT:vat.input.none', 'AT:ea.wages': 'AT:vat.reduced_10' });
+  });
+
   it('keeps tenants apart: the same template installs again in another organization', async () => {
     const result = await install(orgB, user(ownerB), 'AT:small_business');
     expect(result.created.length).toBe(austria.chart.template('AT:small_business', '2026-03-15').length);

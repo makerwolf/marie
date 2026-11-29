@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e0bf56b5db85205e";
+export const GENERATED_COMMANDS_VERSION = "03ace10b162ca935";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1163,7 +1163,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Install the chart template of the organization's country module for a VAT scheme, as chart.install_template does with a template the caller supplies. Running it again creates nothing. The labels are in the first locale of the module unless one is given. */
+  /** Install the chart template of the organization's country module for a VAT scheme, as chart.install_template does with a template the caller supplies. Running it again creates nothing, except that an installed account without a default tax code gets the one the template names now. The labels are in the first locale of the module unless one is given. */
   "chart.install_country_template": {
     input: {
       vatScheme: string;
@@ -1173,9 +1173,10 @@ export interface CommandTypes {
     output: {
       created: number;
       existing: number;
+      updated: number;
     };
   };
-  /** Install a chart template: create the template accounts the organization does not have yet (parents first). Running it again creates nothing; existing accounts are not renamed or reactivated. The template comes from the caller (normally the country module of the organization). */
+  /** Install a chart template: create the template accounts the organization does not have yet (parents first). Running it again creates nothing; existing accounts are not renamed or reactivated. An installed account that has no default tax code gets the one the template names now. The template comes from the caller (normally the country module of the organization). */
   "chart.install_template": {
     input: {
       locale: string;
@@ -1211,6 +1212,20 @@ export interface CommandTypes {
         imported: boolean;
       }[];
       existing: number;
+      updated: {
+        id: string;
+        key: string;
+        name: string;
+        kind: "asset" | "liability" | "equity" | "income" | "expense";
+        active: boolean;
+        templateKey: string | null;
+        systemRole: string | null;
+        defaultTaxCode: string | null;
+        deductibleBp: number;
+        visibleInSimpleMode: boolean;
+        parentId: string | null;
+        imported: boolean;
+      }[];
     };
   };
   /** Archive a contact (or bring it back with archived: false). Contacts are never deleted: documents refer to them. */

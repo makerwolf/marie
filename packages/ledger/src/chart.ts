@@ -101,14 +101,19 @@ export function installOrder(accounts: readonly TemplateAccount[]): readonly Tem
 export interface InstallResult {
   /** Accounts that did not exist yet, in the order they were created. */
   readonly created: readonly Account[];
-  /** Template accounts that were already installed and were left as they are. */
+  /** Template accounts that were already installed (the ones that got a default tax code are counted here too). */
   readonly existing: number;
+  /** Installed accounts that had no default tax code and got the one the template names now. */
+  readonly updated: readonly Account[];
 }
 
 /**
  * Creates the template accounts that are missing, parents first. Accounts that
  * exist (matched by template key, archived ones included) are left alone: not
- * renamed, not reactivated. The account key is the template key in lower case,
+ * renamed, not reactivated. One exception: an installed account that has no default
+ * tax code gets the one the template names now (a template that gains a default
+ * reaches organizations that installed it earlier). A default that is set is never
+ * replaced, and no command lets a person change it. The account key is the template key in lower case,
  * because account keys are lower case.
  */
 export async function installTemplate(repository: LedgerRepository, template: InstallTemplateInput): Promise<InstallResult> {
@@ -119,10 +124,17 @@ export async function installTemplate(repository: LedgerRepository, template: In
     if (account.templateKey !== null) present.set(account.templateKey, account);
   }
   const created: Account[] = [];
+  const updated: Account[] = [];
   let existing = 0;
   for (const spec of order) {
-    if (present.has(spec.key)) {
+    const installed = present.get(spec.key);
+    if (installed !== undefined) {
       existing += 1;
+      if (spec.defaultTaxCode !== undefined && installed.defaultTaxCode === null) {
+        const changed = await repository.setDefaultTaxCode(installed.id, spec.defaultTaxCode);
+        present.set(spec.key, changed);
+        updated.push(changed);
+      }
       continue;
     }
     const parent = spec.parentKey === undefined ? undefined : present.get(spec.parentKey);
@@ -140,21 +152,27 @@ export async function installTemplate(repository: LedgerRepository, template: In
     present.set(spec.key, account);
     created.push(account);
   }
-  return { created, existing };
+  return { created, existing, updated };
 }
 
 /** Read-only: what `installTemplate` would create, for the confirmation shown before an agent's install runs. */
 export async function previewInstall(
   repository: LedgerRepository,
   template: InstallTemplateInput,
-): Promise<{ wouldCreate: Array<{ key: string; name: string; kind: string }>; existing: number }> {
+): Promise<{ wouldCreate: Array<{ key: string; name: string; kind: string }>; existing: number; wouldUpdate: Array<{ key: string; defaultTaxCode: string }> }> {
   const present = new Set<string>();
+  const wouldUpdate: Array<{ key: string; defaultTaxCode: string }> = [];
+  const defaults = new Map(template.accounts.map((spec) => [spec.key, spec.defaultTaxCode]));
   for (const account of await repository.listAccounts({ activeOnly: false })) {
-    if (account.templateKey !== null) present.add(account.templateKey);
+    if (account.templateKey === null) continue;
+    present.add(account.templateKey);
+    const wanted = defaults.get(account.templateKey);
+    if (wanted !== undefined && account.defaultTaxCode === null) wouldUpdate.push({ key: account.key, defaultTaxCode: wanted });
   }
   const missing = (installOrder(template.accounts) ?? []).filter((spec) => !present.has(spec.key));
   return {
     wouldCreate: missing.map((spec) => ({ key: spec.key.toLowerCase(), name: spec.labels[template.locale] as string, kind: spec.kind })),
     existing: template.accounts.length - missing.length,
+    wouldUpdate,
   };
 }

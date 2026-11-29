@@ -176,6 +176,22 @@ describe('chart.install_template (in memory)', () => {
   });
 
 
+  it('gives an installed account without a default tax code the one the template names now, and never replaces one that is set', async () => {
+    await install(template());
+    const next: { locale: string; accounts: Array<Record<string, unknown>>; systemAccounts: Record<string, string> } = template();
+    next.accounts = next.accounts.map((spec) => (spec.key === 'XX:ea.meals' ? { ...spec, defaultTaxCode: 'XX:vat.none' } : spec.key === 'XX:ea.travel' ? { ...spec, defaultTaxCode: 'XX:vat.changed' } : spec));
+    const held = await s.executor.execute('chart.install_template', next, context(agent));
+    expect(held).toMatchObject({ status: 'confirmation_required', preview: { wouldCreate: [], wouldUpdate: [{ key: 'xx:ea.meals', defaultTaxCode: 'XX:vat.none' }] } });
+    const again = (await install(next)) as unknown as { created: unknown[]; existing: number; updated: Array<Record<string, any>> };
+    expect(again.created).toHaveLength(0);
+    expect(again.updated.map((a) => a['key'])).toEqual(['xx:ea.meals']);
+    const byKey = new Map((await s.repository.listAccounts({ activeOnly: false })).map((account) => [account.templateKey, account]));
+    expect(byKey.get('XX:ea.meals')?.defaultTaxCode).toBe('XX:vat.none');
+    expect(byKey.get('XX:ea.travel')?.defaultTaxCode).toBe('XX:vat.std');
+    // a second run changes nothing more
+    expect(((await install(next)) as unknown as { updated: unknown[] }).updated).toHaveLength(0);
+  });
+
   it('holds an agent install for a human and shows what would be created', async () => {
     const held = await s.executor.execute('chart.install_template', template(), context(agent));
     expect(held).toMatchObject({ status: 'confirmation_required', preview: { existing: 0 } });
@@ -206,7 +222,7 @@ describe('chart.install_template (in memory)', () => {
     const renamed = template();
     renamed.accounts[0] = { ...renamed.accounts[0], labels: { en: 'Renamed' } } as (typeof renamed.accounts)[number];
     const second = await install(renamed);
-    expect(second).toEqual({ created: [], existing: 4 });
+    expect(second).toEqual({ created: [], existing: 4, updated: [] });
     const all = (await s.repository.listAccounts({ activeOnly: false })).filter((a) => a.templateKey === 'XX:ea.bank');
     expect(all).toMatchObject([{ name: 'Bank', active: false }]);
   });

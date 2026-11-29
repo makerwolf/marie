@@ -121,10 +121,10 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
       name: 'chart.install_template',
       description:
         'Install a chart template: create the template accounts the organization does not have yet (parents first). ' +
-        'Running it again creates nothing; existing accounts are not renamed or reactivated. ' +
+        'Running it again creates nothing; existing accounts are not renamed or reactivated. An installed account that has no default tax code gets the one the template names now. ' +
         'The template comes from the caller (normally the country module of the organization).',
       input: installTemplateInput,
-      output: z.object({ created: z.array(accountOutput), existing: z.int() }),
+      output: z.object({ created: z.array(accountOutput), existing: z.int(), updated: z.array(accountOutput) }),
       scope: 'ledger:write',
       // `book`, not `draft`: it sets up the whole chart at once, so an agent's install waits for a human.
       risk: 'book',

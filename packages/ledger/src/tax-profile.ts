@@ -224,9 +224,9 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
       name: 'chart.install_country_template',
       description:
         "Install the chart template of the organization's country module for a VAT scheme, as chart.install_template does " +
-        'with a template the caller supplies. Running it again creates nothing. The labels are in the first locale of the module unless one is given.',
+        'with a template the caller supplies. Running it again creates nothing, except that an installed account without a default tax code gets the one the template names now. The labels are in the first locale of the module unless one is given.',
       input: z.object({ vatScheme: z.string().min(1).max(100), on: isoDate, locale: z.string().min(2).max(35).optional() }),
-      output: z.object({ created: z.int(), existing: z.int() }),
+      output: z.object({ created: z.int(), existing: z.int(), updated: z.int() }),
       scope: 'ledger:write',
       risk: 'book',
       inverse: 'account.set_active',
@@ -243,7 +243,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
           systemAccounts: module.chart.systemAccounts(input.vatScheme),
         });
         const result = await installTemplate(context.tx.get(LEDGER_STORE), template);
-        return { created: result.created.length, existing: result.existing };
+        return { created: result.created.length, existing: result.existing, updated: result.updated.length };
       },
     }),
   );

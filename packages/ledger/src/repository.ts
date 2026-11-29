@@ -197,6 +197,8 @@ export interface LedgerRepository {
   /** Sorted by key. */
   listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]>;
   setAccountActive(id: string, active: boolean): Promise<Account>;
+  /** Sets the default tax code of an account (null clears it). Used by a template install that adds a default to an account that has none. */
+  setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account>;
 
   /** Stores a draft; every referenced account must exist and be active. */
   createDraft(input: NewDraft): Promise<JournalEntry>;

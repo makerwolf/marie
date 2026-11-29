@@ -132,6 +132,15 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return updated;
   }
 
+  async setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, defaultTaxCode: taxCode };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
   async createDraft(input: NewDraft, reversesEntryId: string | null = null): Promise<JournalEntry> {
     for (const line of input.lines) {
       const account = this.#accounts.find((candidate) => candidate.id === line.accountId);
