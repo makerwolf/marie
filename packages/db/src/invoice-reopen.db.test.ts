@@ -163,6 +163,9 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       const inv = await issued(org, await contactFor('main'));
       await run(org, 'invoice.get_file', { id: inv['id'] }, undefined, agentOf(org.user));
       expect(await rows(`SELECT kind, actor_type FROM file_access_log WHERE document_id = $1`, [inv['id']])).toEqual([{ kind: 'agent', actor_type: 'agent' }]);
+      // The access log filters by agent grant.
+      expect((await run(org, 'file_access.list', { grantId: 'g1', documentId: inv['id'] }))['entries']).toMatchObject([{ grantId: 'g1', kind: 'agent' }]);
+      expect((await run(org, 'file_access.list', { grantId: 'g2', documentId: inv['id'] }))['entries']).toEqual([]);
       expect((await run(org, 'invoice.get', { id: inv['id'] }))['revisions'][0]['leftMarie']).toMatchObject({ left: true, kind: 'agent' });
       expect(await refused(org, 'invoice.reopen', { id: inv['id'] })).toMatchObject({ code: 'left_marie' });
     });
@@ -402,6 +405,7 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       expect((await run(org, 'file_access.list', { subject: 'document' }))['entries'].length).toBeGreaterThan(0);
       expect((await run(org, 'file_access.list', { actorId: 'nobody' }))['entries']).toEqual([]);
       expect((await run(org, 'file_access.list', { documentId: doc, actorId: org.user }))['entries'].length).toBeGreaterThan(0);
+      expect((await run(org, 'file_access.list', { grantId: 'no-such-grant' }))['entries']).toEqual([]);
       expect((await run(org, 'file_access.list', { from: '2999-01-01T00:00:00Z' }))['entries']).toEqual([]);
       expect((await run(org, 'file_access.list', { to: '2000-01-01T00:00:00Z' }))['entries']).toEqual([]);
     });

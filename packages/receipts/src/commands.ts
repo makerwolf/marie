@@ -799,7 +799,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'file_access.list',
       description:
-        'The file access log, newest first: who read the content of which file, when, on which channel. Page with beforeId. ' +
+        'The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. ' +
         'Reading the log is not itself logged.',
       input: z.object({
         limit: z.int().min(1).max(200).default(50),
@@ -814,6 +814,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         subject: z.enum(['document', 'receipt', 'bank_statement']).optional(),
         /** Only the reads by one person or agent (the actor id of an entry). */
         actorId: z.string().min(1).max(100).optional(),
+        /** Only the reads made through one agent grant (the id from agent.list_grants). */
+        grantId: z.string().min(1).max(100).optional(),
         /** Period: from this instant (inclusive) to this instant (exclusive), ISO 8601. */
         from: z.iso.datetime({ offset: true }).optional(),
         to: z.iso.datetime({ offset: true }).optional(),
@@ -852,7 +854,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, kind: input.kind, subject: input.subject, actorId: input.actorId, from: input.from, to: input.to });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, kind: input.kind, subject: input.subject, actorId: input.actorId, grantId: input.grantId, from: input.from, to: input.to });
         return {
           entries: records.map((record) => ({
             id: record.id,

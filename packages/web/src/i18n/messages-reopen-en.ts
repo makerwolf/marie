@@ -143,6 +143,8 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'accessLog.filter.kind.all': 'All',
   'accessLog.filter.actor': 'Who',
   'accessLog.filter.actor.all': 'Everyone',
+  'accessLog.filter.grant': 'Agent',
+  'accessLog.filter.grant.all': 'All',
   'accessLog.filter.actor.me': 'Me ({name})',
   'accessLog.filter.from': 'From',
   'accessLog.filter.to': 'Until (inclusive)',
