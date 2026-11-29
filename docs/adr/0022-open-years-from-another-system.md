@@ -1,0 +1,173 @@
+# ADR-0022: Years from another system come in closed or open; bank data and a sealed export come with them
+
+- Status: Proposed
+- Date: 2026-11-29
+- Decided by: waiting for the project owner (drafted by the main session)
+
+Amends [ADR-0017](0017-rules-by-date-and-imported-years.md), points 5 and 6.
+Points 1 to 4 and 7 stay as they are.
+
+## Context
+
+ADR-0017 imports every year before a cut-over on the first of January "as
+booked": archived accounts, frozen receipts, entries under the neutral tax
+code `imported`, the year closed at once and for good. That fits a year that
+is finished in the old system.
+
+It does not fit a person who switches while a year is still running. The
+first user has years that are finished and filed, one year whose annual
+return and a few bookings are missing, and the current year. Somebody who
+switches must be able to go on in MARIE where the old system stopped:
+
+- a receipt or invoice that is not paid yet must be payable by a bank
+  transaction in MARIE;
+- the bank transactions the old system held must belong to the same bank
+  account that MARIE fills from statements afterwards;
+- the finished years must stay what they were, and the export they came from
+  must be provably unchanged.
+
+Today an imported receipt is frozen (status `imported`), the bank
+transactions of the old system are read only to find the account of a
+payment ([spike 0017](../spikes/0017-import-sevdesk-notes.md), section 6),
+and the export has no checksum.
+
+## Decision
+
+### 1. The person chooses per year: closed or open
+
+- An import run names a mode for every year it touches: `closed` or `open`.
+  There is no default; a run without the choice is refused.
+- Closed years come first, open years after them. A closed year after an
+  open one is refused.
+- The dry run prints the choice per year next to its counts, because a year
+  imported as closed can never be opened again.
+- The cut-over is no longer bound to the first of January. It is the day up
+  to which the old system was used; the year it lies in is an open year.
+
+### 2. A closed year: unchanged
+
+As ADR-0017 point 5 and spike 0017: imported accounts under their original
+names, archived; receipts frozen; entries reconstructed per payment under
+the tax code `imported`; no filings; the year closed and marked imported.
+
+### 3. An open year is an ordinary MARIE year
+
+- **Accounts and tax codes are mapped.** Entries of an open year are booked
+  on MARIE's categories with tax codes of the country module. The run takes
+  a mapping (old booking account, direction, tax type and rate → category
+  and tax code). The dry run lists every combination in use; the run is
+  refused while one of them has no target. The person reviews the mapping;
+  nothing is guessed.
+- **Receipts are ordinary receipts.** Origin `import` stays, the status is
+  the normal one: booked where a payment is imported, ready where none is.
+  A ready receipt is booked later by the usual commands and can be matched
+  to a bank transaction ([ADR-0020](0020-bank-statements-and-matching.md)).
+- **Open issued invoices come in as issued documents:** number, date,
+  contact, lines, the original PDF from the export, the amount still open.
+  MARIE does not render them again. The number series of MARIE continues
+  after the highest number of the old system.
+- **Contacts** are imported as far as documents of open years use them.
+- **Entries count.** Whether an imported entry feeds a report or a filing
+  follows the mode of its year, no longer the source type alone. Entries of
+  an open year count; entries of a closed year stay left out.
+- **The year is closed later** by `fiscal_year.close`, like any year.
+
+### 4. Filings in an open year
+
+- The person states which periods of an open year were filed from the old
+  system. MARIE records them as filed elsewhere, without figures, and treats
+  them like its own submitted periods.
+- For a period that is not filed, MARIE computes a filing only if the
+  country module knows the date (ADR-0017 point 1). Otherwise it refuses as
+  today. The Austrian module is verified from 2026; a year before that can
+  be open for booking, but MARIE computes no filing for it until that year
+  is added to the module with its sources. Adding it is a separate decision.
+
+### 5. Bank data from the old system
+
+- Every payment account of the old system is mapped to a MARIE bank account
+  (found by IBAN, else chosen by the person, else created) or left unmapped
+  (a cash box, for example). An unmapped account is handled as today.
+- The transactions of a mapped account are imported as bank transactions of
+  that bank account, for closed and open years. The statement they belong
+  to has the new format `sevdesk`; its file is the transaction file of the
+  export, kept in the write-once store.
+- Entries of a mapped account move the ledger account of that bank account,
+  in closed years too, so that payment links of the old system can become
+  `bank_match` rows under the existing database rule.
+- Transactions of closed years are stored and are not open (the bank
+  account's start date is the first day of the first open year). In open
+  years a transaction without a link is open and is matched or booked by the
+  commands of ADR-0020 (private movements, transfers, fees).
+- **One seam per bank account.** The person sets a seam date, not later than
+  the last transaction the old system holds for the account. Transactions
+  of the old system after it are not imported; entries of a bank file dated
+  on or before it are skipped and counted. No transaction can exist twice,
+  and no similarity matching is needed.
+- The ledger balance of a bank account at its start date is set by one
+  opening entry; the amount comes from the person's bank statement.
+
+### 6. The export is sealed
+
+- The export script writes a manifest: for every file its path, size,
+  SHA-256, the time it was fetched and the request path it came from (never
+  the token), plus the version of the script.
+- The import checks the manifest before it reads anything and refuses an
+  export that does not match. The hash of the manifest is stored on the
+  import run and in the audit log, which is chained
+  ([ADR-0010](0010-immutability-and-audit-log.md)).
+- What this proves: nothing was changed since the files were fetched. It
+  cannot prove what the old system sent; the old system signs nothing. A
+  manifest written for an export that already exists proves the time since
+  the manifest only, so the export is fetched again with the manifest.
+
+## Consequences
+
+- The mapping of old accounts, which ADR-0017 called optional, is required
+  for open years. It is the largest piece of new work, and a wrong target
+  changes reports and filings.
+- The import commands gain a second path: ordinary receipts, issued
+  documents and contacts, beside the frozen ones.
+- `bank_statement` gains a format, bank accounts gain a seam date.
+- The rule "imported entries never reach a filing" becomes "entries of
+  closed imported years never reach a filing". The tests of spike 0017 that
+  prove the exclusion must hold for both modes.
+- A period filed elsewhere is trusted on the person's word. MARIE cannot
+  check it: the old system does not export what was filed
+  ([spike 0005](../spikes/0005-sevdesk-export.md)).
+- Carry-over at the cut-over (ADR-0017 point 6) shrinks: open items arrive
+  as open documents. Fixed assets still need their own record.
+
+## Open
+
+- A booking that arrives late for a period filed in the old system: whether
+  [ADR-0021](0021-tax-period-of-corrections.md) applies unchanged is not
+  decided.
+- Whether mapping a partly filed year to new categories is acceptable for
+  the tax authority is a question for the tax advisor (with Q-43 and Q-44).
+  Nothing here was reviewed by a tax advisor.
+- Refunds and credits, which the import skips today (spike 0017, section
+  10), must be handled before an open year can be complete.
+- Whether the old system's transaction file carries a balance; if not, the
+  opening entry rests on the person's statement alone.
+
+## Alternatives considered
+
+- **Finish every year in the old system first:** no new code; forces the
+  person to keep and pay the old system until the last annual return, and
+  gives no path for a switch during a year.
+- **Import everything open:** one path only; closed years would need
+  verified rules and a mapping for each of them, and could differ from what
+  was filed (rejected in ADR-0017).
+- **Detect duplicate bank transactions by similarity instead of a seam:**
+  lets both sources overlap; a wrong guess drops or doubles a real
+  transaction.
+- **Keep old bank transactions on imported accounts:** no change to the bank
+  model; old and new transactions of the same bank account would live in
+  two places, and open documents could not be matched to the old ones.
+
+## Status of implementation
+
+Nothing is built. Suggested order: manifest; choice of mode per year; bank
+accounts and transactions with the seam; the mapping and ordinary receipts;
+issued documents and contacts; periods filed elsewhere.
