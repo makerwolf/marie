@@ -13,7 +13,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read', 'receipts:write', 'receipts:read']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -321,6 +321,20 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
         asApp(orgs.other, (c) => c.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, channel, file_id, bank_statement_id, kind) VALUES ($1, 'user', 'x', 'api', $2, $3, 'view')`, [orgs.other.id, uploaded.fileId, uploaded.id])),
       ).rejects.toThrow(/violates foreign key|row-level security/);
       expect((await asApp(orgs.other, (c) => c.query(`SELECT count(*)::int AS n FROM file_access_log WHERE bank_statement_id = $1`, [uploaded.id]))).rows).toEqual([{ n: 0 }]);
+    });
+
+    it('refuses the same bytes as a receipt after a statement, and as a statement after a receipt, with file_kind_conflict', async () => {
+      const capture = (name: string, text: string) => executor.execute('receipt.capture', { fileName: name, contentBase64: encodeBase64(enc(text)), kind: 'invoice' }, ctx(orgs.main));
+      const uploadAs = (name: string, text: string) => executor.execute('bank_statement.upload', { fileName: name, contentBase64: encodeBase64(enc(text)), bankAccountId: accountOf(orgs.main) }, ctx(orgs.main));
+
+      const first = camt('0.00', '3.00', [ntry('K-1', '2026-08-02', '3.00', true, 'Muster', 'kind one')], '2026-08-01', '2026-08-31');
+      expect(await uploadAs('august.xml', first)).toMatchObject({ status: 'executed' });
+      expect(await capture('august.xml', first)).toMatchObject({ status: 'rejected', code: 'file_kind_conflict' });
+
+      const second = camt('0.00', '4.00', [ntry('K-2', '2026-09-02', '4.00', true, 'Muster', 'kind two')], '2026-09-01', '2026-09-30');
+      expect(await capture('september.xml', second)).toMatchObject({ status: 'executed' });
+      expect(await uploadAs('september.xml', second)).toMatchObject({ status: 'rejected', code: 'file_kind_conflict' });
+      expect(await rows(`SELECT count(*)::int AS n FROM bank_statement s JOIN file f ON f.id = s.file_id WHERE f.original_name = 'september.xml'`)).toEqual([{ n: 0 }]);
     });
   });
  

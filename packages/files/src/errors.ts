@@ -12,6 +12,8 @@ export type FileErrorCode =
   | 'blob_corrupt'
   /** The store holds different bytes under a key that must be unique to these bytes. Never overwritten. */
   | 'blob_conflict'
+  /** The same bytes are already stored as another kind of file (a receipt, a bank statement, a document). A file has one owner. */
+  | 'file_kind_conflict'
   /** No stored file has this id in the organization. */
   | 'file_not_found';
 

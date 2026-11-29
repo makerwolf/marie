@@ -104,9 +104,12 @@ export class PgBankStatementRepository implements BankStatementRepository {
       .select('file.original_name as file_name');
   }
 
-  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string } | undefined> {
+  async findFileBySha256(sha256: string): Promise<{ id: string; storageKey: string; isStatementFile: boolean } | undefined> {
     const row = await this.#db.selectFrom('file').select(['id', 'storage_key']).where('sha256', '=', sha256).executeTakeFirst();
-    return row === undefined ? undefined : { id: row.id, storageKey: row.storage_key };
+    if (row === undefined) return undefined;
+    // A file has one owner: bytes that exist but that no statement (not even a discarded one) holds belong to a receipt or a document.
+    const owner = await this.#db.selectFrom('bank_statement').select('id').where('file_id', '=', row.id).limit(1).executeTakeFirst();
+    return { id: row.id, storageKey: row.storage_key, isStatementFile: owner !== undefined };
   }
 
   async insertFile(file: NewBankFile): Promise<{ id: string }> {

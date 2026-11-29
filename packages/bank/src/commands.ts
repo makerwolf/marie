@@ -280,6 +280,9 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         const sha256 = sha256Hex(bytes);
         const blobs = context.tx.get(FILE_STORE);
         let file = await store.findFileBySha256(sha256);
+        if (file !== undefined && !file.isStatementFile) {
+          throw new FileError('file_kind_conflict', 'This file is already stored as a receipt or another document, so it cannot also be a bank statement.');
+        }
         if (file === undefined) {
           const organization = await organizationOf(context);
           // Bytes first: a rolled-back command leaves at most a harmless orphan blob (the same rule as receipt.capture).
@@ -298,6 +301,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
               })
             ).id,
             storageKey: blob.storageKey,
+            isStatementFile: true,
           };
         } else if (!(await blobs.exists(context.organizationId, file.storageKey))) {
           // The store lost the bytes (a disk restored from an old backup): this upload puts them back, under the same key.
