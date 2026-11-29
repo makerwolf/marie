@@ -173,3 +173,4 @@ accounts and transactions with the seam; the mapping and ordinary receipts;
 issued documents and contacts; periods filed elsewhere.
 The manifest is built (export script, check before the import, hash on the import run; see the spike notes 0017, section 8).
 The choice per year is built: `--closed-through <YYYY|none>` is required, `--until` is any date, and open years are recognised and counted but not imported yet (spike notes 0017, sections 3, 7 and 10).
+The bank side of section 5 is built: statement format `sevdesk` and the seam date per bank account, with the rules for moving it (spike notes 0030, "Transactions from the old system and the seam"). The import of the old system's accounts and its transaction file is not.

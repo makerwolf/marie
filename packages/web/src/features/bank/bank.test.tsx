@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const BANK_SCOPES = ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'contacts:read', 'bank:read', 'bank:write'];
 
-const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
+const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', seamDate: null, csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
 
 function transaction(overrides: Record<string, unknown> = {}) {
   return {
@@ -66,6 +66,9 @@ function statement(overrides: Record<string, unknown> = {}) {
     addedCount: 2,
     duplicateCount: 0,
     skippedPending: 0,
+    skippedBeforeSeam: 0,
+    skippedAfterSeam: 0,
+    sourceAccountRef: null,
     status: 'imported',
     warnings: [],
     createdAt: '2026-04-01T08:00:00.000Z',
@@ -164,6 +167,85 @@ describe('bank accounts in the settings', () => {
     await user.type(within(form).getByLabelText(/^Name/u), 'Doppelt');
     await user.click(within(form).getByRole('button', { name: 'Speichern' }));
     expect(await within(form).findByText('Ein anderes Bankkonto hat diese IBAN schon.')).toBeInTheDocument();
+  });
+});
+
+describe('the seam date', () => {
+  it('shows it on the bank account, sets it with the account and changes it later', async () => {
+    let accounts: Record<string, unknown>[] = [ACCOUNT, { ...ACCOUNT, id: 'ba-2', name: 'Altkonto', iban: null, seamDate: '2025-12-31' }];
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_account.list': () => ok({ bankAccounts: accounts }),
+        'POST /api/commands/bank_account.update': (call) => {
+          accounts = accounts.map((account) => (account['id'] === call.body.id ? { ...account, ...call.body } : account));
+          return ok({ bankAccount: accounts.find((account) => account['id'] === call.body.id) });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    const rows = await screen.findAllByTestId('bank-account-row');
+    expect(within(rows[0] as HTMLElement).getByTestId('bank-account-seam')).toHaveTextContent('Keines');
+    expect(within(rows[1] as HTMLElement).getByTestId('bank-account-seam')).toHaveTextContent('2025');
+
+    await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Girokonto bearbeiten' }));
+    const form = await screen.findByTestId('bank-account-form');
+    expect(within(form).getByText(/Bis einschließlich diesem Tag stammen die Bewegungen aus Ihrem bisherigen System/u)).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^Nahtdatum/u), '31.12.2025');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_account.update')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_account.update')[0]?.body).toMatchObject({ id: 'ba-1', startDate: '2026-01-01', seamDate: '2025-12-31' });
+  });
+
+  it('says in words why a seam cannot move', async () => {
+    mockApi(bankRoutes({ 'POST /api/commands/bank_account.update': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'seam_in_use', message: '3 transactions lie after it.' } } }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    await user.click(await screen.findByRole('button', { name: 'Girokonto bearbeiten' }));
+    const form = await screen.findByTestId('bank-account-form');
+    await user.type(within(form).getByLabelText(/^Nahtdatum/u), '1.1.2025');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    expect(await within(form).findByText(/Das Nahtdatum lässt sich so nicht ändern/u)).toBeInTheDocument();
+  });
+
+  it('labels the format of the old system and shows what the seam skipped', async () => {
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.list': () =>
+          ok({ statements: [statement({ id: 'st-old', fileName: 'transactions.json', format: 'sevdesk', sourceAccountRef: '77', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null, skippedAfterSeam: 4 })] }),
+      }),
+    );
+    renderApp('/bank?view=statements');
+    const row = await screen.findByTestId('statement-row');
+    expect(within(row).getByText('Bisheriges System (sevdesk)')).toBeInTheDocument();
+    expect(within(row).getByTestId('statement-seam')).toHaveTextContent('0 am oder vor dem Nahtdatum, 4 danach');
+    expect(within(row).getByText('transactions.json')).toBeInTheDocument();
+  });
+
+  it('shows the seam counts in the preview and in the result of an import', async () => {
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', status: 'uploaded', addedCount: null, entryCount: null, skippedPending: null, skippedBeforeSeam: null, skippedAfterSeam: null })] }),
+        'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [{ ...ACCOUNT, seamDate: '2026-03-15' }] }),
+        'POST /api/commands/bank_statement.preview': () =>
+          ok({
+            statement: statement({ id: 'st-up', status: 'uploaded' }),
+            preview: { format: 'camt.053.001.02', csv: null, statements: [{ accountIban: 'AT611904300234573201', currency: 'EUR', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 11_550, entryCount: 5, skippedPending: 0, skippedBeforeSeam: 2, skippedAfterSeam: 0, unreadable: {}, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true }] },
+          }),
+        'POST /api/commands/bank_statement.import': () =>
+          ok({ statement: statement({ id: 'st-up', skippedBeforeSeam: 2 }), counts: { added: 3, duplicates: 0, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 2, skippedAfterSeam: 0, unreadable: {} }, csvMappingSaved: false }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'auszug-maerz.xml fortsetzen' }));
+    const preview = await screen.findByTestId('camt-preview');
+    expect(within(preview).getByTestId('preview-before-seam')).toHaveTextContent('2 Einträge werden übersprungen');
+    expect(screen.getByText(/Nahtdatum 15\.03\.2026/u)).toBeInTheDocument();
+    await user.click(screen.getByTestId('import-run'));
+    const result = await screen.findByTestId('import-result');
+    expect(within(result).getByTestId('count-seam')).toHaveTextContent('2');
+    expect(result).toHaveTextContent('2 Einträge am oder vor dem Nahtdatum des Bankkontos wurden übersprungen.');
   });
 });
 
@@ -518,7 +600,7 @@ describe('importing a statement', () => {
         'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded', addedCount: null, entryCount: null })] }),
         'POST /api/commands/bank_statement.preview': () => ok({ statement: statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded' }), preview: CSV_PREVIEW }),
         'POST /api/commands/bank_statement.import': () =>
-          ok({ statement: statement({ id: 'st-up', format: 'csv', warnings: [{ code: 'statement_gap', message: 'gap' }] }), counts: { added: 2, duplicates: 1, skippedPending: 0, skippedZero: 0, beforeStartDate: 0 }, csvMappingSaved: true }),
+          ok({ statement: statement({ id: 'st-up', format: 'csv', warnings: [{ code: 'statement_gap', message: 'gap' }] }), counts: { added: 2, duplicates: 1, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, unreadable: {} }, csvMappingSaved: true }),
       }),
     );
     const user = userEvent.setup();
@@ -575,7 +657,7 @@ describe('importing a statement', () => {
         'POST /api/commands/bank_statement.preview': () =>
           ok({
             statement: statement({ id: 'st-up', status: 'uploaded' }),
-            preview: { format: 'camt.053.001.02', csv: null, statements: [{ accountIban: 'AT611904300234573201', currency: 'EUR', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 11_550, entryCount: 2, skippedPending: 1, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true }] },
+            preview: { format: 'camt.053.001.02', csv: null, statements: [{ accountIban: 'AT611904300234573201', currency: 'EUR', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 11_550, entryCount: 2, skippedPending: 1, skippedBeforeSeam: 0, skippedAfterSeam: 0, unreadable: {}, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true }] },
           }),
         'POST /api/commands/bank_statement.import': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'balance_mismatch', message: 'does not add up' } } }),
       }),
