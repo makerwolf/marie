@@ -19,7 +19,7 @@ describe('the totals file of the import', () => {
   const cli = async (extra: string[]) => {
     let out = '';
     let err = '';
-    const code = await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01', '--dry-run', ...extra], {
+    const code = await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01', '--closed-through', '2025', '--dry-run', ...extra], {
       env: {},
       out: (text) => (out += text),
       err: (text) => (err += text),
@@ -111,7 +111,7 @@ describe('the totals file of the import', () => {
 
   it('works without --dry-run in the argument check as well: the guard comes before anything else', async () => {
     let err = '';
-    const code = await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01', '--totals', join(repo, 'x.csv')], { env: {}, out: () => undefined, err: (text) => (err += text) });
+    const code = await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01', '--closed-through', '2025', '--totals', join(repo, 'x.csv')], { env: {}, out: () => undefined, err: (text) => (err += text) });
     expect(code).toBe(2);
     expect(err).toContain('git-ignored');
   });

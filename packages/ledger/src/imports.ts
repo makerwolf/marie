@@ -39,6 +39,8 @@ export interface ImportRun {
   readonly counts: Readonly<Record<string, unknown>>;
   /** SHA-256 of the manifest of the export the run read; null when the export was not sealed. Set at the start, never changed. */
   readonly manifestSha256: string | null;
+  /** The last year the run imports as closed (ADR-0022, section 1); null when none is closed or the run did not say. Set at the start, never changed. */
+  readonly closedThroughYear: number | null;
 }
 
 export interface ExternalReference {
@@ -64,7 +66,7 @@ export interface NewExternalReference {
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
 export interface ImportRepository {
   /** Starts a run. Runs of the same system that are still `running` were interrupted: they become `abandoned`. */
-  startRun(input: { readonly sourceSystem: string; readonly cutoverDate: string; readonly manifestSha256?: string | undefined }): Promise<ImportRun>;
+  startRun(input: { readonly sourceSystem: string; readonly cutoverDate: string; readonly manifestSha256?: string | undefined; readonly closedThroughYear?: number | null | undefined }): Promise<ImportRun>;
   finishRun(id: string, input: { readonly status: 'completed' | 'failed'; readonly counts: Readonly<Record<string, unknown>> }): Promise<ImportRun>;
   /** Newest first. */
   listRuns(filter: { readonly sourceSystem?: string | undefined; readonly limit: number }): Promise<readonly ImportRun[]>;
@@ -92,7 +94,11 @@ const runOutput = z.object({
   finishedAt: z.string().nullable(),
   counts: z.record(z.string(), z.unknown()),
   manifestSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  closedThroughYear: z.int().nullable(),
 });
+
+/** The last year imported as closed: a plausible calendar year (the database checks the same range). */
+const closedThroughYear = z.int().min(2000).max(2100);
 
 const referenceOutput = z.object({
   id,
@@ -124,8 +130,10 @@ export function registerImportCommands(registry: CommandRegistry): void {
       name: 'import.start_run',
       description:
         'Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. ' +
-        'Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes.',
-      input: z.object({ sourceSystem: name, cutoverDate: isoDate, manifestSha256: z.string().regex(/^[0-9a-f]{64}$/, '64 lower-case hex digits').optional() }),
+        'Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes. closedThroughYear is the last year the run imports as closed (null: none); it is kept with the run and never changes.',
+      input: z.object({ sourceSystem: name, cutoverDate: isoDate, manifestSha256: z.string().regex(/^[0-9a-f]{64}$/, '64 lower-case hex digits').optional(),
+        closedThroughYear: closedThroughYear.nullable().optional(),
+      }),
       output: runOutput,
       scope: 'import:write',
       risk: 'irreversible',

@@ -28,6 +28,8 @@ export interface ImportReport {
   readonly sourceSystem: string;
   readonly mode: 'dry_run' | 'applied';
   readonly cutover: string;
+  /** The last year imported as closed; null: none. */
+  readonly closedThroughYear: number | null;
   readonly rowsRead: Readonly<Record<string, number>>;
   readonly missingResources: readonly string[];
   readonly blockingResources: readonly string[];
@@ -61,6 +63,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
     sourceSystem: plan.sourceSystem,
     mode,
     cutover: plan.cutover,
+    closedThroughYear: plan.closedThroughYear,
     rowsRead: plan.stats.rows,
     missingResources: plan.missingResources,
     blockingResources: plan.blockingResources,
@@ -93,9 +96,16 @@ export function formatReport(report: ImportReport): string {
   lines.push(`  accounts: ${planned.accounts.booking} booking, ${planned.accounts.check} check, ${planned.accounts.technical} technical`);
   lines.push(`  receipts: ${planned.receipts} (${planned.receiptsWithFile} with a file)`);
   lines.push(`  entries: ${planned.entries} (${planned.entryLines} lines)`);
+  lines.push(`  closed through: ${report.closedThroughYear ?? 'none'}`);
   lines.push(`  years to close: ${planned.yearsToClose.length === 0 ? 'none' : planned.yearsToClose.join(', ')}`);
   lines.push('  per year:');
-  for (const year of planned.years) lines.push(`    ${year.year}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries`);
+  for (const year of planned.years) {
+    const later = year.mode === 'open' ? `; left for later: ${year.documentsLater} documents, ${year.paymentsLater} payments` : '';
+    lines.push(
+      `    ${year.year} ${year.mode === 'closed' ? 'closed' : 'open (not imported yet)'}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries${later}`,
+    );
+  }
+  lines.push('  A year imported as closed can never be opened again.');
   if (report.applied !== undefined) {
     const applied = report.applied;
     lines.push('');

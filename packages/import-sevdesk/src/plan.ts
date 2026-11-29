@@ -14,7 +14,7 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
-import { Problems, type ProblemCount, type ReasonCode, type RecordKind } from './reasons.js';
+import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
 /** Booking accounts are created once per direction: an accounting type used for expenses and for revenue gives two. */
@@ -99,11 +99,19 @@ export interface ExcludedItem {
   readonly amount: number | null;
 }
 
+export type YearMode = 'closed' | 'open';
+
 export interface YearSummary {
   readonly year: number;
+  /** `closed`: imported and closed for good. `open`: recognised and counted, not imported yet (ADR-0022, section 1). */
+  readonly mode: YearMode;
   readonly receipts: number;
   readonly receiptsWithFile: number;
   readonly entries: number;
+  /** Open years: documents dated in the year that were left for later (`document_in_open_year`). Zero for closed years. */
+  readonly documentsLater: number;
+  /** Open years: payments dated in the year that were left for later (`payment_in_open_year`). Zero for closed years. */
+  readonly paymentsLater: number;
 }
 
 export interface PlanStats {
@@ -116,11 +124,16 @@ export interface PlanStats {
 
 export interface ImportPlan {
   readonly sourceSystem: typeof SOURCE_SYSTEM;
+  /** The day up to which the old system was used: records dated on or after it are out of scope. */
   readonly cutover: string;
+  /** The last year imported as closed; `null`: no year is closed. */
+  readonly closedThroughYear: number | null;
+  /** Years after the last closed year, up to the year of the last day before the cut-over: recognised and counted, not imported yet. */
+  readonly openYears: readonly number[];
   readonly accounts: readonly PlannedAccount[];
   readonly receipts: readonly PlannedReceipt[];
   readonly entries: readonly PlannedEntry[];
-  /** Years that lie wholly before the cut-over and carry imported records (and those between): closed after the import. */
+  /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
   readonly closeYears: readonly number[];
   readonly years: readonly YearSummary[];
   readonly problems: readonly ProblemCount[];
@@ -135,8 +148,13 @@ export interface ImportPlan {
 }
 
 export interface PlanOptions {
-  /** `YYYY-01-01`: bookings dated before it are imported. */
+  /** `YYYY-MM-DD`, any calendar date: the day up to which the old system was used. Records dated on or after it are out of scope. */
   readonly cutover: string;
+  /**
+   * The last year imported as closed, or `null` for none. Its 31 December must lie before `cutover`. Every year after it
+   * up to the year of the last day before `cutover` is open. There is no default: the caller has to choose.
+   */
+  readonly closedThroughYear: number | null;
   /** `YYYY-MM-DD`; the upper end of the plausible date range is the end of the next year. */
   readonly today: string;
   readonly baseCurrency?: string;
@@ -306,6 +324,15 @@ const TECHNICAL_ACCOUNTS: Readonly<Record<string, Omit<PlannedAccount, 'ref'>>> 
 const safe = (text: string): string => text.toLowerCase().replace(/[^a-z0-9_.-]/g, '_').slice(0, 24);
 const clip = (text: string | null, max: number): string | null => (text === null ? null : [...text].slice(0, max).join(''));
 
+interface PaymentsOfDocument {
+  readonly entries: PlannedEntry[];
+  readonly local: Local;
+  /** Valid payments that were not imported because they lie on or after the boundary (open year, or on or after the cut-over). */
+  readonly laterPayments: number;
+  /** The document's total is zero: there is nothing to pay. */
+  readonly zeroTotal: boolean;
+}
+
 /** Problems of one document, kept apart until the document is known to be kept; with year and amount for the totals. */
 class Local {
   readonly problems = new Problems();
@@ -318,11 +345,24 @@ class Local {
 }
 
 export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, FileCheck>, options: PlanOptions): ImportPlan {
-  if (!/^\d{4}-01-01$/.test(options.cutover) || calendarDate(options.cutover) === null) {
-    throw new PlanOptionsError('The cut-over date must be the first of January of a year (YYYY-01-01): the switch happens at a year boundary.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(options.cutover) || calendarDate(options.cutover) === null) {
+    throw new PlanOptionsError('The cut-over date must be a calendar date (YYYY-MM-DD).');
   }
   const baseCurrency = options.baseCurrency ?? 'EUR';
   const cutover = options.cutover;
+  const closedThrough = options.closedThroughYear;
+  if (closedThrough !== null) {
+    if (!Number.isInteger(closedThrough) || closedThrough < FIRST_PLAUSIBLE_YEAR) {
+      throw new PlanOptionsError(`The last closed year must be a year from ${FIRST_PLAUSIBLE_YEAR} on, or none.`);
+    }
+    if (`${closedThrough}-12-31` >= cutover) {
+      throw new PlanOptionsError('The last closed year must end before the cut-over date: a year that is not over cannot be imported as closed.');
+    }
+  }
+  /** The first day that is not imported as closed: the first of January after the last closed year; null when nothing is closed. */
+  const boundary = closedThrough === null ? null : `${closedThrough + 1}-01-01`;
+  const beforeBoundary = (date: string): boolean => boundary !== null && date < boundary;
+  const lastOpenYear = Number(cutover.slice(0, 4)) - (cutover.slice(5) === '01-01' ? 1 : 0);
   const lastPlausibleYear = Number(options.today.slice(0, 4)) + 1;
   const problems = new Problems();
   const excluded: ExcludedItem[] = [];
@@ -454,15 +494,16 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
 
   /** The payments of a document as entries, in the order sevdesk's cash basis saw them. */
-  function paymentsOf(doc: DocumentContext): { readonly entries: PlannedEntry[]; readonly local: Local } {
+  function paymentsOf(doc: DocumentContext): PaymentsOfDocument {
     const local = new Local();
     consumedLinks.add(`${doc.kind}:${doc.id}`);
     const result: PlannedEntry[] = [];
+    let later = 0;
     let open: Amounts[] = doc.positions.map((position) => position.amounts);
     const total = sumAmounts(open).gross;
     if (total === 0) {
       local.add('document_total_zero', doc.kind);
-      return { entries: result, local };
+      return { entries: result, local, laterPayments: 0, zeroTotal: true };
     }
 
     interface Payment {
@@ -501,10 +542,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     } else {
       const paidAmount = parseMinorUnits(doc.row['paidAmount']);
       const paid = status === PAID || status === PARTLY_PAID || (paidAmount !== null && paidAmount !== 0);
-      if (!paid) {
-        local.add('document_unpaid', doc.kind, { date: doc.date, amount: total });
-        return { entries: result, local };
-      }
+      // An unpaid document has no entry; the caller says why it is not imported (it depends on its date).
+      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false };
       payments.push({
         sourceKind: 'unlinked_payment',
         sourceId: `${doc.kind}:${doc.id}`,
@@ -559,6 +598,12 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       open = subtractAmounts(open, parts);
       if (date >= cutover) {
         local.add('payment_after_cutover', 'payment', info);
+        later += 1;
+        continue;
+      }
+      if (!beforeBoundary(date)) {
+        local.add('payment_in_open_year', 'payment', info);
+        later += 1;
         continue;
       }
       if (payment.unresolved) local.add('payment_transaction_unresolved', 'payment');
@@ -592,8 +637,27 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         receiptSourceId: doc.receiptSourceId,
       });
     }
-    return { entries: result, local };
+    return { entries: result, local, laterPayments: later, zeroTotal: false };
   }
+
+  /**
+   * The document is not imported. What its payments say is still kept, so that nothing is hidden behind the document's
+   * own reason: a payment that lies in an open year is counted (the open year needs it later) and so is every payment
+   * that was refused for a reason of its own (amount, direction, date). For a document on or after the cut-over only the
+   * payments in an open year are kept, as before. Findings that only qualify an imported record are dropped.
+   */
+  function keepPaymentFindings(local: Local, afterCutover: boolean): void {
+    for (const item of local.excluded) {
+      const keep = afterCutover ? item.reason === 'payment_in_open_year' : (REASONS[item.reason] as ReasonInfo).disposition === 'skipped' && item.reason !== 'payment_after_cutover';
+      if (!keep) continue;
+      problems.add(item.reason, item.kind);
+      excluded.push(item);
+    }
+  }
+
+  /** Why a document without an imported payment is not imported, by its date. */
+  const notImportedReason = (date: string): 'document_after_cutover' | 'document_open_at_boundary' | 'document_in_open_year' =>
+    date >= cutover ? 'document_after_cutover' : beforeBoundary(date) ? 'document_open_at_boundary' : 'document_in_open_year';
 
   /** Checks shared by both kinds. Returns what is needed to go on, or the reason to skip. */
   function prepare(
@@ -660,12 +724,15 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     };
     const payments = paymentsOf(doc);
     const issueDate = prepared.date;
-    if (issueDate >= cutover && payments.entries.length === 0) {
-      exclude('document_after_cutover', 'voucher', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+    // Imported: a document with a payment before the boundary, and a document with nothing to pay that lies before it.
+    if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(issueDate))) {
+      exclude(notImportedReason(issueDate), 'voucher', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+      keepPaymentFindings(payments.local, issueDate >= cutover);
       continue;
     }
     problems.merge(payments.local.problems.list());
     excluded.push(...payments.local.excluded);
+    if (payments.entries.length > 0 && payments.laterPayments > 0) problems.add('document_partly_paid_at_boundary', 'voucher');
     if (scalarText(row['voucherType']) === 'RV') problems.add('voucher_recurring', 'voucher');
     problems.add('position_asset', 'position', prepared.positions.filter((position) => position.asset).length);
 
@@ -749,12 +816,14 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       accountOf: (position) => ({ kind: 'booking_account', id: position.bucket as string }),
     };
     const payments = paymentsOf(doc);
-    if (prepared.date >= cutover && payments.entries.length === 0) {
-      exclude('document_after_cutover', 'invoice', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+    if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(prepared.date))) {
+      exclude(notImportedReason(prepared.date), 'invoice', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+      keepPaymentFindings(payments.local, prepared.date >= cutover);
       continue;
     }
     problems.merge(payments.local.problems.list());
     excluded.push(...payments.local.excluded);
+    if (payments.entries.length > 0 && payments.laterPayments > 0) problems.add('document_partly_paid_at_boundary', 'invoice');
     problems.add('invoice_document_not_stored', 'invoice');
     entries.push(...payments.entries);
   }
@@ -779,19 +848,39 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
   for (const entry of entries) yearOf(entry.entryDate).entries += 1;
 
-  const cutoverYear = Number(cutover.slice(0, 4));
+  const later = (reason: ReasonCode, year: number): number => excluded.filter((item) => item.reason === reason && item.year === year).length;
+  // Closed years run from the earliest year with an imported record to the last closed year; nothing else is closed.
   const first = years.size === 0 ? null : Math.min(...years.keys());
-  const closeYears = first === null ? [] : Array.from({ length: Math.max(0, cutoverYear - first) }, (_, index) => first + index);
+  const closeYears = first === null || closedThrough === null ? [] : Array.from({ length: Math.max(0, closedThrough - first + 1) }, (_, index) => first + index);
+  // Open years: after the last closed year up to the year of the last day before the cut-over. With no closed year they
+  // start at the earliest year the export has anything in scope for.
+  const inScope = [...years.keys(), ...excluded.map((item) => item.year).filter((year): year is number => year !== null)].filter((year) => year <= lastOpenYear);
+  const firstOpen = closedThrough !== null ? closedThrough + 1 : inScope.length === 0 ? null : Math.min(...inScope);
+  const openYears = firstOpen === null ? [] : Array.from({ length: Math.max(0, lastOpenYear - firstOpen + 1) }, (_, index) => firstOpen + index);
+  for (const year of openYears) if (!years.has(year)) years.set(year, { receipts: 0, receiptsWithFile: 0, entries: 0 });
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
     cutover,
+    closedThroughYear: closedThrough,
+    openYears,
     accounts: [...accounts.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
     receipts,
     entries,
     closeYears,
-    years: [...years.entries()].sort(([a], [b]) => a - b).map(([year, counts]) => ({ year, ...counts })),
+    years: [...years.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([year, counts]): YearSummary => {
+        const open = closedThrough === null || year > closedThrough;
+        return {
+          year,
+          mode: open ? 'open' : 'closed',
+          ...counts,
+          documentsLater: open ? later('document_in_open_year', year) : 0,
+          paymentsLater: open ? later('payment_in_open_year', year) : 0,
+        };
+      }),
     problems: problems.list(),
     excluded,
     assumedBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,

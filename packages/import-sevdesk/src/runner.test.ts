@@ -37,7 +37,7 @@ import { describe, expect, it } from 'vitest';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
-import { FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
+import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
 const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false };
@@ -120,7 +120,8 @@ function setup() {
 }
 type Env = ReturnType<typeof setup>;
 
-const planOf = (exported: SyntheticExport): ImportPlan => buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', today: '2026-11-26' });
+const planOf = (exported: SyntheticExport, options: { cutover?: string; closedThroughYear?: number | null } = {}): ImportPlan =>
+  buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', ...options });
 
 function portsOf(env: Env, exported: SyntheticExport, wrap: (name: string, run: () => Promise<ExecutionResult>) => Promise<ExecutionResult> = (_name, run) => run()): RunnerPorts {
   return {
@@ -158,16 +159,16 @@ describe('applying the plan', () => {
 
     expect(applied.status).toBe('completed');
     expect(applied.accounts).toEqual({ created: 9, existing: 0 });
-    expect(applied.receipts).toEqual({ created: 13, existing: 0 });
-    expect(applied.entries).toEqual({ created: 8, existing: 0 });
-    expect(applied.receiptsWithFileStored).toBe(9);
+    expect(applied.receipts).toEqual({ created: 11, existing: 0 });
+    expect(applied.entries).toEqual({ created: 13, existing: 0 });
+    expect(applied.receiptsWithFileStored).toBe(7);
     expect(applied.yearsClosed).toEqual([2023, 2024, 2025]);
     expect(applied.yearsLeftOpen).toEqual([]);
-    expect(env.files.size).toBe(9);
+    expect(env.files.size).toBe(7);
 
     // entries are posted, from the import, balanced, with the tax information of the source and no tax code of any module
     const entries = await allEntries(env);
-    expect(entries).toHaveLength(8);
+    expect(entries).toHaveLength(13);
     for (const entry of entries) {
       expect(entry).toMatchObject({ sourceType: 'import', status: 'posted' });
       expect(entry['sequenceNo']).not.toBeNull();
@@ -194,7 +195,7 @@ describe('applying the plan', () => {
     const exported = syntheticExport();
     await applyPlan(planOf(exported), portsOf(env, exported));
     const receipts = (await call(env, 'receipt.list', { limit: 100 }))['receipts'] as Array<Record<string, any>>;
-    expect(receipts).toHaveLength(13);
+    expect(receipts).toHaveLength(11);
     for (const receipt of receipts) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journalEntryId: null });
     const twoStep = receipts.find((receipt) => receipt['documentNumber'] === 'RN-5002') as Record<string, any>;
     const detail = await call(env, 'receipt.get', { id: twoStep['id'] });
@@ -204,8 +205,11 @@ describe('applying the plan', () => {
     expect(detail['lines'][0]).toMatchObject({ rateBpSnapshot: 2000, net: 4167, tax: 833 });
     expect(detail['files']).toHaveLength(1);
     expect(detail['files'][0]).toMatchObject({ mimeType: 'image/png', source: 'import' });
-    const unpaid = receipts.find((receipt) => receipt['documentNumber'] === 'RN-5005') as Record<string, any>;
-    expect((await call(env, 'receipt.get', { id: unpaid['id'] }))['entries']).toEqual([]);
+    // paid half before the cut-over and half after it: the receipt holds the first payment only
+    const partly = receipts.find((receipt) => receipt['documentNumber'] === 'RN-5020') as Record<string, any>;
+    expect((await call(env, 'receipt.get', { id: partly['id'] }))['entries']).toHaveLength(1);
+    // an unpaid voucher, one paid only after the cut-over and one overpaid are not receipts at all: they could never be booked
+    for (const number of ['RN-5005', 'RN-5013', 'RN-5017']) expect(receipts.find((receipt) => receipt['documentNumber'] === number), number).toBeUndefined();
     const withoutFile = receipts.find((receipt) => receipt['documentNumber'] === 'RN-5014') as Record<string, any>;
     expect((await call(env, 'receipt.get', { id: withoutFile['id'] }))['files']).toEqual([]);
     // the original file can be read back, byte for byte
@@ -286,8 +290,8 @@ describe('applying the plan', () => {
     const exported = syntheticExport();
     await applyPlan(planOf(exported), portsOf(env, exported));
     const [run] = (await call(env, 'import.list_runs', {}))['runs'];
-    expect(run).toMatchObject({ sourceSystem: 'sevdesk', cutoverDate: '2026-01-01', status: 'completed', startedBy: { type: 'user' } });
-    expect(run.counts).toMatchObject({ accounts: { created: 9 }, receipts: { created: 13 }, entries: { created: 8 }, yearsClosed: [2023, 2024, 2025] });
+    expect(run).toMatchObject({ sourceSystem: 'sevdesk', cutoverDate: '2026-01-01', closedThroughYear: 2025, status: 'completed', startedBy: { type: 'user' } });
+    expect(run.counts).toMatchObject({ accounts: { created: 9 }, receipts: { created: 11 }, entries: { created: 13 }, yearsClosed: [2023, 2024, 2025] });
     expect(run.finishedAt).not.toBeNull();
   });
 
@@ -299,8 +303,8 @@ describe('applying the plan', () => {
     const before = { entries: (await allEntries(env)).length, receipts: ((await call(env, 'receipt.list', { limit: 100 }))['receipts'] as unknown[]).length, files: env.files.size, events: env.audit.events(ORG).length };
     const again = await applyPlan(plan, portsOf(env, exported));
     expect(again.accounts).toEqual({ created: 0, existing: 9 });
-    expect(again.receipts).toEqual({ created: 0, existing: 13 });
-    expect(again.entries).toEqual({ created: 0, existing: 8 });
+    expect(again.receipts).toEqual({ created: 0, existing: 11 });
+    expect(again.entries).toEqual({ created: 0, existing: 13 });
     expect(again.yearsClosed).toEqual([]);
     expect(again.yearsLeftOpen).toEqual([]);
     expect(await allEntries(env)).toHaveLength(before.entries);
@@ -326,10 +330,10 @@ describe('applying the plan', () => {
     expect(((await call(env, 'import.list_runs', {}))['runs'] as Array<{ status: string }>)[0]?.status).toBe('failed');
 
     const continued = await applyPlan(plan, portsOf(env, exported));
-    expect(continued.entries).toEqual({ created: 5, existing: 3 });
-    expect(continued.receipts.existing).toBe(13);
+    expect(continued.entries).toEqual({ created: 10, existing: 3 });
+    expect(continued.receipts.existing).toBe(11);
     expect(continued.yearsClosed).toEqual([2023, 2024, 2025]);
-    expect(await allEntries(env)).toHaveLength(8);
+    expect(await allEntries(env)).toHaveLength(13);
     // the same state as an uninterrupted run
     const clean = setup();
     await applyPlan(plan, portsOf(clean, exported));
@@ -344,7 +348,7 @@ describe('applying the plan', () => {
     // the first run closed 2023 only (an earlier cut-over); the entries of 2023 can then not be posted again
     await call(env, 'fiscal_year.close', { year: 2024, imported: false });
     const applied = await applyPlan(plan, portsOf(env, exported));
-    expect(applied.entries.created).toBe(3);
+    expect(applied.entries.created).toBe(8);
     expect(applied.problems.find((problem) => problem.reason === 'year_already_closed')).toEqual({ reason: 'year_already_closed', kind: 'entry', count: 5 });
     expect(applied.yearsClosed).toEqual([2023, 2025]);
   });
@@ -352,7 +356,7 @@ describe('applying the plan', () => {
   it('refuses to apply a plan built without the essential resources', async () => {
     const env = setup();
     const exported = syntheticExport();
-    const plan = buildPlan({ ...toExportData(exported), missing: ['transactionLog'] }, fileChecksOf(exported), { cutover: '2026-01-01', today: '2026-11-26' });
+    const plan = buildPlan({ ...toExportData(exported), missing: ['transactionLog'] }, fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' });
     await expect(applyPlan(plan, portsOf(env, exported))).rejects.toThrow(RunnerError);
     expect(((await call(env, 'import.list_runs', {}))['runs'] as unknown[]).length).toBe(0);
   });
@@ -367,6 +371,70 @@ describe('applying the plan', () => {
     expect(applied.problems.some((problem) => problem.reason === 'dependency_failed')).toBe(true);
     expect(applied.yearsLeftOpen.length).toBeGreaterThan(0);
     expect(applied.problems.find((problem) => problem.reason === 'year_left_open')).toMatchObject({ kind: 'year', count: applied.yearsLeftOpen.length });
+  });
+});
+
+describe('closed years and open years', () => {
+  // 2023 and 2024 are finished, 2025 is running; one voucher is paid half in 2024 and half in 2025
+  const years = (): SyntheticExport => {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Zzyzx Papier', '6000').checkAccount(201, 'Fixture Bank Alpha').transaction(301, 201, '2024-03-10');
+    const voucher = (id: number, date: string, payments: Array<[number, string]>) => {
+      b.voucher({ id, date, positions: [{ account: 101, rate: 20, net: 1000 }] });
+      for (const [amount, on] of payments) b.link({ object: 'Voucher', documentId: id, transaction: 301, amount, date: on });
+    };
+    voucher(1, '2023-04-01', [[1200, '2023-04-10']]);
+    voucher(2, '2024-04-01', [[1200, '2024-04-10']]);
+    voucher(3, '2024-05-01', [[600, '2024-05-10'], [600, '2025-02-10']]);
+    voucher(4, '2025-03-01', [[1200, '2025-03-10']]);
+    voucher(5, '2024-06-01', [[1200, '2025-04-10']]);
+    return b.build();
+  };
+
+  it('closes only the closed years and imports nothing of an open year', async () => {
+    const env = setup();
+    const exported = years();
+    const plan = planOf(exported, { closedThroughYear: 2024 });
+    expect(plan.openYears).toEqual([2025]);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.yearsClosed).toEqual([2023, 2024]);
+    expect(applied.receipts).toEqual({ created: 3, existing: 0 });
+    expect(applied.entries).toEqual({ created: 3, existing: 0 });
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024].map((year) => ({ year, status: 'closed', imported: true })));
+    expect((await allEntries(env)).every((entry) => entry['entryDate'] < '2025-01-01')).toBe(true);
+    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
+    expect(run.closedThroughYear).toBe(2024);
+  });
+
+  it('closes nothing when no year is closed', async () => {
+    const env = setup();
+    const exported = years();
+    const applied = await applyPlan(planOf(exported, { closedThroughYear: null }), portsOf(env, exported));
+    expect(applied.receipts).toEqual({ created: 0, existing: 0 });
+    expect(applied.entries).toEqual({ created: 0, existing: 0 });
+    expect(applied.yearsClosed).toEqual([]);
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([]);
+    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
+    expect(run.closedThroughYear).toBeNull();
+  });
+
+  it('can be run again on a fresh export with a larger last closed year: the newly closed year comes in, the rest is not made twice', async () => {
+    const env = setup();
+    const first = planOf(years(), { closedThroughYear: 2023 });
+    expect((await applyPlan(first, portsOf(env, years()))).yearsClosed).toEqual([2023]);
+    const second = await applyPlan(planOf(years(), { closedThroughYear: 2024 }), portsOf(env, years()));
+    expect(second.yearsClosed).toEqual([2024]);
+    // 2024 had nothing in MARIE before: its receipts and entries are new, 2023 is what the first run made
+    expect(second.receipts).toEqual({ created: 2, existing: 1 });
+    expect(second.entries).toEqual({ created: 2, existing: 1 });
+    const third = await applyPlan(planOf(years(), { closedThroughYear: 2025, cutover: '2026-01-01' }), portsOf(env, years()));
+    expect(third.yearsClosed).toEqual([2025]);
+    // 2025: voucher 4 and the later payments of vouchers 3 and 5 (voucher 5 was dated 2024 and paid in 2025: a receipt of 2024 whose year is closed, its entry is 2025's)
+    expect(third.receipts).toEqual({ created: 2, existing: 3 });
+    expect(third.entries).toEqual({ created: 3, existing: 3 });
+    expect(third.problems.filter((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'year_already_closed')).toEqual([]);
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024, 2025].map((year) => ({ year, status: 'closed', imported: true })));
+    expect(await allEntries(env)).toHaveLength(6);
   });
 });
 
@@ -386,8 +454,8 @@ describe('what a report may contain', () => {
     for (const name of exported.files.keys()) expect(everything, name).not.toContain(name);
     for (const row of exported.resources.vouchers) expect(everything).not.toContain(`"${(row as { id: string }).id}"`);
     // what it does hold: codes, kinds, counts and years
-    expect(dry).toContain('document_unpaid [flagged] voucher: 5');
-    expect(dry).toContain('2024: 5 receipts (5 with a file), 5 entries');
+    expect(dry).toContain('document_open_at_boundary [skipped] voucher: 3');
+    expect(dry).toContain('2024 closed: 4 receipts (4 with a file), 5 entries');
   });
 
   it('is built from a shape with no room for values', () => {

@@ -57,10 +57,10 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const count = async (sql: string, params: unknown[] = []): Promise<number> => Number((await rows(sql, params))[0]?.n);
 
-  const cli = async (org: Org | null, extra: string[] = [], options: { dir?: string; until?: string; database?: TestDatabase } = {}): Promise<Cli> => {
+  const cli = async (org: Org | null, extra: string[] = [], options: { dir?: string; until?: string; closedThrough?: string; database?: TestDatabase } = {}): Promise<Cli> => {
     let out = '';
     let err = '';
-    const args = ['--export-dir', options.dir ?? exportDir, '--until', options.until ?? '2026-01-01', ...extra];
+    const args = ['--export-dir', options.dir ?? exportDir, '--until', options.until ?? '2026-01-01', '--closed-through', options.closedThrough ?? '2025', ...extra];
     if (org !== null) args.push('--database-url', (options.database ?? t).appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
     const code = await runImportCli(args, { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-26' });
     return { code, out, err };
@@ -106,14 +106,14 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         expect(first.out, secret).not.toContain(secret);
         expect(report, secret).not.toContain(secret);
       }
-      expect(JSON.parse(report)).toMatchObject({ mode: 'applied', applied: { status: 'completed', accounts: { created: 9 }, receipts: { created: 13 }, entries: { created: 8 } } });
+      expect(JSON.parse(report)).toMatchObject({ mode: 'applied', applied: { status: 'completed', accounts: { created: 9 }, receipts: { created: 11 }, entries: { created: 13 } } });
     });
 
     it('imports the entries as posted, balanced, from the import, with the tax information of the source and no tax code of a module', async () => {
       const entries = await rows(`SELECT id, status, source_type, sequence_no, posted_by_actor_type FROM journal_entry WHERE organization_id = $1`, [org.id]);
-      expect(entries).toHaveLength(8);
+      expect(entries).toHaveLength(13);
       for (const entry of entries) expect(entry).toMatchObject({ status: 'posted', source_type: 'import', posted_by_actor_type: 'user' });
-      expect(entries.map((entry) => Number(entry.sequence_no)).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(entries.map((entry) => Number(entry.sequence_no)).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
       expect(await count(`SELECT count(*) AS n FROM (SELECT entry_id FROM journal_line WHERE organization_id = $1 GROUP BY entry_id, currency HAVING sum(amount) <> 0) x`, [org.id])).toBe(0);
       expect((await rows(`SELECT DISTINCT tax_code FROM journal_line WHERE organization_id = $1 AND tax_code IS NOT NULL`, [org.id])).map((row) => row.tax_code)).toEqual(['imported']);
       // rate, base and tax stay on the lines
@@ -131,16 +131,18 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
 
     it('imports every voucher as a receipt with its original file, frozen, linked to its entries (several, or none)', async () => {
       const receipts = await rows(`SELECT id, status, origin, journal_entry_id, document_number FROM receipt WHERE organization_id = $1`, [org.id]);
-      expect(receipts).toHaveLength(13);
+      expect(receipts).toHaveLength(11);
       for (const receipt of receipts) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journal_entry_id: null });
-      expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(9);
-      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(9);
+      expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(7);
+      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(7);
       const twoStep = receipts.find((receipt) => receipt.document_number === 'RN-5002');
       const detail = await run(org, 'receipt.get', { id: twoStep.id });
       expect(detail['entries']).toHaveLength(2);
       expect(detail['lines']).toHaveLength(2);
-      const unpaid = receipts.find((receipt) => receipt.document_number === 'RN-5005');
-      expect((await run(org, 'receipt.get', { id: unpaid.id }))['entries']).toEqual([]);
+      // paid half before the cut-over: one entry; an unpaid voucher is not a receipt at all
+      const partly = receipts.find((receipt) => receipt.document_number === 'RN-5020');
+      expect((await run(org, 'receipt.get', { id: partly.id }))['entries']).toHaveLength(1);
+      expect(receipts.find((receipt) => receipt.document_number === 'RN-5005')).toBeUndefined();
       // the bytes are in the store, under the organization, and read back as they were
       const file = await run(org, 'receipt.get_file', { receiptId: twoStep.id });
       expect(Buffer.from(file['contentBase64'], 'base64')).toEqual(await readFile(join(exportDir, 'files', 'voucher-5002.png')));
@@ -197,7 +199,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
       const commands = await rows(`SELECT command, count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND actor_id = $2 GROUP BY command`, [org.id, org.user]);
       const by = Object.fromEntries(commands.map((row) => [row.command, row.n]));
-      expect(by).toMatchObject({ 'import.start_run': 1, 'import.finish_run': 1, 'import.account': 9, 'receipt.import': 13, 'import.entry': 8, 'fiscal_year.close': 3 });
+      expect(by).toMatchObject({ 'import.start_run': 1, 'import.finish_run': 1, 'import.account': 9, 'receipt.import': 11, 'import.entry': 13, 'fiscal_year.close': 3 });
       // the document is in the store, not in the log
       const logged = await rows(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'receipt.import' LIMIT 1`, [org.id]);
       expect(JSON.stringify(logged[0]?.entry)).not.toContain('contentBase64');
@@ -206,7 +208,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     it('records the run with its counts', async () => {
       const [runRow] = await rows(`SELECT source_system, cutover_date::text AS cutover, status, started_by_actor_id, counts FROM import_run WHERE organization_id = $1`, [org.id]);
       expect(runRow).toMatchObject({ source_system: 'sevdesk', cutover: '2026-01-01', status: 'completed', started_by_actor_id: org.user });
-      expect(runRow.counts).toMatchObject({ accounts: { created: 9, existing: 0 }, receipts: { created: 13 }, entries: { created: 8 }, yearsClosed: [2023, 2024, 2025] });
+      expect((await rows(`SELECT closed_through_year FROM import_run WHERE organization_id = $1`, [org.id]))[0]?.closed_through_year).toBe(2025);
+      expect(runRow.counts).toMatchObject({ accounts: { created: 9, existing: 0 }, receipts: { created: 11 }, entries: { created: 13 }, yearsClosed: [2023, 2024, 2025] });
     });
 
     it('keeps the hash of the manifest on the run, in import.list_runs and in the audit log', async () => {
@@ -214,9 +217,10 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(first.out).toMatch(/^Manifest: ok \(\d+ files unchanged since they were fetched\)\./m);
       expect(first.out).not.toContain(manifestSha256);
       expect((await rows(`SELECT manifest_sha256 FROM import_run WHERE organization_id = $1`, [org.id]))[0]?.manifest_sha256).toBe(manifestSha256);
-      expect((await run(org, 'import.list_runs', {}))['runs']).toEqual([expect.objectContaining({ status: 'completed', manifestSha256 })]);
+      expect((await run(org, 'import.list_runs', {}))['runs']).toEqual([expect.objectContaining({ status: 'completed', manifestSha256, closedThroughYear: 2025 })]);
       const logged = await rows(`SELECT entry FROM audit_event WHERE organization_id = $1 AND command = 'import.start_run'`, [org.id]);
       expect(JSON.stringify(logged[0]?.entry)).toContain(manifestSha256);
+      expect(JSON.stringify(logged[0]?.entry)).toContain('"closedThroughYear":2025');
     });
 
     it('imports nothing twice on a second run, and writes nothing but its own run record', async () => {
@@ -224,8 +228,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       const second = await cli(org);
       expect(second).toMatchObject({ code: 0, err: '' });
       expect(second.out).toContain('0 created, 9 already there');
+      expect(second.out).toContain('0 created, 11 already there');
       expect(second.out).toContain('0 created, 13 already there');
-      expect(second.out).toContain('0 created, 8 already there');
       expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id])).toBe(before.entries);
       expect(await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [org.id])).toBe(before.receipts);
       expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id])).toBe(before.refs);
@@ -251,6 +255,20 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       await expect(t.admin.query(`UPDATE import_run SET manifest_sha256 = $2 WHERE id = $1`, [open[0]?.id, 'b'.repeat(64)])).rejects.toThrow(/import_kept/);
       await expect(t.admin.query(`UPDATE import_run SET manifest_sha256 = NULL WHERE id = $1`, [open[0]?.id])).rejects.toThrow(/import_kept/);
       await expect(t.admin.query(`INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, manifest_sha256) VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', 'ABC')`, [org.id])).rejects.toThrow(/import_run_manifest_sha256_format/);
+      // the last closed year is set when the run starts and never changes either; the range is checked
+      await expect(t.admin.query(`UPDATE import_run SET closed_through_year = 2024 WHERE organization_id = $1`, [org.id])).rejects.toThrow(/import_kept/);
+      const withYear = await rows(
+        `INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, closed_through_year)
+         VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', 2024) RETURNING id`,
+        [org.id],
+      );
+      await expect(t.admin.query(`UPDATE import_run SET closed_through_year = 2025 WHERE id = $1`, [withYear[0]?.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`UPDATE import_run SET closed_through_year = NULL WHERE id = $1`, [withYear[0]?.id])).rejects.toThrow(/import_kept/);
+      await expect(t.admin.query(`UPDATE import_run SET closed_through_year = 1999 WHERE id = $1`, [withYear[0]?.id])).rejects.toThrow(/import_run_closed_through_year_range|import_kept/);
+      await expect(t.admin.query(`INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, closed_through_year) VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', 1999)`, [org.id])).rejects.toThrow(/import_run_closed_through_year_range/);
+      await expect(t.admin.query(`INSERT INTO import_run (organization_id, source_system, cutover_date, started_by_actor_type, started_by_actor_id, closed_through_year) VALUES ($1, 'sevdesk', '2026-01-01', 'user', 'u', 2101)`, [org.id])).rejects.toThrow(/import_run_closed_through_year_range/);
+      await t.admin.query(`UPDATE import_run SET status = 'abandoned', finished_at = now() WHERE id = $1`, [withYear[0]?.id]);
+      expect((await rows(`SELECT closed_through_year FROM import_run WHERE id = $1`, [withYear[0]?.id]))[0]?.closed_through_year).toBe(2024);
       // the run that is still open is abandoned by the next start (a status change keeps the hash)
       await t.admin.query(`UPDATE import_run SET status = 'abandoned', finished_at = now() WHERE id = $1`, [open[0]?.id]);
       expect((await rows(`SELECT manifest_sha256 FROM import_run WHERE id = $1`, [open[0]?.id]))[0]?.manifest_sha256).toBe('a'.repeat(64));
@@ -278,7 +296,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     it('can be continued, imports nothing twice and ends in the state an uninterrupted run gives', async () => {
       const interrupted = await newOrg('Interrupted Org');
       const clean = await newOrg('Clean Org');
-      const plan = await planFromDirectory(exportDir, { cutover: '2026-01-01', today: '2026-11-26' });
+      const plan = await planFromDirectory(exportDir, { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' });
       let entries = 0;
       const exec = executor();
       const failing = {
@@ -295,7 +313,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
 
       const continued = await cli(interrupted);
       expect(continued).toMatchObject({ code: 0, err: '' });
-      expect(continued.out).toContain('4 created, 4 already there');
+      expect(continued.out).toContain('9 created, 4 already there');
       expect(await count(`SELECT count(*) AS n FROM fiscal_period WHERE organization_id = $1 AND imported`, [interrupted.id])).toBe(3);
 
       expect((await cli(clean)).code).toBe(0);
@@ -314,8 +332,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect((await cli(a)).code).toBe(0);
       expect((await cli(b)).code).toBe(0);
       const mine = (org: Org) => inOrganization(t.app, org.id, async (client) => Number((await client.query(`SELECT count(*) AS n FROM external_reference`)).rows[0].n));
-      expect(await mine(a)).toBe(30);
-      expect(await mine(b)).toBe(30);
+      expect(await mine(a)).toBe(33);
+      expect(await mine(b)).toBe(33);
       // the other tenant's references are not visible, and cannot be written
       await expect(
         inOrganization(t.app, a.id, (client) =>
@@ -326,8 +344,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       await expect(
         t.admin.query(`INSERT INTO external_reference (organization_id, source_system, source_kind, source_id, target_type, target_id) SELECT organization_id, source_system, source_kind, source_id, 'receipt', uuidv7() FROM external_reference WHERE organization_id = $1 LIMIT 1`, [a.id]),
       ).rejects.toThrow(/external_reference_source_key/);
-      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [a.id])).toBe(8);
-      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [b.id])).toBe(8);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [a.id])).toBe(13);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [b.id])).toBe(13);
     });
   });
 
@@ -341,7 +359,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 12000, date: '2026-03-10' });
       await writeExport(dir, b.build());
       expect(austria.meta.knowledgeFrom <= '2026-03-01' && '2026-03-31' <= austria.meta.knowledgeUntil).toBe(true);
-      expect(await cli(org, [], { dir, until: '2027-01-01' })).toMatchObject({ code: 0, err: '' });
+      expect(await cli(org, [], { dir, until: '2027-01-01', closedThrough: '2026' })).toMatchObject({ code: 0, err: '' });
       const result = await refused(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 3 } });
       expect(result.code).toBe('imported_year');
       expect(await rows(`SELECT year, imported FROM fiscal_period WHERE organization_id = $1`, [org.id])).toEqual([{ year: 2026, imported: true }]);
@@ -355,8 +373,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       const dry = await cli(org, ['--dry-run', '--report', join(work, 'report-dry.json')]);
       expect(dry).toMatchObject({ code: 0, err: '' });
       expect(dry.out).toContain('dry run: nothing was written');
-      expect(dry.out).toContain('receipts: 13 (9 with a file)');
-      expect(dry.out).toContain('entries: 8');
+      expect(dry.out).toContain('receipts: 11 (7 with a file)');
+      expect(dry.out).toContain('entries: 13');
       for (const table of ['journal_entry', 'receipt', 'account', 'external_reference', 'import_run', 'file', 'fiscal_period']) {
         expect(await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [org.id]), table).toBe(0);
       }
@@ -365,6 +383,24 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       for (const secret of FIXTURE_SECRETS) expect(dry.out + report, secret).not.toContain(secret);
       // and it needs no database at all
       expect(await cli(null, ['--dry-run'])).toMatchObject({ code: 0, err: '' });
+    });
+
+    it('imports a year that a later run closes: closed through 2024, then through 2025, on the same organization', async () => {
+      const org = await newOrg('Two Steps Org');
+      const first = await cli(org, [], { closedThrough: '2024' });
+      expect(first).toMatchObject({ code: 0, err: '' });
+      expect(first.out).toContain('2025 open (not imported yet)');
+      expect(await rows(`SELECT year FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([{ year: 2023 }, { year: 2024 }]);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1 AND entry_date >= '2025-01-01'`, [org.id])).toBe(0);
+      const second = await cli(org, [], { closedThrough: '2025' });
+      expect(second).toMatchObject({ code: 0, err: '' });
+      expect(await rows(`SELECT year FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([{ year: 2023 }, { year: 2024 }, { year: 2025 }]);
+      expect(await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [org.id])).toBe(13);
+      expect((await rows(`SELECT closed_through_year FROM import_run WHERE organization_id = $1 ORDER BY id`, [org.id])).map((row) => row.closed_through_year)).toEqual([2024, 2025]);
+      // the same state as one run through 2025
+      const once = await newOrg('One Step Org');
+      expect((await cli(once)).code).toBe(0);
+      expect(await shapeOf(org)).toEqual(await shapeOf(once));
     });
 
     it('refuses a database whose schema is not up to date', async () => {
@@ -383,10 +419,10 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       }
     });
 
-    it('refuses an organization that does not exist, a missing option and a cut-over that is not a year boundary', async () => {
+    it('refuses an organization that does not exist, a missing option and a closed year that is not over', async () => {
       expect(await cli({ id: '00000000-0000-7000-8000-0000000000aa', user: '00000000-0000-7000-8000-0000000000bb' })).toMatchObject({ code: 1 });
       expect(await runImportCli(['--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
-      expect(await cli(null, ['--dry-run'], { until: '2026-07-01' })).toMatchObject({ code: 2 });
+      expect(await cli(null, ['--dry-run'], { until: '2026-07-01', closedThrough: '2026' })).toMatchObject({ code: 2 });
       expect(await runImportCli(['--export-dir', exportDir, '--until', '2026-01-01'], { env: {}, out: () => undefined, err: () => undefined })).toBe(2);
     });
   });

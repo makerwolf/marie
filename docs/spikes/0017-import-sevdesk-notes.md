@@ -1,6 +1,6 @@
 # Spike 0017: import of the closed years of a sevdesk account, as booked
 
-Status: built on the branch `feat/import-sevdesk`; not yet run against a real export. Basis: [ADR-0017](../adr/0017-rules-by-date-and-imported-years.md) (points 5 to 7), the structure of the export in [spike 0005](0005-sevdesk-export-notes.md) and `scripts/sevdesk-export.mjs`, the ledger, receipts and file store of spikes 0010, 0012, 0015 and 0016. This file records what was built, every rule by which the import derives its records, the reason codes, what is not imported, and what is open. It holds no value and no count of any real account.
+Status: built; not yet run against a real export. Since ADR-0022 (accepted) the person chooses per year whether it is imported closed or open (section 3, "Years"); open years are recognised and counted, not imported yet. Basis: [ADR-0017](../adr/0017-rules-by-date-and-imported-years.md) (points 5 to 7), the structure of the export in [spike 0005](0005-sevdesk-export-notes.md) and `scripts/sevdesk-export.mjs`, the ledger, receipts and file store of spikes 0010, 0012, 0015 and 0016. This file records what was built, every rule by which the import derives its records, the reason codes, what is not imported, and what is open. It holds no value and no count of any real account.
 
 ## 1. What was built
 
@@ -21,7 +21,7 @@ sevdesk bookkeeping system 1.0 with cash-basis accounting has **no journal**. A 
 
 ## 3. The rules
 
-Cut-over date `--until` is the first of January of a year (the switch happens at a year boundary, ADR-0017 point 6); a different date is refused. Dates are the calendar date as sevdesk printed it (first ten characters of the ISO datetime, in its own offset; converting to UTC would shift local midnight back one day). Amounts are decimal strings parsed to integer minor units without floating point (more than two significant decimals: unreadable); rates are parsed to basis points.
+`--until` is the day up to which the old system was used; it may be any calendar date, and records dated on or after it are out of scope. `--closed-through <YYYY|none>` (required, no default) names the last year imported as **closed**; its 31 December must lie before `--until`. The **boundary** is the first of January after that year (with `none`, nothing is closed and every date counts as "on or after the boundary"). Every year from the boundary up to the year of the last day before `--until` is an **open** year: recognised and counted, **not imported yet** (ADR-0022, sections 1 and 3; the account mapping that open years need is a later slice). "Closed years first, open years after" holds by construction, since there is one boundary. A year imported as closed can never be opened again, which is why there is no default. Dates are the calendar date as sevdesk printed it (first ten characters of the ISO datetime, in its own offset; converting to UTC would shift local midnight back one day). Amounts are decimal strings parsed to integer minor units without floating point (more than two significant decimals: unreadable); rates are parsed to basis points.
 
 **Which documents.**
 
@@ -33,26 +33,26 @@ Cut-over date `--until` is the first of January of a year (the switch happens at
 6. If the header sums are all readable they must equal the sum of the positions (`sums_mismatch`).
 7. A voucher must be `C` or `D`.
 8. Rows that appear twice identically (the paginated export lists a record twice) are merged; different rows with the same id are all skipped.
-9. A document dated on or after the cut-over is skipped unless a payment of it before the cut-over exists.
+9. A document dated on or after `--until` is skipped (`document_after_cutover`) unless a payment of it before the boundary exists. A document dated from the boundary up to before `--until` is skipped (`document_in_open_year`) unless a payment of it before the boundary exists. A document dated before the boundary is skipped (`document_open_at_boundary`) when no payment of it lies before the boundary (it is unpaid, or paid only in an open year or later, or none of its payments could be imported): imported, it would be a frozen receipt that can never be booked. The exception is a document with nothing to pay (total zero), which comes in when it is dated before the boundary. A skipped document still shows what its payments said: a payment in an open year is counted (`payment_in_open_year`) and a refused payment keeps its own reason, so nothing hides behind the document's reason (for a document on or after `--until` only the payments in an open year are kept).
 
 **Payments become entries.** For each payment link of a voucher or invoice (log rows pointing at `Voucher` or `Invoice`; the object reference is found by its `objectName`, so the exact field name does not matter):
 
-10. One entry per payment, dated at the booking date of the link (`bookingDate`, else the value date of the bank transaction); a missing or implausible date skips that payment. Payments dated on or after the cut-over are not imported (`payment_after_cutover`: they belong to the first MARIE year).
+10. One entry per payment, dated at the booking date of the link (`bookingDate`, else the value date of the bank transaction); a missing or implausible date skips that payment. A payment dated on or after `--until` is not imported (`payment_after_cutover`: it belongs to the time after the old system). A payment dated from the boundary up to before `--until` is not imported either (`payment_in_open_year`: it belongs to an open year and waits for the later slice). Only payments before the boundary become entries. A document that is imported with a payment before the boundary and a valid payment on or after it is flagged `document_partly_paid_at_boundary` (the receipt is frozen with the early entries; the rest is left for the open years).
 11. Payments are taken in date order (then link id). `amountPaid` of a link is a JSON number (a numeric string is accepted too) **signed from the bank's point of view**: negative for an expense voucher (money out), positive for a revenue voucher and for an invoice (money in); the documents' own sums are positive. A JSON number goes through a decimal text rounded to two places and is refused if more than float noise is lost. The payment is the absolute amount when its sign is the one of the document's direction. The opposite sign (money in for an expense, money out for a revenue document or invoice) is a refund or repayment: **skipped, not interpreted** (`payment_opposite_direction`). A missing, zero or unreadable amount is `payment_amount_invalid`. For a document with a negative total (a credit) the bank sign is not in the documented structure: its payment links are skipped (`payment_negative_total`); a negative document paid without a link is still imported, signed like the document. Every link is counted by the status after the link (`toStatus`): 200 as `payment_link_status_200`, anything but 200 and 400 as `payment_link_status_other`; all of them are imported.
 12. **Proportional allocation.** A payment covers a share of every position, taken from what is still open of each position: gross spread in proportion to the open gross, remainders by the largest fractional part (ties to the earlier position); inside a position the tax is the open tax in the same proportion, rounded half away from zero, and the net is what remains of the gross. A payment that covers all that is open takes exactly the rest. So each entry balances, and **the parts of all payments of a document add up to the document, position by position, to the cent**. A payment larger than what is open is skipped (`payment_exceeds_document`); a partial payment of a document whose positions have different signs cannot be split (`payment_mixed_sign_partial`).
 13. Lines of an expense voucher (`C`): debit each position's imported booking account with the net part (carrying rate, base and tax as the source had them), debit the technical account "input tax (imported)" with the tax, credit the check account of the bank transaction with the gross. A revenue voucher (`D`) and an invoice are the mirror image, with "output tax (imported)". Signs follow the document: a negative voucher gives negative lines. A zero line is never written.
 14. Invoices: there is no booking account in the export for issued invoices, so revenue is booked on one technical account per tax type and rate (`invoice revenue (<taxType>, <rate> %), imported`).
 15. A paid document without any payment link (status 1000 or 750, or `paidAmount` ≠ 0) gets one entry dated at `payDate` for `paidAmount` (the whole document if it is missing), against the technical account "payment account unknown (imported)", flagged `payment_without_link`. A link whose bank transaction or check account is not in the export uses the same account (`payment_transaction_unresolved`).
-16. An unpaid document gets no entry and is counted (`document_unpaid`); so does one whose payments all lie after the cut-over.
+16. An unpaid document gets no entry, and nothing else of it is imported: it is skipped by its date (`document_open_at_boundary` before the boundary, `document_in_open_year` in an open year, `document_after_cutover` on or after `--until`). `document_unpaid` no longer exists. It used to flag an unpaid voucher that came in as a receipt without entries; since such a receipt is frozen and could never be booked, the case is now a skip, and every unpaid document falls under one of the three date reasons, so a separate code for "unpaid" would never be set on a record that is kept.
 17. Counter-accounts: one imported MARIE account per check account (kind asset, name from the source).
 
-**Receipts.** 18. Every non-skipped voucher dated before the cut-over (or with a payment before it) becomes a receipt with origin `import`, as booked: header (supplier name, VAT number, document number from the voucher description, issue date, due date, IBAN as payment hint, currency, net/tax/gross totals, kind `invoice` for expenses and `other` for revenue vouchers), one line per position on its imported account with net, tax and the rate, and its original file. Its entries carry it on their lines (`journal_line.receipt_id`), any number of them, also none. 19. Issued invoices get no receipt and no stored PDF (see section 6).
+**Receipts.** 18. Every non-skipped voucher with a payment before the boundary (or with nothing to pay and dated before it) becomes a receipt with origin `import`, as booked: header (supplier name, VAT number, document number from the voucher description, issue date, due date, IBAN as payment hint, currency, net/tax/gross totals, kind `invoice` for expenses and `other` for revenue vouchers), one line per position on its imported account with net, tax and the rate, and its original file. Its entries carry it on their lines (`journal_line.receipt_id`), any number of them, also none. 19. Issued invoices get no receipt and no stored PDF (see section 6).
 
 **Files.** 20. The file is the export's `files/voucher-<id>.<ext>`; its type is decided from the bytes (PDF, JPEG, PNG, XML), the name and extension are never trusted. A voucher without a file reference, with a reference but no file in the export, with an empty or unsupported or too large file, or with the same bytes as another receipt (a file belongs to one receipt) is imported **without** a file and counted. 21. Retention: `retain_until` comes from the country module for the latest date the record relates to (its own date and its imported payments). Where the module refuses for that date (`OutsideKnowledgeError`), the file keeps what a capture today would get and is counted `retention_capture_date_used`. A period that had ended before the import is counted `retention_already_expired`.
 
 **Accounts.** 22. One MARIE account per booking account in use (per direction: a booking account used for expenses and for revenue gives two), per check account, plus the technical ones. The name is the source's, its original number (`skrAt`) is kept on the external reference; the account is created marked as imported, hidden in the simple mode, and **archived after the import**. Nothing is mapped to MARIE's categories.
 
-**Years.** 23. After a successful run the years from the earliest imported record up to the year before the cut-over are closed and marked imported. A year in which something could not be imported (a command refused it) stays open (`year_left_open`).
+**Years.** 23. After a successful run the years from the earliest imported record up to the last closed year (`--closed-through`) are closed and marked imported; open years are never closed. The run records the last closed year (`import_run.closed_through_year`, migration 0022; set at the insert, never changed; `import.start_run` takes `closedThroughYear`, `import.list_runs` returns it). A later run with a larger `--closed-through` on a fresh export imports the newly closed year: nothing of it was imported before, and what exists is found again by its external reference (a voucher paid partly in the old and partly in the new closed year gets its second entry on the frozen receipt of the first run). A year in which something could not be imported (a command refused it) stays open (`year_left_open`). The plan lists the open years and, per year in the summary, its mode (`closed` or `open`) and for an open year how many documents (`document_in_open_year`) and payments (`payment_in_open_year`) were left for later.
 
 ## 4. Choices where the brief left them open
 
@@ -97,7 +97,10 @@ Everything a report may say besides counts, field and resource names and year la
 | `row_conflicting_duplicate` | skipped | Two different rows claim the same id; all of them are skipped. |
 | `row_duplicate_merged` | info | Identical rows with the same id (the paginated export listed a record twice) were merged. |
 | `document_draft` | skipped | A draft is not a booking. |
-| `document_after_cutover` | skipped | The document is dated on or after the cut-over date and no payment of it before that date is known. |
+| `document_after_cutover` | skipped | The document is dated on or after the cut-over date and no payment of it before the boundary of the closed years is known. |
+| `document_in_open_year` | skipped | The document is dated in an open year (after the last closed year, before the cut-over date) and no payment of it before the open years is known: left for the open year, not imported yet. |
+| `document_open_at_boundary` | skipped | The document is dated in a closed year but no payment of it lies in a closed year (unpaid, or paid in an open year or later): not imported, since a frozen receipt could never be booked afterwards. |
+| `document_partly_paid_at_boundary` | flagged | The document is paid partly in a closed year and partly later: imported as a frozen receipt with the entries of the closed years; the rest is left for the open years. |
 | `date_missing` | skipped | The date is missing or is not a calendar date. |
 | `date_implausible` | skipped | The date lies outside the plausible range (before the year 2000 or after next year). |
 | `currency_missing` | skipped | The document has no currency; it is not assumed to be the base currency unless the run is told to. |
@@ -115,7 +118,6 @@ Everything a report may say besides counts, field and resource names and year la
 | `voucher_recurring` | flagged | The voucher is of the recurring type (RV); it is imported like any voucher. Check whether such records are bookings or templates. |
 | `position_asset` | flagged | A voucher position is marked as an asset; it is imported as booked, without depreciation or an asset record. |
 | `document_total_zero` | flagged | The gross total is zero: no entry can be derived. |
-| `document_unpaid` | flagged | No payment of the document is known; under cash basis sevdesk booked nothing for it. A voucher still comes in as a receipt without entries. |
 | `invoice_document_not_stored` | flagged | The issued invoice is imported through its payment entries only; its PDF has no home in MARIE yet (the unchanged export is the archive). |
 | `field_truncated` | flagged | A text of the voucher was longer than MARIE stores and was cut. |
 | `payment_link_document_missing` | skipped | A payment link points at a voucher or invoice that is not in the export (or has been skipped for another reason). |
@@ -128,7 +130,8 @@ Everything a report may say besides counts, field and resource names and year la
 | `payment_link_status_other` | info | Payment links whose status after the link is neither 400 nor 200; imported like the rest. |
 | `payment_exceeds_document` | skipped | The payment is larger than what is still open of the document; it is not imported. |
 | `payment_mixed_sign_partial` | skipped | A partial payment of a document whose positions have different signs cannot be split. |
-| `payment_after_cutover` | skipped | The payment is dated on or after the cut-over date: it belongs to the first MARIE year (open items at the cut-over). |
+| `payment_after_cutover` | skipped | The payment is dated on or after the cut-over date: it belongs to the time after the old system (open items at the cut-over). |
+| `payment_in_open_year` | skipped | The payment is dated in an open year (after the last closed year, before the cut-over date): left for the open year, not imported yet. |
 | `payment_without_link` | flagged | The document is marked paid but no payment link exists: the entry uses the pay date and the "payment account unknown" account. |
 | `payment_transaction_unresolved` | flagged | The bank transaction of a payment link, or its check account, is not in the export: the entry uses the "payment account unknown" account. |
 | `paid_amount_not_linked` | flagged | The document says more was paid than its payment links add up to; only the links are imported. |
@@ -147,22 +150,22 @@ Everything a report may say besides counts, field and resource names and year la
 | `dependency_failed` | skipped | An account or receipt the record needs was not imported. |
 | `year_left_open` | flagged | A year was not closed because something in it could not be imported. |
 
-The report text also prints a short summary of rows read per resource (counts), the plan (accounts, receipts, entries, years) and, after an import, how many records were created or already there.
+The report text also prints a short summary of rows read per resource (counts), the plan (accounts, receipts, entries, the last closed year, and every year with its mode: `2024 closed`, `2025 open (not imported yet)` with the documents and payments left for later, and the line that a year imported as closed can never be opened again) and, after an import, how many records were created or already there.
 
 ## 8. How to run
 
 Dry run (reads the export, builds and checks the plan, prints the report; needs no database, writes nothing):
 
 ```
-pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --dry-run [--report <file>]
+pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --closed-through 2025 --dry-run [--report <file>]
 ```
 
-The manifest is checked first (see Manifest below); `--allow-unsealed` lets a real run apply an export that has no `manifest.json` (flagged as `manifest_missing`). `--until` must be the first of January; only bookings dated before it are imported. `--report` writes the same report as JSON (counts and codes only). Add `--assume-eur-if-currency-missing` to take EUR for documents without a currency (default: they are skipped and counted). Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open.
+The manifest is checked first (see Manifest below); `--allow-unsealed` lets a real run apply an export that has no `manifest.json` (flagged as `manifest_missing`). `--until <YYYY-MM-DD>` is the day up to which the old system was used (any calendar date); only records dated before it are in scope. `--closed-through <YYYY|none>` is required and has no default: the last year imported as closed, which can never be opened again; the command stops with exit code 2 and says why without it, and when 31 December of that year is not before `--until`. Years after it up to the year of the last day before `--until` are open and not imported yet. `--until 2026-01-01 --closed-through 2025` imports what the command imported before this option existed, except that a document without a payment before 2026 is no longer imported as a frozen receipt (rule 9). `--report` writes the same report as JSON (counts and codes only). Add `--assume-eur-if-currency-missing` to take EUR for documents without a currency (default: they are skipped and counted). Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open.
 
 Real run (after `pnpm db:migrate`; **against the owner's dev database only when the owner says so**):
 
 ```
-MARIE_DATABASE_URL=<application role url> pnpm import:sevdesk -- --export-dir <dir> --until 2026-01-01 \
+MARIE_DATABASE_URL=<application role url> pnpm import:sevdesk -- --export-dir <dir> --until 2026-01-01 --closed-through 2025 \
   [--file-dir <file store directory>] [--organization-id <uuid>] [--user-id <uuid>] [--report <file>]
 ```
 
@@ -194,22 +197,22 @@ What it proves: the files are the bytes that were hashed when the script finishe
 `--totals <file>` (with or without `--dry-run`) writes sums computed from the plan so the owner can compare the reconstruction with what he filed. It is the one deliberate exception to "counts and codes only": **the file holds amounts of the real account.**
 
 ```
-pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --dry-run --totals <ignored dir>/totals.csv
+pnpm import:sevdesk -- --export-dir <export dir> --until 2026-01-01 --closed-through 2025 --dry-run --totals <ignored dir>/totals.csv
 ```
 
 Layout: `<file>` is a CSV (semicolon-separated, decimal comma, UTF-8 with a byte order mark, blocks separated by an empty line, each block a `# name` line and a header line) and `<file>.json` holds the same content (amounts as strings with a decimal point). All amounts are major units with two decimals, computed from integer minor units. Blocks:
 
-1. `header`: source system, cut-over date, whether documents without a currency were taken as the base currency, date and time of the run, and the line that these are sums of bookings reconstructed per payment date (cash basis), not figures of a filed return.
+1. `header`: source system, cut-over date, the last closed year (or `none`), whether documents without a currency were taken as the base currency, date and time of the run, and the line that these are sums of bookings reconstructed per payment date (cash basis), not figures of a filed return.
 2. `years`: per calendar year of the entry date (the payment date): revenue net, expenses net, output tax, input tax, number of entries.
 3. `by_rate`: per year, direction (revenue/expense) and tax rate: net, tax, number of lines.
 4. `by_account`: per year and imported booking account: the source's account number (`skrAt`, where present), the name from the source's list of booking accounts, direction, net, tax, number of lines.
-5. `not_in_sums`: per year (empty if unknown), reason code and record kind: count and amount. Included: every skipped code, and `document_unpaid`. The amount is the gross total of the document (unpaid, after the cut-over), or the amount of the payment (payments after the cut-over, larger than the document, refunds, links to missing documents); it is left empty unless it is known for every record of the row (for example foreign-currency documents, sums mismatches and unreadable positions have none).
+5. `not_in_sums`: per year (empty if unknown), reason code and record kind: count and amount. Included: every skipped code. The amount is the gross total of the document (open at the boundary, in an open year, after the cut-over), or the amount of the payment (payments in an open year or after the cut-over, larger than the document, refunds, links to missing documents); for a document left for an open year the document row and the row of its own payment overlap, so do not add them; it is left empty unless it is known for every record of the row (for example foreign-currency documents, sums mismatches and unreadable positions have none).
 
 Guards: the path (and `<file>.json`) must be ignored by git (`git check-ignore`) or outside any git work tree, else the command stops with exit code 2 before reading the export; a tracked file counts as not ignored; any other failure of git also refuses. The files are written with mode 0600. Nothing from the totals reaches the console (it says only that the files were written, and how many years and rows) or the `--report` file. Cells that a spreadsheet would read as a formula are prefixed with an apostrophe.
 
-How to compare: which sevdesk evaluations and which returns to put next to which block is the owner's decision; this file makes no claim about which report matches. For each year, add the not-in-sums rows to see what separates the reconstruction from the account.
+How to compare: only closed years are comparable with a filed return (open years are not imported yet, their documents and payments are in the not-in-sums block); which sevdesk evaluations and which returns to put next to which block is the owner's decision; this file makes no claim about which report matches. For each year, add the not-in-sums rows to see what separates the reconstruction from the account.
 
-Limits: the sums are cash basis by payment date, as reconstructed from payment links; documents skipped under a reason code are missing from the sums (see block 5); revenue from issued invoices and from revenue vouchers are both included in revenue; positions marked as assets are booked as expenses in the year of their payment, whereas a return shows depreciation, so expenses differ from a filed E 1a in years with asset purchases for this reason alone; payments after the cut-over are not included; refunds (opposite bank sign) and credits (negative totals) are not included.
+Limits: the sums are cash basis by payment date, as reconstructed from payment links; documents skipped under a reason code are missing from the sums (see block 5); revenue from issued invoices and from revenue vouchers are both included in revenue; positions marked as assets are booked as expenses in the year of their payment, whereas a return shows depreciation, so expenses differ from a filed E 1a in years with asset purchases for this reason alone; payments in open years and after the cut-over are not included; refunds (opposite bank sign) and credits (negative totals) are not included.
 
 ## 10. Limits and open points
 
@@ -219,7 +222,8 @@ Limits: the sums are cash basis by payment date, as reconstructed from payment l
 - Transfers between check accounts, private transactions and bank transactions without a document are not booked (there is no document to derive a booking from).
 - Invoice-level discounts, advance and final invoices, cancellations (`SR`, `AR`): imported by their amounts and payments only, with no special treatment; if header sums and positions disagree the document is skipped (`sums_mismatch`).
 - A file belongs to one receipt in the schema (`receipt_file` unique on the file): a second voucher with identical bytes comes in without a file. If every voucher must show its document, the schema needs a different link table.
-- Receipts of unpaid vouchers dated before the cut-over come in as frozen imported receipts. The carry-over slice (open items at the cut-over) must decide how it refers to them, since an imported receipt can never be booked again.
+- Settled by ADR-0022: an unpaid voucher, or one paid only in an open year or later, is no longer imported as a frozen receipt (`document_open_at_boundary`, `document_in_open_year`); it waits for the open years, where it becomes an ordinary receipt. **Open:** a document paid partly before the boundary and partly after it is still imported as a frozen receipt with the early entries, and flagged (`document_partly_paid_at_boundary`); its later payment cannot be booked on the frozen receipt by a command, only by a later import run. How the open-year slice refers to such a receipt is not decided. A document partly paid before the boundary whose rest was never paid (no later payment in the export) is imported without a flag. A document dated in an open year but paid before it is imported (frozen) like any other.
+- Open years are recognised and counted, not imported: no account mapping, no ordinary receipts, no issued documents, no bank data yet (ADR-0022, sections 3 to 5).
 - Reading a whole export is done in memory (rows) and file by file (bytes); an export of tens of thousands of documents is no problem, hundreds of thousands would need a streaming reader.
 - The import runs one command per record; an interrupted run costs nothing but time.
 - Retention of a file comes from `retention.retainUntil` of the country module for the date of the record. The Austrian module answers for any date (it does not check its knowledge range for retention), so the capture-date fallback is only exercised with a module that refuses; see the questions below.
@@ -238,10 +242,10 @@ For the project owner:
 
 0. What does the status after a payment link mean (`toStatus` 400 for the large majority, 200 for about a tenth)? Both are imported; the report shows the count of 200 (`payment_link_status_200`). Transaction status 400 means booked/linked in spike 0005; 200 is unknown.
 
-1. The cut-over must be the first of January (ADR-0017 point 6). Should a mid-year cut-over be allowed, with the partial year left open and unmarked?
+1. Settled (ADR-0022): the cut-over may be any date; the year it lies in is an open year.
 2. Documents without a currency are skipped by default. Is `--assume-eur-if-currency-missing` the right switch for the first run, after looking at their number in the dry run?
 3. Should a second voucher with identical file bytes show the same file (needs a schema change), or stay without a file and counted?
-4. Imported receipts are frozen and have status `imported`. Is that right for unpaid vouchers dated before the cut-over, which will be paid in the first MARIE year?
+4. Settled (ADR-0022): unpaid vouchers are not imported as frozen receipts any more; see section 10.
 5. Real run against the owner's dev database `marie` (port 54329): only after `pnpm db:migrate` has applied 0008 to it, and with the dev server on port 3930 stopped or restarted afterwards (it checks the schema at start-up).
 
 ## Checked by the main session
@@ -274,6 +278,8 @@ created before the source system stored a currency. The command for this
 account is therefore:
 
 ```bash
-pnpm import:sevdesk -- --export-dir <export directory> --until 2026-01-01 --assume-eur-if-currency-missing --dry-run
+pnpm import:sevdesk -- --export-dir <export directory> --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run
 ```
+
+`--closed-through` is required since ADR-0022; for the owner's account the years he treats as finished are the ones to name there. Which year that is, is his decision (the first run above used 2025, i.e. everything before 2026).
 

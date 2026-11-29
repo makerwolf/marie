@@ -79,7 +79,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm web:generate` | Regenerate `packages/web/src/api/generated.ts` (also after a merge conflict in it) |
 | `MARIE_WEB_DIR=packages/web/dist pnpm server` | Server on port 3940 (needs `MARIE_SECRET_KEY` in `.env`) |
 | `pnpm auth:reset <email>` | Reset a person's sign-in |
-| `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
+| `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
 
 E-invoice validation: `MARIE_VALIDATE_OUT=<dir> pnpm --filter @marie/einvoice validate`
 (validators are downloaded to `.tools/`).

@@ -293,6 +293,7 @@ export interface ImportRunTable {
   finished_at: Date | null;
   counts: ColumnType<unknown, string, string>;
   manifest_sha256: string | null;
+  closed_through_year: number | null;
 }
 
 export interface ExternalReferenceTable {

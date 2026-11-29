@@ -27,6 +27,7 @@ function toRun(row: RunRow): ImportRun {
     finishedAt: row.finished_at === null ? null : row.finished_at.toISOString(),
     counts: (row.counts ?? {}) as Record<string, unknown>,
     manifestSha256: row.manifest_sha256,
+    closedThroughYear: row.closed_through_year,
   };
 }
 
@@ -57,7 +58,7 @@ export class PgImportRepository implements ImportRepository {
     this.#organizationId = organizationId;
   }
 
-  async startRun(input: { sourceSystem: string; cutoverDate: string; manifestSha256?: string | undefined }): Promise<ImportRun> {
+  async startRun(input: { sourceSystem: string; cutoverDate: string; manifestSha256?: string | undefined; closedThroughYear?: number | null | undefined }): Promise<ImportRun> {
     await this.#db
       .updateTable('import_run')
       .set({ status: 'abandoned', finished_at: sql<Date>`now()` })
@@ -66,7 +67,7 @@ export class PgImportRepository implements ImportRepository {
       .execute();
     const row = await this.#db
       .insertInto('import_run')
-      .values({ organization_id: this.#organizationId, source_system: input.sourceSystem, cutover_date: input.cutoverDate, counts: '{}', manifest_sha256: input.manifestSha256 ?? null })
+      .values({ organization_id: this.#organizationId, source_system: input.sourceSystem, cutover_date: input.cutoverDate, counts: '{}', manifest_sha256: input.manifestSha256 ?? null, closed_through_year: input.closedThroughYear ?? null })
       .returningAll()
       .executeTakeFirstOrThrow();
     return toRun(row);
