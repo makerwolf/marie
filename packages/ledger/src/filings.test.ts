@@ -17,15 +17,18 @@ import {
 } from '@marie/core';
 import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type FormVersion, type SourceRef, type TaxCode } from '@marie/country-api';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { registerBookingCommands } from './booking.js';
 import { registerLedgerCommands } from './commands.js';
 import { FILING_STORE } from './filing-repository.js';
 import { InMemoryFilingRepository, InMemoryLedgerRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository } from './memory.js';
 import { LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from './repository.js';
+import { registerTaxProfileCommands } from './tax-profile.js';
 import { registerVatReturnCommands } from './vat-return.js';
 
 const ORG = 'org-1';
 const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false };
 const STD = 'XX:vat.std';
+const RC = 'XX:vat.rc';
 const FORM = 'XX:RET';
 const reportLine = (lineKey: string, side: 'output' | 'input', amount: 'base' | 'tax') => ({ formKey: FORM, formVersion: '1', lineKey, side, amount });
 const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({ key, direction: 'both', category: 'taxable', rate: 1000, validFrom: '2026-01-01', source, ...extra });
@@ -37,9 +40,19 @@ const toy: CountryModule = {
   tax: {
     codes: (on) => {
       if (on < '2026-01-01' || on > '2026-12-31') throw new OutsideKnowledgeError('XX', on, '2026-01-01', '2026-12-31');
-      return [code(STD, { reportLines: [reportLine('BASE', 'output', 'base'), reportLine('TAX', 'output', 'tax'), reportLine('IN', 'input', 'tax')] })];
+      return [
+        code(STD, { reportLines: [reportLine('BASE', 'output', 'base'), reportLine('TAX', 'output', 'tax'), reportLine('IN', 'input', 'tax')] }),
+        code(RC, { category: 'reverse_charge', direction: 'input', reportLines: [reportLine('RC', 'output', 'tax'), reportLine('RCIN', 'input', 'tax')] }),
+      ];
     },
-    taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    // The reverse-charge rule of ADR-0021 in short: the end of the month of the supply, for a credit note its own date.
+    taxPointDate: (input) => {
+      if (input.category !== 'reverse_charge') return { date: input.paymentDate, assumed: false, source };
+      if (input.considerationChange === true) return { date: input.invoiceDate ?? input.paymentDate, assumed: input.invoiceDate === undefined, source };
+      if (input.supplyDate === undefined) return { date: input.paymentDate, assumed: true, source };
+      const [year, month] = input.supplyDate.split('-').map(Number) as [number, number];
+      return { date: `${input.supplyDate.slice(0, 8)}${new Date(Date.UTC(year, month, 0)).getUTCDate()}`, assumed: false, source };
+    },
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
   },
@@ -74,6 +87,7 @@ const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', orga
 function setup() {
   const filings = new InMemoryFilingRepository();
   const ledger = new InMemoryLedgerRepository(filings);
+  const profiles = new InMemoryTaxProfileRepository();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
       work({
@@ -82,7 +96,7 @@ function setup() {
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, ledger],
           [FILING_STORE, filings],
-          [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
+          [TAX_PROFILE_STORE, profiles],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
         ]),
         newId: () => crypto.randomUUID(),
@@ -95,7 +109,9 @@ function setup() {
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerVatReturnCommands(registry, countries);
-  return { registry, executor: new CommandExecutor({ registry, unitOfWork }) };
+  registerTaxProfileCommands(registry, countries);
+  registerBookingCommands(registry, countries);
+  return { ledger, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -342,6 +358,48 @@ describe('filings (in memory, toy country)', () => {
         status: 'confirmation_required',
         preview: { wouldSupersede: { id: prepared['id'] }, unlocksPeriod: { from: '2026-07-01', to: '2026-07-31' } },
       });
+    });
+  });
+
+  describe('a credit note on a reverse-charge purchase (ADR-0021)', () => {
+    it('lands in the period of the credit note and posts although the period of the supply is filed', async () => {
+      const cost = await env.ledger.createAccount({ key: 'cost', name: 'Cost', kind: 'expense' });
+      for (const [key, kind, systemRole] of [['bank2', 'asset', 'bank'], ['vat_in', 'asset', 'vat_input'], ['vat_pay', 'liability', 'vat_payable']] as const) {
+        await env.ledger.createAccount({ key, name: key, kind, systemRole });
+      }
+      await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'gross' });
+      const purchase = await run(env, 'booking.record_expense', {
+        paymentDate: '2026-07-20',
+        supplyDate: '2026-07-10',
+        paymentAccount: 'bank',
+        description: 'foreign service',
+        lines: [{ accountId: cost.id, taxCodeKey: RC, net: 100_00, tax: 0 }],
+      });
+      await run(env, 'journal.post', { id: purchase['entry'].id });
+      const filing = await run(env, 'vat_return.prepare', { period: july });
+      expect(amounts(filing)).toMatchObject({ RC: 10_00, RCIN: 10_00 });
+      await run(env, 'vat_return.mark_submitted', { filingId: filing['id'], submittedOn: '2026-08-10' });
+
+      const credit = await run(env, 'booking.record_expense', {
+        paymentDate: '2026-09-05',
+        supplyDate: '2026-07-10',
+        invoiceDate: '2026-09-01',
+        paymentAccount: 'bank',
+        description: 'credit note',
+        lines: [{ accountId: cost.id, taxCodeKey: RC, net: -20_00, tax: 0 }],
+      });
+      expect(credit['entry'].lines.find((l: { tax?: { pointDate: string } }) => l.tax !== undefined && l.tax !== null).tax.pointDate).toBe('2026-09-01');
+      await run(env, 'journal.post', { id: credit['entry'].id });
+
+      // Not a credit note: the same supply date lands in the filed month and is refused.
+      const late = await run(env, 'booking.record_expense', {
+        paymentDate: '2026-09-05',
+        supplyDate: '2026-07-10',
+        paymentAccount: 'bank',
+        description: 'late purchase',
+        lines: [{ accountId: cost.id, taxCodeKey: RC, net: 50_00, tax: 0 }],
+      });
+      expect(await refused(env, 'journal.post', { id: late['entry'].id })).toMatchObject({ reason: 'domain_error', code: 'period_filed' });
     });
   });
 

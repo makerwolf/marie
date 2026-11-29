@@ -63,6 +63,13 @@ function bookingInput(paymentNote: string) {
      * of reverse-charge purchases. Without it the payment date stands in.
      */
     supplyDate: isoDate.optional(),
+    /**
+     * Date of the invoice or credit note. Used for purchases (booking.record_expense): on the cash basis input tax
+     * belongs to the later of invoice date and payment date, and the tax point of an intra-community acquisition or of
+     * a credit note on a reverse-charge purchase depends on it. Without it the payment date stands in and the booking
+     * carries a warning. Ignored for income.
+     */
+    invoiceDate: isoDate.optional(),
     paymentAccount: z.enum(['bank', 'cash', 'private']).describe(paymentNote),
     /**
      * Which bank account the money moved on, when the organization has more than one. Only together with the payment
@@ -169,6 +176,7 @@ function registerBooking(registry: CommandRegistry, countries: CountryRegistry, 
             kind,
             paymentDate: input.paymentDate,
             supplyDate: input.supplyDate,
+            ...(kind === 'expense_paid' && { invoiceDate: input.invoiceDate }),
             paymentRole: input.paymentAccount,
             currency: input.currency ?? organization.baseCurrency,
             description: input.description,

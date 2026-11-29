@@ -48,6 +48,28 @@ describe('forms.finalize for the U 30', () => {
     expect(result.problems).toContainEqual(expect.objectContaining({ rule: 'estimate_unavailable' }));
   });
 
+  it('reports a negative acquisition base analog to a domestic one and asks to confirm it', () => {
+    // 072: -100 net (tax -20), 073: 500 net; the ledger sums 070 to 400 and 065 to 30.
+    const result = finalize({ '000': 0, '070': 400_00, '072': -100_00, '073': 500_00, '065': 30_00 });
+    expect(lineOf(result)).toEqual({ '000': 0, '070': 500_00, '073': 500_00, '065': 30_00, '090': -20_00 });
+    expect(result.problems).toContainEqual(expect.objectContaining({ severity: 'warning', rule: 'negative_acquisition_base', lineKeys: ['072', '070', '090'] }));
+    expect(result.problems.find((p) => p.rule === 'negative_acquisition_base')?.message).toContain('Q-09');
+    expect(errors(result)).toEqual([]);
+  });
+
+  it('moves a negative input tax from acquisitions (065) to line 067', () => {
+    const result = finalize({ '000': 0, '070': -100_00, '072': -100_00, '065': -20_00 });
+    expect(lineOf(result)).toEqual({ '000': 0, '090': -20_00, '067': -20_00 });
+    expect(result.problems.map((p) => p.rule)).toEqual(expect.arrayContaining(['negative_acquisition_base', 'negative_acquisition_input_tax']));
+  });
+
+  it('reports a negative reverse-charge total as an error that names Q-19', () => {
+    const result = finalize({ '000': 0, '057': -10_00, '066': -10_00 });
+    const found = errors(result).filter((p) => p.rule === 'negative_reverse_charge');
+    expect(found.map((p) => p.lineKeys)).toEqual([['057'], ['066']]);
+    expect(found[0]?.message).toContain('Q-19');
+  });
+
   it('moves a negative input tax to line 067', () => {
     const result = finalize({ '000': 0, '060': -5_00 });
     expect(lineOf(result)).toEqual({ '000': 0, '067': -5_00 });

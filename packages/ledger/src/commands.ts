@@ -223,7 +223,11 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
       name: 'journal.reverse',
       description:
         'Reverse a posted entry by posting a mirrored entry that points at it. An entry can be reversed only once. ' +
-        'The reversal is dated like the original unless entryDate is given.',
+        'The reversal is dated like the original unless entryDate is given. A reversal corrects an error: it keeps the ' +
+        'tax point of the original and so belongs to the original tax period (a filed period must be corrected first). ' +
+        'A credit note, discount or refund is no reversal: book it with booking.record_expense / booking.record_income ' +
+        '(or receipt.book of a credit note, invoice.record_refund) as a booking with negative lines; it belongs to the ' +
+        'period of the change (ADR-0021).',
       input: z.object({ id, entryDate: isoDate.optional(), description: z.string().min(1).max(500).optional() }),
       output: entryOutput,
       scope: 'ledger:post',

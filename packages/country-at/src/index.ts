@@ -292,33 +292,85 @@ function endOfMonth(date: IsoDate): IsoDate {
   return `${date.slice(0, 8)}${String(last).padStart(2, '0')}`;
 }
 
-const cashTaxPointSource = source26(
-  '§ 17 Abs 1 und 2 UStG; § 12 UStG',
-  `${USTG_URL('17')} ; ${USTG_URL('12')}`,
+const outputTaxPointSource = source26('§ 19 Abs 2 Z 1 lit b UStG (Istbesteuerung)', USTG_URL('19'));
+const inputTaxPointSource = source26(
+  '§ 12 Abs 1 Z 1 lit a und lit b UStG (Rechnung und Zahlung); UStR 2000 Rz 1818; spike 0030 Q-04',
+  USTG_URL('12'),
 );
 const reverseChargeTaxPointSource = u1aNote('19');
+const considerationChangeSource = source26(
+  '§ 16 Abs 1 und 3 UStG (Berichtigung für den Zeitraum der Änderung des Entgeltes); UStR 2000 Rz 2386; ADR-0021; spike 0030 Q-37',
+  USTG_URL('16'),
+);
+const acquisitionTaxPointSource = source26(
+  'Art. 19 Abs 2 Z 1 BMR (Ausstellung der Rechnung, spätestens der 15. Tag des folgenden Kalendermonats); spike 0030 Q-09',
+  `${BMR_URL}&Artikel=19`,
+);
+
+/** The 15th of the month after the date, e.g. 2026-03-20 gives 2026-04-15. */
+function fifteenthOfNextMonth(date: IsoDate): IsoDate {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  const next = month === 12 ? { y: year + 1, m: 1 } : { y: year, m: month + 1 };
+  return `${String(next.y).padStart(4, '0')}-${String(next.m).padStart(2, '0')}-15`;
+}
+
+const later = (a: IsoDate, b: IsoDate): IsoDate => (a >= b ? a : b);
+const earlier = (a: IsoDate, b: IsoDate): IsoDate => (a <= b ? a : b);
 
 /**
- * docs/REQUIREMENTS_AT.md 3.3: on the cash basis the tax point of ordinary sales
- * and purchases is the payment date; tax owed by the recipient under reverse
- * charge arises at the end of the month of the supply. Intra-community
- * acquisitions are not covered by that section: the payment date is returned
- * and flagged as assumed until the rule is verified.
+ * ADR-0021 section 2 and spike 0030 (Q-04, Q-09, Q-37). On the cash basis:
+ * - Output: the payment date (for a refund, the day the money went back).
+ * - Input, ordinary invoices: the later of invoice date and payment date
+ *   (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818). No invoice date: the
+ *   payment date, flagged as assumed.
+ * - Reverse charge: the end of the month of the supply (payment date, assumed,
+ *   without a supply date); a change of the consideration: the credit note
+ *   date (§ 16 Abs 1 UStG; UStR Rz 2386), else the payment date, assumed.
+ * - Intra-community acquisition: the earlier of the invoice date and the 15th
+ *   of the month after the acquisition (Art. 19 Abs 2 Z 1 BMR); a change of
+ *   the consideration: the credit note date, else the payment date, assumed.
+ * Nothing here was reviewed by a tax advisor.
  */
 function taxPointDate(input: TaxPointInput): TaxPointResult {
   assertKnown(input.paymentDate);
   if (input.vatBasis === 'accrual') {
     throw new NotSupportedYetError('AT: the tax point under the accrual basis is not supported yet.');
   }
-  if (input.category === 'reverse_charge') {
-    return input.supplyDate === undefined
-      ? { date: input.paymentDate, assumed: true, source: reverseChargeTaxPointSource }
-      : { date: endOfMonth(input.supplyDate), assumed: false, source: reverseChargeTaxPointSource };
+  const { category, paymentDate, supplyDate, invoiceDate } = input;
+  if (input.side === 'output') {
+    return { date: paymentDate, assumed: false, source: input.considerationChange === true ? considerationChangeSource : outputTaxPointSource };
   }
-  if (input.category === 'intra_community') {
-    return { date: input.paymentDate, assumed: true, source: cashTaxPointSource };
+  if (category === 'reverse_charge') {
+    if (input.considerationChange === true) {
+      return invoiceDate === undefined
+        ? { date: paymentDate, assumed: true, missing: ['invoice_date'], source: considerationChangeSource }
+        : { date: invoiceDate, assumed: false, source: considerationChangeSource };
+    }
+    return supplyDate === undefined
+      ? { date: paymentDate, assumed: true, missing: ['supply_date'], source: reverseChargeTaxPointSource }
+      : { date: endOfMonth(supplyDate), assumed: false, source: reverseChargeTaxPointSource };
   }
-  return { date: input.paymentDate, assumed: false, source: cashTaxPointSource };
+  if (category === 'intra_community') {
+    if (input.considerationChange === true) {
+      return invoiceDate === undefined
+        ? { date: paymentDate, assumed: true, missing: ['invoice_date'], source: considerationChangeSource }
+        : { date: invoiceDate, assumed: false, source: considerationChangeSource };
+    }
+    if (invoiceDate !== undefined && supplyDate !== undefined) {
+      return { date: earlier(invoiceDate, fifteenthOfNextMonth(supplyDate)), assumed: false, source: acquisitionTaxPointSource };
+    }
+    if (invoiceDate !== undefined) {
+      return { date: invoiceDate, assumed: true, missing: ['supply_date'], source: acquisitionTaxPointSource };
+    }
+    if (supplyDate !== undefined) {
+      return { date: fifteenthOfNextMonth(supplyDate), assumed: true, missing: ['invoice_date'], source: acquisitionTaxPointSource };
+    }
+    return { date: paymentDate, assumed: true, missing: ['invoice_date', 'supply_date'], source: acquisitionTaxPointSource };
+  }
+  if (invoiceDate === undefined) {
+    return { date: paymentDate, assumed: true, missing: ['invoice_date'], source: inputTaxPointSource };
+  }
+  return { date: later(invoiceDate, paymentDate), assumed: false, source: inputTaxPointSource };
 }
 
 const rateDateSource = source(
@@ -441,24 +493,65 @@ const fixtures: readonly ConformanceFixture[] = [
   },
   {
     kind: 'tax_point_date',
-    name: 'cash basis: an ordinary purchase falls on the payment date',
-    input: { category: 'taxable', vatBasis: 'cash', paymentDate: '2026-03-15', supplyDate: '2026-02-10', invoiceDate: '2026-02-12' },
+    name: 'cash basis, output: a sale falls on the payment date',
+    input: { category: 'taxable', side: 'output', vatBasis: 'cash', paymentDate: '2026-03-15', supplyDate: '2026-02-10', invoiceDate: '2026-02-12' },
     expectDate: '2026-03-15',
     expectAssumed: false,
-    source: cashTaxPointSource,
+    source: outputTaxPointSource,
   },
   {
     kind: 'tax_point_date',
-    name: 'cash basis: exempt and small-business supplies also follow the payment date',
-    input: { category: 'small_business', vatBasis: 'cash', paymentDate: '2026-05-02' },
+    name: 'cash basis, output: a refund to the customer falls on the day the money went back',
+    input: { category: 'taxable', side: 'output', vatBasis: 'cash', paymentDate: '2026-05-20', considerationChange: true },
+    expectDate: '2026-05-20',
+    expectAssumed: false,
+    source: considerationChangeSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis, input: invoice before payment, the payment date',
+    input: { category: 'taxable', side: 'input', vatBasis: 'cash', paymentDate: '2026-03-15', supplyDate: '2026-02-10', invoiceDate: '2026-02-12' },
+    expectDate: '2026-03-15',
+    expectAssumed: false,
+    source: inputTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis, input: paid before the invoice, the invoice date',
+    input: { category: 'taxable', side: 'input', vatBasis: 'cash', paymentDate: '2026-02-01', invoiceDate: '2026-02-12' },
+    expectDate: '2026-02-12',
+    expectAssumed: false,
+    source: inputTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis, input: no invoice date, the payment date, flagged as assumed',
+    input: { category: 'taxable', side: 'input', vatBasis: 'cash', paymentDate: '2026-03-15' },
+    expectDate: '2026-03-15',
+    expectAssumed: true,
+    expectMissing: ['invoice_date'],
+    source: inputTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis, input: a credit note on an ordinary purchase, the later of its date and the refund',
+    input: { category: 'taxable', side: 'input', vatBasis: 'cash', paymentDate: '2026-05-02', invoiceDate: '2026-05-10', considerationChange: true },
+    expectDate: '2026-05-10',
+    expectAssumed: false,
+    source: inputTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'cash basis, input: exempt and small-business purchases follow the same rule',
+    input: { category: 'small_business', side: 'input', vatBasis: 'cash', paymentDate: '2026-05-02', invoiceDate: '2026-04-20' },
     expectDate: '2026-05-02',
     expectAssumed: false,
-    source: cashTaxPointSource,
+    source: inputTaxPointSource,
   },
   {
     kind: 'tax_point_date',
     name: 'reverse charge: the end of the month of the supply, whatever the payment date',
-    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-02-10' },
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-02-10', invoiceDate: '2026-03-01' },
     expectDate: '2026-02-28',
     expectAssumed: false,
     source: reverseChargeTaxPointSource,
@@ -466,7 +559,7 @@ const fixtures: readonly ConformanceFixture[] = [
   {
     kind: 'tax_point_date',
     name: 'reverse charge: the end of a 31-day month',
-    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-03-31' },
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-03-31' },
     expectDate: '2026-03-31',
     expectAssumed: false,
     source: reverseChargeTaxPointSource,
@@ -474,18 +567,96 @@ const fixtures: readonly ConformanceFixture[] = [
   {
     kind: 'tax_point_date',
     name: 'reverse charge without a supply date: the payment date, flagged as assumed',
-    input: { category: 'reverse_charge', vatBasis: 'cash', paymentDate: '2026-04-03' },
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-04-03' },
     expectDate: '2026-04-03',
     expectAssumed: true,
+    expectMissing: ['supply_date'],
     source: reverseChargeTaxPointSource,
   },
   {
     kind: 'tax_point_date',
-    name: 'intra-community acquisition: not covered by the recorded sources, payment date flagged as assumed',
-    input: { category: 'intra_community', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-03-20' },
-    expectDate: '2026-04-03',
+    name: 'reverse charge, credit note: the credit note date',
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-02-10', invoiceDate: '2026-05-20', considerationChange: true },
+    expectDate: '2026-05-20',
+    expectAssumed: false,
+    source: considerationChangeSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge, credit note without a date: the payment date, flagged as assumed',
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-02-10', considerationChange: true },
+    expectDate: '2026-06-03',
     expectAssumed: true,
-    source: cashTaxPointSource,
+    expectMissing: ['invoice_date'],
+    source: considerationChangeSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition: the invoice date when it is before the 15th of the next month',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-03-20', invoiceDate: '2026-04-05' },
+    expectDate: '2026-04-05',
+    expectAssumed: false,
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition: the 15th of the next month when the invoice comes later',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-03-20', invoiceDate: '2026-05-05' },
+    expectDate: '2026-04-15',
+    expectAssumed: false,
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition in December: the 15th of January',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-12-31', supplyDate: '2026-12-20', invoiceDate: '2027-01-20' },
+    expectDate: '2027-01-15',
+    expectAssumed: false,
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition with only the invoice date: it is used, flagged as assumed',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', invoiceDate: '2026-04-05' },
+    expectDate: '2026-04-05',
+    expectAssumed: true,
+    expectMissing: ['supply_date'],
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition with only the supply date: the 15th of the next month, flagged as assumed',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-03-20' },
+    expectDate: '2026-04-15',
+    expectAssumed: true,
+    expectMissing: ['invoice_date'],
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition without dates: the payment date, flagged as assumed',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03' },
+    expectDate: '2026-06-03',
+    expectAssumed: true,
+    expectMissing: ['invoice_date', 'supply_date'],
+    source: acquisitionTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition, credit note: the credit note date',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', supplyDate: '2026-03-20', invoiceDate: '2026-05-12', considerationChange: true },
+    expectDate: '2026-05-12',
+    expectAssumed: false,
+    source: considerationChangeSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'intra-community acquisition, credit note without a date: the payment date, flagged as assumed',
+    input: { category: 'intra_community', side: 'input', vatBasis: 'cash', paymentDate: '2026-06-03', considerationChange: true },
+    expectDate: '2026-06-03',
+    expectAssumed: true,
+    expectMissing: ['invoice_date'],
+    source: considerationChangeSource,
   },
   {
     kind: 'form_version',

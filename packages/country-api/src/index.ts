@@ -136,7 +136,16 @@ export interface TaxPointInput {
   readonly paymentDate: IsoDate;
   /** Date of the supply, or the end of the service period. */
   readonly supplyDate?: IsoDate;
+  /** Date of the invoice or credit note (the document date, not the payment). */
   readonly invoiceDate?: IsoDate;
+  /** `input`: a purchase or expense (input tax); `output`: a sale. */
+  readonly side: 'input' | 'output';
+  /**
+   * The line reduces the consideration of an earlier supply (credit note,
+   * discount, refund). Such a change belongs to the period of the change
+   * (ADR-0021).
+   */
+  readonly considerationChange?: boolean;
 }
 
 export interface TaxPointResult {
@@ -147,6 +156,8 @@ export interface TaxPointResult {
    * used a stand-in (for example the payment date). The caller should tell the user.
    */
   readonly assumed: boolean;
+  /** When `assumed`: the dates the rule needed and did not get, so the caller can name them. */
+  readonly missing?: readonly ('supply_date' | 'invoice_date')[];
   readonly source: SourceRef;
 }
 
@@ -696,6 +707,8 @@ export type ConformanceFixture =
       readonly input: TaxPointInput;
       readonly expectDate: IsoDate;
       readonly expectAssumed: boolean;
+      /** If set, `missing` of the result must equal it (absent `missing` counts as empty). */
+      readonly expectMissing?: readonly ('supply_date' | 'invoice_date')[];
       readonly source: SourceRef;
     }
   | {
@@ -898,6 +911,9 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
           const actual = module.tax.taxPointDate(fixture.input);
           if (actual.date !== fixture.expectDate || actual.assumed !== fixture.expectAssumed) {
             fail(fixture.name, `expected ${fixture.expectDate} (assumed ${fixture.expectAssumed}), got ${actual.date} (assumed ${actual.assumed})`);
+          }
+          if (fixture.expectMissing !== undefined && (actual.missing ?? []).join(',') !== fixture.expectMissing.join(',')) {
+            fail(fixture.name, `expected missing [${fixture.expectMissing.join(',')}], got [${(actual.missing ?? []).join(',')}]`);
           }
           break;
         }

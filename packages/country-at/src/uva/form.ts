@@ -35,6 +35,9 @@ const PLACEHOLDER_TAX_NUMBER = '010000010';
 /** Lines whose value is a base at a rate: a negative base is not reported but corrected (U 30a 2026). */
 const RATE_BASE_LINES: readonly Kz[] = U30_LINES.filter((l) => l.kind === 'base' && l.rate !== undefined && l.group === 'VERSTEUERT').map((l) => l.kz);
 
+/** Lines of the intra-community acquisitions at a rate (072, 125, 073, 008, 088). */
+const ACQUISITION_BASE_LINES: readonly Kz[] = U30_LINES.filter((l) => l.kind === 'base' && l.rate !== undefined && l.group === 'VERSTEUERT_IGE').map((l) => l.kz);
+
 function problem(severity: FormProblem['severity'], rule: string, message: string, lineKeys: readonly string[] = []): FormProblem {
   return { severity, rule, message, lineKeys };
 }
@@ -67,6 +70,47 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
     problems.push(
       problem('warning', 'negative_base', `The base of line ${kz} is negative (${base / 100}): it is reported as zero and its tax (${tax / 100}) is entered in line 090.`, [kz, '090', '000']),
     );
+  }
+  // A negative acquisition base is reported "analog" to a domestic one (BMF note "Entgeltsänderungen in der
+  // Umsatzsteuervoranmeldung", spike 0030 Q-09): the rate line is zero, line 070 loses the negative share so that it
+  // stays the sum of the rate lines, and the tax goes to line 090. The negative deduction in line 065 is handled below.
+  for (const kz of ACQUISITION_BASE_LINES) {
+    const base = lines[kz] ?? 0;
+    if (base >= 0) continue;
+    const rate = lineOf(kz).rate ?? 0;
+    const tax = taxOn(base, rate);
+    lines[kz] = 0;
+    lines['070'] = (lines['070'] ?? 0) - base;
+    lines['090'] = (lines['090'] ?? 0) + tax;
+    derived.add('090');
+    derived.add('070');
+    problems.push(
+      problem(
+        'warning',
+        'negative_acquisition_base',
+        `The base of line ${kz} (intra-community acquisition) is negative (${base / 100}): it is reported as zero and its tax (${tax / 100}) is entered in line 090, following the BMF note on changes of the consideration ("analog" to domestic supplies). The BMF note gives no example for acquisitions: confirm this with the tax advisor (Q-09).`,
+        [kz, '070', '090'],
+      ),
+    );
+  }
+  if ((lines['065'] ?? 0) < 0) {
+    lines['067'] = (lines['067'] ?? 0) + (lines['065'] ?? 0);
+    lines['065'] = 0;
+    derived.add('067');
+    problems.push(problem('warning', 'negative_acquisition_input_tax', 'The input tax of line 065 is negative: it is reported as a correction in line 067 (BMF note, "analog"; to be confirmed, Q-09).', ['065', '067']));
+  }
+  // Tax owed by the recipient (reverse charge) and its deduction: a negative total has no documented rule.
+  for (const kz of ['057', '066'] as const) {
+    if ((lines[kz] ?? 0) < 0) {
+      problems.push(
+        problem(
+          'error',
+          'negative_reverse_charge',
+          `Line ${kz} is negative (${(lines[kz] ?? 0) / 100}): a credit note on a reverse-charge purchase exceeds the reverse-charge purchases of the period. No rule for reporting this was found; it is an open question for the tax advisor (Q-19). Book the credit note in a period with enough reverse-charge tax, or report it by hand.`,
+          [kz],
+        ),
+      );
+    }
   }
   // A negative input tax is a correction (line 067), as in deriveU30Lines.
   if ((lines['060'] ?? 0) < 0) {

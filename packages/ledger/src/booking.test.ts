@@ -9,7 +9,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode, type TaxPointInput } from '@marie/country-api';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBookingCommands } from './booking.js';
 import { registerLedgerCommands } from './commands.js';
@@ -29,6 +29,11 @@ const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({
   ...extra,
 });
 
+/** What the posting policy asked the country module about tax points. */
+const asked: TaxPointInput[] = [];
+/** When set, the toy rule wants the invoice date on the input side, as the Austrian one does. */
+let wantsInvoiceDate = false;
+
 /** A country that is not any real one: ten percent VAT, and a scheme that forces the gross treatment. */
 const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' },
@@ -45,7 +50,13 @@ const toy: CountryModule = {
       // A rate that exists only from 2026-07-01.
       ...(on >= '2026-07-01' ? [code('XX:vat.low', { rate: 500, validFrom: '2026-07-01' })] : []),
     ],
-    taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    taxPointDate: (input) => {
+      asked.push(input);
+      // Stands in for a rule that needs the invoice date on the input side.
+      return wantsInvoiceDate && input.side === 'input' && input.invoiceDate === undefined
+        ? { date: input.paymentDate, assumed: true, missing: ['invoice_date'], source }
+        : { date: input.paymentDate, assumed: false, source };
+    },
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => {
       const date = input.supplyDate ?? input.paymentDate;
@@ -187,6 +198,26 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       ]);
       expect(out['warnings']).toEqual([expect.objectContaining({ code: 'tax_differs_from_rate', lineIndex: 0 })]);
       expect(await env.ledger.getEntry(out['entry'].id)).toMatchObject({ status: 'draft' });
+    });
+
+    it('asks for the tax point with the side, the invoice date and whether the line reduces the consideration', async () => {
+      await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
+      asked.length = 0;
+      wantsInvoiceDate = true;
+      const line = (net: number) => [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net, tax: net / 10 }];
+      const out = await run(env, 'booking.record_expense', { paymentDate: '2026-03-15', invoiceDate: '2026-03-01', paymentAccount: 'bank', description: 'Paper', lines: line(100_00) });
+      expect(out['warnings']).toEqual([]);
+      await run(env, 'booking.record_expense', { paymentDate: '2026-03-15', invoiceDate: '2026-03-10', paymentAccount: 'bank', description: 'Credit note', lines: line(-20_00) });
+      const noDate = await run(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'No date', lines: line(10_00) });
+      expect(noDate['warnings']).toEqual([expect.objectContaining({ code: 'tax_point_assumed', message: expect.stringContaining('the date of the invoice') })]);
+      await run(env, 'booking.record_income', { paymentDate: '2026-03-15', invoiceDate: '2026-03-01', paymentAccount: 'bank', description: 'Sale', lines: [{ accountId: id('sales'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] });
+      expect(asked.map((a) => [a.side, a.invoiceDate, a.considerationChange])).toEqual([
+        ['input', '2026-03-01', undefined],
+        ['input', '2026-03-10', true],
+        ['input', undefined, undefined],
+        ['output', undefined, undefined],
+      ]);
+      wantsInvoiceDate = false;
     });
 
     it('records income, and a scheme without VAT refuses a taxable code', async () => {
