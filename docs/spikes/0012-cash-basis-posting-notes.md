@@ -229,3 +229,24 @@ repeated, both green. § 28 Abs 69 UStG re-read at RIS; the sentence quoted in
 section 7 is there word for word. The BMF and USP pages and § 19 Abs 2 were
 not re-read by the main session.
 
+## 9. Update 2026-11-29: tax points after the research of spike 0030
+
+- `TaxPointInput` carries the side (input or output), the invoice date and
+  `considerationChange` (set by the posting policy for a negative line);
+  `TaxPointResult.missing` names the date a flagged result needs.
+- Input tax on ordinary invoices: the later of invoice date and payment date
+  (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818). Without an invoice date the
+  payment date, flagged `assumed`. `booking.record_expense` and
+  `bank_transaction.book` take an optional `invoiceDate`; `receipt.book`
+  passes the issue date. Not modelled: the 2 000 000 EUR and Überrechnung
+  exceptions.
+- Intra-community acquisitions: the earlier of invoice date and the 15th of
+  the month after the acquisition (Art. 19 Abs 2 Z 1 BMR); a missing date is
+  flagged. This replaces the payment date of section 5 point 3.
+- Changes of the consideration: see
+  [ADR-0021](../adr/0021-tax-period-of-corrections.md).
+- Vehicle costs: new category `vehicle_costs_zero_emission` with the standard
+  rate (§ 12 Abs 2 Z 2a UStG, 0 g CO2/km); `vehicle_costs` keeps the
+  non-deductible code. The new account reaches an existing organization
+  when the template is installed again; an existing `vehicle_costs` account
+  keeps its old name.

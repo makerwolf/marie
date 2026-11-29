@@ -11,15 +11,17 @@ primary sources say (RIS, UStR 2000 idF 10.12.2025, EStR 2000 idF
 21.04.2026, BMF forms); the quotes and sources are in
 [spikes/0030-tax-advisor-research-notes.md](spikes/0030-tax-advisor-research-notes.md).
 The research answers no question for the advisor; it narrows them. The
-sources contradict what MARIE assumes or does in five places:
+sources contradicted what MARIE assumed or did in five places. All five
+were fixed on 2026-11-29 (the rules stay `reviewedByTaxAdvisor: false` and
+now cite the new sources); the last column is what stays for the advisor:
 
-| Question | MARIE assumes | The sources say |
-|---|---|---|
-| Q-19, Q-37 | a credit note or correction of a filed period belongs to the original period | changes of the consideration go into the period in which the change occurs (§ 16 Abs 1 Z 2 UStG; UStR Rz 2386); only real errors go into the original period |
-| Q-09 | tax point of an intra-community acquisition = payment date | invoice date, at the latest the 15th of the following month (Art. 19 Abs 2 Z 1 BMR) |
-| Q-04 | input tax at the payment date | at the later of invoice and payment (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818, 1819) |
-| Q-31 | vehicle costs: input tax not deductible | deductible for vehicles with 0 g CO2 per km (§ 12 Abs 2 Z 2a UStG) |
-| Q-36 | cites decree BMF-AV Nr. 2/2026; "not a cash register" | decree superseded (175/2026); invoicing programs that record cash sales must meet § 131b BAO (section 3.1.3.3) |
+| Question | MARIE assumed | The sources say | Fixed 2026-11-29 | Still open for the advisor |
+|---|---|---|---|---|
+| Q-19, Q-37 | a credit note or correction of a filed period belongs to the original period | changes of the consideration go into the period in which the change occurs (§ 16 Abs 1 Z 2 UStG; UStR Rz 2386); only real errors go into the original period | [ADR-0021](adr/0021-tax-period-of-corrections.md): a booking with negative lines (received credit note, refund) takes the date of the change as tax point; `journal.reverse` corrects an error and keeps the original tax point (the lock applies). New `invoice.record_refund`: a refund to a customer falls into the period of the refund; a fully refunded invoice can be cancelled | which date is "the change" (credit note, refund, set-off); a credit note against an unpaid invoice; the filing route for errors after the due date; a negative reverse-charge total in a period (reported as an error) |
+| Q-09 | tax point of an intra-community acquisition = payment date; credit notes an error | invoice date, at the latest the 15th of the following month (Art. 19 Abs 2 Z 1 BMR); credit notes "analog" (BMF note) | earlier of invoice date and the 15th of the month after the acquisition, a missing date flagged; a negative acquisition base reported as 0, its tax in 090, a negative 065 in 067, with a warning | the "analog" treatment (the BMF note has no example); which date is the acquisition |
+| Q-04 | input tax at the payment date | at the later of invoice and payment (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818, 1819) | input tax at the later of invoice date and payment date; without an invoice date the payment date, flagged; reverse charge unchanged (no payment needed, Rz 1875) | the 2 000 000 EUR and Überrechnung exceptions are not modelled; what counts as the payment day (Q-38, Q-49) |
+| Q-31 | vehicle costs: input tax not deductible | deductible for vehicles with 0 g CO2 per km (§ 12 Abs 2 Z 2a UStG) | new category `vehicle_costs_zero_emission` (standard rate, deductible); `vehicle_costs` is for vehicles with CO2 emissions; the non-deductible code names Z 2a as the exception | further conditions and cost limits of Z 2a; the E 1a line |
+| Q-36 | cites decree BMF-AV Nr. 2/2026; "not a cash register" | decree superseded (175/2026); invoicing programs that record cash sales must meet § 131b BAO (section 3.1.3.3) | docs cite BMF-AV Nr. 175/2026; REQUIREMENTS_AT 8 and OPEN_QUESTIONS T4 quote 3.1.3.3 (docs only) | whether MARIE falls under 3.1.3.3 |
 
 The research also settles two tensions: Q-06 (reverse-charge input tax
 needs no payment, UStR Rz 1875) and Q-32 (the low-value limit is net when
@@ -161,9 +163,11 @@ The first user is the project owner, a sole proprietor in Austria:
   invoice placed on the payment date in every case?
 - **Why it matters.** Every domestic booking is placed in a UVA period by
   this date; a wrong rule moves tax between periods.
-- **MARIE assumes.** The tax point of ordinary sales and purchases equals the
-  payment date; the UVA places every line by tax point date, never by
-  invoice date.
+- **MARIE assumes.** Since 2026-11-29: the tax point of sales is the payment
+  date; input tax on ordinary invoices falls on the later of invoice date and
+  payment date (without an invoice date the payment date, flagged). The UVA
+  places every line by tax point date. Before: the payment date on both
+  sides.
 - **Relies on.** § 17 Abs 1 and 2 UStG [V]; § 12 UStG [V] ("zusätzliche
   Voraussetzung, dass die Zahlung geleistet worden ist"); § 19 Abs 2 Z 1
   lit b UStG [V].
@@ -286,8 +290,11 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Why it matters.** The code exists and feeds lines 070, 072 and 065, but
   its tax point is only an assumption. The first user buys services, not
   goods, so it is rarely hit.
-- **MARIE assumes.** Payment date, flagged `assumed`; credit notes on
-  acquisitions produce an error, because no rule was found.
+- **MARIE assumes.** Since 2026-11-29: the earlier of the invoice date and the
+  15th of the month after the acquisition (Art. 19 Abs 2 Z 1 BMR), a missing
+  date flagged; a credit note on an acquisition takes its own date and is
+  reported "analog" (negative base as 0, tax in 090, negative 065 in 067,
+  with a warning). Before: payment date, flagged; credit notes an error.
 - **Relies on.** Art. 1 Abs 1 and 2, Art. 12 Abs 1 BMR [W]; U 1a 2025 notes
   21 to 23 and 29 [L]; the tax point is not covered by any source read.
 - **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 5
@@ -489,8 +496,12 @@ The first user is the project owner, a sole proprietor in Austria:
   would change it is refused until the user starts a correction. If the rule
   is "current period" in some cases, a separate command and tax-point rule
   are needed.
-- **MARIE assumes.** Original period (a reversal keeps the tax point of the
-  original); no booking of corrections into the current period.
+- **MARIE assumes.** Since 2026-11-29 ([ADR-0021](adr/0021-tax-period-of-corrections.md)):
+  a change of the consideration (credit note, refund, booked with negative
+  lines or `invoice.record_refund`) goes into the period of the change; an
+  error is corrected by `journal.reverse`, which keeps the original tax point,
+  so a filed period needs a correction of the return. Before: original period
+  for everything.
 - **Relies on.** UStR Rz 1533 [G] (how an invoice is corrected, not how the
   UVA is); § 12 Abs 10, 11 and § 16 UStG as named on the form (lines 063,
   067) [L]; no source on the UVA correction route.
@@ -700,6 +711,9 @@ The first user is the project owner, a sole proprietor in Austria:
   "input tax not deductible"; the E 1a amount for such an expense is gross.
 - **MARIE assumes.** Tax code `AT:vat.input.non_deductible` (20 %), tax part of
   the category amount; one rate per code (owner's decision, 2026-11-26).
+  Since 2026-11-29 a separate category `vehicle_costs_zero_emission` for
+  vehicles with 0 g CO2 per km, standard rate, input tax deductible (§ 12
+  Abs 2 Z 2a UStG).
 - **Relies on.** § 12 Abs 2 Z 2 lit a, lit b and Z 2a UStG [W]; U 1a 2025 note
   25 [L]; E 2 2025 notes 18.4, 36 [L]; car rules in general [?].
 - **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6 Q5
@@ -811,7 +825,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Why it matters.** MARIE states it is not a cash register; the payment
   method exists and a cash system account exists.
 - **MARIE assumes.** MARIE is not a cash register; every payment has a
-  method; a monitor against 15 000 Euro and 7 500 Euro is planned.
+  method; a monitor against 15 000 Euro and 7 500 Euro is planned. Since
+  2026-11-29 the docs cite BMF-AV Nr. 175/2026 and note that section 3.1.3.3
+  makes "not a cash register" no safe harbour by itself.
 - **Relies on.** § 131b Abs 1 Z 2 and Z 3 BAO [V]/[L]; RK-Erlass 2026 sections
   2.4.14 and 3.8 [L]; § 131 Abs 1 Z 2 lit c, § 132a BAO [L]; whether an
   invoicing application that records cash payments is such a system [?].
@@ -831,8 +847,11 @@ The first user is the project owner, a sole proprietor in Austria:
   an expense appear on the return?
 - **Why it matters.** `receipt.book` books credit notes with negated net and
   tax; the date is the payment date.
-- **MARIE assumes.** As stated in the question; amounts of a credit note are
-  entered positive.
+- **MARIE assumes.** Since 2026-11-29: booked as the reverse of the expense,
+  dated at the refund or settlement; the tax point is the later of the credit
+  note's date and the refund (reverse charge and acquisitions: the credit
+  note's date), no longer its supply date; the supply date still selects the
+  rate. Amounts of a credit note are entered positive.
 - **Relies on.** Nothing; no legal fact is encoded.
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q3 and "Booking
   details"; `docs/spikes/0012-cash-basis-posting-notes.md` section 5 point 11.
@@ -1143,9 +1162,12 @@ as in section 1.
 
 | Rule | Citation as encoded | Question |
 |---|---|---|
-| Cash basis: tax point of sales, purchases, exempt and small-business supplies = payment date | § 17 Abs 1 und 2 UStG; § 12 UStG | Q-04 |
+| Cash basis, sales: tax point = payment date (a refund: the day the money went back) | § 19 Abs 2 Z 1 lit b UStG (Istbesteuerung) | Q-04 |
+| Cash basis, purchases: tax point = later of invoice date and payment date; without an invoice date the payment date, flagged `assumed` | § 12 Abs 1 Z 1 lit a und lit b UStG; UStR 2000 Rz 1818 | Q-04 |
 | Reverse charge: tax point = last day of the month of the supply; without a supply date, payment date flagged `assumed` | U 1a Anm. 19 | Q-06 |
-| Intra-community acquisition: payment date, flagged `assumed` | § 17 Abs 1 und 2 UStG; § 12 UStG | Q-09 |
+| Intra-community acquisition: tax point = earlier of invoice date and the 15th of the month after the acquisition; a missing date flagged `assumed` | Art. 19 Abs 2 Z 1 BMR | Q-09 |
+| Change of the consideration (negative line) on a reverse-charge purchase or an acquisition: tax point = date of the credit note; without it the payment date, flagged `assumed` | § 16 Abs 1 und 3 UStG; UStR 2000 Rz 2386 | Q-19, Q-37 |
+| Negative acquisition base in a period: reported as 0, its tax in line 090, a negative line 065 in 067 (warning) | BMF "Entgeltsänderungen in der Umsatzsteuervoranmeldung" ("analog") | Q-09 |
 | Accrual basis (Sollbesteuerung): not supported | - | - |
 | Rate date = supply date (payment date flagged `assumed` if missing) | § 28 Abs 69 UStG; BMF-Info Umsatzsteuersenkung auf ausgewählte Nahrungsmittel, Frage 2 | Q-05 |
 | Small-business threshold 55 000 Euro, measured by supply date, calendar year | § 6 Abs 1 Z 27 UStG; UStR Rz 995 | Q-41 |

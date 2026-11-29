@@ -164,3 +164,17 @@ On 2026-11-26: `pnpm check` (730 tests) and `pnpm test:db` (200 tests)
 repeated, both green. The lock trigger and `ledger_lock()` in migration 0006
 were read. The concurrency tests were not repeated beyond that one run.
 
+## Update 2026-11-29: corrections and the lock (ADR-0021)
+
+The research of spike 0030 (Q-19, Q-37) showed that a change of the
+consideration belongs to the period in which it occurs (§ 16 Abs 1 UStG; UStR
+Rz 2386), not to the original period. [ADR-0021](../adr/0021-tax-period-of-corrections.md)
+keeps the lock unchanged and moves the decision into the tax point:
+
+- A booking with negative lines (received credit note, refund, discount) and
+  `invoice.record_refund` get the date of the change as tax point, so they
+  land in an open period and are not refused.
+- `journal.reverse` is the correction of an error: it keeps the original tax
+  point and is refused in a submitted period until `vat_return.start_correction`.
+  Its description now says so.
+- Still open: the filing route for errors found after the due date (Q-19).

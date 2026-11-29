@@ -207,6 +207,10 @@ the file store.
   `credit_note` is an error at `mark_ready`. The entry is dated by the payment date, i.e. the date the refund or credit
   settled; the credit note's own date matters for the tax point only through the supply date. Whether that is how a
   credit note must be treated for VAT is a question for the tax advisor.
+  **Changed 2026-11-29 (ADR-0021):** `receipt.book` passes the issue date as invoice date. The tax point of an ordinary
+  purchase is the later of invoice date and payment date (Q-04); a credit note is a change of the consideration and
+  falls into the period of the change: the later of its date and the refund, for reverse charge and acquisitions its
+  own date. The supply date still selects the rate (UStR Rz 2385), no longer the tax point of a credit note.
 - Only the base currency can be booked; another currency is an error at `mark_ready` ("only EUR for now").
 - Checks (`receipt.get` returns them): errors block `mark_ready`: no issue date, no currency, foreign currency, no lines,
   a line without category or tax code or with zero net, net and tax with different signs, negative credit note. Warnings
@@ -261,7 +265,8 @@ fixity check; an access log for document reads.
    (REQUIREMENTS_AT 7.3/7.4), including that the original is never changed? What must be recorded about how the
    document came in (channel, who, when) beyond what the audit chain and `file` row hold?
 3. Credit notes: is booking a received credit note as the reverse of the expense, at the date of refund or settlement,
-   with the tax point of its own supply date, right for a cash-basis taxpayer? What if it is settled against another
+   with the tax point of its own supply date, right for a cash-basis taxpayer? (Since 2026-11-29 the tax point is the
+   date of the change, ADR-0021; which date that is stays open, Q-37.) What if it is settled against another
    invoice and no money moves?
 4. A receipt that is "already paid by card or cash" (payment hints): is the payment date for the cash-basis entry the
    document date, or must it be the booking on the card statement?

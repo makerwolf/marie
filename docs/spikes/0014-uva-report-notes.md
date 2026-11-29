@@ -184,3 +184,12 @@ aggregation function and the worked example were read and agree with the
 form lines recorded on the tax codes. No new tax rule was checked at source in
 this slice; the rules used come from spike 0004 and REQUIREMENTS_AT.
 
+## Update 2026-11-29: negative bases of acquisitions and reverse charge
+
+- A negative acquisition base in a period is reported "analog" to a domestic
+  one (BMF note "Entgeltsänderungen in der Umsatzsteuervoranmeldung"): the
+  rate line is 0, line 070 stays the sum of the rate lines, the tax goes to
+  line 090, a negative line 065 to 067; warnings `negative_acquisition_base`
+  and `negative_acquisition_input_tax` ask to confirm it (Q-09).
+- A negative line 057 or 066 has no documented rule: error problem
+  `negative_reverse_charge` (Q-19). Before, it ended in an XSD range error.

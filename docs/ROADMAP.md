@@ -59,8 +59,13 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([notes](spikes/0014-uva-report-notes.md)). Stored filings with a period
   lock: a prepared return is a snapshot, a submitted one locks its period
   against postings and reversals until a correction is started
-  ([notes](spikes/0015-filings-notes.md)). Open: due dates, whether filing
-  is mandatory, tax number on the organization
+  ([notes](spikes/0015-filings-notes.md)). Tax points after the research
+  of 2026-11-29: input tax at the later of invoice and payment,
+  intra-community acquisitions at the invoice date (at the latest the 15th of
+  the next month), credit notes and refunds in the period of the change,
+  errors in the original period
+  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Open: due dates,
+  whether filing is mandatory, tax number on the organization
 - **Started 2026-11-26:** web app, first slice ([ADR-0018](adr/0018-web-app-first-slice.md)).
   Step 1a done: HTTP API generated from the command registry, sign-in with
   password and mandatory TOTP, server-side sessions, first-run setup, upload
@@ -112,8 +117,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   the layout of the printed document, with a toggleable preview. Company
   logo on the page and sending issued documents by e-mail from the
   organization's own mail server, with a delivery record
-  ([notes](spikes/0029-logo-mail-notes.md)). Open: deposit and final
-  invoices
+  ([notes](spikes/0029-logo-mail-notes.md)). Refunds to customers in the
+  period of the refund, and cancelling a fully refunded invoice
+  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Open: deposit and
+  final invoices
 
 ### E – Estimates
 - **Done 2026-11-28:** estimates with their own number

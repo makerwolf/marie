@@ -352,3 +352,16 @@ the exclusion of the simplified invoice). The other provisions in the table
 (§ 3a, § 6, § 10, § 132 BAO, the remaining letters of § 11 Abs 1 Z 3) were
 not re-read by the main session. One rendered sample was looked at.
 
+## Update 2026-11-29: refunds (ADR-0021)
+
+`invoice.record_refund` records money paid back to the customer on a paid or
+partly paid invoice: a draft entry with negative income lines (each line's
+share of what was paid), a payment row with a negative amount, the tax point
+on the refund date (§ 16 Abs 1 and 3 UStG). Migration 0020: the status
+follows the net of the posted rows; a refund cannot exceed what posted
+payments less refunds cover; a payment that was paid back cannot be reversed
+before the refund; an invoice whose rows net to zero can be cancelled.
+Reopening stays blocked by any non-reversed row. `bank_transaction.match`
+takes `{invoiceId, refund: true}` for a debit; there are no suggestions for
+it yet. The screen has a "Rückzahlung erfassen" action; there is no
+Playwright test for it yet.
