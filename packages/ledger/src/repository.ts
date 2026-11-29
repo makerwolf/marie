@@ -140,6 +140,13 @@ export interface EntryFilter {
   readonly order?: 'oldest' | 'newest' | 'date';
 }
 
+/** What posted entries moved on one account in one currency: the signed sum of the lines (debit positive). */
+export interface AccountMovement {
+  readonly accountId: string;
+  readonly currency: string;
+  readonly balance: number;
+}
+
 /** What an entry is worth: the sum of its debit lines per currency. */
 export interface DebitTotal {
   readonly currency: string;
@@ -198,6 +205,13 @@ export interface LedgerRepository {
   listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]>;
   /** The debit totals per currency of the given entries (an entry without a debit line is absent). One query, not one per entry. */
   debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>>;
+  /**
+   * The signed sum of the lines of posted entries per account and currency, over the entry dates in `[from, to]` (a bound that is
+   * left out is open). A reversal is a posted entry of its own and nets the original out. Accounts without a line are absent.
+   */
+  accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /** How many entries have this status (one count query). */
+  countEntries(status: EntryStatus): Promise<number>;
   /**
    * Date of the latest posted entry that has a line with tax fields, or null.
    * A tax profile may not start on or before it: those entries were booked under the old profile.

@@ -262,6 +262,27 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return stored === undefined ? undefined : detail(stored);
     },
 
+    async openTotals(on) {
+      const totals = new Map<string, { currency: string; openCount: number; openAmount: number; overdueCount: number; overdueAmount: number }>();
+      for (const stored of documentRows.values()) {
+        const { record } = stored;
+        if (record.type !== 'invoice') continue;
+        const payments = await paymentsOf(stored);
+        const status = await statusOf(stored, payments);
+        if (status !== 'issued' && status !== 'partly_paid') continue;
+        const open = record.grossTotal - paidOf(payments);
+        const entry = totals.get(record.currency) ?? { currency: record.currency, openCount: 0, openAmount: 0, overdueCount: 0, overdueAmount: 0 };
+        entry.openCount += 1;
+        entry.openAmount += open;
+        if (record.dueDate !== null && record.dueDate < on) {
+          entry.overdueCount += 1;
+          entry.overdueAmount += open;
+        }
+        totals.set(record.currency, entry);
+      }
+      return [...totals.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
+    },
+
     async list(filter) {
       const rows: DocumentSummary[] = [];
       const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));

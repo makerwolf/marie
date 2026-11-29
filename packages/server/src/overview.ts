@@ -1,0 +1,182 @@
+/**
+ * The overview: one read command over the ledger, the invoices, the receipts and the bank, for the first page of the app
+ * ("how is the year going, what belongs to the tax office, who owes me money, what waits for me"). It lives here, in the
+ * composition root, because it reads across areas that do not know each other. Read-only; every number is a count or a sum
+ * from one aggregate query of the area, never a page through a list.
+ *
+ * Scope: `ledger:read`. A section whose own scope the caller lacks is null (invoices need `invoices:read`; in `todo` the
+ * receipt counts need `receipts:read`, the bank counts `bank:read`).
+ *
+ * Approvals are not here: the pending actions of agents are the business of the person who signed in, not of the books, and
+ * a command cannot reach the store of pending actions. The web page asks the approvals endpoint for that count.
+ */
+import { BANK_STATEMENT_STORE } from '@marie/bank';
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { DOCUMENT_STORE } from '@marie/invoicing';
+import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
+import { RECEIPT_STORE } from '@marie/receipts';
+import { z } from 'zod';
+
+const minor = z.int();
+const isoDate = z.iso.date();
+
+const overviewOutput = z.object({
+  on: isoDate,
+  year: z.int(),
+  currency: z.string(),
+  /** From 1 January of the year to `on`, posted entries only, net of VAT, before the corrections of the tax return. */
+  profit: z.object({ income: minor, expenses: minor, result: minor, from: isoDate, to: isoDate }),
+  vat: z.object({
+    /** What the organization owes the tax office by the posted entries of all time; negative: a credit. */
+    position: minor,
+    /** The running period and the three before it that are not submitted, oldest first. Empty without a filing frequency. */
+    periods: z.array(
+      z.object({
+        period: periodStateOutput.shape.period,
+        from: isoDate,
+        to: isoDate,
+        dueDate: isoDate.nullable(),
+        state: periodStateOutput.shape.state,
+        payable: minor.nullable(),
+        /** The due date is before `on` and the state is `figures` or `prepared` (not submitted). */
+        overdue: z.boolean(),
+      }),
+    ),
+  }),
+  /** Null without the scope `invoices:read`. */
+  invoices: z
+    .object({
+      openCount: z.int(),
+      openAmount: minor,
+      overdueCount: z.int(),
+      overdueAmount: minor,
+      /** Open invoices in another currency than the organization's; they are not in the figures above. */
+      otherCurrencies: z.int(),
+    })
+    .nullable(),
+  /** Counts of what waits; a count the caller may not see is null. */
+  todo: z.object({
+    /** Receipts in the inbox or in review. */
+    receiptsToReview: z.int().nullable(),
+    /** Receipts that are ready to be booked. */
+    receiptsToBook: z.int().nullable(),
+    /** Bank transactions not covered by links to entries yet. */
+    bankOpen: z.int().nullable(),
+    /** Bank transactions covered by a draft entry that is not posted yet. */
+    bankDrafted: z.int().nullable(),
+    /** Journal entries still in draft. */
+    journalDrafts: z.int(),
+  }),
+});
+
+export type Overview = z.output<typeof overviewOutput>;
+
+const todayOf = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
+
+export function registerOverviewCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'overview.get',
+      description:
+        'The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, ' +
+        'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), ' +
+        'what the organization owes the tax office (from the posted VAT accounts; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
+        '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
+        'open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only.',
+      input: z.object({ on: isoDate.optional() }),
+      output: overviewOutput,
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const scopes = context.actor.scopes;
+        const on = input.on ?? todayOf(context);
+        const year = Number(on.slice(0, 4));
+        const organization = await context.tx.get(ORGANIZATION_STORE).get();
+        if (organization === undefined) throw new Error('The organization does not exist.');
+        const currency = organization.baseCurrency;
+        const ledger = context.tx.get(LEDGER_STORE);
+
+        // Profit: the sums on accounts of kind income and expense, in the currency of the organization.
+        const accounts = await ledger.listAccounts({ activeOnly: false });
+        const kindOf = new Map(accounts.map((account) => [account.id, account.kind]));
+        const from = `${year}-01-01`;
+        let income = 0;
+        let expenses = 0;
+        for (const movement of await ledger.accountMovements({ from, to: on })) {
+          if (movement.currency !== currency) continue;
+          const kind = kindOf.get(movement.accountId);
+          if (kind === 'income') income -= movement.balance;
+          else if (kind === 'expense') expenses += movement.balance;
+        }
+
+        // The position at the tax office: the credit balance of the VAT payable account less the debit balance of input VAT.
+        const payableId = accounts.find((account) => account.systemRole === 'vat_payable')?.id;
+        const inputId = accounts.find((account) => account.systemRole === 'vat_input')?.id;
+        let position = 0;
+        for (const movement of await ledger.accountMovements({})) {
+          if (movement.currency !== currency) continue;
+          if (movement.accountId === payableId || movement.accountId === inputId) position -= movement.balance;
+        }
+
+        const frequency = (await context.tx.get(TAX_PROFILE_STORE).at(on))?.vatFilingFrequency;
+        const periods = [];
+        if (frequency === 'monthly' || frequency === 'quarterly') {
+          const module = countries.get(organization.country);
+          for (const period of vatReturnPeriodsAround(frequency === 'monthly' ? 'month' : 'quarter', on)) {
+            const state = await vatPeriodState(period, context, countries, module);
+            if (state.state === 'submitted' || state.state === 'unavailable') continue;
+            periods.push({
+              period: state.period,
+              from: state.from,
+              to: state.to,
+              dueDate: state.dueDate,
+              state: state.state,
+              payable: state.payable,
+              overdue: state.dueDate !== null && state.dueDate < on && (state.state === 'figures' || state.state === 'prepared'),
+            });
+          }
+        }
+
+        let invoices: Overview['invoices'] = null;
+        if (scopes.has('invoices:read')) {
+          const totals = await context.tx.get(DOCUMENT_STORE).openTotals(on);
+          const own = totals.find((entry) => entry.currency === currency);
+          invoices = {
+            openCount: own?.openCount ?? 0,
+            openAmount: own?.openAmount ?? 0,
+            overdueCount: own?.overdueCount ?? 0,
+            overdueAmount: own?.overdueAmount ?? 0,
+            otherCurrencies: totals.filter((entry) => entry.currency !== currency).reduce((sum, entry) => sum + entry.openCount, 0),
+          };
+        }
+
+        const receipts = scopes.has('receipts:read') ? await context.tx.get(RECEIPT_STORE).countByStatus() : undefined;
+        let bankOpen: number | null = null;
+        let bankDrafted: number | null = null;
+        if (scopes.has('bank:read')) {
+          const bankAccounts = await context.tx.get(BANK_ACCOUNT_STORE).list();
+          const startDates = new Map(bankAccounts.map((account) => [account.id, account.startDate]));
+          const coverage = await context.tx.get(BANK_STATEMENT_STORE).coverage(bankAccounts.map((account) => account.id), startDates);
+          bankOpen = coverage.reduce((sum, entry) => sum + entry.openCredits.count + entry.openDebits.count, 0);
+          bankDrafted = coverage.reduce((sum, entry) => sum + entry.draftedCredits.count + entry.draftedDebits.count, 0);
+        }
+
+        return {
+          on,
+          year,
+          currency,
+          profit: { income, expenses, result: income - expenses, from, to: on },
+          vat: { position, periods },
+          invoices,
+          todo: {
+            receiptsToReview: receipts === undefined ? null : (receipts.inbox ?? 0) + (receipts.needs_review ?? 0),
+            receiptsToBook: receipts === undefined ? null : (receipts.ready ?? 0),
+            bankOpen,
+            bankDrafted,
+            journalDrafts: await ledger.countEntries('draft'),
+          },
+        };
+      },
+    }),
+  );
+}

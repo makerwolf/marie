@@ -4,6 +4,7 @@ import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerBankAccountCommands, registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerOverviewCommands } from './overview.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
@@ -36,6 +37,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerReceiptCommands(registry, countries, options);
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry);
+  registerOverviewCommands(registry, countries);
   registerAgentCommands(registry);
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);

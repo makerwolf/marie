@@ -48,7 +48,7 @@ async function filingState(result: VatReturn, context: HandlerContext): Promise<
   };
 }
 
-const periodStateOutput = z.object({
+export const periodStateOutput = z.object({
   /** `month` or `quarter`, with the number of the month or quarter. */
   period: z.object({ kind: z.enum(['month', 'quarter']), year: z.int(), month: z.int().optional(), quarter: z.int().optional() }),
   from: z.iso.date(),
@@ -85,10 +85,69 @@ function dueDateOf(module: CountryModule, period: ReturnPeriod): string | null {
   }
 }
 
-function periodsOf(year: number, kind: 'month' | 'quarter'): ReturnPeriod[] {
+/** The months or quarters of a calendar year, oldest first. */
+export function vatReturnPeriodsOf(year: number, kind: 'month' | 'quarter'): ReturnPeriod[] {
   return kind === 'month'
     ? Array.from({ length: 12 }, (_, index) => ({ kind: 'month' as const, year, month: index + 1 }))
     : Array.from({ length: 4 }, (_, index) => ({ kind: 'quarter' as const, year, quarter: index + 1 }));
+}
+
+/**
+ * The period of the given kind that contains `on` and the `before` periods before it (across the turn of the year), oldest
+ * first: what a page that watches the running and the recent returns looks at.
+ */
+export function vatReturnPeriodsAround(kind: 'month' | 'quarter', on: string, before = 3): ReturnPeriod[] {
+  const year = Number(on.slice(0, 4));
+  const all = [...vatReturnPeriodsOf(year - 1, kind), ...vatReturnPeriodsOf(year, kind)];
+  const index = all.findIndex((period) => {
+    const dates = returnPeriodDates(period);
+    return dates.from <= on && on <= dates.to;
+  });
+  return index < 0 ? [] : all.slice(Math.max(0, index - before), index + 1);
+}
+
+export type VatPeriodState = z.output<typeof periodStateOutput>;
+
+/**
+ * The state of one period of the periodic return, as `vat_return.periods` lists it: what is booked, what is stored, the due
+ * date and the estimate of the amount payable. A period the figures cannot be computed for is `unavailable`, not an error.
+ * Reads only; `module` is the country module of the organization (looked up when left out).
+ */
+export async function vatPeriodState(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry, module?: CountryModule): Promise<VatPeriodState> {
+  const country = module ?? countries.get((await organizationOf(context)).country);
+  const dates = returnPeriodDates(period);
+  const base = {
+    period: { kind: period.kind, year: period.year, ...(period.kind === 'month' ? { month: period.month } : { quarter: period.quarter }) },
+    from: dates.from,
+    to: dates.to,
+    dueDate: dueDateOf(country, period),
+  };
+  try {
+    const result = await computeVatReturn(period, context, countries);
+    const all = await context.tx.get(FILING_STORE).overlapping(result.formKey, dates.from, dates.to);
+    const exact = all.filter((filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to);
+    const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
+    const superseded = exact.filter((filing) => filing.status === 'superseded').at(-1);
+    const coveredByOther = all.some((filing) => filing.status === 'submitted' && !(filing.periodStart === dates.from && filing.periodEnd === dates.to));
+    const state = await filingState(result, context);
+    const hasFigures = result.lines.some((line) => line.contributions.length > 0 || line.amount !== 0);
+    const shown = active ?? superseded;
+    return {
+      ...base,
+      state: active !== undefined ? (active.status as 'prepared' | 'submitted') : (superseded !== undefined ? ('correction' as const) : hasFigures ? ('figures' as const) : ('empty' as const)),
+      filing: shown === undefined || shown.status === 'discarded' ? null : { id: shown.id, status: shown.status as 'prepared' | 'submitted' | 'superseded', submittedOn: shown.submittedOn, preparedAt: shown.preparedAt },
+      differsFromActive: state.differsFromActive,
+      coveredByOther,
+      hasFigures,
+      errorCount: result.problems.filter((problem) => problem.severity === 'error').length,
+      warningCount: result.problems.filter((problem) => problem.severity === 'warning').length + result.warnings.length,
+      payable: result.summary.find((item) => item.key === 'payable')?.amount ?? null,
+      unavailable: null,
+    };
+  } catch (error) {
+    if (!(error instanceof VatReturnError)) throw error;
+    return { ...base, state: 'unavailable' as const, filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: { code: error.code, message: error.message } };
+  }
 }
 
 export function registerVatReturnCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -118,41 +177,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         const kind = input.kind ?? (profile?.vatFilingFrequency === 'quarterly' ? 'quarter' : 'month');
         const module = countries.get((await organizationOf(context)).country);
         const periods = [];
-        for (const period of periodsOf(input.year, kind)) {
-          const dates = returnPeriodDates(period);
-          const base = {
-            period: { kind: period.kind, year: period.year, ...(period.kind === 'month' ? { month: period.month } : { quarter: period.quarter }) },
-            from: dates.from,
-            to: dates.to,
-            dueDate: dueDateOf(module, period),
-          };
-          try {
-            const result = await computeVatReturn(period, context, countries);
-            const all = await context.tx.get(FILING_STORE).overlapping(result.formKey, dates.from, dates.to);
-            const exact = all.filter((filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to);
-            const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
-            const superseded = exact.filter((filing) => filing.status === 'superseded').at(-1);
-            const coveredByOther = all.some((filing) => filing.status === 'submitted' && !(filing.periodStart === dates.from && filing.periodEnd === dates.to));
-            const state = await filingState(result, context);
-            const hasFigures = result.lines.some((line) => line.contributions.length > 0 || line.amount !== 0);
-            const shown = active ?? superseded;
-            periods.push({
-              ...base,
-              state: active !== undefined ? (active.status as 'prepared' | 'submitted') : (superseded !== undefined ? ('correction' as const) : hasFigures ? ('figures' as const) : ('empty' as const)),
-              filing: shown === undefined || shown.status === 'discarded' ? null : { id: shown.id, status: shown.status as 'prepared' | 'submitted' | 'superseded', submittedOn: shown.submittedOn, preparedAt: shown.preparedAt },
-              differsFromActive: state.differsFromActive,
-              coveredByOther,
-              hasFigures,
-              errorCount: result.problems.filter((problem) => problem.severity === 'error').length,
-              warningCount: result.problems.filter((problem) => problem.severity === 'warning').length + result.warnings.length,
-              payable: result.summary.find((item) => item.key === 'payable')?.amount ?? null,
-              unavailable: null,
-            });
-          } catch (error) {
-            if (!(error instanceof VatReturnError)) throw error;
-            periods.push({ ...base, state: 'unavailable' as const, filing: null, differsFromActive: null, coveredByOther: false, hasFigures: false, errorCount: 0, warningCount: 0, payable: null, unavailable: { code: error.code, message: error.message } });
-          }
-        }
+        for (const period of vatReturnPeriodsOf(input.year, kind)) periods.push(await vatPeriodState(period, context, countries, module));
         return { year: input.year, kind, frequency: profile?.vatFilingFrequency ?? null, periods };
       },
     }),

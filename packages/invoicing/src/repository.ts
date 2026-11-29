@@ -477,6 +477,17 @@ export interface NewPayment {
   readonly allocation: readonly PaymentAllocationLine[];
 }
 
+/** What is still owed on the issued and partly paid invoices of one currency, as of a day. */
+export interface OpenInvoiceTotals {
+  readonly currency: string;
+  readonly openCount: number;
+  /** Gross total less the posted payments, summed. */
+  readonly openAmount: number;
+  /** Of these, the ones whose due date is before the day. */
+  readonly overdueCount: number;
+  readonly overdueAmount: number;
+}
+
 export interface DocumentRepository {
   createDraft(input: NewDraft): Promise<DocumentDetail>;
   /** Replaces the header fields (and the lines, when given) of a draft. */
@@ -484,6 +495,11 @@ export interface DocumentRepository {
   /** Deletes a draft, and the conversion link that points at it. An issued document can never be deleted. */
   discardDraft(id: string): Promise<void>;
   get(id: string, options?: { readonly forUpdate?: boolean }): Promise<DocumentDetail | undefined>;
+  /**
+   * Per currency: the issued and partly paid invoices (not estimates, cancellations or reopened invoices) with what is still
+   * open on them, and how many of those are overdue on `on` (due date before it). One aggregate query.
+   */
+  openTotals(on: IsoDate): Promise<readonly OpenInvoiceTotals[]>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
 
   /** The sequence of a scope, created with the given defaults when the organization has none yet. */

@@ -201,6 +201,13 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return stored === undefined ? undefined : this.#detail(stored);
   }
 
+  async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
+    for (const stored of this.#receipts) await this.#sync(stored);
+    const counts: Partial<Record<ReceiptStatus, number>> = {};
+    for (const stored of this.#receipts) counts[stored.record.status] = (counts[stored.record.status] ?? 0) + 1;
+    return counts;
+  }
+
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
     for (const stored of this.#receipts) await this.#sync(stored);
     const ordered = filter.order === 'newest' ? [...this.#receipts].reverse() : this.#receipts;

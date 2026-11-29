@@ -213,6 +213,8 @@ export interface ReceiptRepository {
    */
   createImported(input: NewImportedReceipt): Promise<{ readonly receipt: ReceiptDetail; readonly fileShared: boolean }>;
   get(id: string): Promise<ReceiptDetail | undefined>;
+  /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
+  countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
   /** Changes header fields of a receipt that is not frozen (booked or with a booking draft). */

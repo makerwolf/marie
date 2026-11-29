@@ -278,6 +278,11 @@ export class PgReceiptRepository implements ReceiptRepository {
     return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs };
   }
 
+  async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
+    const rows = await this.#db.selectFrom('receipt').select('status').select(sql<string>`count(*)`.as('n')).groupBy('status').execute();
+    return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
+  }
+
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
     const newest = filter.order === 'newest';
     let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);

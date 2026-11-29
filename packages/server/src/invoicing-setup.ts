@@ -33,6 +33,7 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer } from './commands.js';
+import { registerOverviewCommands } from './overview.js';
 
 export { austria };
 
@@ -127,6 +128,7 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
   registerReceiptCommands(registry, countries);
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
+  registerOverviewCommands(registry, countries);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
   registerInvoicingCommands(registry, countries, {
