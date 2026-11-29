@@ -92,7 +92,7 @@ function listFiles(dir, prefix = '') {
 function writeManifest() {
   const manifest = buildManifest({ files: [...written.values()], scriptVersion: SCRIPT_VERSION, createdAt: new Date().toISOString() });
   writeFileSync(resolve(OUT, MANIFEST_NAME), serializeManifest(manifest));
-  const unlisted = listFiles(OUT).filter((f) => f !== MANIFEST_NAME && !written.has(f)).length;
+  const unlisted = listFiles(OUT).filter((f) => f !== MANIFEST_NAME && !f.endsWith('.DS_Store') && !written.has(f)).length;
   log(`\nmanifest.json written: ${manifest.files.length} files sealed.`);
   if (unlisted > 0) log(`WARNING: ${unlisted} files in the export directory were not written by this run; the import will refuse it. Export into an empty directory.`);
 }

@@ -133,6 +133,8 @@ export function compareManifest(manifest: Manifest, actual: ActualFiles): Manife
 async function walk(directory: string, prefix = ''): Promise<Array<{ path: string; regular: boolean }>> {
   const found: Array<{ path: string; regular: boolean }> = [];
   for (const entry of await readdir(join(directory, prefix))) {
+    // The file manager of macOS drops this into any folder it shows; the import never reads it.
+    if (entry === '.DS_Store') continue;
     const relative = prefix === '' ? entry : `${prefix}/${entry}`;
     const info = await lstat(join(directory, relative));
     if (info.isDirectory()) found.push(...(await walk(directory, relative)));

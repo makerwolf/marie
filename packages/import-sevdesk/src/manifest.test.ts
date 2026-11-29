@@ -62,6 +62,12 @@ describe('verifying the manifest of an export', () => {
     expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { file_missing: 1, file_unlisted: 2 } });
   });
 
+  it('ignores the .DS_Store of the macOS file manager, also below files/', async () => {
+    await writeFile(join(directory, '.DS_Store'), 'x');
+    await writeFile(join(directory, 'files', '.DS_Store'), 'x');
+    expect((await verifyManifest(directory)).status).toBe('ok');
+  });
+
   it('counts a symbolic link as an unlisted file', async () => {
     await symlink(join(directory, 'vouchers.json'), join(directory, 'link.json'));
     expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { file_unlisted: 1 } });
