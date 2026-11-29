@@ -33,6 +33,8 @@ export const DEFAULT_INVOICE_POLICY: InvoicePolicy = 'until_released';
 export interface ActorRef {
   readonly type: string;
   readonly id: string;
+  /** A person's display name where the repository can look it up (revisions, reopen episodes, policy changes); for display only. */
+  readonly name?: string | undefined;
 }
 
 // --- organization profile ----------------------------------------------------------------------------------------
