@@ -155,6 +155,11 @@ export interface NewImportedReceipt {
   readonly lines: readonly NewImportedReceiptLine[];
   /** The original file; absent when the source had none (or the same bytes belong to another receipt already). */
   readonly file?: NewFileRecord | undefined;
+  /**
+   * `true` (the default): the receipt ends as `imported`, frozen for good (a receipt of a closed year). `false`: it ends in
+   * `needs_review` and is an ordinary receipt from then on (a receipt of an open year); its lines then carry a tax code and no rate snapshot.
+   */
+  readonly frozen?: boolean | undefined;
 }
 
 export interface NewImportedReceiptLine {
@@ -163,8 +168,10 @@ export interface NewImportedReceiptLine {
   readonly accountId: string | null;
   readonly net: number;
   readonly tax: number;
-  /** The rate of the source, in basis points. */
+  /** The rate of the source, in basis points. Null for a line of an ordinary receipt: the rate is recorded when it is booked. */
   readonly rateBp: number | null;
+  /** Only for an ordinary receipt (`frozen: false`): the tax code of the line. */
+  readonly taxCodeKey?: string | null | undefined;
 }
 
 export interface ReceiptFilter {
@@ -207,7 +214,8 @@ export interface ReceiptRepository {
    */
   createFromFile(input: { readonly file: NewFileRecord; readonly kind: ReceiptKind }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;
   /**
-   * Stores an imported receipt: the header, the lines and (if given) the file, then marks it `imported`, all at once.
+   * Stores an imported receipt: the header, the lines and (if given) the file, then marks it `imported` (or, with `frozen: false`,
+   * `needs_review`), all at once.
    * When the file bytes exist already (they belong to another receipt: a file belongs to one receipt) the receipt is
    * stored without a file and `fileShared` is true. Does not create entries.
    */

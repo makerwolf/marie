@@ -137,8 +137,8 @@ describe('the account mapping on the command line', () => {
       const result = await run2026(['--account-mapping', file, '--report', report]);
       expect(result).toMatchObject({ code: 0, err: '' });
       // without a bank mapping no paid voucher can be planned: the four unpaid ones come in
-      expect(result.out).toContain('2026 open (not imported yet; the plan for open years is not applied yet)');
-      expect(result.out).toContain('plan for open years (not applied yet):');
+      expect(result.out).toContain('2026 open (not imported yet; the receipts are only planned)');
+      expect(result.out).toContain('plan for open years (planned, nothing is written):');
       expect(result.out).toMatch(/^ {4}2026: 4 receipts planned \(4 unpaid, 0 paid\); not planned: /m);
       expect(result.out).toContain('open_receipt_payment_unresolved [flagged] voucher: 4');
       expect(result.out).toContain('open_receipt_part_payments [flagged] voucher: 2');

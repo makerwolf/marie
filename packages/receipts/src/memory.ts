@@ -167,7 +167,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored: Stored = {
       record: {
         id: randomUUID(),
-        status: 'imported',
+        status: input.frozen === false ? 'needs_review' : 'imported',
         origin: 'import',
         kind: input.kind,
         supplierName: input.supplierName,
@@ -190,7 +190,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         journalEntryId: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };

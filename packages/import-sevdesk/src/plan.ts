@@ -146,6 +146,10 @@ export interface OpenCandidate extends ReceiptHeader {
   /** The finding about its file, flagged if the receipt is planned. */
   readonly fileProblem: ReasonCode | null;
   readonly truncated: boolean;
+  /** The voucher is of the recurring type (`RV`): flagged `voucher_recurring` if the receipt is planned. */
+  readonly recurring: boolean;
+  /** How many positions are marked as assets: flagged `position_asset` if the receipt is planned. */
+  readonly assetPositions: number;
   /** The valid payments in open years, in date order. */
   readonly payments: readonly PlannedOpenPayment[];
   /** Why it cannot be planned whatever the mapping says; `null`: it can. */
@@ -164,9 +168,9 @@ export interface PlannedOpenReceiptLine {
 }
 
 /**
- * An expense voucher of an open year as an ordinary MARIE receipt (planned, not applied by this version of the runner).
- * `unpaid`: no payment before the cut-over, it comes in ready. `paid`: exactly one payment that covers the whole document,
- * it comes in booked on that date.
+ * An expense voucher of an open year as an ordinary MARIE receipt (the runner applies it after the closed part).
+ * `unpaid`: no payment before the cut-over, it comes in ready (or in review, if it does not pass the checks of a receipt).
+ * `paid`: exactly one payment that covers the whole document, it is booked on that date through the stored bank transaction.
  */
 export interface PlannedOpenReceipt extends ReceiptHeader {
   readonly state: 'unpaid' | 'paid';
@@ -250,11 +254,11 @@ export interface ImportPlan {
   /** The bank accounts of the mapping (empty without one): their check accounts have no planned account, their payments move the bank's ledger account. */
   readonly bankAccounts: readonly PlannedBankAccount[];
   readonly receipts: readonly PlannedReceipt[];
-  /** Expense vouchers in scope for an open year, before any mapping. Input of `applyAccountMapping`; the runner ignores it. */
+  /** Expense vouchers in scope for an open year, before any mapping. Input of `applyAccountMapping`; the runner does not read it. */
   readonly openCandidates: readonly OpenCandidate[];
   /** Whether an account mapping was applied (see `applyAccountMapping`); without one open years are counted only. */
   readonly accountMapping: boolean;
-  /** The planned receipts of open years (empty without an account mapping). The runner ignores them: part 2 applies them. */
+  /** The planned receipts of open years (empty without an account mapping). The runner applies them after the closed part. */
   readonly openReceipts: readonly PlannedOpenReceipt[];
   readonly openYearPlans: readonly OpenYearPlan[];
   readonly entries: readonly PlannedEntry[];
@@ -988,6 +992,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
             };
           }),
           truncated: built.truncated,
+          recurring: scalarText(row['voucherType']) === 'RV',
+          assetPositions: prepared.positions.filter((position) => position.asset).length,
           payments: openPayments,
           relatesTo,
           hold: holdOf(total, payments.infos, valid.length),

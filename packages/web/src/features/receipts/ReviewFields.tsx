@@ -76,7 +76,8 @@ export function ReviewFields({
   const today = todayIso();
   const frozen = frozenReason(receipt);
   const rejected = receipt.status === 'rejected';
-  const readOnly = locked || frozen !== undefined || rejected || receipt.origin === 'import';
+  // `frozen` covers a receipt imported as booked (status imported); a receipt of an open year has origin import and is ordinary
+  const readOnly = locked || frozen !== undefined || rejected;
 
   const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), percentBp: (bp) => i18n.percentBp(bp) }));
   const [baseline, setBaseline] = useState(() => signature(form));

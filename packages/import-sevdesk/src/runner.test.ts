@@ -34,11 +34,10 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
-import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry } from './account-mapping.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
-import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
+import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
 const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false };
@@ -469,83 +468,6 @@ describe('what a report may contain', () => {
       else if (value !== null && typeof value === 'object') Object.values(value).forEach(collect);
     };
     collect(report);
-    for (const text of strings) expect(text).toMatch(/^(\d{4}-\d{2}-\d{2}|[a-z_:A-Za-z]+)$/);
-  });
-});
-
-describe('the plan for open years', () => {
-  const country: OpenYearCountry = {
-    knowledgeFrom: '2026-01-01',
-    knowledgeUntil: '2026-12-31',
-    taxCodes: () => [
-      { key: 'XX:std', direction: 'both', rateBp: 2000, validFrom: '2026-01-01', validUntil: null, label: null },
-      { key: 'XX:red', direction: 'both', rateBp: 1000, validFrom: '2026-01-01', validUntil: null, label: null },
-      { key: 'XX:zero', direction: 'both', rateBp: 0, validFrom: '2026-01-01', validUntil: null, label: null },
-    ],
-    expenseCategories: () => [{ key: 'XX:office', label: null }],
-  };
-  // a closed year (2025) and the open year of the synthetic open-year export
-  const exported = (): SyntheticExport =>
-    openYearExport((b) => {
-      b.transaction(401, 201, '2025-03-10', { amount: -12000 });
-      b.voucher({ id: 7100, date: '2025-03-01', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 closed') });
-      b.link({ object: 'Voucher', documentId: 7100, transaction: 401, amount: 12000, date: '2025-03-10' });
-    });
-  const plans = (): { plain: ImportPlan; mapped: ImportPlan } => {
-    const plain = planOf(exported(), { cutover: '2026-11-30' });
-    const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(plain, country))) as { combinations: Array<Record<string, unknown>> };
-    for (const row of template.combinations) {
-      row['category'] = 'XX:office';
-      row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
-    }
-    const mapping = parseAccountMapping(template, accountCombinations(plain, country), country, { until: plain.cutover, closedThroughYear: 2025 });
-    return { plain, mapped: applyAccountMapping(plain, mapping, country) };
-  };
-  /** What a run made, without ids and times. */
-  const snapshot = async (env: Env) => ({
-    accounts: ((await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<Record<string, any>>).map((account) => [account['name'], account['kind'], account['active']]),
-    receipts: ((await call(env, 'receipt.list', { limit: 100 }))['receipts'] as Array<Record<string, any>>).map((receipt) => [receipt['documentNumber'], receipt['status'], receipt['netTotal'], receipt['grossTotal']]),
-    entries: (await allEntries(env)).map((entry) => [entry['entryDate'], entry['lines'].map((line: { amount: number }) => line.amount)]),
-    years: (await call(env, 'fiscal_year.list'))['years'],
-    files: env.files.size,
-    events: env.audit.events(ORG).map((event) => event.command),
-  });
-
-  it('is ignored by the runner: a run with the plan changes nothing compared with one without it', async () => {
-    const { plain, mapped } = plans();
-    expect(mapped.openReceipts.length).toBeGreaterThan(0);
-    const without = setup();
-    const withMapping = setup();
-    const appliedWithout = await applyPlan(plain, portsOf(without, exported()));
-    const appliedWith = await applyPlan(mapped, portsOf(withMapping, exported()));
-    expect(appliedWith).toEqual(appliedWithout);
-    expect(await snapshot(withMapping)).toEqual(await snapshot(without));
-    expect(appliedWith.receipts.created).toBe(1);
-    // nothing of the open year is a receipt of MARIE
-    expect(((await call(withMapping, 'receipt.list', { limit: 100 }))['receipts'] as unknown[]).length).toBe(1);
-  });
-
-  it('says in the applied report the same as in the dry run, in codes and counts only', async () => {
-    const { mapped } = plans();
-    const env = setup();
-    const log: string[] = [];
-    const applied = await applyPlan(mapped, portsOf(env, exported()), { log: (line) => log.push(line) });
-    const dry = buildReport(mapped, 'dry_run');
-    const real = buildReport(mapped, 'applied', applied);
-    expect(real.planned.openYearPlans).toEqual(dry.planned.openYearPlans);
-    expect(formatReport(real)).toContain('plan for open years (not applied yet):');
-    expect(formatReport(real)).toContain('2026 open (not imported yet; the plan for open years is not applied yet)');
-    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
-    const everything = [formatReport(dry), formatReport(real), JSON.stringify(real), JSON.stringify(dry), log.join('\n'), JSON.stringify(run.counts)].join('\n');
-    for (const secret of [...FIXTURE_SECRETS, 'XX:office', 'XX:std']) expect(everything, secret).not.toContain(secret);
-    for (const name of exported().files.keys()) expect(everything, name).not.toContain(name);
-    const strings: string[] = [];
-    const collect = (value: unknown): void => {
-      if (typeof value === 'string') strings.push(value);
-      else if (Array.isArray(value)) value.forEach(collect);
-      else if (value !== null && typeof value === 'object') Object.values(value).forEach(collect);
-    };
-    collect(real);
     for (const text of strings) expect(text).toMatch(/^(\d{4}-\d{2}-\d{2}|[a-z_:A-Za-z]+)$/);
   });
 });

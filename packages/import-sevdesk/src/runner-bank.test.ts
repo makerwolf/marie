@@ -148,7 +148,7 @@ async function setup() {
   registerImportCommands(registry);
   registerBankImportCommands(registry);
   const executor = new CommandExecutor({ registry, unitOfWork });
-  return { ledger, imports, statements, banks, executor };
+  return { ledger, imports, statements, banks, executor, registry };
 }
 type Env = Awaited<ReturnType<typeof setup>>;
 
@@ -475,6 +475,24 @@ describe('import.bank_match', () => {
     expect((await refused(env, 'import.bank_match', { bankAccountId: bank['id'], transactionKey: 'sevdesk:301', entryId: manual['id'], amount: -100 })).code).toBe('entry_not_linkable');
     // it asks for the old system's key, nothing else
     expect((await refused(env, 'import.bank_match', { bankAccountId: bank['id'], transactionKey: 'other:301', entryId, amount: 1 })).status).toBe('rejected');
+  });
+});
+
+describe('import.find_bank_transaction', () => {
+  it('finds a stored transaction by the key of the old system, says null for one that is not stored, and refuses another key or a bank account that is not there', async () => {
+    const env = await setup();
+    const exported = syntheticExport();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const stored = await transactionsOf(env, bank['id']);
+    const known = stored.find((transaction) => transaction['bankReference'] === 'sevdesk:302') as Record<string, any>;
+    expect(await call(env, 'import.find_bank_transaction', { bankAccountId: bank['id'], transactionKey: 'sevdesk:302' })).toEqual({ transactionId: known['id'] });
+    // after the seam: not stored
+    expect(await call(env, 'import.find_bank_transaction', { bankAccountId: bank['id'], transactionKey: 'sevdesk:306' })).toEqual({ transactionId: null });
+    expect((await refused(env, 'import.find_bank_transaction', { bankAccountId: bank['id'], transactionKey: 'other:302' })).status).toBe('rejected');
+    expect((await refused(env, 'import.find_bank_transaction', { bankAccountId: '00000000-0000-7000-8000-0000000000ff', transactionKey: 'sevdesk:302' })).code).toBe('unknown_bank_account');
+    // read only: nothing was written
+    expect(env.registry.get('import.find_bank_transaction')).toMatchObject({ scope: 'bank:read', risk: 'read' });
   });
 });
 

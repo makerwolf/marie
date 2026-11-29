@@ -14,7 +14,9 @@ import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, 
 import { concatBytes, sampleJpeg, samplePdf, samplePng, sampleXml, textBytes } from '@marie/files/testing';
 import {
   BANK_ACCOUNT_STORE,
+  IMPORT_STORE,
   InMemoryBankAccountRepository,
+  InMemoryImportRepository,
   InMemoryLedgerRepository,
   InMemoryOrganizationRepository,
   InMemoryTaxProfileRepository,
@@ -64,7 +66,7 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'bank:read', 'bank:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'bank:read', 'bank:write', 'import:write']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['ledger:read', 'receipts:read', 'receipts:write']) };
 const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-11-26T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
@@ -76,6 +78,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
   const audit = new InMemoryAuditLog();
   const profiles = new InMemoryTaxProfileRepository();
   const banks = new InMemoryBankAccountRepository();
+  const imports = new InMemoryImportRepository();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
       work({
@@ -85,6 +88,7 @@ function setup(options: { maxFileBytes?: number } = {}) {
           [LEDGER_STORE, ledger],
           [TAX_PROFILE_STORE, profiles],
           [BANK_ACCOUNT_STORE, banks],
+          [IMPORT_STORE, imports],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
           [FILE_STORE, files],
@@ -174,6 +178,7 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.book': ['receipts:write', 'draft'],
       // an import is not undone and an agent never does it alone
       'receipt.import': ['import:write', 'irreversible'],
+      'receipt.import_open': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
       // pure arithmetic for the review screen: changes nothing
@@ -478,5 +483,119 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(env.registry.listFor(agent.scopes).map((command) => command.name)).toEqual(expect.arrayContaining(['receipt.capture', 'receipt.book', 'receipt.get']));
       expect(await run(env, 'receipt.get', { id: receiptId }, agent)).toMatchObject({ id: receiptId });
     });
+  });
+  describe('import_open: a receipt of an open year from another system', () => {
+    const importOpen = (extra: Record<string, unknown> = {}) => {
+      const lines = [{ description: 'Printer paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }];
+      return run(env, 'receipt.import_open', {
+        sourceSystem: 'othersystem',
+        sourceKind: 'voucher',
+        sourceId: '7001',
+        kind: 'invoice',
+        supplierName: 'Paper Ltd',
+        supplierVatId: null,
+        documentNumber: 'R-9',
+        issueDate: '2026-03-10',
+        dueDate: null,
+        currency: 'EUR',
+        netTotal: 100_00,
+        taxTotal: 10_00,
+        grossTotal: 110_00,
+        paymentHints: {},
+        lines,
+        relatesTo: '2026-03-10',
+        file: { fileName: 'voucher.pdf', contentBase64: encodeBase64(samplePdf('import-open')) },
+        ...extra,
+      });
+    };
+
+    it('is an ordinary receipt: origin import, ready when it passes the checks of mark_ready, with its file and retention, and a reference', async () => {
+      const made = await importOpen();
+      expect(made).toMatchObject({ created: true, status: 'ready', problems: [], fileStored: true, fileShared: false, retentionBasis: 'record_date', retentionExpired: false });
+      const receipt = await get(made['id']);
+      expect(receipt).toMatchObject({ status: 'ready', origin: 'import', supplierName: 'Paper Ltd', reviewedBy: { type: 'user', id: 'u1' }, journalEntryId: null, checks: [] });
+      expect(receipt['lines']).toEqual([expect.objectContaining({ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00, rateBpSnapshot: null })]);
+      expect(receipt['files']).toEqual([expect.objectContaining({ source: 'import', mimeType: 'application/pdf', retainUntil: '2033-12-31' })]);
+    });
+
+    it('is idempotent: the second call changes nothing and returns the status it has now', async () => {
+      const first = await importOpen();
+      await run(env, 'receipt.update', { id: first['id'], supplierName: 'Edited' });
+      const second = await importOpen();
+      expect(second).toMatchObject({ id: first['id'], created: false, status: 'needs_review', fileStored: false });
+      expect(await get(first['id'])).toMatchObject({ supplierName: 'Edited', status: 'needs_review' });
+      expect(env.files.size).toBe(1);
+    });
+
+    it('can be edited, marked ready, booked and posted like any receipt, and rejected and reopened', async () => {
+      const made = await importOpen();
+      const edited = await run(env, 'receipt.update', { id: made['id'], documentNumber: 'R-9a' });
+      expect(edited).toMatchObject({ status: 'needs_review', origin: 'import' });
+      await run(env, 'receipt.mark_ready', { id: made['id'] });
+      await run(env, 'receipt.reject', { id: made['id'], reason: 'wrong' });
+      expect(await run(env, 'receipt.reopen', { id: made['id'] })).toMatchObject({ status: 'needs_review' });
+      await run(env, 'receipt.mark_ready', { id: made['id'] });
+      const booked = await book(made['id']);
+      await run(env, 'journal.post', { id: booked['entry'].id });
+      expect(await get(made['id'])).toMatchObject({ status: 'booked', origin: 'import' });
+      expect((await refused(env, 'receipt.update', { id: made['id'], supplierName: 'x' })).code).toBe('frozen');
+    });
+
+    it('stays in review when the receipt does not pass the checks, with the problems named, and nothing is bypassed', async () => {
+      const made = await importOpen({ lines: [{ description: 'Printer paper', accountId: id('cost'), taxCodeKey: null, net: 100_00, tax: 10_00 }] });
+      expect(made).toMatchObject({ created: true, status: 'needs_review', problems: ['line_missing_tax_code'] });
+      const receipt = await get(made['id']);
+      expect(receipt).toMatchObject({ status: 'needs_review', reviewedBy: null });
+      expect((await refused(env, 'receipt.book', { id: made['id'], paymentDate: '2026-03-15', paymentAccount: 'bank' })).code).toBe('wrong_status');
+      expect((await refused(env, 'receipt.mark_ready', { id: made['id'] })).code).toBe('not_ready');
+      // a receipt without lines, or without an issue date, is in review too
+      expect(await importOpen({ sourceId: '7002', lines: [], file: undefined })).toMatchObject({ status: 'needs_review', problems: ['no_lines'] });
+      expect(await importOpen({ sourceId: '7003', issueDate: null, file: undefined })).toMatchObject({ status: 'needs_review', problems: ['missing_issue_date'] });
+    });
+
+    it('refuses a category that is not an active expense account', async () => {
+      expect((await refused(env, 'receipt.import_open', { ...importInput(id('sales')) })).code).toBe('invalid_input');
+      await env.ledger.setAccountActive(id('cost'), false);
+      expect((await refused(env, 'receipt.import_open', { ...importInput(id('cost')) })).code).toBe('inactive_account');
+      // nothing was stored by the refusals
+      expect((await run(env, 'receipt.list', { limit: 10 }))['receipts']).toHaveLength(0);
+    });
+
+    it('does not weaken the frozen receipts of closed years: receipt.import is still imported, frozen, and without a tax code', async () => {
+      const frozen = await run(env, 'receipt.import', {
+        sourceSystem: 'othersystem',
+        sourceKind: 'voucher',
+        sourceId: '5001',
+        kind: 'invoice',
+        supplierName: 'Old Ltd',
+        supplierVatId: null,
+        documentNumber: 'OLD-1',
+        issueDate: '2024-03-10',
+        dueDate: null,
+        currency: 'EUR',
+        netTotal: 100_00,
+        taxTotal: 10_00,
+        grossTotal: 110_00,
+        paymentHints: {},
+        lines: [{ description: 'Paper', accountId: id('cost'), net: 100_00, tax: 10_00, rateBp: 1000 }],
+        relatesTo: '2024-03-10',
+      });
+      expect(await get(frozen['id'])).toMatchObject({ status: 'imported', origin: 'import', checks: [] });
+      expect((await refused(env, 'receipt.update', { id: frozen['id'], supplierName: 'x' })).code).toBe('frozen');
+      expect((await refused(env, 'receipt.mark_ready', { id: frozen['id'] })).code).toBe('frozen');
+      expect((await refused(env, 'receipt.reject', { id: frozen['id'], reason: 'x' })).code).toBe('frozen');
+    });
+
+    it('is held for confirmation when an agent asks, like every import command', async () => {
+      const result = await env.executor.execute('receipt.import_open', importInput(id('cost')), context({ ...agent, scopes: new Set([...agent.scopes, 'import:write']) }));
+      expect(result.status).not.toBe('executed');
+    });
+
+    function importInput(accountId: string): Record<string, unknown> {
+      return {
+        sourceSystem: 'othersystem', sourceKind: 'voucher', sourceId: '9001', kind: 'invoice', supplierName: null, supplierVatId: null, documentNumber: null, issueDate: '2026-03-10', dueDate: null,
+        currency: 'EUR', netTotal: 100, taxTotal: 10, grossTotal: 110, paymentHints: {}, lines: [{ description: 'x', accountId, taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }], relatesTo: '2026-03-10',
+      };
+    }
   });
 });

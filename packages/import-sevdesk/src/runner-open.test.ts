@@ -1,0 +1,686 @@
+/**
+ * The receipts of open years (ADR-0022, section 3, part 2), against the command layer with in-memory stores: every state a
+ * planned receipt can come in (unpaid, paid, in review), the checks before anything is written (category, tax code), a second
+ * run, a run that is stopped after any step and continued, refusals of the commands, reverse charge, and what a report may hold.
+ * The same on PostgreSQL with the Austrian module is in `packages/server/src/import-sevdesk.db.test.ts`.
+ */
+import {
+  BANK_STATEMENT_STORE,
+  InMemoryBankStatementRepository,
+  registerBankImportCommands,
+  registerBankMatchingCommands,
+  registerBankStatementCommands,
+  type BankLinkEnvironment,
+} from '@marie/bank';
+import {
+  CommandExecutor,
+  CommandRegistry,
+  CountryRegistry,
+  InMemoryAuditLog,
+  InMemoryPendingActionStore,
+  StoreRegistryHandle,
+  type Actor,
+  type CommandContext,
+  type ExecutionResult,
+  type UnitOfWork,
+} from '@marie/core';
+import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
+import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore } from '@marie/files';
+import {
+  BANK_ACCOUNT_STORE,
+  FILING_STORE,
+  IMPORT_STORE,
+  InMemoryBankAccountRepository,
+  InMemoryFilingRepository,
+  InMemoryImportRepository,
+  InMemoryLedgerRepository,
+  InMemoryOrganizationRepository,
+  InMemoryTaxProfileRepository,
+  LEDGER_STORE,
+  ORGANIZATION_STORE,
+  TAX_PROFILE_STORE,
+  registerBankAccountCommands,
+  registerImportCommands,
+  registerLedgerCommands,
+  registerTaxProfileCommands,
+  registerVatReturnCommands,
+} from '@marie/ledger';
+import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { describe, expect, it } from 'vitest';
+import { accountCombinations, applyAccountMapping, parseAccountMapping, buildAccountMappingTemplate, type OpenYearCountry } from './account-mapping.js';
+import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
+import { buildPlan, type ImportPlan } from './plan.js';
+import { buildReport, formatReport } from './report.js';
+import { applyPlan, type RunnerPorts } from './runner.js';
+import { BANK_IBAN, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
+
+const ORG = '00000000-0000-7000-8000-000000000001';
+const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-29', reviewedByTaxAdvisor: false };
+
+const taxCode = (key: string, over: Partial<TaxCode> = {}): TaxCode => ({ key, direction: 'both', category: 'taxable', rate: 2000, validFrom: '2024-01-01', source, ...over });
+const CODES: readonly TaxCode[] = [
+  taxCode('XX:std'),
+  taxCode('XX:red', { rate: 1000 }),
+  taxCode('XX:zero', { rate: 0, category: 'exempt' }),
+  taxCode('XX:rc', { category: 'reverse_charge', inputDeductible: true }),
+  taxCode('XX:out', { direction: 'output' }),
+];
+
+/** A country that is not any real one: a few tax codes, the periods of 2024 on, a retention period of seven years. */
+const toy: CountryModule = {
+  meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2024-01-01', knowledgeUntil: '2030-12-31' },
+  taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
+  tax: {
+    codes: () => CODES,
+    taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
+    resolve: NO_INVOICING.resolve,
+    rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: false, source }),
+  },
+  chart: { template: () => [], systemAccounts: () => ({}) },
+  forms: {
+    lineLabels: () => ({}),
+    dueDate: () => undefined,
+    versions: (date) => {
+      if (date < '2024-01-01') throw new OutsideKnowledgeError('XX', date, '2024-01-01', '2030-12-31');
+      return [{ formKey: 'XX:vat', version: '1', purpose: 'periodic_vat_return', validFrom: '2024-01-01', validTo: null, status: 'published', source }] as never;
+    },
+    finalize: () => ({ lines: [], problems: [], summary: [] }),
+    exportFile: () => {
+      throw new Error('not needed');
+    },
+  },
+  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
+  retention: {
+    retainUntil: (_type, relatesTo) => {
+      if (relatesTo < '2024-01-01') throw new OutsideKnowledgeError('XX', relatesTo, '2024-01-01', '2030-12-31');
+      return `${Number(relatesTo.slice(0, 4)) + 7}-12-31`;
+    },
+  },
+  conformance: { fixtures: () => [] },
+};
+
+/** The port of the plan for open years, over the toy module; `codes` narrows what the port lists. */
+function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYearCountry {
+  return {
+    knowledgeFrom: '2026-01-01',
+    knowledgeUntil: '2026-12-31',
+    taxCodes: (on) =>
+      codes(on).map((code) => ({
+        key: code.key,
+        direction: code.direction,
+        rateBp: code.rate,
+        reverseCharge: code.category === 'reverse_charge' || code.category === 'intra_community',
+        validFrom: code.validFrom,
+        validUntil: code.validUntil ?? null,
+        label: null,
+      })),
+    expenseCategories: () => [
+      { key: 'XX:office', label: null },
+      { key: 'XX:travel', label: null },
+    ],
+    rateDate: (input) => input.supplyDate ?? input.paymentDate,
+  };
+}
+
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write']);
+const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
+const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
+
+interface Setup {
+  /** Accounts the chart lacks or has archived, for the checks before the receipts. */
+  readonly withoutCategory?: string;
+  readonly archivedCategory?: string;
+  readonly incomeCategory?: string;
+}
+
+async function setup(options: Setup = {}) {
+  const filings = new InMemoryFilingRepository();
+  const ledger = new InMemoryLedgerRepository(filings);
+  const receipts = new InMemoryReceiptRepository(ledger);
+  const imports = new InMemoryImportRepository();
+  const files = new InMemoryFileStore();
+  const audit = new InMemoryAuditLog();
+  const taxProfiles = new InMemoryTaxProfileRepository();
+  const entryStatus = async (entryId: string) => {
+    const entry = await ledger.getEntry(entryId);
+    if (entry === undefined) return 'gone' as const;
+    if (entry.status === 'draft') return 'draft' as const;
+    const all = await ledger.listEntries({ limit: 1000 });
+    return all.some((candidate) => candidate.reversesEntryId === entryId && candidate.status === 'posted') ? ('reversed' as const) : ('posted' as const);
+  };
+  const statements = new InMemoryBankStatementRepository({
+    entryStatus,
+    entryMovement: async (entryId, bankAccountId) => {
+      const account = await banks.get(bankAccountId);
+      const entry = await ledger.getEntry(entryId);
+      if (account === undefined || entry === undefined) return 0;
+      return entry.lines.filter((line) => line.accountId === account.ledgerAccountId).reduce((sum, line) => sum + line.amount, 0);
+    },
+    entryOrigin: async (entryId) => {
+      const receiptId = (await ledger.getEntry(entryId))?.lines.find((line) => line.receiptId !== undefined)?.receiptId;
+      return receiptId === undefined ? null : { kind: 'receipt' as const, id: receiptId };
+    },
+  } satisfies BankLinkEnvironment);
+  const banks = new InMemoryBankAccountRepository((bankAccountId, seam) => statements.seamConflicts(bankAccountId, seam));
+  // the chart of the organization: the bank, the tax accounts of the posting policy and two categories
+  await ledger.createAccount({ key: 'bank', name: 'Bank', kind: 'asset', systemRole: 'bank' });
+  await ledger.createAccount({ key: 'vat_input', name: 'Input tax', kind: 'asset', systemRole: 'vat_input' });
+  await ledger.createAccount({ key: 'vat_payable', name: 'VAT payable', kind: 'liability', systemRole: 'vat_payable' });
+  if (options.withoutCategory !== 'XX:office') await ledger.createAccount({ key: 'office', name: 'Office', kind: options.incomeCategory === 'XX:office' ? 'income' : 'expense', templateKey: 'XX:office' });
+  const travel = await ledger.createAccount({ key: 'travel', name: 'Travel', kind: 'expense', templateKey: 'XX:travel' });
+  if (options.archivedCategory === 'XX:travel') await ledger.setAccountActive(travel.id, false);
+  const unitOfWork: UnitOfWork = {
+    run: (_context, work) =>
+      work({
+        audit,
+        pending: new InMemoryPendingActionStore(),
+        tx: new StoreRegistryHandle([
+          [LEDGER_STORE, ledger],
+          [FILING_STORE, filings],
+          [TAX_PROFILE_STORE, taxProfiles],
+          [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
+          [RECEIPT_STORE, receipts],
+          [IMPORT_STORE, imports],
+          [BANK_ACCOUNT_STORE, banks],
+          [BANK_STATEMENT_STORE, statements],
+          [FILE_STORE, files],
+          [FILE_ACCESS_LOG, new InMemoryFileAccessLog(ORG)],
+          [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }],
+        ]),
+        newId: () => crypto.randomUUID(),
+        actAs: () => undefined,
+      }),
+  };
+  const countries = new CountryRegistry();
+  countries.register(toy);
+  const registry = new CommandRegistry();
+  registerLedgerCommands(registry);
+  registerTaxProfileCommands(registry, countries);
+  registerVatReturnCommands(registry, countries);
+  registerReceiptCommands(registry, countries);
+  registerBankAccountCommands(registry);
+  registerBankStatementCommands(registry, countries);
+  registerBankMatchingCommands(registry, countries);
+  registerImportCommands(registry);
+  registerBankImportCommands(registry);
+  const executor = new CommandExecutor({ registry, unitOfWork });
+  const env = { ledger, receipts, imports, statements, banks, files, audit, executor, registry };
+  await call(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+  return env;
+}
+type Env = Awaited<ReturnType<typeof setup>>;
+
+async function call(env: Pick<Env, 'executor'>, name: string, input: unknown = {}): Promise<Record<string, any>> {
+  const result = await env.executor.execute(name, input, context());
+  if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+  return result.output as Record<string, any>;
+}
+
+const UNTIL = '2026-11-30';
+
+/** The synthetic open-year export with a few more vouchers for the cases below. */
+function exportOf(extend?: (builder: Parameters<NonNullable<Parameters<typeof openYearExport>[0]>>[0]) => void): SyntheticExport {
+  return openYearExport((b) => {
+    // paid, but the transaction cannot be read: it is not stored
+    b.transaction(330, 201, '2026-06-15', { amount: 'not a number' });
+    b.voucher({ id: 7030, date: '2026-06-10', positions: [{ account: 101, rate: 20, net: 10000 }], file: null });
+    b.link({ object: 'Voucher', documentId: 7030, transaction: 330, amount: 12000, date: '2026-06-15' });
+    // paid on a transaction that is smaller than the receipt: the match is refused
+    b.transaction(331, 201, '2026-06-16', { amount: -5000 });
+    b.voucher({ id: 7031, date: '2026-06-11', positions: [{ account: 101, rate: 20, net: 10000 }], file: null });
+    b.link({ object: 'Voucher', documentId: 7031, transaction: 331, amount: 12000, date: '2026-06-16' });
+    extend?.(b);
+  });
+}
+
+function planOf(exported: SyntheticExport, options: { codes?: (on: string) => readonly TaxCode[]; mapping?: (row: Record<string, unknown>) => void } = {}): ImportPlan {
+  const data = toExportData(exported);
+  const base = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29' });
+  const bankFile = structuredClone(buildBankMappingTemplate(data, UNTIL)) as unknown as { checkAccounts: Array<Record<string, any>> };
+  const alpha = bankFile.checkAccounts.find((account) => account['id'] === '201') as Record<string, any>;
+  alpha['target'] = 'bank_account';
+  alpha['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+  (bankFile.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>)['target'] = 'none';
+  const withBank = applyBankMapping(base, parseBankMapping(bankFile, summarizeCheckAccounts(data, UNTIL), { until: UNTIL, closedThroughYear: 2025, usedByPayments: checkAccountsUsedBy(base) }));
+  const country = portOf(options.codes);
+  const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(withBank, country))) as { combinations: Array<Record<string, unknown>> };
+  for (const row of template.combinations) {
+    row['category'] = 'XX:office';
+    row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
+    options.mapping?.(row);
+  }
+  return applyAccountMapping(withBank, parseAccountMapping(template, accountCombinations(withBank, country), country, { until: UNTIL, closedThroughYear: 2025 }), country);
+}
+
+function portsOf(
+  env: Env,
+  exported: SyntheticExport,
+  options: { country?: OpenYearCountry; wrap?: (name: string, input: unknown, run: () => Promise<ExecutionResult>) => Promise<ExecutionResult> } = {},
+): RunnerPorts {
+  const wrap = options.wrap ?? ((_name, _input, run) => run());
+  return {
+    execute: (name, input) => wrap(name, input, () => env.executor.execute(name, input, context())),
+    readFile: async (name) => {
+      const bytes = exported.files.get(name);
+      if (bytes === undefined) throw new Error('no such file');
+      return bytes;
+    },
+    readTransactionFile: async () => {
+      const rows = exported.resources.checkAccountTransactions;
+      return new TextEncoder().encode(JSON.stringify({ total: rows.length, objects: rows }));
+    },
+    openYearCountry: options.country ?? portOf(),
+  };
+}
+
+const problemsOf = (applied: { problems: ReadonlyArray<{ reason: string; kind: string; count: number }> }, reason: string, kind?: string): number =>
+  applied.problems.filter((problem) => problem.reason === reason && (kind === undefined || problem.kind === kind)).reduce((sum, problem) => sum + problem.count, 0);
+
+const receiptsOf = async (env: Env) => {
+  const listed = (await call(env, 'receipt.list', { limit: 200 }))['receipts'] as Array<Record<string, any>>;
+  return Promise.all(listed.map(async (receipt) => call(env, 'receipt.get', { id: receipt['id'] })));
+};
+const byNumber = (receipts: ReadonlyArray<Record<string, any>>, number: string): Record<string, any> => receipts.find((receipt) => receipt['documentNumber'] === number) as Record<string, any>;
+
+/** What a run made of the open part, without ids and times. */
+async function snapshot(env: Env) {
+  const receipts = await receiptsOf(env);
+  const entries = ((await call(env, 'journal.list', { limit: 200 }))['entries'] as Array<{ id: string }>);
+  const detailed = await Promise.all(entries.map((entry) => call(env, 'journal.get', { id: entry.id })));
+  const banks = (await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>;
+  const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: banks[0]?.['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+  return {
+    receipts: receipts.map((receipt) => [receipt['documentNumber'], receipt['status'], receipt['origin'], receipt['lines'].map((line: any) => [line.accountId === null ? null : 'a', line.taxCodeKey, line.net, line.tax, line.rateBpSnapshot]), receipt['files'].length, receipt['entries'].map((entry: any) => [entry.status, entry.entryDate])]).sort(),
+    entries: detailed.map((entry) => [entry['entryDate'], entry['status'], entry['sourceType'], entry['lines'].map((line: any) => line.amount)]).sort(),
+    transactions: transactions.map((transaction) => [transaction['bankReference'], transaction['state'], transaction['links'].map((link: any) => [link.entryStatus, link.amount])]),
+    files: env.files.size,
+    references: ((await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', limit: 1000 }))['references'] as unknown[]).length,
+  };
+}
+
+describe('a run with the plan for open years', () => {
+  it('makes ordinary receipts: unpaid ones ready, paid ones booked and posted through their stored transaction', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    expect(plan.openReceipts.map((receipt) => `${receipt.sourceId}:${receipt.state}`).sort()).toEqual(['7001:unpaid', '7002:paid', '7006:unpaid', '7007:unpaid', '7013:unpaid', '7015:paid', '7030:paid', '7031:paid']);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+
+    expect(applied.status).toBe('completed');
+    // the closed part is as before (one voucher of 2025 is not there: this export has none), nothing of the open part closes a year
+    expect(applied.yearsClosed).toEqual([]);
+    expect(applied.open?.stopped).toBe(false);
+    expect(applied.open?.years).toEqual([
+      { year: 2026, receipts: { created: 8, existing: 0 }, ready: 6, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
+    ]);
+    expect(problemsOf(applied, 'bank_match_transaction_missing', 'receipt')).toBe(1);
+    expect(problemsOf(applied, 'open_receipt_not_booked', 'receipt')).toBe(2);
+    expect(problemsOf(applied, 'rejected:amount_exceeds_remaining', 'receipt')).toBe(1);
+
+    const receipts = await receiptsOf(env);
+    expect(receipts).toHaveLength(8);
+    expect(receipts.every((receipt) => receipt['origin'] === 'import')).toBe(true);
+    // ordinary: not frozen, not `imported`; the lines carry the category and tax code the mapping chose
+    expect(receipts.map((receipt) => receipt['status']).sort()).toEqual(['booked', 'booked', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready']);
+    const paid = byNumber(receipts, 'RN-7002');
+    expect(paid).toMatchObject({ status: 'booked', origin: 'import', supplierName: 'Zzyzx Papier', issueDate: '2026-03-05', netTotal: 10000, taxTotal: 2000, grossTotal: 12000, reviewedBy: { type: 'user', id: 'u1' } });
+    expect(paid['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'XX:std', net: 10000, tax: 2000, rateBpSnapshot: 2000 })]);
+    expect(paid['files']).toHaveLength(1);
+    expect(paid['files'][0]).toMatchObject({ source: 'import', retainUntil: '2033-12-31' });
+    expect(paid['entries']).toEqual([expect.objectContaining({ status: 'posted', entryDate: '2026-03-10' })]);
+    expect(byNumber(receipts, 'RN-7001')).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+    expect(byNumber(receipts, 'RN-7015')['files']).toHaveLength(0);
+    
+
+    // the entry is an ordinary entry: made by the receipt, posted, on the bank account, with the tax of the posting policy
+    const entry = await call(env, 'journal.get', { id: paid['entries'][0].id });
+    expect(entry).toMatchObject({ sourceType: 'receipt', status: 'posted', entryDate: '2026-03-10' });
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    expect(entry['lines'].find((line: any) => line.accountId === bank['ledgerAccountId'])).toMatchObject({ amount: -12000 });
+    expect(entry['lines'].filter((line: any) => line.tax !== undefined && line.tax !== null)[0]).toMatchObject({ tax: { code: 'XX:std', rateBp: 2000, baseAmount: 10000, amount: 2000 } });
+
+    // the stored bank transactions: matched where the receipt is booked, open where it is not
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    const state = (key: string) => (transactions.find((transaction) => transaction['bankReference'] === key) as Record<string, any>)['state'];
+    expect(state('sevdesk:301')).toBe('matched');
+    expect(state('sevdesk:307')).toBe('matched');
+    expect(state('sevdesk:331')).toBe('open');
+    expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:330')).toBeUndefined();
+    // closed parts are not touched: the run recorded the open years in its counts
+    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
+    expect(run.counts.open.years[0]).toMatchObject({ year: 2026, booked: 2 });
+  });
+
+  it('lets the person edit, reject, reopen, book and post such a receipt like any other', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const receipts = await receiptsOf(env);
+    const unpaid = byNumber(receipts, 'RN-7001');
+
+    // an edit moves a ready receipt back to review; it is marked ready again
+    const edited = await call(env, 'receipt.update', { id: unpaid['id'], supplierName: 'Zzyzx Papier GmbH' });
+    expect(edited).toMatchObject({ status: 'needs_review', origin: 'import', supplierName: 'Zzyzx Papier GmbH' });
+    expect(await call(env, 'receipt.mark_ready', { id: unpaid['id'] })).toMatchObject({ status: 'ready' });
+    // reject and reopen
+    expect(await call(env, 'receipt.reject', { id: unpaid['id'], reason: 'not mine' })).toMatchObject({ status: 'rejected' });
+    expect(await call(env, 'receipt.reopen', { id: unpaid['id'] })).toMatchObject({ status: 'needs_review' });
+    await call(env, 'receipt.mark_ready', { id: unpaid['id'] });
+    // book it by hand: a draft entry, posted, the receipt is booked
+    const booked = await call(env, 'receipt.book', { id: unpaid['id'], paymentDate: '2026-11-20', paymentAccount: 'bank' });
+    expect(booked['entry']).toMatchObject({ status: 'draft', entryDate: '2026-11-20' });
+    expect(booked['receipt']).toMatchObject({ status: 'ready', origin: 'import' });
+    await call(env, 'journal.post', { id: booked['entry'].id });
+    expect(await call(env, 'receipt.get', { id: unpaid['id'] })).toMatchObject({ status: 'booked' });
+    // a booked one is frozen, as every booked receipt
+    const refusal = await env.executor.execute('receipt.update', { id: unpaid['id'], supplierName: 'x' }, context());
+    expect(refusal).toMatchObject({ status: 'rejected', code: 'frozen' });
+    // and the entry can be reversed, which releases the receipt
+    await call(env, 'journal.reverse', { id: booked['entry'].id });
+    expect(await call(env, 'receipt.get', { id: unpaid['id'] })).toMatchObject({ status: 'ready' });
+  });
+
+  it('matches a bank transaction of a later bank file to an unpaid receipt the ordinary way', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const unpaid = byNumber(await receiptsOf(env), 'RN-7001');
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    // a statement of the new time: after the seam
+    const file = await env.statements.insertFile({ sha256: 'a'.repeat(64), size: 1, mimeType: 'text/csv', originalName: 'new.csv', storageKey: 'aa/' + 'a'.repeat(64), source: 'upload', retainUntil: '2036-12-31' });
+    const statement = await env.statements.insertStatement({ bankAccountId: bank['id'], fileId: file.id, format: 'csv', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null });
+    await env.statements.markImported(statement.id, { periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null, entryCount: 1, addedCount: 1, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, warnings: [] });
+    const [transaction] = await env.statements.insertTransactions([
+      { bankAccountId: bank['id'], statementId: statement.id, dedupeKey: 'new-1', bookingDate: '2026-12-03', valueDate: null, amount: -12000, currency: 'EUR', counterpartyName: 'Zzyzx Papier', counterpartyIban: null, remittance: 'RN-7001', endToEndId: null, bankReference: null, details: [] },
+    ]);
+    const suggestions = (await call(env, 'bank_transaction.suggest', { id: (transaction as { id: string }).id }))['suggestions'] as Array<Record<string, any>>;
+    expect(suggestions[0]).toMatchObject({ kind: 'receipt', id: unpaid['id'], openAmount: 12000 });
+    const matched = await call(env, 'bank_transaction.match', { id: (transaction as { id: string }).id, target: { receiptId: unpaid['id'] } });
+    expect(matched['entry']).toMatchObject({ status: 'draft', entryDate: '2026-12-03' });
+    await call(env, 'journal.post', { id: matched['entry'].id });
+    expect(await call(env, 'receipt.get', { id: unpaid['id'] })).toMatchObject({ status: 'booked' });
+    expect((await call(env, 'bank_transaction.get', { id: (transaction as { id: string }).id }))['transaction']).toMatchObject({ state: 'matched' });
+  });
+
+  it('changes nothing when it runs again', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const before = await snapshot(env);
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(await snapshot(env)).toEqual(before);
+    expect(second.open?.years).toEqual([
+      { year: 2026, receipts: { created: 0, existing: 8 }, ready: 6, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
+    ]);
+    expect(second.receipts.created).toBe(0);
+    // the unpaid and the refused ones are still listed as flagged; nothing was made
+    expect(problemsOf(second, 'open_receipt_not_booked')).toBe(2);
+  });
+
+  it('does not book again what a person released, and leaves what a person changed alone', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const receipts = await receiptsOf(env);
+    const paid = byNumber(receipts, 'RN-7002');
+    await call(env, 'journal.reverse', { id: paid['entries'][0].id });
+    await call(env, 'receipt.update', { id: byNumber(receipts, 'RN-7001')['id'], supplierName: 'Changed' });
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(await call(env, 'receipt.get', { id: paid['id'] })).toMatchObject({ status: 'ready', journalEntryId: null });
+    expect((await call(env, 'receipt.get', { id: paid['id'] }))['entries']).toHaveLength(2);
+    expect(second.open?.years[0]).toMatchObject({ booked: 1, inReview: 1 });
+    expect(await call(env, 'receipt.get', { id: byNumber(receipts, 'RN-7001')['id'] })).toMatchObject({ status: 'needs_review', supplierName: 'Changed' });
+  });
+
+  describe('stopped after any step and continued', () => {
+    const steps = ['receipt.import_open', 'import.find_bank_transaction', 'bank_transaction.match', 'journal.post'] as const;
+    for (const step of steps) {
+      it(`after ${step} was interrupted once, a second run ends in the state of one clean run`, async () => {
+        const clean = await setup();
+        const exported = exportOf();
+        await applyPlan(planOf(exported), portsOf(clean, exported));
+        const expected = await snapshot(clean);
+
+        const env = await setup();
+        let failed = false;
+        const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+          if (name === step && !failed) {
+            failed = true;
+            return Promise.reject(new Error('interrupted'));
+          }
+          return run();
+        };
+        await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+        expect(failed).toBe(true);
+        // the run was recorded as failed and nothing is half made: whatever is there is consistent
+        const runs = (await call(env, 'import.list_runs', {}))['runs'] as Array<Record<string, any>>;
+        expect(runs[0]).toMatchObject({ status: 'failed' });
+        const resumed = await applyPlan(planOf(exported), portsOf(env, exported));
+        expect(resumed.status).toBe('completed');
+        expect(await snapshot(env)).toEqual(expected);
+      });
+    }
+
+    it('after an interruption of the posting a draft entry is there, and the next run posts it', async () => {
+      const env = await setup();
+      const exported = exportOf();
+      let seen = 0;
+      const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+        if (name === 'journal.post') {
+          seen += 1;
+          if (seen === 1) return Promise.reject(new Error('interrupted'));
+        }
+        return run();
+      };
+      await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+      const middle = byNumber(await receiptsOf(env), 'RN-7002');
+      expect(middle).toMatchObject({ status: 'ready' });
+      expect(middle['journalEntryId']).not.toBeNull();
+      expect(middle['entries']).toEqual([expect.objectContaining({ status: 'draft' })]);
+      await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(byNumber(await receiptsOf(env), 'RN-7002')).toMatchObject({ status: 'booked' });
+    });
+  });
+
+  describe('before anything of the open part is written', () => {
+    it('stops the open part when a category is not in the chart, and still applies the closed part', async () => {
+      const env = await setup({ withoutCategory: 'XX:office' });
+      const exported = exportOf();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.open).toMatchObject({ stopped: true });
+      expect(problemsOf(applied, 'open_category_missing', 'account')).toBe(1);
+      expect(problemsOf(applied, 'open_part_not_applied', 'year')).toBe(1);
+      expect(await receiptsOf(env)).toHaveLength(0);
+      expect(applied.status).toBe('completed');
+      // nothing of the open part: no receipt, no external reference to a voucher of an open year
+      expect(((await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'voucher', limit: 100 }))['references'] as unknown[]).length).toBe(0);
+      // a run with the category in the chart applies it
+      const fixed = await setup();
+      expect((await applyPlan(planOf(exported), portsOf(fixed, exported))).open?.stopped).toBe(false);
+    });
+
+    it('stops it when the account of a category is archived, or is not an expense category', async () => {
+      const exported = exportOf();
+      const archivedEnv = await setup({ archivedCategory: 'XX:travel' });
+      // the plan uses the travel category for the 10 % rows
+      const archived = await applyPlan(planOf(exported, { mapping: (row) => (row['ratePercent'] === 10 ? (row['category'] = 'XX:travel') : undefined) }), portsOf(archivedEnv, exported));
+      expect(archived.open?.stopped).toBe(true);
+      expect(problemsOf(archived, 'open_category_archived', 'account')).toBe(1);
+      expect(await receiptsOf(archivedEnv)).toHaveLength(0);
+      const incomeEnv = await setup({ incomeCategory: 'XX:office' });
+      const income = await applyPlan(planOf(exported), portsOf(incomeEnv, exported));
+      expect(problemsOf(income, 'open_category_not_expense', 'account')).toBe(1);
+      expect(income.open?.stopped).toBe(true);
+    });
+
+    it('stops it when a tax code is not valid on the payment date, or on the date the booking takes for the rate', async () => {
+      const exported = exportOf();
+      // the mapping was checked against a country that lists the code for the whole year; the apply step asks again on the payment dates
+      const narrow = portOf((on) => CODES.filter((code) => code.key !== 'XX:std' || on <= '2026-03-09'));
+      const env = await setup();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported, { country: narrow }));
+      expect(applied.open?.stopped).toBe(true);
+      // the receipts that a booking or their own date puts after 9 March: 7002 (paid on 10 March), 7013 (dated in July), 7015, 7030, 7031
+      expect(problemsOf(applied, 'open_tax_code_invalid', 'receipt')).toBe(5);
+      expect(await receiptsOf(env)).toHaveLength(0);
+      // and when the rate date throws (outside the knowledge range): the paid receipts, which are the ones that ask for it
+      const outside: OpenYearCountry = { ...portOf(), rateDate: () => { throw new OutsideKnowledgeError('XX', '2026-03-10', '2030-01-01', '2030-12-31'); } };
+      const other = await setup();
+      expect(problemsOf(await applyPlan(planOf(exported), portsOf(other, exported, { country: outside })), 'open_tax_code_invalid', 'receipt')).toBe(4);
+    });
+
+    it('refuses a plan with receipts of open years and no country to check them against, before the run is recorded', async () => {
+      const env = await setup();
+      const exported = exportOf();
+      const { openYearCountry: _country, ...ports } = portsOf(env, exported);
+      await expect(applyPlan(planOf(exported), ports)).rejects.toThrow(/no country/);
+      expect(((await call(env, 'import.list_runs', {}))['runs'] as unknown[]).length).toBe(0);
+    });
+  });
+
+  it('leaves a receipt that does not pass the checks in review, counted, and does not book it', async () => {
+    const env = await setup();
+    // a position whose tax has the other sign than its net: the check of a receipt refuses it, the source is consistent
+    const exported = exportOf((b) => {
+      b.transaction(340, 201, '2026-07-05', { amount: -8000 });
+      b.voucher({ id: 7040, date: '2026-07-01', positions: [{ account: 101, rate: 20, net: 10000 }], extra: { sumTax: '-20.00', sumGross: '80.00' }, file: null });
+      b.link({ object: 'Voucher', documentId: 7040, transaction: 340, amount: 8000, date: '2026-07-05' });
+    });
+    for (const position of exported.resources.voucherPositions as Array<Record<string, any>>) {
+      if (position['voucher'].id === '7040') Object.assign(position, { sumTax: '-20.00', sumGross: '80.00' });
+    }
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(problemsOf(applied, 'open_receipt_needs_review', 'receipt')).toBe(1);
+    const review = byNumber(await receiptsOf(env), 'RN-7040');
+    expect(review).toMatchObject({ status: 'needs_review', origin: 'import', journalEntryId: null, entries: [] });
+    expect(review['checks'].map((check: any) => check.code)).toContain('line_sign_mismatch');
+    expect(applied.open?.years[0]).toMatchObject({ inReview: 1, booked: 2 });
+    // a person fixes it and books it the ordinary way
+    await call(env, 'receipt.update', { id: review['id'], lines: [{ description: 'x', accountId: review['lines'][0].accountId, taxCodeKey: 'XX:std', net: 10000, tax: 2000 }] });
+    expect(await call(env, 'receipt.mark_ready', { id: review['id'] })).toMatchObject({ status: 'ready' });
+  });
+
+  it('books a receipt with a reverse-charge code: the document shows no tax and the booking computes it', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(350, 201, '2026-07-06', { amount: -5000 });
+      b.voucher({ id: 7050, date: '2026-07-02', positions: [{ account: 101, rate: 0, net: 5000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7050, transaction: 350, amount: 5000, date: '2026-07-06' });
+    });
+    const plan = planOf(exported, { mapping: (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:rc') : undefined) });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7050')?.lines[0]).toMatchObject({ taxCodeKey: 'XX:rc', tax: 0, rateBp: 0 });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.open?.stopped).toBe(false);
+    const receipt = byNumber(await receiptsOf(env), 'RN-7050');
+    expect(receipt).toMatchObject({ status: 'booked', netTotal: 5000, taxTotal: 0, grossTotal: 5000 });
+    // the line keeps the document's tax (none); the tax of the entry is computed at the rate of the code, input tax and tax owed cancel
+    expect(receipt['lines'][0]).toMatchObject({ net: 5000, tax: 0, rateBpSnapshot: 2000 });
+    const entry = await call(env, 'journal.get', { id: receipt['entries'][0].id });
+    expect(entry['lines'].map((line: any) => line.amount).sort((a: number, b: number) => a - b)).toEqual([-5000, -1000, 1000, 5000]);
+  });
+
+  it('raises the flags of the voucher types and asset positions for the planned receipts only', async () => {
+    const exported = exportOf((b) => {
+      b.voucher({ id: 7060, date: '2026-08-02', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], extra: { voucherType: 'RV' }, file: null });
+      // a recurring voucher that is not planned (a negative total) raises nothing
+      b.voucher({ id: 7061, date: '2026-08-03', status: '100', positions: [{ account: 101, rate: 20, net: -10000 }], extra: { voucherType: 'RV' }, file: null });
+    });
+    for (const position of exported.resources.voucherPositions as Array<Record<string, any>>) {
+      if (position['voucher'].id === '7060') position['isAsset'] = '1';
+    }
+    const plan = planOf(exported);
+    expect(plan.openReceipts.some((receipt) => receipt.sourceId === '7060')).toBe(true);
+    expect(plan.problems.filter((problem) => problem.reason === 'voucher_recurring').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
+    expect(plan.problems.filter((problem) => problem.reason === 'position_asset').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
+  });
+
+  it('is refused for a bank movement that differs from the payment: the draft is discarded and the receipt stays ready', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    // the old system said 100.00 was paid, the receipt would move 120.00
+    const changed: ImportPlan = { ...plan, openReceipts: plan.openReceipts.map((receipt) => (receipt.sourceId === '7002' ? { ...receipt, payments: receipt.payments.map((payment) => ({ ...payment, amount: 10000 })) } : receipt)) };
+    const applied = await applyPlan(changed, portsOf(env, exported));
+    expect(problemsOf(applied, 'open_receipt_amount_differs', 'receipt')).toBe(1);
+    expect(byNumber(await receiptsOf(env), 'RN-7002')).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    expect((transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:301') as Record<string, any>)['state']).toBe('open');
+  });
+
+  it('counts a refused posting as rejected:<code>, leaves the draft and goes on', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const refuse = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> =>
+      name === 'journal.post' ? Promise.resolve({ status: 'rejected', code: 'period_closed', reason: 'refused for the test' } as unknown as ExecutionResult) : run();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: refuse }));
+    expect(applied.status).toBe('completed');
+    expect(problemsOf(applied, 'rejected:period_closed', 'receipt')).toBe(2);
+    expect(applied.open?.years[0]).toMatchObject({ booked: 0, ready: 8 });
+    expect(byNumber(await receiptsOf(env), 'RN-7002')['entries']).toEqual([expect.objectContaining({ status: 'draft' })]);
+    // the next run posts them
+    const later = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(later.open?.years[0]).toMatchObject({ booked: 2 });
+  });
+
+  it('refuses a closed fiscal year for a payment date and goes on', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, {
+      wrap: async (name, input, run) => {
+        // a person closes 2026 after the receipts are made and before they are booked
+        if (name === 'import.find_bank_transaction') await call(env, 'fiscal_year.close', { year: 2026 });
+        return run();
+      },
+    }));
+    expect(applied.status).toBe('completed');
+    const refused = applied.problems.filter((problem) => problem.reason.startsWith('rejected:') && problem.kind === 'receipt');
+    expect(refused.length).toBeGreaterThan(0);
+    expect(applied.open?.years[0]?.booked).toBe(0);
+    expect(applied.open?.years[0]?.ready).toBe(8);
+  });
+});
+
+describe('what a report may contain, with the receipts of open years', () => {
+  it('holds none of the names, IBANs, categories, tax codes or file names: not in the report, the console text, the log or the run record', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    const log: string[] = [];
+    const applied = await applyPlan(plan, portsOf(env, exported), { log: (line) => log.push(line) });
+    const dry = buildReport(plan, 'dry_run');
+    const real = buildReport(plan, 'applied', applied);
+    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
+    const everything = [formatReport(dry), formatReport(real), JSON.stringify(dry), JSON.stringify(real), log.join('\n'), JSON.stringify(run.counts)].join('\n');
+    for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'XX:office', 'XX:std', 'XX:red', 'XX:zero', 'RN-7002', 'Zzyzx']) expect(everything, secret).not.toContain(secret);
+    for (const name of exported.files.keys()) expect(everything, name).not.toContain(name);
+    const strings: string[] = [];
+    const collect = (value: unknown): void => {
+      if (typeof value === 'string') strings.push(value);
+      else if (Array.isArray(value)) value.forEach(collect);
+      else if (value !== null && typeof value === 'object') Object.entries(value).forEach(([key, inner]) => {
+        strings.push(key);
+        collect(inner);
+      });
+    };
+    collect(real);
+    for (const text of strings) expect(text).toMatch(/^(\d{4}-\d{2}-\d{2}|[a-z_:A-Za-z0-9]+)$/);
+  });
+
+  it('says in the dry run that the receipts are planned and in the applied report what was done', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    const dry = formatReport(buildReport(plan, 'dry_run'));
+    const real = formatReport(buildReport(plan, 'applied', applied));
+    expect(dry).toContain('2026 open (not imported yet; the receipts are only planned)');
+    expect(dry).toContain('plan for open years (planned, nothing is written):');
+    expect(dry).not.toContain('not applied yet');
+    expect(real).not.toContain('not applied yet');
+    expect(real).not.toContain('planned, nothing is written');
+    expect(real).toContain('2026: 8 receipts created, 0 already there; now 6 ready, 0 in review, 2 booked; refused: rejected:amount_exceeds_remaining 1');
+    expect(real).toContain('open_receipt_not_booked [flagged] receipt: 2');
+  });
+});

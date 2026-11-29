@@ -22,7 +22,7 @@ import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport
 
 const OPTIONS: PlanOptions = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' };
 
-const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
+const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
 /** A country that is not any real one: it answers for 2026 (and for 2027 with `until`). */
 function toy(over: { from?: string; until?: string; codes?: readonly OpenYearTaxCode[] } = {}): OpenYearCountry {
   const codes = over.codes ?? [
@@ -31,6 +31,7 @@ function toy(over: { from?: string; until?: string; codes?: readonly OpenYearTax
     code('XX:zero', { rateBp: 0 }),
     code('XX:out', { direction: 'output' }),
     code('XX:norate', { rateBp: null }),
+    code('XX:rc', { reverseCharge: true }),
     code('XX:late', { validFrom: '2026-06-01' }),
     code('XX:early', { validUntil: '2026-03-31' }),
   ];
@@ -42,6 +43,7 @@ function toy(over: { from?: string; until?: string; codes?: readonly OpenYearTax
       { key: 'XX:office', label: 'Office' },
       { key: 'XX:travel', label: 'Travel' },
     ],
+    rateDate: (input) => input.supplyDate ?? input.paymentDate,
   };
 }
 
@@ -268,9 +270,11 @@ describe('the template', () => {
   it('adds a help block from the country: the input tax codes (no output code), the expense categories, the open years and the range', () => {
     expect(template.help.knowledge).toEqual({ from: '2026-01-01', until: '2026-12-31' });
     expect(template.help.openYears).toEqual([{ year: 2026, inside: true }]);
-    expect(template.help.taxCodes.map((c) => c.key)).toEqual(['XX:early', 'XX:late', 'XX:norate', 'XX:red', 'XX:std', 'XX:zero']);
+    expect(template.help.taxCodes.map((c) => c.key)).toEqual(['XX:early', 'XX:late', 'XX:norate', 'XX:rc', 'XX:red', 'XX:std', 'XX:zero']);
     expect(template.help.taxCodes.find((c) => c.key === 'XX:red')).toMatchObject({ direction: 'both', ratePercent: 10, validFrom: '2026-01-01', validUntil: null });
     expect(template.help.taxCodes.find((c) => c.key === 'XX:norate')?.ratePercent).toBeNull();
+    // the help says which codes compute the tax themselves (reverse charge and the like)
+    expect(template.help.taxCodes.filter((c) => c.reverseCharge).map((c) => c.key)).toEqual(['XX:rc']);
     expect(template.help.expenseCategories).toEqual([
       { key: 'XX:office', label: 'Office' },
       { key: 'XX:travel', label: 'Travel' },
@@ -359,6 +363,18 @@ describe('the strict reading', () => {
     expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = 'XX:norate') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
   });
 
+  it('lets a code of the reverse-charge kind take a source with rate 0 and tax 0, and nothing else: every other rate check stays', () => {
+    // the document shows no tax (0 %, tax 0); the code computes it at its own rate when the receipt is booked
+    const taken = apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:rc') : undefined)));
+    expect(taken.openReceipts.find((r) => r.sourceId === '7007')?.lines[0]).toMatchObject({ taxCodeKey: 'XX:rc', tax: 0, rateBp: 0 });
+    // a source that has a rate and a tax is not a reverse charge: the rates must be equal as before
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 10 ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    // a code that is not of that kind still needs the rate of the source
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:std') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    // the same rate with the tax shown is the ordinary case, also for such a code
+    expect(() => apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).not.toThrow();
+  });
+
   it('counts a refusal by code only: the message of the error holds no value of the file', () => {
     try {
       parseAccountMapping(filled(plan, country, (row) => (row['category'] = 'Leaked Category Name')), accountCombinations(plan, country), country, { until: plan.cutover, closedThroughYear: 2025 });
@@ -440,12 +456,12 @@ describe('the report and the totals', () => {
   const country = toy();
   const plan = apply(plan0, country, filled(plan0, country));
 
-  it('says per open year what is planned and what is left, and that the plan is not applied yet', () => {
+  it('says per open year what is planned and what is left, and that a dry run only plans it', () => {
     const report = buildReport(plan, 'dry_run');
     expect(report.planned.openYearPlans).toEqual(plan.openYearPlans);
     const text = formatReport(report);
-    expect(text).toContain('2026 open (not imported yet; the plan for open years is not applied yet):');
-    expect(text).toContain('plan for open years (not applied yet):');
+    expect(text).toContain('2026 open (not imported yet; the receipts are only planned):');
+    expect(text).toContain('plan for open years (planned, nothing is written):');
     expect(text).toMatch(/^ {4}2026: 6 receipts planned \(4 unpaid, 2 paid\); not planned: open_receipt_negative 1, open_receipt_part_payments 2, /m);
     expect(text).toContain('open_receipt_part_payments [flagged] voucher: 2');
     // without a mapping nothing of this is said, and the year label is as before

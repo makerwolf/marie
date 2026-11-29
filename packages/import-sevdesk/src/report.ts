@@ -30,6 +30,26 @@ export interface AppliedBank {
   readonly matches: Created;
 }
 
+/** What the run did for the receipts of one open year (ADR-0022, section 3). Counts only. */
+export interface AppliedOpenYear {
+  readonly year: number;
+  /** `receipt.import_open` made them (`created`) or an earlier run did (`existing`). */
+  readonly receipts: Created;
+  /** What the planned receipts of the year are now: ready (not booked), in review, booked (the entry is posted), or in another state (rejected or changed by a person). */
+  readonly ready: number;
+  readonly inReview: number;
+  readonly booked: number;
+  readonly other: number;
+  /** Refusals of commands for receipts of this year, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
+export interface AppliedOpen {
+  /** The check before the receipts failed (a category or tax code): nothing of the open part was applied; the closed part is as usual. */
+  readonly stopped: boolean;
+  readonly years: readonly AppliedOpenYear[];
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -40,6 +60,8 @@ export interface AppliedSummary {
   readonly yearsClosed: readonly number[];
   readonly yearsLeftOpen: readonly number[];
   readonly bank?: AppliedBank;
+  /** Only with an account mapping that planned receipts of open years. */
+  readonly open?: AppliedOpen;
   readonly problems: readonly ProblemCount[];
 }
 
@@ -64,7 +86,7 @@ export interface ImportReport {
     readonly bank?: { readonly accounts: number; readonly entries: number };
     /**
      * Only with an account mapping: per open year, how many receipts are planned (`unpaid`, `paid`) and how many documents are
-     * left for later, by flagged reason. The plan for open years is not applied yet, also not in an applied report.
+     * left for later, by flagged reason. In a dry run these are planned, nothing is written; the applied report says what was done (`applied.open`).
      */
     readonly openYearPlans?: readonly OpenYearPlan[];
   };
@@ -129,13 +151,14 @@ export function formatReport(report: ImportReport): string {
   lines.push('  per year:');
   for (const year of planned.years) {
     const later = year.mode === 'open' ? `; left for later: ${year.documentsLater} documents, ${year.paymentsLater} payments` : '';
-    const openLabel = report.planned.openYearPlans === undefined ? 'open (not imported yet)' : 'open (not imported yet; the plan for open years is not applied yet)';
+    const withPlan = report.planned.openYearPlans !== undefined;
+    const openLabel = !withPlan ? 'open (not imported yet)' : report.mode === 'applied' ? 'open (receipts: see the open years below)' : 'open (not imported yet; the receipts are only planned)';
     lines.push(
       `    ${year.year} ${year.mode === 'closed' ? 'closed' : openLabel}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries${later}`,
     );
   }
   if (planned.openYearPlans !== undefined) {
-    lines.push('  plan for open years (not applied yet):');
+    lines.push(report.mode === 'applied' ? '  plan for open years:' : '  plan for open years (planned, nothing is written):');
     for (const year of planned.openYearPlans) {
       const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
       lines.push(`    ${year.year}: ${year.unpaid + year.paid} receipts planned (${year.unpaid} unpaid, ${year.paid} paid); not planned: ${left.length === 0 ? 'none' : left.join(', ')}`);
@@ -160,6 +183,16 @@ export function formatReport(report: ImportReport): string {
           `${unreadable.length === 0 ? '' : `, unreadable: ${unreadable.join(', ')}`}`,
       );
       lines.push(`  bank matches: ${bank.matches.created} created, ${bank.matches.existing} already there`);
+    }
+    if (applied.open !== undefined) {
+      lines.push(`  open years${applied.open.stopped ? ' (NOT applied: a check before the receipts failed, see the reason codes)' : ''}:`);
+      for (const year of applied.open.years) {
+        const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
+        lines.push(
+          `    ${year.year}: ${year.receipts.created} receipts created, ${year.receipts.existing} already there; now ${year.ready} ready, ${year.inReview} in review, ${year.booked} booked${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
+            `; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
+        );
+      }
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }

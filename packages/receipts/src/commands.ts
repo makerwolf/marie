@@ -45,6 +45,7 @@ import {
   RECEIPT_STORE,
   ReceiptError,
   type FileSource,
+  type NewFileRecord,
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptPatch,
@@ -292,6 +293,54 @@ export async function storeReceiptBooking(context: HandlerContext, countries: Co
 /** The logic of `receipt.book`: a draft entry for a ready receipt that was paid. Shared with the commands that book it for a bank transaction. */
 export async function bookReceipt(context: HandlerContext, countries: CountryRegistry, input: BookReceiptInput) {
   return storeReceiptBooking(context, countries, await planReceiptBooking(context, countries, input));
+}
+
+export interface ImportedFileInput {
+  readonly fileName: string;
+  readonly contentBase64: string;
+}
+
+/**
+ * The file of an imported receipt, ready to store: checked, written to the store, with its retention period. The period comes from
+ * the country module for the date the record relates to; where the module cannot answer, the file keeps what a capture today
+ * would get and the result says so. Shared by the receipts of closed years and of open years.
+ */
+async function prepareImportedFile(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  maxFileBytes: number,
+  given: ImportedFileInput | undefined,
+  relatesTo: string,
+): Promise<{ file: NewFileRecord | undefined; retentionBasis: 'record_date' | 'capture_date' | null; retentionExpired: boolean }> {
+  if (given === undefined) return { file: undefined, retentionBasis: null, retentionExpired: false };
+  const bytes = decodeBase64(given.contentBase64, maxFileBytes);
+  const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
+  const organization = await organizationOf(context);
+  let until: string;
+  let retentionBasis: 'record_date' | 'capture_date';
+  try {
+    until = retainUntil(countries, organization.country, relatesTo);
+    retentionBasis = 'record_date';
+  } catch (error) {
+    // Never invent a rule: where the module cannot answer, the file keeps what a capture today would get.
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    until = retainUntil(countries, organization.country, today(context));
+    retentionBasis = 'capture_date';
+  }
+  const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+  return {
+    file: {
+      sha256: blob.sha256,
+      size: blob.size,
+      mimeType,
+      originalName: sanitizeFileName(given.fileName),
+      storageKey: blob.storageKey,
+      source: 'import' as const,
+      retainUntil: until,
+    },
+    retentionBasis,
+    retentionExpired: until < today(context),
+  };
 }
 
 export interface ReceiptCommandOptions {
@@ -592,35 +641,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (existing !== undefined) {
           return { id: existing.targetId, created: false, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
         }
-        let file;
-        let retentionBasis: 'record_date' | 'capture_date' | null = null;
-        let retentionExpired = false;
-        if (input.file !== undefined) {
-          const bytes = decodeBase64(input.file.contentBase64, maxFileBytes);
-          const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
-          const organization = await organizationOf(context);
-          let until: string;
-          try {
-            until = retainUntil(countries, organization.country, input.relatesTo);
-            retentionBasis = 'record_date';
-          } catch (error) {
-            // Never invent a rule: where the module cannot answer, the file keeps what a capture today would get.
-            if (!(error instanceof OutsideKnowledgeError)) throw error;
-            until = retainUntil(countries, organization.country, today(context));
-            retentionBasis = 'capture_date';
-          }
-          retentionExpired = until < today(context);
-          const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
-          file = {
-            sha256: blob.sha256,
-            size: blob.size,
-            mimeType,
-            originalName: sanitizeFileName(input.file.fileName),
-            storageKey: blob.storageKey,
-            source: 'import' as const,
-            retainUntil: until,
-          };
-        }
+        const { file, retentionBasis, retentionExpired } = await prepareImportedFile(context, countries, maxFileBytes, input.file, input.relatesTo);
         const { receipt, fileShared } = await repository(context).createImported({
           kind: input.kind,
           supplierName: input.supplierName,
@@ -648,6 +669,119 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         return {
           id: receipt.id,
           created: true,
+          fileStored,
+          fileShared,
+          retentionBasis: fileStored ? retentionBasis : null,
+          retentionExpired: fileStored && retentionExpired,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.import_open',
+      description:
+        'Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines ' +
+        '(category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like ' +
+        'any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed. Nothing is booked. ' +
+        'It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. ' +
+        'Retention as for receipt.import.',
+      input: z.object({
+        runId: id.optional(),
+        sourceSystem: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+        sourceKind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+        sourceId: z.string().min(1).max(200),
+        kind,
+        supplierName: z.string().min(1).max(300).nullable(),
+        supplierVatId: z.string().min(1).max(50).nullable(),
+        documentNumber: z.string().min(1).max(100).nullable(),
+        issueDate: isoDate.nullable(),
+        dueDate: isoDate.nullable(),
+        currency: currency.nullable(),
+        netTotal: minorUnits.nullable(),
+        taxTotal: minorUnits.nullable(),
+        grossTotal: minorUnits.nullable(),
+        paymentHints,
+        lines: z.array(lineInput).max(100),
+        /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
+        relatesTo: isoDate,
+        file: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(maxFileBytes)) }).optional(),
+      }),
+      output: z.object({
+        id,
+        /** False when the source receipt was imported before. */
+        created: z.boolean(),
+        /** `ready` if the receipt passed the checks of receipt.mark_ready, else `needs_review`; for an earlier import, the status it has now. */
+        status,
+        /** The codes of the errors that keep a new receipt in needs_review (receipt.get lists them with their texts). */
+        problems: z.array(z.string()),
+        fileStored: z.boolean(),
+        fileShared: z.boolean(),
+        retentionBasis: z.enum(['record_date', 'capture_date']).nullable(),
+        retentionExpired: z.boolean(),
+      }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      auditInput: (input) => {
+        const { file, ...rest } = input;
+        const bytes = file === undefined ? undefined : Buffer.from(file.contentBase64, 'base64');
+        return { ...rest, file: file === undefined || bytes === undefined ? null : { fileName: file.fileName, size: bytes.length, sha256: sha256Hex(bytes) } };
+      },
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const repo = repository(context);
+        const existing = await imports.findReference(input);
+        if (existing !== undefined) {
+          const current = await repo.get(existing.targetId);
+          if (current === undefined) throw new ReceiptError('not_found', 'The receipt of this source record is gone.');
+          return { id: current.id, created: false, status: current.status, problems: [], fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
+        }
+        const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+        input.lines.forEach((line, index) => {
+          if (line.accountId === null) return;
+          const account = accounts.find((candidate) => candidate.id === line.accountId);
+          if (account === undefined) throw new ReceiptError('unknown_account', `Line ${index + 1}: no account ${line.accountId}.`);
+          if (!account.active) throw new ReceiptError('inactive_account', `Line ${index + 1}: account ${account.key} is archived.`);
+          if (account.kind !== 'expense') throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs an expense category.`);
+        });
+        const { file, retentionBasis, retentionExpired } = await prepareImportedFile(context, countries, maxFileBytes, input.file, input.relatesTo);
+        const { receipt, fileShared } = await repo.createImported({
+          kind: input.kind,
+          supplierName: input.supplierName,
+          supplierVatId: input.supplierVatId,
+          documentNumber: input.documentNumber,
+          issueDate: input.issueDate,
+          dueDate: input.dueDate,
+          currency: input.currency,
+          netTotal: input.netTotal,
+          taxTotal: input.taxTotal,
+          grossTotal: input.grossTotal,
+          paymentHints: input.paymentHints,
+          lines: input.lines.map((line) => ({ description: line.description, accountId: line.accountId, net: line.net, tax: line.tax, rateBp: null, taxCodeKey: line.taxCodeKey })),
+          frozen: false,
+          ...(file !== undefined && { file }),
+        });
+        await imports.addReference({
+          sourceSystem: input.sourceSystem,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          targetType: 'receipt',
+          targetId: receipt.id,
+          importRunId: input.runId ?? null,
+        });
+        // The ordinary check of receipt.mark_ready, no other: a receipt that does not pass stays in review for a person.
+        const organization = await organizationOf(context);
+        const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+        if (errors.length === 0) {
+          await repo.setStatus(receipt.id, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
+        }
+        const fileStored = file !== undefined && !fileShared;
+        return {
+          id: receipt.id,
+          created: true,
+          status: errors.length === 0 ? ('ready' as const) : ('needs_review' as const),
+          problems: [...new Set(errors.map((check) => check.code))],
           fileStored,
           fileShared,
           retentionBasis: fileStored ? retentionBasis : null,
