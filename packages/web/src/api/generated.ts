@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1fb47d33e37823b5";
+export const GENERATED_COMMANDS_VERSION = "39de1cf02cbdd6e9";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2725,7 +2725,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** The file access log, newest first: who read the content of which file, when, on which channel. Page with beforeId. Reading the log is not itself logged. */
+  /** The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged. */
   "file_access.list": {
     input: {
       limit?: number;
@@ -2736,6 +2736,7 @@ export interface CommandTypes {
       kind?: "view" | "download" | "agent" | "export" | "send";
       subject?: "document" | "receipt" | "bank_statement";
       actorId?: string;
+      grantId?: string;
       from?: string;
       to?: string;
     };

@@ -48,6 +48,7 @@ export class PgFileAccessLog implements FileAccessLog {
     const kind = options.kind === undefined ? sql`` : sql`AND l.kind = ${options.kind}`;
     const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : options.subject === 'bank_statement' ? sql`AND l.bank_statement_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
     const actor = options.actorId === undefined ? sql`` : sql`AND l.actor_id = ${options.actorId}`;
+    const grant = options.grantId === undefined ? sql`` : sql`AND l.grant_id = ${options.grantId}`;
     const from = options.from === undefined ? sql`` : sql`AND l.occurred_at >= ${options.from}::timestamptz`;
     const to = options.to === undefined ? sql`` : sql`AND l.occurred_at < ${options.to}::timestamptz`;
     // The names are looked up for display only: a person's display name, or the client name of the agent's grant.
@@ -67,7 +68,7 @@ export class PgFileAccessLog implements FileAccessLog {
           LEFT JOIN receipt rc ON rc.id = l.receipt_id AND rc.organization_id = l.organization_id
           LEFT JOIN bank_statement bs ON bs.id = l.bank_statement_id AND bs.organization_id = l.organization_id
           LEFT JOIN file bf ON bf.id = bs.file_id AND bf.organization_id = bs.organization_id
-        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${statementId} ${kind} ${subject} ${actor} ${from} ${to}
+        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${statementId} ${kind} ${subject} ${actor} ${grant} ${from} ${to}
         ORDER BY l.id DESC LIMIT ${options.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({

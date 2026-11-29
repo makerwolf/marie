@@ -2,10 +2,11 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { callCommand, type CommandInput, type CommandOutput } from '../../api/client';
-import { useCan, useSession } from '../../api/hooks';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { grantState } from '../agents/AgentsPage';
 import { useActorLabel } from '../invoices/reopen';
 
 type Entry = CommandOutput<'file_access.list'>['entries'][number];
@@ -16,10 +17,12 @@ interface Filters {
   subject: '' | 'document' | 'receipt';
   kind: '' | Kind;
   actor: '' | 'me';
+  /** The id of an agent grant, or '' for all. */
+  grant: string;
   from: string;
   to: string;
 }
-const NO_FILTERS: Filters = { subject: '', kind: '', actor: '', from: '', to: '' };
+const NO_FILTERS: Filters = { subject: '', kind: '', actor: '', grant: '', from: '', to: '' };
 
 /** Midnight at the start of a day in the browser's zone, as an instant; the end filter is the start of the next day. */
 const dayStart = (iso: string, plusDays = 0): string => {
@@ -40,6 +43,9 @@ export function AccessLogPage() {
   const who = useActorLabel();
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // The agents to pick from: only for people who may read the grants; revoked ones stay, as their reads stay in the log.
+  const canGrants = useCan('agents:read');
+  const grants = useCommandQuery('agent.list_grants', { includeRevoked: true }, { enabled: canRead && canGrants, staleTime: 60_000 });
   const list = useInfiniteQuery({
     queryKey: ['command', 'file_access.list', 'log', filters],
     enabled: canRead,
@@ -53,6 +59,7 @@ export function AccessLogPage() {
           ...(filters.subject !== '' && { subject: filters.subject }),
           ...(filters.kind !== '' && { kind: filters.kind }),
           ...(filters.actor === 'me' && { actorId: session.user.id }),
+          ...(filters.grant !== '' && { grantId: filters.grant }),
           ...(filters.from !== '' && { from: dayStart(filters.from) }),
           ...(filters.to !== '' && { to: dayStart(filters.to, 1) }),
         },
@@ -126,6 +133,22 @@ export function AccessLogPage() {
                   <option value="me">{t('accessLog.filter.actor.me', { name: session.user.displayName })}</option>
                 </select>
               </div>
+              {canGrants && (
+                <div className="field">
+                  <label htmlFor="al-grant">{t('accessLog.filter.grant')}</label>
+                  <select id="al-grant" className="select" value={draft.grant} onChange={(event) => setDraft({ ...draft, grant: event.target.value })}>
+                    <option value="">{t('accessLog.filter.grant.all')}</option>
+                    {grants.data?.grants.map((grant) => {
+                      const state = grantState(grant, new Date());
+                      return (
+                        <option key={grant.id} value={grant.id}>
+                          {state === 'active' ? grant.clientName : `${grant.clientName} (${t(`agents.state.${state}`)})`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
               <div className="field">
                 <label htmlFor="al-from">{t('accessLog.filter.from')}</label>
                 <input id="al-from" className="input" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />

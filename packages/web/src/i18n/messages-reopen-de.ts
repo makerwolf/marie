@@ -150,6 +150,8 @@ export const reopenDe = {
   'accessLog.filter.kind.all': 'Alle',
   'accessLog.filter.actor': 'Wer',
   'accessLog.filter.actor.all': 'Alle',
+  'accessLog.filter.grant': 'Agent',
+  'accessLog.filter.grant.all': 'Alle',
   'accessLog.filter.actor.me': 'Ich ({name})',
   'accessLog.filter.from': 'Von',
   'accessLog.filter.to': 'Bis (einschließlich)',

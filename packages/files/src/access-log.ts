@@ -58,8 +58,10 @@ export interface FileAccessQuery {
   readonly kind?: FileAccessKind | undefined;
   /** Only the reads of files of issued documents, of receipts, or of bank statements. */
   readonly subject?: 'document' | 'receipt' | 'bank_statement' | undefined;
-  /** Only the reads by this person or agent (`actorId`; an agent's reads carry the agent's id, and `grantId` filters one grant). */
+  /** Only the reads by this person or agent (`actorId`; an agent's reads carry the agent's id). */
   readonly actorId?: string | undefined;
+  /** Only the reads made through this agent grant (`grantId` of an entry). */
+  readonly grantId?: string | undefined;
   /** From this instant on (inclusive) and before this instant (exclusive), ISO 8601. */
   readonly from?: string | undefined;
   readonly to?: string | undefined;
@@ -93,6 +95,7 @@ export class InMemoryFileAccessLog implements FileAccessLog {
       .filter((record) => options.kind === undefined || record.kind === options.kind)
       .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : options.subject === 'bank_statement' ? record.bankStatementId !== undefined : record.receiptId !== undefined))
       .filter((record) => options.actorId === undefined || record.actorId === options.actorId)
+      .filter((record) => options.grantId === undefined || record.grantId === options.grantId)
       .filter((record) => options.from === undefined || record.occurredAt >= options.from)
       .filter((record) => options.to === undefined || record.occurredAt < options.to)
       .slice(0, options.limit);
