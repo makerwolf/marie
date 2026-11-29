@@ -502,6 +502,26 @@ describe('importing a statement', () => {
     });
   });
 
+  it('reads the preview rows again with the chosen separator and encoding', async () => {
+    const SEMICOLON_AS_COMMA = { ...CSV_PREVIEW, csv: { ...CSV_PREVIEW.csv, separator: ',', rows: [['Datum;Betrag;Name;Text'], ['05.03.2026;120', '00;Erika Beispiel;RE-1']] } };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded', addedCount: null, entryCount: null })] }),
+        'POST /api/commands/bank_statement.preview': (call) =>
+          ok({ statement: statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded' }), preview: (call.body as { separator?: string }).separator === ',' ? SEMICOLON_AS_COMMA : CSV_PREVIEW }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'umsaetze.csv fortsetzen' }));
+    const csv = await screen.findByTestId('csv-preview');
+    expect(within(csv).getByText('Erika Beispiel')).toBeInTheDocument();
+    await user.selectOptions(within(csv).getByLabelText('Trennzeichen'), ',');
+    await waitFor(() => expect(within(screen.getByTestId('csv-preview')).queryByTestId('csv-role-3')).not.toBeInTheDocument());
+    expect(within(screen.getByTestId('csv-preview')).getByText('Datum;Betrag;Name;Text')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/bank_statement.preview').at(-1)?.body).toEqual({ id: 'st-up', separator: ',', encoding: 'utf-8' });
+  });
+
   it('shows the camt preview and says in plain words why the server refused', async () => {
     mockApi(
       bankRoutes({

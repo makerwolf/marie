@@ -170,9 +170,9 @@ const previewOutput = z.object({
     .nullable(),
 });
 
-function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount): z.output<typeof previewOutput> {
+function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount, reading: { separator?: ';' | ',' | '\t' | undefined; encoding?: 'utf-8' | 'windows-1252' | undefined } = {}): z.output<typeof previewOutput> {
   if (sniffed.format === 'csv') {
-    const preview = previewCsv(bytes);
+    const preview = previewCsv(bytes, { ...(reading.separator !== undefined && { separator: reading.separator }), ...(reading.encoding !== undefined && { encoding: reading.encoding }) });
     return {
       format: 'csv',
       statements: [],
@@ -326,8 +326,9 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       description:
         'Look into an uploaded statement again: per statement of a camt file the account IBAN, period, balances, entry counts and the result of the balance check; ' +
         'for CSV the first rows, the suggested column mapping and the mapping saved on the bank account. Nothing is changed. The read of the file is written to the file access log (against the statement). ' +
+        'For CSV, separator and encoding read the rows as given instead of as guessed (to see what another choice makes of the file); camt files ignore them. ' +
         THIRD_PARTY,
-      input: z.object({ id }),
+      input: z.object({ id, separator: csvMappingSchema.shape.separator.optional(), encoding: csvMappingSchema.shape.encoding.optional() }),
       output: z.object({ statement: statementOutput, preview: previewOutput }),
       scope: 'bank:read',
       risk: 'read',
@@ -335,7 +336,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         const statement = await requireStatement(context, input.id);
         const account = await requireBankAccount(context, statement.bankAccountId);
         const { bytes } = await readFileContent(context, statement.fileId, { kind: 'download' });
-        return { statement: toStatement(statement), preview: buildPreview(bytes, sniffStatementFile(bytes), account) };
+        return { statement: toStatement(statement), preview: buildPreview(bytes, sniffStatementFile(bytes), account, { separator: input.separator, encoding: input.encoding }) };
       },
     }),
   );

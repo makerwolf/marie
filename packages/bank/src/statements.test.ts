@@ -299,6 +299,13 @@ describe('bank statement commands (in memory)', () => {
       expect(preview['csv'].rows).toHaveLength(3);
       expect(preview['csv'].suggestedMapping).toMatchObject({ separator: ';', headerRows: 1, dateFormat: 'DD.MM.YYYY' });
 
+      // the rows follow a separator the person chose, not only the one guessed
+      const comma = (await run(env, 'bank_statement.preview', { id, separator: ',' }))['preview']['csv'];
+      expect(comma).toMatchObject({ separator: ',' });
+      expect(comma.rows[0]).not.toEqual(preview['csv'].rows[0]);
+      expect(Math.max(...comma.rows.map((row: string[]) => row.length))).toBeLessThan(Math.max(...preview['csv'].rows.map((row: string[]) => row.length)));
+      expect((await run(env, 'bank_statement.preview', { id, encoding: 'windows-1252' }))['preview']['csv']).toMatchObject({ separator: ';', encoding: 'windows-1252' });
+
       const first = await run(env, 'bank_statement.import', { id, csvMapping: mapping });
       expect(first).toMatchObject({ csvMappingSaved: true, statement: { status: 'imported', format: 'csv', periodFrom: '2025-02-05', periodTo: '2025-02-06', openingBalance: null, closingBalance: null }, counts: { added: 2 } });
       expect((await env.banks.get(account.id))?.csvMapping).toMatchObject({ separator: ';' });

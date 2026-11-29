@@ -168,7 +168,9 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
   const refresh = useRefreshBank();
   const [state, setState] = useState<Step>({ step: 'uploading', progress: 0 });
   const [form, setForm] = useState<MappingForm | undefined>(undefined);
+  const [rereadError, setRereadError] = useState<unknown>(undefined);
   const started = useRef(false);
+  const rereads = useRef(0);
 
   const enterPreview = (statement: Statement, preview: Preview, seenBefore: boolean): void => {
     setForm(preview.csv === null ? undefined : mappingFormFrom(preview.csv));
@@ -199,6 +201,30 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
   }, []);
 
   const problems = form === undefined ? [] : mappingProblems(form);
+  /**
+   * The rows of the preview are cut by the separator and decoded by the encoding. When the person changes either, the server
+   * reads the file again with the choice, so the table shows what the import will read; the roles keep their column.
+   */
+  const changeForm = (next: MappingForm): void => {
+    const previous = form;
+    setForm(next);
+    if (previous === undefined || (previous.separator === next.separator && previous.encoding === next.encoding) || state.step !== 'preview') return;
+    const statementId = state.statement.id;
+    const ticket = ++rereads.current;
+    setRereadError(undefined);
+    void callCommand('bank_statement.preview', { id: statementId, separator: next.separator, encoding: next.encoding }).then(
+      (result) => {
+        if (ticket !== rereads.current || result.preview.csv === null) return;
+        const csv = result.preview.csv;
+        const columns = csv.rows.reduce((most, row) => Math.max(most, row.length), 0);
+        setState((current) => (current.step === 'preview' ? { ...current, preview: result.preview } : current));
+        setForm((current) => (current === undefined ? current : { ...current, roles: Array.from({ length: columns }, (_unused, index) => current.roles[index] ?? 'ignore') }));
+      },
+      (error: unknown) => {
+        if (ticket === rereads.current) setRereadError(error);
+      },
+    );
+  };
   const run = useMutation({
     mutationFn: (statementId: string) => callCommand('bank_statement.import', { id: statementId, ...(form !== undefined && { csvMapping: toCsvMapping(form) }) }),
     onSuccess: async (result) => {
@@ -276,7 +302,8 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
               <span>{t('bankImport.seenBefore')}</span>
             </Alert>
           )}
-          {state.preview.csv === null ? <CamtPreview preview={state.preview} currency={account.currency} /> : form !== undefined && <CsvPreview csv={state.preview.csv} form={form} onChange={setForm} problems={problems} />}
+          {state.preview.csv === null ? <CamtPreview preview={state.preview} currency={account.currency} /> : form !== undefined && <CsvPreview csv={state.preview.csv} form={form} onChange={changeForm} problems={problems} />}
+          {rereadError !== undefined && <ErrorNotice error={rereadError} />}
           <p className="hint">{t('bankImport.startNote', { date: date(account.startDate) })}</p>
           {run.error !== null && (
             <div data-testid="import-error">
