@@ -285,6 +285,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async list(filter) {
       const rows: DocumentSummary[] = [];
+      const words = (filter.search ?? '').toLowerCase().split(/\s+/u).filter(Boolean);
       const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));
       for (const stored of sorted) {
         const payments = await paymentsOf(stored);
@@ -299,6 +300,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.from !== undefined && record.issueDate < filter.from) continue;
         if (filter.to !== undefined && record.issueDate > filter.to) continue;
         if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
+        if (words.length > 0) {
+          const contactName = record.contactSnapshot?.name ?? contactRows.get(record.contactId)?.name ?? '';
+          const texts = [record.number ?? '', contactName, ...stored.lines.map((line) => line.description)].map((text) => text.toLowerCase());
+          if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
+        }
         rows.push({ ...record, status, revision: stored.revisions.length, paidAmount: paidOf(payments) });
         if (rows.length === filter.limit) break;
       }

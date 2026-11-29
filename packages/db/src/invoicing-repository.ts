@@ -679,11 +679,21 @@ export class PgDocumentRepository implements DocumentRepository {
     const from = filter.from === undefined ? sql`` : sql`AND d.issue_date >= ${filter.from}`;
     const to = filter.to === undefined ? sql`` : sql`AND d.issue_date <= ${filter.to}`;
     const after = filter.afterId === undefined ? sql`` : sql`AND d.id < ${filter.afterId}::uuid`;
+    // One condition per word: found in the number, the name of the contact or the description of any line (one query, no extra index).
+    const search = (filter.search ?? '')
+      .split(/\s+/u)
+      .filter((word) => word !== '')
+      .map((word) => {
+        const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+        return sql`AND (d.number ILIKE ${pattern}
+          OR coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id)) ILIKE ${pattern}
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND l.description ILIKE ${pattern}))`;
+      });
     const rows = (
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after}
+        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after} ${sql.join(search, sql` `)}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({ ...toRecord(row), paidAmount: row.paid_amount ?? 0 }));

@@ -347,3 +347,24 @@ describe('the draft editor', () => {
     await waitFor(() => expect(issued).toEqual([{ id: 'inv-1', acknowledgedWarnings: ['w@x'] }]));
   });
 });
+
+describe('the invoice list search', () => {
+  it('asks the server, which also searches the text of the lines, after a short pause', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/invoice.list': (call) => {
+          bodies.push(call.body as Record<string, unknown>);
+          return ok({ documents: [], nextAfterId: null });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/invoices');
+    const field = await screen.findByRole('searchbox', { name: 'Suchen' });
+    await waitFor(() => expect(bodies.length).toBeGreaterThan(0));
+    expect(bodies[0]).not.toHaveProperty('search');
+    await user.type(field, 'Rahmen');
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ search: 'Rahmen', type: 'invoice' }));
+  });
+});
