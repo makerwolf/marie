@@ -62,12 +62,32 @@ export interface NotInSums {
   readonly amount: string;
 }
 
+/** The planned receipts of an open year (only with an account mapping). */
+export interface OpenReceiptYearTotals {
+  readonly year: number;
+  readonly unpaid: number;
+  readonly paid: number;
+  readonly net: string;
+  readonly tax: string;
+}
+
+export interface OpenReceiptCodeTotals {
+  readonly year: number;
+  readonly categoryKey: string;
+  readonly taxCodeKey: string;
+  readonly net: string;
+  readonly tax: string;
+  readonly lines: number;
+}
+
 export interface Totals {
   readonly header: TotalsHeader;
   readonly years: readonly YearTotals[];
   readonly byRate: readonly RateTotals[];
   readonly byAccount: readonly AccountTotals[];
   readonly notInSums: readonly NotInSums[];
+  /** Only with an account mapping. These receipts are planned, not applied: they are in no other block. */
+  readonly openReceipts?: { readonly years: readonly OpenReceiptYearTotals[]; readonly byCode: readonly OpenReceiptCodeTotals[] };
 }
 
 /** Minor units as major units with two decimals, `.` as the separator. */
@@ -132,6 +152,24 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
     .sort((a, b) => (a.year ?? 1e9) - (b.year ?? 1e9) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : 1))
     .map((row) => ({ year: row.year, reason: row.reason, kind: row.kind, count: row.count, amount: row.allKnown ? formatMajor(row.amount) : '' }));
 
+  const openYears = new Map<number, { unpaid: number; paid: number; net: number; tax: number }>();
+  const openCodes = new Map<string, { year: number; categoryKey: string; taxCodeKey: string; sums: Sums }>();
+  for (const receipt of plan.openReceipts) {
+    const row = openYears.get(receipt.planYear) ?? { unpaid: 0, paid: 0, net: 0, tax: 0 };
+    openYears.set(receipt.planYear, row);
+    row[receipt.state] += 1;
+    for (const line of receipt.lines) {
+      row.net += line.net;
+      row.tax += line.tax;
+      const key = `${receipt.planYear}|${line.categoryKey}|${line.taxCodeKey}`;
+      const code = openCodes.get(key) ?? { year: receipt.planYear, categoryKey: line.categoryKey, taxCodeKey: line.taxCodeKey, sums: empty() };
+      openCodes.set(key, code);
+      code.sums.net += line.net;
+      code.sums.tax += line.tax;
+      code.sums.lines += 1;
+    }
+  }
+
   return {
     header: {
       sourceSystem: plan.sourceSystem,
@@ -154,6 +192,14 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
         return { year: row.year, accountNumber: account?.sourceNumber ?? '', accountName: account?.name ?? '', direction: row.direction, net: formatMajor(row.sums.net), tax: formatMajor(row.sums.tax), lines: row.sums.lines };
       }),
     notInSums,
+    ...(plan.accountMapping && {
+      openReceipts: {
+        years: [...openYears.entries()].sort(([a], [b]) => a - b).map(([year, row]) => ({ year, unpaid: row.unpaid, paid: row.paid, net: formatMajor(row.net), tax: formatMajor(row.tax) })),
+        byCode: [...openCodes.values()]
+          .sort((a, b) => a.year - b.year || (a.categoryKey < b.categoryKey ? -1 : a.categoryKey > b.categoryKey ? 1 : a.taxCodeKey < b.taxCodeKey ? -1 : a.taxCodeKey > b.taxCodeKey ? 1 : 0))
+          .map((row) => ({ year: row.year, categoryKey: row.categoryKey, taxCodeKey: row.taxCodeKey, net: formatMajor(row.sums.net), tax: formatMajor(row.sums.tax), lines: row.sums.lines })),
+      },
+    }),
   };
 }
 
@@ -186,6 +232,10 @@ export function totalsToCsv(totals: Totals): string {
   block('by_rate', ['year', 'direction', 'rate_percent', 'net', 'tax', 'lines'], totals.byRate.map((r) => [r.year, r.direction, amount(r.ratePercent), amount(r.net), amount(r.tax), r.lines]));
   block('by_account', ['year', 'account_number', 'account_name', 'direction', 'net', 'tax', 'lines'], totals.byAccount.map((a) => [a.year, a.accountNumber, a.accountName, a.direction, amount(a.net), amount(a.tax), a.lines]));
   block('not_in_sums', ['year', 'reason', 'record_kind', 'count', 'amount'], totals.notInSums.map((n) => [n.year, n.reason, n.kind, n.count, amount(n.amount)]));
+  if (totals.openReceipts !== undefined) {
+    block('open_receipts_planned_not_applied', ['year', 'unpaid', 'paid', 'net', 'tax'], totals.openReceipts.years.map((y) => [y.year, y.unpaid, y.paid, amount(y.net), amount(y.tax)]));
+    block('open_receipts_by_code', ['year', 'category_key', 'tax_code_key', 'net', 'tax', 'lines'], totals.openReceipts.byCode.map((c) => [c.year, c.categoryKey, c.taxCodeKey, amount(c.net), amount(c.tax), c.lines]));
+  }
   return `﻿${rows.join('\r\n')}\r\n`;
 }
 
@@ -195,5 +245,5 @@ export function totalsToJson(totals: Totals): string {
 
 /** Rows of data in all blocks (what the console may say about the file). */
 export function totalsRowCount(totals: Totals): number {
-  return totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length;
+  return totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length + (totals.openReceipts?.years.length ?? 0) + (totals.openReceipts?.byCode.length ?? 0);
 }

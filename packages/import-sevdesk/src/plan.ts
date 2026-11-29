@@ -93,6 +93,102 @@ export interface PlannedEntry {
   readonly payment: { readonly checkAccountId: string; readonly transactionId: string } | null;
 }
 
+/** A payment of an expense voucher that lies in an open year (from the boundary up to before the cut-over). */
+export interface PlannedOpenPayment {
+  readonly date: string;
+  /** Minor units, positive. */
+  readonly amount: number;
+  /** The bank transaction of the payment link and its check account; both `null` for a payment without a usable link. */
+  readonly transactionId: string | null;
+  readonly checkAccountId: string | null;
+}
+
+/**
+ * Why an expense voucher of an open year is not planned as a receipt, whatever the mapping says (ADR-0022, section 3). All
+ * flagged: the document keeps its reason of today (`document_in_open_year`, `document_open_at_boundary`).
+ */
+export type OpenHold =
+  | 'open_receipt_part_payments'
+  | 'open_receipt_negative'
+  | 'open_receipt_zero_total'
+  | 'open_receipt_payment_opposite'
+  | 'open_receipt_payment_unresolved';
+
+export interface OpenCandidateLine {
+  readonly description: string;
+  /** The id of the booking account (accounting type) of the position. */
+  readonly accountingTypeId: string;
+  readonly accountNumber: string | null;
+  readonly accountName: string | null;
+  readonly net: number;
+  readonly tax: number;
+  readonly rateBp: number;
+}
+
+/** The header of a receipt as the closed receipts carry it. */
+export type ReceiptHeader = Omit<PlannedReceipt, 'lines' | 'fileName' | 'relatesTo'>;
+
+/**
+ * An expense voucher that is in scope for an open year: dated in an open year, or dated before the boundary and not paid at
+ * all before it. Built by `buildPlan` from the export alone (no mapping, no country module); `applyAccountMapping` decides
+ * which of them become `openReceipts`. Holds names of the account: it is never printed.
+ */
+export interface OpenCandidate extends ReceiptHeader {
+  /** The open year the receipt belongs to: the year of its date, or the first open year for a document dated before the boundary. */
+  readonly planYear: number;
+  readonly taxType: string;
+  /** The tax set of a voucher of tax type `custom`. */
+  readonly taxSetId: string | null;
+  readonly candidateLines: readonly OpenCandidateLine[];
+  /** The latest of its date and its payments (for the retention of its file). */
+  readonly relatesTo: string;
+  readonly fileName: string | null;
+  /** The finding about its file, flagged if the receipt is planned. */
+  readonly fileProblem: ReasonCode | null;
+  readonly truncated: boolean;
+  /** The valid payments in open years, in date order. */
+  readonly payments: readonly PlannedOpenPayment[];
+  /** Why it cannot be planned whatever the mapping says; `null`: it can. */
+  readonly hold: OpenHold | null;
+}
+
+export interface PlannedOpenReceiptLine {
+  readonly description: string;
+  /** The key of the category in the country's chart template (for example `AT:ea.office_supplies`); part 2 resolves it to the organization's account by its template key. */
+  readonly categoryKey: string;
+  readonly taxCodeKey: string;
+  readonly net: number;
+  readonly tax: number;
+  /** The rate of the source, in basis points. */
+  readonly rateBp: number;
+}
+
+/**
+ * An expense voucher of an open year as an ordinary MARIE receipt (planned, not applied by this version of the runner).
+ * `unpaid`: no payment before the cut-over, it comes in ready. `paid`: exactly one payment that covers the whole document,
+ * it comes in booked on that date.
+ */
+export interface PlannedOpenReceipt extends ReceiptHeader {
+  readonly state: 'unpaid' | 'paid';
+  readonly planYear: number;
+  readonly lines: readonly PlannedOpenReceiptLine[];
+  readonly fileName: string | null;
+  readonly relatesTo: string;
+  /** Empty for `unpaid`; the one payment for `paid`. */
+  readonly payments: readonly PlannedOpenPayment[];
+}
+
+/** What the plan for an open year comes to (counts only). */
+export interface OpenYearPlan {
+  readonly year: number;
+  /** The country module answers for every day of the year in scope. */
+  readonly insideKnowledge: boolean;
+  readonly unpaid: number;
+  readonly paid: number;
+  /** Documents of the year that are left for later, by flagged reason. */
+  readonly notPlanned: Readonly<Record<string, number>>;
+}
+
 /** A check account the person mapped to a bank account of MARIE (see `bank-mapping.ts`). */
 export interface PlannedBankAccount {
   /** The id of the check account in the export; also the source id of the external reference. */
@@ -154,6 +250,13 @@ export interface ImportPlan {
   /** The bank accounts of the mapping (empty without one): their check accounts have no planned account, their payments move the bank's ledger account. */
   readonly bankAccounts: readonly PlannedBankAccount[];
   readonly receipts: readonly PlannedReceipt[];
+  /** Expense vouchers in scope for an open year, before any mapping. Input of `applyAccountMapping`; the runner ignores it. */
+  readonly openCandidates: readonly OpenCandidate[];
+  /** Whether an account mapping was applied (see `applyAccountMapping`); without one open years are counted only. */
+  readonly accountMapping: boolean;
+  /** The planned receipts of open years (empty without an account mapping). The runner ignores them: part 2 applies them. */
+  readonly openReceipts: readonly PlannedOpenReceipt[];
+  readonly openYearPlans: readonly OpenYearPlan[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
   readonly closeYears: readonly number[];
@@ -353,6 +456,21 @@ interface PaymentsOfDocument {
   readonly laterPayments: number;
   /** The document's total is zero: there is nothing to pay. */
   readonly zeroTotal: boolean;
+  /** What became of every payment, for the plan of an open year. */
+  readonly infos: readonly PaymentInfo[];
+}
+
+/** What became of one payment of a document. */
+interface PaymentInfo {
+  readonly outcome: 'imported' | 'open_year' | 'after_cutover' | 'opposite' | 'refused';
+  /** `null` when the date is missing or implausible. */
+  readonly date: string | null;
+  /** Minor units, positive; `null` when unreadable. */
+  readonly amount: number | null;
+  readonly transactionId: string | null;
+  readonly checkAccountId: string | null;
+  /** The payment has a link whose bank transaction and check account are in the export. */
+  readonly resolved: boolean;
 }
 
 /** Problems of one document, kept apart until the document is known to be kept; with year and amount for the totals. */
@@ -525,7 +643,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const total = sumAmounts(open).gross;
     if (total === 0) {
       local.add('document_total_zero', doc.kind);
-      return { entries: result, local, laterPayments: 0, zeroTotal: true };
+      return { entries: result, local, laterPayments: 0, zeroTotal: true, infos: [] };
     }
 
     interface Payment {
@@ -568,7 +686,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const paidAmount = parseMinorUnits(doc.row['paidAmount']);
       const paid = status === PAID || status === PARTLY_PAID || (paidAmount !== null && paidAmount !== 0);
       // An unpaid document has no entry; the caller says why it is not imported (it depends on its date).
-      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false };
+      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false, infos: [] };
       payments.push({
         sourceKind: 'unlinked_payment',
         sourceId: `${doc.kind}:${doc.id}`,
@@ -588,10 +706,22 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       return x < y ? -1 : x > y ? 1 : compareIds(a.payment.sourceId, b.payment.sourceId);
     });
 
+    const infos: PaymentInfo[] = [];
     for (const { payment, checked } of dated) {
       let amount = payment.amount;
       const info = { date: 'date' in checked ? checked.date : null, amount };
+      const noted = (outcome: PaymentInfo['outcome']): void => {
+        infos.push({
+          outcome,
+          date: info.date,
+          amount: amount === null ? null : Math.abs(amount),
+          transactionId: payment.bankTransaction?.transactionId ?? null,
+          checkAccountId: payment.bankTransaction?.checkAccountId ?? null,
+          resolved: payment.bankTransaction !== null,
+        });
+      };
       if (amount === null || amount === 0) {
+        noted('refused');
         local.add('payment_amount_invalid', 'payment', info);
         continue;
       }
@@ -599,39 +729,47 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         // Money leaving the bank pays an expense document, money entering pays a revenue document. The opposite is a refund.
         // What the bank sign is for a document with a negative total is not in the documented structure: not guessed.
         if (total < 0) {
+          noted('refused');
           local.add('payment_negative_total', 'payment', info);
           continue;
         }
         if (Math.sign(amount) !== (doc.sign === 1 ? -1 : 1)) {
+          noted('opposite');
           local.add('payment_opposite_direction', 'payment', info);
           continue;
         }
         amount = Math.abs(amount);
       } else if (Math.sign(amount) !== Math.sign(total)) {
+        noted('refused');
         local.add('payment_amount_invalid', 'payment', info);
         continue;
       }
       if ('reason' in checked) {
+        noted('refused');
         local.add(checked.reason, 'payment', info);
         continue;
       }
       const date = checked.date;
       const parts = takePayment(open, amount);
       if (parts === null) {
+        noted('refused');
         local.add(Math.abs(amount) > Math.abs(sumAmounts(open).gross) ? 'payment_exceeds_document' : 'payment_mixed_sign_partial', 'payment', info);
         continue;
       }
       open = subtractAmounts(open, parts);
       if (date >= cutover) {
+        noted('after_cutover');
         local.add('payment_after_cutover', 'payment', info);
         later += 1;
         continue;
       }
       if (!beforeBoundary(date)) {
+        noted('open_year');
         local.add('payment_in_open_year', 'payment', info);
         later += 1;
         continue;
       }
+      noted('imported');
       if (payment.unresolved) local.add('payment_transaction_unresolved', 'payment');
       const counter = use(payment.counter ?? technical.paymentUnknown);
 
@@ -664,7 +802,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         payment: payment.bankTransaction,
       });
     }
-    return { entries: result, local, laterPayments: later, zeroTotal: false };
+    return { entries: result, local, laterPayments: later, zeroTotal: false, infos };
   }
 
   /**
@@ -713,6 +851,74 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { date: checked.date, positions: parsed.positions, currency };
   }
 
+  /** The header of a receipt from a voucher: texts cut to what MARIE stores (`truncated` says whether anything was cut). */
+  function headerOf(
+    row: Row,
+    issueDate: string,
+    currency: string,
+    direction: 'C' | 'D',
+    positions: readonly ParsedPosition[],
+    supplierName: string | null,
+    documentNumber: string | null,
+    vatId: string | null,
+  ): { readonly header: ReceiptHeader; readonly truncated: boolean } {
+    const totals = sumAmounts(positions.map((position) => position.amounts));
+    const iban = clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34);
+    let truncated = false;
+    const fit = (text: string | null, max: number): string | null => {
+      if (text !== null && [...text].length > max) truncated = true;
+      return clip(text, max);
+    };
+    const header: ReceiptHeader = {
+      sourceId: idOf(row['id']) as string,
+      kind: direction === 'C' ? 'invoice' : 'other',
+      supplierName: fit(supplierName, 300),
+      supplierVatId: fit(vatId, 50),
+      documentNumber: fit(documentNumber, 100),
+      issueDate,
+      dueDate: calendarDate(row['paymentDeadline']),
+      currency,
+      netTotal: totals.net,
+      taxTotal: totals.tax,
+      grossTotal: totals.gross,
+      iban,
+    };
+    return { header, truncated };
+  }
+
+  /** The file of a voucher: its name when it is usable and no other receipt has the same bytes, else why not. */
+  function fileOf(id: string, row: Row): { readonly fileName: string | null; readonly problem: ReasonCode | null } {
+    const exported = data.voucherFiles.get(id);
+    if (exported === undefined) return { fileName: null, problem: idOf(row['document']) !== null ? 'file_not_in_export' : 'file_no_document_reference' };
+    const check = fileChecks.get(id);
+    if (check === undefined || !check.ok) return { fileName: null, problem: check === undefined ? 'file_unreadable' : check.reason };
+    if (seenFiles.has(check.sha256)) return { fileName: null, problem: 'file_content_shared' };
+    seenFiles.add(check.sha256);
+    return { fileName: exported, problem: null };
+  }
+
+  /**
+   * Why an expense voucher of an open year cannot be planned as a receipt whatever the mapping says, from what became of
+   * its payments. Only payments before the cut-over count (one dated on or after it belongs to MARIE's time): the receipt
+   * is `unpaid` without any, `paid` with exactly one that covers the whole document.
+   */
+  function holdOf(total: number, infos: readonly PaymentInfo[], validCount: number): OpenHold | null {
+    if (total < 0) return 'open_receipt_negative';
+    if (total === 0) return 'open_receipt_zero_total';
+    const relevant = infos.filter((info) => info.date === null || info.date < cutover);
+    if (relevant.some((info) => info.outcome === 'opposite')) return 'open_receipt_payment_opposite';
+    if (relevant.some((info) => info.outcome === 'refused')) return 'open_receipt_payment_unresolved';
+    const valid = relevant.filter((info) => info.outcome === 'open_year');
+    if (valid.length !== validCount) return 'open_receipt_payment_unresolved';
+    if (valid.length === 0) return null;
+    if (valid.length > 1) return 'open_receipt_part_payments';
+    const only = valid[0] as PaymentInfo;
+    if (!only.resolved) return 'open_receipt_payment_unresolved';
+    return only.amount !== total ? 'open_receipt_part_payments' : null;
+  }
+
+  /** The expense vouchers in scope for an open year, collected while the vouchers are read; their files are looked at afterwards. */
+  const rawCandidates: Array<Omit<OpenCandidate, 'fileName' | 'fileProblem'>> = [];
   // --- vouchers ----------------------------------------------------------------------------------------------
   const voucherIds = [...vouchers.keys()].sort(compareIds);
   let vouchersConsidered = 0;
@@ -753,8 +959,40 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const issueDate = prepared.date;
     // Imported: a document with a payment before the boundary, and a document with nothing to pay that lies before it.
     if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(issueDate))) {
-      exclude(notImportedReason(issueDate), 'voucher', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+      const reason = notImportedReason(issueDate);
+      const total = sumAmounts(prepared.positions.map((position) => position.amounts)).gross;
+      exclude(reason, 'voucher', prepared.date, total);
       keepPaymentFindings(payments.local, issueDate >= cutover);
+      // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
+      if (direction === 'C' && reason !== 'document_after_cutover') {
+        const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
+        const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
+        const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
+        const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
+        rawCandidates.push({
+          ...built.header,
+          planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
+          taxType: scalarText(row['taxType']) ?? 'unspecified',
+          taxSetId: idOf(row['taxSet']),
+          candidateLines: prepared.positions.map((position, index) => {
+            const typeId = String(position.bucket).split(':')[0] as string;
+            const type = accountingTypes.get(typeId);
+            return {
+              description: clip(position.comment, 300) ?? `Position ${index + 1}`,
+              accountingTypeId: typeId,
+              accountNumber: clip(type?.number ?? null, 100),
+              accountName: clip(type?.name ?? null, 200),
+              net: position.amounts.net,
+              tax: position.amounts.tax,
+              rateBp: position.rateBp,
+            };
+          }),
+          truncated: built.truncated,
+          payments: openPayments,
+          relatesTo,
+          hold: holdOf(total, payments.infos, valid.length),
+        });
+      }
       continue;
     }
     problems.merge(payments.local.problems.list());
@@ -764,7 +1002,6 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     problems.add('position_asset', 'position', prepared.positions.filter((position) => position.asset).length);
 
     // the receipt: the voucher as booked, with every position
-    const totals = sumAmounts(prepared.positions.map((position) => position.amounts));
     const lines: PlannedReceiptLine[] = prepared.positions.map((position, index) => ({
       description: clip(position.comment, 300) ?? `Position ${index + 1}`,
       accountRef: use(doc.accountOf(position)),
@@ -772,49 +1009,15 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       tax: position.amounts.tax,
       rateBp: position.rateBp,
     }));
-    const iban = clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34);
-    let truncated = false;
-    const fit = (text: string | null, max: number): string | null => {
-      if (text !== null && [...text].length > max) truncated = true;
-      return clip(text, max);
-    };
-    const receiptBase = {
-      sourceId: id,
-      kind: direction === 'C' ? ('invoice' as const) : ('other' as const),
-      supplierName: fit(supplierName, 300),
-      supplierVatId: fit(vatId, 50),
-      documentNumber: fit(documentNumber, 100),
-      issueDate,
-      dueDate: calendarDate(row['paymentDeadline']),
-      currency: prepared.currency,
-      netTotal: totals.net,
-      taxTotal: totals.tax,
-      grossTotal: totals.gross,
-      iban,
-      lines,
-    };
-    if (truncated) problems.add('field_truncated', 'voucher');
+    const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
+    if (built.truncated) problems.add('field_truncated', 'voucher');
 
     // the file
-    let fileName: string | null = null;
-    const exported = data.voucherFiles.get(id);
-    const hasReference = idOf(row['document']) !== null;
-    if (exported === undefined) {
-      problems.add(hasReference ? 'file_not_in_export' : 'file_no_document_reference', 'file');
-    } else {
-      const check = fileChecks.get(id);
-      if (check === undefined || !check.ok) {
-        problems.add(check === undefined ? 'file_unreadable' : check.reason, 'file');
-      } else if (seenFiles.has(check.sha256)) {
-        problems.add('file_content_shared', 'file');
-      } else {
-        seenFiles.add(check.sha256);
-        fileName = exported;
-      }
-    }
+    const file = fileOf(id, row);
+    if (file.problem !== null) problems.add(file.problem, 'file');
 
     const latest = [issueDate, ...payments.entries.map((entry) => entry.entryDate)].reduce((a, b) => (a > b ? a : b));
-    receipts.push({ ...receiptBase, fileName, relatesTo: latest });
+    receipts.push({ ...built.header, lines, fileName: file.fileName, relatesTo: latest });
     entries.push(...payments.entries);
   }
 
@@ -886,6 +1089,14 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const openYears = firstOpen === null ? [] : Array.from({ length: Math.max(0, lastOpenYear - firstOpen + 1) }, (_, index) => firstOpen + index);
   for (const year of openYears) if (!years.has(year)) years.set(year, { receipts: 0, receiptsWithFile: 0, entries: 0 });
 
+  // The candidates that belong to an open year, with their files (looked at last, so that no candidate takes a file from a receipt that is imported).
+  const openCandidates: OpenCandidate[] = rawCandidates
+    .filter((candidate) => openYears.includes(candidate.planYear))
+    .map((candidate) => {
+      const file = fileOf(candidate.sourceId, vouchers.get(candidate.sourceId) as Row);
+      return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
+    });
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -896,6 +1107,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     bankMapping: false,
     bankAccounts: [],
     receipts,
+    openCandidates,
+    accountMapping: false,
+    openReceipts: [],
+    openYearPlans: [],
     entries,
     closeYears,
     years: [...years.entries()]

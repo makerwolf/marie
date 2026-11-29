@@ -4,7 +4,7 @@
  * below leave no room for them, and a test runs a fixture full of distinctive values and looks for any of them.
  */
 import { REASONS, type ProblemCount } from './reasons.js';
-import type { ImportPlan, YearSummary } from './plan.js';
+import type { ImportPlan, OpenYearPlan, YearSummary } from './plan.js';
 
 export interface Created {
   readonly created: number;
@@ -62,6 +62,11 @@ export interface ImportReport {
     readonly yearsToClose: readonly number[];
     /** Only with a bank mapping: the check accounts that become bank accounts, and the entries that move the bank's ledger account. */
     readonly bank?: { readonly accounts: number; readonly entries: number };
+    /**
+     * Only with an account mapping: per open year, how many receipts are planned (`unpaid`, `paid`) and how many documents are
+     * left for later, by flagged reason. The plan for open years is not applied yet, also not in an applied report.
+     */
+    readonly openYearPlans?: readonly OpenYearPlan[];
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -96,6 +101,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
       yearsToClose: plan.closeYears,
+      ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
       ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
@@ -123,9 +129,17 @@ export function formatReport(report: ImportReport): string {
   lines.push('  per year:');
   for (const year of planned.years) {
     const later = year.mode === 'open' ? `; left for later: ${year.documentsLater} documents, ${year.paymentsLater} payments` : '';
+    const openLabel = report.planned.openYearPlans === undefined ? 'open (not imported yet)' : 'open (not imported yet; the plan for open years is not applied yet)';
     lines.push(
-      `    ${year.year} ${year.mode === 'closed' ? 'closed' : 'open (not imported yet)'}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries${later}`,
+      `    ${year.year} ${year.mode === 'closed' ? 'closed' : openLabel}: ${year.receipts} receipts (${year.receiptsWithFile} with a file), ${year.entries} entries${later}`,
     );
+  }
+  if (planned.openYearPlans !== undefined) {
+    lines.push('  plan for open years (not applied yet):');
+    for (const year of planned.openYearPlans) {
+      const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(`    ${year.year}: ${year.unpaid + year.paid} receipts planned (${year.unpaid} unpaid, ${year.paid} paid); not planned: ${left.length === 0 ? 'none' : left.join(', ')}`);
+    }
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');

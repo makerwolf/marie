@@ -1,0 +1,38 @@
+/**
+ * The port of the plan for open years (`OpenYearCountry` of `@marie/import-sevdesk`) filled from a country module. The import
+ * package knows no country; this is the one place that reads the module for it (docs/spikes/0017-import-sevdesk-notes.md,
+ * "Open years"). The category identifier is the template key of the chart (`AT:ea.office_supplies`): the organization's account
+ * carries it as `templateKey`, so the apply step finds the real account by it.
+ */
+import type { austria } from '@marie/country-at';
+import type { OpenYearCategory, OpenYearCountry, OpenYearTaxCode } from '@marie/import-sevdesk';
+
+/** A country module (the type of the Austrian one is the interface `CountryModule`). */
+type Module = typeof austria;
+
+export function openYearCountryOf(module: Module): OpenYearCountry {
+  const locale = module.meta.locales[0] as string;
+  return {
+    knowledgeFrom: module.meta.knowledgeFrom,
+    knowledgeUntil: module.meta.knowledgeUntil,
+    taxCodes: (on): readonly OpenYearTaxCode[] =>
+      module.tax.codes(on).map((code) => ({
+        key: code.key,
+        direction: code.direction,
+        rateBp: code.rate,
+        validFrom: code.validFrom,
+        validUntil: code.validUntil ?? null,
+        label: code.labels?.[locale] ?? null,
+      })),
+    // Every scheme of the module: the expense categories of the template do not differ between them for a person who buys.
+    expenseCategories: (on): readonly OpenYearCategory[] => {
+      const found = new Map<string, OpenYearCategory>();
+      for (const scheme of module.taxProfile.schemes()) {
+        for (const account of module.chart.template(scheme.key, on)) {
+          if (account.kind === 'expense' && account.systemRole === undefined && !found.has(account.key)) found.set(account.key, { key: account.key, label: account.labels[locale] ?? null });
+        }
+      }
+      return [...found.values()];
+    },
+  };
+}

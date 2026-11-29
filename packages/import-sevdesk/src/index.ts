@@ -1,8 +1,10 @@
 import { DEFAULT_MAX_FILE_BYTES } from '@marie/files';
+import { applyAccountMapping, accountCombinations, parseAccountMapping, type OpenYearCountry } from './account-mapping.js';
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts, type BankMappingFile } from './bank-mapping.js';
 import { inspectFiles, loadExport } from './export-reader.js';
-import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
+import { buildPlan, PlanOptionsError, type ImportPlan, type PlanOptions } from './plan.js';
 
+export * from './account-mapping.js';
 export * from './allocate.js';
 export * from './bank-mapping.js';
 export * from './decimal.js';
@@ -22,20 +24,35 @@ export interface PlanFromDirectoryOptions extends PlanOptions {
    * throws `BankMappingError`. Without it the plan has no bank accounts and the old bank transactions are not imported.
    */
   readonly bankMapping?: unknown;
+  /**
+   * The content of an account mapping file, parsed (ADR-0022, section 3). Checked against the combinations the expense vouchers
+   * of open years use and against `openYearCountry`; a bad one throws `AccountMappingError`. Needs `openYearCountry`.
+   * Without it open years are counted, as before.
+   */
+  readonly accountMapping?: unknown;
+  /** What the plan for open years needs from the country (a port: this package knows no country). */
+  readonly openYearCountry?: OpenYearCountry;
 }
 
 /** Reads the export directory, looks at its files and builds the plan. Writes nothing, touches no database. */
 export async function planFromDirectory(exportDir: string, options: PlanFromDirectoryOptions): Promise<ImportPlan> {
   const data = await loadExport(exportDir);
   const checks = await inspectFiles(exportDir, data.voucherFiles, options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES);
-  const plan = buildPlan(data, checks, options);
-  if (options.bankMapping === undefined) return plan;
-  const mapping = parseBankMapping(options.bankMapping, summarizeCheckAccounts(data, options.cutover), {
-    until: options.cutover,
-    closedThroughYear: options.closedThroughYear,
-    usedByPayments: checkAccountsUsedBy(plan),
-  });
-  return applyBankMapping(plan, mapping);
+  let plan = buildPlan(data, checks, options);
+  if (options.bankMapping !== undefined) {
+    const mapping = parseBankMapping(options.bankMapping, summarizeCheckAccounts(data, options.cutover), {
+      until: options.cutover,
+      closedThroughYear: options.closedThroughYear,
+      usedByPayments: checkAccountsUsedBy(plan),
+    });
+    plan = applyBankMapping(plan, mapping);
+  }
+  if (options.accountMapping !== undefined) {
+    if (options.openYearCountry === undefined) throw new PlanOptionsError('An account mapping needs a country for the plan of open years.');
+    const mapping = parseAccountMapping(options.accountMapping, accountCombinations(plan, options.openYearCountry), options.openYearCountry, { until: options.cutover, closedThroughYear: options.closedThroughYear });
+    plan = applyAccountMapping(plan, mapping, options.openYearCountry);
+  }
+  return plan;
 }
 
 /** The template of a bank mapping for an export directory: every check account, nothing decided. */

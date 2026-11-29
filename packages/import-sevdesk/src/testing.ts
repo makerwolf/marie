@@ -137,6 +137,8 @@ export class ExportBuilder {
     readonly file?: Uint8Array | 'missing' | null;
     readonly payDate?: string;
     readonly paidAmount?: number;
+    /** The tax set of a voucher of tax type `custom` (an id). */
+    readonly taxSet?: number;
     readonly extra?: Record<string, unknown>;
   }): this {
     const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
@@ -161,6 +163,7 @@ export class ExportBuilder {
       ...(hasDocument && { document: ref(900000 + spec.id, 'Document') }),
       ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
       ...(spec.paidAmount !== undefined && { paidAmount: cents(spec.paidAmount) }),
+      ...(spec.taxSet !== undefined && { taxSet: ref(spec.taxSet, 'TaxSet') }),
       mysteryField: { a: 1 },
       ...spec.extra,
     };
@@ -341,6 +344,50 @@ export function syntheticExport(extend?: (builder: ExportBuilder) => void): Synt
   // a record that the paginated export listed twice
   exported.resources.vouchers.push(structuredClone(exported.resources.vouchers[0]));
   return exported;
+}
+
+/**
+ * An export with one open year: expense vouchers of 2026 for every case of the plan for open years (cut-over 2026-11-30, closed
+ * through 2025; booking accounts 101 and 103 for expenses, 102 for revenue; the bank account 201 and the cash desk 202).
+ * Ids: 7001 unpaid; 7002 paid once in full through 201; 7003 a part payment; 7004 two payments that cover it; 7005 negative;
+ * 7006 custom tax set 55, rate 10, unpaid; 7007 rate 0, unpaid; 7008 paid through the cash desk 202; 7009 paid without a link;
+ * 7010 a payment with the opposite sign; 7011 a revenue voucher; 7012 dated 2025-12-20, unpaid (open at the boundary);
+ * 7013 paid only after the cut-over; 7014 total zero; 7015 paid in full through 201, no file.
+ */
+export function openYearExport(extend?: (builder: ExportBuilder) => void): SyntheticExport {
+  const b = new ExportBuilder();
+  b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Quux Beratung', '4000').accountingType(103, 'Plugh Reisen', '7000');
+  b.checkAccount(201, 'Fixture Bank Alpha', { iban: BANK_IBAN, type: 'online' }).checkAccount(202, 'Fixture Cash Desk');
+  b.transaction(301, 201, '2026-03-10', { amount: -12000 }).transaction(302, 201, '2026-04-02', { amount: -6000 }).transaction(303, 201, '2026-05-04', { amount: -6000 });
+  b.transaction(304, 202, '2026-06-01', { amount: -12000 }).transaction(305, 201, '2026-07-01', { amount: 12000 }).transaction(306, 201, '2026-12-10', { amount: -12000 });
+  b.transaction(307, 201, '2026-08-01', { amount: -12000 }).transaction(308, 201, '2026-01-02', { amount: -100 });
+  const pdf = (salt: string) => samplePdf(salt);
+  const one = { account: 101, rate: 20, net: 10000 };
+  b.voucher({ id: 7001, date: '2026-02-02', status: '100', positions: [one], file: pdf('o7001') });
+  b.voucher({ id: 7002, date: '2026-03-05', positions: [one], file: pdf('o7002') });
+  b.link({ object: 'Voucher', documentId: 7002, transaction: 301, amount: 12000, date: '2026-03-10' });
+  b.voucher({ id: 7003, date: '2026-04-01', status: '750', positions: [one], file: pdf('o7003') });
+  b.link({ object: 'Voucher', documentId: 7003, transaction: 302, amount: 6000, date: '2026-04-02' });
+  b.voucher({ id: 7004, date: '2026-05-01', positions: [one], file: pdf('o7004') });
+  b.link({ object: 'Voucher', documentId: 7004, transaction: 303, amount: 6000, date: '2026-05-04' });
+  b.link({ object: 'Voucher', documentId: 7004, transaction: 302, amount: 6000, date: '2026-05-05' });
+  b.voucher({ id: 7005, date: '2026-05-10', status: '100', positions: [{ account: 101, rate: 20, net: -5000 }], file: pdf('o7005') });
+  b.voucher({ id: 7006, date: '2026-05-20', status: '100', taxSet: 55, positions: [{ account: 103, rate: 10, net: 4000 }], file: pdf('o7006') });
+  b.voucher({ id: 7007, date: '2026-05-21', status: '100', positions: [{ account: 101, rate: 0, net: 3000 }], file: pdf('o7007') });
+  b.voucher({ id: 7008, date: '2026-05-30', positions: [one], file: pdf('o7008') });
+  b.link({ object: 'Voucher', documentId: 7008, transaction: 304, amount: 12000, date: '2026-06-01' });
+  b.voucher({ id: 7009, date: '2026-06-10', positions: [one], file: pdf('o7009'), payDate: '2026-06-12' });
+  b.voucher({ id: 7010, date: '2026-06-20', positions: [one], file: pdf('o7010') });
+  b.link({ object: 'Voucher', documentId: 7010, transaction: 305, amount: 12000, date: '2026-07-01', raw: true });
+  b.voucher({ id: 7011, date: '2026-06-25', direction: 'D', status: '100', positions: [{ account: 102, rate: 20, net: 20000 }], file: pdf('o7011') });
+  b.voucher({ id: 7012, date: '2025-12-20', status: '100', positions: [one], file: pdf('o7012') });
+  b.voucher({ id: 7013, date: '2026-07-10', positions: [one], file: pdf('o7013') });
+  b.link({ object: 'Voucher', documentId: 7013, transaction: 306, amount: 12000, date: '2026-12-10' });
+  b.voucher({ id: 7014, date: '2026-07-15', status: '100', positions: [{ account: 101, rate: 20, net: 0 }], file: pdf('o7014') });
+  b.voucher({ id: 7015, date: '2026-07-20', positions: [one], file: null });
+  b.link({ object: 'Voucher', documentId: 7015, transaction: 307, amount: 12000, date: '2026-08-01' });
+  extend?.(b);
+  return b.build();
 }
 
 export async function writeExport(directory: string, exported: SyntheticExport): Promise<void> {
