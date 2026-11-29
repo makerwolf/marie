@@ -198,6 +198,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   depreciation, double-entry
 
 ### M – Money
+- **Done 2026-11-29:** the overview as the first page: what waits, the VAT
+  position with the unsubmitted periods and their due dates, open and
+  overdue invoices, the year so far ([notes](spikes/0032-overview-notes.md)).
+  Open: the position counts imported years, which have no payments to the
+  tax office (comes with the carry-over); the gross method
 - Dashboard: profit so far, VAT position, open items, "what belongs to the
   tax office"
 - UVA per period with drill-down, internal UVA record, due-date reminder,
