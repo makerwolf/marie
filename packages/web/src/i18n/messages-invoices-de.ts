@@ -431,6 +431,8 @@ export const invoicesDe = {
   'approvals.invoice.total': 'Gesamtbetrag',
   'approvals.invoice.notes': 'Hinweise auf der Rechnung',
   'approvals.invoice.issues': 'Prüfung',
+  'approvals.invoice.acknowledged': 'Vom Agenten als gelesen bestätigte Warnungen',
+  'approvals.invoice.acknowledged.none': 'Der Agent hat keine Warnung bestätigt.',
   'approvals.invoice.canIssue': 'Die Prüfung findet keinen Fehler.',
   'approvals.invoice.cannotIssue': 'Die Prüfung findet Fehler: Das Ausstellen würde scheitern.',
   'approvals.invoice.open': 'Rechnung ansehen',
