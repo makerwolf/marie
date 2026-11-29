@@ -41,7 +41,7 @@ Frequently used official documents:
 | E2 2025 | BMF guide to forms E 1 and E 1a for 2025, version 14.11.2025: <https://formulare.bmf.gv.at/service/formulare/inter-Steuern/pdfd/2025/E2.pdf> |
 | U30a 2026 | BMF guide to the VAT pre-return 2026, version 20.08.2025: <https://formulare.bmf.gv.at/service/formulare/inter-Steuern/pdfd/2026/U30a.pdf> |
 | U1a 2025 | BMF guide to the annual VAT return 2025, version 03.10.2025 (cited by note number) |
-| RK-Erlass 2026 | BMF decree BMF-AV Nr. 2/2026 on single recording, cash registers and receipts: <https://findok.bmf.gv.at/findok/iwg/84/84065/84065.1.pdf> |
+| RK-Erlass 2026 | BMF decree BMF-AV Nr. 175/2026 (29.9.2026; replaces 2/2026 and 122/2026) on single recording, cash registers and receipts: <https://findok.bmf.gv.at/findok/iwg/84/84683/84683.1.pdf> |
 | WKO e-invoice 2026 | WKO brochure of 31.3.2026: <https://www.wko.at/oe/news/e-rechnung-umsatzsteuer-detailinfos-31-3-2026.pdf> |
 | USP | Unternehmensserviceportal, <https://www.usp.gv.at> |
 
@@ -728,10 +728,21 @@ deleted earlier.
 - Independent of these limits: cash transactions are recorded individually,
   also by cash-basis taxpayers, **[L]** RIS BAO § 131 Abs 1 Z 2 lit c, and a
   receipt must be issued for cash payments received. **[L]** RIS BAO § 132a.
-- Whether an invoicing application that records cash payments is itself an
-  "electronic recording system" in this sense was not established. **[?]**
+- The decree, section 3.1.3.3 ("Sonstige Einrichtung"): "Sonstige
+  Einrichtungen wie zB Fakturierungsprogramme, branchenspezifische
+  Softwareprogramme, die der Erfassung der Barumsätze und Rechnungserstellung
+  dienen, müssen ebenso den Vorgaben des § 131b BAO ... entsprechen und
+  gemäß § 132a BAO Belege ausstellen können." **[L]** RK-Erlass 2026, section
+  3.1.3.3.
+- Whether MARIE falls under this (cash only as a payment method, no cash
+  register function, owner below 15 000 / 7 500 Euro) is **open**: the text
+  names programs that serve to record cash sales, and MARIE does not clearly
+  fit, but the text does not exclude it. **[?]** Tax advisor, Q-36 in
+  `docs/TAX_ADVISOR_QUESTIONS.md`.
 
-**MARIE is not a cash register and says so.** MVP: every payment has a
+**MARIE is not a cash register and says so.** This statement alone is no
+safe harbour: section 3.1.3.3 looks at what a program does, not at what it
+is called. MVP: every payment has a
 method (transfer, cash, card on site, other); a monitor shows yearly turnover
 and cash turnover against the two limits and warns early; a simple receipt
 for a cash payment referring to the invoice number can be produced. Cash
