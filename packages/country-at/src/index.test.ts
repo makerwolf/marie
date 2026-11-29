@@ -73,6 +73,7 @@ describe('country module AT: chart template and form lines', () => {
     expect(small.find((a) => a.key === 'AT:ea.revenue_services')?.defaultTaxCode).toBe('AT:vat.exempt.small_business');
     expect(standard.find((a) => a.key === 'AT:ea.revenue_services')?.defaultTaxCode).toBe('AT:vat.standard');
     expect(standard.find((a) => a.key === 'AT:ea.vehicle_costs')?.defaultTaxCode).toBe('AT:vat.input.non_deductible');
+    expect(standard.find((a) => a.key === 'AT:ea.vehicle_costs_zero_emission')?.defaultTaxCode).toBe('AT:vat.standard');
   });
 
   it('maps every system role to a template account and refuses unknown schemes and dates', () => {

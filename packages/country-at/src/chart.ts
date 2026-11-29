@@ -59,7 +59,12 @@ const categories: readonly CategorySpec[] = [
   { key: 'low_value_assets', kind: 'expense', de: 'Geringwertige Wirtschaftsgüter (sofort abgesetzt)', line: '9130', note: '28', tax: TAX_STANDARD },
   { key: 'building_maintenance', kind: 'expense', de: 'Instandhaltung von Betriebsräumen (Gebäude)', line: '9150', note: '33', tax: TAX_STANDARD },
   { key: 'travel', kind: 'expense', de: 'Reisekosten, Fahrtspesen und Kilometergeld', line: '9160', note: '34', tax: TAX_STANDARD },
-  { key: 'vehicle_costs', kind: 'expense', de: 'Kfz-Kosten (tatsächliche Kosten)', line: '9170', note: '36', tax: TAX_NON_DEDUCTIBLE },
+  // Cars and motorcycles with CO2 emissions: no input-tax deduction (§ 12 Abs 2 Z 2 lit a und lit b UStG).
+  { key: 'vehicle_costs', kind: 'expense', de: 'Kfz-Kosten (tatsächliche Kosten, mit CO2-Ausstoß)', line: '9170', note: '36', tax: TAX_NON_DEDUCTIBLE },
+  // Cars and motorcycles with a CO2 value of 0 g/km: § 12 Abs 2 Z 2a UStG makes the input tax deductible
+  // "nach den allgemeinen Vorschriften des § 12" (RIS, Q-31 in docs/spikes/0030). OPEN: further conditions
+  // of Z 2a (cost limits) were not read; nothing here checks them. Not reviewed by a tax advisor.
+  { key: 'vehicle_costs_zero_emission', kind: 'expense', de: 'Kfz-Kosten Elektrofahrzeug (0 g CO2/km)', line: '9170', note: '36', tax: TAX_STANDARD },
   { key: 'rent_leasing', kind: 'expense', de: 'Miete, Pacht und Leasing', line: '9180', note: '37', tax: TAX_STANDARD },
   { key: 'commissions', kind: 'expense', de: 'Provisionen an Dritte', line: '9190', note: '38', tax: TAX_STANDARD },
   { key: 'license_fees', kind: 'expense', de: 'Lizenzgebühren', line: '9190', note: '38', tax: TAX_STANDARD },

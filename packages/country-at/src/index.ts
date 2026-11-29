@@ -212,6 +212,8 @@ const taxCodes: readonly TaxCode[] = [
     // Input tax shown on an invoice that may not be deducted (passenger cars, expenses that
     // are mostly not deductible for income tax). The tax is part of the cost. The rate is the
     // standard rate; other rates on such invoices are an open point (notes, section "Open").
+    // Not for cars and motorcycles with a CO2 value of 0 g/km: § 12 Abs 2 Z 2a UStG is an exception
+    // (deduction under the general rules of § 12; its cost limits are not checked, see Q-31).
     key: 'AT:vat.input.non_deductible',
     labels: { 'de-AT': 'Vorsteuer nicht abziehbar', en: 'Input tax not deductible' },
     direction: 'input',
@@ -219,7 +221,7 @@ const taxCodes: readonly TaxCode[] = [
     rate: 2000,
     inputDeductible: false,
     validFrom: KNOWLEDGE_FROM,
-    source: source26('§ 12 Abs 2 Z 2 lit a und lit b UStG', USTG_URL('12')),
+    source: source26('§ 12 Abs 2 Z 2 lit a und lit b UStG (exception: Z 2a, vehicles with 0 g CO2/km)', USTG_URL('12')),
   },
   {
     // Foreign supplier without a business seat or establishment in Austria, recipient a business:
