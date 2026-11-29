@@ -11,7 +11,7 @@
  * frees the transaction again; `unmatch` removes only the link and leaves the entry.
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment } from '@marie/invoicing';
+import { DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment, recordInvoiceRefund } from '@marie/invoicing';
 import { LEDGER_STORE, entryOutput, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
@@ -137,6 +137,7 @@ function assertActive(account: BankAccount): void {
 }
 
 const matchTarget = z.union([
+  z.object({ invoiceId: id, refund: z.literal(true), amount: positive.optional().describe('Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice).') }).strict(),
   z.object({ invoiceId: id, amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.') }).strict(),
   z.object({ receiptId: id }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
@@ -170,6 +171,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Match a bank transaction to the books: creates or links a journal entry and links it to the transaction. Whatever is created is a DRAFT entry; post it with journal.post. ' +
         'The payment date defaults to the booking date of the transaction. What is "left" of a transaction is its amount less the links that count (an entry that is a draft or posted and not reversed). ' +
         'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
+        '{invoiceId, refund: true, amount?}: money paid back to the customer of a paid or partly paid invoice (a debit only), as invoice.record_refund on the bank account of the transaction, with the refund date as the tax point; the amount defaults to what is left of the transaction. ' +
         '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense needs a debit, a credit note a credit, and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
@@ -186,6 +188,22 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const open = await openTransactionOf(context, input.id);
         const { transaction, bankAccount, remaining } = open;
         const paymentDate = input.paymentDate ?? transaction.bookingDate;
+
+        if ('invoiceId' in target && 'refund' in target) {
+          if (transaction.amount > 0) {
+            throw new BankError('wrong_direction', 'A refund to a customer is money paid out (a debit); this transaction is a credit. Money received for an invoice is matched with {invoiceId}.');
+          }
+          assertActive(bankAccount);
+          const amount = target.amount ?? Math.abs(remaining);
+          if (amount > Math.abs(remaining)) {
+            throw new BankError(
+              'amount_exceeds_remaining',
+              `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
+            );
+          }
+          const refunded = await recordInvoiceRefund(context, countries, { id: target.invoiceId, refundDate: paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id });
+          return { transaction: await linkAndShow(context, transaction, refunded.entry.id, -amount), entry: refunded.entry, warnings: refunded.warnings };
+        }
 
         if ('invoiceId' in target) {
           if (transaction.amount < 0) {

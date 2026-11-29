@@ -31,7 +31,7 @@ export function InvoiceProtocol({ invoiceId }: { invoiceId: string }) {
   const lines: Line[] = [];
   for (const event of history.data?.events ?? []) {
     const key = event.command;
-    const known = ['invoice.draft.create', 'invoice.draft.update', 'invoice.draft.discard', 'invoice.issue', 'invoice.reopen', 'invoice.reopen.cancel', 'invoice.record_payment', 'invoice.cancel'];
+    const known = ['invoice.draft.create', 'invoice.draft.update', 'invoice.draft.discard', 'invoice.issue', 'invoice.reopen', 'invoice.reopen.cancel', 'invoice.record_payment', 'invoice.record_refund', 'invoice.cancel'];
     const revision = event.revision ?? 0;
     const text =
       key === 'invoice.issue' && revision > 1

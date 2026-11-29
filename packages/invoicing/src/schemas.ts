@@ -150,6 +150,7 @@ export const paymentOutput = z.object({
   id,
   journalEntryId: id,
   paymentDate: isoDate,
+  /** Negative: money paid back to the customer (a refund, `invoice.record_refund`). */
   amount: minorUnits,
   role: z.enum(['bank', 'cash']),
   /** The bank account the money went to; null: the account with the system role bank. */

@@ -21,6 +21,7 @@ export type InvoicingErrorCode =
   | 'already_cancelled'
   | 'nothing_to_cancel'
   | 'overpayment'
+  | 'overrefund'
   | 'invalid_payment'
   | 'period_filed'
   | 'foreign_currency_unsupported'

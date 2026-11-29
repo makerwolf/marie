@@ -378,6 +378,17 @@ export const invoicesDe = {
   'payment.state.draft': 'Entwurf, noch nicht gebucht',
   'payment.state.posted': 'Gebucht',
   'payment.state.reversed': 'Storniert',
+  'refund.button': 'Rückzahlung erfassen',
+  'refund.title': 'Rückzahlung erfassen',
+  'refund.date': 'Datum der Rückzahlung',
+  'refund.amount.hint': 'Brutto, wie Sie es zurückgezahlt haben. Höchstens bezahlt: {open}.',
+  'refund.draftNote': 'Daraus entsteht zuerst ein Buchungsentwurf mit negativen Erlösen. Die Umsatzsteuer wird in dem Zeitraum berichtigt, in dem Sie zurückzahlen.',
+  'refund.preview.title': 'Die Buchung der Rückzahlung',
+  'refund.preview.lead': 'Das ist ein Entwurf. Erst mit „Rückzahlung buchen“ wird er festgeschrieben und die Rechnung gilt als entsprechend weniger bezahlt.',
+  'refund.post': 'Rückzahlung buchen',
+  'refund.done.title': 'Rückzahlung gebucht',
+  'refund.done.body': 'Die Rückzahlung ist gebucht, der Stand der Rechnung wurde angepasst.',
+  'error.domain.overrefund': 'Das ist mehr, als auf dieser Rechnung bezahlt (abzüglich schon erfasster Rückzahlungen) ist.',
 
   // --- cancellation
   'cancel.button': 'Stornieren',
@@ -388,7 +399,7 @@ export const invoicesDe = {
   'cancel.confirm': 'Stornobeleg ausstellen',
   'cancel.acknowledgeAndCancel': 'Hinweise zur Kenntnis nehmen und stornieren',
   'cancel.payments.title': 'Es gibt Zahlungen auf dieser Rechnung',
-  'cancel.payments.body': 'Stornieren ist erst möglich, wenn keine Zahlung mehr auf der Rechnung liegt. Reihenfolge: Öffnen Sie jede Zahlung unter „Zahlungen“ im Journal. Eine gebuchte Zahlung stornieren Sie dort, einen Entwurf verwerfen Sie. Danach stornieren Sie die Rechnung.',
+  'cancel.payments.body': 'Stornieren ist erst möglich, wenn keine Zahlung mehr auf der Rechnung liegt. Reihenfolge: Öffnen Sie jede Zahlung unter „Zahlungen“ im Journal. Eine gebuchte Zahlung stornieren Sie dort, einen Entwurf verwerfen Sie. Danach stornieren Sie die Rechnung. Eine bezahlte Rechnung können Sie auch ganz zurückzahlen („Rückzahlung erfassen“ und buchen); danach lässt sie sich stornieren.',
 
   // --- errors of invoices
   'error.domain.overpayment': 'Das ist mehr, als auf dieser Rechnung noch offen ist.',

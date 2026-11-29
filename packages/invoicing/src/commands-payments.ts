@@ -38,10 +38,16 @@ export async function assertPaymentPeriodOpen(context: HandlerContext, countries
   }
 }
 
-/** What is still open on an invoice: the total less the payments that are not reversed (drafts reserve their share). 0 unless issued or partly paid. */
+/** The rows that count against what is open: posted ones (refunds included) and draft payments, which reserve their share. A draft refund makes no room. */
+const countsAsPaid = (payment: Pick<DocumentDetail['payments'][number], 'state' | 'amount'>): boolean => payment.state === 'posted' || (payment.state === 'draft' && payment.amount > 0);
+
+/** The rows a refund can take back: posted ones, less the draft refunds that reserve their share. A draft payment is not paid yet. */
+const countsAsRefundable = (payment: Pick<DocumentDetail['payments'][number], 'state' | 'amount'>): boolean => payment.state === 'posted' || (payment.state === 'draft' && payment.amount < 0);
+
+/** What is still open on an invoice: the total less what is paid net of refunds (draft payments reserve their share). 0 unless issued or partly paid. */
 export function openAmountOf(document: Pick<DocumentDetail, 'status' | 'grossTotal' | 'payments'>): number {
   if (document.status !== 'issued' && document.status !== 'partly_paid') return 0;
-  return document.grossTotal - document.payments.filter((payment) => payment.state !== 'reversed').reduce((sum, payment) => sum + payment.amount, 0);
+  return document.grossTotal - document.payments.filter(countsAsPaid).reduce((sum, payment) => sum + payment.amount, 0);
 }
 
 export interface RecordPaymentInput {
@@ -64,7 +70,7 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
   if (document.status === 'cancelled') throw new InvoicingError('wrong_status', 'The invoice is cancelled.');
   if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (invoice.issue) or restore it (invoice.reopen.cancel) first.');
   if (document.status === 'paid') throw new InvoicingError('overpayment', 'The invoice is paid in full.');
-  const counted = document.payments.filter((payment) => payment.state !== 'reversed');
+  const counted = document.payments.filter(countsAsPaid);
   const reserved = counted.reduce((sum, payment) => sum + payment.amount, 0);
   const open = document.grossTotal - reserved;
   if (input.amount > open) {
@@ -132,6 +138,93 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
   };
 }
 
+export interface RecordRefundInput {
+  readonly id: string;
+  readonly refundDate: string;
+  readonly amount: number;
+  readonly account: 'bank' | 'cash';
+  readonly bankAccountId?: string | undefined;
+}
+
+/**
+ * The logic of `invoice.record_refund` (ADR-0021, section 4): money paid back to the customer of a paid or partly paid
+ * invoice. The amount is split over the lines in proportion to what they were paid (as a payment does), and booked as a
+ * DRAFT entry with negative income lines whose payment date, and so tax point, is the refund date: a change of the
+ * consideration belongs to the period of the change (ADR-0021). The payment row carries a negative amount and allocation.
+ */
+export async function recordInvoiceRefund(context: HandlerContext, countries: CountryRegistry, input: RecordRefundInput) {
+  const document = await requireDocument(context, input.id, { forUpdate: true });
+  if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Refunds are recorded on invoices.');
+  if (document.status !== 'paid' && document.status !== 'partly_paid') {
+    throw new InvoicingError('wrong_status', `A refund is recorded on a paid or partly paid invoice; this one is ${document.status}.`);
+  }
+  const counted = document.payments.filter(countsAsRefundable);
+  const refundable = counted.reduce((sum, payment) => sum + payment.amount, 0);
+  if (input.amount > refundable) {
+    throw new InvoicingError('overrefund', `Only ${refundable} minor units can be paid back on this invoice (paid and posted, less refunds recorded); ${input.amount} is more.`);
+  }
+  const paidLines: Amounts[] = document.lines.map((line) => {
+    const taken = counted.flatMap((payment) => payment.allocation.filter((part) => part.position === line.position));
+    const net = taken.reduce((sum, part) => sum + part.net, 0);
+    const tax = taken.reduce((sum, part) => sum + part.tax, 0);
+    return { net, tax, gross: net + tax };
+  });
+  const parts = takePayment(paidLines, input.amount);
+  if (parts === null) throw new InvoicingError('invalid_payment', 'The refund cannot be split over the lines of the invoice.');
+
+  const allocation: PaymentAllocationLine[] = [];
+  const grouped = new Map<string, BookingLine>();
+  document.lines.forEach((line, index) => {
+    const part = parts[index] as Amounts;
+    if (part.gross === 0) return;
+    allocation.push({ position: line.position, net: -part.net, tax: -part.tax, gross: -part.gross });
+    const key = `${line.accountId}|${line.taxCodeKey}`;
+    const existing = grouped.get(key);
+    grouped.set(key, { accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (existing?.net ?? 0) - part.net, tax: (existing?.tax ?? 0) - part.tax });
+  });
+
+  const organization = await organizationOf(context);
+  const description = `${document.number ?? ''} ${document.contactSnapshot?.name ?? ''}`.trim().slice(0, 480);
+  const plan = await planBooking(
+    context,
+    countries,
+    {
+      kind: 'income_received',
+      paymentDate: input.refundDate,
+      supplyDate: document.serviceTo,
+      paymentRole: input.account,
+      currency: organization.baseCurrency,
+      description: `Refund ${description === '' ? document.id : description}`,
+      lines: [...grouped.values()],
+    },
+    input.bankAccountId,
+  );
+  await assertPaymentPeriodOpen(context, countries, plan.result.lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate])));
+
+  const entry = await context.tx.get(LEDGER_STORE).createDraft({
+    entryDate: plan.result.entryDate,
+    description: plan.result.description,
+    sourceType: 'document',
+    sourceId: document.id,
+    lines: plan.result.lines.map((line) => ({ ...line, documentId: document.id })),
+  });
+  const payment = await context.tx.get(DOCUMENT_STORE).addPayment({
+    documentId: document.id,
+    journalEntryId: entry.id,
+    paymentDate: input.refundDate,
+    amount: -input.amount,
+    role: input.account,
+    bankAccountId: input.bankAccountId ?? null,
+    allocation,
+  });
+  return {
+    document: await toDocumentOutput(context, await requireDocument(context, document.id)),
+    payment: paymentOutput.parse(payment),
+    entry: entryOutput.parse(entry),
+    warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })),
+  };
+}
+
 export function registerPaymentCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -152,6 +245,35 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'journal.draft.discard',
       handler: (input, context) => recordInvoicePayment(context, countries, input),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.record_refund',
+      description:
+        'Record money paid back to the customer of a paid or partly paid invoice (ADR-0021): creates a DRAFT journal entry through the posting policy income_received with NEGATIVE income and VAT lines ' +
+        '(each line takes its share in proportion to what was paid of it) and the money leaving the bank or cash account. The tax point is the refund date: a change of the consideration belongs to the VAT period of the refund ' +
+        '(ADR-0021), so it is allowed even when the period of the original payment was submitted; a refund date in a submitted period is refused. The payment row carries a negative amount. ' +
+        'Post the entry with journal.post: the invoice goes back to partly_paid or issued; an invoice whose payments net to zero can be cancelled. A payment recorded by mistake is reversed (journal.reverse), not refunded. ' +
+        'More than what is paid net of refunds is refused.',
+      input: z.object({
+        id,
+        refundDate: isoDate,
+        amount: z.int().min(1).describe('Minor units, gross, as paid back (a positive number).'),
+        account: z.enum(['bank', 'cash']),
+        bankAccountId: id.optional().describe('Which bank account paid the money back, when there is more than one; only with account "bank". Without it: the account with the system role bank.'),
+      }),
+      output: z.object({
+        document: documentOutput,
+        payment: paymentOutput,
+        entry: entryOutput,
+        warnings: z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() })),
+      }),
+      scope: 'ledger:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: (input, context) => recordInvoiceRefund(context, countries, input),
     }),
   );
 }

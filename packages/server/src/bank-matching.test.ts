@@ -165,6 +165,22 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect((await run(env, 'invoice.get', { id: small['id'] }))['document']['status']).toBe('paid');
     });
 
+    it('a debit is matched to an invoice as a refund: negative entry on the bank account, the invoice goes back; a credit is refused as a refund', async () => {
+      const invoice = await issued(1000_00);
+      const paid = await match((await one({ amount: 1200_00, bookingDate: '2026-05-20' })).id, { invoiceId: invoice['id'] });
+      await post(paid['entry'].id);
+      const out = await one({ amount: -400_00, bookingDate: '2026-06-02' });
+      const credit = await one({ amount: 100_00, bookingDate: '2026-06-02' });
+      expect(await failing('bank_transaction.match', { id: credit.id, target: { invoiceId: invoice['id'], refund: true } })).toMatchObject({ code: 'wrong_direction' });
+      expect(await failing('bank_transaction.match', { id: out.id, target: { invoiceId: invoice['id'], refund: true, amount: 500_00 } })).toMatchObject({ code: 'amount_exceeds_remaining' });
+      const refunded = await match(out.id, { invoiceId: invoice['id'], refund: true });
+      expect(refunded['transaction']).toMatchObject({ state: 'drafted', matchedAmount: -400_00, openAmount: 0 });
+      expect(refunded['entry'].lines.find((l: { accountId: string }) => l.accountId === main.ledgerAccountId)).toMatchObject({ amount: -400_00 });
+      await post(refunded['entry'].id);
+      expect(await view(out.id)).toMatchObject({ state: 'matched' });
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'partly_paid', paidAmount: 800_00 });
+    });
+
     it('takes an explicit amount, refuses more than is left or open, and a debit', async () => {
       const invoice = await issued(1000_00);
       const t = await one({ amount: 500_00, bookingDate: '2026-05-20' });

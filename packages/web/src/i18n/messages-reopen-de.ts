@@ -97,6 +97,7 @@ export const reopenDe = {
   'protocol.event.invoice.reopen': 'Wieder geöffnet (Fassung {revision} wird ersetzt)',
   'protocol.event.invoice.reopen.cancel': 'Fassung {revision} wiederhergestellt, Änderungen verworfen',
   'protocol.event.invoice.record_payment': 'Zahlung erfasst',
+  'protocol.event.invoice.record_refund': 'Rückzahlung erfasst',
   'protocol.event.invoice.cancel': 'Storniert',
   'protocol.event.other': 'Änderung ({command})',
   'protocol.detail.reason': 'Grund: {reason}',
