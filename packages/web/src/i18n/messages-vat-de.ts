@@ -33,6 +33,8 @@ export const vatDe = {
   'vat.state.correction': 'Korrektur begonnen',
   'vat.state.unavailable': 'Nicht verfügbar',
   'vat.state.submittedOn': 'am {date}',
+  'vat.dueOn': 'fällig am {date}',
+  'vat.overdue': 'überfällig',
   'vat.drift': 'Zahlen weichen ab',
   'vat.covered': 'Von einer eingereichten Meldung eines anderen Zeitraums gesperrt',
   'vat.notes.errors': '{count, plural, one {# Fehler} other {# Fehler}}',

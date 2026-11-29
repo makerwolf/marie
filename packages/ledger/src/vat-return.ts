@@ -11,7 +11,7 @@
  * Scope: `ledger:read` (the figures are a view of the ledger).
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FormError, returnPeriodDates, type ReturnPeriod } from '@marie/country-api';
+import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule, type ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
 import { FILING_STORE } from './filing-repository.js';
 import { differences, filingOutput, registerFilingCommands, returnPeriodOf, toFilingLines, toFilingOutput } from './filings.js';
@@ -65,12 +65,25 @@ const periodStateOutput = z.object({
   /** A submitted filing of another, overlapping period covers part of this one (it locks those days). */
   coveredByOther: z.boolean(),
   hasFigures: z.boolean(),
+  /** The last day to submit and pay (ISO date) by the country module's rule for the form; null when the module has none. */
+  dueDate: z.iso.date().nullable(),
   errorCount: z.int(),
   warningCount: z.int(),
   /** The estimate of the amount payable (negative: a credit), minor units; null when there is none. */
   payable: z.int().nullable(),
   unavailable: z.object({ code: z.string(), message: z.string() }).nullable(),
 });
+
+/** The due date of the periodic return of a period; null when the module has no form or no rule for it. */
+function dueDateOf(module: CountryModule, period: ReturnPeriod): string | null {
+  try {
+    const form = module.forms.versions(returnPeriodDates(period).from).find((version) => version.purpose === 'periodic_vat_return');
+    return form === undefined ? null : (module.forms.dueDate(form.formKey, period)?.date ?? null);
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) return null;
+    throw error;
+  }
+}
 
 function periodsOf(year: number, kind: 'month' | 'quarter'): ReturnPeriod[] {
   return kind === 'month'
@@ -103,6 +116,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         const endOfYear = `${input.year}-12-31`;
         const profile = profiles.find((candidate) => candidate.validFrom <= endOfYear && (candidate.validTo === null || endOfYear < candidate.validTo));
         const kind = input.kind ?? (profile?.vatFilingFrequency === 'quarterly' ? 'quarter' : 'month');
+        const module = countries.get((await organizationOf(context)).country);
         const periods = [];
         for (const period of periodsOf(input.year, kind)) {
           const dates = returnPeriodDates(period);
@@ -110,6 +124,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
             period: { kind: period.kind, year: period.year, ...(period.kind === 'month' ? { month: period.month } : { quarter: period.quarter }) },
             from: dates.from,
             to: dates.to,
+            dueDate: dueDateOf(module, period),
           };
           try {
             const result = await computeVatReturn(period, context, countries);

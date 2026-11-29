@@ -14,9 +14,20 @@ export function unavailableText(i18n: ReturnType<typeof useI18n>, reason: { code
   return i18n.has(key) ? i18n.t(key) : reason.message;
 }
 
+/** Today as `YYYY-MM-DD` in the local time zone. */
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** Past its due date and still to be submitted: a period with figures or a prepared return. Nothing booked, unavailable, submitted and corrections are not flagged. */
+export function isOverdue(row: PeriodRow, on: string): boolean {
+  return row.dueDate !== null && row.dueDate < on && (row.state === 'figures' || row.state === 'prepared');
+}
+
 function Row({ row, name }: { row: PeriodRow; name: string }) {
   const i18n = useI18n();
-  const { t, money } = i18n;
+  const { t, money, date } = i18n;
   const { baseCurrency } = useSession().organization;
   const ref = refOf(row.period);
   return (
@@ -24,6 +35,17 @@ function Row({ row, name }: { row: PeriodRow; name: string }) {
       <th scope="row">{name}</th>
       <td>
         <VatState state={row.state} submittedOn={row.filing?.submittedOn ?? null} />
+        {row.dueDate !== null && (
+          <div className="muted">
+            {t('vat.dueOn', { date: date(row.dueDate) })}
+            {isOverdue(row, today()) && (
+              <>
+                {' '}
+                <span className="status status-r-rejected">{t('vat.overdue')}</span>
+              </>
+            )}
+          </div>
+        )}
         {row.differsFromActive === true && (
           <span className={styles['drift']}>
             <Icon name="warning" size={16} /> {t('vat.drift')}

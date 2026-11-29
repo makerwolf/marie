@@ -32,6 +32,8 @@ export const vatEn: Record<keyof typeof vatDe, string> = {
   'vat.state.correction': 'Correction started',
   'vat.state.unavailable': 'Not available',
   'vat.state.submittedOn': 'on {date}',
+  'vat.dueOn': 'due {date}',
+  'vat.overdue': 'overdue',
   'vat.drift': 'Figures differ',
   'vat.covered': 'Locked by a submitted return of another period',
   'vat.notes.errors': '{count, plural, one {# error} other {# errors}}',

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "a030bdf4293fecec";
+export const GENERATED_COMMANDS_VERSION = "2b07b45a3db17df2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6418,6 +6418,7 @@ export interface CommandTypes {
         differsFromActive: boolean | null;
         coveredByOther: boolean;
         hasFigures: boolean;
+        dueDate: string | null;
         errorCount: number;
         warningCount: number;
         payable: number | null;
