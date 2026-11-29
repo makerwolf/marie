@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1e1a2cabc9441f11";
+export const GENERATED_COMMANDS_VERSION = "e5ee149d149e8344";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5206,6 +5206,55 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), what the organization owes the tax office (from the posted VAT accounts; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only. */
+  "overview.get": {
+    input: {
+      on?: string;
+    };
+    output: {
+      on: string;
+      year: number;
+      currency: string;
+      profit: {
+        income: number;
+        expenses: number;
+        result: number;
+        from: string;
+        to: string;
+      };
+      vat: {
+        position: number;
+        periods: {
+          period: {
+            kind: "month" | "quarter";
+            year: number;
+            month?: number;
+            quarter?: number;
+          };
+          from: string;
+          to: string;
+          dueDate: string | null;
+          state: "unavailable" | "empty" | "figures" | "prepared" | "submitted" | "correction";
+          payable: number | null;
+          overdue: boolean;
+        }[];
+      };
+      invoices: {
+        openCount: number;
+        openAmount: number;
+        overdueCount: number;
+        overdueAmount: number;
+        otherCurrencies: number;
+      } | null;
+      todo: {
+        receiptsToReview: number | null;
+        receiptsToBook: number | null;
+        bankOpen: number | null;
+        bankDrafted: number | null;
+        journalDrafts: number;
+      };
+    };
+  };
   /** Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. */
   "receipt.book": {
     input: {
@@ -6648,6 +6697,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_logo.store": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
+  "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },

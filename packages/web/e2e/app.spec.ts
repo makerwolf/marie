@@ -83,7 +83,11 @@ test('first run: account, authenticator, recovery codes, first sign-in, tax sett
   await page.getByRole('radio', { name: /Regelbesteuerung/u }).check();
   await page.getByRole('button', { name: 'Einrichtung abschließen' }).click();
 
-  await expect(page).toHaveURL(/\/journal$/u);
+  // The first page after the set-up is the overview; an empty book has nothing open.
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
+  await expect(page.getByText('Nichts offen.')).toBeVisible();
+  await page.goto('/journal');
   await expect(page.getByRole('heading', { name: 'Journal', level: 1 })).toBeVisible();
   await expect(page.getByTestId('journal-empty')).toContainText('Noch keine Buchungen');
   await captureScreen(page, '06-journal-empty');
@@ -92,7 +96,7 @@ test('first run: account, authenticator, recovery codes, first sign-in, tax sett
 test('shell: navigation, command palette, shortcuts help', async () => {
   await page.goto('/journal');
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
-  for (const name of ['Belege', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
+  for (const name of ['Übersicht', 'Belege', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']) await expect(nav.getByRole('link', { name })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
 
   await nav.getByRole('link', { name: 'Belege' }).click();
@@ -164,7 +168,8 @@ test('sign out; wrong code; right code; recovery code; back to the intended page
   await page.getByRole('button', { name: 'Wiederherstellungscode verwenden' }).click();
   await page.getByLabel('Wiederherstellungscode').fill((recoveryCodes[0] ?? '').toUpperCase());
   await page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(page).toHaveURL(/\/journal$/u);
+  // Without an intended page the sign-in leads to the first page of the app, the overview.
+  await expect(page).toHaveURL(/\/$/u);
 });
 
 test('journal: entries made through the API, with accounts, tax and status', async ({ harness }) => {

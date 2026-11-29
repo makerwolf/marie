@@ -171,7 +171,7 @@ describe('the shell', () => {
     mockApi(signedInRoutes());
     renderApp('/journal');
     const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Belege', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Übersicht', 'Belege', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']);
     expect(within(nav).getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
   });
 

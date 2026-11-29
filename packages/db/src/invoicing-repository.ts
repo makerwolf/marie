@@ -41,6 +41,7 @@ import {
   type OrganizationProfile,
   type OrganizationProfileFields,
   type OrganizationProfileRepository,
+  type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
@@ -646,6 +647,25 @@ export class PgDocumentRepository implements DocumentRepository {
       payments: payments.map(toPayment),
       links: links.map((link) => ({ fromDocumentId: link.from_document_id, toDocumentId: link.to_document_id, relation: link.relation, fromNumber: link.from_number, toNumber: link.to_number })),
     };
+  }
+
+  async openTotals(on: string): Promise<readonly OpenInvoiceTotals[]> {
+    const rows = (
+      await sql<{ currency: string; open_count: string; open_amount: string; overdue_count: string; overdue_amount: string }>`
+        SELECT s.currency,
+          count(*) AS open_count,
+          coalesce(sum(s.open), 0) AS open_amount,
+          count(*) FILTER (WHERE s.due_date < ${on}) AS overdue_count,
+          coalesce(sum(s.open) FILTER (WHERE s.due_date < ${on}), 0) AS overdue_amount
+        FROM (
+          SELECT d.currency, d.due_date,
+            d.gross_total - coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0) AS open
+          FROM document d
+          WHERE d.organization_id = ${this.#organizationId} AND d.type = 'invoice' AND d.status IN ('issued', 'partly_paid')
+        ) s
+        GROUP BY s.currency ORDER BY s.currency`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ currency: row.currency.trim(), openCount: Number(row.open_count), openAmount: Number(row.open_amount), overdueCount: Number(row.overdue_count), overdueAmount: Number(row.overdue_amount) }));
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {

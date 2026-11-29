@@ -2,8 +2,10 @@ import {
   LedgerError,
   balancedPerCurrency,
   type Account,
+  type AccountMovement,
   type DebitTotal,
   type EntryFilter,
+  type EntryStatus,
   type FiscalYear,
   type JournalEntry,
   type JournalEntrySummary,
@@ -238,6 +240,26 @@ export class PgLedgerRepository implements LedgerRepository {
     if (entry === undefined) return undefined;
     const lines = await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute();
     return { ...toSummary(entry), lines: lines.map(toLine) };
+  }
+
+  async accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
+    let query = this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select(['l.account_id', 'l.currency'])
+      .select(sql<string>`sum(l.amount)`.as('balance'))
+      .where('e.status', '=', 'posted')
+      .groupBy(['l.account_id', 'l.currency'])
+      .orderBy('l.account_id')
+      .orderBy('l.currency');
+    if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
+    if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
+    return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: Number(row.balance) }));
+  }
+
+  async countEntries(status: EntryStatus): Promise<number> {
+    const row = await this.#db.selectFrom('journal_entry').select(sql<string>`count(*)`.as('n')).where('status', '=', status).executeTakeFirstOrThrow();
+    return Number(row.n);
   }
 
   async latestTaxedPostedEntryDate(): Promise<string | null> {

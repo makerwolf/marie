@@ -7,6 +7,7 @@ import { mailEn } from './messages-mail-en';
 import { reopenEn } from './messages-reopen-en';
 import { vatEn } from './messages-vat-en';
 import { bankEn } from './messages-bank-en';
+import { overviewEn } from './messages-overview-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -16,6 +17,7 @@ export const en: Record<keyof typeof de, string> = {
   ...receiptsEn,
   ...vatEn,
   ...bankEn,
+  ...overviewEn,
   ...agentsEn,
   ...invoicesEn,
   ...estimatesEn,

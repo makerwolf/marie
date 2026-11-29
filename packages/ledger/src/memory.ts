@@ -16,6 +16,8 @@ import {
   type BankAccountRepository,
   type NewBankAccount,
   type Account,
+  type AccountMovement,
+  type EntryStatus,
   type NewAccount,
   type DebitTotal,
   type EntryFilter,
@@ -195,6 +197,24 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       )
       .slice(0, filter.limit)
       .map(({ lines: _lines, ...summary }) => summary);
+  }
+
+  async accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
+    const sums = new Map<string, AccountMovement>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted') continue;
+      if ((range.from !== undefined && entry.entryDate < range.from) || (range.to !== undefined && entry.entryDate > range.to)) continue;
+      for (const line of entry.lines) {
+        const key = `${line.accountId}|${line.currency}`;
+        const known = sums.get(key);
+        sums.set(key, { accountId: line.accountId, currency: line.currency, balance: (known?.balance ?? 0) + line.amount });
+      }
+    }
+    return [...sums.values()];
+  }
+
+  async countEntries(status: EntryStatus): Promise<number> {
+    return this.#entries.filter((entry) => entry.status === status).length;
   }
 
   async latestTaxedPostedEntryDate(): Promise<string | null> {
