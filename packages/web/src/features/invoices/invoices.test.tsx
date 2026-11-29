@@ -246,7 +246,9 @@ describe('the draft editor', () => {
     const field = await screen.findByLabelText('Rechnungsnummer');
     expect(field).toHaveValue('2026-0001');
     expect(field).toHaveAttribute('readonly');
-    expect(screen.getByText('wird beim Ausstellen vergeben')).toBeInTheDocument();
+    const hint = screen.getByText('wird beim Ausstellen vergeben');
+    expect(field).toHaveAccessibleDescription('wird beim Ausstellen vergeben');
+    expect(hint).toHaveAttribute('id', 'invoice-number-hint');
   });
 
   it('saves by itself after typing, sends only readable rows, and shows the totals the server returned', async () => {

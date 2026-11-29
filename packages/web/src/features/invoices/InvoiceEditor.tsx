@@ -416,10 +416,17 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           )}
         </div>
         <div className={styles['info']} aria-label={t('invoice.info')} role="group">
-          <Field label={t('invoice.number')} hint={initial.reopened ? undefined : t('invoice.number.hint')}>
-            {(aria) => <input className="input" {...aria} readOnly value={initial.reopened ? (initial.number ?? '') : (validation.data?.numberToBe ?? '–')} data-testid="number-to-be" />}
-          </Field>
-          <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setIssue(text)} required readOnly={!canWrite} />
+          <div className={styles['numberRow']}>
+            <Field label={t('invoice.number')}>
+              {(aria) => <input className="input" {...aria} aria-describedby={initial.reopened ? undefined : 'invoice-number-hint'} readOnly value={initial.reopened ? (initial.number ?? '') : (validation.data?.numberToBe ?? '–')} data-testid="number-to-be" />}
+            </Field>
+            <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setIssue(text)} required readOnly={!canWrite} />
+            {!initial.reopened && (
+              <div className="hint" id="invoice-number-hint">
+                {t('invoice.number.hint')}
+              </div>
+            )}
+          </div>
           <div className={styles['serviceBlock']}>
             <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
             <label className="check">
