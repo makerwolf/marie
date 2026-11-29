@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { callCommand, type CommandInput } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { readStored, writeStored } from '../../lib/storage';
 import { ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Field, TextField } from '../../ui/Field';
@@ -34,12 +35,20 @@ interface FormState {
   notes: string;
 }
 
+/** What the person chose last for a new contact (only a convenience: the first contact starts as a business). */
+export const LAST_KIND_KEY = 'marie.contact.lastKind';
+
+function lastKind(): 'company' | 'person' {
+  return readStored(LAST_KIND_KEY) === 'person' ? 'person' : 'company';
+}
+
 const blank = (text: string): string | null => (text.trim() === '' ? null : text.trim());
 
 function initialState(contact: Contact | undefined, defaults: { isCustomer: boolean; isSupplier: boolean }): FormState {
+  const kind = contact?.kind ?? lastKind();
   return {
-    kind: contact?.kind ?? 'company',
-    isBusiness: contact?.isBusiness ?? true,
+    kind,
+    isBusiness: contact?.isBusiness ?? kind === 'company',
     businessTouched: contact !== undefined && contact.isBusiness !== (contact.kind === 'company'),
     name: contact?.name ?? '',
     addressLine1: contact?.addressLine1 ?? '',
@@ -146,7 +155,10 @@ export function ContactForm({
                 name="contact-kind"
                 value={value}
                 checked={state.kind === value}
-                onChange={() => setState((current) => ({ ...current, kind: value, isBusiness: current.businessTouched ? current.isBusiness : value === 'company' }))}
+                onChange={() => {
+                  if (contact === undefined) writeStored(LAST_KIND_KEY, value);
+                  setState((current) => ({ ...current, kind: value, isBusiness: current.businessTouched ? current.isBusiness : value === 'company' }));
+                }}
               />
               <span>{t(`contact.kind.${value}`)}</span>
             </label>
