@@ -281,6 +281,66 @@ test('keyboard only: the overview, a period, the drill-down, prepare, export', a
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
+test('filed in another system: record it, the period is locked and computes nothing, withdraw it', async () => {
+  // A draft with VAT in October that is still waiting to be posted.
+  const draft = await bookReceipt('Oktober Papier', { net: 3000, tax: 600, paymentDate: '2026-10-12', post: false });
+  await page.goto('/vat/month/2026/10');
+  await expect(page.getByRole('heading', { name: 'Oktober 2026', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('prepare')).toBeVisible();
+  await page.getByTestId('record-external').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/sperrt dann den Zeitraum 01\.10\.2026 bis 31\.10\.2026 und berechnet dafür nichts/u)).toBeVisible();
+  await captureScreen(page, '52-vat-record-external-dialog', { fullPage: false });
+  await dialog.getByLabel('Eingereicht am').fill(today());
+  await dialog.getByLabel('Referenz (optional)').fill('FO-ALT-10');
+  await dialog.getByLabel('Notiz (optional)').fill('aus dem alten System');
+  await dialog.getByTestId('confirm-record-external').click();
+
+  // The period shows as filed elsewhere: no figures, no prepare, no export, no correction.
+  await expect(page.getByText('Erfasst. Der Zeitraum ist gesperrt, MARIE berechnet dafür nichts.')).toBeVisible();
+  const card = page.getByTestId('vat-external');
+  await expect(card).toContainText('in einem anderen System eingereicht');
+  await expect(card).toContainText('FO-ALT-10');
+  await expect(page.locator('.status-v-external')).toBeVisible();
+  for (const testId of ['prepare', 'export', 'submit', 'correct', 'vat-lines']) await expect(page.getByTestId(testId)).toHaveCount(0);
+  await expectAccessible(page, 'VAT period filed in another system');
+  await captureScreen(page, '53-vat-period-external');
+
+  // The overview names it and shows no amount.
+  await page.goto('/vat?year=2026');
+  const october = page.getByRole('row', { name: /Oktober 2026/u });
+  await expect(october).toContainText('In anderem System eingereicht');
+  await expect(october).toContainText('Betrag unbekannt');
+
+  // The lock is real, and said where the entry is shown (no "start a correction" for it).
+  const refused = await owner.attempt('journal.post', { id: draft.entryId });
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.code).toBe('period_filed');
+  await page.goto(`/journal/${draft.entryId}`);
+  await expect(page.getByTestId('entry-lock')).toContainText('in einem anderen System eingereicht');
+  await expect(page.getByTestId('entry-lock')).not.toContainText('Korrektur');
+  await captureScreen(page, '54-entry-locked-external');
+
+  // Withdrawing needs a reason; the period is ordinary again and the draft can be posted. First a look at 360 px.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/vat/month/2026/10');
+  await expect(page.getByTestId('vat-external')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page, 'VAT period filed in another system on a phone');
+  await captureScreen(page, 'phone-42-vat-period-external');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByTestId('withdraw-external').click();
+  const withdraw = page.getByRole('dialog');
+  await withdraw.getByTestId('confirm-withdraw-external').click();
+  await expect(withdraw.getByText('Bitte füllen Sie dieses Feld aus.')).toBeVisible();
+  await withdraw.getByLabel('Begründung').fill('Falscher Monat');
+  await withdraw.getByTestId('confirm-withdraw-external').click();
+  await expect(page.getByText('Die Erfassung ist zurückgenommen. Der Zeitraum ist wieder frei.')).toBeVisible();
+  await expect(page.getByTestId('vat-lines')).toBeVisible();
+  await expect(page.getByTestId('record-external')).toBeVisible();
+  expect((await owner.attempt('journal.post', { id: draft.entryId })).status).toBe(200);
+});
+
 test('phone: overview and period at 360 px', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/vat?year=2026');

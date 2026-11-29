@@ -15,7 +15,7 @@ import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule
 import { z } from 'zod';
 import { FILING_STORE } from './filing-repository.js';
 import { differences, filingOutput, registerFilingCommands, returnPeriodOf, toFilingLines, toFilingOutput } from './filings.js';
-import { computeVatReturn, mapFormError, periodInput, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
+import { computeVatReturn, externalFilingOver, filedElsewhereError, mapFormError, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 import { organizationOf } from './tax-profile.js';
 import { TAX_PROFILE_STORE } from './repository.js';
 
@@ -56,10 +56,19 @@ export const periodStateOutput = z.object({
   /**
    * `unavailable`: the figures cannot be computed (see `unavailable`); `empty`: nothing booked; `figures`: booked, nothing stored;
    * `prepared`, `submitted`: a filing of exactly this period; `correction`: a submitted filing of this period was superseded and no
-   * new one exists yet.
+   * new one exists yet; `external`: the person says the period was filed in another system (no figures, no amount, MARIE computes none).
    */
-  state: z.enum(['unavailable', 'empty', 'figures', 'prepared', 'submitted', 'correction']),
-  filing: z.object({ id: z.uuid(), status: z.enum(['prepared', 'submitted', 'superseded']), submittedOn: z.iso.date().nullable(), preparedAt: z.string() }).nullable(),
+  state: z.enum(['unavailable', 'empty', 'figures', 'prepared', 'submitted', 'correction', 'external']),
+  filing: z
+    .object({
+      id: z.uuid(),
+      status: z.enum(['prepared', 'submitted', 'superseded']),
+      /** `external`: recorded as filed in another system; it has no figures. */
+      origin: z.enum(['marie', 'external']),
+      submittedOn: z.iso.date().nullable(),
+      preparedAt: z.string(),
+    })
+    .nullable(),
   /** The live figures differ from the stored ones of `filing` (null without a prepared or submitted filing). */
   differsFromActive: z.boolean().nullable(),
   /** A submitted filing of another, overlapping period covers part of this one (it locks those days). */
@@ -123,6 +132,23 @@ export async function vatPeriodState(period: ReturnPeriod, context: HandlerConte
     dueDate: dueDateOf(country, period),
   };
   try {
+    // A period recorded as filed in another system has no figures: it is shown as that, with no amount and no counts.
+    const { form } = await resolveReturnForm(period, context, countries);
+    const external = await externalFilingOver(form.formKey, dates.from, dates.to, context);
+    if (external !== undefined && external.periodStart === dates.from && external.periodEnd === dates.to) {
+      return {
+        ...base,
+        state: 'external' as const,
+        filing: { id: external.id, status: 'submitted' as const, origin: 'external' as const, submittedOn: external.submittedOn, preparedAt: external.preparedAt },
+        differsFromActive: null,
+        coveredByOther: false,
+        hasFigures: false,
+        errorCount: 0,
+        warningCount: 0,
+        payable: null,
+        unavailable: null,
+      };
+    }
     const result = await computeVatReturn(period, context, countries);
     const all = await context.tx.get(FILING_STORE).overlapping(result.formKey, dates.from, dates.to);
     const exact = all.filter((filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to);
@@ -135,7 +161,7 @@ export async function vatPeriodState(period: ReturnPeriod, context: HandlerConte
     return {
       ...base,
       state: active !== undefined ? (active.status as 'prepared' | 'submitted') : (superseded !== undefined ? ('correction' as const) : hasFigures ? ('figures' as const) : ('empty' as const)),
-      filing: shown === undefined || shown.status === 'discarded' ? null : { id: shown.id, status: shown.status as 'prepared' | 'submitted' | 'superseded', submittedOn: shown.submittedOn, preparedAt: shown.preparedAt },
+      filing: shown === undefined || shown.status === 'discarded' ? null : { id: shown.id, status: shown.status as 'prepared' | 'submitted' | 'superseded', origin: shown.origin, submittedOn: shown.submittedOn, preparedAt: shown.preparedAt },
       differsFromActive: state.differsFromActive,
       coveredByOther,
       hasFigures,
@@ -157,7 +183,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
       description:
         'The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, ' +
         'unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; ' +
-        'whether the live figures differ from the stored ones; a submitted filing of another period that covers it; counts of problems and warnings; ' +
+        'whether the live figures differ from the stored ones; a submitted filing of another period that covers it; a period recorded as filed in another system (state external, no figures); counts of problems and warnings; ' +
         'the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) ' +
         'is listed as unavailable with the reason, not as an error. Read-only.',
       input: z.object({ year: z.int().min(2000).max(2100), kind: z.enum(['month', 'quarter']).optional() }),
@@ -232,6 +258,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
           const filing = await context.tx.get(FILING_STORE).get(input.filingId);
           if (filing === undefined) throw new VatReturnError('filing_not_found', `No filing ${input.filingId}.`);
           if (filing.status === 'discarded') throw new VatReturnError('filing_wrong_status', 'The filing was discarded; export a prepared or submitted one.');
+          if (filing.origin === 'external') throw filedElsewhereError(filing);
           period = returnPeriodOf(filing);
           source = { formKey: filing.formKey, formVersion: filing.formVersion, lines: filing.lines.map((line) => ({ ...line, contributions: [...line.contributions] })), problems: [] };
         } else if (input.period !== undefined) {

@@ -2,7 +2,8 @@
  * What the filing commands need from persistence (docs/DATA_MODEL.md 9). A
  * filing is a stored, immutable snapshot of a computed return: its lines and
  * the journal lines behind every figure. Only its status moves, along
- * `prepared -> submitted | discarded` and `submitted -> superseded`.
+ * `prepared -> submitted | discarded` and `submitted -> superseded`; an external filing (a period filed in
+ * another system) is born `submitted` and can only be withdrawn (`submitted -> discarded`).
  *
  * The database package implements the interface inside a transaction;
  * `memory.ts` implements it for fast tests.
@@ -12,6 +13,11 @@ import type { Contribution } from './report-lines.js';
 
 export type FilingStatus = 'prepared' | 'submitted' | 'superseded' | 'discarded';
 export type FilingPeriodKind = 'month' | 'quarter';
+/**
+ * Where a filing comes from: `marie` computed it; `external` is a period the person says was filed in another system
+ * (ADR-0022 section 4). An external filing is `submitted` (or, once withdrawn, `discarded`), has no lines and no figures.
+ */
+export type FilingOrigin = 'marie' | 'external';
 
 /** Who did it: the type and id of the actor of the command. */
 export interface FilingActor {
@@ -67,6 +73,7 @@ export interface Filing {
   readonly periodStart: string;
   readonly periodEnd: string;
   readonly status: FilingStatus;
+  readonly origin: FilingOrigin;
   readonly preparedAt: string;
   readonly preparedBy: FilingActor;
   /** The date the return was submitted to the authority, as the user says. */
@@ -79,6 +86,10 @@ export interface Filing {
   readonly discardedAt: string | null;
   /** The superseded filing this one corrects. */
   readonly correctsFilingId: string | null;
+  /** What the person wrote when recording a period as filed elsewhere; null for a filing of MARIE. */
+  readonly note: string | null;
+  /** Why the record of a period filed elsewhere was withdrawn; null otherwise. */
+  readonly withdrawnReason: string | null;
 }
 
 export interface FilingDetail extends Filing {
@@ -98,6 +109,19 @@ export interface NewFiling {
   readonly summary: readonly FilingSummaryItem[];
   readonly diagnostics: FilingDiagnostics;
   readonly correctsFilingId: string | null;
+  readonly actor: FilingActor;
+}
+
+/** A period the person says was filed in another system: stored as `submitted`, without lines. */
+export interface NewExternalFiling {
+  readonly formKey: string;
+  readonly formVersion: string;
+  readonly periodKind: FilingPeriodKind;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly submittedOn: string;
+  readonly reference?: string | undefined;
+  readonly note?: string | undefined;
   readonly actor: FilingActor;
 }
 
@@ -124,6 +148,8 @@ export interface FilingRepository {
   lockLedger(): Promise<void>;
   /** Stores the snapshot as a `prepared` filing. */
   create(input: NewFiling): Promise<FilingDetail>;
+  /** Stores a period filed in another system as a `submitted` filing of origin `external`: no lines, no figures. It locks the period. */
+  createExternal(input: NewExternalFiling): Promise<Filing>;
   /** `forUpdate` locks the filing row until the unit of work ends. */
   get(id: string, options?: { readonly forUpdate?: boolean }): Promise<FilingDetail | undefined>;
   /** Without lines, oldest first. */
@@ -134,8 +160,10 @@ export interface FilingRepository {
   discard(id: string): Promise<Filing>;
   /** `prepared -> submitted`. */
   markSubmitted(id: string, input: { submittedOn: string; reference?: string | undefined; actor: FilingActor }): Promise<Filing>;
-  /** `submitted -> superseded`: unlocks the period. */
+  /** `submitted -> superseded`: unlocks the period. Never for an external filing. */
   supersede(id: string): Promise<Filing>;
+  /** `submitted -> discarded` for an external filing, with the reason: unlocks the period. */
+  withdrawExternal(id: string, reason: string): Promise<Filing>;
 }
 
 export const FILING_STORE = storeKey<FilingRepository>('filing');

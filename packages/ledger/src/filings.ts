@@ -6,6 +6,10 @@
  *   prepared --mark_submitted--> submitted --start_correction--> superseded
  *      \--prepare again / discard--> discarded
  *
+ * A period the person says was filed in another system (ADR-0022 section 4) is recorded by `vat_return.record_external` as a
+ * filing of origin `external`: `submitted`, no lines, no figures. It locks its period like any submitted filing, MARIE computes
+ * nothing for it, and the record can only be withdrawn (`vat_return.withdraw_external`).
+ *
  * `vat_return.prepare` stores the computed return (the figures, the journal
  * lines behind each one) as a `prepared` filing. `vat_return.mark_submitted`
  * recomputes the period under the ledger lock, refuses when the figures differ
@@ -32,7 +36,7 @@ import {
   type FilingRepository,
   type FilingSummaryItem,
 } from './filing-repository.js';
-import { computeVatReturn, periodInput, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
+import { computeVatReturn, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -44,6 +48,8 @@ export const filingOutput = z.object({
   formVersion: z.string(),
   period: z.object({ kind: z.enum(['month', 'quarter']), from: isoDate, to: isoDate }),
   status: z.enum(['prepared', 'submitted', 'superseded', 'discarded']),
+  /** `marie`: computed by MARIE. `external`: the person says it was filed in another system; it has no lines and no figures. */
+  origin: z.enum(['marie', 'external']),
   preparedAt: z.string(),
   preparedBy: actorOutput,
   /** The date the user says the return was submitted. */
@@ -55,6 +61,10 @@ export const filingOutput = z.object({
   discardedAt: z.string().nullable(),
   /** The superseded filing this one corrects. */
   correctsFilingId: id.nullable(),
+  /** What the person wrote when recording a period as filed elsewhere. */
+  note: z.string().nullable(),
+  /** Why the record of a period filed elsewhere was withdrawn. */
+  withdrawnReason: z.string().nullable(),
 });
 
 export const filingDetailOutput = filingOutput.extend({
@@ -72,6 +82,7 @@ export function toFilingOutput(filing: Filing): z.output<typeof filingOutput> {
     formVersion: filing.formVersion,
     period: { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd },
     status: filing.status,
+    origin: filing.origin,
     preparedAt: filing.preparedAt,
     preparedBy: filing.preparedBy,
     submittedOn: filing.submittedOn,
@@ -81,6 +92,8 @@ export function toFilingOutput(filing: Filing): z.output<typeof filingOutput> {
     supersededAt: filing.supersededAt,
     discardedAt: filing.discardedAt,
     correctsFilingId: filing.correctsFilingId,
+    note: filing.note,
+    withdrawnReason: filing.withdrawnReason,
   });
 }
 
@@ -183,6 +196,16 @@ function filings(context: HandlerContext): FilingRepository {
   return context.tx.get(FILING_STORE);
 }
 
+/** How a correction of a period filed in another system works is an open point of ADR-0022; until it is decided MARIE refuses. */
+function assertNotExternal(filing: Pick<Filing, 'origin' | 'periodStart' | 'periodEnd' | 'submittedOn'>): void {
+  if (filing.origin === 'external') {
+    throw new VatReturnError(
+      'correction_of_external_not_supported',
+      `The period ${filing.periodStart} to ${filing.periodEnd} was filed in another system on ${filing.submittedOn ?? 'an unknown date'}; MARIE does not support a correction of such a period yet. Correct it in the system where it was filed. If the record is wrong, withdraw it with vat_return.withdraw_external.`,
+    );
+  }
+}
+
 function describePeriod(filing: Pick<Filing, 'formKey' | 'periodStart' | 'periodEnd'>): string {
   return `${filing.formKey} ${filing.periodStart} to ${filing.periodEnd}`;
 }
@@ -236,6 +259,45 @@ async function checkSubmittable(
     );
   }
   return filing;
+}
+
+const recordExternalInput = z.object({
+  period: periodInput,
+  submittedOn: isoDate.describe('The date the return was submitted in the other system; after the end of its period, not in the future.'),
+  reference: z.string().min(1).max(200).optional().describe('The reference the authority gave, if any.'),
+  note: z.string().min(1).max(2000).optional().describe('A note of your own, for example which system it was filed from.'),
+});
+
+/**
+ * The checks of `vat_return.record_external`, shared with its preview: the country module answers for the period, the date is
+ * plausible, and no live filing (prepared or submitted, of MARIE or external) covers any day of the period.
+ */
+async function checkRecordable(input: z.output<typeof recordExternalInput>, context: HandlerContext, countries: CountryRegistry) {
+  const { form, dates } = await resolveReturnForm(input.period, context, countries);
+  if (input.submittedOn <= dates.to) {
+    throw new VatReturnError('invalid_submission_date', `A return for ${dates.from} to ${dates.to} cannot have been submitted on ${input.submittedOn}: the period was not over.`);
+  }
+  if (input.submittedOn > latestSubmissionDate(context.now)) {
+    throw new VatReturnError('invalid_submission_date', `The submission date ${input.submittedOn} lies in the future.`);
+  }
+  const live = (await filings(context).overlapping(form.formKey, dates.from, dates.to)).find((other) => other.status === 'prepared' || other.status === 'submitted');
+  if (live !== undefined) {
+    throw new VatReturnError(
+      'period_already_filed',
+      live.status === 'prepared'
+        ? `The period overlaps the prepared filing ${live.id} (${describePeriod(live)}); discard it first.`
+        : `The period overlaps the submitted filing ${live.id} (${describePeriod(live)}${live.origin === 'external' ? ', filed in another system' : ''}); a period has one filing.`,
+    );
+  }
+  return { form, dates };
+}
+
+function assertWithdrawable(filing: FilingDetail | undefined, filingId: string): asserts filing is FilingDetail {
+  if (filing === undefined) throw new VatReturnError('filing_not_found', `No filing ${filingId}.`);
+  if (filing.origin !== 'external') {
+    throw new VatReturnError('filing_wrong_status', 'This filing was computed by MARIE; only the record of a period filed in another system can be withdrawn. Use vat_return.start_correction for a filing of MARIE.');
+  }
+  if (filing.status !== 'submitted') throw new VatReturnError('filing_wrong_status', `The record is ${filing.status}; only a record that still stands can be withdrawn.`);
 }
 
 export function registerFilingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -370,13 +432,89 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
         const filing = await repository.get(filingId, { forUpdate: true });
         if (filing === undefined) throw new VatReturnError('filing_not_found', `No filing ${filingId}.`);
         if (filing.status !== 'submitted') throw new VatReturnError('filing_wrong_status', `The filing is ${filing.status}; only a submitted filing can be corrected.`);
+        assertNotExternal(filing);
         return toFilingOutput(await repository.supersede(filingId));
       },
       preview: async ({ filingId }, context) => {
         const filing = await filings(context).get(filingId);
         if (filing === undefined) throw new VatReturnError('filing_not_found', `No filing ${filingId}.`);
         if (filing.status !== 'submitted') throw new VatReturnError('filing_wrong_status', `The filing is ${filing.status}; only a submitted filing can be corrected.`);
+        assertNotExternal(filing);
         return { wouldSupersede: toFilingOutput(filing), unlocksPeriod: { from: filing.periodStart, to: filing.periodEnd } };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'vat_return.record_external',
+      description:
+        'Record that the return of a calendar month or quarter was already filed in another system (the old system of an import). ' +
+        'MARIE stores it as a submitted filing without lines and without figures, trusts your word, and locks the period like any submitted ' +
+        'filing: no entry with a tax line can be posted or reversed there. MARIE then computes no figures, prepares no filing, exports nothing ' +
+        'and starts no correction for that period. Refused when a prepared or submitted filing covers any day of the period, and for periods ' +
+        'the country module does not know. Irreversible in the sense of vat_return.mark_submitted: needs a human when called by an agent; ' +
+        'a wrong record is withdrawn with vat_return.withdraw_external. Nothing is sent to an authority.',
+      input: recordExternalInput,
+      output: filingOutput,
+      scope: 'filings:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const repository = filings(context);
+        // First: from here until the unit of work ends no entry can be posted into this organization's ledger.
+        await repository.lockLedger();
+        const { form, dates } = await checkRecordable(input, context, countries);
+        return toFilingOutput(
+          await repository.createExternal({
+            formKey: form.formKey,
+            formVersion: form.version,
+            periodKind: input.period.kind,
+            periodStart: dates.from,
+            periodEnd: dates.to,
+            submittedOn: input.submittedOn,
+            reference: input.reference,
+            note: input.note,
+            actor: { type: context.actor.type, id: context.actor.id },
+          }),
+        );
+      },
+      // Read-only: what would be locked. Throws when recording would fail.
+      preview: async (input, context) => {
+        const { form, dates } = await checkRecordable(input, context, countries);
+        return {
+          wouldRecord: { formKey: form.formKey, formVersion: form.version, period: { kind: input.period.kind, from: dates.from, to: dates.to } },
+          submittedOn: input.submittedOn,
+          reference: input.reference ?? null,
+          note: input.note ?? null,
+          figures: 'none: MARIE does not know what was filed',
+          locksPeriod: { from: dates.from, to: dates.to },
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'vat_return.withdraw_external',
+      description:
+        'Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; ' +
+        'afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with ' +
+        'vat_return.start_correction). Irreversible: needs a human when called by an agent.',
+      input: z.object({ filingId: id, reason: z.string().min(1).max(2000).describe('Why the record is withdrawn.') }),
+      output: filingOutput,
+      scope: 'filings:write',
+      risk: 'irreversible',
+      handler: async ({ filingId, reason }, context) => {
+        const repository = filings(context);
+        await repository.lockLedger();
+        const filing = await repository.get(filingId, { forUpdate: true });
+        assertWithdrawable(filing, filingId);
+        return toFilingOutput(await repository.withdrawExternal(filingId, reason));
+      },
+      preview: async ({ filingId, reason }, context) => {
+        const filing = await filings(context).get(filingId);
+        assertWithdrawable(filing, filingId);
+        return { wouldWithdraw: toFilingOutput(filing), reason, unlocksPeriod: { from: filing.periodStart, to: filing.periodEnd } };
       },
     }),
   );

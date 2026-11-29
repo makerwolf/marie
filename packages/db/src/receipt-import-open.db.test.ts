@@ -133,7 +133,8 @@ describe.skipIf(!databaseTestsEnabled)('migration 0025 on a database with data i
       // before: an origin import receipt can only be imported
       await expect(client.query(`UPDATE receipt SET status = 'needs_review' WHERE id = $1`, [(await insertReceipt(client, orgId, 'import'))])).rejects.toThrow(/receipt_frozen/);
 
-      expect((await migrate({ connectionString: t.ownerUrl })).applied).toEqual(['0025_import_open_receipts.sql']);
+      // Later migrations may follow; the one under test is the first to apply.
+      expect((await migrate({ connectionString: t.ownerUrl })).applied[0]).toBe('0025_import_open_receipts.sql');
 
       const states = (await t.admin.query(`SELECT id, status, origin FROM receipt WHERE id = ANY($1) ORDER BY id`, [[frozen, inReview, ready, rejected]])).rows;
       const byId = Object.fromEntries(states.map((row) => [row.id, row]));

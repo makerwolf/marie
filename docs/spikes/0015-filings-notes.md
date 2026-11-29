@@ -178,3 +178,91 @@ keeps the lock unchanged and moves the decision into the tax point:
   point and is refused in a submitted period until `vat_return.start_correction`.
   Its description now says so.
 - Still open: the filing route for errors found after the due date (Q-19).
+
+## Update 2026-11-30: periods filed in another system (ADR-0022, section 4)
+
+A person who moves to MARIE during a year has already filed some periods of
+that year from the old system. The import brings the receipts of that year in
+as ordinary entries; the old system does not export what was filed. So the
+person says it, and MARIE records it.
+
+What was built (migration `0026_filing_external.sql`):
+
+- **`vat_return.record_external`** (scope `filings:write`, risk `irreversible`
+  like `mark_submitted`, with a preview): a calendar month or quarter, the date
+  it was submitted (after the end of the period, not in the future), an optional
+  reference and note. It stores a filing with `origin = 'external'`, status
+  `submitted`, no lines, no sources, an empty summary, and the form key and
+  version the country module gives for the period. Refused with
+  `period_already_filed` when a prepared or submitted filing (of MARIE or
+  external) overlaps any day of the period, with `outside_knowledge` or
+  `no_vat_return_form` when the module does not answer, with
+  `imported_year` for a year imported as closed, with `invalid_submission_date`.
+- **`vat_return.withdraw_external`** (same scope and risk, with a preview): sets
+  an external filing to `discarded` with a reason. The record stays stored and
+  audited; the period is ordinary again. It never works on a filing of MARIE
+  (`filing_wrong_status`).
+- **Database rules.** `filing.origin` (`marie` default, `external`),
+  `external_note`, `withdrawn_reason`. The check `filing_status_fields` has a
+  branch per origin: an external filing is `submitted` (or `discarded` with a
+  reason), never `prepared`, never `superseded`, corrects nothing. Lines and
+  sources cannot be added to it (`filing_snapshot_guard`). The guard inserts it
+  as `submitted` by the actor of the transaction under the ledger lock, refuses
+  an overlap with a submitted filing, and allows only
+  `submitted -> discarded` afterwards. Filings of MARIE behave as before; the
+  migration was tested on a database that holds filings of every status.
+- **The lock** `period_filed` looks at the status only, so an external filing
+  locks exactly like a submitted one of MARIE (database trigger, ledger
+  repository twin, invoice payments). The message for an external filing says
+  the period was filed in another system on that date and does not mention a
+  correction or claim that MARIE computed the return.
+- **No figures from MARIE.** `vat_return.compute`, `prepare` and `export` (by
+  period or by filing id) for a period that an external filing covers (also a
+  quarter that holds a recorded month) are refused with `filed_elsewhere`; the
+  message names the date. `vat_return.periods` shows such a period with state
+  `external`, no amount (`payable` null), no counts; a period of the other kind
+  that overlaps it is `unavailable` with `filed_elsewhere`. `vat_return.start_correction`
+  on an external filing is refused with `correction_of_external_not_supported`.
+- **Warning before the cut-over.** `vat_return.compute` and `prepare` add the
+  warning `period_before_cutover` (a warning, stored in the diagnostics of a
+  prepared filing) when a completed import run exists whose cut-over date is
+  after the start of the period and whose `closed_through_year` is before the
+  year of the period (or null). Only what the run already stores is used. The
+  warning says the figures hold only what was taken over from the old system
+  and booked in MARIE, and points at `record_external`.
+- **Screens** (German and English): the VAT overview shows "filed in another
+  system" with the date and "amount not known"; a period without a filing offers
+  "record as filed in another system" (date, reference, note, and the sentence
+  that MARIE then locks the period and computes nothing); an external period
+  shows what was recorded and offers only "withdraw the record" with a reason;
+  the entry lock says the period was filed in another system. The approvals
+  previews of both commands are shown in words.
+
+Rules and limits:
+
+- MARIE trusts the person's word. It cannot check that the period was filed, on
+  that date, or that it was filed in full. Nothing here was reviewed by a tax
+  advisor.
+- An external filing has no amount: nowhere in MARIE is a figure shown for it
+  (never a zero), and it feeds no estimate.
+- A period that starts before the cut-over and is not recorded still computes
+  from what MARIE holds; the warning is the only guard.
+
+Open points:
+
+1. **A correction of a period filed in another system.** Today it is refused
+   (`correction_of_external_not_supported`); the person corrects it where it was
+   filed and, if the record is wrong, withdraws it. How a correction works for
+   such a period (what MARIE would prepare, with which figures, against which
+   earlier return) is an open point of ADR-0022 and is built for nothing yet.
+2. **A booking that arrives late for such a period.** The lock refuses it. Whether
+   [ADR-0021](../adr/0021-tax-period-of-corrections.md) applies unchanged (a
+   refund or credit note takes its own date) is not decided; the person withdraws
+   the record or books with another date.
+3. **Trust.** The record is the person's statement. A wrong record locks a period
+   that was not filed; a missing record lets MARIE compute and file a period a
+   second time. The warning for periods before the cut-over is meant to catch the
+   second case, only for years of an import run.
+4. A quarter and its months cannot both be recorded (one period has one filing);
+   a person who filed months must record months.
+

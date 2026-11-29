@@ -178,6 +178,10 @@ export interface FilingTable {
   period_start: string;
   period_end: string;
   status: Generated<'prepared' | 'submitted' | 'superseded' | 'discarded'>;
+  /** `external`: the person says the period was filed in another system (0026); no lines. */
+  origin: Generated<'marie' | 'external'>;
+  external_note: string | null;
+  withdrawn_reason: string | null;
   prepared_at: Created;
   prepared_by_actor_type: string;
   prepared_by_actor_id: string;

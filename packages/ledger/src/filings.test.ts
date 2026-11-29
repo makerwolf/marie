@@ -20,7 +20,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBookingCommands } from './booking.js';
 import { registerLedgerCommands } from './commands.js';
 import { FILING_STORE } from './filing-repository.js';
-import { InMemoryFilingRepository, InMemoryLedgerRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository } from './memory.js';
+import { IMPORT_STORE } from './imports.js';
+import { InMemoryFilingRepository, InMemoryImportRepository, InMemoryLedgerRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository } from './memory.js';
 import { LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { registerTaxProfileCommands } from './tax-profile.js';
 import { registerVatReturnCommands } from './vat-return.js';
@@ -89,6 +90,7 @@ function setup() {
   const filings = new InMemoryFilingRepository();
   const ledger = new InMemoryLedgerRepository(filings);
   const profiles = new InMemoryTaxProfileRepository();
+  const imports = new InMemoryImportRepository();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
       work({
@@ -98,6 +100,7 @@ function setup() {
           [LEDGER_STORE, ledger],
           [FILING_STORE, filings],
           [TAX_PROFILE_STORE, profiles],
+          [IMPORT_STORE, imports],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
         ]),
         newId: () => crypto.randomUUID(),
@@ -112,7 +115,7 @@ function setup() {
   registerVatReturnCommands(registry, countries);
   registerTaxProfileCommands(registry, countries);
   registerBookingCommands(registry, countries);
-  return { ledger, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
+  return { ledger, imports, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -523,6 +526,197 @@ describe('filings (in memory, toy country)', () => {
       expect(month['period']).toEqual({ kind: 'month', from: '2026-07-01', to: '2026-07-31' });
       expect(quarter['period']).toEqual({ kind: 'quarter', from: '2026-07-01', to: '2026-09-30' });
       expect((await run(env, 'vat_return.export', { filingId: quarter['id'], taxNumber: '123456789' }))['fileName']).toBe('RET-2026.txt');
+    });
+  });
+  describe('a period filed in another system (ADR-0022 section 4)', () => {
+    const record = (period: unknown = july, extra: Record<string, unknown> = {}) => run(env, 'vat_return.record_external', { period, submittedOn: '2026-08-12', ...extra });
+
+    it('is registered with the scope and the risk of marking as submitted, and a preview', () => {
+      expect(env.registry.problems()).toEqual([]);
+      for (const name of ['vat_return.record_external', 'vat_return.withdraw_external']) {
+        expect(env.registry.get(name)?.scope).toBe('filings:write');
+        expect(env.registry.get(name)?.risk).toBe('irreversible');
+        expect(env.registry.get(name)?.preview).toBeTypeOf('function');
+      }
+    });
+
+    it('records a period as a submitted filing without lines and figures, with the form of the module', async () => {
+      const filing = await record(july, { reference: 'FO-1', note: 'from the old system' });
+      expect(filing).toMatchObject({
+        origin: 'external',
+        status: 'submitted',
+        formKey: FORM,
+        formVersion: '1',
+        period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' },
+        submittedOn: '2026-08-12',
+        submissionReference: 'FO-1',
+        note: 'from the old system',
+        withdrawnReason: null,
+        correctsFilingId: null,
+        markedSubmittedBy: { type: 'user', id: 'u1' },
+      });
+      const stored = await run(env, 'vat_return.get', { filingId: filing['id'] });
+      expect(stored).toMatchObject({ origin: 'external', lines: [], summary: [], problems: [], warnings: [] });
+      expect((await run(env, 'vat_return.list', {}))['filings']).toEqual([filing]);
+      expect((await run(env, 'vat_return.list', { status: 'submitted' }))['filings']).toHaveLength(1);
+    });
+
+    it('refuses a date that is not after the period or lies in the future, a period that has a filing, and a period the module does not know', async () => {
+      expect(await refused(env, 'vat_return.record_external', { period: july, submittedOn: '2026-07-31' })).toMatchObject({ code: 'invalid_submission_date' });
+      expect(await refused(env, 'vat_return.record_external', { period: july, submittedOn: '2026-12-01' })).toMatchObject({ code: 'invalid_submission_date' });
+      expect(await refused(env, 'vat_return.record_external', { period: { kind: 'month', year: 2030, month: 1 }, submittedOn: '2026-11-01' })).toMatchObject({ code: 'outside_knowledge' });
+      await record(july);
+      expect(await refused(env, 'vat_return.record_external', { period: july, submittedOn: '2026-08-13' })).toMatchObject({ code: 'period_already_filed' });
+      // A quarter that contains a recorded month is refused as well: one period has one filing.
+      expect(await refused(env, 'vat_return.record_external', { period: q3, submittedOn: '2026-11-01' })).toMatchObject({ code: 'period_already_filed' });
+      // A prepared filing of MARIE counts, a discarded one does not.
+      const prepared = await run(env, 'vat_return.prepare', { period: august });
+      expect(await refused(env, 'vat_return.record_external', { period: august, submittedOn: '2026-09-20' })).toMatchObject({ code: 'period_already_filed' });
+      await run(env, 'vat_return.discard', { filingId: prepared['id'] });
+      expect(await record(august, { submittedOn: '2026-09-20' })).toMatchObject({ origin: 'external', status: 'submitted' });
+    });
+
+    it('is refused for an agent without a human decision and previews what it locks', async () => {
+      const held = await env.executor.execute('vat_return.record_external', { period: july, submittedOn: '2026-08-12' }, context(agent));
+      expect(held).toMatchObject({ status: 'confirmation_required', preview: { locksPeriod: { from: '2026-07-01', to: '2026-07-31' }, submittedOn: '2026-08-12' } });
+      expect((await run(env, 'vat_return.list', {}))['filings']).toEqual([]);
+      if (held.status !== 'confirmation_required') throw new Error('unreachable');
+      expect(await env.executor.approve(held.pendingActionId, context(user))).toMatchObject({ status: 'executed', output: { origin: 'external', markedSubmittedBy: { type: 'agent', id: 'a1' } } });
+      // A record that would fail cannot even be queued.
+      expect(await env.executor.execute('vat_return.record_external', { period: july, submittedOn: '2026-08-13' }, context(agent))).toMatchObject({ status: 'rejected', code: 'period_already_filed' });
+    });
+
+    it('locks the period like a submitted filing: posting and reversing, with a message that does not say MARIE computed it', async () => {
+      const entry = await income('2026-07-03', 1000_00, 100_00);
+      await record(july);
+      const draft = await run(env, 'journal.draft.create', {
+        entryDate: '2026-07-20',
+        description: 'late',
+        lines: [
+          { accountId: bank, amount: 11_00, currency: 'EUR' },
+          { accountId: sales, amount: -10_00, currency: 'EUR', tax: { code: STD, rateBp: 1000, baseAmount: 10_00, amount: 1_00, pointDate: '2026-07-20' } },
+          { accountId: vat, amount: -1_00, currency: 'EUR' },
+        ],
+      });
+      const post = await refused(env, 'journal.post', { id: draft['id'] });
+      expect(post).toMatchObject({ code: 'period_filed' });
+      expect(JSON.stringify(post)).toContain('another system');
+      expect(JSON.stringify(post)).not.toMatch(/correction/i);
+      expect(await refused(env, 'journal.reverse', { id: entry['id'] })).toMatchObject({ code: 'period_filed' });
+      // Another month is not affected.
+      await income('2026-08-03', 10_00, 1_00);
+    });
+
+    it('gives no figures: compute, prepare and export are refused as filed elsewhere, also by a filing id', async () => {
+      await income('2026-07-03', 1000_00, 100_00);
+      const filing = await record(july);
+      for (const refusal of [
+        await refused(env, 'vat_return.compute', { period: july }),
+        await refused(env, 'vat_return.prepare', { period: july }),
+        await refused(env, 'vat_return.export', { period: july, taxNumber: '123456789' }),
+        await refused(env, 'vat_return.export', { filingId: filing['id'], taxNumber: '123456789' }),
+        // A quarter that holds the period is refused too.
+        await refused(env, 'vat_return.compute', { period: q3 }),
+      ]) {
+        expect(refusal).toMatchObject({ reason: 'domain_error', code: 'filed_elsewhere' });
+        expect(JSON.stringify(refusal)).toContain('filed in another system on 2026-08-12');
+      }
+      // Another month is computed as before.
+      expect(amounts(await run(env, 'vat_return.compute', { period: august }))).toEqual({});
+    });
+
+    it('shows the period as filed elsewhere in the periods list, with no amount and no counts', async () => {
+      await income('2026-07-03', 1000_00, 100_00);
+      const filing = await record(july);
+      const periods = (await run(env, 'vat_return.periods', { year: 2026, kind: 'month' }))['periods'] as Array<Record<string, any>>;
+      expect(periods[6]).toMatchObject({
+        state: 'external',
+        filing: { id: filing['id'], status: 'submitted', origin: 'external', submittedOn: '2026-08-12' },
+        payable: null,
+        hasFigures: false,
+        errorCount: 0,
+        warningCount: 0,
+        unavailable: null,
+      });
+      expect(periods[7]?.['state']).toBe('empty');
+      // In the quarter view the same days are unavailable, with the reason, not an error.
+      const quarters = (await run(env, 'vat_return.periods', { year: 2026, kind: 'quarter' }))['periods'] as Array<Record<string, any>>;
+      expect(quarters[2]).toMatchObject({ state: 'unavailable', unavailable: { code: 'filed_elsewhere' } });
+    });
+
+    it('refuses to start a correction, with its own code, and keeps the period locked', async () => {
+      const filing = await record(july);
+      expect(await refused(env, 'vat_return.start_correction', { filingId: filing['id'] })).toMatchObject({ code: 'correction_of_external_not_supported' });
+      // Not even queued for an approval.
+      expect(await env.executor.execute('vat_return.start_correction', { filingId: filing['id'] }, context(agent))).toMatchObject({ status: 'rejected', code: 'correction_of_external_not_supported' });
+      expect(await refused(env, 'vat_return.mark_submitted', { filingId: filing['id'], submittedOn: '2026-08-13' })).toMatchObject({ code: 'filing_wrong_status' });
+      expect((await run(env, 'vat_return.get', { filingId: filing['id'] }))['status']).toBe('submitted');
+    });
+
+    it('withdraws a wrong record with a reason, keeps it, and makes the period ordinary again', async () => {
+      const filing = await record(july);
+      expect(await refused(env, 'vat_return.withdraw_external', { filingId: filing['id'], reason: '' })).toMatchObject({ reason: 'invalid_input' });
+      const withdrawn = await run(env, 'vat_return.withdraw_external', { filingId: filing['id'], reason: 'Recorded for the wrong month' });
+      expect(withdrawn).toMatchObject({ status: 'discarded', origin: 'external', withdrawnReason: 'Recorded for the wrong month', submittedOn: '2026-08-12' });
+      expect(withdrawn['discardedAt']).not.toBeNull();
+      expect(await refused(env, 'vat_return.withdraw_external', { filingId: filing['id'], reason: 'again' })).toMatchObject({ code: 'filing_wrong_status' });
+      // Ordinary again: figures, posting, a new filing.
+      await income('2026-07-03', 1000_00, 100_00);
+      expect(amounts(await run(env, 'vat_return.compute', { period: july }))).toEqual({ BASE: 1000_00, TAX: 100_00 });
+      expect(await run(env, 'vat_return.prepare', { period: july })).toMatchObject({ origin: 'marie', status: 'prepared' });
+      expect((await run(env, 'vat_return.list', {}))['filings']).toHaveLength(2);
+    });
+
+    it('never withdraws a filing of MARIE, and an unknown one is not found', async () => {
+      await income('2026-07-03', 1000_00, 100_00);
+      const prepared = await run(env, 'vat_return.prepare', { period: july });
+      expect(await refused(env, 'vat_return.withdraw_external', { filingId: prepared['id'], reason: 'x' })).toMatchObject({ code: 'filing_wrong_status' });
+      await run(env, 'vat_return.mark_submitted', { filingId: prepared['id'], submittedOn: '2026-08-12' });
+      expect(await refused(env, 'vat_return.withdraw_external', { filingId: prepared['id'], reason: 'x' })).toMatchObject({ code: 'filing_wrong_status' });
+      expect(await refused(env, 'vat_return.withdraw_external', { filingId: crypto.randomUUID(), reason: 'x' })).toMatchObject({ code: 'filing_not_found' });
+      expect((await run(env, 'vat_return.get', { filingId: prepared['id'] }))['status']).toBe('submitted');
+    });
+
+    describe('the warning for periods before the cut-over of an import', () => {
+      const warningsOf = (result: Record<string, any>) => (result['warnings'] as Array<{ code: string }>).map((w) => w.code);
+      const complete = async (cutoverDate: string, closedThroughYear: number | null) => {
+        const run = await env.imports.startRun({ sourceSystem: 'other', cutoverDate, closedThroughYear });
+        await env.imports.finishRun(run.id, { status: 'completed', counts: {} });
+      };
+
+      it('is absent without an import run', async () => {
+        expect(warningsOf(await run(env, 'vat_return.compute', { period: july }))).not.toContain('period_before_cutover');
+      });
+
+      it('is a warning, not a refusal, for compute and prepare of a period that starts before the cut-over in an open year', async () => {
+        await complete('2026-08-15', 2025);
+        const computed = await run(env, 'vat_return.compute', { period: july });
+        expect(warningsOf(computed)).toContain('period_before_cutover');
+        expect(JSON.stringify(computed['warnings'])).toContain('2026-08-15');
+        const prepared = await run(env, 'vat_return.prepare', { period: august });
+        expect(prepared['warnings'].map((w: { code: string }) => w.code)).toContain('period_before_cutover');
+        expect(prepared['status']).toBe('prepared');
+        // The stored filing keeps the warning.
+        expect((await run(env, 'vat_return.get', { filingId: prepared['id'] }))['warnings'].map((w: { code: string }) => w.code)).toContain('period_before_cutover');
+        // A period that starts on or after the cut-over has none.
+        expect(warningsOf(await run(env, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 9 } }))).not.toContain('period_before_cutover');
+      });
+
+      it('is absent for a year the run closed, and for a run that did not complete', async () => {
+        await complete('2026-08-15', 2026);
+        expect(warningsOf(await run(env, 'vat_return.compute', { period: july }))).not.toContain('period_before_cutover');
+      });
+
+      it('is absent for a run that did not complete', async () => {
+        await env.imports.startRun({ sourceSystem: 'other', cutoverDate: '2026-08-15', closedThroughYear: null });
+        expect(warningsOf(await run(env, 'vat_return.compute', { period: july }))).not.toContain('period_before_cutover');
+      });
+
+      it('is absent for a period recorded as filed elsewhere, which has no figures at all', async () => {
+        await complete('2026-08-15', null);
+        await record(july);
+        expect(await refused(env, 'vat_return.compute', { period: july })).toMatchObject({ code: 'filed_elsewhere' });
+      });
     });
   });
 });

@@ -27,6 +27,14 @@ export async function assertPaymentPeriodOpen(context: HandlerContext, countries
     const form = module.forms.versions(date).find((version) => version.purpose === 'periodic_vat_return');
     if (form === undefined) continue;
     const hit = (await filings.overlapping(form.formKey, date, date)).find((filing) => filing.status === 'submitted');
+    if (hit !== undefined && hit.origin === 'external') {
+      throw new InvoicingError(
+        'period_filed',
+        `The VAT tax point of this payment is ${date}, which lies in the period ${hit.periodStart} to ${hit.periodEnd}. That return was filed in another system` +
+          `${hit.submittedOn === null ? '' : ` on ${hit.submittedOn}`}, and nothing can be booked into that period unless the record of it is withdrawn (vat_return.withdraw_external) ` +
+          'or the payment is recorded with the date it actually reached you, if that is later.',
+      );
+    }
     if (hit !== undefined) {
       throw new InvoicingError(
         'period_filed',

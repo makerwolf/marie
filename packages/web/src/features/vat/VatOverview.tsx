@@ -53,7 +53,9 @@ function Row({ row, name }: { row: PeriodRow; name: string }) {
         )}
       </td>
       <td className="num">
-        {row.state === 'unavailable' || row.payable === null || !row.hasFigures ? <span className="muted">–</span> : row.payable < 0 ? t('vat.payable.credit', { amount: money(-row.payable, baseCurrency) }) : money(row.payable, baseCurrency)}
+        {row.state === 'external' ? (
+          <span className="muted">{t('vat.payable.external')}</span>
+        ) : row.state === 'unavailable' || row.payable === null || !row.hasFigures ? <span className="muted">–</span> : row.payable < 0 ? t('vat.payable.credit', { amount: money(-row.payable, baseCurrency) }) : money(row.payable, baseCurrency)}
       </td>
       {/* The cell stays a table cell (a flex cell loses its row divider); the stacking is done by a box inside it. */}
       <td data-testid="notes-cell">

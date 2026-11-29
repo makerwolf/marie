@@ -321,6 +321,24 @@ function FilingPreviewView({ command, filing }: { command: string; filing: NonNu
       </div>
     );
   }
+  if (command === 'vat_return.withdraw_external') {
+    return (
+      <div className="stack-sm">
+        <p>{t('approvals.withdraw.lead')}</p>
+        <Facts rows={[[t('approvals.submit.period'), period], ...(filing.reason === undefined ? [] : [[t('approvals.withdraw.reason'), filing.reason] as [string, string]])]} />
+        <p>{t('approvals.correction.unlocks', { from: date(filing.period.from), to: date(filing.period.to) })}</p>
+      </div>
+    );
+  }
+  if (command === 'vat_return.record_external') {
+    return (
+      <div className="stack-sm">
+        <p>{t('approvals.external.lead')}</p>
+        <Facts rows={[[t('approvals.submit.period'), period], ...(filing.submittedOn === undefined ? [] : [[t('approvals.submit.date'), date(filing.submittedOn, 'long')] as [string, string]])]} />
+        <p>{t('approvals.external.locks', { from: date(filing.period.from), to: date(filing.period.to) })}</p>
+      </div>
+    );
+  }
   const rows: [string, string][] = [[t('approvals.submit.period'), period]];
   if (filing.submittedOn !== undefined) rows.push([t('approvals.submit.date'), date(filing.submittedOn, 'long')]);
   if (filing.payable !== undefined) rows.push([filing.payable < 0 ? t('approvals.submit.credit') : t('approvals.submit.payable'), money(Math.abs(filing.payable), 'EUR')]);
@@ -359,7 +377,7 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
       if (command === 'invoice.reopen' && isRecord(preview['wouldReopen'])) return <InvoiceReopenPreview would={preview['wouldReopen']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice_policy.set' && isRecord(preview['wouldChangePolicy'])) return <PolicyPreview would={preview['wouldChangePolicy']} />;
-      if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction') {
+      if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction' || command === 'vat_return.record_external' || command === 'vat_return.withdraw_external') {
         const filing = asFilingPreview(command, preview);
         if (filing !== undefined) return <FilingPreviewView command={command} filing={filing} />;
       }
