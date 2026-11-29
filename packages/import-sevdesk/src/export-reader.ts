@@ -19,6 +19,11 @@ export const RESOURCE_FILES = {
   checkAccountTransactions: 'checkAccountTransactions.json',
   transactionLog: 'undocumented_CheckAccountTransactionLog.json',
   accountingTypes: 'undocumented_AccountingType.json',
+  // the contacts of issued invoices and the units of their positions (ADR-0022, section 3); none of them is essential
+  contacts: 'contacts.json',
+  contactAddresses: 'contactAddresses.json',
+  communicationWays: 'communicationWays.json',
+  units: 'undocumented_Unity.json',
 } as const;
 export type ResourceName = keyof typeof RESOURCE_FILES;
 export const RESOURCE_NAMES = Object.keys(RESOURCE_FILES) as ResourceName[];
@@ -37,6 +42,8 @@ export interface ExportData {
   readonly unreadable: readonly ResourceName[];
   /** Voucher id to the name of its file under `files/`. */
   readonly voucherFiles: ReadonlyMap<string, string>;
+  /** Invoice id to the name of its PDF under `files/` (`invoice-<id>.pdf`). */
+  readonly invoiceFiles: ReadonlyMap<string, string>;
 }
 
 function isMissing(error: unknown): boolean {
@@ -68,15 +75,18 @@ export async function loadExport(exportDir: string): Promise<ExportData> {
   }
 
   const voucherFiles = new Map<string, string>();
+  const invoiceFiles = new Map<string, string>();
   try {
     for (const entry of await readdir(join(exportDir, 'files'))) {
       const match = /^voucher-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
       if (match?.[1] !== undefined && !voucherFiles.has(match[1])) voucherFiles.set(match[1], entry);
+      const invoice = /^invoice-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
+      if (invoice?.[1] !== undefined && !invoiceFiles.has(invoice[1])) invoiceFiles.set(invoice[1], entry);
     }
   } catch {
     // no files folder: every voucher is imported without a file and counted so
   }
-  return { rows, missing, unreadable, voucherFiles };
+  return { rows, missing, unreadable, voucherFiles, invoiceFiles };
 }
 
 export type FileCheck =
@@ -95,20 +105,21 @@ export function checkFileBytes(bytes: Uint8Array, maxBytes: number): FileCheck {
 }
 
 /**
- * Looks at every voucher file once. The result is what the plan needs to decide which vouchers get a file; the bytes
+ * Looks at every voucher file once (`keyPrefix`: the key of the result, for the PDFs of invoices `invoice:`). The result is what the plan needs to decide which vouchers get a file; the bytes
  * are read again when the file is stored.
  */
-export async function inspectFiles(exportDir: string, files: ReadonlyMap<string, string>, maxBytes: number): Promise<Map<string, FileCheck>> {
+export async function inspectFiles(exportDir: string, files: ReadonlyMap<string, string>, maxBytes: number, keyPrefix = ''): Promise<Map<string, FileCheck>> {
   const checks = new Map<string, FileCheck>();
-  for (const [voucherId, name] of files) {
+  for (const [id, name] of files) {
+    const key = `${keyPrefix}${id}`;
     let bytes: Uint8Array;
     try {
       bytes = await readFile(join(exportDir, 'files', name));
     } catch {
-      checks.set(voucherId, { ok: false, reason: 'file_unreadable' });
+      checks.set(key, { ok: false, reason: 'file_unreadable' });
       continue;
     }
-    checks.set(voucherId, checkFileBytes(bytes, maxBytes));
+    checks.set(key, checkFileBytes(bytes, maxBytes));
   }
   return checks;
 }

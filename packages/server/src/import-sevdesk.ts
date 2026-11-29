@@ -22,14 +22,17 @@ import { FILE_STORE, type FileStore } from '@marie/files';
 import {
   AccountMappingError,
   BankMappingError,
+  InvoiceMappingError,
   PlanOptionsError,
   applyPlan,
   buildReport,
   bankMappingTemplateFromDirectory,
   buildAccountMappingTemplate,
+  buildInvoiceMappingTemplate,
   buildTotals,
   formatAccountMappingProblems,
   formatBankMappingProblems,
+  formatInvoiceMappingProblems,
   formatReport,
   formatManifestProblems,
   planFromDirectory,
@@ -66,6 +69,10 @@ export interface CliOptions {
   readonly writeAccountMapping: string | undefined;
   /** Read the account mapping for open years from here. */
   readonly accountMapping: string | undefined;
+  /** Write a template of the invoice mapping for open years here (needs --dry-run). */
+  readonly writeInvoiceMapping: string | undefined;
+  /** Read the invoice mapping for open years from here. */
+  readonly invoiceMapping: string | undefined;
   readonly assumeBaseCurrency: boolean;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
@@ -110,6 +117,15 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    a category is not in the country template, a tax code is not valid on a date it is used on or has another rate than the source (a
                                    reverse-charge code fits a source with rate 0 and tax 0). The run also checks the categories against the real chart and stops the open
                                    part, with codes, if one is missing or archived. Without it open years are only counted
+  --write-invoice-mapping <file>   with --dry-run: write a template that lists every combination (tax type, tax set, small-settlement flag, tax rate) that the issued invoices of open
+                                   years use, with a help block (the output tax codes and income categories the country knows) and the fields to fill in: category and taxCodeKey.
+                                   It is a file of its own, apart from the account mapping. It holds tax types and dates of the account: the path must be ignored by version
+                                   control (or outside any repository), mode 0600, an existing file is not overwritten, and nothing of it goes to the console or the report
+  --invoice-mapping <file>         read the filled-in mapping: the issued invoices of open years (dated in an open year, or dated before the first open year and not paid at all
+                                   before it) are PLANNED, with their contacts and the highest invoice numbers; NOTHING is applied yet, neither by a dry run nor by a real run.
+                                   Cancellations, cancelled, advance and final invoices, credits, refunds, payments that cannot be used and invoices without a number are not
+                                   planned (flagged, with a reason code). Refused as a whole when a combination has no target, a category is not an income category of the country
+                                   template, a tax code is not valid for output tax on a date it is used on or has another rate than the source. Without it they are only counted
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -124,7 +140,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -158,6 +174,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   if (values.has('--write-bank-mapping') && values.has('--bank-mapping')) throw new UsageError('--write-bank-mapping and --bank-mapping are two steps: write the template, fill it in, then run with --bank-mapping.');
   if (values.has('--write-account-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-account-mapping needs --dry-run: the template is written before anything is imported.');
   if (values.has('--write-account-mapping') && values.has('--account-mapping')) throw new UsageError('--write-account-mapping and --account-mapping are two steps: write the template, fill it in, then run with --account-mapping.');
+  if (values.has('--write-invoice-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-invoice-mapping needs --dry-run: the template is written before anything is imported.');
+  if (values.has('--write-invoice-mapping') && values.has('--invoice-mapping')) throw new UsageError('--write-invoice-mapping and --invoice-mapping are two steps: write the template, fill it in, then run with --invoice-mapping.');
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -173,6 +191,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     bankMapping: values.get('--bank-mapping'),
     writeAccountMapping: values.get('--write-account-mapping'),
     accountMapping: values.get('--account-mapping'),
+    writeInvoiceMapping: values.get('--write-invoice-mapping'),
+    invoiceMapping: values.get('--invoice-mapping'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
@@ -243,6 +263,17 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     }
   }
 
+  if (options.writeInvoiceMapping !== undefined) {
+    if (!mayWriteSecrets(options.writeInvoiceMapping)) {
+      deps.err('Refusing to write the invoice mapping template: it holds tax types and dates of the account, so the file must be git-ignored (or outside any git repository).\n');
+      return 2;
+    }
+    if (existsSync(options.writeInvoiceMapping)) {
+      deps.err('Refusing to write the invoice mapping template: the file exists already and is not overwritten. Choose another path or remove it yourself.\n');
+      return 2;
+    }
+  }
+
   // The seal comes first: nothing of the export is read before it is known that it is unchanged.
   const manifest = await verifyManifest(options.exportDir);
   let manifestSha256: string | undefined;
@@ -297,13 +328,24 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       return 1;
     }
   }
+  let invoiceMapping: unknown;
+  if (options.invoiceMapping !== undefined) {
+    try {
+      invoiceMapping = JSON.parse(await readFile(options.invoiceMapping, 'utf8'));
+    } catch {
+      deps.err('Refusing the invoice mapping: invoice_mapping_unreadable: 1 (the file cannot be read or is not JSON).\n');
+      return 1;
+    }
+  }
   const openYearCountry = deps.openYearCountry ?? openYearCountryOf(austria);
 
   let plan: ImportPlan;
   try {
     plan = await planFromDirectory(options.exportDir, {
       ...(bankMapping !== undefined && { bankMapping }),
-      ...(accountMapping !== undefined && { accountMapping, openYearCountry }),
+      ...(accountMapping !== undefined && { accountMapping }),
+      ...(invoiceMapping !== undefined && { invoiceMapping }),
+      ...((accountMapping !== undefined || invoiceMapping !== undefined) && { openYearCountry }),
       cutover: options.until,
       closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
@@ -313,6 +355,10 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   } catch (error) {
     if (error instanceof AccountMappingError) {
       deps.err(`Refusing the account mapping (${formatAccountMappingProblems(error.problems)}). Nothing was imported; fix the file and run again.\n`);
+      return 1;
+    }
+    if (error instanceof InvoiceMappingError) {
+      deps.err(`Refusing the invoice mapping (${formatInvoiceMappingProblems(error.problems)}). Nothing was imported; fix the file and run again.\n`);
       return 1;
     }
     if (error instanceof BankMappingError) {
@@ -333,6 +379,20 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       deps.out(`Account mapping template written: ${template.combinations.length} combinations to decide.\n`);
     } catch (error) {
       deps.err(`The account mapping template could not be written (${describeError(error)}).\n`);
+      return 1;
+    }
+  }
+
+  if (options.writeInvoiceMapping !== undefined) {
+    try {
+      const template = buildInvoiceMappingTemplate(plan, openYearCountry);
+      await mkdir(dirname(resolve(options.writeInvoiceMapping)), { recursive: true });
+      await writeFile(options.writeInvoiceMapping, `${JSON.stringify(template, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+      await chmod(options.writeInvoiceMapping, 0o600);
+      // nothing of the template goes to the console
+      deps.out(`Invoice mapping template written: ${template.combinations.length} combinations to decide.\n`);
+    } catch (error) {
+      deps.err(`The invoice mapping template could not be written (${describeError(error)}).\n`);
       return 1;
     }
   }

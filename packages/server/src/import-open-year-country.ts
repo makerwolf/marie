@@ -28,14 +28,18 @@ export function openYearCountryOf(module: Module): OpenYearCountry {
       })),
     rateDate: (input) => module.tax.rateDate({ paymentDate: input.paymentDate, ...(input.supplyDate !== undefined && { supplyDate: input.supplyDate }) }).date,
     // Every scheme of the module: the expense categories of the template do not differ between them for a person who buys.
-    expenseCategories: (on): readonly OpenYearCategory[] => {
-      const found = new Map<string, OpenYearCategory>();
-      for (const scheme of module.taxProfile.schemes()) {
-        for (const account of module.chart.template(scheme.key, on)) {
-          if (account.kind === 'expense' && account.systemRole === undefined && !found.has(account.key)) found.set(account.key, { key: account.key, label: account.labels[locale] ?? null });
-        }
-      }
-      return [...found.values()];
-    },
+    expenseCategories: (on): readonly OpenYearCategory[] => categoriesOf(module, on, locale, 'expense'),
+    // The income categories of the template, for the issued invoices (the system accounts are left out).
+    incomeCategories: (on): readonly OpenYearCategory[] => categoriesOf(module, on, locale, 'income'),
   };
+}
+
+function categoriesOf(module: Module, on: string, locale: string, kind: 'expense' | 'income'): readonly OpenYearCategory[] {
+  const found = new Map<string, OpenYearCategory>();
+  for (const scheme of module.taxProfile.schemes()) {
+    for (const account of module.chart.template(scheme.key, on)) {
+      if (account.kind === kind && account.systemRole === undefined && !found.has(account.key)) found.set(account.key, { key: account.key, label: account.labels[locale] ?? null });
+    }
+  }
+  return [...found.values()];
 }

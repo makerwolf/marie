@@ -32,6 +32,13 @@ export const FIXTURE_SECRETS = [
   'Bürobedarf Marke Foo',
   '5001',
   '99911',
+  'Corge Kunde GmbH',
+  'Grault Strasse 7',
+  'KD-4711',
+  'ATU11223344',
+  'Garply Kundenmail',
+  'RE-2026-0042',
+  'Waldo Leistung Marke Fred',
   '120.00',
   '600.00',
   '1200.00',
@@ -197,48 +204,94 @@ export class ExportBuilder {
     return this;
   }
 
+  /** A contact of the export (an organisation; `person: true` makes a person with a first and a family name). */
+  contact(spec: { readonly id: number; readonly name?: string | null; readonly person?: boolean; readonly customerNumber?: string; readonly vatNumber?: string; readonly street?: string; readonly zip?: string; readonly city?: string; readonly email?: string; readonly timeToPay?: number }): this {
+    const named = spec.name === undefined ? 'Corge Kunde GmbH' : spec.name;
+    this.resources.contacts.push({
+      id: String(spec.id),
+      objectName: 'Contact',
+      ...(spec.person === true ? { surename: 'Waldo', familyname: 'Fred' } : named !== null && { name: named }),
+      customerNumber: spec.customerNumber ?? 'KD-4711',
+      vatNumber: spec.vatNumber ?? 'ATU11223344',
+      ...(spec.timeToPay !== undefined && { defaultTimeToPay: String(spec.timeToPay) }),
+      futureField: 1,
+    });
+    this.resources.contactAddresses.push({ id: String(50000 + spec.id), objectName: 'ContactAddress', contact: ref(spec.id, 'Contact'), street: spec.street ?? 'Grault Strasse 7', zip: spec.zip ?? '1010', city: spec.city ?? 'Wien', country: ref(1, 'StaticCountry') });
+    if (spec.email !== undefined) this.resources.communicationWays.push({ id: String(60000 + spec.id), objectName: 'CommunicationWay', contact: ref(spec.id, 'Contact'), type: 'EMAIL', value: spec.email, main: '1' });
+    return this;
+  }
+
+  /** A unit of the export (`code`: UN/ECE recommendation 20). */
+  unit(id: number, code: string): this {
+    this.resources.units.push({ id: String(id), objectName: 'Unity', name: 'Zzyzx Einheit', uneceTradeUnitCode: code });
+    return this;
+  }
+
   invoice(spec: {
     readonly id: number;
     readonly date: string;
     readonly status?: string;
     readonly taxType?: string;
-    readonly positions: readonly { readonly rate: number; readonly net: number }[];
+    readonly positions: readonly { readonly rate: number; readonly net: number; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly text?: string }[];
     readonly payDate?: string;
+    /** `RE` (the default), `SR`, `AR` and so on. */
+    readonly type?: string;
+    /** The number; `null`: none. Default `RE-<id>`. */
+    readonly number?: string | null;
+    /** The contact id; `null`: none. Default 33. */
+    readonly contact?: number | null;
+    /** The invoice this one cancels (`origin`). */
+    readonly origin?: number;
+    /** A PDF with this salt is stored for the invoice; `null`: none. Default: a PDF. */
+    readonly file?: Uint8Array | null;
+    readonly extra?: Record<string, unknown>;
   }): this {
     const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
     const tax = spec.positions.reduce((sum, p) => sum + taxOf(p.net, p.rate), 0);
     this.resources.invoices.push({
       id: String(spec.id),
       objectName: 'Invoice',
-      invoiceNumber: `RE-${spec.id}`,
+      invoiceNumber: spec.number === undefined ? `RE-${spec.id}` : spec.number,
       invoiceDate: at(spec.date),
+      deliveryDate: at(spec.date),
       status: spec.status ?? '1000',
-      invoiceType: 'RE',
+      invoiceType: spec.type ?? 'RE',
       currency: 'EUR',
       taxType: spec.taxType ?? 'default',
       sumNet: cents(net),
       sumTax: cents(tax),
       sumGross: cents(net + tax),
       taxRate: '0',
+      timeToPay: '14',
+      address: 'Corge Kunde GmbH\nGrault Strasse 7\n1010 Wien',
+      headText: 'Waldo Leistung Marke Fred',
+      footText: 'Garply Kundenmail',
       ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
-      contact: ref(33, 'Contact'),
+      ...(spec.contact !== null && { contact: ref(spec.contact ?? 33, 'Contact') }),
+      ...(spec.origin !== undefined && { origin: ref(spec.origin, 'Invoice') }),
       unknownColumn: null,
+      ...spec.extra,
     });
-    spec.positions.forEach((p) => {
+    spec.positions.forEach((p, index) => {
       this.#position += 1;
       const tax = taxOf(p.net, p.rate);
       this.resources.invoicePositions.push({
         id: String(80000 + this.#position),
         invoice: ref(spec.id, 'Invoice'),
+        positionNumber: String(index),
         taxRate: String(p.rate),
-        priceNet: cents(p.net),
-        quantity: '1',
+        priceNet: cents(p.price ?? p.net),
+        quantity: p.quantity ?? '1',
+        ...(p.discount !== undefined && { discount: p.discount, isPercentage: p.isPercentage === true ? '1' : '0' }),
+        ...(p.unit !== undefined && { unity: ref(p.unit, 'Unity') }),
         sumNet: cents(p.net),
         sumTax: cents(tax),
         sumGross: cents(p.net + tax),
-        text: 'Quux Beratung',
+        name: 'Quux Beratung',
+        ...(p.text !== undefined && { text: p.text }),
       });
     });
+    if (spec.file !== null) this.files.set(`invoice-${spec.id}.pdf`, spec.file ?? samplePdf(`invoice-${spec.id}`));
     return this;
   }
 
@@ -478,15 +531,20 @@ export function largeSyntheticExport(documents: number): SyntheticExport {
 /** The export as the reader would load it from a directory, without a directory. */
 export function toExportData(exported: SyntheticExport): ExportData {
   const voucherFiles = new Map<string, string>();
+  const invoiceFiles = new Map<string, string>();
   for (const name of exported.files.keys()) {
     const match = /^voucher-([^.]+)\./.exec(name);
     if (match?.[1] !== undefined) voucherFiles.set(match[1], name);
+    const invoice = /^invoice-([^.]+)\./.exec(name);
+    if (invoice?.[1] !== undefined) invoiceFiles.set(invoice[1], name);
   }
-  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles };
+  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles, invoiceFiles };
 }
 
 export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1024): Map<string, FileCheck> {
   const checks = new Map<string, FileCheck>();
-  for (const [voucherId, name] of toExportData(exported).voucherFiles) checks.set(voucherId, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
+  const data = toExportData(exported);
+  for (const [voucherId, name] of data.voucherFiles) checks.set(voucherId, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
+  for (const [invoiceId, name] of data.invoiceFiles) checks.set(`invoice:${invoiceId}`, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
   return checks;
 }

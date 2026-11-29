@@ -54,6 +54,8 @@ export interface OpenYearCountry {
   readonly knowledgeUntil: string;
   taxCodes(on: string): readonly OpenYearTaxCode[];
   expenseCategories(on: string): readonly OpenYearCategory[];
+  /** The income categories of its chart template on a date (for the invoice mapping). The key is the template key, as for the expense categories. */
+  incomeCategories(on: string): readonly OpenYearCategory[];
   /**
    * The date whose tax codes a booking of a receipt uses (what `receipt.book` takes for the rate, from the payment date and the
    * date of the supply), so that the apply step checks the codes on the date that will decide. May throw outside the range.
@@ -127,15 +129,15 @@ function dayBefore(date: string): string {
 }
 
 /** An open year as far as the run looks at it: its first day up to its last day before the cut-over. */
-function yearSpan(plan: ImportPlan, year: number): { readonly from: string; readonly to: string } {
+export function yearSpan(plan: ImportPlan, year: number): { readonly from: string; readonly to: string } {
   const last = dayBefore(plan.cutover);
   return { from: `${year}-01-01`, to: last < `${year}-12-31` ? last : `${year}-12-31` };
 }
 
-const answers = (country: OpenYearCountry, from: string, to: string): boolean => country.knowledgeFrom <= from && to <= country.knowledgeUntil;
+export const answers = (country: OpenYearCountry, from: string, to: string): boolean => country.knowledgeFrom <= from && to <= country.knowledgeUntil;
 
 /** The open years the country module answers for in full. */
-function insideYears(plan: ImportPlan, country: OpenYearCountry): Set<number> {
+export function insideYears(plan: ImportPlan, country: OpenYearCountry): Set<number> {
   return new Set(plan.openYears.filter((year) => answers(country, yearSpan(plan, year).from, yearSpan(plan, year).to)));
 }
 

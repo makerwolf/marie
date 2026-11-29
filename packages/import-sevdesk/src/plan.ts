@@ -14,6 +14,21 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
+import {
+  addressBlockOf,
+  buildInvoiceLines,
+  clipText,
+  contactIndex,
+  dueDateOf,
+  multilineText,
+  summarizeNumbers,
+  unitResolver,
+  type InvoiceNumberFormat,
+  type OpenContact,
+  type OpenInvoiceCandidate,
+  type OpenInvoiceHold,
+  type OpenInvoiceLine,
+} from './open-invoices.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -182,6 +197,58 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
   readonly payments: readonly PlannedOpenPayment[];
 }
 
+/**
+ * An issued invoice of an open year as MARIE's own issued document (part 2 applies it; MARIE does not render it again: the PDF
+ * of the export is the document). `unpaid`: no payment before `--until`; `partly_paid`: payments that do not cover it;
+ * `paid`: payments that cover it. Each payment is booked by its own entry.
+ */
+export interface PlannedOpenInvoiceLine extends OpenInvoiceLine {
+  /** The key of the income category in the country's chart template; part 2 resolves it to the organization's account by its template key. */
+  readonly categoryKey: string;
+  readonly taxCodeKey: string;
+}
+
+export interface PlannedOpenInvoice {
+  readonly sourceId: string;
+  readonly number: string;
+  readonly invoiceDate: string;
+  readonly deliveryDate: string | null;
+  readonly deliveryDateUntil: string | null;
+  readonly dueDate: string | null;
+  /** The contact of `openContacts` (its `sourceId`); `null`: the export has none, the address block is all there is. */
+  readonly contactSourceId: string | null;
+  readonly addressBlock: string | null;
+  readonly headerText: string | null;
+  readonly footerText: string | null;
+  readonly currency: string;
+  readonly state: 'unpaid' | 'partly_paid' | 'paid';
+  readonly planYear: number;
+  readonly lines: readonly PlannedOpenInvoiceLine[];
+  readonly netTotal: number;
+  readonly taxTotal: number;
+  readonly grossTotal: number;
+  /** Name of the PDF under `files/` (`invoice-<id>.pdf`), when the export has a usable one. */
+  readonly fileName: string | null;
+  readonly relatesTo: string;
+  /** In date order; each one is booked by its own entry. */
+  readonly payments: readonly PlannedOpenPayment[];
+  /** The sum of the payments, minor units. */
+  readonly paidTotal: number;
+}
+
+/** What the plan for the issued invoices of an open year comes to (counts only). */
+export interface OpenInvoiceYearPlan {
+  readonly year: number;
+  readonly insideKnowledge: boolean;
+  readonly unpaid: number;
+  readonly partlyPaid: number;
+  readonly paid: number;
+  /** Distinct contacts of the planned invoices of the year. */
+  readonly contacts: number;
+  /** Invoices of the year that are left for later, by flagged reason. */
+  readonly notPlanned: Readonly<Record<string, number>>;
+}
+
 /** What the plan for an open year comes to (counts only). */
 export interface OpenYearPlan {
   readonly year: number;
@@ -261,6 +328,19 @@ export interface ImportPlan {
   /** The planned receipts of open years (empty without an account mapping). The runner applies them after the closed part. */
   readonly openReceipts: readonly PlannedOpenReceipt[];
   readonly openYearPlans: readonly OpenYearPlan[];
+  /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
+  readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
+  /** The contacts the candidates refer to (only those found in the export). */
+  readonly openContactCandidates: readonly OpenContact[];
+  /** The number formats of all invoices of the export; with an invoice mapping the planned ones are counted in, too. */
+  readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
+  /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
+  readonly invoiceMapping: boolean;
+  /** The planned issued invoices of open years (empty without an invoice mapping). Not applied by the runner yet. */
+  readonly openInvoices: readonly PlannedOpenInvoice[];
+  /** The contacts of the planned invoices (empty without an invoice mapping). */
+  readonly openContacts: readonly OpenContact[];
+  readonly openInvoiceYearPlans: readonly OpenInvoiceYearPlan[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
   readonly closeYears: readonly number[];
@@ -379,6 +459,7 @@ interface ParsedPosition {
   readonly bucket: string | null;
   readonly comment: string | null;
   readonly asset: boolean;
+  readonly row: Row;
 }
 
 type ParseResult = { readonly positions: readonly ParsedPosition[] } | { readonly skip: ReasonCode };
@@ -405,7 +486,7 @@ function parsePositions(rows: readonly Row[], kind: 'voucher' | 'invoice', bucke
     if (rateBp === null) return { skip: 'position_rate_unreadable' };
     const bucket = bucketOf(row, rateBp);
     if (bucket === null) return { skip: 'position_account_missing' };
-    positions.push({ amounts: { net, tax, gross }, rateBp, bucket, comment: cleanText(row['comment'] ?? row['name'] ?? row['text']), asset: flag(row['isAsset']) });
+    positions.push({ amounts: { net, tax, gross }, rateBp, bucket, comment: cleanText(row['comment'] ?? row['name'] ?? row['text']), asset: flag(row['isAsset']), row });
   }
   return { positions };
 }
@@ -462,6 +543,8 @@ interface PaymentsOfDocument {
   readonly zeroTotal: boolean;
   /** What became of every payment, for the plan of an open year. */
   readonly infos: readonly PaymentInfo[];
+  /** The gross amount of the document still open after the valid payments (all of it when there is none). */
+  readonly openGross: number;
 }
 
 /** What became of one payment of a document. */
@@ -647,7 +730,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const total = sumAmounts(open).gross;
     if (total === 0) {
       local.add('document_total_zero', doc.kind);
-      return { entries: result, local, laterPayments: 0, zeroTotal: true, infos: [] };
+      return { entries: result, local, laterPayments: 0, zeroTotal: true, infos: [], openGross: 0 };
     }
 
     interface Payment {
@@ -690,7 +773,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const paidAmount = parseMinorUnits(doc.row['paidAmount']);
       const paid = status === PAID || status === PARTLY_PAID || (paidAmount !== null && paidAmount !== 0);
       // An unpaid document has no entry; the caller says why it is not imported (it depends on its date).
-      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false, infos: [] };
+      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false, infos: [], openGross: total };
       payments.push({
         sourceKind: 'unlinked_payment',
         sourceId: `${doc.kind}:${doc.id}`,
@@ -806,7 +889,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         payment: payment.bankTransaction,
       });
     }
-    return { entries: result, local, laterPayments: later, zeroTotal: false, infos };
+    return { entries: result, local, laterPayments: later, zeroTotal: false, infos, openGross: sumAmounts(open).gross };
   }
 
   /**
@@ -921,6 +1004,49 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return only.amount !== total ? 'open_receipt_part_payments' : null;
   }
 
+  /**
+   * Why an issued invoice of an open year cannot be planned whatever the mapping says, from its type and what became of its
+   * payments (the same reading as for receipts). Every payment before the cut-over has to be usable; whether its check account is
+   * mapped to a bank account is asked when the mapping is applied.
+   */
+  function invoiceHoldOf(
+    invoiceType: string | null,
+    cancelled: boolean,
+    number: string | null,
+    total: number,
+    negativeLine: boolean,
+    partlyBefore: boolean,
+    infos: readonly PaymentInfo[],
+    validCount: number,
+  ): OpenInvoiceHold | null {
+    if (invoiceType === 'SR') return 'open_invoice_cancellation';
+    if (cancelled) return 'open_invoice_cancelled';
+    if (invoiceType === 'AR' || invoiceType === 'TR' || invoiceType === 'ER') return 'open_invoice_advance_or_final';
+    if (invoiceType !== 'RE') return 'open_invoice_type_unsupported';
+    if (number === null) return 'open_invoice_number_missing';
+    if (total < 0 || negativeLine) return 'open_invoice_negative';
+    if (total === 0) return 'open_invoice_zero_total';
+    if (partlyBefore) return 'open_invoice_partly_paid_before_boundary';
+    const relevant = infos.filter((info) => info.date === null || info.date < cutover);
+    if (relevant.some((info) => info.outcome === 'opposite')) return 'open_invoice_payment_opposite';
+    if (relevant.some((info) => info.outcome === 'refused')) return 'open_invoice_payment_unresolved';
+    const valid = relevant.filter((info) => info.outcome === 'open_year');
+    if (valid.length !== validCount || valid.some((info) => !info.resolved)) return 'open_invoice_payment_unresolved';
+    return null;
+  }
+
+  /** The PDF of an issued invoice: its name when it is a usable PDF that no other file has the same bytes of, else why not. */
+  function invoiceFileOf(id: string): { readonly fileName: string | null; readonly problem: ReasonCode | null } {
+    const exported = data.invoiceFiles.get(id);
+    if (exported === undefined) return { fileName: null, problem: 'file_not_in_export' };
+    const check = fileChecks.get(`invoice:${id}`);
+    if (check === undefined || !check.ok) return { fileName: null, problem: check === undefined ? 'file_unreadable' : check.reason };
+    if (check.mimeType !== 'application/pdf') return { fileName: null, problem: 'file_type_unsupported' };
+    if (seenFiles.has(check.sha256)) return { fileName: null, problem: 'file_content_shared' };
+    seenFiles.add(check.sha256);
+    return { fileName: exported, problem: null };
+  }
+
   /** The expense vouchers in scope for an open year, collected while the vouchers are read; their files are looked at afterwards. */
   const rawCandidates: Array<Omit<OpenCandidate, 'fileName' | 'fileProblem'>> = [];
   // --- vouchers ----------------------------------------------------------------------------------------------
@@ -1030,6 +1156,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   // --- invoices ----------------------------------------------------------------------------------------------
   const invoiceIds = [...invoices.keys()].sort(compareIds);
   let invoicesConsidered = 0;
+  /** The invoices that a cancellation invoice (type SR, not a draft) of the export points at (its `origin`). */
+  const cancelledInvoices = new Set<string>();
+  for (const invoice of invoices.values()) {
+    if (scalarText(invoice['invoiceType']) !== 'SR' || scalarText(invoice['status']) === DRAFT_INVOICE) continue;
+    const origin = asRow(invoice['origin']);
+    const target = origin === null || origin['objectName'] !== 'Invoice' ? null : idOf(origin);
+    if (target !== null) cancelledInvoices.add(target);
+  }
+  const unitOf = unitResolver(data.rows.units);
+  const contactOf = contactIndex({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays });
+  const rawInvoiceCandidates: Array<Omit<OpenInvoiceCandidate, 'fileName' | 'fileProblem'>> = [];
   for (const id of invoiceIds) {
     const row = invoices.get(id) as Row;
     invoicesConsidered += 1;
@@ -1052,14 +1189,61 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       accountOf: (position) => ({ kind: 'booking_account', id: position.bucket as string }),
     };
     const payments = paymentsOf(doc);
+    const invoiceTotal = sumAmounts(prepared.positions.map((position) => position.amounts));
+    /** An issued invoice in scope for an open year (see `OpenInvoiceCandidate`), kept for the plan of open invoices. */
+    const keepAsCandidate = (partlyBefore: boolean): void => {
+      const lines = buildInvoiceLines(prepared.positions, unitOf);
+      const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
+      const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
+      const issueDate = prepared.date;
+      const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
+      const contactId = idOf(row['contact']);
+      const contact = contactId === null ? null : contactOf(contactId);
+      const invoiceType = scalarText(row['invoiceType']);
+      const numberText = clipText(number, 100);
+      const [headerText, footerText, addressBlock] = [multilineText(row['headText']), multilineText(row['footText']), addressBlockOf(row)];
+      const tooLong = (text: string | null, max: number): boolean => text !== null && [...text].length > max;
+      rawInvoiceCandidates.push({
+        sourceId: id,
+        number: numberText,
+        invoiceDate: issueDate,
+        deliveryDate: calendarDate(row['deliveryDate']),
+        deliveryDateUntil: calendarDate(row['deliveryDateUntil']),
+        dueDate: dueDateOf(row, issueDate),
+        contactSourceId: contact === null ? null : contact.sourceId,
+        addressBlock: clipText(addressBlock, 1000),
+        headerText: clipText(headerText, 2000),
+        footerText: clipText(footerText, 2000),
+        currency: prepared.currency,
+        invoiceType,
+        taxType: scalarText(row['taxType']) ?? 'unspecified',
+        taxSetId: idOf(row['taxSet']),
+        smallSettlement: flag(row['smallSettlement']),
+        lines: lines.lines,
+        netTotal: invoiceTotal.net,
+        taxTotal: invoiceTotal.tax,
+        grossTotal: invoiceTotal.gross,
+        planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
+        relatesTo,
+        truncated: tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100) || lines.truncated,
+        detailsDiffer: lines.differ,
+        unitAssumed: lines.unitAssumed,
+        payments: openPayments,
+        hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
+      });
+    };
     if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(prepared.date))) {
-      exclude(notImportedReason(prepared.date), 'invoice', prepared.date, sumAmounts(prepared.positions.map((position) => position.amounts)).gross);
+      const reason = notImportedReason(prepared.date);
+      exclude(reason, 'invoice', prepared.date, invoiceTotal.gross);
       keepPaymentFindings(payments.local, prepared.date >= cutover);
+      if (reason !== 'document_after_cutover') keepAsCandidate(false);
       continue;
     }
     problems.merge(payments.local.problems.list());
     excluded.push(...payments.local.excluded);
     if (payments.entries.length > 0 && payments.laterPayments > 0) problems.add('document_partly_paid_at_boundary', 'invoice');
+    // paid partly in a closed year and not in full: not planned for the open years, but said so (a candidate that is held back)
+    if (payments.entries.length > 0 && (payments.laterPayments > 0 || payments.openGross > 0)) keepAsCandidate(true);
     problems.add('invoice_document_not_stored', 'invoice');
     entries.push(...payments.entries);
   }
@@ -1103,6 +1287,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
     });
 
+  // The same for the issued invoices: those of an open year, with the PDF each one has (looked at after the vouchers), and their contacts.
+  const openInvoiceCandidates: OpenInvoiceCandidate[] = rawInvoiceCandidates
+    .filter((candidate) => openYears.includes(candidate.planYear))
+    .map((candidate) => {
+      const file = invoiceFileOf(candidate.sourceId);
+      return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
+    });
+  const contactIds = [...new Set(openInvoiceCandidates.map((candidate) => candidate.contactSourceId).filter((contact): contact is string => contact !== null))].sort(compareIds);
+  const openContactCandidates = contactIds.map((contactId) => contactOf(contactId) as OpenContact);
+  const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -1117,6 +1312,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     accountMapping: false,
     openReceipts: [],
     openYearPlans: [],
+    openInvoiceCandidates,
+    openContactCandidates,
+    invoiceNumberFormats: summarizeNumbers(allNumbers),
+    invoiceMapping: false,
+    openInvoices: [],
+    openContacts: [],
+    openInvoiceYearPlans: [],
     entries,
     closeYears,
     years: [...years.entries()]
