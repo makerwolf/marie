@@ -26,6 +26,7 @@ import type {
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { USTG_URL, source } from './sources.js';
 
+// Rules for issuing invoices stay 2026-only: MARIE issues no invoice dated 2025, and § 11 Abs 12 UStG had a different scope before 2025-12-24.
 const KNOWLEDGE_FROM: IsoDate = '2026-01-01';
 const KNOWLEDGE_UNTIL: IsoDate = '2026-12-31';
 

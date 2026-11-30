@@ -7,6 +7,7 @@
  * says so on every rule and must only be changed after that review.
  */
 import {
+  FormError,
   NotSupportedYetError,
   OutsideKnowledgeError,
   type ConformanceFixture,
@@ -27,7 +28,7 @@ import {
   type VatScheme,
   returnPeriodDates,
 } from '@marie/country-api';
-import { BMR_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
+import { BMR_URL, E1A_2025_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
 import { dueDateOf } from './due-dates.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
@@ -51,11 +52,14 @@ const source = (citation: string, url: string): SourceRef => ({
 });
 
 /**
- * The module answers for 2026 only. The small-business rule changed on
- * 2025-01-01 and the 4.9 % rate started on 2026-07-01; earlier and later years
- * are added with their own verified data.
+ * The module answers for 2025 and 2026. The rules for rates, thresholds, tax
+ * points and retention were read at RIS for both years (Fassung 2025-01-01 and
+ * 2025-12-31) and are the same; the 4.9 % rate starts on 2026-07-01. For 2025
+ * the module knows form E 1a only: periodic VAT returns (U 30) are not
+ * computed for 2025, those periods were filed elsewhere. Earlier and later
+ * years are added with their own verified data.
  */
-const KNOWLEDGE_FROM: IsoDate = '2026-01-01';
+const KNOWLEDGE_FROM: IsoDate = '2025-01-01';
 const KNOWLEDGE_UNTIL: IsoDate = '2026-12-31';
 
 const SMALL_BUSINESS_MONITOR = 'AT:small_business_turnover';
@@ -92,7 +96,17 @@ const schemes: readonly VatScheme[] = [
   },
 ];
 
+const U30_YEAR_FROM: IsoDate = '2026-01-01';
+
 const formVersions: readonly FormVersion[] = [
+  {
+    formKey: E1A,
+    version: '2025',
+    validFrom: '2025-01-01',
+    validUntil: '2025-12-31',
+    status: 'published',
+    source: { citation: 'E 1a-PDF-2025 (Version vom 24.10.2025)', url: E1A_2025_URL, checkedOn: '2026-11-30', reviewedByTaxAdvisor: false },
+  },
   {
     formKey: E1A,
     version: FORM_YEAR,
@@ -297,9 +311,28 @@ const monitors: readonly ThresholdMonitor[] = [
   },
 ];
 
+/**
+ * A code with only those report lines whose form version is valid on the date. For 2025 the U 30 lines drop out (no U 30 is
+ * computed), so the code carries no lines and no line source.
+ */
+function withKnownLines(code: TaxCode, known: ReadonlySet<string>): TaxCode {
+  if (code.reportLines === undefined) return code;
+  const lines = code.reportLines.filter((line) => known.has(`${line.formKey}@${line.formVersion}`));
+  if (lines.length === code.reportLines.length) return code;
+  const { reportLines: _lines, reportLinesSource: _source, ...rest } = code;
+  return lines.length === 0 || code.reportLinesSource === undefined ? rest : { ...rest, reportLines: lines, reportLinesSource: code.reportLinesSource };
+}
+
 function assertKnown(on: IsoDate): void {
   if (on < KNOWLEDGE_FROM || on > KNOWLEDGE_UNTIL) {
     throw new OutsideKnowledgeError('AT', on, KNOWLEDGE_FROM, KNOWLEDGE_UNTIL);
+  }
+}
+
+/** The module computes periodic VAT returns from 2026 on; 2025 was filed elsewhere. */
+function assertU30Period(from: IsoDate): void {
+  if (from < U30_YEAR_FROM) {
+    throw new FormError('period_not_supported', `This module computes no periodic VAT return (U 30) before ${U30_YEAR_FROM}; the period starting ${from} was filed elsewhere.`);
   }
 }
 
@@ -431,7 +464,87 @@ function retainUntil(_recordType: RecordType, relatesTo: IsoDate): IsoDate {
   return `${year + RETENTION_YEARS}-12-31`;
 }
 
+/** UStG as in force on 2025-01-01 (dated RIS version); the 2025 rules read there are the same as in 2026. */
+const ustg2025 = (citation: string): SourceRef => ({
+  citation,
+  url: 'https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004873&FassungVom=2025-01-01',
+  checkedOn: '2026-11-30',
+  reviewedByTaxAdvisor: false,
+});
+
+function fixtures2025(): readonly ConformanceFixture[] {
+  const on = '2025-06-15';
+  const rate = (key: string, expectRate: number | null, citation: string): ConformanceFixture => ({
+    kind: 'tax_code_rate',
+    name: `2025: ${key} ${expectRate === null ? 'does not exist' : `is ${expectRate / 100} %`}`,
+    on,
+    taxCodeKey: key,
+    expectRate,
+    source: ustg2025(citation),
+  });
+  return [
+    rate('AT:vat.standard', 2000, '§ 10 Abs 1 UStG'),
+    rate('AT:vat.reduced_13', 1300, '§ 10 Abs 3 UStG'),
+    rate('AT:vat.reduced_10', 1000, '§ 10 Abs 2 UStG'),
+    rate('AT:vat.special_19', 1900, '§ 10 Abs 4 UStG'),
+    rate('AT:vat.reduced_4_9', null, '§ 10 Abs 1a UStG (from 2026-07-01)'),
+    {
+      kind: 'tax_code_lines',
+      name: '2025: no U 30 is computed, so the standard-rate code carries no U 30 lines',
+      on,
+      taxCodeKey: 'AT:vat.standard',
+      expectLines: [],
+      expectInputDeductible: true,
+      source: ustg2025('§ 10 Abs 1 UStG; no U 30 for 2025 in this module'),
+    },
+    {
+      kind: 'chart_account_line',
+      name: '2025: revenue from services is E 1a 2025 line 9040',
+      schemeKey: 'AT:standard',
+      on,
+      accountKey: 'AT:ea.revenue_services',
+      expectLines: [{ formKey: E1A, formVersion: '2025', lineKey: '9040' }],
+      source: source26('E 1a-PDF-2025 (Version vom 24.10.2025), Kennzahl 9040', E1A_2025_URL),
+    },
+    {
+      kind: 'form_version',
+      name: '2025: E 1a is the published 2025 form',
+      on,
+      formKey: E1A,
+      expectVersion: '2025',
+      expectStatus: 'published',
+      source: source26('E 1a-PDF-2025 (Version vom 24.10.2025)', E1A_2025_URL),
+    },
+    {
+      kind: 'form_version',
+      name: '2025: no U 30 version',
+      on,
+      formKey: U30,
+      expectVersion: null,
+      source: source26('U 30-PDF-2026 (Version 13.03.2026): form valid from 2026', U30_URL),
+    },
+    {
+      kind: 'threshold',
+      name: '2025: 60 500 Euro is still within the 10 % tolerance',
+      monitorKey: SMALL_BUSINESS_MONITOR,
+      amount: 60_500_00,
+      on: '2025-11-01',
+      expectStatus: 'tolerance',
+      source: ustg2025('§ 6 Abs 1 Z 27 UStG'),
+    },
+    {
+      kind: 'tax_point_date',
+      name: '2025: cash basis, output: a sale falls on the payment date',
+      input: { category: 'taxable', side: 'output', vatBasis: 'cash', paymentDate: '2025-03-15', supplyDate: '2025-02-10', invoiceDate: '2025-02-12' },
+      expectDate: '2025-03-15',
+      expectAssumed: false,
+      source: ustg2025('§ 19 Abs 2 Z 1 lit b UStG (Istbesteuerung)'),
+    },
+  ];
+}
+
 const fixtures: readonly ConformanceFixture[] = [
+  ...fixtures2025(),
   {
     kind: 'tax_code_rate',
     name: 'standard rate is 20 %',
@@ -853,7 +966,10 @@ export const austria: CountryModule = {
   tax: {
     codes(on) {
       assertKnown(on);
-      return taxCodes.filter((code) => code.validFrom <= on && (code.validUntil === undefined || on <= code.validUntil));
+      const known = new Set(formVersions.filter((v) => v.validFrom <= on && on <= v.validUntil).map((v) => `${v.formKey}@${v.version}`));
+      return taxCodes
+        .filter((code) => code.validFrom <= on && (code.validUntil === undefined || on <= code.validUntil))
+        .map((code) => withKnownLines(code, known));
     },
     taxPointDate,
     rateDate,
@@ -875,6 +991,7 @@ export const austria: CountryModule = {
       const { from, to } = returnPeriodDates(input.period);
       assertKnown(from);
       assertKnown(to);
+      assertU30Period(from);
       return finalizeU30(input);
     },
     lineLabels: (formKey, formVersion) => (formKey === U30_FORM_KEY && formVersion === '2026' ? u30LineLabels() : {}),
@@ -882,6 +999,7 @@ export const austria: CountryModule = {
       const { from, to } = returnPeriodDates(input.period);
       assertKnown(from);
       assertKnown(to);
+      assertU30Period(from);
       return exportU30(input);
     },
     dueDate: (formKey, period) => (formKey === U30_FORM_KEY ? dueDateOf(period) : undefined),
@@ -901,7 +1019,7 @@ export const austria: CountryModule = {
   chart: {
     template(schemeKey, on) {
       assertKnown(on);
-      return chartTemplate(schemeKey);
+      return chartTemplate(schemeKey, on);
     },
     systemAccounts,
   },

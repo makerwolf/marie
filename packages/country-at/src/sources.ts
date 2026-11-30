@@ -40,3 +40,6 @@ export const u1aNote = (notes: string): SourceRef =>
 
 export const u30Item = (items: string, kz: string): SourceRef =>
   source(`U 30-PDF-2026 (Version 13.03.2026), Ziffer ${items}, Kennzahl ${kz}`, U30_URL);
+
+/** BMF form E 1a for 2025, version of 24.10.2025. */
+export const E1A_2025_URL = 'https://formulare.bmf.gv.at/service/formulare/inter-Steuern/pdfs/2025/E1a.pdf?open=download';

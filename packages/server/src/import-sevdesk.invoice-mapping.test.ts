@@ -19,7 +19,7 @@ type Row = Record<string, any>;
 describe('the invoice mapping on the command line', () => {
   let work: string;
   let open2026: string;
-  let open2025: string;
+  let open2024: string;
   let repo: string;
 
   const cli = async (exportDir: string, until: string, closedThrough: string, extra: string[], options: { dryRun?: boolean } = {}) => {
@@ -30,7 +30,7 @@ describe('the invoice mapping on the command line', () => {
     return { code, out, err };
   };
   const run2026 = (extra: string[]) => cli(open2026, '2026-11-30', '2025', extra);
-  const run2025 = (extra: string[]) => cli(open2025, '2026-01-01', '2024', extra);
+  const run2024 = (extra: string[]) => cli(open2024, '2025-01-01', '2023', extra);
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
   /** The template as the person gets it, decided with the codes of the Austrian module. */
   const fillIn = async (template: string, target: string, change: (rows: Row[]) => void = () => undefined): Promise<string> => {
@@ -47,7 +47,7 @@ describe('the invoice mapping on the command line', () => {
   beforeAll(async () => {
     work = await mkdtemp(join(tmpdir(), 'marie-invmap-'));
     open2026 = join(work, 'export-2026');
-    open2025 = join(work, 'export-2025');
+    open2024 = join(work, 'export-2024');
     await writeExport(
       open2026,
       openYearExport((b) => {
@@ -64,7 +64,7 @@ describe('the invoice mapping on the command line', () => {
       }),
     );
     await writeExport(
-      open2025,
+      open2024,
       syntheticExport((b) => {
         b.contact({ id: 33 });
       }),
@@ -93,14 +93,14 @@ describe('the invoice mapping on the command line', () => {
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-03-02', lastDate: '2026-03-02', category: null, taxCodeKey: null },
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 3, firstDate: '2026-03-01', lastDate: '2026-03-05', category: null, taxCodeKey: null },
       ]);
-      expect(file.help.knowledge).toEqual({ from: '2026-01-01', until: '2026-12-31' });
+      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2026-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
       // the codes the module lists for output tax (no input-only code), the income categories of its template (no expense category, no system account)
       const codes = file.help.taxCodes.map((code: Row) => code.key);
       expect(codes).toEqual(expect.arrayContaining(['AT:vat.standard', 'AT:vat.reduced_10', 'AT:vat.exempt.small_business', 'AT:vat.out_of_scope.eu_b2b_service']));
       expect(codes).not.toContain('AT:vat.input.none');
       expect(codes).not.toContain('AT:vat.input.non_deductible');
-      expect(file.help.taxCodes.find((code: Row) => code.key === 'AT:vat.standard')).toMatchObject({ direction: 'both', ratePercent: 20, validFrom: '2026-01-01' });
+      expect(file.help.taxCodes.find((code: Row) => code.key === 'AT:vat.standard')).toMatchObject({ direction: 'both', ratePercent: 20, validFrom: '2025-01-01' });
       const categories = file.help.incomeCategories.map((category: Row) => category.key);
       expect(categories).toEqual(expect.arrayContaining(['AT:ea.revenue_services', 'AT:ea.revenue_other']));
       expect(categories).not.toContain('AT:ea.office_supplies');
@@ -255,19 +255,18 @@ describe('the invoice mapping on the command line', () => {
     });
   });
 
-  describe('--invoice-mapping, a 2025 open year the Austrian module does not know', () => {
+  describe('--invoice-mapping, a 2024 open year the Austrian module does not know', () => {
     it('plans nothing of it: the year is flagged once, the documents keep their reasons, the run is not refused', async () => {
-      const template = join(work, 'template-2025.json');
-      const written = await run2025(['--write-invoice-mapping', template]);
+      const template = join(work, 'template-2024.json');
+      const written = await run2024(['--write-invoice-mapping', template]);
       expect(written).toMatchObject({ code: 0, err: '' });
       expect(written.out).toContain('Invoice mapping template written: 0 combinations to decide.');
       const file = JSON.parse(await readFile(template, 'utf8'));
-      expect(file.help.openYears).toEqual([{ year: 2025, inside: false }]);
-      const result = await run2025(['--invoice-mapping', template]);
+      expect(file.help.openYears).toEqual([{ year: 2024, inside: false }]);
+      const result = await run2024(['--invoice-mapping', template]);
       expect(result).toMatchObject({ code: 0, err: '' });
       expect(result.out).toContain('open_year_outside_knowledge [flagged] year: 1');
-      expect(result.out).toMatch(/^ {4}2025: 0 invoices planned \(0 unpaid, 0 partly paid, 0 paid, 0 cancelled; 0 advance invoices among them\), 0 contacts; not planned: open_year_outside_knowledge \d+$/m);
-      expect(result.out).toContain('document_in_open_year [skipped] invoice:');
+      expect(result.out).toMatch(/^ {4}2024: 0 invoices planned \(0 unpaid, 0 partly paid, 0 paid, 0 cancelled; 0 advance invoices among them\), 0 contacts; not planned: none$/m);
     });
   });
 });

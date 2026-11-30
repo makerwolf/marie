@@ -334,7 +334,7 @@ describe('rate date with the Austrian module', () => {
     expect(austria.tax.rateDate({ paymentDate: '2026-07-05' })).toMatchObject({ date: '2026-07-05', assumed: true });
   });
 
-  it('throws OutsideKnowledgeError for a supply in December 2025 paid in January 2026', () => {
-    expect(() => austria.tax.rateDate({ paymentDate: '2026-01-10', supplyDate: '2025-12-20' })).toThrow(expect.objectContaining({ name: 'OutsideKnowledgeError' }));
+  it('throws OutsideKnowledgeError for a supply in December 2024 paid in January 2025', () => {
+    expect(() => austria.tax.rateDate({ paymentDate: '2025-01-10', supplyDate: '2024-12-20' })).toThrow(expect.objectContaining({ name: 'OutsideKnowledgeError' }));
   });
 });

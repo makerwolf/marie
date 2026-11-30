@@ -68,6 +68,18 @@ function run(records: TaxLineRecord[], extra: Partial<AggregationInput> = {}) {
 const amounts = (result: ReturnType<typeof run>) => Object.fromEntries(result.lines.map((l) => [l.lineKey, l.amount]));
 
 describe('aggregateReportLines', () => {
+  it('leaves out, without failing, a line whose code carries no line of the form on the date it resolves on', () => {
+    // A code of a year without the form (e.g. a year before the form): offered on 2025-12-20, but with no lines of this form.
+    const codesOn = (date: string): readonly TaxCode[] =>
+      date < '2026-01-01' ? [code('TT:std', { validFrom: '2025-01-01' })] : taxCodesOn(date);
+    const result = run([record('income', 'TT:std', 100_00, 20_00, { taxPointDate: '2025-12-20', entryDate: '2025-12-20' })], {
+      taxCodesOn: codesOn,
+      period: { from: '2026-01-01', to: '2026-01-31' },
+    });
+    expect(result.lines).toEqual([]);
+    expect(result.issues).toEqual([]);
+  });
+
   it('feeds income into the output lines only, base as stored', () => {
     const result = run([record('income', 'TT:std', 100_00, 20_00)]);
     expect(amounts(result)).toEqual({ S1: 100_00, S2: 100_00 });

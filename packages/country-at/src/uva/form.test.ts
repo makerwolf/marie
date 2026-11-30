@@ -91,7 +91,8 @@ describe('forms.finalize for the U 30', () => {
 
   it('refuses another form and periods outside the knowledge range', () => {
     expect(() => austria.forms.finalize({ formKey: 'AT:E1a', formVersion: '2026', period: July, amounts: [] })).toThrow(FormError);
-    expect(() => finalize({}, { kind: 'month', year: 2025, month: 12 })).toThrow(OutsideKnowledgeError);
+    expect(() => finalize({}, { kind: 'month', year: 2024, month: 12 })).toThrow(OutsideKnowledgeError);
+    expect(() => finalize({}, { kind: 'month', year: 2025, month: 12 })).toThrow(/before 2026-01-01/);
   });
 });
 
@@ -124,6 +125,8 @@ describe('forms.exportFile for the U 30', () => {
     expect(code(() => austria.forms.exportFile({ ...base, lines: amounts({ '000': 100_00, '022': 50_00 }) }))).toBe('checks_failed');
     expect(code(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2026, month: 12 } }))).toBe('checks_failed');
     expect(code(() => austria.forms.exportFile({ ...base, formKey: 'AT:E1a' }))).toBe('unknown_form');
-    expect(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2025, month: 12 } })).toThrow(OutsideKnowledgeError);
+    expect(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2024, month: 12 } })).toThrow(OutsideKnowledgeError);
+    // 2025 is known (E 1a) but no U 30 is computed for it.
+    expect(code(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2025, month: 12 } }))).toBe('period_not_supported');
   });
 });

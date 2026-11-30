@@ -20,15 +20,18 @@ import type {
 import { ESTG_URL, e2Note, source } from './sources.js';
 
 export const E1A = 'AT:E1a';
-/** Form version of every report line in this module (business year 2026). */
+/** Form version of the U 30 lines and of the E 1a lines of business year 2026. */
 export const FORM_YEAR = '2026';
+
+/** E 1a version of the year of a date; the module knows 2025 and 2026 and both use the same line keys. */
+export const e1aVersionOn = (on: string): string => on.slice(0, 4);
 
 const TAX_STANDARD = 'AT:vat.standard';
 const TAX_NON_DEDUCTIBLE = 'AT:vat.input.non_deductible';
 const TAX_NONE = 'AT:vat.input.none';
 const TAX_SMALL_BUSINESS = 'AT:vat.exempt.small_business';
 
-const line = (lineKey: string): readonly ReportLineRef[] => [{ formKey: E1A, formVersion: FORM_YEAR, lineKey }];
+const line = (lineKey: string, formVersion: string): readonly ReportLineRef[] => [{ formKey: E1A, formVersion, lineKey }];
 
 interface CategorySpec {
   readonly key: string;
@@ -126,8 +129,9 @@ function assertScheme(schemeKey: string): void {
   }
 }
 
-export function chartTemplate(schemeKey: string): readonly ChartTemplateAccount[] {
+export function chartTemplate(schemeKey: string, on: string): readonly ChartTemplateAccount[] {
   assertScheme(schemeKey);
+  const formVersion = e1aVersionOn(on);
   const smallBusiness = schemeKey === 'AT:small_business';
   const visible: ChartTemplateAccount[] = categories.map((spec) => {
     const defaultTaxCode = smallBusiness ? (spec.kind === 'income' ? TAX_SMALL_BUSINESS : undefined) : spec.tax;
@@ -141,7 +145,7 @@ export function chartTemplate(schemeKey: string): readonly ChartTemplateAccount[
         ...(spec.deductibilitySource !== undefined && { deductibilitySource: spec.deductibilitySource }),
       }),
       visibleInSimpleMode: true,
-      reportLines: line(spec.line),
+      reportLines: line(spec.line, formVersion),
       source: e2Note(spec.note, spec.line),
     };
   });
