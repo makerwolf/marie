@@ -134,7 +134,7 @@ function classify(plan: ImportPlan, country: OpenYearCountry): Classified[] {
     if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) {
       // dated before the range (ADR-0022, section 3): planned when it is paid in full in open years the country answers for, an advance invoice is not
       if (!beforeKnowledge(country, candidate.invoiceDate) || candidate.invoiceType === 'AR') return { reason: 'open_year_outside_knowledge', ofYear: false };
-      return paidInside(candidate) ? { reason: null, ofYear: false } : { reason: 'open_document_before_knowledge_not_planned', ofYear: false };
+      return paidInside(candidate) ? { reason: null, ofYear: false } : { reason: candidate.payments.length === 0 ? 'open_document_before_knowledge_unpaid' : 'open_document_before_knowledge_payment_unusable', ofYear: false };
     }
     return { reason: null, ofYear: false };
   };

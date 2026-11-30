@@ -426,7 +426,7 @@ describe('the knowledge range of the country', () => {
     expect(result.openYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 4, paid: 2 });
     // 7012 is dated 2025-12-20, before what the country knows
     expect(result.openYearPlans[0]?.notPlanned).toEqual({
-      open_document_before_knowledge_not_planned: 1,
+      open_document_before_knowledge_unpaid: 1,
       open_receipt_part_payments: 2,
       open_receipt_negative: 1,
       open_receipt_zero_total: 1,
@@ -434,7 +434,7 @@ describe('the knowledge range of the country', () => {
       open_receipt_payment_unresolved: 2,
     });
     // unpaid: the reason of the document, not the one of a year
-    expect(count(result, 'open_document_before_knowledge_not_planned', 'voucher')).toBe(1);
+    expect(count(result, 'open_document_before_knowledge_unpaid', 'voucher')).toBe(1);
     expect(count(result, 'open_year_outside_knowledge')).toBe(0);
   });
 
@@ -485,8 +485,8 @@ describe('a receipt dated before the range, paid in an open year (ADR-0022, sect
   it('is not planned unpaid or paid outside the open years (reason of the document); a part payment keeps its own reason', () => {
     const unpaid = result(planWith((b) => b.voucher({ id: 1, date: '2025-12-10', status: '100', positions: [one] })));
     expect(unpaid.openReceipts).toEqual([]);
-    expect(unpaid.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_not_planned: 1 });
-    expect(count(unpaid, 'open_document_before_knowledge_not_planned', 'voucher')).toBe(1);
+    expect(unpaid.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_unpaid: 1 });
+    expect(count(unpaid, 'open_document_before_knowledge_unpaid', 'voucher')).toBe(1);
     expect(count(unpaid, 'open_year_outside_knowledge')).toBe(0);
     // the payment lies on or after the cut-over: not a payment of an open year
     const later = result(
@@ -495,7 +495,7 @@ describe('a receipt dated before the range, paid in an open year (ADR-0022, sect
         b.link({ object: 'Voucher', documentId: 1, transaction: 303, amount: 12000, date: '2026-12-10' });
       }),
     );
-    expect(later.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_not_planned: 1 });
+    expect(later.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_unpaid: 1 });
     const part = result(
       planWith((b) => {
         b.voucher({ id: 1, date: '2025-12-10', positions: [one] });
@@ -517,10 +517,10 @@ describe('a receipt dated before the range, paid in an open year (ADR-0022, sect
     });
     const mismatch = applyAccountMapping(plan, byHand('XX:red'), country);
     expect(mismatch.openReceipts).toEqual([]);
-    expect(mismatch.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_not_planned: 1 });
-    expect(applyAccountMapping(plan, byHand('XX:late'), country).openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_not_planned: 1 });
+    expect(mismatch.openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_code_unfit: 1 });
+    expect(applyAccountMapping(plan, byHand('XX:late'), country).openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_code_unfit: 1 });
     // no code for it at all
-    expect(applyAccountMapping(plan, { targets: new Map(), notAnExpense: new Set() }, country).openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_not_planned: 1 });
+    expect(applyAccountMapping(plan, { targets: new Map(), notAnExpense: new Set() }, country).openYearPlans[0]?.notPlanned).toEqual({ open_document_before_knowledge_code_unfit: 1 });
   });
 
   it('is not planned with a reverse-charge code: the tax arose in the month of the supply', () => {
@@ -544,7 +544,7 @@ describe('the report and the totals', () => {
     const text = formatReport(report);
     expect(text).toContain('2026 open (not imported yet; the receipts are only planned):');
     expect(text).toContain('plan for open years (planned, nothing is written):');
-    expect(text).toMatch(/^ {4}2026: 6 receipts planned \(4 unpaid, 2 paid\); not planned: open_document_before_knowledge_not_planned 1, open_receipt_negative 1, open_receipt_part_payments 2, /m);
+    expect(text).toMatch(/^ {4}2026: 6 receipts planned \(4 unpaid, 2 paid\); not planned: open_document_before_knowledge_unpaid 1, open_receipt_negative 1, open_receipt_part_payments 2, /m);
     expect(text).toContain('open_receipt_part_payments [flagged] voucher: 2');
     // without a mapping nothing of this is said, and the year label is as before
     const without = formatReport(buildReport(plan0, 'dry_run'));
