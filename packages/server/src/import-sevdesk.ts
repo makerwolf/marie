@@ -53,6 +53,7 @@ import { DiskFileStore } from '@marie/storage-disk';
 import { createCommandRegistry } from './commands.js';
 import { contactChecksOf } from './import-contact-checks.js';
 import { openYearCountryOf } from './import-open-year-country.js';
+import { fillAccountMappingFile, type Terminal } from './import-fill-account-mapping.js';
 import { mayWriteSecrets } from './totals-guard.js';
 
 export interface CliOptions {
@@ -71,6 +72,8 @@ export interface CliOptions {
   readonly writeAccountMapping: string | undefined;
   /** Read the account mapping for open years from here. */
   readonly accountMapping: string | undefined;
+  /** Fill in a template of the account mapping written before, row by row, in the terminal (needs --dry-run). */
+  readonly fillAccountMapping: string | undefined;
   /** Write a template of the invoice mapping for open years here (needs --dry-run). */
   readonly writeInvoiceMapping: string | undefined;
   /** Read the invoice mapping for open years from here. */
@@ -119,6 +122,12 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    a category is not in the country template, a tax code is not valid on a date it is used on or has another rate than the source (a
                                    reverse-charge code fits a source with rate 0 and tax 0). The run also checks the categories against the real chart and stops the open
                                    part, with codes, if one is missing or archived. Without it open years are only counted
+  --fill-account-mapping <file>    with --dry-run, in a terminal: ask, row by row, for every combination of a template that --write-account-mapping wrote and that is not
+                                   decided yet (or is decided invalidly), offering only the categories valid on both dates and the tax codes that pass the check, and write the
+                                   answers into the same file after every row (commands: s skip, b back, q save and quit, ? help). Needs a terminal on stdin and stdout, because
+                                   the names of booking accounts are shown: it refuses otherwise. The path must be ignored by git (or outside any repository). Cannot be combined
+                                   with --write-account-mapping or --account-mapping. The console says only counts; no report is printed. Exit 0 when every row is decided and
+                                   the file passes the check, 3 when rows are left
   --write-invoice-mapping <file>   with --dry-run: write a template that lists every combination (tax type, tax set, small-settlement flag, tax rate) that the issued invoices of open
                                    years use, with a help block (the output tax codes and income categories the country knows) and the fields to fill in: category and taxCodeKey.
                                    It is a file of its own, apart from the account mapping. It holds tax types and dates of the account: the path must be ignored by version
@@ -148,7 +157,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -184,6 +193,10 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   if (values.has('--write-account-mapping') && values.has('--account-mapping')) throw new UsageError('--write-account-mapping and --account-mapping are two steps: write the template, fill it in, then run with --account-mapping.');
   if (values.has('--write-invoice-mapping') && !flags.has('--dry-run')) throw new UsageError('--write-invoice-mapping needs --dry-run: the template is written before anything is imported.');
   if (values.has('--write-invoice-mapping') && values.has('--invoice-mapping')) throw new UsageError('--write-invoice-mapping and --invoice-mapping are two steps: write the template, fill it in, then run with --invoice-mapping.');
+  if (values.has('--fill-account-mapping') && !flags.has('--dry-run')) throw new UsageError('--fill-account-mapping needs --dry-run: the file is filled in before anything is imported.');
+  if (values.has('--fill-account-mapping') && (values.has('--write-account-mapping') || values.has('--account-mapping'))) {
+    throw new UsageError('--fill-account-mapping works on a template that was written before: it cannot be combined with --write-account-mapping or --account-mapping.');
+  }
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -199,6 +212,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     bankMapping: values.get('--bank-mapping'),
     writeAccountMapping: values.get('--write-account-mapping'),
     accountMapping: values.get('--account-mapping'),
+    fillAccountMapping: values.get('--fill-account-mapping'),
     writeInvoiceMapping: values.get('--write-invoice-mapping'),
     invoiceMapping: values.get('--invoice-mapping'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
@@ -222,6 +236,11 @@ export interface CliDeps {
   readonly openYearCountry?: OpenYearCountry;
   /** For tests: the check of a VAT number of a contact instead of the Austrian module's. */
   readonly contactChecks?: ContactChecks;
+  /**
+   * The terminal of the person for --fill-account-mapping: `null` (or absent) when stdin and stdout are not both a terminal, so that
+   * the names of booking accounts never reach a log or a pipe.
+   */
+  readonly terminal?: () => Terminal | null;
   /** For tests: a file store instead of the directory. */
   readonly fileStore?: FileStore;
 }
@@ -248,6 +267,26 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   if (options.totals !== undefined && !(mayWriteSecrets(options.totals) && mayWriteSecrets(`${options.totals}.json`))) {
     deps.err('Refusing to write the totals: they hold amounts of the account, so the file must be git-ignored (or outside any git repository).\n');
     return 2;
+  }
+
+  // The fill-in shows names of booking accounts: only into a terminal, and only into a file git cannot commit.
+  let terminal: Terminal | null = null;
+  if (options.fillAccountMapping !== undefined) {
+    terminal = deps.terminal?.() ?? null;
+    if (terminal === null) {
+      deps.err('Refusing --fill-account-mapping: stdin and stdout must both be a terminal. The names of booking accounts are shown, and they must not end up in a log or a pipe.\n');
+      return 2;
+    }
+    if (!mayWriteSecrets(options.fillAccountMapping)) {
+      terminal.close();
+      deps.err('Refusing --fill-account-mapping: the file holds names of booking accounts, so it must be git-ignored (or outside any git repository).\n');
+      return 2;
+    }
+    if (!existsSync(options.fillAccountMapping)) {
+      terminal.close();
+      deps.err('Refusing --fill-account-mapping: the file does not exist. Write the template first with --write-account-mapping.\n');
+      return 2;
+    }
   }
 
   // The mapping template holds names and IBANs of the account: the same guards as for the totals, and a file that is there is kept.
@@ -405,6 +444,16 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     } catch (error) {
       deps.err(`The invoice mapping template could not be written (${describeError(error)}).\n`);
       return 1;
+    }
+  }
+
+  if (options.fillAccountMapping !== undefined && terminal !== null) {
+    try {
+      const filled = await fillAccountMappingFile({ path: options.fillAccountMapping, plan, country: openYearCountry, closedThrough: options.closedThrough, until: options.until, terminal });
+      (filled.code === 0 || filled.code === 3 ? deps.out : deps.err)(`${filled.message}\n`);
+      return filled.code;
+    } finally {
+      terminal.close();
     }
   }
 
