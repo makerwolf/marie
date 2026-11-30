@@ -17,13 +17,16 @@ echo "Sending $ref (${revision:0:12}) to $host:$target. Uncommitted changes are 
 # and the configuration lives outside them:
 #   /opt/marie/marie.env            configuration and secrets (each release links to it)
 #   /opt/marie/releases/<commit>/   source of one revision
+#   /opt/marie/backups/             default place of the backups, shared by all releases
 #   /opt/marie/current              link, switched only after a complete transfer
 release="$target/releases/${revision:0:12}"
 remote="set -eu
-mkdir -p '$release'
+mkdir -p '$release' '$target/backups'
+chmod 700 '$target/backups'
 tar -xf - -C '$release'
 test -f '$release/deploy/compose.yaml'
 if [ ! -L '$release/deploy/.env' ]; then ln -s ../../../marie.env '$release/deploy/.env'; fi
+if [ ! -L '$release/backups' ]; then ln -s ../../backups '$release/backups'; fi
 echo '$revision' > '$release/REVISION'
 if [ -e '$target/current' ] && [ ! -L '$target/current' ]; then echo '$target/current is not a link.' >&2; exit 1; fi
 ln -sfn 'releases/${revision:0:12}' '$target/current'"
