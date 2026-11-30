@@ -299,6 +299,278 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     ]);
   });
 
+  // --- cancellations issued in another system (migration 0029) ------------------------------------------------------------
+
+  let nextCancellation = 1;
+  const cancellationInput = (invoiceId: string, number: string, extra: Record<string, unknown> = {}) => ({
+    sourceSystem: 'sevdesk',
+    sourceKind: 'cancellation',
+    sourceId: `st-${nextCancellation++}`,
+    invoiceId,
+    number,
+    issueDate: '2026-04-10',
+    pdfBase64: base64(pdf(number)),
+    ...extra,
+  });
+  const documentRow = async (id: string) => (await rows(`SELECT * FROM document WHERE id = $1`, [id]))[0];
+
+  it('brings in the cancellation of an imported invoice: issued, origin import, its own number and original file, the lines negated, linked, the invoice cancelled', async () => {
+    const invoice = await run('invoice.import_issued', importInput('RE-2026-0100'));
+    const sequenceBefore = await rows(`SELECT next_value::int AS n FROM number_sequence WHERE organization_id = $1 AND scope = 'cancellation'`, [org.id]);
+    const input = cancellationInput(invoice['id'], 'GS-2026-0001', { headerText: 'Storniert auf Wunsch' });
+    const made = await run('invoice.import_cancellation', input);
+    expect(made['created']).toBe(true);
+    expect(made['cancellation']).toMatchObject({ type: 'cancellation', origin: 'import', status: 'issued', number: 'GS-2026-0001', importedAs: null, contactId: customer, buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien', issueDate: '2026-04-10', organizationSnapshot: null, contactSnapshot: null, embeddedXml: null });
+    expect(made['original']).toMatchObject({ id: invoice['id'], status: 'cancelled', number: 'RE-2026-0100', origin: 'import', openAmount: 0 });
+    const row = await documentRow(made['cancellation'].id);
+    expect(row).toMatchObject({ origin: 'import', type: 'cancellation', number: 'GS-2026-0001', number_sequence_id: null, sequence_value: null, sequence_year: null, organization_snapshot: null, tax_profile_snapshot: null, legal_notes: null, rendering: null, header_text: 'Storniert auf Wunsch' });
+    expect(Number(row.net_total)).toBe(-100_00);
+    expect(Number(row.tax_total)).toBe(-20_00);
+    expect(Number(row.gross_total)).toBe(-120_00);
+    // the lines and the totals are the invoice's, negated, the way a cancellation of MARIE carries them
+    const got = (await run('invoice.get', { id: made['cancellation'].id }))['document'];
+    expect(got['totals']).toMatchObject({ net: -100_00, tax: -20_00, gross: -120_00, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: -100_00, tax: -20_00 }] });
+    expect(got['lines'][0]).toMatchObject({ description: 'Fotoshooting', quantityMilli: -1000, net: -100_00, tax: -20_00, gross: -120_00, accountId: incomeId });
+    expect(got['links']).toEqual([expect.objectContaining({ relation: 'cancels', fromNumber: 'GS-2026-0001', toNumber: 'RE-2026-0100' })]);
+    // the original file, byte for byte, and revision 1 without snapshots
+    const file = (await run('invoice.get_file', { id: made['cancellation'].id })) as { sha256: string; contentBase64: string };
+    expect(Buffer.from(file.contentBase64, 'base64').equals(Buffer.from(input.pdfBase64, 'base64'))).toBe(true);
+    expect((await rows(`SELECT source, mime_type FROM file WHERE id = $1`, [row.rendered_pdf_file_id]))[0]).toMatchObject({ source: 'import', mime_type: 'application/pdf' });
+    expect((await rows(`SELECT revision, origin, organization_snapshot, number FROM document_revision WHERE document_id = $1`, [row.id]))).toEqual([{ revision: 1, origin: 'import', organization_snapshot: null, number: 'GS-2026-0001' }]);
+    expect((await rows(`SELECT source_kind, source_number, target_type FROM external_reference WHERE target_id = $1`, [row.id]))[0]).toMatchObject({ source_kind: 'cancellation', source_number: 'GS-2026-0001', target_type: 'document' });
+    // nothing was taken from the sequence of MARIE
+    expect(await rows(`SELECT next_value::int AS n FROM number_sequence WHERE organization_id = $1 AND scope = 'cancellation'`, [org.id])).toEqual(sequenceBefore);
+    // the cancelled invoice is frozen, cannot be paid, and the invoice number is still found as an invoice
+    expect((await documentRow(invoice['id'])).status).toBe('cancelled');
+    expect((await run('invoice.find_by_number', { numbers: ['GS-2026-0001', 'RE-2026-0100'] }))['found']).toEqual([expect.objectContaining({ number: 'RE-2026-0100', origin: 'import' })]);
+  });
+
+  it('works without a PDF and for an invoice without a contact (MARIE renders nothing); the file of an unpaid invoice that came without one stays absent', async () => {
+    const invoice = await run('invoice.import_issued', importInput('RE-2026-0101', { contactId: null, pdfBase64: undefined }));
+    expect((await refused('invoice.cancel', { id: invoice['id'] })).code).toBe('imported_without_contact');
+    const made = await run('invoice.import_cancellation', cancellationInput(invoice['id'], 'GS-2026-0002', { pdfBase64: undefined, language: 'en' }));
+    expect(made['created']).toBe(true);
+    expect(made['cancellation']).toMatchObject({ type: 'cancellation', origin: 'import', contactId: null, contactName: 'Beispiel Handels GmbH', buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien', pdfFileId: null, language: 'en' });
+    expect(made['original']['status']).toBe('cancelled');
+    const row = await documentRow(made['cancellation'].id);
+    expect(row).toMatchObject({ rendered_pdf_file_id: null, content_hash: null, contact_id: null });
+    expect((await rows(`SELECT count(*)::int AS n FROM document_revision WHERE document_id = $1`, [row.id]))[0].n).toBe(0);
+    expect((await refused('invoice.get_file', { id: row.id })).code).toBe('file_not_found');
+  });
+
+  it('is idempotent by the external reference: the same source record again changes nothing and answers created false', async () => {
+    const invoice = await run('invoice.import_issued', importInput('RE-2026-0102'));
+    const input = cancellationInput(invoice['id'], 'GS-2026-0003');
+    const first = await run('invoice.import_cancellation', input);
+    const before = [(await rows(`SELECT count(*)::int AS n FROM document`))[0].n, (await rows(`SELECT count(*)::int AS n FROM external_reference`))[0].n, (await rows(`SELECT count(*)::int AS n FROM file`))[0].n];
+    const second = await run('invoice.import_cancellation', input);
+    expect(second['created']).toBe(false);
+    expect(second['cancellation']).toMatchObject({ id: first['cancellation'].id, number: 'GS-2026-0003', status: 'issued' });
+    expect(second['original']).toMatchObject({ id: invoice['id'], status: 'cancelled' });
+    expect([(await rows(`SELECT count(*)::int AS n FROM document`))[0].n, (await rows(`SELECT count(*)::int AS n FROM external_reference`))[0].n, (await rows(`SELECT count(*)::int AS n FROM file`))[0].n]).toEqual(before);
+  });
+
+  it('refuses with a clear code: not imported, payments, cancelled already, not an invoice, dated before the invoice, a number in use, not a PDF; nothing of a refusal stays', async () => {
+    const documentsBefore = (await rows(`SELECT count(*)::int AS n FROM document`))[0].n;
+    const referencesBefore = (await rows(`SELECT count(*)::int AS n FROM external_reference`))[0].n;
+    // an invoice issued by MARIE is cancelled with invoice.cancel
+    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-05', lines: [{ description: 'z', unitPrice: 10_00 }] }))['id'] });
+    expect((await refused('invoice.import_cancellation', cancellationInput(own['id'], 'GS-2026-0110'))).code).toBe('not_imported');
+    // payments
+    const paid = await run('invoice.import_issued', importInput('RE-2026-0103'));
+    const payment = await run('invoice.record_payment', { id: paid['id'], paymentDate: '2026-05-05', amount: 120_00, account: 'bank' });
+    await run('journal.post', { id: payment['entry'].id });
+    expect((await refused('invoice.import_cancellation', cancellationInput(paid['id'], 'GS-2026-0111'))).code).toBe('has_payments');
+    // cancelled already, by this system or by MARIE
+    const cancelledHere = await run('invoice.import_issued', importInput('RE-2026-0104'));
+    const first = await run('invoice.import_cancellation', cancellationInput(cancelledHere['id'], 'GS-2026-0112'));
+    expect((await refused('invoice.import_cancellation', cancellationInput(cancelledHere['id'], 'GS-2026-0113'))).code).toBe('already_cancelled');
+    const cancelledByMarie = await run('invoice.import_issued', importInput('RE-2026-0105'));
+    await run('invoice.cancel', { id: cancelledByMarie['id'] });
+    expect((await refused('invoice.import_cancellation', cancellationInput(cancelledByMarie['id'], 'GS-2026-0114'))).code).toBe('already_cancelled');
+    // not an invoice at all
+    expect((await refused('invoice.import_cancellation', cancellationInput(first['cancellation'].id, 'GS-2026-0115'))).code).toBe('wrong_status');
+    expect((await refused('invoice.import_cancellation', cancellationInput('019f0000-0000-7000-8000-000000000000', 'GS-2026-0116'))).code).toBe('not_found');
+    // dated before the invoice, and a number another cancellation has (imported, or of MARIE)
+    const open = await run('invoice.import_issued', importInput('RE-2026-0106'));
+    expect((await refused('invoice.import_cancellation', cancellationInput(open['id'], 'GS-2026-0117', { issueDate: '2026-04-01' }))).code).toBe('invalid_input');
+    expect((await refused('invoice.import_cancellation', cancellationInput(open['id'], 'GS-2026-0112'))).code).toBe('number_conflict');
+    const marieNumber = (await run('invoice.get', { id: cancelledByMarie['id'] }))['document']['links'][0]['fromNumber'] as string;
+    expect(marieNumber).toMatch(/^ST-/);
+    expect((await refused('invoice.import_cancellation', cancellationInput(open['id'], marieNumber))).code).toBe('number_conflict');
+    // an original that is not a PDF
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
+    expect((await refused('invoice.import_cancellation', cancellationInput(open['id'], 'GS-2026-0118', { pdfBase64: png }))).code).toBe('invalid_input');
+    // the open invoice is as it was, and only the two cancellations that were accepted (and the one of MARIE) exist
+    expect((await documentRow(open['id'])).status).toBe('issued');
+    expect((await rows(`SELECT count(*)::int AS n FROM external_reference WHERE source_number LIKE 'GS-2026-011%' AND source_number <> 'GS-2026-0112'`))[0].n).toBe(0);
+    // own + paid + cancelledHere + its cancellation + cancelledByMarie + its cancellation + open: 7 documents; references: 4 invoices + 1 cancellation
+    expect((await rows(`SELECT count(*)::int AS n FROM document`))[0].n).toBe(documentsBefore + 7);
+    expect((await rows(`SELECT count(*)::int AS n FROM external_reference`))[0].n).toBe(referencesBefore + 4 + 1);
+  });
+
+  it('frozen, never reopened, linked to imported invoices only, its number unique among cancellations and refused by MARIE\'s own cancellation sequence', async () => {
+    const invoice = await run('invoice.import_issued', importInput('RE-2026-0120'));
+    const made = await run('invoice.import_cancellation', cancellationInput(invoice['id'], 'ST-2026-0050'));
+    const id = made['cancellation'].id as string;
+    await expect(asApp((c) => c.query(`UPDATE document SET header_text = 'changed' WHERE id = $1`, [id]))).rejects.toThrow(/an issued document cannot be changed/);
+    await expect(asApp((c) => c.query(`UPDATE document SET number = 'ST-1' WHERE id = $1`, [id]))).rejects.toThrow(/cannot be changed/);
+    await expect(asApp((c) => c.query(`UPDATE document SET origin = 'marie' WHERE id = $1`, [id]))).rejects.toThrow(/origin/);
+    await expect(asApp((c) => c.query(`DELETE FROM document WHERE id = $1`, [id]))).rejects.toThrow(/never deleted/);
+    await expect(asApp((c) => c.query(`UPDATE document_line SET net = 1 WHERE document_id = $1`, [id]))).rejects.toThrow(/lines of an issued document/);
+    await expect(asApp((c) => c.query(`DELETE FROM document_link WHERE from_document_id = $1`, [id]))).rejects.toThrow(/never changed or deleted/);
+    // no reopening, whichever way
+    expect((await refused('invoice.reopen', { id })).code).toBe('wrong_status');
+    await expect(asApp((c) => c.query(`INSERT INTO document_reopen (organization_id, document_id, revision, reason, policy, left_marie) VALUES ($1, $2, 1, NULL, 'until_released', false)`, [org.id, id]))).rejects.toThrow(/cannot be reopened|only an invoice can be reopened/);
+    await expect(asApp((c) => c.query(`UPDATE document SET status = 'reopened' WHERE id = $1`, [id]))).rejects.toThrow(/cannot be reopened|only an invoice can be reopened/);
+    // the database: an imported cancellation without its link does not commit; one that cancels an invoice of MARIE is refused
+    const insertImported = (number: string, target: string | null) =>
+      asApp(async (c) => {
+        const inserted = await c.query(
+          `INSERT INTO document (organization_id, type, origin, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode, net_total, tax_total, gross_total, totals)
+           VALUES ($1, 'cancellation', 'import', $2, '2026-04-02', '2026-04-02', '2026-04-02', 'EUR', 'de-AT', 'net', -100, -20, -120, '{"net":-100,"tax":-20,"gross":-120,"byRate":[]}'::jsonb) RETURNING id`,
+          [org.id, customer],
+        );
+        const cancellationId = inserted.rows[0].id as string;
+        await c.query(
+          `INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, account_id, tax_code, tax_rate_bp, unit_price_net, discount_net, net, tax, gross)
+           VALUES ($1, $2, 1, 'x', -1000, 'piece', 100, $3, 'AT:vat.standard', 2000, 100, 0, -100, -20, -120)`,
+          [org.id, cancellationId, incomeId],
+        );
+        await c.query(`UPDATE document SET status = 'issued', number = $2 WHERE id = $1`, [cancellationId, number]);
+        await c.query(`INSERT INTO external_reference (organization_id, source_system, source_kind, source_id, target_type, target_id) VALUES ($1, 'sevdesk', 'cancellation', $2, 'document', $3)`, [org.id, `sql-${number}`, cancellationId]);
+        if (target !== null) await c.query(`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES ($1, $2, $3, 'cancels')`, [org.id, cancellationId, target]);
+      });
+    const another = await run('invoice.import_issued', importInput('RE-2026-0121'));
+    await expect(insertImported('GS-2026-0900', null)).rejects.toThrow(/must be linked to the invoice it cancels/);
+    await expect(insertImported('ST-2026-0050', another['id'])).rejects.toThrow(/document_cancellation_number_unique/);
+    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-06', lines: [{ description: 'q', unitPrice: 10_00 }] }))['id'] });
+    await expect(insertImported('GS-2026-0901', own['id'])).rejects.toThrow(/only cancel an invoice that was issued in another system/);
+    await insertImported('GS-2026-0902', another['id']);
+    expect((await documentRow(another['id'])).status).toBe('cancelled');
+    expect((await rows(`SELECT count(*)::int AS n FROM document WHERE number IN ('GS-2026-0900', 'GS-2026-0901')`))[0].n).toBe(0);
+    // MARIE's own cancellation sequence does not give out a number an imported cancellation has
+    const toCancel = await run('invoice.import_issued', importInput('RE-2026-0122'));
+    await t.admin.query(`UPDATE number_sequence SET next_value = 50 WHERE organization_id = $1 AND scope = 'cancellation'`, [org.id]);
+    expect((await refused('invoice.cancel', { id: toCancel['id'] })).code).toBe('number_conflict');
+    expect((await rows(`SELECT next_value::int AS n FROM number_sequence WHERE organization_id = $1 AND scope = 'cancellation'`, [org.id]))[0].n).toBe(50);
+    expect((await documentRow(toCancel['id'])).status).toBe('issued');
+    await t.admin.query(`UPDATE number_sequence SET next_value = 60 WHERE organization_id = $1 AND scope = 'cancellation'`, [org.id]);
+    expect((await run('invoice.cancel', { id: toCancel['id'] }))['cancellation']['number']).toBe('ST-2026-0060');
+  });
+
+  it('marks an imported advance invoice: returned by get and list, never changes, only for imported invoices, idempotent; everything else is as for any invoice', async () => {
+    const input = importInput('RE-2026-0130', { importedAs: 'advance_invoice' });
+    const made = await run('invoice.import_issued', input);
+    expect(made).toMatchObject({ created: true, status: 'issued' });
+    expect((await documentRow(made['id'])).imported_as).toBe('advance_invoice');
+    expect((await run('invoice.get', { id: made['id'] }))['document']).toMatchObject({ importedAs: 'advance_invoice', origin: 'import', number: 'RE-2026-0130' });
+    const listed = (await run('invoice.list', { search: 'RE-2026-0130' }))['documents'] as Array<Record<string, any>>;
+    expect(listed.map((document) => [document['id'], document['importedAs']])).toEqual([[made['id'], 'advance_invoice']]);
+    // the second call changes nothing and the mark stays
+    const again = await run('invoice.import_issued', input);
+    expect(again).toMatchObject({ id: made['id'], created: false });
+    expect((await documentRow(made['id'])).imported_as).toBe('advance_invoice');
+    // an ordinary import has no mark; so does a document of MARIE
+    const ordinary = await run('invoice.import_issued', importInput('RE-2026-0131'));
+    expect((await run('invoice.get', { id: ordinary['id'] }))['document']['importedAs']).toBeNull();
+    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-07', lines: [{ description: 'm', unitPrice: 10_00 }] });
+    expect((await run('invoice.get', { id: draft['id'] }))['document']['importedAs']).toBeNull();
+    // never changes, and exists for an imported invoice only
+    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = NULL WHERE id = $1`, [made['id']]))).rejects.toThrow();
+    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE id = $1`, [ordinary['id']]))).rejects.toThrow();
+    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE id = $1`, [draft['id']]))).rejects.toThrow();
+    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'final_invoice' WHERE id = $1`, [draft['id']]))).rejects.toThrow();
+    // paid like any invoice
+    const payment = await run('invoice.record_payment', { id: made['id'], paymentDate: '2026-05-05', amount: 120_00, account: 'bank' });
+    await run('journal.post', { id: payment['entry'].id });
+    expect((await documentRow(made['id'])).status).toBe('paid');
+    // an imported cancellation carries no mark
+    const advance = await run('invoice.import_issued', importInput('RE-2026-0132', { importedAs: 'advance_invoice' }));
+    const cancelled = await run('invoice.import_cancellation', cancellationInput(advance['id'], 'GS-2026-0132'));
+    expect(cancelled['cancellation']['importedAs']).toBeNull();
+    expect(cancelled['original']).toMatchObject({ importedAs: 'advance_invoice', status: 'cancelled' });
+  });
+
+  describe('migration 0029', () => {
+    it('applies on a database with documents in place: they stay as they were; origin import is allowed for a cancellation from then on; the rules for documents of MARIE are as before', async () => {
+      const blank = await createTestDatabase({ migrations: false });
+      const directory = await mkdtemp(join(tmpdir(), 'marie-0029-'));
+      try {
+        for (const name of (await readdir(MIGRATIONS_DIRECTORY)).filter((file) => file < '0029')) await cp(join(MIGRATIONS_DIRECTORY, name), join(directory, name));
+        const before = await migrate({ connectionString: blank.ownerUrl, directory });
+        expect(before.applied.at(-1)).toMatch(/^0028_/);
+        const organization = await seedOrganization(blank.admin);
+        const contact = (await blank.admin.query(`INSERT INTO contact (organization_id, kind, name, is_business) VALUES ($1, 'company', 'Thud Handels GmbH', true) RETURNING id`, [organization])).rows[0].id as string;
+        const sequences = new Map<string, string>();
+        for (const [scope, pattern] of [['invoice', '{YYYY}-{seq:4}'], ['cancellation', 'ST-{YYYY}-{seq:4}']] as const) {
+          sequences.set(scope, (await blank.admin.query(`INSERT INTO number_sequence (organization_id, scope, pattern, reset, next_value, last_year) VALUES ($1, $2, $3, 'yearly', 2, 2026) RETURNING id`, [organization, scope, pattern])).rows[0].id as string);
+        }
+        const file = async (letter: string) =>
+          (
+            await blank.admin.query(
+              `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until, created_by_actor_type, created_by_actor_id)
+               VALUES ($1, repeat($2, 64), 10, 'application/pdf', 'x.pdf', repeat($2, 2) || '/' || repeat($2, 64), 'generated', '2033-12-31', 'user', 'seed') RETURNING id`,
+              [organization, letter],
+            )
+          ).rows[0].id as string;
+        const seedDocument = async (type: string, number: string, scope: string, letter: string) =>
+          blank.admin.query(
+            `INSERT INTO document (organization_id, type, status, number, number_sequence_id, sequence_value, sequence_year, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode,
+               net_total, tax_total, gross_total, totals, organization_snapshot, contact_snapshot, tax_profile_snapshot, legal_notes, rendering, acknowledged_warnings, rendered_pdf_file_id, content_hash, issued_at, issued_by_actor_type, issued_by_actor_id,
+               created_by_actor_type, created_by_actor_id)
+             VALUES ($1, $2, 'issued', $3, $4, 1, 2026, $5, '2026-03-01', '2026-03-01', '2026-03-01', 'EUR', 'de-AT', 'net', 100, 20, 120, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, $6, repeat($7, 64), now(), 'user', 'seed', 'user', 'seed')`,
+            [organization, type, number, sequences.get(scope), contact, await file(letter), letter],
+          );
+        // an invoice and a cancellation document of MARIE as migrations 0011 to 0028 made them (the guards are switched off for the seed only)
+        await blank.admin.query(`ALTER TABLE document DISABLE TRIGGER USER`);
+        await seedDocument('invoice', '2026-0001', 'invoice', 'a');
+        await seedDocument('cancellation', 'ST-2026-0001', 'cancellation', 'b');
+        await blank.admin.query(`ALTER TABLE document ENABLE TRIGGER USER`);
+        await cp(join(MIGRATIONS_DIRECTORY, '0029_import_cancellation.sql'), join(directory, '0029_import_cancellation.sql'));
+        expect((await migrate({ connectionString: blank.ownerUrl, directory })).applied).toEqual(['0029_import_cancellation.sql']);
+        expect((await blank.admin.query(`SELECT type, number, origin, imported_as, status FROM document ORDER BY type`)).rows).toEqual([
+          { type: 'cancellation', number: 'ST-2026-0001', origin: 'marie', imported_as: null, status: 'issued' },
+          { type: 'invoice', number: '2026-0001', origin: 'marie', imported_as: null, status: 'issued' },
+        ]);
+        // the old rules for a document of MARIE: no sequence and snapshots, no issue; no contact-less cancellation; no mark
+        await expect(
+          blank.admin.query(
+            `INSERT INTO document (organization_id, type, status, number, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode, net_total, tax_total, gross_total, totals, created_by_actor_type, created_by_actor_id)
+             VALUES ($1, 'cancellation', 'issued', 'ST-2026-0002', $2, '2026-03-01', '2026-03-01', '2026-03-01', 'EUR', 'de-AT', 'net', -100, -20, -120, '{}'::jsonb, 'user', 'seed')`,
+            [organization, contact],
+          ),
+        ).rejects.toThrow(/document_issue_fields|violates check constraint|a document starts as a draft/);
+        await expect(
+          blank.admin.query(
+            `INSERT INTO document (organization_id, type, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode, net_total, tax_total, gross_total, totals, created_by_actor_type, created_by_actor_id)
+             VALUES ($1, 'cancellation', NULL, '2026-03-01', '2026-03-01', '2026-03-01', 'EUR', 'de-AT', 'net', -100, -20, -120, '{}'::jsonb, 'user', 'seed')`,
+            [organization],
+          ),
+        ).rejects.toThrow(/document_contact_present/);
+        await expect(blank.admin.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE type = 'invoice'`)).rejects.toThrow(/cannot change/);
+        // new: origin import for a cancellation (still not for an estimate), the cancellation numbers are unique across the origin
+        await blank.admin.query(`ALTER TABLE document DISABLE TRIGGER USER`);
+        // the guard says no first; with the guards off, the constraint says it as well
+        await expect(blank.admin.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE type = 'invoice'`)).rejects.toThrow(/document_imported_as_import_invoice/);
+        const importedRow = (type: string, number: string) =>
+          blank.admin.query(
+            `INSERT INTO document (organization_id, type, status, number, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode, net_total, tax_total, gross_total, totals, origin,
+               issued_at, issued_by_actor_type, issued_by_actor_id, created_by_actor_type, created_by_actor_id)
+             VALUES ($1, $2, 'issued', $3, $4, '2026-03-01', '2026-03-01', '2026-03-01', 'EUR', 'de-AT', 'net', -100, -20, -120, '{}'::jsonb, 'import', now(), 'user', 'seed', 'user', 'seed')`,
+            [organization, type, number, contact],
+          );
+        await expect(importedRow('estimate', 'AN-1')).rejects.toThrow(/document_import_is_invoice/);
+        await expect(importedRow('cancellation', 'ST-2026-0001')).rejects.toThrow(/document_cancellation_number_unique/);
+        await importedRow('cancellation', 'GS-1');
+        expect((await blank.admin.query(`SELECT count(*)::int AS n FROM document WHERE origin = 'import' AND type = 'cancellation'`)).rows[0].n).toBe(1);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+        await blank.drop();
+      }
+    });
+  });
+
   describe('migration 0028', () => {
     it('applies on a database with documents in place: they stay as they were, with origin marie; the new rules hold from then on', async () => {
       const blank = await createTestDatabase({ migrations: false });

@@ -263,7 +263,7 @@ async function setup(options: Setup = {}) {
   if (options.existingNumber !== undefined) {
     const contact = (await call(env, 'contact.create', { name: 'Vorhanden GmbH' }))['contact'];
     await invoicing.documents.importIssued({
-      number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      type: 'invoice', importedAs: null, number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
       totals: { net: 100, tax: 20, gross: 120, byRate: [] }, lines: [], pdf: null,
     });
   }
