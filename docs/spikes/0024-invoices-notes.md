@@ -448,6 +448,7 @@ system issued for an invoice that came in with `invoice.import_issued`:
   (`number_conflict`); it is frozen like any issued document and cannot be reopened. Rules for documents MARIE issues itself are
   unchanged (the migration test applies it on a database with documents in place).
 - MARIE's own `invoice.cancel` of an imported invoice stays as it was: it issues a document of origin `marie` with its own number.
+- `invoice.find_cancellation_by_number {numbers}` (scope `invoices:read`, risk `read`) is the lookup of `invoice.find_by_number` for cancellation documents: number, id, origin and the external reference it was imported from. The import of sevdesk checks the planned cancellation numbers with it before it writes anything (docs/spikes/0017-import-sevdesk-notes.md, rule 86).
 
 **Advance invoices.** `invoice.import_issued` takes `importedAs: "advance_invoice"` (absent for an ordinary invoice). It is stored in
 `document.imported_as` (only for origin `import` and type `invoice`; it never changes) and returned on the invoice as

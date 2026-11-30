@@ -148,10 +148,10 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(b.counts['document']).toBe(0);
     expect(b.counts['contact']).toBe(0);
     expect(b.counts['number_sequence']).toBe(0);
-    // a real run applies them (import-sevdesk.invoices.db.test.ts): the issued invoices are there, with their number
+    // a real run applies them (import-sevdesk.invoices.db.test.ts): the issued invoices and the cancellation of the pair are there, with their numbers
     expect(await cli(withMapping, ['--invoice-mapping', invoiceMappingFile])).toMatchObject({ code: 0, err: '' });
-    expect(await tally(withMapping)).toMatchObject({ counts: { document: 3, contact: 1 } });
-    expect(await rows(`SELECT number FROM document WHERE organization_id = $1 ORDER BY number`, [withMapping.id])).toEqual([{ number: 'RE-2026-0001' }, { number: 'RE-2026-0002' }, { number: 'RE-2026-0003' }]);
+    expect(await tally(withMapping)).toMatchObject({ counts: { document: 5, contact: 1 } });
+    expect(await rows(`SELECT number FROM document WHERE organization_id = $1 ORDER BY number`, [withMapping.id])).toEqual([{ number: 'RE-2026-0001' }, { number: 'RE-2026-0002' }, { number: 'RE-2026-0003' }, { number: 'RE-2026-0004' }, { number: 'ST-2026-0001' }]);
     expect(await run(withMapping, 'audit.verify')).toMatchObject({ intact: true });
     // the open year is not closed, the closed year is as always
     expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [withMapping.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);

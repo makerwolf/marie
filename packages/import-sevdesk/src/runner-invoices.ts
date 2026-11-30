@@ -13,17 +13,20 @@
  *     `sevdesk:<id>` of the mapped bank account, with the amount and the date of the old system's link, then `journal.post`. If the
  *     entry would move another amount on the bank account than the payment, the draft is discarded. A refusal leaves the invoice as far
  *     as it got, is counted as `rejected:<code>`, and the run goes on.
- *  4. The number series of MARIE moves forward past the highest old number, if it has the format of one of the old numbers; in
- *     every other case nothing changes and a flagged reason says so. It never moves backwards.
+ *  4. A pair (an invoice that the old system cancelled, with no payment) comes in as the invoice (step 2), then the cancellation document
+ *     with `invoice.import_cancellation` and its original PDF. A refusal (a payment recorded meanwhile, a cancellation of MARIE, a number
+ *     that is taken) leaves the invoice as it is and is counted. An advance invoice of the old system is marked as such in step 2.
+ *  5. The number series of MARIE (invoices, then cancellation documents) move forward past the highest old number, if the series has
+ *     the format of one of the old numbers; in every other case nothing changes and a flagged reason says so. Never backwards.
  *
- * Resumable in every state: an invoice that is there is not made again; a payment is recognised by its date and amount among the
+ * Resumable in every state: an invoice that is there is not made again; the cancellation of a pair is recognised by its own external reference; a payment is recognised by its date and amount among the
  * payments of the invoice; a draft entry is posted; a payment that was reversed by a person is left alone. A second run changes
  * nothing. Counts, codes and year labels only: nothing of a record is ever put into a problem or a summary.
  */
 import { encodeBase64 } from '@marie/files';
 import { taxCodeFits } from './account-mapping.js';
 import { parseInvoiceNumber, type InvoiceNumberFormat } from './open-invoices.js';
-import type { ImportPlan, PlannedOpenInvoice } from './plan.js';
+import type { ImportPlan, PlannedCancellation, PlannedOpenInvoice } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedOpenInvoiceYear, AppliedOpenInvoices, SequenceOutcome } from './report.js';
 import { Refused, type OpenPartPorts } from './runner-open.js';
@@ -110,38 +113,55 @@ async function resolveCategories(invoices: readonly PlannedOpenInvoice[], ports:
   return { accountOf, stop: missing + archived + notIncome > 0 };
 }
 
-/** Step 1c: the planned numbers against the invoices that exist. A number of an invoice that this very source record made is no collision. */
-async function countCollisions(invoices: readonly PlannedOpenInvoice[], context: OpenInvoicesContext, ports: OpenPartPorts): Promise<number> {
-  const numbers = [...new Set(invoices.filter((invoice) => !context.knownInvoices.has(invoice.sourceId)).map((invoice) => invoice.number))];
-  const taken = new Map<string, Array<{ sourceSystem: string; sourceKind: string; sourceId: string } | null>>();
+/** The numbers a lookup command knows, with the references they were imported from. */
+type NumberHits = Map<string, Array<{ sourceSystem: string; sourceKind: string; sourceId: string } | null>>;
+
+async function lookUp(command: 'invoice.find_by_number' | 'invoice.find_cancellation_by_number', numbers: readonly string[], ports: OpenPartPorts): Promise<NumberHits> {
+  const taken: NumberHits = new Map();
   for (let offset = 0; offset < numbers.length; offset += 500) {
-    const found = (await ports.call('invoice.find_by_number', { numbers: numbers.slice(offset, offset + 500) }))['found'] as Array<{ number: string; reference: { sourceSystem: string; sourceKind: string; sourceId: string } | null }>;
+    const found = (await ports.call(command, { numbers: numbers.slice(offset, offset + 500) }))['found'] as Array<{ number: string; reference: { sourceSystem: string; sourceKind: string; sourceId: string } | null }>;
     for (const hit of found) taken.set(hit.number, [...(taken.get(hit.number) ?? []), hit.reference]);
   }
+  return taken;
+}
+
+/** Records (the number and the source id of each) whose number is taken by a document that this very source record did not make. */
+function countTaken(records: ReadonlyArray<{ sourceId: string; number: string }>, taken: NumberHits, context: OpenInvoicesContext): number {
   let collisions = 0;
-  for (const invoice of invoices) {
-    if (context.knownInvoices.has(invoice.sourceId)) continue;
-    const references = taken.get(invoice.number);
+  for (const record of records) {
+    const references = taken.get(record.number);
     if (references === undefined) continue;
-    // an invoice with this number that came from this very record cannot be told from a hit of a record that has no known reference: it is a collision unless it is the one
-    const ours = references.some((reference) => reference !== null && reference.sourceSystem === context.sourceSystem && reference.sourceKind === 'invoice' && reference.sourceId === invoice.sourceId);
+    // a document with this number that came from this very record cannot be told from a hit of a record that has no known reference: it is a collision unless it is the one
+    const ours = references.some((reference) => reference !== null && reference.sourceSystem === context.sourceSystem && reference.sourceKind === 'invoice' && reference.sourceId === record.sourceId);
     if (!ours) collisions += 1;
+  }
+  return collisions;
+}
+
+/** Step 1c: the planned numbers (invoices and cancellation documents) against the documents that exist. A number of a document that this very source record made is no collision. */
+async function countCollisions(invoices: readonly PlannedOpenInvoice[], context: OpenInvoicesContext, ports: OpenPartPorts): Promise<number> {
+  const fresh = invoices.filter((invoice) => !context.knownInvoices.has(invoice.sourceId));
+  const taken = await lookUp('invoice.find_by_number', [...new Set(fresh.map((invoice) => invoice.number))], ports);
+  let collisions = countTaken(fresh, taken, context);
+  const cancellations = invoices.flatMap((invoice) => (invoice.cancellation === null || context.knownInvoices.has(invoice.cancellation.sourceId) ? [] : [invoice.cancellation]));
+  if (cancellations.length > 0) {
+    const takenCancellations = await lookUp('invoice.find_cancellation_by_number', [...new Set(cancellations.map((cancellation) => cancellation.number))], ports);
+    collisions += countTaken(cancellations, takenCancellations, context);
   }
   return collisions;
 }
 
 interface YearState {
   readonly invoices: { created: number; existing: number };
+  readonly cancellations: { created: number; existing: number };
   readonly refused: Record<string, number>;
   withoutFile: number;
-  readonly planned: Array<{ id: string; invoice: PlannedOpenInvoice }>;
+  readonly planned: Array<{ id: string; invoice: PlannedOpenInvoice; cancellationId: string | null }>;
 }
 
 export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<AppliedOpenInvoices | undefined> {
-  // A planned invoice that a cancellation invoice cancels is not an open unpaid invoice: a later change applies it, until then it is left out.
-  const invoices = plan.openInvoices.filter((invoice) => invoice.cancellation === null);
+  const invoices = plan.openInvoices;
   const { problems } = context;
-  problems.add('open_invoice_cancellation_not_applied', 'invoice', plan.openInvoices.length - invoices.length);
   if (invoices.length === 0) return undefined;
   const yearsOf = [...new Set(invoices.map((invoice) => invoice.planYear))].sort((a, b) => a - b);
 
@@ -154,11 +174,11 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
   if (resolved.stop || badCodes > 0 || collisions > 0) {
     problems.add('open_invoice_part_not_applied', 'year', yearsOf.length);
     context.log('open invoices: not applied (a category, a tax code or a number cannot be used)');
-    return { stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run' };
+    return { stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run', cancellationSequence: 'not_run' };
   }
 
   const perYear = new Map<number, YearState>();
-  for (const year of yearsOf) perYear.set(year, { invoices: freshCounts(), refused: {}, withoutFile: 0, planned: [] });
+  for (const year of yearsOf) perYear.set(year, { invoices: freshCounts(), cancellations: freshCounts(), refused: {}, withoutFile: 0, planned: [] });
   const refuse = (year: number, code: string | undefined): void => {
     const reason = rejectedReason(code);
     problems.add(reason, 'payment');
@@ -215,6 +235,7 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
           })),
           totals: { net: invoice.netTotal, tax: invoice.taxTotal, gross: invoice.grossTotal },
           relatesTo: invoice.relatesTo,
+          ...(invoice.sourceType === 'advance' && { importedAs: 'advance_invoice' }),
           ...(pdf !== undefined && { pdfBase64: pdf }),
         });
       } catch (error) {
@@ -232,23 +253,33 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
         if (made['retentionExpired'] === true) problems.add('retention_already_expired', 'file');
       }
     }
-    year.planned.push({ id, invoice });
+    const cancellationId = invoice.cancellation === null ? null : await importCancellation(invoice.cancellation, id, year, context, ports);
+    year.planned.push({ id, invoice, cancellationId });
     await bookPayments(invoice, id, context, ports, bankLedgerOf, (code) => refuse(invoice.planYear, code));
   }
 
   // what the invoices are now (a person may have changed some since an earlier run)
   const years: AppliedOpenInvoiceYear[] = [];
   for (const [yearNumber, year] of perYear) {
-    const tally = { unpaid: 0, partlyPaid: 0, paid: 0, other: 0, paymentsBooked: 0 };
-    for (const { id, invoice } of year.planned) {
+    const tally = { unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, other: 0, paymentsBooked: 0 };
+    let cancellationsWithoutFile = 0;
+    for (const { id, invoice, cancellationId } of year.planned) {
       const detail = (await ports.call('invoice.get', { id }))['document'] as { status: string; pdfFileId: string | null; payments: Array<{ paymentDate: string; amount: number; state: string }> };
       if (detail.status === 'issued') tally.unpaid += 1;
       else if (detail.status === 'partly_paid') tally.partlyPaid += 1;
       else if (detail.status === 'paid') tally.paid += 1;
+      else if (detail.status === 'cancelled' && invoice.cancellation !== null) tally.cancelled += 1;
       else tally.other += 1;
       if (detail.pdfFileId === null) {
         year.withoutFile += 1;
         problems.add('open_invoice_without_file', 'invoice');
+      }
+      if (cancellationId !== null) {
+        const cancellation = (await ports.call('invoice.get', { id: cancellationId }))['document'] as { pdfFileId: string | null };
+        if (cancellation.pdfFileId === null) {
+          cancellationsWithoutFile += 1;
+          problems.add('open_invoice_cancellation_without_file', 'invoice');
+        }
       }
       const pool = detail.payments.filter((payment) => payment.amount > 0);
       for (const payment of invoice.payments) {
@@ -258,17 +289,62 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
         else problems.add('open_invoice_payment_not_booked', 'payment');
       }
     }
-    years.push({ year: yearNumber, invoices: year.invoices, ...tally, withoutFile: year.withoutFile, refused: year.refused });
+    years.push({ year: yearNumber, invoices: year.invoices, cancellations: year.cancellations, ...tally, withoutFile: year.withoutFile, cancellationsWithoutFile, refused: year.refused });
   }
 
-  // 4. the number series of MARIE
-  const sequence = await continueNumberSeries(plan, ports, context);
-  context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}`);
-  return { stopped: false, years, sequence };
+  // 5. the number series of MARIE
+  const sequence = await continueNumberSeries('invoice', plan.invoiceNumberFormats, plan, ports, context);
+  const cancellationSequence = await continueNumberSeries('cancellation', plan.cancellationNumberFormats, plan, ports, context);
+  context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.cancellations.created} cancellations created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}; cancellation series: ${cancellationSequence}`);
+  return { stopped: false, years, sequence, cancellationSequence };
+}
+
+/**
+ * Step 3a: the cancellation document of a pair. Recognised by its own external reference (kind `invoice`, the cancellation's source id);
+ * otherwise `invoice.import_cancellation`. A refusal leaves the invoice as it is: counted `rejected:<code>` and flagged
+ * `open_invoice_cancellation_not_applied`, and the run goes on. Returns the id of the cancellation document, or `null` when there is none.
+ */
+async function importCancellation(
+  cancellation: PlannedCancellation,
+  invoiceId: string,
+  year: YearState,
+  context: OpenInvoicesContext,
+  ports: OpenPartPorts,
+): Promise<string | null> {
+  const { problems } = context;
+  const known = context.knownInvoices.get(cancellation.sourceId);
+  if (known !== undefined) {
+    year.cancellations.existing += 1;
+    return known;
+  }
+  const pdf = cancellation.fileName === null ? undefined : encodeBase64(await ports.readFile(cancellation.fileName));
+  let made: Output;
+  try {
+    made = await ports.call('invoice.import_cancellation', {
+      runId: context.runId,
+      sourceSystem: context.sourceSystem,
+      sourceKind: 'invoice',
+      sourceId: cancellation.sourceId,
+      invoiceId,
+      number: cancellation.number,
+      issueDate: cancellation.date,
+      ...(pdf !== undefined && { pdfBase64: pdf }),
+    });
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    const reason = rejectedReason(error.code);
+    problems.add(reason, 'invoice');
+    problems.add('open_invoice_cancellation_not_applied', 'invoice');
+    year.refused[reason] = (year.refused[reason] ?? 0) + 1;
+    return null;
+  }
+  const document = made['cancellation'] as { id: string };
+  year.cancellations[made['created'] === true ? 'created' : 'existing'] += 1;
+  return document.id;
 }
 
 function emptyYear(year: number): AppliedOpenInvoiceYear {
-  return { year, invoices: freshCounts(), unpaid: 0, partlyPaid: 0, paid: 0, other: 0, paymentsBooked: 0, withoutFile: 0, refused: {} };
+  return { year, invoices: freshCounts(), cancellations: freshCounts(), unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, other: 0, paymentsBooked: 0, withoutFile: 0, cancellationsWithoutFile: 0, refused: {} };
 }
 
 /**
@@ -356,17 +432,22 @@ function sampleOf(pattern: string, counter: number, year: number): string {
 }
 
 /**
- * Step 4: MARIE's next invoice number must not collide with the old ones. If the series has the format of one old number format and its
+ * Step 5: MARIE's next invoice (or cancellation) number must not collide with the old ones. If the series has the format of one old number format and its
  * next number is not beyond the highest old number, it is moved forward with `number_sequence.set` (same pattern and restart rule); in
  * every other case nothing is changed and a flagged reason says so. Never backwards.
  */
-async function continueNumberSeries(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<SequenceOutcome> {
+async function continueNumberSeries(
+  scope: 'invoice' | 'cancellation',
+  formats: readonly InvoiceNumberFormat[],
+  plan: ImportPlan,
+  ports: OpenPartPorts,
+  context: OpenInvoicesContext,
+): Promise<SequenceOutcome> {
   const { problems } = context;
-  const formats: readonly InvoiceNumberFormat[] = plan.invoiceNumberFormats;
   if (formats.length === 0) return 'none';
   const listed = await ports.call('number_sequence.list', {});
-  const found = (listed['sequences'] as Array<{ scope: string; pattern: string; reset: 'never' | 'yearly'; nextValue: number; lastYear: number | null }>).find((sequence) => sequence.scope === 'invoice');
-  const defaults = (listed['defaults'] as Record<string, { pattern: string; reset: 'never' | 'yearly' }>)['invoice'] as { pattern: string; reset: 'never' | 'yearly' };
+  const found = (listed['sequences'] as Array<{ scope: string; pattern: string; reset: 'never' | 'yearly'; nextValue: number; lastYear: number | null }>).find((sequence) => sequence.scope === scope);
+  const defaults = (listed['defaults'] as Record<string, { pattern: string; reset: 'never' | 'yearly' }>)[scope] as { pattern: string; reset: 'never' | 'yearly' };
   // a series that does not exist yet starts with the default of MARIE at 1
   const sequence = found ?? { pattern: defaults.pattern, reset: defaults.reset, nextValue: 1, lastYear: null };
   // The year MARIE's next invoice is dated in: the year of the day up to which the old system was used.
@@ -388,7 +469,7 @@ async function continueNumberSeries(plan: ImportPlan, ports: OpenPartPorts, cont
     return 'not_moved';
   }
   try {
-    await ports.call('number_sequence.set', { scope: 'invoice', pattern: sequence.pattern, reset: sequence.reset, nextValue: highest + 1 });
+    await ports.call('number_sequence.set', { scope, pattern: sequence.pattern, reset: sequence.reset, nextValue: highest + 1 });
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     problems.add(rejectedReason(error.code), 'invoice');

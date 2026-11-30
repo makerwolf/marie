@@ -55,16 +55,21 @@ export interface AppliedOpenInvoiceYear {
   readonly year: number;
   /** `invoice.import_issued` made them (`created`) or an earlier run did (`existing`). */
   readonly invoices: Created;
-  /** What the planned invoices are now: not paid (issued), partly paid, paid, or otherwise (cancelled or changed by a person). */
+  /** The cancellation documents of the cancelled pairs: `invoice.import_cancellation` made them (`created`) or an earlier run did (`existing`). */
+  readonly cancellations: Created;
+  /** What the planned invoices are now: not paid (issued), partly paid, paid, cancelled (expected for the invoices of the pairs), or otherwise (changed by a person). */
   readonly unpaid: number;
   readonly partlyPaid: number;
   readonly paid: number;
+  readonly cancelled: number;
   readonly other: number;
   /** Planned payments that are posted now. */
   readonly paymentsBooked: number;
   /** Invoices that have no original PDF in MARIE. */
   readonly withoutFile: number;
-  /** Refusals of commands for invoices and payments of this year, by `rejected:<code>`. */
+  /** Cancellation documents that have no original PDF in MARIE. */
+  readonly cancellationsWithoutFile: number;
+  /** Refusals of commands for invoices, cancellation documents and payments of this year, by `rejected:<code>`. */
   readonly refused: Readonly<Record<string, number>>;
 }
 
@@ -81,6 +86,8 @@ export interface AppliedOpenInvoices {
   readonly stopped: boolean;
   readonly years: readonly AppliedOpenInvoiceYear[];
   readonly sequence: SequenceOutcome;
+  /** The same for the cancellation number series of MARIE, with the cancellation number formats of the old system. */
+  readonly cancellationSequence: SequenceOutcome;
 }
 
 export interface AppliedSummary {
@@ -260,11 +267,11 @@ export function formatReport(report: ImportReport): string {
       for (const year of invoices.years) {
         const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
         lines.push(
-          `    ${year.year}: ${year.invoices.created} invoices created, ${year.invoices.existing} already there; now ${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
-            `; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
+          `    ${year.year}: ${year.invoices.created} invoices created, ${year.invoices.existing} already there; now ${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid${year.cancelled > 0 ? `, ${year.cancelled} cancelled` : ''}${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
+            `; cancelled pairs: ${year.cancellations.created} created, ${year.cancellations.existing} already there, ${year.cancellationsWithoutFile} cancellations without a file; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
         );
       }
-      lines.push(`    number series: ${invoices.sequence}`);
+      lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}`);
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }
