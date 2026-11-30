@@ -534,6 +534,22 @@ describe('a run with the plan for the issued invoices of open years', () => {
     expect((await call(env, 'bank_transaction.get', { id: (transaction as { id: string }).id }))['transaction']).toMatchObject({ state: 'matched' });
   });
 
+  it('leaves out a planned invoice that a cancellation invoice cancels (it is no open unpaid invoice; a later change applies it) and counts it', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.invoice({ id: 8011, date: '2026-06-01', status: '200', number: 'RE-2026-0011', positions: [ONE] });
+      b.invoice({ id: 8012, date: '2026-06-02', status: '200', type: 'SR', number: 'ST-2026-0001', origin: 8011, positions: [{ rate: 20, net: -10000 }] });
+    });
+    const plan = planOf(exported);
+    expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8011')).toMatchObject({ state: 'cancelled', cancellation: { sourceId: '8012' } });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.stopped).toBe(false);
+    expect(applied.openInvoices?.years[0]).toMatchObject({ year: 2026, invoices: { created: 10, existing: 0 }, unpaid: 7 });
+    expect(problemsOf(applied, 'open_invoice_cancellation_not_applied', 'invoice')).toBe(1);
+    const found = (await call(env, 'invoice.find_by_number', { numbers: ['RE-2026-0011', 'ST-2026-0001'] }))['found'] as unknown[];
+    expect(found).toEqual([]);
+  });
+
   it('changes nothing when it runs again', async () => {
     const env = await setup({ sequence: { pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
     const exported = exportOf();

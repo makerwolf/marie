@@ -6,6 +6,7 @@
  * All amounts are computed from integer minor units and shown in major units with two decimals. The sums are
  * bookings reconstructed per payment date (cash basis), not figures of a filed return.
  */
+import type { InvoiceNumberFormat } from './open-invoices.js';
 import { refKey, type ImportPlan } from './plan.js';
 import { REASONS } from './reasons.js';
 
@@ -86,6 +87,10 @@ export interface OpenInvoiceYearTotals {
   readonly unpaid: number;
   readonly partlyPaid: number;
   readonly paid: number;
+  /** Invoices that a cancellation invoice cancels: counted here, with their gross, and in no other column (not open, not paid). */
+  readonly cancelled: number;
+  readonly cancelledGross: string;
+  /** Net, tax and gross are those of the planned invoices that are not cancelled. */
   readonly net: string;
   readonly tax: string;
   readonly gross: string;
@@ -124,8 +129,10 @@ export interface Totals {
   /** Only with an account mapping. These receipts are planned, not applied: they are in no other block. */
   readonly openReceipts?: { readonly years: readonly OpenReceiptYearTotals[]; readonly byCode: readonly OpenReceiptCodeTotals[] };
   /** Only with an invoice mapping. These invoices are planned, not applied: they are in no other block. */
-  readonly openInvoices?: { readonly years: readonly OpenInvoiceYearTotals[]; readonly byCode: readonly OpenInvoiceCodeTotals[]; readonly numbers: readonly InvoiceNumberTotals[] };
+  readonly openInvoices?: { readonly years: readonly OpenInvoiceYearTotals[]; readonly byCode: readonly OpenInvoiceCodeTotals[]; readonly numbers: readonly InvoiceNumberTotals[]; readonly cancellationNumbers: readonly InvoiceNumberTotals[] };
 }
+
+const numberTotals = (format: InvoiceNumberFormat): InvoiceNumberTotals => ({ prefix: format.prefix, suffix: format.suffix, width: format.width, invoicesInExport: format.all, highestInExport: format.highestAll, invoicesPlanned: format.planned, highestPlanned: format.highestPlanned ?? '' });
 
 /** Minor units as major units with two decimals, `.` as the separator. */
 export function formatMajor(minor: number): string {
@@ -207,13 +214,18 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
     }
   }
 
-  const invoiceYears = new Map<number, { unpaid: number; partlyPaid: number; paid: number; net: number; tax: number; gross: number; paidTotal: number }>();
+  const invoiceYears = new Map<number, { unpaid: number; partlyPaid: number; paid: number; cancelled: number; cancelledGross: number; net: number; tax: number; gross: number; paidTotal: number }>();
   const invoiceCodes = new Map<string, { year: number; categoryKey: string; taxCodeKey: string; sums: Sums }>();
   for (const invoice of plan.openInvoices) {
-    const row = invoiceYears.get(invoice.planYear) ?? { unpaid: 0, partlyPaid: 0, paid: 0, net: 0, tax: 0, gross: 0, paidTotal: 0 };
+    const row = invoiceYears.get(invoice.planYear) ?? { unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, cancelledGross: 0, net: 0, tax: 0, gross: 0, paidTotal: 0 };
     invoiceYears.set(invoice.planYear, row);
     if (invoice.state === 'partly_paid') row.partlyPaid += 1;
     else row[invoice.state] += 1;
+    // a cancelled invoice is not open and not paid, and its revenue is taken back by the cancellation: it is in no sum
+    if (invoice.state === 'cancelled') {
+      row.cancelledGross += invoice.grossTotal;
+      continue;
+    }
     row.net += invoice.netTotal;
     row.tax += invoice.taxTotal;
     row.gross += invoice.grossTotal;
@@ -254,11 +266,12 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
       openInvoices: {
         years: [...invoiceYears.entries()]
           .sort(([a], [b]) => a - b)
-          .map(([year, row]) => ({ year, unpaid: row.unpaid, partlyPaid: row.partlyPaid, paid: row.paid, net: formatMajor(row.net), tax: formatMajor(row.tax), gross: formatMajor(row.gross), paidBeforeUntil: formatMajor(row.paidTotal), stillOpen: formatMajor(row.gross - row.paidTotal) })),
+          .map(([year, row]) => ({ year, unpaid: row.unpaid, partlyPaid: row.partlyPaid, paid: row.paid, cancelled: row.cancelled, cancelledGross: formatMajor(row.cancelledGross), net: formatMajor(row.net), tax: formatMajor(row.tax), gross: formatMajor(row.gross), paidBeforeUntil: formatMajor(row.paidTotal), stillOpen: formatMajor(row.gross - row.paidTotal) })),
         byCode: [...invoiceCodes.values()]
           .sort((a, b) => a.year - b.year || (a.categoryKey < b.categoryKey ? -1 : a.categoryKey > b.categoryKey ? 1 : a.taxCodeKey < b.taxCodeKey ? -1 : a.taxCodeKey > b.taxCodeKey ? 1 : 0))
           .map((row) => ({ year: row.year, categoryKey: row.categoryKey, taxCodeKey: row.taxCodeKey, net: formatMajor(row.sums.net), tax: formatMajor(row.sums.tax), lines: row.sums.lines })),
-        numbers: plan.invoiceNumberFormats.map((format) => ({ prefix: format.prefix, suffix: format.suffix, width: format.width, invoicesInExport: format.all, highestInExport: format.highestAll, invoicesPlanned: format.planned, highestPlanned: format.highestPlanned ?? '' })),
+        numbers: plan.invoiceNumberFormats.map(numberTotals),
+        cancellationNumbers: plan.cancellationNumberFormats.map(numberTotals),
       },
     }),
     ...(plan.accountMapping && {
@@ -306,9 +319,10 @@ export function totalsToCsv(totals: Totals): string {
     block('open_receipts_by_code', ['year', 'category_key', 'tax_code_key', 'net', 'tax', 'lines'], totals.openReceipts.byCode.map((c) => [c.year, c.categoryKey, c.taxCodeKey, amount(c.net), amount(c.tax), c.lines]));
   }
   if (totals.openInvoices !== undefined) {
-    block('open_invoices_planned_not_applied', ['year', 'unpaid', 'partly_paid', 'paid', 'net', 'tax', 'gross', 'paid_before_until', 'still_open'], totals.openInvoices.years.map((y) => [y.year, y.unpaid, y.partlyPaid, y.paid, amount(y.net), amount(y.tax), amount(y.gross), amount(y.paidBeforeUntil), amount(y.stillOpen)]));
+    block('open_invoices_planned_not_applied', ['year', 'unpaid', 'partly_paid', 'paid', 'cancelled', 'cancelled_gross', 'net', 'tax', 'gross', 'paid_before_until', 'still_open'], totals.openInvoices.years.map((y) => [y.year, y.unpaid, y.partlyPaid, y.paid, y.cancelled, amount(y.cancelledGross), amount(y.net), amount(y.tax), amount(y.gross), amount(y.paidBeforeUntil), amount(y.stillOpen)]));
     block('open_invoices_by_code', ['year', 'category_key', 'tax_code_key', 'net', 'tax', 'lines'], totals.openInvoices.byCode.map((c) => [c.year, c.categoryKey, c.taxCodeKey, amount(c.net), amount(c.tax), c.lines]));
     block('invoice_number_formats', ['prefix', 'suffix', 'width', 'invoices_in_export', 'highest_in_export', 'invoices_planned', 'highest_planned'], totals.openInvoices.numbers.map((n) => [n.prefix, n.suffix, n.width, n.invoicesInExport, n.highestInExport, n.invoicesPlanned, n.highestPlanned]));
+    block('cancellation_number_formats', ['prefix', 'suffix', 'width', 'cancellations_in_export', 'highest_in_export', 'cancellations_planned', 'highest_planned'], totals.openInvoices.cancellationNumbers.map((n) => [n.prefix, n.suffix, n.width, n.invoicesInExport, n.highestInExport, n.invoicesPlanned, n.highestPlanned]));
   }
   return `﻿${rows.join('\r\n')}\r\n`;
 }
@@ -319,5 +333,5 @@ export function totalsToJson(totals: Totals): string {
 
 /** Rows of data in all blocks (what the console may say about the file). */
 export function totalsRowCount(totals: Totals): number {
-  return totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length + (totals.openReceipts?.years.length ?? 0) + (totals.openReceipts?.byCode.length ?? 0) + (totals.openInvoices?.years.length ?? 0) + (totals.openInvoices?.byCode.length ?? 0) + (totals.openInvoices?.numbers.length ?? 0);
+  return totals.years.length + totals.byRate.length + totals.byAccount.length + totals.notInSums.length + (totals.openReceipts?.years.length ?? 0) + (totals.openReceipts?.byCode.length ?? 0) + (totals.openInvoices?.years.length ?? 0) + (totals.openInvoices?.byCode.length ?? 0) + (totals.openInvoices?.numbers.length ?? 0) + (totals.openInvoices?.cancellationNumbers.length ?? 0);
 }

@@ -139,7 +139,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(plain).toMatchObject({ code: 0, err: '' });
     expect(planned).toMatchObject({ code: 0, err: '' });
     expect(planned.out).toContain('plan for open invoices (planned, nothing is written):');
-    expect(planned.out).toMatch(/^ {4}2026: 3 invoices planned \(1 unpaid, 1 partly paid, 1 paid\), 1 contacts; not planned: open_invoice_cancellation 1, open_invoice_cancelled 1$/m);
+    expect(planned.out).toMatch(/^ {4}2026: 4 invoices planned \(1 unpaid, 1 partly paid, 1 paid, 1 cancelled; 0 advance invoices among them\), 1 contacts; not planned: none$/m);
     expect(plain.out).not.toContain('plan for open invoices');
 
     // a dry run writes nothing: the same records, table by table, and no document, contact or number series
@@ -164,7 +164,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(result).toMatchObject({ code: 0, err: '' });
     const report = await readFile(reportPath, 'utf8');
     expect(JSON.parse(report).planned.openInvoiceYearPlans).toEqual([
-      { year: 2026, insideKnowledge: true, unpaid: 1, partlyPaid: 1, paid: 1, contacts: 1, notPlanned: { open_invoice_cancellation: 1, open_invoice_cancelled: 1 } },
+      { year: 2026, insideKnowledge: true, unpaid: 1, partlyPaid: 1, paid: 1, cancelled: 1, advance: 0, contacts: 1, notPlanned: {} },
     ]);
     const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026-0001', 'ST-2026-0001', 'kunde@example.test', 'invoice-8001.pdf'];
     for (const secret of secrets) {

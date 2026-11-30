@@ -138,9 +138,11 @@ interface YearState {
 }
 
 export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<AppliedOpenInvoices | undefined> {
-  const invoices = plan.openInvoices;
-  if (invoices.length === 0) return undefined;
+  // A planned invoice that a cancellation invoice cancels is not an open unpaid invoice: a later change applies it, until then it is left out.
+  const invoices = plan.openInvoices.filter((invoice) => invoice.cancellation === null);
   const { problems } = context;
+  problems.add('open_invoice_cancellation_not_applied', 'invoice', plan.openInvoices.length - invoices.length);
+  if (invoices.length === 0) return undefined;
   const yearsOf = [...new Set(invoices.map((invoice) => invoice.planYear))].sort((a, b) => a - b);
 
   // 1. nothing is written before the categories, the tax codes and the numbers are known to be usable

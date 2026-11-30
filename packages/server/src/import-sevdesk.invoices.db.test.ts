@@ -139,7 +139,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
         });
         b.link({ object: 'Invoice', documentId: 8004, transaction: 503, amount: 5000, date: '2026-05-20' });
         b.link({ object: 'Invoice', documentId: 8004, transaction: 504, amount: 6500, date: '2026-05-25' });
-        // 8005 has no PDF and no contact; a cancellation with the invoice it cancels (neither is imported)
+        // 8005 has no PDF and no contact; a cancellation with the invoice it cancels (planned as a pair; the run leaves the pair out for now)
         b.invoice({ id: 8005, date: '2026-03-05', status: '200', number: 'RE-2026-0005', contact: null, file: null, positions: [{ rate: 20, net: 10000 }] });
         b.invoice({ id: 8006, date: '2026-03-06', status: '200', number: 'RE-2026-0006', positions: [{ rate: 20, net: 10000 }] });
         b.invoice({ id: 8007, date: '2026-03-07', status: '200', number: 'ST-2026-0001', type: 'SR', origin: 8006, positions: [{ rate: 20, net: -10000 }] });

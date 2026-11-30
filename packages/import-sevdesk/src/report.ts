@@ -134,7 +134,7 @@ export interface ImportReport {
      */
     readonly openInvoiceYearPlans?: readonly OpenInvoiceYearPlan[];
     /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
-    readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number };
+    readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -171,7 +171,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       years: plan.years,
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
-      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length } }),
+      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
@@ -218,10 +218,10 @@ export function formatReport(report: ImportReport): string {
     for (const year of planned.openInvoiceYearPlans) {
       const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
       lines.push(
-        `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
+        `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid + year.cancelled} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid, ${year.cancelled} cancelled; ${year.advance} advance invoices among them), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
       );
     }
-    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}`);
+    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');

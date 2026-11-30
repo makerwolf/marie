@@ -207,6 +207,15 @@ export interface PlannedOpenInvoiceLine extends OpenInvoiceLine {
   readonly taxCodeKey: string;
 }
 
+/** The cancellation invoice (type `SR`) of the old system that cancels a planned invoice. Holds numbers: never printed. */
+export interface PlannedCancellation {
+  readonly sourceId: string;
+  readonly number: string;
+  readonly date: string;
+  /** Name of its PDF under `files/` (`invoice-<id>.pdf`), when the export has a usable one. */
+  readonly fileName: string | null;
+}
+
 export interface PlannedOpenInvoice {
   readonly sourceId: string;
   readonly number: string;
@@ -220,7 +229,12 @@ export interface PlannedOpenInvoice {
   readonly headerText: string | null;
   readonly footerText: string | null;
   readonly currency: string;
-  readonly state: 'unpaid' | 'partly_paid' | 'paid';
+  /** `cancelled`: a cancellation invoice of the export cancels it (`cancellation`); it has no payments and is not open. */
+  readonly state: 'unpaid' | 'partly_paid' | 'paid' | 'cancelled';
+  /** `advance`: an advance invoice (type `AR`) of the old system; it comes in as an ordinary invoice and is flagged (`open_invoice_advance`). */
+  readonly sourceType: 'regular' | 'advance';
+  /** The cancellation invoice of the old system that cancels this invoice; `null` unless `state` is `cancelled`. */
+  readonly cancellation: PlannedCancellation | null;
   readonly planYear: number;
   readonly lines: readonly PlannedOpenInvoiceLine[];
   readonly netTotal: number;
@@ -242,6 +256,10 @@ export interface OpenInvoiceYearPlan {
   readonly unpaid: number;
   readonly partlyPaid: number;
   readonly paid: number;
+  /** Planned invoices that a cancellation invoice cancels (state `cancelled`). */
+  readonly cancelled: number;
+  /** Planned advance invoices (type `AR`), whatever their state. */
+  readonly advance: number;
   /** Distinct contacts of the planned invoices of the year. */
   readonly contacts: number;
   /** Invoices of the year that are left for later, by flagged reason. */
@@ -333,6 +351,8 @@ export interface ImportPlan {
   readonly contacts: readonly PlannedContact[];
   /** The number formats of all invoices of the export; with an invoice mapping the planned ones are counted in, too. */
   readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
+  /** The same for the cancellation invoices (type `SR`) of the export; with an invoice mapping the planned ones are counted in, too. */
+  readonly cancellationNumberFormats: readonly InvoiceNumberFormat[];
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
   /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
@@ -1023,8 +1043,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   ): OpenInvoiceHold | null {
     if (invoiceType === 'SR') return 'open_invoice_cancellation';
     if (cancelled) return 'open_invoice_cancelled';
-    if (invoiceType === 'AR' || invoiceType === 'TR' || invoiceType === 'ER') return 'open_invoice_advance_or_final';
-    if (invoiceType !== 'RE') return 'open_invoice_type_unsupported';
+    if (invoiceType === 'TR' || invoiceType === 'ER') return 'open_invoice_advance_or_final';
+    if (invoiceType !== 'RE' && invoiceType !== 'AR') return 'open_invoice_type_unsupported';
     if (number === null) return 'open_invoice_number_missing';
     if (total < 0 || negativeLine) return 'open_invoice_negative';
     if (total === 0) return 'open_invoice_zero_total';
@@ -1158,13 +1178,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   // --- invoices ----------------------------------------------------------------------------------------------
   const invoiceIds = [...invoices.keys()].sort(compareIds);
   let invoicesConsidered = 0;
-  /** The invoices that a cancellation invoice (type SR, not a draft) of the export points at (its `origin`). */
-  const cancelledInvoices = new Set<string>();
+  /** The invoice that a cancellation invoice (type SR) points at (its `origin`), if it names an invoice at all. */
+  const originOf = (invoice: Row): string | null => {
+    const origin = asRow(invoice['origin']);
+    return origin === null || origin['objectName'] !== 'Invoice' ? null : idOf(origin);
+  };
+  /** The invoices that a cancellation invoice (type SR, not a draft) of the export points at, with how many cancellations name each. */
+  const cancelledInvoices = new Map<string, number>();
   for (const invoice of invoices.values()) {
     if (scalarText(invoice['invoiceType']) !== 'SR' || scalarText(invoice['status']) === DRAFT_INVOICE) continue;
-    const origin = asRow(invoice['origin']);
-    const target = origin === null || origin['objectName'] !== 'Invoice' ? null : idOf(origin);
-    if (target !== null) cancelledInvoices.add(target);
+    const target = originOf(invoice);
+    if (target !== null) cancelledInvoices.set(target, (cancelledInvoices.get(target) ?? 0) + 1);
   }
   const unitOf = unitResolver(data.rows.units);
   const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays }, problems, options.contactChecks);
@@ -1204,6 +1228,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const contact = contactId === null ? null : contactOf(contactId);
       const invoiceType = scalarText(row['invoiceType']);
       const numberText = clipText(number, 100);
+      const paidAmount = parseMinorUnits(row['paidAmount']);
+      const paymentMarked = (linksByDocument.get(`invoice:${id}`)?.length ?? 0) > 0 || (paidAmount !== null && paidAmount !== 0);
+      const originId = invoiceType === 'SR' ? originOf(row) : null;
+      const originRow = originId === null ? undefined : invoices.get(originId);
       const [headerText, footerText, addressBlock] = [multilineText(row['headText']), multilineText(row['footText']), addressBlockOf(row)];
       const tooLong = (text: string | null, max: number): boolean => text !== null && [...text].length > max;
       rawInvoiceCandidates.push({
@@ -1233,6 +1261,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         unitAssumed: lines.unitAssumed,
         payments: openPayments,
         hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
+        holdIfNotCancelled: invoiceHoldOf(invoiceType, false, numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
+        cancelledByCount: cancelledInvoices.get(id) ?? 0,
+        paymentMarked,
+        origin: originId === null ? null : { sourceId: originId, inExport: originRow !== undefined, type: originRow === undefined ? null : scalarText(originRow['invoiceType']) },
       });
     };
     if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(prepared.date))) {
@@ -1298,6 +1330,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
     });
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
+  const cancellationNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) === 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
@@ -1316,6 +1349,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
     invoiceNumberFormats: summarizeNumbers(allNumbers),
+    cancellationNumberFormats: summarizeNumbers(cancellationNumbers),
     invoiceMapping: false,
     openInvoices: [],
     openInvoiceYearPlans: [],

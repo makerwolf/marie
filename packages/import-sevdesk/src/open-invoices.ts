@@ -97,7 +97,16 @@ export interface OpenInvoiceCandidate {
   readonly unitAssumed: boolean;
   /** The valid payments in open years, in date order. */
   readonly payments: readonly PlannedOpenPayment[];
+  /** Why it is not planned, whatever the mapping says. An invoice that a cancellation invoice names is held (`open_invoice_cancelled`); see `holdIfNotCancelled`. */
   readonly hold: OpenInvoiceHold | null;
+  /** The hold it would have if no cancellation invoice named it (for a cancellation invoice: its own hold, `open_invoice_cancellation`). */
+  readonly holdIfNotCancelled: OpenInvoiceHold | null;
+  /** How many cancellation invoices of the export (type `SR`, not drafts, in any year) name this invoice as their `origin`. */
+  readonly cancelledByCount: number;
+  /** A payment link of the document in the export (in any year, any sign), or a paid amount other than zero. */
+  readonly paymentMarked: boolean;
+  /** Cancellation invoice only: the invoice it names as `origin`, whether the export has it and its type; `null`: it names none. */
+  readonly origin: { readonly sourceId: string; readonly inExport: boolean; readonly type: string | null } | null;
 }
 
 /** One number format of the issued invoices: what comes before and after the counter, and the highest counter. */
