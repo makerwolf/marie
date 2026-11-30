@@ -1,0 +1,6 @@
+# A certificate from Caddy's own authority, for a name that exists only in the home or office network.
+# Every device has to trust that authority once (docs/DEPLOYMENT.md).
+{$MARIE_DOMAIN} {
+	tls internal
+	reverse_proxy marie:3940
+}

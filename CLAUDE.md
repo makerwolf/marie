@@ -74,6 +74,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server |
+| `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
 | `pnpm web:generate` | Regenerate `packages/web/src/api/generated.ts` (also after a merge conflict in it) |
@@ -141,6 +142,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- First installation on the real Proxmox VM (not tested there yet,
+  docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).

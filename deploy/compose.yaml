@@ -1,0 +1,93 @@
+# MARIE in production: one file for x86-64 Linux (Proxmox) and macOS on Apple silicon.
+# Do not call docker compose by hand with this file unless you know why: deploy/marie passes the env file.
+# See docs/DEPLOYMENT.md.
+name: marie-app
+
+x-image: &image
+  image: ${MARIE_IMAGE:-marie:local}
+
+services:
+  postgres:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marie_admin
+      POSTGRES_PASSWORD: ${MARIE_DB_ADMIN_PASSWORD:?run deploy/setup.sh first}
+      POSTGRES_DB: postgres
+      MARIE_DB_OWNER_PASSWORD: ${MARIE_DB_OWNER_PASSWORD:?run deploy/setup.sh first}
+      MARIE_DB_APP_PASSWORD: ${MARIE_DB_APP_PASSWORD:?run deploy/setup.sh first}
+    volumes:
+      - db:/var/lib/postgresql
+      - ../packages/db/bootstrap/roles.sql:/bootstrap/roles.sql:ro
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-marie.sh:ro
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U marie_admin -d marie"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Runs on every start and applies new migrations; the only long-lived service never sees the owner role.
+  migrate:
+    <<: *image
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["node", "packages/db/dist/cli.js", "migrate"]
+    environment:
+      MARIE_DATABASE_OWNER_URL: postgres://marie_owner:${MARIE_DB_OWNER_PASSWORD}@postgres:5432/marie
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  marie:
+    <<: *image
+    restart: unless-stopped
+    environment:
+      MARIE_DATABASE_URL: postgres://marie_app:${MARIE_DB_APP_PASSWORD}@postgres:5432/marie
+      MARIE_SECRET_KEY: ${MARIE_SECRET_KEY:?run deploy/setup.sh first}
+      MARIE_SECRET_KEY_PREVIOUS: ${MARIE_SECRET_KEY_PREVIOUS:-}
+      MARIE_PUBLIC_ORIGIN: ${MARIE_PUBLIC_ORIGIN:?run deploy/setup.sh first}
+      MARIE_TRUSTED_PROXIES: ${MARIE_TRUSTED_PROXIES:-0}
+      MARIE_MAX_FILE_MB: ${MARIE_MAX_FILE_MB:-}
+      MARIE_SESSION_IDLE_MINUTES: ${MARIE_SESSION_IDLE_MINUTES:-}
+      MARIE_SESSION_MAX_DAYS: ${MARIE_SESSION_MAX_DAYS:-}
+      MARIE_TOTP_ISSUER: ${MARIE_TOTP_ISSUER:-}
+      MARIE_AGENT_CLIENT_ID: ${MARIE_AGENT_CLIENT_ID:-marie-local-agent}
+      MARIE_AGENT_GRANT_DAYS: ${MARIE_AGENT_GRANT_DAYS:-}
+      MARIE_AGENT_DCR: ${MARIE_AGENT_DCR:-}
+      MARIE_AGENT_DCR_TOKEN: ${MARIE_AGENT_DCR_TOKEN:-}
+    ports:
+      - "${MARIE_LISTEN_ADDRESS:-127.0.0.1}:${MARIE_HTTP_PORT:-3950}:3940"
+    volumes:
+      - files:/data/files
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # HTTPS, switched on by COMPOSE_PROFILES=https (deploy/setup.sh --domain).
+  caddy:
+    profiles: ["https"]
+    image: caddy:2.11
+    restart: unless-stopped
+    environment:
+      MARIE_DOMAIN: ${MARIE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile.${MARIE_TLS:-acme}:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      marie:
+        condition: service_healthy
+
+volumes:
+  db:
+  files:
+  caddy-data:
+  caddy-config:

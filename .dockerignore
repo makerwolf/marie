@@ -1,0 +1,22 @@
+# Allow list: nothing reaches the build context unless it is named here.
+# private/, bench-private/, .env, .data and .tools must never get into an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!tsconfig.json
+!scripts
+!packages
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+**/.DS_Store
+**/test-results
+**/playwright-report
+packages/bench
+!packages/bench/package.json
+!packages/bench/tsconfig.json
+!packages/bench/src

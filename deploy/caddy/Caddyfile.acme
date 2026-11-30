@@ -1,0 +1,4 @@
+# A public certificate (Let's Encrypt or ZeroSSL). The name must resolve to this host and ports 80 and 443 must be reachable.
+{$MARIE_DOMAIN} {
+	reverse_proxy marie:3940
+}

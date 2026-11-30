@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Operating a MARIE installation. Run `deploy/marie help`. Works with the bash of macOS (3.2).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+
+env_file="${MARIE_ENV_FILE:-$here/.env}"
+project="${MARIE_PROJECT:-marie-app}"
+
+die() { echo "$*" >&2; exit 1; }
+usage() {
+  cat <<'USAGE'
+deploy/marie <command>
+  up                  build if needed, apply migrations, start
+  update              backup, rebuild from the current source, restart
+  down                stop (the data stays)
+  status              state of the services
+  logs [service]      follow the logs
+  setup-token         the one-time token of the first-run setup
+  backup [directory]  database and files into one archive
+  restore <archive>   replace database and files with a backup (--yes: do not ask)
+  reset-user <email>  new password, authenticator key and recovery codes
+USAGE
+}
+
+command="${1:-help}"
+[ $# -gt 0 ] && shift
+if [ "$command" = help ] || [ "$command" = --help ]; then usage; exit 0; fi
+[ -f "$env_file" ] || die "No $env_file. Run deploy/setup.sh first."
+case "$env_file" in /*) ;; *) env_file="$PWD/$env_file" ;; esac
+
+# A value from the env file, without executing the file.
+setting() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
+compose() { docker compose --project-name "$project" --env-file "$env_file" -f "$here/compose.yaml" "$@"; }
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+as_admin() { compose exec -T postgres "$@"; }
+
+start_postgres() { compose up -d --wait postgres >&2; }
+has_image() { docker image inspect "$(setting MARIE_IMAGE | grep . || echo marie:local)" >/dev/null 2>&1; }
+build() { compose build migrate; }
+up() {
+  has_image || build
+  compose up -d --wait --remove-orphans marie
+  # Starts whatever else the profile in the env file switches on (the HTTPS proxy).
+  compose up -d --remove-orphans
+}
+
+work=
+cleanup() { [ -z "$work" ] || rm -rf "$work"; }
+trap cleanup EXIT
+
+backup() {
+  target="${1:-$(setting MARIE_BACKUP_DIR)}"
+  target="${target:-$here/../backups}"
+  has_image || die "No MARIE image yet. Run deploy/marie up first."
+  umask 077
+  mkdir -p "$target"
+  target="$(cd "$target" && pwd)"
+  work="$(mktemp -d "$target/.work-XXXXXX")"
+  start_postgres
+  # The order matters: stored files are written before their database record and never changed or deleted,
+  # so files copied after the dump contain everything the dump refers to. MARIE may keep running.
+  as_admin pg_dump -U marie_admin -Fc marie > "$work/database.dump"
+  compose run --rm --no-deps -T --entrypoint tar marie -C /data/files --exclude='.tmp-*' -cf - . > "$work/files.tar"
+  as_admin pg_restore --list < "$work/database.dump" >/dev/null || die "The database dump cannot be read back."
+  tar -tf "$work/files.tar" >/dev/null || die "The file archive cannot be read back."
+  (cd "$work" && sha database.dump files.tar > SHA256SUMS)
+  archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar"
+  tar -C "$work" -cf "$archive.partial" database.dump files.tar SHA256SUMS
+  mv "$archive.partial" "$archive"
+  rm -rf "$work"; work=
+  echo "$archive"
+}
+
+restore() {
+  archive= yes=
+  for argument in "$@"; do
+    case "$argument" in --yes) yes=1 ;; *) archive="$argument" ;; esac
+  done
+  [ -n "$archive" ] && [ -f "$archive" ] || die "Usage: deploy/marie restore <archive> [--yes]"
+  umask 077
+  work="$(mktemp -d "${TMPDIR:-/tmp}/marie-restore-XXXXXX")"
+  tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
+  (cd "$work" && sha -c SHA256SUMS >/dev/null) || die "The archive is damaged (checksum mismatch). Nothing was changed."
+  if [ -z "$yes" ]; then
+    echo "This replaces the database and all files of the installation '$project' with $archive."
+    printf 'Type "restore" to continue: '
+    read -r answer
+    [ "$answer" = restore ] || die "Nothing was changed."
+  fi
+  has_image || build
+  compose stop marie >&2
+  start_postgres
+  as_admin psql -q -v ON_ERROR_STOP=1 -U marie_admin -d postgres \
+    -c 'DROP DATABASE IF EXISTS marie WITH (FORCE)' -c 'CREATE DATABASE marie OWNER marie_owner'
+  as_admin pg_restore -U marie_admin -d marie --single-transaction --exit-on-error < "$work/database.dump"
+  compose run --rm --no-deps -T --entrypoint sh marie -c \
+    'find /data/files -mindepth 1 -delete && tar -C /data/files --no-overwrite-dir -xf -' < "$work/files.tar"
+  up
+  echo "Restored. MARIE_SECRET_KEY in the env file must be the one that was in use when the backup was made."
+}
+
+case "$command" in
+  up) up; echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
+  update)
+    # The data volume decides, not the containers: after `down` there are none, but the data is still there.
+    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup)"; echo "Backup before the update: $saved"; fi
+    build
+    up
+    echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
+  down) compose --profile https down ;;
+  status) compose ps ;;
+  logs) compose logs -f --tail 200 "$@" ;;
+  setup-token)
+    compose logs --no-log-prefix marie | awk '/Setup token/ { getline; token=$1 } END { if (token == "") exit 1; print token }' \
+      || die "No setup token in the log: the first user probably exists already." ;;
+  backup) backup "${1:-}" ;;
+  restore) restore "$@" ;;
+  reset-user)
+    [ $# -eq 1 ] || die "Usage: deploy/marie reset-user <email>"
+    start_postgres
+    # The owner password and the key are taken from the env file; neither appears on the command line.
+    MARIE_DATABASE_OWNER_URL="postgres://marie_owner:$(setting MARIE_DB_OWNER_PASSWORD)@postgres:5432/marie" \
+    MARIE_SECRET_KEY="$(setting MARIE_SECRET_KEY)" \
+      compose run --rm --no-deps -e MARIE_DATABASE_OWNER_URL -e MARIE_SECRET_KEY marie \
+        node packages/server/dist/admin-main.js reset "$1" ;;
+  *) usage; exit 2 ;;
+esac
