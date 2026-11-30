@@ -158,7 +158,7 @@ export function paymentDatesInside(plan: ImportPlan, country: OpenYearCountry, p
 }
 
 /** Why a document dated before the range has its tax codes refused (codes only). */
-export type BeforeKnowledgeVerdict = 'open_document_before_knowledge_not_planned' | 'open_document_before_knowledge_tax_at_supply';
+export type BeforeKnowledgeVerdict = 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply';
 
 /**
  * The check of the tax codes of a document dated before the range of the country: on every payment date the code of every line is valid
@@ -180,7 +180,7 @@ export function beforeKnowledgeVerdict(
     try {
       codes = country.taxCodes(date);
     } catch {
-      return 'open_document_before_knowledge_not_planned';
+      return 'open_document_before_knowledge_code_unfit';
     }
     for (const line of lines) {
       const code = line.taxCodeKey === undefined ? undefined : codes.find((candidate) => candidate.key === line.taxCodeKey);
@@ -190,7 +190,7 @@ export function beforeKnowledgeVerdict(
     }
   }
   if (atSupply) return 'open_document_before_knowledge_tax_at_supply';
-  return notPlanned ? 'open_document_before_knowledge_not_planned' : null;
+  return notPlanned ? 'open_document_before_knowledge_code_unfit' : null;
 }
 
 /**
@@ -533,7 +533,7 @@ function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: 
 }
 
 /** The reason codes that explain why a document of an open year is left unplanned, in the order they are looked at. */
-export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_not_planned' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense'>;
+export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_unpaid' | 'open_document_before_knowledge_payment_unusable' | 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense'>;
 
 /**
  * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
@@ -571,7 +571,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       reason = 'open_year_outside_knowledge';
     } else if (before && !paidInside) {
       // dated before the range: only a document paid in full in open years the country answers for can be planned (ADR-0022, section 3)
-      reason = 'open_document_before_knowledge_not_planned';
+      reason = candidate.payments.length === 0 ? 'open_document_before_knowledge_unpaid' : 'open_document_before_knowledge_payment_unusable';
     } else if (candidate.candidateLines.some((line) => mapping.notAnExpense.has(combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)))) {
       // the whole voucher: a receipt has no part that is not an expense
       reason = 'open_receipt_not_an_expense';
