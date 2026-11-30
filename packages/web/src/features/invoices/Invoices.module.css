@@ -778,3 +778,132 @@
 .revisionViewer {
   height: min(70vh, 48rem);
 }
+
+/* The kind of document (invoice, advance invoice, final invoice): the title line of the sheet, above the recipient. */
+.kindRow {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kindGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.kindGroup legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* Separate choices, not a joined bar: three long words must wrap on a phone. */
+.kindGroup .segment,
+.kindGroup .segment:first-of-type,
+.kindGroup .segment:last-of-type {
+  border-radius: var(--radius);
+  margin-left: 0;
+  min-height: var(--tap);
+}
+
+.kindGroup .segment:has(input:disabled) {
+  cursor: default;
+}
+
+.kindGroup .segment:has(input:disabled:not(:checked)) {
+  color: var(--text-muted);
+}
+
+.supplyGroup {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+
+.supplyTitle {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* The advance invoices a final invoice can settle: a checkbox and what the person needs to decide. */
+.advanceList {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.advanceItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.advanceItem input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.2rem;
+}
+
+.advanceWarn {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The kind in a list row: a second, quiet line under the number. */
+.kindMarker {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.listFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+}
+
+.listFilters > :first-child {
+  flex: 1 1 14rem;
+}
+
+/* Deduction rows: the label above the amounts where the room is narrow, so that nothing overlaps. */
+@container (max-width: 46rem) {
+  .deductRows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .deductRows dd {
+    text-align: left;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 40rem) {
+  .deductRows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .deductRows dd {
+    text-align: left;
+    white-space: normal;
+  }
+}

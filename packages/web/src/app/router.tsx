@@ -16,7 +16,7 @@ import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
 import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
-import { InvoiceList, isInvoiceTab, type InvoiceTab } from '../features/invoices/InvoiceList';
+import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
@@ -214,13 +214,14 @@ const BankAccountsPage = lazyRouteComponent(() => import('../features/bank/BankA
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices',
-  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } => ({
     ...(isInvoiceTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
+    ...(isInvoiceKind(search['kind']) && { kind: search['kind'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
   }),
   component: function InvoicesRoute() {
-    const { tab, q } = invoicesRoute.useSearch();
-    return <InvoiceList tab={tab ?? 'issued'} search={q ?? ''} />;
+    const { tab, q, kind } = invoicesRoute.useSearch();
+    return <InvoiceList tab={tab ?? 'issued'} search={q ?? ''} kind={kind} />;
   },
 });
 const newInvoiceRoute = createRoute({

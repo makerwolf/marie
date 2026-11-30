@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const DOC = (overrides: Record<string, unknown> = {}) => ({
-  id: 'inv-1', type: 'invoice', status: 'issued', overdue: false, number: '2026-0001', revision: 1, reopened: false, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26',
+  id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'issued', overdue: false, number: '2026-0001', revision: 1, reopened: false, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26',
   dueDate: '2026-12-26', currency: 'EUR', language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null,
   totals: { net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000, lines: [], organizationSnapshot: null,
   contactSnapshot: null, taxProfileSnapshot: null, legalNotes: [], acknowledgedWarnings: [], pdfFileId: 'file-1', contentHash: 'abc', embeddedXml: true, xmlSkippedReason: null, issuedAt: '2026-11-26T10:00:00.000Z', payments: [], links: [], createdAt: '', ...overrides,
