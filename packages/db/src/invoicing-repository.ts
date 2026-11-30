@@ -9,6 +9,7 @@ import {
   type ContactRecord,
   type ActorRef,
   type ContactRepository,
+  type DocumentDeduction,
   type DocumentDetail,
   type DocumentFilter,
   type DocumentLineRecord,
@@ -98,6 +99,23 @@ export function translateInvoicingDbError(error: unknown): unknown {
       return new InvoicingError('imported_document', message);
     case 'not_imported':
       return new InvoicingError('not_imported', message);
+    case 'settled_by_final_invoice':
+      return new InvoicingError('settled_by_final_invoice', message);
+    case 'advance_taken':
+      return new InvoicingError('advance_taken', message);
+    case 'advance_invalid':
+      return new InvoicingError('advance_invoice_invalid', message);
+    case 'advance_draft_payment':
+      return new InvoicingError('advance_has_draft_payment', message);
+    case 'deduction_rate':
+      return new InvoicingError('deduction_rate_not_in_lines', message);
+    case 'deduction_exceeds':
+      return new InvoicingError('deduction_exceeds_lines', message);
+    case 'deduction_amount':
+    case 'advance_links':
+      return new InvoicingError('validation_failed', message);
+    case 'final_needs_advance':
+      return new InvoicingError('final_needs_advance_invoice', message);
     default:
       return error;
   }
@@ -110,6 +128,9 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
     throw translateInvoicingDbError(error);
   }
 }
+
+/** A list of ids as a uuid[] parameter. */
+const uuidArray = (ids: readonly string[]) => sql`${sql.val([...ids])}::uuid[]`;
 
 const iso = (value: Date | string | null): string | null => (value === null ? null : value instanceof Date ? value.toISOString() : value);
 const json = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
@@ -357,7 +378,9 @@ interface DocumentRow {
   status: DocumentRecord['status'];
   number: string | null;
   origin: DocumentRecord['origin'];
-  imported_as: DocumentRecord['importedAs'];
+  kind: DocumentRecord['kind'];
+  expected_supply: DocumentRecord['expectedSupply'];
+  advance_invoice_ids: string[];
   buyer_address: string | null;
   contact_id: string | null;
   issue_date: string;
@@ -443,7 +466,11 @@ function toRecord(row: DocumentRow): DocumentRecord {
     status: row.status,
     number: row.number,
     origin: row.origin,
-    importedAs: row.imported_as,
+    kind: row.kind,
+    expectedSupply: row.expected_supply,
+    advanceInvoiceIds: row.advance_invoice_ids,
+    settledBy: null,
+    deductions: [],
     buyerAddress: row.buyer_address,
     contactId: row.contact_id,
     issueDate: row.issue_date,
@@ -601,13 +628,44 @@ export class PgDocumentRepository implements DocumentRepository {
     }
   }
 
+  /** The deductions of final invoices and the final invoice that settled each advance invoice, for a set of documents (ADR-0023). */
+  async #withKindData(records: readonly DocumentRecord[]): Promise<DocumentRecord[]> {
+    const finals = records.filter((record) => record.kind === 'final').map((record) => record.id);
+    const advances = records.filter((record) => record.kind === 'advance').map((record) => record.id);
+    const deductions = new Map<string, DocumentDeduction[]>();
+    if (finals.length > 0) {
+      const rows = (
+        await sql<{ final_document_id: string; advance_document_id: string; number: string | null; issue_date: string; rate_bp: number; net: number; tax: number; allocation: DocumentDeduction['allocation'] }>`
+          SELECT d.final_document_id, d.advance_document_id, a.number, a.issue_date, d.rate_bp, d.net, d.tax, d.allocation
+          FROM document_deduction d JOIN document a ON a.organization_id = d.organization_id AND a.id = d.advance_document_id
+          WHERE d.organization_id = ${this.#organizationId} AND d.final_document_id = ANY(${sql.val(finals)}::uuid[]) ORDER BY d.id`.execute(this.#db)
+      ).rows;
+      for (const row of rows) {
+        const list = deductions.get(row.final_document_id) ?? [];
+        list.push({ advanceDocumentId: row.advance_document_id, advanceNumber: row.number, advanceIssueDate: row.issue_date, rateBp: row.rate_bp, net: row.net, tax: row.tax, allocation: row.allocation });
+        deductions.set(row.final_document_id, list);
+      }
+    }
+    const settledBy = new Map<string, { documentId: string; number: string | null }>();
+    if (advances.length > 0) {
+      const rows = (
+        await sql<{ advance_id: string; final_id: string; number: string | null }>`
+          SELECT l.to_document_id AS advance_id, f.id AS final_id, f.number
+          FROM document_link l JOIN document f ON f.organization_id = l.organization_id AND f.id = l.from_document_id
+          WHERE l.organization_id = ${this.#organizationId} AND l.relation = 'final_for' AND f.status <> 'cancelled' AND l.to_document_id = ANY(${sql.val(advances)}::uuid[])`.execute(this.#db)
+      ).rows;
+      for (const row of rows) settledBy.set(row.advance_id, { documentId: row.final_id, number: row.number });
+    }
+    return records.map((record) => ({ ...record, deductions: deductions.get(record.id) ?? [], settledBy: settledBy.get(record.id) ?? null }));
+  }
+
   createDraft(input: NewDraft): Promise<DocumentDetail> {
     return guarded(async () => {
       const row = (
         await sql<{ id: string }>`
-          INSERT INTO document (organization_id, type, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
+          INSERT INTO document (organization_id, type, kind, expected_supply, advance_invoice_ids, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
             payment_terms, net_total, tax_total, gross_total, totals)
-          VALUES (${this.#organizationId}, ${input.type}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
+          VALUES (${this.#organizationId}, ${input.type}, ${input.kind}, ${input.expectedSupply}, ${uuidArray(input.advanceInvoiceIds)}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
             ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
@@ -619,7 +677,7 @@ export class PgDocumentRepository implements DocumentRepository {
   updateDraft(id: string, patch: DraftPatch): Promise<DocumentDetail> {
     return guarded(async () => {
       const updated = await sql`
-        UPDATE document SET contact_id = ${patch.contactId}, issue_date = ${patch.issueDate}, service_date_from = ${patch.serviceFrom}, service_date_to = ${patch.serviceTo},
+        UPDATE document SET kind = ${patch.kind}, expected_supply = ${patch.expectedSupply}, advance_invoice_ids = ${uuidArray(patch.advanceInvoiceIds)}, contact_id = ${patch.contactId}, issue_date = ${patch.issueDate}, service_date_from = ${patch.serviceFrom}, service_date_to = ${patch.serviceTo},
           due_date = ${patch.dueDate}, valid_until = ${patch.validUntil}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
           gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}
@@ -660,8 +718,9 @@ export class PgDocumentRepository implements DocumentRepository {
         JOIN document t ON t.organization_id = l.organization_id AND t.id = l.to_document_id
         WHERE l.organization_id = ${this.#organizationId} AND (l.from_document_id = ${id} OR l.to_document_id = ${id}) ORDER BY l.id`.execute(this.#db)
     ).rows;
+    const [record] = await this.#withKindData([toRecord(row)]);
     return {
-      ...toRecord(row),
+      ...(record as DocumentRecord),
       lines: lines.map(toLine),
       payments: payments.map(toPayment),
       links: links.map((link) => ({ fromDocumentId: link.from_document_id, toDocumentId: link.to_document_id, relation: link.relation, fromNumber: link.from_number, toNumber: link.to_number })),
@@ -678,7 +737,8 @@ export class PgDocumentRepository implements DocumentRepository {
           coalesce(sum(s.open) FILTER (WHERE s.due_date < ${on}), 0) AS overdue_amount
         FROM (
           SELECT d.currency, d.due_date,
-            d.gross_total - coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0) AS open
+            d.gross_total - document_deducted(d.organization_id, d.id)
+              - coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0) AS open
           FROM document d
           WHERE d.organization_id = ${this.#organizationId} AND d.type = 'invoice' AND d.status IN ('issued', 'partly_paid')
         ) s
@@ -692,6 +752,8 @@ export class PgDocumentRepository implements DocumentRepository {
     const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
     const overdue = filter.overdueOn === undefined ? sql`` : sql`AND d.status IN ('issued', 'partly_paid') AND d.due_date < ${filter.overdueOn}`;
     const type = filter.type === undefined ? sql`` : sql`AND d.type = ${filter.type}`;
+    const kind = filter.kind === undefined ? sql`` : sql`AND d.kind = ${filter.kind}`;
+    const statuses = filter.statuses === undefined ? sql`` : sql`AND d.status = ANY(${sql.val([...filter.statuses])}::text[])`;
     const types = filter.types === undefined ? sql`` : sql`AND d.type = ANY(${sql.val([...filter.types])}::text[])`;
     const expired = filter.expiredOn === undefined ? sql`` : sql`AND d.type = 'estimate' AND d.status = 'issued' AND d.valid_until < ${filter.expiredOn}`;
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;
@@ -713,10 +775,11 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${overdue} ${type} ${types} ${expired} ${contact} ${from} ${to} ${after} ${sql.join(search, sql` `)}
+        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${from} ${to} ${after} ${sql.join(search, sql` `)}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
-    return rows.map((row) => ({ ...toRecord(row), paidAmount: row.paid_amount ?? 0 }));
+    const records = await this.#withKindData(rows.map(toRecord));
+    return records.map((record, index) => ({ ...record, paidAmount: (rows[index] as DocumentRow).paid_amount ?? 0 }));
   }
 
   // --- numbering -------------------------------------------------------------------------------------------------
@@ -770,6 +833,12 @@ export class PgDocumentRepository implements DocumentRepository {
           VALUES (${this.#organizationId}, ${input.pdf.sha256}, ${input.pdf.size}, ${input.pdf.mimeType}, ${input.pdf.originalName}, ${input.pdf.storageKey}, 'generated', ${input.pdf.retainUntil}::date)
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
+      // A reopened final invoice is issued again with a list that may have changed: the links and the deductions of the earlier issue go first, while it is
+      // still reopened (the database allows it only then), which releases the advance invoices it named.
+      if (input.final !== undefined) {
+        await sql`DELETE FROM document_deduction WHERE organization_id = ${this.#organizationId} AND final_document_id = ${id}`.execute(this.#db);
+        await sql`DELETE FROM document_link WHERE organization_id = ${this.#organizationId} AND from_document_id = ${id} AND relation = 'final_for'`.execute(this.#db);
+      }
       // A reopened invoice keeps its number: the number columns are not written again.
       const numbering =
         input.allocation === null
@@ -782,6 +851,17 @@ export class PgDocumentRepository implements DocumentRepository {
           rendered_pdf_file_id = ${file.id}, content_hash = ${input.pdf.sha256}
         WHERE organization_id = ${this.#organizationId} AND id = ${id} AND status IN ('draft', 'reopened') RETURNING id`.execute(this.#db);
       if (updated.rows.length === 0) throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice can be issued.');
+      if (input.final !== undefined) {
+        // the link settles each advance invoice (a trigger); the deductions follow, and a final invoice they pay in full becomes paid
+        for (const advanceId of input.final.advanceIds) {
+          await sql`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES (${this.#organizationId}, ${id}, ${advanceId}, 'final_for')`.execute(this.#db);
+        }
+        for (const row of input.final.deductions) {
+          await sql`
+            INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, rate_bp, net, tax, allocation)
+            VALUES (${this.#organizationId}, ${id}, ${row.advanceDocumentId}, ${row.rateBp}, ${row.net}, ${row.tax}, ${json(row.allocation)})`.execute(this.#db);
+        }
+      }
       return (await this.get(id)) as DocumentDetail;
     });
   }
@@ -791,9 +871,9 @@ export class PgDocumentRepository implements DocumentRepository {
       const org = this.#organizationId;
       const row = (
         await sql<{ id: string }>`
-          INSERT INTO document (organization_id, type, origin, imported_as, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
+          INSERT INTO document (organization_id, type, origin, kind, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
             payment_terms, net_total, tax_total, gross_total, totals)
-          VALUES (${org}, ${input.type}, 'import', ${input.importedAs}, ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
+          VALUES (${org}, ${input.type}, 'import', ${input.kind}, ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
             'net', ${input.headerText}, ${input.footerText}, NULL, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
@@ -955,7 +1035,9 @@ export class PgDocumentRepository implements DocumentRepository {
                   ${input.reason}, 'until_released', false)
           RETURNING *`.execute(this.#db)
       ).rows[0] as EpisodeRow;
-      await sql`UPDATE document SET status = 'reopened' WHERE organization_id = ${this.#organizationId} AND id = ${documentId} AND status = 'issued'`.execute(this.#db);
+      await sql`
+        UPDATE document SET status = 'reopened'
+        WHERE organization_id = ${this.#organizationId} AND id = ${documentId} AND (status = 'issued' OR (status = 'paid' AND kind = 'final'))`.execute(this.#db);
       return toEpisode(row);
     });
   }
@@ -968,7 +1050,8 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql`
         UPDATE document d SET contact_id = r.contact_id, issue_date = r.issue_date, service_date_from = r.service_date_from, service_date_to = r.service_date_to, due_date = r.due_date,
           currency = r.currency, language = r.language, price_mode = r.price_mode, header_text = r.header_text, footer_text = r.footer_text, payment_terms = r.payment_terms,
-          net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals
+          net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals,
+          advance_invoice_ids = coalesce((SELECT array_agg(l.to_document_id ORDER BY l.to_document_id) FROM document_link l WHERE l.organization_id = d.organization_id AND l.from_document_id = d.id AND l.relation = 'final_for'), '{}')
         FROM document_revision r
         WHERE d.organization_id = ${org} AND d.id = ${documentId} AND r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
@@ -1023,7 +1106,11 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<{ same: boolean }>`
         SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, document_lines_json(d.organization_id, d.id))
                IS NOT DISTINCT FROM
-               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.lines) AS same
+               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.lines)
+               -- a final invoice whose list of advance invoices changed is not the revision it was reopened from
+               AND (SELECT coalesce(array_agg(x ORDER BY x), '{}') FROM unnest(d.advance_invoice_ids) x)
+                 IS NOT DISTINCT FROM (SELECT coalesce(array_agg(l.to_document_id ORDER BY l.to_document_id), '{}') FROM document_link l
+                                       WHERE l.organization_id = d.organization_id AND l.from_document_id = d.id AND l.relation = 'final_for') AS same
         FROM document d
         JOIN document_reopen e ON e.organization_id = d.organization_id AND e.document_id = d.id AND e.state = 'open'
         JOIN document_revision r ON r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = e.revision

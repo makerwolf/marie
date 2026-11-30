@@ -320,7 +320,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     const input = cancellationInput(invoice['id'], 'GS-2026-0001', { headerText: 'Storniert auf Wunsch' });
     const made = await run('invoice.import_cancellation', input);
     expect(made['created']).toBe(true);
-    expect(made['cancellation']).toMatchObject({ type: 'cancellation', origin: 'import', status: 'issued', number: 'GS-2026-0001', importedAs: null, contactId: customer, buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien', issueDate: '2026-04-10', organizationSnapshot: null, contactSnapshot: null, embeddedXml: null });
+    expect(made['cancellation']).toMatchObject({ type: 'cancellation', origin: 'import', status: 'issued', number: 'GS-2026-0001', kind: 'regular', contactId: customer, buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien', issueDate: '2026-04-10', organizationSnapshot: null, contactSnapshot: null, embeddedXml: null });
     expect(made['original']).toMatchObject({ id: invoice['id'], status: 'cancelled', number: 'RE-2026-0100', origin: 'import', openAmount: 0 });
     const row = await documentRow(made['cancellation'].id);
     expect(row).toMatchObject({ origin: 'import', type: 'cancellation', number: 'GS-2026-0001', number_sequence_id: null, sequence_value: null, sequence_year: null, organization_snapshot: null, tax_profile_snapshot: null, legal_notes: null, rendering: null, header_text: 'Storniert auf Wunsch' });
@@ -463,28 +463,27 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     expect((await run('invoice.cancel', { id: toCancel['id'] }))['cancellation']['number']).toBe('ST-2026-0060');
   });
 
-  it('marks an imported advance invoice: returned by get and list, never changes, only for imported invoices, idempotent; everything else is as for any invoice', async () => {
+  it('an imported advance invoice has kind advance (ADR-0023): returned by get and list, never changes, idempotent; everything else is as for any invoice', async () => {
     const input = importInput('RE-2026-0130', { importedAs: 'advance_invoice' });
     const made = await run('invoice.import_issued', input);
     expect(made).toMatchObject({ created: true, status: 'issued' });
-    expect((await documentRow(made['id'])).imported_as).toBe('advance_invoice');
-    expect((await run('invoice.get', { id: made['id'] }))['document']).toMatchObject({ importedAs: 'advance_invoice', origin: 'import', number: 'RE-2026-0130' });
+    expect((await documentRow(made['id'])).kind).toBe('advance');
+    expect((await run('invoice.get', { id: made['id'] }))['document']).toMatchObject({ kind: 'advance', expectedSupply: null, origin: 'import', number: 'RE-2026-0130' });
     const listed = (await run('invoice.list', { search: 'RE-2026-0130' }))['documents'] as Array<Record<string, any>>;
-    expect(listed.map((document) => [document['id'], document['importedAs']])).toEqual([[made['id'], 'advance_invoice']]);
+    expect(listed.map((document) => [document['id'], document['kind']])).toEqual([[made['id'], 'advance']]);
     // the second call changes nothing and the mark stays
     const again = await run('invoice.import_issued', input);
     expect(again).toMatchObject({ id: made['id'], created: false });
-    expect((await documentRow(made['id'])).imported_as).toBe('advance_invoice');
-    // an ordinary import has no mark; so does a document of MARIE
+    expect((await documentRow(made['id'])).kind).toBe('advance');
+    // an ordinary import is a regular invoice; so is a document of MARIE
     const ordinary = await run('invoice.import_issued', importInput('RE-2026-0131'));
-    expect((await run('invoice.get', { id: ordinary['id'] }))['document']['importedAs']).toBeNull();
+    expect((await run('invoice.get', { id: ordinary['id'] }))['document']['kind']).toBe('regular');
     const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-07', lines: [{ description: 'm', unitPrice: 10_00 }] });
-    expect((await run('invoice.get', { id: draft['id'] }))['document']['importedAs']).toBeNull();
-    // never changes, and exists for an imported invoice only
-    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = NULL WHERE id = $1`, [made['id']]))).rejects.toThrow();
-    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE id = $1`, [ordinary['id']]))).rejects.toThrow();
-    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'advance_invoice' WHERE id = $1`, [draft['id']]))).rejects.toThrow();
-    await expect(asApp((c) => c.query(`UPDATE document SET imported_as = 'final_invoice' WHERE id = $1`, [draft['id']]))).rejects.toThrow();
+    expect((await run('invoice.get', { id: draft['id'] }))['document']['kind']).toBe('regular');
+    // never changes once the document has a number; a value outside the three kinds is refused
+    await expect(asApp((c) => c.query(`UPDATE document SET kind = 'regular' WHERE id = $1`, [made['id']]))).rejects.toThrow();
+    await expect(asApp((c) => c.query(`UPDATE document SET kind = 'advance' WHERE id = $1`, [ordinary['id']]))).rejects.toThrow();
+    await expect(asApp((c) => c.query(`UPDATE document SET kind = 'final_invoice' WHERE id = $1`, [draft['id']]))).rejects.toThrow();
     // paid like any invoice
     const payment = await run('invoice.record_payment', { id: made['id'], paymentDate: '2026-05-05', amount: 120_00, account: 'bank' });
     await run('journal.post', { id: payment['entry'].id });
@@ -492,8 +491,8 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     // an imported cancellation carries no mark
     const advance = await run('invoice.import_issued', importInput('RE-2026-0132', { importedAs: 'advance_invoice' }));
     const cancelled = await run('invoice.import_cancellation', cancellationInput(advance['id'], 'GS-2026-0132'));
-    expect(cancelled['cancellation']['importedAs']).toBeNull();
-    expect(cancelled['original']).toMatchObject({ importedAs: 'advance_invoice', status: 'cancelled' });
+    expect(cancelled['cancellation']['kind']).toBe('regular');
+    expect(cancelled['original']).toMatchObject({ kind: 'advance', status: 'cancelled' });
   });
 
   describe('migration 0029', () => {

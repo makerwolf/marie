@@ -13,6 +13,7 @@
 import { defineCommand, takePayment, type Amounts, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
 import { z } from 'zod';
+import { lineDeductions } from './deductions.js';
 import { requireDocument, toDocumentOutput } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, type DocumentDetail, type PaymentAllocationLine } from './repository.js';
@@ -52,10 +53,23 @@ const countsAsPaid = (payment: Pick<DocumentDetail['payments'][number], 'state' 
 /** The rows a refund can take back: posted ones, less the draft refunds that reserve their share. A draft payment is not paid yet. */
 const countsAsRefundable = (payment: Pick<DocumentDetail['payments'][number], 'state' | 'amount'>): boolean => payment.state === 'posted' || (payment.state === 'draft' && payment.amount < 0);
 
-/** What is still open on an invoice: the total less what is paid net of refunds (draft payments reserve their share). 0 unless issued or partly paid. */
-export function openAmountOf(document: Pick<DocumentDetail, 'status' | 'grossTotal' | 'payments'>): number {
+/**
+ * What is still open on an invoice: the total less what a final invoice has taken off (ADR-0023) less what is paid net of refunds (draft payments reserve their
+ * share). 0 unless issued or partly paid.
+ */
+export function openAmountOf(document: Pick<DocumentDetail, 'status' | 'grossTotal' | 'payments' | 'deductions'>): number {
   if (document.status !== 'issued' && document.status !== 'partly_paid') return 0;
-  return document.grossTotal - document.payments.filter(countsAsPaid).reduce((sum, payment) => sum + payment.amount, 0);
+  const deducted = document.deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
+  return document.grossTotal - deducted - document.payments.filter(countsAsPaid).reduce((sum, payment) => sum + payment.amount, 0);
+}
+
+function refuseSettled(document: Pick<DocumentDetail, 'status' | 'settledBy'>): void {
+  if (document.status === 'settled') {
+    throw new InvoicingError(
+      'settled_by_final_invoice',
+      `This advance invoice is settled by a final invoice${document.settledBy?.number == null ? '' : ` (${document.settledBy.number})`}: nothing is paid or paid back on it any more. Correct the final invoice first (cancel it, or reopen it and change its list).`,
+    );
+  }
 }
 
 export interface RecordPaymentInput {
@@ -75,19 +89,25 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
   const document = await requireDocument(context, input.id, { forUpdate: true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Payments are recorded on invoices.');
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'Issue the invoice first; a draft cannot be paid.');
+  refuseSettled(document);
   if (document.status === 'cancelled') throw new InvoicingError('wrong_status', 'The invoice is cancelled.');
   if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (invoice.issue) or restore it (invoice.reopen.cancel) first.');
   if (document.status === 'paid') throw new InvoicingError('overpayment', 'The invoice is paid in full.');
   const counted = document.payments.filter(countsAsPaid);
   const reserved = counted.reduce((sum, payment) => sum + payment.amount, 0);
-  const open = document.grossTotal - reserved;
+  const deducted = document.deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
+  const open = document.grossTotal - deducted - reserved;
   if (input.amount > open) {
-    throw new InvoicingError('overpayment', `Only ${open} minor units are open on this invoice (the total ${document.grossTotal} less payments recorded: ${reserved}); ${input.amount} is more.`);
+    throw new InvoicingError('overpayment', `Only ${open} minor units are open on this invoice (the total ${document.grossTotal}${deducted === 0 ? '' : ` less deductions: ${deducted}`} less payments recorded: ${reserved}); ${input.amount} is more.`);
   }
+  // What a payment takes is what is left of each line: the deductions of a final invoice took their share of the lines when it was issued, so income and tax
+  // of the supply are booked once across the advance payments and the payments of the final invoice.
+  const deductedLines = lineDeductions(document.deductions);
   const openLines: Amounts[] = document.lines.map((line) => {
     const taken = counted.flatMap((payment) => payment.allocation.filter((part) => part.position === line.position));
-    const net = line.net - taken.reduce((sum, part) => sum + part.net, 0);
-    const tax = line.tax - taken.reduce((sum, part) => sum + part.tax, 0);
+    const deduction = deductedLines.get(line.position) ?? { net: 0, tax: 0 };
+    const net = line.net - deduction.net - taken.reduce((sum, part) => sum + part.net, 0);
+    const tax = line.tax - deduction.tax - taken.reduce((sum, part) => sum + part.tax, 0);
     return { net, tax, gross: net + tax };
   });
   const parts = takePayment(openLines, input.amount);
@@ -163,6 +183,7 @@ export interface RecordRefundInput {
 export async function recordInvoiceRefund(context: HandlerContext, countries: CountryRegistry, input: RecordRefundInput) {
   const document = await requireDocument(context, input.id, { forUpdate: true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Refunds are recorded on invoices.');
+  refuseSettled(document);
   if (document.status !== 'paid' && document.status !== 'partly_paid') {
     throw new InvoicingError('wrong_status', `A refund is recorded on a paid or partly paid invoice; this one is ${document.status}.`);
   }
@@ -241,7 +262,9 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
         'Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines\' accounts, VAT owed where ' +
         'the tax code charges it, the money on the bank or cash account, or on the bank account named by bankAccountId), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. ' +
         'A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. ' +
-        'Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed.',
+        'Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. ' +
+        'On a final invoice (ADR-0023) what is open is the total less its deductions less its own payments, and a payment takes what is left of each line, so that income and tax are booked once across the advance payments and the final payments. ' +
+        'An advance invoice that a final invoice settled takes no payment (settled_by_final_invoice).',
       input: z.object({ id, paymentDate: isoDate, amount: z.int().min(1).describe('Minor units, gross, as received.'), account: z.enum(['bank', 'cash']), bankAccountId: id.optional().describe('Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank.') }),
       output: z.object({
         document: documentOutput,

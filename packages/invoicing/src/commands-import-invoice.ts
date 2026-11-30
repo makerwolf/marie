@@ -92,7 +92,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         'Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). ' +
         'Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; ' +
         'a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). ' +
-        'importedAs: "advance_invoice" marks an invoice that the other system issued as an advance invoice (kept and shown, nothing else differs). The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation.',
+        'importedAs: "advance_invoice" says that the other system issued it as an advance invoice: it comes in with kind advance (ADR-0023) and a final invoice of MARIE can name and deduct it. The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation.',
       input: z.object({
         runId: id.optional(),
         sourceSystem: name,
@@ -118,7 +118,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         relatesTo: isoDate,
         /** The original PDF, base64. */
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
-        /** `advance_invoice` when the other system issued it as an advance invoice; absent for an ordinary invoice. It is kept and shown; nothing else differs. */
+        /** `advance_invoice` when the other system issued it as an advance invoice (it comes in with kind advance); absent for an ordinary invoice. */
         importedAs: z.enum(['advance_invoice']).optional(),
       }),
       output: z.object({
@@ -215,7 +215,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
 
         const document = await documents.importIssued({
           type: 'invoice',
-          importedAs: input.importedAs ?? null,
+          kind: input.importedAs === 'advance_invoice' ? 'advance' : 'regular',
           number: input.number,
           contactId: input.contactId,
           buyerAddress: input.buyerAddress,
@@ -351,7 +351,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         const { pdf } = await storeOriginalPdf(context, module, { pdfBase64: input.pdfBase64, relatesTo: input.relatesTo ?? input.issueDate, fileName: `cancellation-${input.number}.pdf`, maxFileBytes });
         const document = await documents.importIssued({
           type: 'cancellation',
-          importedAs: null,
+          kind: 'regular',
           number: input.number,
           contactId: original.contactId,
           buyerAddress: original.buyerAddress,

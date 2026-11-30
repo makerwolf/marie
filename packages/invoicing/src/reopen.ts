@@ -7,7 +7,7 @@
  * document. Then the policy: `strict` never; `until_released` while the revision has not left MARIE; `with_warning` always,
  * with a warning and a mandatory reason once the revision has left MARIE.
  */
-import type { DocumentOrigin, DocumentStatus, DocumentType, InvoicePolicy } from './repository.js';
+import type { DocumentKind, DocumentOrigin, DocumentStatus, DocumentType, InvoicePolicy } from './repository.js';
 import { InvoicingError, type InvoicingErrorCode } from './errors.js';
 
 export type ReopenReasonCode =
@@ -20,7 +20,8 @@ export type ReopenReasonCode =
   | 'not_invoice'
   | 'not_issued'
   | 'already_reopened'
-  | 'imported';
+  | 'imported'
+  | 'settled';
 
 export interface ReopenDecisionInput {
   readonly policy: InvoicePolicy;
@@ -28,6 +29,8 @@ export interface ReopenDecisionInput {
   /** An invoice issued in another system is never reopened: MARIE did not render it and cannot print a new version. Absent: MARIE's own. */
   readonly origin?: DocumentOrigin | undefined;
   readonly status: DocumentStatus;
+  /** A final invoice that its deductions pay in full is `paid` and has no payment of its own: it can be reopened (ADR-0023). Absent: regular. */
+  readonly kind?: DocumentKind | undefined;
   /** A payment that is not reversed exists: posted or still a draft entry. */
   readonly hasOpenPayments: boolean;
   /** The revision's file was downloaded, exported, sent or fetched by an agent. */
@@ -62,9 +65,10 @@ export function decideReopen(input: ReopenDecisionInput): ReopenDecision {
   if (input.type !== 'invoice') return decided('not_invoice');
   if (input.origin === 'import') return decided('imported');
   if (input.status === 'cancelled') return decided('cancelled');
+  if (input.status === 'settled') return decided('settled');
   if (input.status === 'reopened') return decided('already_reopened');
   if (input.status === 'draft') return decided('not_issued');
-  if (input.hasOpenPayments || input.status === 'partly_paid' || input.status === 'paid') return decided('has_payments');
+  if (input.hasOpenPayments || input.status === 'partly_paid' || (input.status === 'paid' && input.kind !== 'final')) return decided('has_payments');
   if (input.policy === 'strict') return decided('policy_strict');
   if (input.leftMarie && input.policy === 'until_released') return decided('left_marie');
   return {
@@ -84,6 +88,7 @@ const REFUSALS: Readonly<Record<Exclude<ReopenReasonCode, 'ok'>, readonly [Invoi
   not_invoice: ['wrong_status', 'Only an invoice can be reopened.'],
   not_issued: ['wrong_status', 'The invoice is a draft; it can be edited as it is.'],
   imported: ['imported_document', 'This invoice was issued in another system and MARIE holds its original PDF: it cannot print a new version of a document it did not render. Correct it by a cancellation (invoice.cancel) and a new invoice.'],
+  settled: ['settled_by_final_invoice', 'This advance invoice is settled by a final invoice: correct the final invoice first (cancel it, or reopen it and change its list).'],
   already_reopened: ['already_reopened', 'The invoice is reopened already: edit it and issue it again, or restore it with invoice.reopen.cancel.'],
 };
 

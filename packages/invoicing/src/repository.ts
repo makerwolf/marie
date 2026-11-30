@@ -17,11 +17,19 @@ export type IssuableType = Extract<DocumentType, 'estimate' | 'invoice' | 'cance
 export const DOCUMENT_ORIGINS = ['marie', 'import'] as const;
 export type DocumentOrigin = (typeof DOCUMENT_ORIGINS)[number];
 
-/** What an imported invoice was in the other system, when that was not an ordinary invoice. It never changes; nothing else differs. */
-export const IMPORTED_AS = ['advance_invoice'] as const;
-export type ImportedAs = (typeof IMPORTED_AS)[number];
+/**
+ * The kind of an invoice (ADR-0023): `regular`, an `advance` invoice (bills a payment before the supply) or a `final` invoice (bills the whole supply and takes off
+ * what was received on the advance invoices it names). Chosen in the draft, frozen once the document has a number. Only invoices have a kind other than `regular`.
+ */
+export const DOCUMENT_KINDS = ['regular', 'advance', 'final'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
-export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined'] as const;
+/** What an advance invoice says about the time of supply: `dated` (the service period is the expected period) or `none_agreed` (the service dates are the issue date and mean nothing). */
+export const EXPECTED_SUPPLY = ['dated', 'none_agreed'] as const;
+export type ExpectedSupply = (typeof EXPECTED_SUPPLY)[number];
+
+/** `settled`: an advance invoice that an issued final invoice names; nothing is open on it and nothing can be done to it until the final invoice releases it. */
+export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined', 'settled'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
 export const UNITS = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'] as const;
@@ -243,6 +251,8 @@ export interface RenderingSummary {
   readonly embeddedXml: boolean;
   /** Why it is not, when it is not. */
   readonly xmlSkippedReason: string | null;
+  /** Advance and final invoices: what the page was fed beyond an ordinary invoice, as frozen at the issue (ADR-0023). Absent on every other document. */
+  readonly advanceFinal?: import('@marie/einvoice').PrintableAdvanceFinal | undefined;
 }
 
 export interface DocumentRecord {
@@ -252,8 +262,15 @@ export interface DocumentRecord {
   readonly number: string | null;
   /** Who issued it. An imported document has no snapshot of the seller, the buyer or the tax profile: MARIE did not print it. */
   readonly origin: DocumentOrigin;
-  /** Imported invoices only: `advance_invoice` when the other system issued it as an advance invoice; null otherwise. */
-  readonly importedAs: ImportedAs | null;
+  readonly kind: DocumentKind;
+  /** Advance invoices only: what the document says about the time of supply; null while nothing is said (a draft) and on every other document, an imported advance invoice included. */
+  readonly expectedSupply: ExpectedSupply | null;
+  /** Final invoices: the advance invoices the draft names (the list at the last issue once issued); empty on every other document. */
+  readonly advanceInvoiceIds: readonly string[];
+  /** Advance invoices: the issued final invoice that names it and so settles it; null otherwise (also after that final invoice was cancelled). */
+  readonly settledBy: { readonly documentId: string; readonly number: string | null } | null;
+  /** Final invoices: what was deducted when it was issued, per advance invoice and rate; empty before the issue and on every other document. */
+  readonly deductions: readonly DocumentDeduction[];
   /** Null only for an imported invoice whose contact is not known (then `buyerAddress` is all there is). */
   readonly contactId: string | null;
   /** Imported documents only: the address of the buyer as it was printed on the invoice of the other system, lines separated by a line feed. */
@@ -383,6 +400,32 @@ export interface DocumentPayment {
   readonly createdAt: string;
 }
 
+/** What a final invoice takes off: what was received on one advance invoice at one tax rate, frozen when the final invoice was issued. */
+export interface DocumentDeduction {
+  readonly advanceDocumentId: string;
+  readonly advanceNumber: string | null;
+  readonly advanceIssueDate: IsoDate;
+  readonly rateBp: number;
+  readonly net: number;
+  readonly tax: number;
+  /** The share of each line of the final invoice (only lines with a share), frozen with the issue. */
+  readonly allocation: readonly DeductionAllocationLine[];
+}
+
+export interface DeductionAllocationLine {
+  readonly position: number;
+  readonly net: number;
+  readonly tax: number;
+}
+
+export type NewDeduction = Omit<DocumentDeduction, 'advanceNumber' | 'advanceIssueDate'>;
+
+/** What issuing a final invoice writes besides the document: the link to each advance invoice it names and the deductions. */
+export interface FinalFreeze {
+  readonly advanceIds: readonly string[];
+  readonly deductions: readonly NewDeduction[];
+}
+
 export type DocumentRelation = 'cancels' | 'converted_to' | 'corrects' | 'deposit_for' | 'final_for';
 
 export interface DocumentLink {
@@ -422,6 +465,10 @@ export interface NewDraft {
   readonly paymentTerms: string | null;
   readonly totals: DocumentTotals;
   readonly lines: readonly NewDocumentLine[];
+  /** Invoices: `regular` unless chosen otherwise; every other type: `regular`. */
+  readonly kind: DocumentKind;
+  readonly expectedSupply: ExpectedSupply | null;
+  readonly advanceInvoiceIds: readonly string[];
 }
 
 export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: readonly NewDocumentLine[] | undefined };
@@ -429,6 +476,9 @@ export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: r
 export interface DocumentFilter {
   readonly status?: DocumentStatus | undefined;
   readonly type?: DocumentType | undefined;
+  readonly kind?: DocumentKind | undefined;
+  /** Any of these statuses (used with or instead of `status`: both must match). */
+  readonly statuses?: readonly DocumentStatus[] | undefined;
   /** Any of these types (used with or instead of `type`: both must match). */
   readonly types?: readonly DocumentType[] | undefined;
   /** Only issued estimates whose validity ended before this day. */
@@ -483,6 +533,8 @@ export interface FreezeInput {
   readonly acknowledgedWarnings: readonly string[];
   /** The rendered artefact, stored write-once with source `generated`. */
   readonly pdf: NewStoredFile;
+  /** A final invoice: the links to the advance invoices it settles and the deductions, written with the issue (and taken anew when a reopened one is issued again). */
+  readonly final?: FinalFreeze | undefined;
 }
 
 /**
@@ -491,8 +543,8 @@ export interface FreezeInput {
  */
 export interface ImportedInvoiceInput {
   readonly type: 'invoice' | 'cancellation';
-  /** Invoices only. */
-  readonly importedAs: ImportedAs | null;
+  /** Invoices only: `advance` for an invoice the other system issued as an advance invoice. */
+  readonly kind: 'regular' | 'advance';
   readonly number: string;
   readonly contactId: string | null;
   readonly buyerAddress: string | null;

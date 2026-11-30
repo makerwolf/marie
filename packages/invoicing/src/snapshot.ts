@@ -11,6 +11,7 @@ import {
   type Invoice,
   type InvoiceLine,
   type Party,
+  type PrintableAdvanceFinal,
   type PrintableInvoice,
   type PrintableLine,
   type VatCategory,
@@ -18,6 +19,8 @@ import {
 import { UNIT_CODES } from './repository.js';
 import type {
   ContactSnapshot,
+  DocumentKind,
+  ExpectedSupply,
   DocumentDetail,
   DocumentLineRecord,
   DocumentTotals,
@@ -26,9 +29,32 @@ import type {
   OrganizationSnapshot,
 } from './repository.js';
 
+/** What a final invoice says about the advance invoices it names (ADR-0023): the plan at the issue, or at a preview. */
+export interface AdvanceFinalView {
+  readonly advances: readonly {
+    readonly documentId: string;
+    readonly number: string;
+    readonly issueDate: string;
+    /** What was deducted per rate; empty when nothing was received on the advance invoice. */
+    readonly byRate: readonly { readonly rateBp: number; readonly net: number; readonly tax: number }[];
+    readonly receivedGross: number;
+  }[];
+  readonly deductedNet: number;
+  readonly deductedTax: number;
+  readonly deductedGross: number;
+  readonly amountDue: number;
+  /** What stops the issue (the check turns each into an error of its own code). */
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+}
+
 /** The part of a document the rendering and the rules read. A draft supplies the live profile and contact. */
 export interface DocumentView {
   readonly type: 'invoice' | 'cancellation' | 'estimate';
+  /** Invoices only (absent: regular). */
+  readonly kind?: DocumentKind | undefined;
+  readonly expectedSupply?: ExpectedSupply | null | undefined;
+  /** Final invoices: the advance invoices and the deductions. */
+  readonly advanceFinal?: AdvanceFinalView | null | undefined;
   readonly number: string | null;
   readonly issueDate: string;
   readonly serviceFrom: string;
@@ -50,9 +76,12 @@ export interface DocumentView {
   readonly replaces?: { readonly issueDate: string } | null;
 }
 
-export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'], replaces: DocumentView['replaces'] = null): DocumentView {
+export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'], replaces: DocumentView['replaces'] = null, advanceFinal: AdvanceFinalView | null = null): DocumentView {
   return {
     type: document.type === 'cancellation' ? 'cancellation' : document.type === 'estimate' ? 'estimate' : 'invoice',
+    kind: document.kind,
+    expectedSupply: document.expectedSupply,
+    advanceFinal,
     number: document.number,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,
@@ -128,6 +157,9 @@ export function factsOf(view: DocumentView, seller: InvoiceParty, buyer: Invoice
     netTotal: view.totals.net,
     taxTotal: view.totals.tax,
     grossTotal: view.totals.gross,
+    ...(view.kind !== undefined && view.kind !== 'regular' && { kind: view.kind }),
+    ...(view.kind === 'advance' && view.expectedSupply != null && { expectedSupply: view.expectedSupply }),
+    ...(view.kind === 'final' && view.advanceFinal != null && { advances: view.advanceFinal.advances.map((advance) => ({ number: advance.number, issueDate: advance.issueDate, receivedGross: advance.receivedGross })) }),
     ...(view.cancels !== null && { cancels: view.cancels }),
     ...(view.replaces !== null && view.replaces !== undefined && { replaces: view.replaces }),
   };
@@ -159,6 +191,56 @@ export interface PrintInput {
   readonly isDraft: boolean;
 }
 
+/**
+ * The data the layout of an advance or a final invoice is built from, and a minimal plain block of text lines with the same content (printed under the totals
+ * until the layout exists). Words come from the labels of the country module.
+ */
+function advanceFinalPrintable(view: DocumentView, labels: Readonly<Record<string, string>>, locale: string): { readonly data: PrintableAdvanceFinal; readonly lines: readonly string[] } | undefined {
+  const money = (minor: number): string => formatMoney(minor, view.currency, locale);
+  if (view.type !== 'invoice') return undefined;
+  if (view.kind === 'advance') {
+    const expected = view.expectedSupply ?? undefined;
+    const period = view.serviceFrom === view.serviceTo ? formatDateText(view.serviceTo, locale) : `${formatDateText(view.serviceFrom, locale)} – ${formatDateText(view.serviceTo, locale)}`;
+    return {
+      data: { kind: 'advance', expectedSupply: expected, deductions: [], deductedNet: 0, deductedTax: 0, deductedGross: 0, amountDue: view.totals.gross },
+      lines: [expected === 'none_agreed' ? (labels['noSupplyTimeAgreed'] ?? '') : `${labels['expectedSupply'] ?? ''}: ${period}`],
+    };
+  }
+  if (view.kind !== 'final' || view.advanceFinal == null) return undefined;
+  const block = view.advanceFinal;
+  const lines = [`${labels['deductionsHeading'] ?? ''}:`];
+  for (const advance of block.advances) {
+    for (const rate of advance.byRate) {
+      lines.push(`${labels['advanceInvoice'] ?? ''} ${advance.number} (${formatDateText(advance.issueDate, locale)}), ${formatRateText(rate.rateBp, locale)}: ${labels['net'] ?? ''} ${money(rate.net)}, ${labels['vat'] ?? ''} ${money(rate.tax)}`);
+    }
+    if (advance.byRate.length === 0) lines.push(`${labels['advanceInvoice'] ?? ''} ${advance.number} (${formatDateText(advance.issueDate, locale)}): ${money(0)}`);
+  }
+  lines.push(`${labels['deductedTotal'] ?? ''}: ${money(-block.deductedGross)}`, `${labels['amountDue'] ?? ''}: ${money(block.amountDue)}`);
+  return {
+    data: {
+      kind: 'final',
+      deductions: block.advances.map((advance) => ({
+        number: advance.number,
+        issueDate: advance.issueDate,
+        byRate: advance.byRate.map((rate) => ({ rateBp: rate.rateBp, net: rate.net, tax: rate.tax })),
+        net: advance.byRate.reduce((sum, rate) => sum + rate.net, 0),
+        tax: advance.byRate.reduce((sum, rate) => sum + rate.tax, 0),
+        gross: advance.byRate.reduce((sum, rate) => sum + rate.net + rate.tax, 0),
+      })),
+      deductedNet: block.deductedNet,
+      deductedTax: block.deductedTax,
+      deductedGross: block.deductedGross,
+      amountDue: block.amountDue,
+    },
+    lines,
+  };
+}
+
+/** What the render input and the frozen rendering summary carry for an advance or a final invoice (the same shape the page is fed). */
+export function advanceFinalOf(view: DocumentView, labels: Readonly<Record<string, string>>): PrintableAdvanceFinal | undefined {
+  return advanceFinalPrintable(view, labels, view.language)?.data;
+}
+
 export function printableOf(input: PrintInput): PrintableInvoice {
   const { view, organization, contact, labels } = input;
   const locale = view.language;
@@ -180,8 +262,10 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     };
   });
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
+  const advanceFinal = advanceFinalPrintable(view, labels, locale);
+  const titleKey = view.type === 'cancellation' ? 'title.cancellation' : view.type === 'estimate' ? 'title.estimate' : view.kind === 'advance' ? 'title.advance' : view.kind === 'final' ? 'title.final' : 'title.invoice';
   return {
-    title: labels[view.type === 'cancellation' ? 'title.cancellation' : view.type === 'estimate' ? 'title.estimate' : 'title.invoice'] ?? view.type,
+    title: labels[titleKey] ?? view.type,
     ...(view.number !== null && { number: view.number }),
     isDraft: input.isDraft,
     locale,
@@ -223,7 +307,9 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     netTotal: view.totals.net,
     taxTotal: view.totals.tax,
     grossTotal: view.totals.gross,
-    notes: input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? ''),
+    ...(advanceFinal !== undefined && { advanceFinal: advanceFinal.data }),
+    ...(view.kind === 'advance' && view.expectedSupply === 'none_agreed' && { hideServiceDate: true }),
+    notes: [...advanceFinal?.lines ?? [], ...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
     ...(blankToUndefined(view.paymentTerms) !== undefined && { paymentTerms: view.paymentTerms as string }),
     ...(blankToUndefined(organization.invoiceFooterText) !== undefined && { footerText: organization.invoiceFooterText as string }),
   };
@@ -239,6 +325,10 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   const { view, organization, contact, notes } = input;
   const cancellation = view.type === 'cancellation';
   if (view.number === null) return { skippedReason: 'The document has no number yet.' };
+  // ADR-0023: the writer states what is true. A final invoice would show its whole total as the amount due and an advance invoice with no agreed time of supply
+  // would show a date of supply nobody agreed; the type code 386, the prepaid amount and the preceding invoices follow with the layout.
+  if (view.kind === 'final') return { skippedReason: 'Final invoices carry no e-invoice data yet (the deductions and the prepaid amount are not written); the invoice is a plain PDF.' };
+  if (view.kind === 'advance' && view.expectedSupply !== 'dated') return { skippedReason: 'An advance invoice with no agreed time of supply carries no e-invoice data yet; the invoice is a plain PDF.' };
   const hasVatId = blankToUndefined(organization.vatId) !== undefined;
   const hasTaxNumber = blankToUndefined(organization.taxNumber) !== undefined;
   if (!hasVatId && !hasTaxNumber) {

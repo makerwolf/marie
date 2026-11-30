@@ -21,6 +21,7 @@ import type {
   DocumentRepository,
   DocumentStatus,
   DocumentSummary,
+  NewDeduction,
   InvoicePolicy,
   LeftMarie,
   PolicyChange,
@@ -62,6 +63,8 @@ interface StoredDocument {
   file: { id: string; sha256: string; size: number; mimeType: string; originalName: string; storageKey: string } | undefined;
   revisions: StoredRevision[];
   episodes: ReopenEpisode[];
+  /** Final invoices: the deductions of the last issue (the database keeps them in `document_deduction`). */
+  deductions: NewDeduction[];
 }
 
 /** A revision as the database keeps it: the frozen content, plus the supersession mark once there is one. */
@@ -91,7 +94,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const contactRows = new Map<string, ContactRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
-  const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' }> = [];
+  const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' | 'final_for' }> = [];
   const policyChanges: PolicyChange[] = [];
   const deliveryRows: DocumentDeliveryRecord[] = [];
   const noLeft = async (): Promise<LeftMarie | null> => null;
@@ -162,12 +165,38 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   }
 
   const paidOf = (payments: readonly DocumentPayment[]): number => payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
+  const deductedOf = (stored: StoredDocument): number => stored.deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
+
+  /** The issued final invoice (not cancelled) that names the advance invoice, if any: it settles it. */
+  function holderOf(advanceId: string): StoredDocument | undefined {
+    for (const link of links) {
+      if (link.relation !== 'final_for' || link.to !== advanceId) continue;
+      const final = documentRows.get(link.from);
+      if (final !== undefined && final.record.status !== 'cancelled') return final;
+    }
+    return undefined;
+  }
 
   async function statusOf(stored: StoredDocument, payments: readonly DocumentPayment[]): Promise<DocumentStatus> {
     const { record } = stored;
     if (record.type === 'estimate' || record.status === 'draft' || record.status === 'cancelled' || record.status === 'reopened') return record.status;
+    if (record.kind === 'advance' && holderOf(record.id) !== undefined) return 'settled';
     const paid = paidOf(payments);
-    return paid <= 0 ? 'issued' : paid >= record.grossTotal ? 'paid' : 'partly_paid';
+    const deducted = deductedOf(stored);
+    return (paid > 0 || deducted > 0) && paid + deducted >= record.grossTotal ? 'paid' : paid <= 0 ? 'issued' : 'partly_paid';
+  }
+
+  function deductionsOf(stored: StoredDocument): DocumentDetail['deductions'] {
+    return stored.deductions.map((row) => ({
+      ...row,
+      advanceNumber: documentRows.get(row.advanceDocumentId)?.record.number ?? null,
+      advanceIssueDate: documentRows.get(row.advanceDocumentId)?.record.issueDate ?? '',
+    }));
+  }
+
+  function settledByOf(stored: StoredDocument): DocumentRecord['settledBy'] {
+    const holder = stored.record.kind === 'advance' ? holderOf(stored.record.id) : undefined;
+    return holder === undefined ? null : { documentId: holder.record.id, number: holder.record.number };
   }
 
   async function detail(stored: StoredDocument): Promise<DocumentDetail> {
@@ -178,6 +207,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       ...stored.record,
       status,
       revision: stored.revisions.length,
+      settledBy: settledByOf(stored),
+      deductions: deductionsOf(stored),
       lines: stored.lines,
       payments,
       links: links
@@ -225,7 +256,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         id: id(),
         status: 'draft',
         origin: 'marie',
-        importedAs: null,
+        settledBy: null,
+        deductions: [],
         buyerAddress: null,
         number: null,
         netTotal: totals.net,
@@ -246,7 +278,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         createdAt: now().toISOString(),
         createdBy: actor,
       };
-      const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined, revisions: [], episodes: [] };
+      const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined, revisions: [], episodes: [], deductions: [] };
       documentRows.set(record.id, stored);
       return detail(stored);
     },
@@ -283,7 +315,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
         if (status !== 'issued' && status !== 'partly_paid') continue;
-        const open = record.grossTotal - paidOf(payments);
+        const open = record.grossTotal - deductedOf(stored) - paidOf(payments);
         const entry = totals.get(record.currency) ?? { currency: record.currency, openCount: 0, openAmount: 0, overdueCount: 0, overdueAmount: 0 };
         entry.openCount += 1;
         entry.openAmount += open;
@@ -307,6 +339,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.status !== undefined && status !== filter.status && !(filter.status === 'issued' && status === 'reopened')) continue;
         if (filter.overdueOn !== undefined && !((status === 'issued' || status === 'partly_paid') && record.dueDate !== null && record.dueDate < filter.overdueOn)) continue;
         if (filter.type !== undefined && record.type !== filter.type) continue;
+        if (filter.kind !== undefined && record.kind !== filter.kind) continue;
+        if (filter.statuses !== undefined && !filter.statuses.includes(status)) continue;
         if (filter.types !== undefined && !filter.types.includes(record.type)) continue;
         if (filter.expiredOn !== undefined && !(record.type === 'estimate' && status === 'issued' && record.validUntil !== null && record.validUntil < filter.expiredOn)) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
@@ -318,7 +352,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
           const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map((text) => text.toLowerCase());
           if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
         }
-        rows.push({ ...record, status, revision: stored.revisions.length, paidAmount: paidOf(payments) });
+        rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), paidAmount: paidOf(payments) });
         if (rows.length === filter.limit) break;
       }
       return rows;
@@ -371,6 +405,25 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const reissue = stored.record.status === 'reopened';
       if (reissue && stored.record.contentHash === input.pdf.sha256) throw new InvoicingError('nothing_changed', 'Nothing changed; restore the invoice instead of issuing it again.');
       const fileId = id();
+      if (input.final !== undefined) {
+        // the links and the deductions of an earlier issue go (a reopened final invoice is issued again with a list that may have changed)
+        for (let index = links.length - 1; index >= 0; index -= 1) {
+          const link = links[index] as (typeof links)[number];
+          if (link.relation === 'final_for' && link.from === documentId) links.splice(index, 1);
+        }
+        stored.deductions = [];
+        for (const advanceId of input.final.advanceIds) {
+          const advance = documentRows.get(advanceId);
+          if (advance === undefined || advance.record.kind !== 'advance') throw new InvoicingError('advance_invoice_invalid', 'A final invoice settles advance invoices only.');
+          if (holderOf(advanceId) !== undefined) throw new InvoicingError('advance_taken', 'Another final invoice that is not cancelled settles this advance invoice.');
+          const advanceStatus = await statusOf(advance, await paymentsOf(advance));
+          if (advanceStatus !== 'issued' && advanceStatus !== 'partly_paid' && advanceStatus !== 'paid') throw new InvoicingError('advance_invoice_invalid', `Only an issued advance invoice can be settled (this one is ${advanceStatus}).`);
+          if (advance.record.contactId !== stored.record.contactId || advance.record.currency !== stored.record.currency) throw new InvoicingError('advance_invoice_invalid', 'The advance invoice and the final invoice must have the same contact and currency.');
+          if ((await paymentsOf(advance)).some((payment) => payment.state === 'draft')) throw new InvoicingError('advance_has_draft_payment', 'A payment of the advance invoice is still a draft entry.');
+          links.push({ from: documentId, to: advanceId, relation: 'final_for' });
+        }
+        stored.deductions = input.final.deductions.map((row) => ({ ...row, allocation: [...row.allocation] }));
+      }
       stored.file = { id: fileId, ...input.pdf };
       stored.record = {
         ...stored.record,
@@ -442,7 +495,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         status: 'issued',
         number: input.number,
         origin: 'import',
-        importedAs: input.importedAs,
+        kind: input.kind,
+        expectedSupply: null,
+        advanceInvoiceIds: [],
+        settledBy: null,
+        deductions: [],
         contactId: input.contactId,
         buyerAddress: input.buyerAddress,
         issueDate: input.issueDate,
@@ -474,7 +531,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         createdAt: stamp,
         createdBy: actor,
       };
-      const stored: StoredDocument = { record, lines: [...input.lines], payments: [], file, revisions: [], episodes: [] };
+      const stored: StoredDocument = { record, lines: [...input.lines], payments: [], file, revisions: [], episodes: [], deductions: [] };
       if (file !== undefined) {
         stored.revisions.push({
           record: {
@@ -539,7 +596,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const payments = await paymentsOf(stored);
       const status = await statusOf(stored, payments);
       const revision = stored.revisions.at(-1);
-      if (status !== 'issued' || revision === undefined) throw new InvoicingError('wrong_status', `Only an issued invoice can be reopened (it is ${status}).`);
+      if (status === 'settled') throw new InvoicingError('settled_by_final_invoice', 'An advance invoice that a final invoice settles cannot be reopened.');
+      if (!(status === 'issued' || (status === 'paid' && stored.record.kind === 'final')) || revision === undefined) throw new InvoicingError('wrong_status', `Only an issued invoice can be reopened (it is ${status}).`);
       if (payments.some((payment) => payment.state !== 'reversed')) throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first.');
       const policy = policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY;
       const left = await leftOf(revision.file.id);
@@ -579,6 +637,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async linkCancellation(cancellationId, invoiceId) {
       const original = documentRows.get(invoiceId);
       if (original === undefined) throw new InvoicingError('not_found', `No document ${invoiceId}.`);
+      if ((await statusOf(original, await paymentsOf(original))) === 'settled') throw new InvoicingError('settled_by_final_invoice', 'An advance invoice that a final invoice settles cannot be cancelled.');
       const rows = (await paymentsOf(original)).filter((row) => row.state !== 'reversed');
       if (rows.some((row) => row.state === 'draft') || rows.reduce((sum, row) => sum + row.amount, 0) !== 0) {
         throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first (or pay back what was paid in full).');
@@ -613,6 +672,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       // the database triggers (0011, 0020) enforce the same: a refund goes on a paid or partly paid invoice and stays within what is paid
       const existing = await paymentsOf(stored);
       const status = await statusOf(stored, existing);
+      if (status === 'settled') throw new InvoicingError('settled_by_final_invoice', 'A final invoice settles this advance invoice; nothing is paid or paid back on it any more.');
       if (input.amount < 0) {
         const refundable = existing.filter((row) => row.state === 'posted' || (row.state === 'draft' && row.amount < 0)).reduce((sum, row) => sum + row.amount, 0);
         if (status !== 'partly_paid' && status !== 'paid') throw new InvoicingError('wrong_status', 'A refund is recorded on a partly paid or paid invoice.');
@@ -636,7 +696,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (stored === undefined || episode === undefined) return false;
       const frozen = (stored.revisions[episode.revision - 1] as StoredRevision).frozen;
       const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals];
-      return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines);
+      const named = (record: DocumentRecord) => JSON.stringify([...record.advanceInvoiceIds].sort());
+      return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines) && named(stored.record) === named(frozen.record);
     },
 
     async contactInUse(contactId) {

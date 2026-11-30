@@ -166,6 +166,9 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           paymentTerms: input.paymentTerms ?? null,
           totals: totalsOf(totals),
           lines,
+          kind: 'regular',
+          expectedSupply: null,
+          advanceInvoiceIds: [],
         });
         return toDocumentOutput(context, draft);
       },
@@ -216,6 +219,9 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
           totals: totalsOf(totals),
           lines,
+          kind: 'regular',
+          expectedSupply: null,
+          advanceInvoiceIds: [],
         });
         return toDocumentOutput(context, updated);
       },
@@ -489,6 +495,9 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           paymentTerms: estimate.paymentTerms,
           totals: totalsOf(totals),
           lines,
+          kind: 'regular',
+          expectedSupply: null,
+          advanceInvoiceIds: [],
         });
         await documents.linkConversion(estimate.id, invoice.id);
         if (estimate.status === 'issued') await documents.setEstimateStatus(estimate.id, 'accepted');
@@ -531,6 +540,9 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           paymentTerms: source.paymentTerms,
           totals: totalsOf(totals),
           lines,
+          kind: 'regular',
+          expectedSupply: null,
+          advanceInvoiceIds: [],
         });
         return toDocumentOutput(context, draft);
       },
