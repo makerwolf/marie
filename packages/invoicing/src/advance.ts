@@ -1,0 +1,115 @@
+/**
+ * Advance and final invoices (ADR-0023): which advance invoices a final invoice may name, what was received on each, and the deductions the final invoice would
+ * freeze if it were issued now. Reads the store; writes nothing. The arithmetic is in `deductions.ts`.
+ */
+import type { HandlerContext } from '@marie/core';
+import { InvoicingError } from './errors.js';
+import { deductedGross, receivedByRate, spreadDeductions, type DeductionRow, type RateAmount } from './deductions.js';
+import { DOCUMENT_STORE, type DocumentDetail } from './repository.js';
+import type { AdvanceFinalView } from './snapshot.js';
+
+/** An advance invoice a final invoice may name, with what was received on it. */
+export interface AdvanceInfo {
+  readonly document: DocumentDetail;
+  readonly receivedByRate: readonly RateAmount[];
+  readonly receivedNet: number;
+  readonly receivedTax: number;
+  readonly receivedGross: number;
+  /** A payment of it is still a draft entry: the final invoice cannot be issued until it is posted or discarded. */
+  readonly hasDraftPayment: boolean;
+}
+
+export function advanceInfoOf(document: DocumentDetail): AdvanceInfo {
+  const received = receivedByRate(document.lines, document.payments);
+  const receivedNet = received.reduce((sum, row) => sum + row.net, 0);
+  const receivedTax = received.reduce((sum, row) => sum + row.tax, 0);
+  return { document, receivedByRate: received, receivedNet, receivedTax, receivedGross: receivedNet + receivedTax, hasDraftPayment: document.payments.some((payment) => payment.state === 'draft') };
+}
+
+/** Why an invoice cannot be named by the final invoice `finalId` for this contact and currency; null when it can. */
+export function advanceRefusal(document: DocumentDetail, args: { readonly finalId?: string | undefined; readonly contactId: string; readonly currency: string }): string | null {
+  const label = document.number ?? document.id;
+  if (document.type !== 'invoice' || document.kind !== 'advance') return `${label} is not an advance invoice.`;
+  if (document.status === 'settled') {
+    return document.settledBy !== null && document.settledBy.documentId === args.finalId ? null : `${label} is settled by another final invoice${document.settledBy?.number == null ? '' : ` (${document.settledBy.number})`}. Cancel that final invoice first.`;
+  }
+  if (document.status === 'cancelled') return `${label} is cancelled.`;
+  if (document.status === 'reopened') return `${label} is reopened: issue it again or restore it first.`;
+  if (document.status !== 'issued' && document.status !== 'partly_paid' && document.status !== 'paid') return `${label} is ${document.status}; only an issued advance invoice can be named.`;
+  if (document.contactId === null || document.contactId !== args.contactId) return `${label} was issued to another contact.`;
+  if (document.currency !== args.currency) return `${label} is in ${document.currency}, the final invoice in ${args.currency}.`;
+  return null;
+}
+
+/** The advance invoices a final invoice names, checked. Refuses with `advance_invoice_invalid` and says which one and why. */
+export async function loadAdvances(context: HandlerContext, ids: readonly string[], args: { readonly finalId?: string | undefined; readonly contactId: string; readonly currency: string }): Promise<AdvanceInfo[]> {
+  const infos: AdvanceInfo[] = [];
+  for (const advanceId of ids) {
+    const document = await context.tx.get(DOCUMENT_STORE).get(advanceId);
+    if (document === undefined) throw new InvoicingError('advance_invoice_invalid', `No invoice ${advanceId}.`);
+    const refusal = advanceRefusal(document, args);
+    if (refusal !== null) throw new InvoicingError('advance_invoice_invalid', refusal);
+    infos.push(advanceInfoOf(document));
+  }
+  return infos;
+}
+
+export interface PlanProblem {
+  readonly code: 'deduction_rate_not_in_lines' | 'deduction_exceeds_lines' | 'advance_has_draft_payment' | 'final_needs_advance_invoice';
+  readonly message: string;
+}
+
+/** The deductions a final invoice would freeze if it were issued now. */
+export interface AdvancePlan {
+  readonly advances: readonly AdvanceInfo[];
+  readonly rows: readonly DeductionRow[];
+  readonly problems: readonly PlanProblem[];
+  readonly deductedNet: number;
+  readonly deductedTax: number;
+  readonly deductedGross: number;
+  readonly amountDue: number;
+}
+
+/** The plan for a final invoice (a draft or a reopened invoice): its named advance invoices, loaded and checked, and the deductions spread over its lines. */
+export async function planFinal(context: HandlerContext, final: DocumentDetail): Promise<AdvancePlan> {
+  if (final.contactId === null) throw new InvoicingError('imported_without_contact', 'A final invoice has a contact.');
+  const advances = await loadAdvances(context, final.advanceInvoiceIds, { finalId: final.id, contactId: final.contactId, currency: final.currency });
+  return planDeductions(final, advances);
+}
+
+export function planDeductions(final: Pick<DocumentDetail, 'lines' | 'grossTotal'>, advances: readonly AdvanceInfo[]): AdvancePlan {
+  const problems: PlanProblem[] = [];
+  if (advances.length === 0) problems.push({ code: 'final_needs_advance_invoice', message: 'A final invoice names at least one advance invoice.' });
+  for (const advance of advances) {
+    if (advance.hasDraftPayment) {
+      problems.push({ code: 'advance_has_draft_payment', message: `A payment of advance invoice ${advance.document.number ?? advance.document.id} is still a draft entry; post it (journal.post) or discard it (journal.draft.discard) first.` });
+    }
+  }
+  const inputs = advances.flatMap((advance) => advance.receivedByRate.map((row) => ({ advanceDocumentId: advance.document.id, ...row })));
+  const spread = spreadDeductions(final.lines, inputs);
+  for (const problem of spread.problems) {
+    const advance = advances.find((candidate) => candidate.document.id === problem.advanceDocumentId);
+    problems.push({ code: problem.code, message: `Advance invoice ${advance?.document.number ?? problem.advanceDocumentId}: ${problem.message}` });
+  }
+  const deductedNet = spread.rows.reduce((sum, row) => sum + row.net, 0);
+  const deductedTax = spread.rows.reduce((sum, row) => sum + row.tax, 0);
+  return { advances, rows: spread.rows, problems, deductedNet, deductedTax, deductedGross: deductedGross(spread.rows), amountDue: final.grossTotal - deductedNet - deductedTax };
+}
+
+/** What the page and the rules read of a plan. */
+export function advanceFinalViewOf(plan: AdvancePlan): AdvanceFinalView {
+  return {
+    advances: plan.advances.map((advance) => ({
+      documentId: advance.document.id,
+      number: advance.document.number ?? advance.document.id,
+      issueDate: advance.document.issueDate,
+      byRate: plan.rows.filter((row) => row.advanceDocumentId === advance.document.id).map((row) => ({ rateBp: row.rateBp, net: row.net, tax: row.tax })),
+      receivedGross: advance.receivedGross,
+    })),
+    deductedNet: plan.deductedNet,
+    deductedTax: plan.deductedTax,
+    deductedGross: plan.deductedGross,
+    amountDue: plan.amountDue,
+    problems: plan.problems.map((problem) => ({ ...problem })),
+  };
+}

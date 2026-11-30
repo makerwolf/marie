@@ -15,10 +15,13 @@
  */
 import { canonicalJson, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, readFileContent, sanitizeFileName, sha256Hex } from '@marie/files';
+import { advanceFinalViewOf, advanceInfoOf, advanceRefusal, loadAdvances, planFinal, type AdvancePlan } from './advance.js';
 import { episodeOutput, reopenInfoOutput, reopenState, revisionOutput, toEpisodeOutput, toRevisionOutput } from './commands-reopen.js';
+import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import {
   addDays,
+  assertKindSupported,
   checkDocument,
   contactIdOf,
   describeIssues,
@@ -41,9 +44,13 @@ import { InvoicingError } from './errors.js';
 import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import {
+  DOCUMENT_KINDS,
   DOCUMENT_STORE,
   type ContactSnapshot,
   type DocumentDetail,
+  type DocumentKind,
+  type ExpectedSupply,
+  type FinalFreeze,
   type DocumentLineRecord,
   type DocumentTotals,
   type InvoiceRenderer,
@@ -54,7 +61,7 @@ import {
 } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
-import { en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
+import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
   issues: z.array(issueOutput),
@@ -72,6 +79,73 @@ const issuePreviewOutput = z.object({
 
 export interface InvoiceCommandOptions {
   readonly renderer: InvoiceRenderer;
+}
+
+/** What an invoice draft takes beyond the header of every document (ADR-0023). */
+const kindInput = {
+  kind: z.enum(DOCUMENT_KINDS).optional().describe('regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number.'),
+  noSupplyTimeAgreed: z.boolean().optional().describe('Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued.'),
+  advanceInvoiceIds: z.array(id).max(50).optional().describe('Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened.'),
+};
+const invoiceDraftInput = draftHeaderInput.extend(kindInput);
+
+/**
+ * What an advance invoice says about the time of supply, from the input and what the draft had: the service period given means `dated`; `noSupplyTimeAgreed` means
+ * `none_agreed` and the dates are the issue date; nothing said means nothing stated yet (the check at issue refuses). Other kinds say nothing about it.
+ */
+function resolveSupply(
+  kind: DocumentKind,
+  current: { readonly expectedSupply: ExpectedSupply | null; readonly serviceFrom: string; readonly serviceTo: string } | undefined,
+  input: { readonly noSupplyTimeAgreed?: boolean | undefined; readonly serviceFrom?: string | undefined; readonly serviceTo?: string | undefined },
+  issueDate: string,
+): { readonly expectedSupply: ExpectedSupply | null; readonly serviceFrom: string; readonly serviceTo: string } {
+  const datedGiven = input.serviceFrom !== undefined || input.serviceTo !== undefined;
+  if (kind !== 'advance') {
+    if (input.noSupplyTimeAgreed !== undefined) throw new InvoicingError('invalid_input', 'noSupplyTimeAgreed belongs to advance invoices.');
+    return { expectedSupply: null, serviceFrom: input.serviceFrom ?? current?.serviceFrom ?? issueDate, serviceTo: input.serviceTo ?? current?.serviceTo ?? issueDate };
+  }
+  if (input.noSupplyTimeAgreed === true) {
+    if (datedGiven) throw new InvoicingError('invalid_input', 'Give the expected period of an advance invoice or say that no time of supply is agreed, not both.');
+    return { expectedSupply: 'none_agreed', serviceFrom: issueDate, serviceTo: issueDate };
+  }
+  if (datedGiven) return { expectedSupply: 'dated', serviceFrom: input.serviceFrom ?? input.serviceTo ?? issueDate, serviceTo: input.serviceTo ?? input.serviceFrom ?? issueDate };
+  if (current === undefined) return { expectedSupply: null, serviceFrom: issueDate, serviceTo: issueDate };
+  if (current.expectedSupply === 'none_agreed') {
+    // `noSupplyTimeAgreed: false` takes the statement back; otherwise it stays and its (meaningless) dates follow the issue date
+    return input.noSupplyTimeAgreed === false ? { expectedSupply: null, serviceFrom: issueDate, serviceTo: issueDate } : { expectedSupply: 'none_agreed', serviceFrom: issueDate, serviceTo: issueDate };
+  }
+  return { expectedSupply: current.expectedSupply, serviceFrom: current.serviceFrom, serviceTo: current.serviceTo };
+}
+
+const advancePlanOutput = z.object({
+  /** The advance invoices named, with what was received on each (posted payments less posted refunds). */
+  advances: z.array(z.object({ id, number: z.string().nullable(), issueDate: isoDate, status: z.string(), grossTotal: z.int(), receivedNet: z.int(), receivedTax: z.int(), receivedGross: z.int(), hasDraftPayment: z.boolean() })),
+  /** What issuing the invoice now would deduct, per advance invoice and rate. */
+  deductions: z.array(z.object({ advanceInvoiceId: id, rateBp: z.int(), net: z.int(), tax: z.int(), gross: z.int() })),
+  deductedAmount: z.int(),
+  amountDue: z.int(),
+  /** What stops the issue, with the error code `invoice.issue` would give. */
+  problems: z.array(z.object({ code: z.string(), message: z.string() })),
+});
+
+function advancePlanOf(plan: AdvancePlan): z.output<typeof advancePlanOutput> {
+  return {
+    advances: plan.advances.map((advance) => ({
+      id: advance.document.id,
+      number: advance.document.number,
+      issueDate: advance.document.issueDate,
+      status: advance.document.status,
+      grossTotal: advance.document.grossTotal,
+      receivedNet: advance.receivedNet,
+      receivedTax: advance.receivedTax,
+      receivedGross: advance.receivedGross,
+      hasDraftPayment: advance.hasDraftPayment,
+    })),
+    deductions: plan.rows.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
+    deductedAmount: plan.deductedGross,
+    amountDue: plan.amountDue,
+    problems: plan.problems.map((problem) => ({ ...problem })),
+  };
 }
 
 export const profileFields = (profile: OrganizationProfileFields): OrganizationProfileFields => ({
@@ -111,8 +185,6 @@ function requireNotEstimate(document: DocumentDetail): void {
   if (document.type === 'estimate') throw new InvoicingError('not_found', `${document.id} is an estimate, not an invoice: use estimate.get, estimate.preview or estimate.issue.`);
 }
 
-const viewOfDraft = (document: DocumentDetail): DocumentView => viewOf(document, null);
-
 export function recipientOf(contact: { name: string; addressLine1: string | null; addressLine2: string | null; postalCode: string | null; city: string | null; vatId: string | null }) {
   return {
     name: contact.name,
@@ -128,11 +200,12 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
    * The document as the rules and the page read it. A reopened invoice whose earlier revision had left MARIE replaces
    * that version, and says so (the note, and the preceding version in the e-invoice).
    */
-  async function draftView(context: HandlerContext, document: DocumentDetail): Promise<DocumentView> {
-    if (document.status !== 'reopened') return viewOfDraft(document);
+  async function draftView(context: HandlerContext, document: DocumentDetail, plan?: AdvancePlan | undefined): Promise<DocumentView> {
+    const advanceFinal = document.kind === 'final' ? advanceFinalViewOf(plan ?? (await planFinal(context, document))) : null;
+    if (document.status !== 'reopened') return viewOf(document, null, null, advanceFinal);
     const state = await reopenState(context, document);
     const replaces = state.openEpisode?.leftMarie != null && state.currentRevision !== undefined ? { issueDate: state.currentRevision.issueDate } : null;
-    return { ...viewOf(document, null, replaces), number: null };
+    return { ...viewOf(document, null, replaces, advanceFinal), number: null };
   }
 
   /** A reopened invoice keeps the number it has; a draft is told the number the sequence would give now (nothing is reserved). */
@@ -146,10 +219,11 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
   }
 
   /** The issue-time check of a draft, with the notes, the number to be and what the PDF will contain. */
-  async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked }> {
+  async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked; plan: AdvancePlan | undefined }> {
     const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
     const profile = await profileOf(context);
-    const view = await draftView(context, document);
+    const plan = document.kind === 'final' ? await planFinal(context, document) : undefined;
+    const view = await draftView(context, document, plan);
     const checked = await checkDocument(context, countries, view, contact, profile);
     const { module } = checked.environment;
     const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
@@ -177,6 +251,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       embeddedXml: embedded,
       xmlSkippedReason: skipped,
       checked,
+      plan,
     };
   }
 
@@ -184,7 +259,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
   async function issueDraft(
     context: HandlerContext,
     draft: DocumentDetail,
-    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked },
+    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked; final?: FinalFreeze | undefined },
     draftViewFor: (draft: DocumentDetail, cancels: DocumentView['cancels']) => Promise<DocumentView> = async (document, cancels) => viewOf(document, cancels),
   ): Promise<DocumentDetail> {
     const documents = context.tx.get(DOCUMENT_STORE);
@@ -211,6 +286,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const view = { ...(await draftViewFor(draft, args.cancels)), number };
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
+    const advanceFinal = advanceFinalOf(view);
     const logo = await logoOf(context, args.organization.logoFileId);
     let bytes: Uint8Array;
     try {
@@ -231,7 +307,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       contact: args.contact,
       taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
       legalNotes: args.notes,
-      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null },
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }) },
       acknowledgedWarnings: [...args.acknowledged],
       pdf: {
         sha256: blob.sha256,
@@ -241,6 +317,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         storageKey: blob.storageKey,
         retainUntil,
       },
+      ...(args.final !== undefined && { final: args.final }),
     });
   }
 
@@ -263,10 +340,11 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.draft.create',
       description:
-        'Create an invoice draft for a contact. Defaults: issue date today; service period = issue date; due date from the contact\'s or the organization\'s payment term; language from the contact; ' +
+        'Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; ' +
+        'both kinds are written for taxation by received payments and refused otherwise with outside_knowledge). Defaults: issue date today; service period = issue date; due date from the contact\'s or the organization\'s payment term; language from the contact; ' +
         'per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: ' +
         'unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number.',
-      input: draftHeaderInput.extend({ lines: z.array(lineInput).max(200).default([]) }),
+      input: invoiceDraftInput.extend({ lines: z.array(lineInput).max(200).default([]) }),
       output: documentOutput,
       scope: 'invoices:write',
       risk: 'draft',
@@ -275,16 +353,25 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const contact = await requireContact(context, input.contactId);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? todayOf(context);
-        const serviceTo = input.serviceTo ?? input.serviceFrom ?? issueDate;
-        const serviceFrom = input.serviceFrom ?? serviceTo;
+        const kind = input.kind ?? 'regular';
+        const supply = resolveSupply(kind, undefined, { noSupplyTimeAgreed: input.noSupplyTimeAgreed, serviceFrom: input.serviceFrom, serviceTo: input.serviceTo }, issueDate);
+        const serviceTo = supply.serviceTo;
+        const serviceFrom = supply.serviceFrom;
         if (serviceTo < serviceFrom) throw new InvoicingError('invalid_input', 'The service period ends before it starts.');
         const days = input.paymentDays ?? contact.defaultPaymentDays ?? profile?.defaultPaymentDays ?? null;
         const dueDate = input.dueDate !== undefined ? input.dueDate : days === null ? null : addDays(issueDate, days);
         if (dueDate !== null && dueDate < issueDate) throw new InvoicingError('invalid_input', 'The due date is before the issue date.');
         const priceMode = input.priceMode ?? 'net';
         const environment = await taxEnvironment(context, countries, serviceTo);
+        assertKindSupported(environment, kind, issueDate);
+        const advanceInvoiceIds = [...new Set(input.advanceInvoiceIds ?? [])];
+        if (advanceInvoiceIds.length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
+        await loadAdvances(context, advanceInvoiceIds, { contactId: contact.id, currency: environment.organization.baseCurrency });
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
+          kind,
+          expectedSupply: supply.expectedSupply,
+          advanceInvoiceIds,
           type: 'invoice',
           contactId: contact.id,
           issueDate,
@@ -312,7 +399,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       description:
         'Change a draft: any header field, and the lines (give all lines; they replace the earlier ones). Amounts, rates and totals are computed again. ' +
         'Not possible once the invoice is issued.',
-      input: draftHeaderInput
+      input: invoiceDraftInput
         .partial()
         .extend({ id, lines: z.array(lineInput).max(200).optional() })
         .refine((value) => Object.keys(value).some((key) => key !== 'id'), { message: 'Give at least one field to change.' }),
@@ -327,8 +414,16 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const contact = await requireContact(context, contactId);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? draft.issueDate;
-        const serviceTo = input.serviceTo ?? (input.serviceFrom !== undefined && input.serviceFrom > draft.serviceTo ? input.serviceFrom : draft.serviceTo);
-        const serviceFrom = input.serviceFrom ?? (draft.serviceFrom > serviceTo ? serviceTo : draft.serviceFrom);
+        const kind = input.kind ?? draft.kind;
+        if (draft.number !== null && kind !== draft.kind) throw new InvoicingError('frozen', 'The kind of an invoice cannot change once it has a number.');
+        let serviceTo = input.serviceTo ?? (input.serviceFrom !== undefined && input.serviceFrom > draft.serviceTo ? input.serviceFrom : draft.serviceTo);
+        let serviceFrom = input.serviceFrom ?? (draft.serviceFrom > serviceTo ? serviceTo : draft.serviceFrom);
+        let expectedSupply: ExpectedSupply | null = null;
+        if (kind === 'advance' || input.noSupplyTimeAgreed !== undefined) {
+          const supply = resolveSupply(kind, kind === draft.kind ? draft : undefined, { noSupplyTimeAgreed: input.noSupplyTimeAgreed, serviceFrom: input.serviceFrom, serviceTo: input.serviceTo }, issueDate);
+          ({ serviceFrom, serviceTo, expectedSupply } = supply);
+        }
+        if (draft.number !== null && expectedSupply !== draft.expectedSupply) throw new InvoicingError('frozen', 'What an advance invoice says about the time of supply cannot change once it has a number.');
         if (serviceTo < serviceFrom) throw new InvoicingError('invalid_input', 'The service period ends before it starts.');
         let dueDate: string | null;
         if (input.dueDate !== undefined) dueDate = input.dueDate;
@@ -339,6 +434,10 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         } else dueDate = draft.dueDate;
         const priceMode = input.priceMode ?? draft.priceMode;
         const environment = await taxEnvironment(context, countries, serviceTo);
+        assertKindSupported(environment, kind, issueDate);
+        const advanceInvoiceIds = kind === 'final' ? [...new Set(input.advanceInvoiceIds ?? draft.advanceInvoiceIds)] : [];
+        if ((input.advanceInvoiceIds ?? []).length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
+        await loadAdvances(context, advanceInvoiceIds, { finalId: draft.id, contactId: contact.id, currency: draft.currency });
         const lineInputs = input.lines ?? draft.lines.map(inputOfLine);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile);
         const header: HeaderFields = {
@@ -353,7 +452,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, totals: totalsOf(totals), lines });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -403,6 +502,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         reopenEpisode: episodeOutput.nullable(),
         /** The e-mails sent with this document (document.send), newest first. */
         deliveries: z.array(deliveryOutput),
+        /** A final invoice that is a draft or reopened: the advance invoices it names, what was received on each and what issuing it now would deduct; null otherwise. */
+        advancePlan: advancePlanOutput.nullable(),
       }),
       scope: 'invoices:read',
       risk: 'read',
@@ -411,11 +512,13 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         requireNotEstimate(document);
         let issues: readonly IssueOutput[] = [];
         let numberToBe: string | null = null;
+        let advancePlan: z.output<typeof advancePlanOutput> | null = null;
         if ((document.status === 'draft' || document.status === 'reopened') && document.type === 'invoice') {
           try {
             const evaluated = await evaluateDraft(context, document);
             issues = evaluated.issues;
             numberToBe = evaluated.numberToBe;
+            advancePlan = evaluated.plan === undefined ? null : advancePlanOf(evaluated.plan);
           } catch (error) {
             if (!(error instanceof InvoicingError)) throw error;
             issues = [{ id: `${error.code}@document`, severity: 'error', path: 'document', messageKey: error.code, message: { en: error.message }, source: null }];
@@ -431,6 +534,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           reopen: { ...state.decision },
           reopenEpisode: state.openEpisode === undefined ? null : toEpisodeOutput(state.openEpisode),
           deliveries: await deliveriesOf(context, document.id),
+          advancePlan,
         };
       },
     }),
@@ -440,11 +544,12 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.list',
       description:
-        'List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), ' +
-        'contact and issue period. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.',
+        'List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), ' +
+        'kind (regular, advance, final), contact and issue period. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.',
       input: z.object({
-        status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue']).optional(),
+        status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'settled', 'overdue']).optional(),
         type: z.enum(['invoice', 'cancellation']).optional(),
+        kind: z.enum(DOCUMENT_KINDS).optional(),
         contactId: id.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
@@ -461,6 +566,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           status: input.status === 'overdue' ? undefined : input.status,
           overdueOn: overdue ? todayOf(context) : undefined,
           type: input.type,
+          kind: input.kind,
           types: input.type === undefined ? ['invoice', 'cancellation'] : undefined,
           contactId: input.contactId,
           from: input.from,
@@ -493,7 +599,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const document = await requireDocument(context, input.id);
         requireNotEstimate(document);
         if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice can be validated.');
-        const { checked: _checked, recipient: _recipient, totals: _totals, ...rest } = await evaluateDraft(context, document);
+        const { checked: _checked, plan: _plan, recipient: _recipient, totals: _totals, ...rest } = await evaluateDraft(context, document);
         return rest;
       },
     }),
@@ -592,7 +698,10 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         'freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; ' +
         'the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. ' +
         'On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, ' +
-        'and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it.',
+        'and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. ' +
+        'A FINAL invoice freezes the deductions: per named advance invoice and tax rate what was received (posted payments less posted refunds), spread over its lines of that rate, and links to each advance invoice, which becomes settled. ' +
+        'Refused with deduction_rate_not_in_lines or deduction_exceeds_lines (the rate or the amount does not fit the lines), advance_has_draft_payment (a payment of an advance invoice is still a draft entry), ' +
+        'final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>).',
       input: z.object({ id, acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
       output: documentOutput,
       scope: 'invoices:issue',
@@ -603,6 +712,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const contact = await requireContact(context, contactIdOf(draft));
         const profile = await profileOf(context);
         const evaluated = await evaluateDraft(context, draft);
+        // a final invoice that cannot take its deductions says why in a code of its own, before the general check
+        const problem = evaluated.plan?.problems[0];
+        if (problem !== undefined) throw new InvoicingError(problem.code, evaluated.plan?.problems.map((entry) => entry.message).join(' ') ?? problem.message);
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
@@ -622,17 +734,23 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           cancels: null,
           acknowledged: input.acknowledgedWarnings,
           checked: evaluated.checked,
-        }, (document, cancels) => (document.status === 'reopened' ? draftView(context, document) : Promise.resolve(viewOf(document, cancels))));
+          ...(evaluated.plan !== undefined && {
+            final: {
+              advanceIds: evaluated.plan.advances.map((advance) => advance.document.id),
+              deductions: evaluated.plan.rows.map((row) => ({ advanceDocumentId: row.advanceDocumentId, rateBp: row.rateBp, net: row.net, tax: row.tax, allocation: row.allocation })),
+            },
+          }),
+        }, (document) => draftView(context, document, evaluated.plan));
         return toDocumentOutput(context, issued);
       },
       // What a human sees before releasing an agent's request: the number to be, the recipient, the totals, the legal notes.
       preview: async (input, context) => {
         const draft = await requireDocument(context, input.id);
         requireDraft(draft);
-        const { checked: _checked, ...evaluated } = await evaluateDraft(context, draft);
+        const { checked: _checked, plan, ...evaluated } = await evaluateDraft(context, draft);
         const reissue = draft.status === 'reopened';
         const replaced = reissue ? (await draftView(context, draft)).replaces ?? null : null;
-        return { wouldIssue: { ...evaluated, reissue, revision: draft.revision + 1, replacesIssueDate: replaced?.issueDate ?? null, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
+        return { wouldIssue: { ...evaluated, kind: draft.kind, ...(plan !== undefined && { advancePlan: advancePlanOf(plan) }), reissue, revision: draft.revision + 1, replacesIssueDate: replaced?.issueDate ?? null, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
       },
     }),
   );
@@ -684,12 +802,80 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     }),
   );
 
+  registry.register(
+    defineCommand({
+      name: 'invoice.advance_candidates',
+      description:
+        'Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, ' +
+        'not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, ' +
+        'in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too.',
+      input: z.object({ contactId: id, finalId: id.optional() }),
+      output: z.object({
+        candidates: z.array(
+          z.object({
+            id,
+            number: z.string().nullable(),
+            origin: z.enum(['marie', 'import']),
+            issueDate: isoDate,
+            status: z.string(),
+            currency: z.string(),
+            grossTotal: z.int(),
+            receivedNet: z.int(),
+            receivedTax: z.int(),
+            receivedGross: z.int(),
+            receivedByRate: z.array(z.object({ rateBp: z.int(), net: z.int(), tax: z.int() })),
+            hasDraftPayment: z.boolean(),
+            /** The final invoice being edited names it already. */
+            namedByThisFinal: z.boolean(),
+          }),
+        ),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const contact = await requireContact(context, input.contactId, { allowArchived: true });
+        const currency = (await organizationOf(context)).baseCurrency;
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const final = input.finalId === undefined ? undefined : await requireDocument(context, input.finalId);
+        const candidates = [];
+        let afterId: string | undefined;
+        for (let page = 0; page < 25; page += 1) {
+          const batch = await documents.list({ type: 'invoice', kind: 'advance', contactId: contact.id, statuses: ['issued', 'partly_paid', 'paid', 'settled'], limit: 200, afterId });
+          for (const summary of batch) {
+            const detail = await documents.get(summary.id);
+            if (detail === undefined || advanceRefusal(detail, { finalId: input.finalId, contactId: contact.id, currency }) !== null) continue;
+            const info = advanceInfoOf(detail);
+            candidates.push({
+              id: detail.id,
+              number: detail.number,
+              origin: detail.origin,
+              issueDate: detail.issueDate,
+              status: detail.status,
+              currency: detail.currency,
+              grossTotal: detail.grossTotal,
+              receivedNet: info.receivedNet,
+              receivedTax: info.receivedTax,
+              receivedGross: info.receivedGross,
+              receivedByRate: info.receivedByRate.map((row) => ({ ...row })),
+              hasDraftPayment: info.hasDraftPayment,
+              namedByThisFinal: final?.advanceInvoiceIds.includes(detail.id) ?? false,
+            });
+          }
+          if (batch.length < 200) break;
+          afterId = batch.at(-1)?.id;
+        }
+        return { candidates };
+      },
+    }),
+  );
+
   async function planCancellation(context: HandlerContext, input: { id: string; reason?: string | undefined; issueDate?: string | undefined }) {
     const original = await requireDocument(context, input.id, { forUpdate: true });
     if (original.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only an invoice can be cancelled.');
     if (original.status === 'draft') throw new InvoicingError('wrong_status', 'A draft is discarded (invoice.draft.discard), not cancelled.');
     if (original.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again or restore it (invoice.reopen.cancel) before cancelling it.');
     if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
+    if (original.status === 'settled') throw new InvoicingError('settled_by_final_invoice', `This advance invoice is settled by a final invoice${original.settledBy?.number == null ? '' : ` (${original.settledBy.number})`}: correct the final invoice first (cancel it, or reopen it and change its list).`);
     const live = original.payments.filter((payment) => payment.state !== 'reversed');
     if (live.some((payment) => payment.state === 'draft') || live.reduce((sum, payment) => sum + payment.amount, 0) !== 0) {
       throw new InvoicingError(
@@ -742,6 +928,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       paymentTerms: null,
       totals,
       lines,
+      kind: 'regular' as const,
+      expectedSupply: null,
+      advanceInvoiceIds: [] as string[],
     };
     const view: DocumentView = {
       type: 'cancellation',

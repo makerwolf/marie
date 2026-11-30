@@ -15,7 +15,7 @@ import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
 import type { Invoice } from './model.js';
 import { FONT_BOLD, FONT_REGULAR, XML_FILE_NAME, facturXMetadata } from './pdf.js';
-import type { PrintLabels, PrintableInvoice, PrintableLine } from './printable.js';
+import type { PrintLabels, PrintableAdvanceFinal, PrintableInvoice, PrintableLine } from './printable.js';
 
 const MM = 72 / 25.4;
 const PAGE_WIDTH = 595.28;
@@ -195,16 +195,21 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const infoX = 125 * MM;
   const facts: Array<[string, string]> = [];
   const estimate = invoice.kind === 'estimate';
+  const advance = invoice.advanceFinal;
   if (invoice.number !== undefined) facts.push([label(labels, estimate ? 'estimateNumber' : 'number'), invoice.number]);
   facts.push([label(labels, estimate ? 'estimateDate' : 'issueDate'), formatDateText(invoice.issueDate, locale)]);
   if (estimate) {
     if (invoice.validUntil !== undefined) facts.push([label(labels, 'validUntil'), formatDateText(invoice.validUntil, locale)]);
   } else {
-    facts.push(
-      invoice.serviceFrom === invoice.serviceTo
-        ? [label(labels, 'serviceDate'), formatDateText(invoice.serviceTo, locale)]
-        : [label(labels, 'servicePeriod'), `${formatDateText(invoice.serviceFrom, locale)} – ${formatDateText(invoice.serviceTo, locale)}`],
-    );
+    const period = invoice.serviceFrom === invoice.serviceTo ? formatDateText(invoice.serviceTo, locale) : `${formatDateText(invoice.serviceFrom, locale)} – ${formatDateText(invoice.serviceTo, locale)}`;
+    if (advance?.kind === 'advance' && advance.expectedSupply === 'none_agreed') {
+      // An advance invoice with no agreed time of supply: the statement stands where the date of supply would.
+      facts.push([label(labels, 'expectedSupply'), label(labels, 'noSupplyTimeAgreed')]);
+    } else if (advance?.kind === 'advance' && advance.expectedSupply === 'dated') {
+      facts.push([label(labels, 'expectedSupply'), period]);
+    } else if (invoice.hideServiceDate !== true) {
+      facts.push([label(labels, invoice.serviceFrom === invoice.serviceTo ? 'serviceDate' : 'servicePeriod'), period]);
+    }
     if (invoice.dueDate !== undefined) facts.push([label(labels, 'dueDate'), formatDateText(invoice.dueDate, locale)]);
   }
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
@@ -251,12 +256,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     text(money(running), col.amount, at, { size: 8.5, color: GRAY, width: RIGHT - col.amount, align: 'right' });
     return at + 15;
   };
-  const newPage = (): void => {
+  const plainPage = (): void => {
     doc.addPage();
     pageNumber += 1;
     watermark();
     foldMarks();
     text(heading, LEFT, 36, { font: 'bold', size: 10 });
+  };
+  const newPage = (): void => {
+    plainPage();
     y = tableHeader(CONTINUATION_TOP + 14);
     y = carried(y, 'carriedOver');
   };
@@ -287,6 +295,68 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     rule(y - 3, '#e2e2e2', 0.3);
   }
 
+  // Final invoice: the deduction of the advance invoices after the totals of the supply (ADR-0023). Columns: caption, rate, net, VAT, gross.
+  const dx = { rate: 282, net: 316, tax: 384, gross: col.amount };
+  const dw = { caption: dx.rate - LEFT - 6, rate: 30, net: 64, tax: 66, gross: RIGHT - col.amount };
+  type DeductionRow = { caption: string; rateBp?: number; net: number; tax: number; height: number };
+  function deductionLayout(final: PrintableAdvanceFinal): { groups: DeductionRow[][]; minHeight: number; closing: number } {
+    const groups = final.deductions.map((deductionOfAdvance) => {
+      const caption = `${label(labels, 'advanceInvoice')} ${deductionOfAdvance.number} (${formatDateText(deductionOfAdvance.issueDate, locale)})`;
+      const entries = deductionOfAdvance.byRate.length > 0 ? deductionOfAdvance.byRate : [{ rateBp: undefined, net: 0, tax: 0 }];
+      return entries.map((entry, index): DeductionRow => ({
+        caption: index === 0 ? caption : '',
+        ...(entry.rateBp !== undefined && { rateBp: entry.rateBp }),
+        net: entry.net,
+        tax: entry.tax,
+        height: Math.max(height(index === 0 ? caption : ' ', dw.caption), 11) + 4,
+      }));
+    });
+    const closing = 16 + 34;
+    const first = (groups[0] ?? []).reduce((sum, row) => sum + row.height, 0);
+    return { groups, closing, minHeight: 16 + 18 + first + closing + 10 };
+  }
+  const deductionHeader = (at: number): number => {
+    text(label(labels, 'deductionsHeading'), LEFT, at, { font: 'bold', size: 9 });
+    const head = (value: string, x: number, width: number) => text(value, x, at + 16, { font: 'bold', size: 8, color: GRAY, width, align: 'right' });
+    head(label(labels, 'vatRate'), dx.rate, dw.rate);
+    head(label(labels, 'net'), dx.net, dw.net);
+    head(label(labels, 'vat'), dx.tax, dw.tax);
+    head(label(labels, 'total'), dx.gross, dw.gross);
+    rule(at + 28, INK, 0.6);
+    return at + 34;
+  };
+  function drawDeductions(final: PrintableAdvanceFinal, layout: ReturnType<typeof deductionLayout>, from: number): number {
+    let at = deductionHeader(from);
+    layout.groups.forEach((rows, index) => {
+      const last = index === layout.groups.length - 1;
+      const groupHeight = rows.reduce((sum, row) => sum + row.height, 0);
+      // The last group stays with the closing rows, so the amount due is never alone on a page.
+      if (at + groupHeight + (last ? layout.closing : 0) > BODY_BOTTOM) {
+        plainPage();
+        at = deductionHeader(CONTINUATION_TOP + 14);
+      }
+      for (const row of rows) {
+        if (row.caption !== '') text(row.caption, LEFT, at, { width: dw.caption });
+        if (row.rateBp !== undefined) text(formatRateText(row.rateBp, locale), dx.rate, at, { width: dw.rate, align: 'right', size: 8.5 });
+        text(money(row.net), dx.net, at, { width: dw.net, align: 'right' });
+        text(money(row.tax), dx.tax, at, { width: dw.tax, align: 'right' });
+        text(money(row.net + row.tax), dx.gross, at, { width: dw.gross, align: 'right' });
+        at += row.height;
+      }
+      rule(at - 2, '#e2e2e2', 0.3);
+    });
+    at += 6;
+    text(label(labels, 'deductedTotal'), 262, at, { width: col.amount - 262 - 6, align: 'right' });
+    text(money(-final.deductedGross), col.amount, at, { width: RIGHT - col.amount, align: 'right' });
+    at += 16;
+    // The amount due: the last and strongest figure of the page.
+    doc.rect(262, at - 3, RIGHT - 262, 24).fillColor('#ececec').fill();
+    doc.moveTo(262, at - 3).lineTo(RIGHT, at - 3).lineWidth(1.2).strokeColor(INK).stroke();
+    text(label(labels, 'amountDue'), 266, at + 3, { font: 'bold', size: 11, width: col.amount - 266 - 6, align: 'right' });
+    text(money(final.amountDue), col.amount, at + 2, { font: 'bold', size: 13, width: RIGHT - col.amount, align: 'right' });
+    return at + 34;
+  }
+
   // Totals: kept together on one page.
   const totalRows: Array<{ caption: string; amount: number; bold?: boolean }> = [];
   const taxed = invoice.byRate.filter((rate) => rate.rateBp !== 0 || rate.tax !== 0);
@@ -302,7 +372,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const notesHeight = invoice.notes.reduce((sum, note) => sum + height(note, WIDTH) + 4, 0);
   const paymentBlock = paymentLines(invoice);
   const paymentHeight = paymentBlock.reduce((sum, row) => sum + height(row, WIDTH, 8.5) + 2, 0);
-  const needed = totalRows.length * 14 + 18 + notesHeight + paymentHeight + 24;
+  const final = advance?.kind === 'final' ? advance : undefined;
+  const deduction = final === undefined ? undefined : deductionLayout(final);
+  const needed = totalRows.length * 14 + 18 + (deduction === undefined ? notesHeight + paymentHeight + 24 : deduction.minHeight);
   if (y + needed > BODY_BOTTOM) {
     newPage();
   }
@@ -317,6 +389,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     y += row.bold ? 16 : 14;
   }
   y += 10;
+  if (final !== undefined && deduction !== undefined) {
+    y = drawDeductions(final, deduction, y);
+    if (y + notesHeight + paymentHeight + 14 > BODY_BOTTOM) {
+      plainPage();
+      y = CONTINUATION_TOP + 14;
+    }
+  }
   for (const note of invoice.notes) y += text(note, LEFT, y, { size: 9 }) + 4;
   y += 4;
   for (const row of paymentBlock) y += text(row, LEFT, y, { size: 8.5, color: GRAY }) + 2;

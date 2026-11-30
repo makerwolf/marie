@@ -616,8 +616,7 @@ cancelled invoices keep their number.
 
 Invoicing rules apply to payments received before the supply; a final
 invoice must deduct the partial payments and the tax on them. **[L]** RIS
-UStG § 11 Abs 1 Z 4. After the MVP, but the document types exist in the
-model.
+UStG § 11 Abs 1 Z 4. Built: [ADR-0023](adr/0023-advance-and-final-invoices.md).
 
 ### 6.7 Electronic invoices under current Austrian law
 

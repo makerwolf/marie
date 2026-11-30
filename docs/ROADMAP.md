@@ -121,9 +121,15 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   organization's own mail server, with a delivery record
   ([notes](spikes/0029-logo-mail-notes.md)). Refunds to customers in the
   period of the refund, and cancelling a fully refunded invoice
-  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Open: deposit and
-  final invoices (decided, not built:
-  [ADR-0023](adr/0023-advance-and-final-invoices.md))
+  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). **Done 2026-11-30:** advance invoices and
+  final invoices: a final invoice names its advance invoices, deducts what
+  was received on them per tax rate, settles them, and its payments book the
+  rest only; PDF with the deduction block, e-invoice data (type code 386,
+  prepaid amount, preceding invoices), and the screens
+  ([ADR-0023](adr/0023-advance-and-final-invoices.md),
+  [notes](spikes/0024-invoices-notes.md)). For taxation by received payments
+  only; a change of the tax rate between advance and supply is refused; open
+  legal points in Q-52
 
 ### E – Estimates
 - **Done 2026-11-28:** estimates with their own number
@@ -146,7 +152,7 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   check, mandatory note, correct UVA lines)
 - Open items, due dates, manual "paid" marking
 - Contacts with VAT-ID check; items catalogue
-- Not yet: recurring invoices, deposit and final invoices, dunning, foreign
+- Not yet: recurring invoices, dunning, foreign
   currency, Peppol, invoices to federal agencies
 
 ### Migration
@@ -275,8 +281,7 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   statement
 - E 1a-K; flat-rate schemes (Basispauschalierung,
   Kleinunternehmerpauschalierung) with a comparison "which is better for me"
-- Recurring invoices, deposit and final invoices, dunning with statutory
-  interest
+- Recurring invoices, dunning with statutory interest
 - ebInterface output and invoices to federal agencies
 - Watched folder; inbound mail address; more bank sources
 - Second extraction pass and calibrated confidence from accumulated review

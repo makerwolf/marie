@@ -3,6 +3,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import PDFDocument from 'pdfkit';
 import { describe, expect, it, vi } from 'vitest';
 import { cancellation, discountedWithPeriod, domesticStandard, smallBusiness } from '../samples/invoices.js';
+import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import {
   computeTotals,
@@ -14,6 +15,7 @@ import {
   renderInvoicePdf,
   renderIssuedInvoice,
   writeCii,
+  type PrintableInvoice,
 } from './index.js';
 
 const createdAt = new Date('2026-11-25T12:00:00Z');
@@ -186,5 +188,88 @@ describe('EN 16931 with allowances, periods and a cancellation', () => {
     expect(xml).toContain('<ram:TypeCode>381</ram:TypeCode>');
     expect(xml).toContain(`<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>${domesticStandard.number}</ram:IssuerAssignedID>`);
     expect(xml).toContain('<qdt:DateTimeString format="102">20261125</qdt:DateTimeString>');
+  });
+});
+
+describe('advance and final invoices (ADR-0023)', () => {
+  const options = { createdAt, producer: 'MARIE test' };
+
+  /** Every string the renderer draws, in order. */
+  async function drawn(printable: PrintableInvoice, embeddedXml?: string): Promise<{ texts: string[]; pages: number; bytes: Uint8Array }> {
+    const spy = vi.spyOn(PDFDocument.prototype, 'text');
+    try {
+      const bytes = await renderInvoicePdf(printable, { ...options, ...(embeddedXml !== undefined && { embeddedXml }) });
+      return { texts: spy.mock.calls.map((call) => String(call[0])), pages: pages(bytes), bytes };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('prints the expected period of an advance invoice where the date of supply stands, under its own title', async () => {
+    const { texts, bytes } = await drawn(advancePrintable(advanceDated, 'dated'), writeCii(advanceDated));
+    expect(texts).toContain('Anzahlungsrechnung 2026-0011');
+    expect(texts).toContain('Voraussichtliche Leistung');
+    expect(texts).toContain('01.12.2026 – 31.01.2027');
+    expect(texts).not.toContain('Leistungszeitraum');
+    expect(texts).not.toContain('Leistungsdatum');
+    expect(texts.some((text) => text.includes('Abzug erhaltener'))).toBe(false);
+    expect(Buffer.from(bytes).toString('latin1')).toContain('<pdfaid:part>3</pdfaid:part>');
+  });
+
+  it('states that no time of supply is agreed, in both languages, and prints no date', async () => {
+    for (const [locale, caption, statement] of [['de-AT', 'Voraussichtliche Leistung', 'Ein Zeitpunkt der Leistung ist nicht vereinbart.'], ['en', 'Expected supply', 'No time of supply has been agreed.']] as const) {
+      const { texts } = await drawn(advancePrintable(advanceNoTime, 'none_agreed', { locale }));
+      expect(texts).toContain(caption);
+      expect(texts).toContain(statement);
+      expect(texts.some((text) => /Leistungsdatum|Date of supply|Leistungszeitraum|Service period/.test(text))).toBe(false);
+    }
+  });
+
+  it('prints the deduction block of a final invoice: a row per advance invoice and rate, the total deducted and the amount due last', async () => {
+    const { texts, pages: count } = await drawn(finalPrintable(finalTwoAdvances));
+    expect(count).toBe(1);
+    for (const wanted of ['Schlussrechnung 2026-0030', 'Abzug erhaltener Anzahlungen', 'Anzahlungsrechnung 2026-0011 (01.09.2026)', 'Anzahlungsrechnung 2026-0014 (05.10.2026)', '200,00 €', '20,00 €', '400,00 €', '80,00 €', '250,00 €', '50,00 €', 'Abzüglich erhaltener Anzahlungen (brutto)', '-1.000,00 €', 'Noch zu zahlen', '750,00 €']) {
+      expect(texts).toContain(wanted);
+    }
+    // the provisional lines are gone, and the amount due is the last figure of the body
+    expect(texts.some((text) => text.includes('Abzug erhaltener Anzahlungen:'))).toBe(false);
+    expect(texts.indexOf('Gesamtbetrag')).toBeLessThan(texts.indexOf('Abzug erhaltener Anzahlungen'));
+    expect(texts.indexOf('-1.000,00 €')).toBeLessThan(texts.indexOf('750,00 €'));
+    expect(texts.indexOf('750,00 €')).toBeLessThan(texts.indexOf('Zahlbar innerhalb von 14 Tagen ohne Abzug.'));
+  });
+
+  it('lists an advance invoice with nothing received with zero, and shows an amount due of zero in English', async () => {
+    const { texts } = await drawn(finalPrintable(finalCovered, { locale: 'en' }));
+    expect(texts).toContain('Advance invoice 2026-0017 (21 October 2026)');
+    expect(texts.filter((text) => text === '€0.00').length).toBeGreaterThanOrEqual(4);
+    expect(texts).toContain('Less advance payments received (gross)');
+    expect(texts).toContain('-€1,200.00');
+    expect(texts).toContain('Amount due');
+  });
+
+  it('holds over a page break: many lines, and so many advance invoices that the block itself breaks; the amount due stays with the total deducted', async () => {
+    const lines = longInvoice(64).lines;
+    const many = Array.from({ length: 40 }, (_, index) => ({
+      number: `2026-${String(100 + index)}`,
+      issueDate: '2026-03-01',
+      byRate: [{ rateBp: 2000, net: 1_00, tax: 20 }],
+      net: 1_00,
+      tax: 20,
+      gross: 1_20,
+    }));
+    const sample = { invoice: { ...finalTwoAdvances.invoice, lines }, advanceFinal: { ...finalTwoAdvances.advanceFinal, deductions: many, deductedNet: 40_00, deductedTax: 8_00, deductedGross: 48_00, amountDue: 5_00 } };
+    const printable = finalPrintable(sample, { lines });
+    const { texts, pages: count, bytes } = await drawn(printable, writeCii(sample.invoice));
+    expect(count).toBeGreaterThanOrEqual(4);
+    expect(texts.filter((text) => text === 'Abzug erhaltener Anzahlungen').length).toBeGreaterThanOrEqual(2);
+    expect(texts.filter((text) => text.startsWith('Anzahlungsrechnung 2026-1')).length).toBe(40);
+    expect(texts.indexOf('Abzüglich erhaltener Anzahlungen (brutto)')).toBeGreaterThan(texts.lastIndexOf('Anzahlungsrechnung 2026-139 (01.03.2026)'));
+    expect(texts.indexOf('Noch zu zahlen')).toBeGreaterThan(texts.indexOf('Abzüglich erhaltener Anzahlungen (brutto)'));
+    expect(Buffer.from(bytes).toString('latin1')).toContain('<pdfaid:part>3</pdfaid:part>');
+  });
+
+  it('is reproducible: the same snapshot gives the same bytes', async () => {
+    const printable = finalPrintable(finalTwoAdvances);
+    expect(sha(await renderInvoicePdf(printable, { ...options, embeddedXml: writeCii(finalTwoAdvances.invoice) }))).toBe(sha(await renderInvoicePdf(printable, { ...options, embeddedXml: writeCii(finalTwoAdvances.invoice) })));
   });
 });

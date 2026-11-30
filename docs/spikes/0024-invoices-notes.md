@@ -461,3 +461,172 @@ copying, reopening).
 beyond what is stored (the amounts are the invoice's), that the other system's numbering or wording meets a country's rules, or that an
 advance invoice was treated correctly for VAT there. The marker is a record of what the other system called the document, nothing more.
 Nothing here was reviewed by a tax advisor. Tests: `packages/db/src/invoice-import.db.test.ts`, `packages/web/src/features/invoices/imported.test.tsx`.
+
+## Update 2026-11-30: advance and final invoices (ADR-0023), the server core
+
+[ADR-0023](../adr/0023-advance-and-final-invoices.md) is built on the server: kinds, deductions, the state `settled`, the payment
+allocation, the country module's part, the commands. **Not built here:** the PDF layout and the e-invoice XML of the two kinds (the page
+prints a minimal plain block; the data the layout needs is passed on, see below) and the screens. Nothing here was reviewed by a tax advisor;
+the Richtlinien passages the ADR marks **[S]** have still to be read at the source, and Q-52 is open.
+
+### What changes in the state machine
+
+```
+advance invoice:  issued -> partly_paid -> paid                  as any invoice (payments, refunds, cancelling, reopening as before)
+                     \          |          /
+                      +-----> settled <----+    an ISSUED final invoice names it (the link `final_for` settles it);
+                                |               nothing is open on it; no payment, refund, cancellation or reopening
+                                v
+                      released: the final invoice is cancelled, or issued again without it:
+                      back to the status its posted payments give (issued, partly_paid or paid)
+
+final invoice:    draft -> issued -> partly_paid -> paid         like any invoice; open = gross - deductions - own posted payments
+                  paid at issue (no payment row) when the deductions cover everything; cancelling and reopening then work as usual
+                  reopened: the advance invoices STAY settled; issuing again takes the deductions anew (the list may have changed)
+```
+
+### Schema (migration `0030_advance_final_invoices.sql`)
+
+| What | Notes |
+|---|---|
+| `document.kind` `regular` / `advance` / `final` (default `regular`) | invoices only; `final` only for origin `marie`; frozen once the document has a number, also while reopened (`document_kind_guard`). Replaces `imported_as`: rows with `advance_invoice` became kind `advance`, the column is dropped. |
+| `document.expected_supply` `dated` / `none_agreed` | advance invoices only; needed at issue (not for an imported one, which MARIE did not check) |
+| `document.advance_invoice_ids uuid[]` | final invoices: the list of the draft, editable while draft or reopened, frozen with the issue |
+| status `settled` | advance invoices only; set by the link trigger, left when no final invoice that is not cancelled names it |
+| table `document_deduction` (final, advance, `rate_bp`, `net`, `tax`, `allocation`) | write-once at issue; `allocation` is the share of each line of the final invoice; rows go only while the final invoice is reopened |
+| link `final_for`, from the final invoice to each advance invoice | the guard: issued final invoice; advance invoice of kind advance that is issued, partly paid or paid, same contact and currency, no draft payment, on the list of the final invoice, not named by another final invoice that is not cancelled (`advance_taken`); the link may be deleted while the final invoice is reopened |
+| functions and triggers | `document_deducted`, `document_advance_held`, `document_expected_status` (now with the deductions), `document_link_settled`, `document_link_released`, `document_final_cancelled`, `document_deduction_refresh`, `document_deduction_guard`, the deferred `document_final_consistent`; `document_guard`, `document_link_guard`, `document_payment_guard`, `document_reopen_guard` replaced |
+
+Guards that hold in the database, as the comparable rules did before: the status of an advance invoice (`settled` only through the link; payments, refunds,
+the reversal of a posted payment, cancelling and reopening are refused while it is settled, `marie:settled_by_final_invoice`); the status of a final invoice
+follows `gross - deductions - posted payments`, and a payment cannot exceed that; at the commit of an issue the deductions are checked as a whole (the links
+are the list, at least one advance invoice, each rate of a deduction is a rate of the lines, net and tax stay within the lines of that rate, the deductions of
+an advance invoice are exactly its posted payments less refunds, the spread over the lines adds up and stays within each line). Documents issued before keep
+every rule they had; the migration test applies 0030 on a database with documents in place (`packages/db/src/advance-final.db.test.ts`).
+
+### Arithmetic (`packages/invoicing/src/deductions.ts`, unit-tested)
+
+- What was received on an advance invoice, per rate: the posted payments less the posted refunds, each as it was allocated to the lines, added up by the rate
+  of the line.
+- A deduction row (advance invoice, rate) is spread over the lines of the final invoice with that rate: net in proportion to what is left of the lines' net, tax
+  in proportion to what is left of their tax, largest remainder (`apportion`), ties to the earlier line. Rows come in the order of the list and ascending rate;
+  each takes from what the earlier ones left, so a line never gives more than it has. The spread is stored (`allocation`): it does not depend on the code of a
+  later version.
+- A payment of the final invoice splits what is left of each line (`takePayment`, as for any invoice): income and tax of the supply are booked once across the
+  advance payments and the final payments, line by line to the cent. A refund concerns the invoice's own payments only.
+
+### Commands
+
+- `invoice.draft.create` / `invoice.draft.update`: new `kind` (`regular` | `advance` | `final`), `noSupplyTimeAgreed` (advance) and `advanceInvoiceIds` (final;
+  validated). A draft is edited freely, its kind too; the kind of an invoice with a number is `frozen`. `invoice.list` filters by `kind` and by status
+  `settled`; `invoice.get` returns `advancePlan` for a final invoice that is a draft or reopened (the named advance invoices with what was received on each, the
+  deductions an issue now would freeze, the problems); `invoice.validate` shows the same problems as errors.
+- The document output has `kind`, `expectedSupply`, `advanceInvoiceIds`, `settledBy {id, number}` (advance invoices), `deductions[{advanceInvoiceId,
+  advanceNumber, advanceIssueDate, rateBp, net, tax, gross}]`, `deductedAmount`, `amountDue` (gross less deductions; `openAmount` also subtracts the own
+  payments) and the status `settled`. `importedAs` is gone from the output; the input of `invoice.import_issued` keeps `importedAs: "advance_invoice"`, and the
+  invoice comes in as kind `advance`.
+- `invoice.advance_candidates {contactId, finalId?}` (scope `invoices:read`, risk read): the advance invoices a final invoice for the contact could name, with
+  what was received on each (in total and per rate) and whether a payment is still a draft entry.
+- `invoice.reopen` reports the reason code `settled`; a final invoice paid by its deductions can be reopened and cancelled. `bank_transaction.suggest` also
+  offers a final invoice for a transaction that names the number of an advance invoice it settles.
+- New error codes: `advance_invoice_invalid` (the message says which advance invoice and why), `advance_taken`, `settled_by_final_invoice`,
+  `deduction_rate_not_in_lines`, `deduction_exceeds_lines`, `advance_has_draft_payment`, `final_needs_advance_invoice`. `outside_knowledge` (a way of taxation the
+  module does not support) and `frozen` (kind or statement changed on an invoice with a number) are as before. Warning to acknowledge:
+  `AT:invoice.advance_not_paid@advance:<number>` (nothing was received on a named advance invoice).
+
+### The country module
+
+`invoiceRules.advanceFinalSupport(context)` (the context carries `vatBasis`): the Austrian module supports the kinds for `vatBasis: cash` (taxation by received
+payments) and refuses the other way, with a reason in both languages; the engine turns the refusal into `outside_knowledge` already at the draft. The way of
+taxation is the tax profile period of the date (`vatBasis`: `cash` or `accrual`). `validate` adds `AT:invoice.advance_supply_missing` (error: an advance invoice
+names neither an expected time of supply nor that none is agreed) and `AT:invoice.advance_not_paid` (warning), and skips the late-invoice warning for an
+advance invoice. New labels: `title.advance`, `title.final`, `expectedSupply`, `noSupplyTimeAgreed`, `deductionsHeading`, `advanceInvoice`, `deductedTotal`,
+`amountDue` (de-AT, en). The sources cited are § 11 UStG at RIS; the Richtlinien are named as not read at the source.
+
+### What the page is fed (for the layout to come)
+
+`RenderInput.printable.advanceFinal` (type `PrintableAdvanceFinal` in `@marie/einvoice`), and the same object in the frozen `rendering.advanceFinal`:
+`{kind: 'advance' | 'final', expectedSupply?: 'dated' | 'none_agreed', deductions: [{number, issueDate, byRate: [{rateBp, net, tax}], net, tax, gross}],
+deductedNet, deductedTax, deductedGross, amountDue}`. `deductions` has one entry per named advance invoice (`byRate` empty when nothing was received). For an
+advance invoice the service dates are the expected period (`dated`) or meaningless (`none_agreed`; then `printable.hideServiceDate` is true). The title is
+`title.advance` or `title.final`. Until the layout exists the page prints a plain block as lines of `notes`: the expected period or the statement; for a final
+invoice the heading, one line per advance invoice and rate, the deducted gross and the amount due. The renderer changed in one place only: `hideServiceDate`
+skips the row of the supply date.
+
+### E-invoice data for the new kinds
+
+The writer is as it was, and writes **nothing** where it would state something untrue: a final invoice (the amount due would be the whole total; the
+deductions and the prepaid amount are not written) and an advance invoice with no agreed time of supply (a date of supply nobody agreed) are plain PDFs
+(`embeddedXml: false`, `xmlSkippedReason` says why). An advance invoice with an expected period is written as type code 380 with that period as the service
+period: valid, but the code is not 386 yet. Type code 386, BT-113 and BG-3 come with the layout.
+
+### Decisions where the ADR left room, and what is assumed
+
+- The expected time of supply reuses the service period; `expected_supply` says which case it is. The service dates cannot be empty (the columns are `NOT NULL`),
+  so with `none_agreed` they are the issue date and mean nothing. The draft of an advance invoice with neither is `null`: issuing it is refused.
+- The list of a draft final invoice is a column; the links and the deductions are written at the issue. A final invoice needs at least one advance invoice at
+  the issue. The link goes from the final invoice to the advance invoice (as `cancels` goes from the cancellation to the invoice).
+- An advance invoice with no posted payment at all (also one paid back in full) is warned about, then settled with nothing deducted.
+- `settled` counts as nothing open (`openTotals`, bank suggestions); `invoice.list` shows it with `status: settled`.
+- Not read at the source: the Richtlinien (see the ADR); whether a final invoice to a private person differs; a change of the tax rate between the advance and
+  the supply (refused: `deduction_rate_not_in_lines`, `deduction_exceeds_lines`); taxation by agreed consideration (refused).
+
+### Not done
+
+The layout of the two kinds (heading, deduction table, the number series question), the e-invoice of the two kinds and its validators, the screens, the import of
+final invoices from another system, and a check of the deductions against filed VAT periods (a payment of the advance invoice in a submitted period was refused
+when it was recorded).
+
+### Update: the layout and the e-invoice of the two kinds (ADR-0023)
+
+This section replaces "What the page is fed" (the plain lines in `notes`) and "E-invoice data for the new kinds" above; the rest of the notes stands. Nothing here was
+reviewed by a tax advisor, and no statement of law is made: the layout shows what the snapshot holds, and the mapping follows the EN 16931 business terms.
+
+**The page** (`packages/einvoice/src/invoice-pdf.ts`; words from the country module labels, de-AT and en; MARIE's own layout). The plain lines are gone from `notes`;
+`printable.advanceFinal` drives the page. An ordinary invoice, an estimate and a cancellation render to the same bytes as before (the pinned hashes in the tests hold).
+
+- Advance invoice: the title `title.advance`; in the information block, where the date of supply stands on an ordinary invoice, the row `expectedSupply` with the
+  period (or the single day), or, with no agreed time, the statement `noSupplyTimeAgreed` in its place. No other row for the supply date.
+- Final invoice, after the totals of the supply (net and VAT by rate, total): a block `deductionsHeading` with the columns rate, net, VAT, gross: one row per advance
+  invoice and rate, the caption `advanceInvoice <number> (<date>)` on the first row of an advance invoice, the amounts as received (positive). An advance invoice on which
+  nothing was received is one row with zeros and no rate. Then `deductedTotal` with the gross deducted as a negative figure, then `amountDue` in a shaded box with a
+  heavy rule above it, in the largest type of the page: the last and strongest figure. Amount due 0 is printed as such.
+- Page breaks: the totals stay together, then the block flows. A page break inside the block repeats the small heading and the column heads; the last advance invoice
+  is kept with the closing rows, so the amount due is never alone. If the notes and the payment lines do not fit after the block they take a page of their own (seen
+  in the long sample: page 5 of 5 holds only the payment lines).
+- PDF/A-3: the new content uses the same fonts and drawing calls; the validator accepts every sample (below).
+
+**The e-invoice** (`en16931Of` in `packages/invoicing/src/snapshot.ts`, the writer `packages/einvoice/src/cii.ts`, the model `model.ts`). The skip rules for the two kinds
+are gone; the model has `typeCode` `386`, an optional `deliveryDate`, `precedingInvoices` (BG-3, repeated) and `prepaidAmount` (BT-113).
+
+| Case | Written |
+|---|---|
+| Advance invoice with an expected period | type code 386 (BT-3); the expected period as BG-14 when it is longer than a day, BT-72 the last day, as for any invoice |
+| Advance invoice, no time agreed | 386; **no BT-72, no BG-14**; the mandatory element `ram:ApplicableHeaderTradeDelivery` is written empty (`<ram:ApplicableHeaderTradeDelivery/>`) |
+| Final invoice | 380 (384 when it replaces a version with the same number); one `ram:InvoiceReferencedDocument` per advance invoice named, in order (BT-25 number, BT-26 issue date), including one on which nothing was received; `ram:TotalPrepaidAmount` (BT-113) = deducted gross; `ram:DuePayableAmount` (BT-115) = total with VAT less BT-113 (BR-CO-16), 0.00 when the deductions cover it; lines, VAT breakdown and BT-109/110/112 are those of the whole supply |
+| Advance invoice, no time agreed, with a line of VAT category K | still no XML: rule BR-IC-11 (delivery date or period required for intra-community supplies); the reason is returned in `xmlSkippedReason` |
+
+Verified against: the Mustang validator 2.26.0 (`.tools/Mustang-CLI-2.26.0.jar`; the EN 16931 schema and Schematron of the Factur-X profile, plus veraPDF for PDF/A-3b) on
+the samples in `packages/einvoice/samples/advance-final.ts`, registered in `packages/einvoice/scripts/validate.ts` (`MARIE_VALIDATE_OUT=<dir> pnpm --filter @marie/einvoice validate`).
+The whole EN 16931 rule text was not re-read: the business rules named here (BR-CO-16, BR-IC-11) are as the validator reports and as the writer's existing comments cite them.
+
+Validator results (run 2026-11-30, the pre-existing samples included): all 16 files report `valid` (PDF/A-3b `isCompliant=true`, XML `valid`):
+`advance-dated`, `advance-no-time`, `final-two-advances` (two advance invoices, two rates, prepaid 1000.00, due 750.00), `final-covered` (three advance invoices, one with nothing
+received, due 0.00), `final-long` (64 lines, 30 advance invoices, 5 pages), and the 11 earlier samples. Notices and warnings that remain (they are not EN 16931 errors; the earlier
+samples show the first three too):
+- `PEPPOL-EN16931-R001`, `BR-DE-2`, `BR-DE-21`: notices of the XRechnung and Peppol profiles (business process and specification identifier), on every sample.
+- `BR-DE-17` (notice, `advance-dated` and `advance-no-time`): the German XRechnung list of type codes does not contain 386. Irrelevant to the Austrian use here, but an XRechnung recipient would not take it.
+- `BR-DE-TMP-32` (notice, `advance-no-time`): the XRechnung wants a delivery date or a period; EN 16931 does not.
+- `PEPPOL-EN16931-R008` (**warning**, `advance-no-time`): "document must not contain empty elements", from the empty `ram:ApplicableHeaderTradeDelivery`. The element is mandatory in the CII
+  schema and has no required child in the EN 16931 profile; the validator still reports `valid`. A recipient that runs the Peppol rule strictly could reject this one case.
+
+**Tests:** unit tests of the writer (`einvoice.test.ts`) and of the layout by drawn text and page count (`invoice-pdf.test.ts`: both languages, zero amount due, the page break of the table and of
+the block); a database test (`advance-final.db.test.ts`, case xiii) issues advance and final invoices through the commands and reads the XML back out of the stored PDF (386 and 380, the
+references, BT-113, BT-115, no period for the undated one).
+
+**Assumed and open:**
+- That the gross of what was received (net plus tax per rate, from the allocations) is what BT-113 wants; the sums agree with the total by construction, the validator checks the arithmetic only.
+- That the final invoice shows the whole supply in its VAT breakdown and not only the remainder (as asked in the brief; not checked against a source). No tax advisor has seen the page or the XML.
+- The repetition of BG-3 (several preceding invoices) passed the validator's schema; whether every receiving system accepts more than one is not known.
+- The layout was looked at as rendered images only for the samples; not on a printed page, not with a logo, not in a draft (the watermark path is unchanged).
+- Not done: the screens (another agent), the number series question, the e-invoice for a cancellation of a final invoice (it is written as any cancellation, without the deductions).

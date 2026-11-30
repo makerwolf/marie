@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** An invoice that another system issued: origin import, no snapshot, the address as printed, the original PDF. */
 const DOC = (overrides: Record<string, unknown> = {}) => ({
-  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', importedAs: null, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
+  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 12_000, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
   buyerAddress: 'Muster Handels GmbH\nBeispielgasse 3\n1010 Wien', issueDate: '2026-03-02', serviceFrom: '2026-03-01', serviceTo: '2026-03-01', dueDate: '2026-03-16', validUntil: null, currency: 'EUR', language: 'de-AT',
   priceMode: 'net', headerText: null, footerText: null, paymentTerms: null,
   totals: { net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,
@@ -115,7 +115,7 @@ describe('an invoice that another system issued', () => {
   });
 
   it('says that it was an advance invoice in the other system', async () => {
-    mockApi(routes(DETAIL(DOC({ importedAs: 'advance_invoice' }))));
+    mockApi(routes(DETAIL(DOC({ kind: 'advance' }))));
     renderApp('/invoices/inv-9');
     expect(await screen.findByTestId('advance-tag')).toHaveTextContent('Anzahlungsrechnung');
     expect(screen.getByTestId('imported-advance')).toHaveTextContent('Im anderen System war das eine Anzahlungsrechnung.');
@@ -150,7 +150,7 @@ describe('an invoice that another system issued', () => {
   });
 
   it('shows an imported invoice that was cancelled there as cancelled, with no payment and no second cancellation offered', async () => {
-    const cancelled = DOC({ status: 'cancelled', openAmount: 0, importedAs: 'advance_invoice', links: [{ fromDocumentId: 'st-9', toDocumentId: 'inv-9', relation: 'cancels', fromNumber: 'GS-2026-0007', toNumber: 'RE-2026-0042' }] });
+    const cancelled = DOC({ status: 'cancelled', openAmount: 0, kind: 'advance', links: [{ fromDocumentId: 'st-9', toDocumentId: 'inv-9', relation: 'cancels', fromNumber: 'GS-2026-0007', toNumber: 'RE-2026-0042' }] });
     mockApi(routes(DETAIL(cancelled)));
     renderApp('/invoices/inv-9');
     expect(await screen.findByTestId('imported-note')).toHaveTextContent('in einem anderen System ausgestellt und dort storniert');

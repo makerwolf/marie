@@ -101,4 +101,44 @@ describe('country module AT: invoicing', () => {
     expect(notes[0]?.texts).toEqual({ 'de-AT': 'Berichtigte Rechnung. Ersetzt die Fassung vom 10.05.2026.', en: 'Corrected invoice. Replaces the version of 10 May 2026.' });
     expect(notes[0]?.source.reviewedByTaxAdvisor).toBe(false);
   });
+  describe('advance and final invoices (ADR-0023)', () => {
+    const cash = { ...standard, vatBasis: 'cash' as const };
+
+    it('are supported for taxation by received payments only; for the other way the module refuses, with a reason in both languages', () => {
+      expect(austria.invoiceRules.advanceFinalSupport(cash)).toEqual({ supported: true });
+      for (const context of [{ ...standard, vatBasis: 'accrual' as const }, standard]) {
+        const support = austria.invoiceRules.advanceFinalSupport(context);
+        expect(support.supported).toBe(false);
+        if (!support.supported) expect(Object.keys(support.reason).sort()).toEqual(['de-AT', 'en']);
+      }
+      expect(() => austria.invoiceRules.advanceFinalSupport({ ...cash, on: '2027-02-01' })).toThrow(OutsideKnowledgeError);
+    });
+
+    it('an advance invoice must say what it is expected to supply, or that nothing is agreed; no late-invoice warning for the supply', () => {
+      const missing = austria.invoiceRules.validate(facts({ kind: 'advance' }), cash);
+      expect(missing.find((issue) => issue.messageKey === 'AT:invoice.advance_supply_missing')).toMatchObject({ severity: 'error', path: 'expectedSupply' });
+      for (const expectedSupply of ['dated', 'none_agreed'] as const) {
+        expect(austria.invoiceRules.validate(facts({ kind: 'advance', expectedSupply }), cash).map((issue) => issue.messageKey)).not.toContain('AT:invoice.advance_supply_missing');
+      }
+      const late = facts({ kind: 'advance', expectedSupply: 'dated', serviceFrom: '2025-09-01', serviceTo: '2025-09-02' });
+      expect(austria.invoiceRules.validate(late, cash).map((issue) => issue.messageKey)).not.toContain('AT:invoice.late_invoice');
+      expect(austria.invoiceRules.validate({ ...late, kind: 'regular' }, cash).map((issue) => issue.messageKey)).toContain('AT:invoice.late_invoice');
+    });
+
+    it('a final invoice warns once for every advance invoice on which nothing was received', () => {
+      const issues = austria.invoiceRules.validate(
+        facts({ kind: 'final', advances: [{ number: '2026-0001', issueDate: '2026-04-01', receivedGross: 0 }, { number: '2026-0002', issueDate: '2026-04-02', receivedGross: 600_00 }] }),
+        cash,
+      );
+      expect(issues.filter((issue) => issue.messageKey === 'AT:invoice.advance_not_paid')).toEqual([expect.objectContaining({ severity: 'warning', path: 'advance:2026-0001' })]);
+      expect(austria.invoiceRules.validate(facts({ kind: 'final', advances: [{ number: '2026-0002', issueDate: '2026-04-02', receivedGross: 600_00 }] }), cash).some((issue) => issue.messageKey === 'AT:invoice.advance_not_paid')).toBe(false);
+    });
+
+    it('prints the titles of the two kinds in German and English', () => {
+      expect(austria.invoiceTexts.labels('de-AT')['title.advance']).toBe('Anzahlungsrechnung');
+      expect(austria.invoiceTexts.labels('de-AT')['title.final']).toBe('Schlussrechnung');
+      expect(austria.invoiceTexts.labels('en')['title.advance']).toBe('Advance invoice');
+      expect(austria.invoiceTexts.labels('en')['title.final']).toBe('Final invoice');
+    });
+  });
 });

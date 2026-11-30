@@ -69,7 +69,7 @@ export const episodeOutput = z.object({
 
 export const reopenInfoOutput = z.object({
   allowed: z.boolean(),
-  /** ok, policy_strict, left_marie, has_payments, cancelled, is_cancellation, not_invoice, imported, not_issued, already_reopened. */
+  /** ok, policy_strict, left_marie, has_payments, cancelled, is_cancellation, not_invoice, imported, not_issued, already_reopened, settled. */
   reasonCode: z.string(),
   requiresReason: z.boolean(),
   /** Shown before the person confirms, by locale; null when there is nothing to warn about. */
@@ -131,6 +131,7 @@ export async function reopenState(context: HandlerContext, document: DocumentDet
     type: document.type,
     origin: document.origin,
     status: document.status,
+    kind: document.kind,
     hasOpenPayments: document.payments.some((payment) => payment.state !== 'reversed'),
     leftMarie: currentRevision?.leftMarie != null,
   });
@@ -257,6 +258,9 @@ export function registerReopenCommands(registry: CommandRegistry): void {
             await documents.updateDraft(document.id, {
               contactId: contactIdOf(document),
               validUntil: null,
+              kind: document.kind,
+              expectedSupply: document.expectedSupply,
+              advanceInvoiceIds: document.advanceInvoiceIds,
               issueDate: today,
               serviceFrom: document.serviceFrom,
               serviceTo: document.serviceTo,

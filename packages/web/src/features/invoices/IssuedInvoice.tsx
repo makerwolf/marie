@@ -34,7 +34,7 @@ type Entry = CommandOutput<'journal.get'>;
 function StatusWord({ doc }: { doc: Doc }) {
   const { t } = useI18n();
   const key = doc.type === 'cancellation' ? 'invoices.type.cancellation' : `invoices.state.${doc.status}`;
-  const klass = doc.status === 'paid' ? 'status-posted' : doc.status === 'cancelled' ? 'status-r-rejected' : doc.status === 'partly_paid' ? 'status-v-prepared' : 'status-draft';
+  const klass = doc.status === 'paid' || doc.status === 'settled' ? 'status-posted' : doc.status === 'cancelled' ? 'status-r-rejected' : doc.status === 'partly_paid' ? 'status-v-prepared' : 'status-draft';
   return (
     <>
       <span className={`status ${klass}`}>{t(key as 'invoices.state.paid')}</span>
@@ -356,6 +356,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   });
   const isCancellation = doc.type === 'cancellation';
   const open = doc.status === 'issued' || doc.status === 'partly_paid';
+  // An advance invoice that a final invoice settles takes no payment, refund, cancellation or reopening (the server refuses them): they are not offered, and one sentence says why.
+  const settled = doc.status === 'settled';
   const downloadHint = useDownloadHint()(detail);
   const fileName = `${doc.number ?? 'rechnung'}.pdf`;
   const download = async (): Promise<void> => {
@@ -377,7 +379,24 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
-        lead={<><StatusWord doc={doc} />{doc.importedAs === 'advance_invoice' && <span className="status status-draft" data-testid="advance-tag"> {t('invoice.imported.advanceTag')}</span>}<FromEstimate doc={doc} /></>}
+        lead={
+          <>
+            <StatusWord doc={doc} />
+            {doc.kind === 'advance' && (
+              <span className="status status-draft" data-testid="advance-tag">
+                {' '}
+                {t('invoice.kind.advance')}
+              </span>
+            )}
+            {doc.kind === 'final' && (
+              <span className="status status-draft" data-testid="final-tag">
+                {' '}
+                {t('invoice.kind.final')}
+              </span>
+            )}
+            <FromEstimate doc={doc} />
+          </>
+        }
         actions={
           <>
             {open && !isCancellation && canPay && (
@@ -391,8 +410,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
               </button>
             )}
             {doc.pdfFileId !== null && <SendAction id={doc.id} number={doc.number} kind={isCancellation ? 'cancellation' : 'invoice'} />}
-            {!isCancellation && !imported && doc.status !== 'cancelled' && <ReopenAction detail={detail} doc={doc} />}
-            {!isCancellation && doc.status !== 'cancelled' && canIssue && doc.contactId !== null && (
+            {!isCancellation && !imported && doc.status !== 'cancelled' && !settled && <ReopenAction detail={detail} doc={doc} />}
+            {!isCancellation && doc.status !== 'cancelled' && !settled && canIssue && doc.contactId !== null && (
               <button type="button" className="btn" onClick={() => setCancelling(true)} data-testid="cancel-invoice">
                 {t('cancel.button')}
               </button>
@@ -415,8 +434,22 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
             <Alert kind="info" live={false} title={t('invoice.imported.title')}>
               <div className="stack-sm" data-testid="imported-note">
                 <span>{t(importedBodyKey(doc))}</span>
-                {doc.importedAs === 'advance_invoice' && <span data-testid="imported-advance">{t('invoice.imported.advance')}</span>}
+                {doc.kind === 'advance' && doc.origin === 'import' && <span data-testid="imported-advance">{t('invoice.imported.advance')}</span>}
                 {doc.contactId === null && doc.status !== 'cancelled' && !isCancellation && <span data-testid="imported-no-contact">{t('invoice.imported.noContact')}</span>}
+              </div>
+            </Alert>
+          )}
+          {settled && (
+            <Alert kind="info" live={false} title={t('invoice.settled.title')}>
+              <div className="stack-sm" data-testid="settled-note">
+                <span>{doc.settledBy?.number == null ? t('invoice.settled.bodyNoNumber') : t('invoice.settled.body', { number: doc.settledBy.number })}</span>
+                {doc.settledBy !== null && (
+                  <span>
+                    <Link to="/invoices/$invoiceId" params={{ invoiceId: doc.settledBy.id }} data-testid="settled-by-link">
+                      {t('invoice.settled.open', { number: doc.settledBy.number ?? '' })}
+                    </Link>
+                  </span>
+                )}
               </div>
             </Alert>
           )}
@@ -460,10 +493,17 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 <dt>{t('invoice.issueDate')}</dt>
                 <dd>{date(doc.issueDate, 'long')}</dd>
               </div>
-              <div>
-                <dt>{t('invoice.view.service')}</dt>
-                <dd>{doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`}</dd>
-              </div>
+              {doc.kind === 'advance' && doc.expectedSupply !== null ? (
+                <div data-testid="expected-supply">
+                  <dt>{t('invoice.view.supplyExpected')}</dt>
+                  <dd>{doc.expectedSupply === 'none_agreed' ? t('invoice.view.supplyNone') : doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`}</dd>
+                </div>
+              ) : (
+                <div>
+                  <dt>{t('invoice.view.service')}</dt>
+                  <dd>{doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`}</dd>
+                </div>
+              )}
               <div>
                 <dt>{t('invoice.dueDate')}</dt>
                 <dd>{doc.dueDate === null ? '–' : date(doc.dueDate)}</dd>
@@ -538,6 +578,18 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 <dt>{t('invoice.totals.gross')}</dt>
                 <dd className="num" data-testid="issued-gross">{money(doc.totals.gross, doc.currency)}</dd>
               </div>
+              {doc.kind === 'final' && doc.status !== 'cancelled' && (
+                <>
+                  <div>
+                    <dt>{t('invoice.view.deducted')}</dt>
+                    <dd className="num" data-testid="issued-deducted">{money(doc.deductedAmount, doc.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('invoice.view.amountDue')}</dt>
+                    <dd className="num" data-testid="issued-amount-due">{money(doc.amountDue, doc.currency)}</dd>
+                  </div>
+                </>
+              )}
               {!isCancellation && (
                 <>
                   <div>
@@ -551,6 +603,32 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 </>
               )}
             </dl>
+            {doc.kind === 'final' && (
+              <section className="stack-sm" aria-labelledby="deductions-title" data-testid="deductions">
+                <h3 id="deductions-title" className="h3">
+                  {t('invoice.view.deductions')}
+                </h3>
+                {doc.deductions.length === 0 ? (
+                  <p className="muted">{t('invoice.view.advancesNone')}</p>
+                ) : (
+                  <dl className={`${styles['totals']} ${styles['deductRows']}`}>
+                    {doc.deductions.map((row) => (
+                      <div key={`${row.advanceInvoiceId}-${row.rateBp}`} data-testid="deduction-row">
+                        <dt>
+                          {t('invoice.kind.advance')}{' '}
+                          <Link to="/invoices/$invoiceId" params={{ invoiceId: row.advanceInvoiceId }}>
+                            {row.advanceNumber ?? row.advanceInvoiceId}
+                          </Link>{' '}
+                          {t('invoice.view.deductions.row', { date: date(row.advanceIssueDate), rate: percentBp(row.rateBp) })}
+                        </dt>
+                        <dd>{t('invoice.final.deduct.rowValue', { net: money(row.net, doc.currency), tax: money(row.tax, doc.currency) })}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {doc.status === 'paid' && doc.payments.length === 0 && doc.amountDue === 0 && <p>{t('invoice.view.coveredByAdvance')}</p>}
+              </section>
+            )}
             {(doc.legalNotes ?? []).length > 0 && (
               <div className="stack-sm">
                 {(doc.legalNotes ?? []).map((note) => (

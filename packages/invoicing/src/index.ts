@@ -9,6 +9,7 @@ import { registerReopenCommands } from './commands-reopen.js';
 import { noMail, type MailCommandOptions } from './mail.js';
 import { registerPaymentCommands } from './commands-payments.js';
 
+export * from './advance.js';
 export * from './commands-documents.js';
 export * from './commands-estimates.js';
 export * from './commands-import.js';
@@ -18,6 +19,7 @@ export * from './commands-master.js';
 export * from './commands-payments.js';
 export * from './commands-reopen.js';
 export * from './reopen.js';
+export * from './deductions.js';
 export * from './errors.js';
 export * from './mail.js';
 export * from './mail-templates.js';

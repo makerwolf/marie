@@ -229,6 +229,19 @@ const technical = (severity: 'error' | 'warning', path: string, messageKey: stri
   source: null,
 });
 
+/** Refuses an advance or a final invoice where the country module does not support them for the way of taxation (ADR-0023): `outside_knowledge`. */
+export function assertKindSupported(environment: TaxEnvironment, kind: string, on: IsoDate): void {
+  if (kind === 'regular') return;
+  let support: ReturnType<CountryModule['invoiceRules']['advanceFinalSupport']>;
+  try {
+    support = environment.module.invoiceRules.advanceFinalSupport({ sellerScheme: environment.scheme.key, on, vatBasis: environment.taxPeriod.vatBasis });
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
+    throw error;
+  }
+  if (!support.supported) throw new InvoicingError('outside_knowledge', support.reason['en'] ?? Object.values(support.reason)[0] ?? 'Advance and final invoices are not supported here.');
+}
+
 export interface Checked {
   readonly issues: readonly IssueOutput[];
   readonly environment: TaxEnvironment;
@@ -253,12 +266,16 @@ export async function checkDocument(
   if (profile === undefined || seller === undefined) {
     issues.push(technical('error', 'organization', 'profile_missing', 'Die Stammdaten der Organisation (Name, Anschrift, UID, Bankverbindung) sind nicht erfasst.', 'The organization profile (name, address, VAT ID, bank details) has not been entered.'));
   }
+  if (view.type === 'invoice' && view.kind !== undefined && view.kind !== 'regular') assertKindSupported(environment, view.kind, view.issueDate);
+  for (const problem of view.advanceFinal?.problems ?? []) {
+    issues.push(technical('error', 'advance', problem.code, problem.message, problem.message));
+  }
   const buyer = buyerParty(contact);
   const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null, logoFileId: null }), buyer, environment.codes);
   // An estimate is not an invoice: the invoice rules (mandatory details, simplified form) do not apply to it.
   if (profile !== undefined && view.type !== 'estimate') {
     try {
-      for (const issue of module.invoiceRules.validate(facts, { sellerScheme: environment.scheme.key, on: view.issueDate })) issues.push(fromCountry(issue));
+      for (const issue of module.invoiceRules.validate(facts, { sellerScheme: environment.scheme.key, on: view.issueDate, vatBasis: environment.taxPeriod.vatBasis })) issues.push(fromCountry(issue));
     } catch (error) {
       if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
       throw error;
@@ -335,7 +352,9 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
   const paid = 'paidAmount' in document ? document.paidAmount : payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
   const today = todayOf(context);
   const estimate = document.type === 'estimate';
-  const open = estimate || document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' ? 0 : document.grossTotal - paid;
+  const deductions = document.deductions;
+  const deducted = deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
+  const open = estimate || document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' || document.status === 'settled' ? 0 : document.grossTotal - deducted - paid;
   const link = (detail.links ?? []).map((entry) => ({ ...entry }));
   return documentOutput.parse({
     id: document.id,
@@ -349,7 +368,13 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     contactId: document.contactId,
     contactName: document.contactSnapshot?.name ?? contact?.name ?? document.buyerAddress?.split('\n')[0] ?? '',
     origin: document.origin,
-    importedAs: document.importedAs,
+    kind: document.kind,
+    expectedSupply: document.expectedSupply,
+    advanceInvoiceIds: [...document.advanceInvoiceIds],
+    settledBy: document.settledBy === null ? null : { id: document.settledBy.documentId, number: document.settledBy.number },
+    deductions: deductions.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, advanceNumber: row.advanceNumber, advanceIssueDate: row.advanceIssueDate, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
+    deductedAmount: deducted,
+    amountDue: document.grossTotal - deducted,
     buyerAddress: document.buyerAddress,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,

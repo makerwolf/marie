@@ -456,6 +456,12 @@ export interface InvoiceLineFacts {
 /** The document as the country rules see it: a draft being checked, or the frozen snapshot being printed. */
 export interface InvoiceFacts {
   readonly type: 'invoice' | 'cancellation';
+  /** The kind of invoice (ADR-0023); absent: an ordinary invoice. */
+  readonly kind?: 'regular' | 'advance' | 'final' | undefined;
+  /** Advance invoice: what the document says about the time of supply (`dated`: the service dates are the expected period; `none_agreed`); absent: nothing said yet. */
+  readonly expectedSupply?: 'dated' | 'none_agreed' | undefined;
+  /** Final invoice: the advance invoices it names with what was received on each (gross, minor units; 0 when nothing was received). */
+  readonly advances?: readonly { readonly number: string; readonly issueDate: IsoDate; readonly receivedGross: MinorUnits }[] | undefined;
   readonly number?: string | undefined;
   readonly issueDate?: IsoDate | undefined;
   readonly serviceFrom?: IsoDate | undefined;
@@ -481,7 +487,12 @@ export interface InvoiceContext {
   readonly sellerScheme: string;
   /** The date the rules are applied on (normally the date of issue). */
   readonly on: IsoDate;
+  /** How the seller's VAT is taxed on the date of supply (`cash`: by received payments; `accrual`: by agreed consideration). Needed for advance and final invoices. */
+  readonly vatBasis?: VatBasis | undefined;
 }
+
+/** Whether the module can issue advance and final invoices for a way of taxation (ADR-0023). */
+export type AdvanceFinalSupport = { readonly supported: true } | { readonly supported: false; readonly reason: LocalizedText };
 
 export interface InvoiceNote {
   /** Stable key, e.g. `AT:invoice_note.recipient_liable`. */
@@ -524,6 +535,8 @@ export const INVOICE_LABEL_KEYS = [
   'net', 'vat', 'gross', 'total', 'netByRate', 'paymentTerms', 'iban', 'bic', 'accountHolder', 'bank', 'paymentReference', 'page',
   'carriedForward', 'carriedOver', 'cancelsInvoice', 'companyRegister', 'phone', 'email', 'web', 'draft', 'reference',
   'unit.piece', 'unit.hour', 'unit.day', 'unit.month', 'unit.flat', 'unit.km', 'unit.set', 'priceNet', 'priceGross', 'issuedAs',
+  // advance and final invoices (ADR-0023)
+  'title.advance', 'title.final', 'expectedSupply', 'noSupplyTimeAgreed', 'deductionsHeading', 'advanceInvoice', 'deductedTotal', 'amountDue',
 ] as const;
 export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */
@@ -568,6 +581,8 @@ export interface CountryModule {
     requiredNotes(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceNote[];
     /** Whether reduced contents suffice (a small-amount invoice, a small business). */
     simplified(document: InvoiceFacts, context: InvoiceContext): boolean;
+    /** Whether advance and final invoices are supported for the seller's way of taxation (`context.vatBasis`); when not, the reason in each language (ADR-0023). */
+    advanceFinalSupport(context: InvoiceContext): AdvanceFinalSupport;
     numbering(): NumberingConstraints;
     /** Template key of the income account a new invoice line of this kind is booked on unless the user chooses another, if the chart has one. */
     defaultIncomeAccount(schemeKey: string, kind: SupplyKind): string | undefined;

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ed8990533d7f3b19";
+export const GENERATED_COMMANDS_VERSION = "f993a8dd61f04e91";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1609,7 +1609,7 @@ export interface CommandTypes {
       invoice: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -1618,7 +1618,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -1741,7 +1758,7 @@ export interface CommandTypes {
       estimate: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -1750,7 +1767,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -1897,7 +1931,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -1906,7 +1940,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2062,7 +2113,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -2071,7 +2122,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2200,7 +2268,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -2209,7 +2277,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2339,7 +2424,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -2348,7 +2433,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -2507,7 +2609,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -2516,7 +2618,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2652,7 +2771,7 @@ export interface CommandTypes {
       documents: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -2661,7 +2780,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -2710,7 +2846,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -2719,7 +2855,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3127,6 +3280,34 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
+  /** Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. */
+  "invoice.advance_candidates": {
+    input: {
+      contactId: string;
+      finalId?: string;
+    };
+    output: {
+      candidates: {
+        id: string;
+        number: string | null;
+        origin: "marie" | "import";
+        issueDate: string;
+        status: string;
+        currency: string;
+        grossTotal: number;
+        receivedNet: number;
+        receivedTax: number;
+        receivedGross: number;
+        receivedByRate: {
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+        hasDraftPayment: boolean;
+        namedByThisFinal: boolean;
+      }[];
+    };
+  };
   /** Cancel an issued invoice: issues a cancellation document with its own number (series "cancellation") that names the original number and date, mirrors the lines with negated amounts, is linked both ways and has its own PDF. The original becomes cancelled. Refused while payments are recorded on the invoice: reverse them first (journal.reverse for a posted payment, journal.draft.discard for a draft) or pay everything back with invoice.record_refund (posted refunds that net the payments to zero), then cancel. An unpaid invoice has no entry under cash-basis VAT, so cancelling it books nothing. */
   "invoice.cancel": {
     input: {
@@ -3139,7 +3320,7 @@ export interface CommandTypes {
       cancellation: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -3148,7 +3329,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -3271,7 +3469,7 @@ export interface CommandTypes {
       original: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -3280,7 +3478,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -3402,7 +3617,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Create an invoice draft for a contact. Defaults: issue date today; service period = issue date; due date from the contact's or the organization's payment term; language from the contact; per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number. */
+  /** Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; both kinds are written for taxation by received payments and refused otherwise with outside_knowledge). Defaults: issue date today; service period = issue date; due date from the contact's or the organization's payment term; language from the contact; per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number. */
   "invoice.draft.create": {
     input: {
       contactId: string;
@@ -3416,6 +3631,12 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
+      kind?: "regular" | "advance" | "final";
+      /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
+      noSupplyTimeAgreed?: boolean;
+      /** Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened. */
+      advanceInvoiceIds?: string[];
       lines?: {
         description: string;
         quantity?: string;
@@ -3430,7 +3651,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -3439,7 +3660,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3583,6 +3821,12 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
+      kind?: "regular" | "advance" | "final";
+      /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
+      noSupplyTimeAgreed?: boolean;
+      /** Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened. */
+      advanceInvoiceIds?: string[];
       id: string;
       lines?: {
         description: string;
@@ -3598,7 +3842,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -3607,7 +3851,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3773,7 +4034,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -3782,7 +4043,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -3993,6 +4271,32 @@ export interface CommandTypes {
           id: string;
         };
       }[];
+      advancePlan: {
+        advances: {
+          id: string;
+          number: string | null;
+          issueDate: string;
+          status: string;
+          grossTotal: number;
+          receivedNet: number;
+          receivedTax: number;
+          receivedGross: number;
+          hasDraftPayment: boolean;
+        }[];
+        deductions: {
+          advanceInvoiceId: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+      } | null;
     };
   };
   /** The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
@@ -4056,7 +4360,7 @@ export interface CommandTypes {
       cancellation: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4065,7 +4369,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4188,7 +4509,7 @@ export interface CommandTypes {
       original: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4197,7 +4518,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4320,7 +4658,7 @@ export interface CommandTypes {
       created: boolean;
     };
   };
-  /** Bring in an invoice that another system issued and that is still open (ADR-0022, section 3). It becomes an ISSUED invoice of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's sequence), the dates, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). MARIE does not render it and writes no e-invoice data. MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). importedAs: "advance_invoice" marks an invoice that the other system issued as an advance invoice (kept and shown, nothing else differs). The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation. */
+  /** Bring in an invoice that another system issued and that is still open (ADR-0022, section 3). It becomes an ISSUED invoice of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's sequence), the dates, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). MARIE does not render it and writes no e-invoice data. MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). importedAs: "advance_invoice" says that the other system issued it as an advance invoice: it comes in with kind advance (ADR-0023) and a final invoice of MARIE can name and deduct it. The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation. */
   "invoice.import_issued": {
     input: {
       runId?: string;
@@ -4371,7 +4709,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. */
+  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. A FINAL invoice freezes the deductions: per named advance invoice and tax rate what was received (posted payments less posted refunds), spread over its lines of that rate, and links to each advance invoice, which becomes settled. Refused with deduction_rate_not_in_lines or deduction_exceeds_lines (the rate or the amount does not fit the lines), advance_has_draft_payment (a payment of an advance invoice is still a draft entry), final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>). */
   "invoice.issue": {
     input: {
       id: string;
@@ -4380,7 +4718,7 @@ export interface CommandTypes {
     output: {
       id: string;
       type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+      status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
       reopened: boolean;
       overdue: boolean;
       expired: boolean;
@@ -4389,7 +4727,24 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
-      importedAs: "advance_invoice" | null;
+      kind: "regular" | "advance" | "final";
+      expectedSupply: ("dated" | "none_agreed") | null;
+      advanceInvoiceIds: string[];
+      settledBy: {
+        id: string;
+        number: string | null;
+      } | null;
+      deductions: {
+        advanceInvoiceId: string;
+        advanceNumber: string | null;
+        advanceIssueDate: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        gross: number;
+      }[];
+      deductedAmount: number;
+      amountDue: number;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -4510,11 +4865,12 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, or overdue = unpaid and past the due date), contact and issue period. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId. */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact and issue period. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId. */
   "invoice.list": {
     input: {
-      status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "overdue";
+      status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "settled" | "overdue";
       type?: "invoice" | "cancellation";
+      kind?: "regular" | "advance" | "final";
       contactId?: string;
       from?: string;
       to?: string;
@@ -4526,7 +4882,7 @@ export interface CommandTypes {
       documents: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4535,7 +4891,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4588,7 +4961,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines' accounts, VAT owed where the tax code charges it, the money on the bank or cash account, or on the bank account named by bankAccountId), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. */
+  /** Record a payment received for an issued invoice (cash-basis accounting): creates a DRAFT journal entry through the posting policy income_received (income on the lines' accounts, VAT owed where the tax code charges it, the money on the bank or cash account, or on the bank account named by bankAccountId), with the invoice linked on every line. The tax point is set by the country module; the service period end is the supply date. A partial payment takes its proportional share of every line; the shares of all payments add up to the invoice exactly. More than is open is refused. Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. On a final invoice (ADR-0023) what is open is the total less its deductions less its own payments, and a payment takes what is left of each line, so that income and tax are booked once across the advance payments and the final payments. An advance invoice that a final invoice settled takes no payment (settled_by_final_invoice). */
   "invoice.record_payment": {
     input: {
       id: string;
@@ -4603,7 +4976,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4612,7 +4985,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4794,7 +5184,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4803,7 +5193,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4980,7 +5387,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -4989,7 +5396,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -5144,7 +5568,7 @@ export interface CommandTypes {
       document: {
         id: string;
         type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
-        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined" | "settled";
         reopened: boolean;
         overdue: boolean;
         expired: boolean;
@@ -5153,7 +5577,24 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
-        importedAs: "advance_invoice" | null;
+        kind: "regular" | "advance" | "final";
+        expectedSupply: ("dated" | "none_agreed") | null;
+        advanceInvoiceIds: string[];
+        settledBy: {
+          id: string;
+          number: string | null;
+        } | null;
+        deductions: {
+          advanceInvoiceId: string;
+          advanceNumber: string | null;
+          advanceIssueDate: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        deductedAmount: number;
+        amountDue: number;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -7449,6 +7890,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
+  "invoice.advance_candidates": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.cancel": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.draft.create": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },
   "invoice.draft.discard": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.create" },

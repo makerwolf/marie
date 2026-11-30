@@ -191,6 +191,32 @@ invoice is posted, whatever the invoice is for.
 - Whether advance invoices should have a number series of their own. This
   draft says no: one series, as few series as possible.
 
+## Status of implementation
+
+Built on 2026-11-30 (migration 0030; spike notes 0024, "advance and final
+invoices"; spike notes 0025, section 8). Settled while building, beyond the
+text above:
+
+- A final invoice names at least one advance invoice; without one the issue
+  is refused.
+- A final invoice that its deductions cover in full can still be cancelled
+  and reopened, so that its advance invoices can be released.
+- The expected time of supply uses the service period of the document, with
+  a field of its own for "dated" or "none agreed".
+- E-invoice data of an advance invoice without an agreed time of supply is
+  valid EN 16931 but draws a Peppol warning and XRechnung notices (no
+  delivery date); with a line of VAT category K no e-invoice data is
+  written for it.
+
+Known limits: an expected time of supply after the last day the country
+module knows is refused when the draft is saved, and the editor does not
+explain it; the problems of a final draft reach the screen with a general
+sentence and the server's English detail; an expected period cannot be
+taken back once saved; the approvals page does not show the kind or the
+deductions of a held issue; the cancellation document of a final invoice
+shows no deductions; the documents were looked at as images, not on paper.
+Not reviewed by a tax advisor.
+
 ## Alternatives considered
 
 - **Deduct the amounts invoiced in advance instead of the payments

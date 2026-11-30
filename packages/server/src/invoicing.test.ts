@@ -48,6 +48,37 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     expect((await run(env, 'invoice.get', { id: issued['id'] }))['document']['payments'].map((payment: { bankAccountId: string | null }) => payment.bankAccountId)).toEqual([second.id, null]);
   });
 
+  it('advance and final invoices are refused for taxation by agreed consideration (outside_knowledge), at the draft already; for taxation by received payments the draft is made (ADR-0023)', async () => {
+    const contact = await newContact();
+    const advance = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }] });
+    expect(advance).toMatchObject({ kind: 'advance', expectedSupply: 'none_agreed', status: 'draft', advanceInvoiceIds: [], settledBy: null, deductions: [], amountDue: 120_00 });
+    // an organization taxed by agreed consideration
+    env = setup();
+    await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'accrual', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    await run(env, 'organization_profile.set', PROFILE);
+    const other = await newContact();
+    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'final', lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
+    // a regular invoice is as before
+    expect((await draft(other['id']))['kind']).toBe('regular');
+  });
+
+  it('an advance invoice says what it is expected to supply: the PDF has the title and the statement, a final invoice the deductions and the amount due', async () => {
+    const contact = await newContact();
+    const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', unitPrice: 500_00 }] }))['id'] });
+    expect(advance).toMatchObject({ kind: 'advance', expectedSupply: 'dated', embeddedXml: true, serviceFrom: '2026-06-01', serviceTo: '2026-06-30' });
+    const payment = await run(env, 'invoice.record_payment', { id: advance['id'], paymentDate: '2026-05-12', amount: 600_00, account: 'bank' });
+    await run(env, 'journal.post', { id: payment['entry'].id });
+    const final = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 1500_00 }] }))['id'] });
+    expect(final).toMatchObject({ kind: 'final', embeddedXml: true, xmlSkippedReason: null, amountDue: 1200_00, deductedAmount: 600_00 });
+    // the stored files and the previews of both kinds are PDFs; the page is fed the structured data the layout will be built from
+    for (const id of [advance['id'], final['id']]) expect(decodeBase64((await run(env, 'invoice.get_file', { id }))['contentBase64'], 10_000_000).slice(0, 5)).toEqual(new TextEncoder().encode('%PDF-'));
+    const next = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [], lines: [{ description: 'x', unitPrice: 100_00 }] });
+    expect((await run(env, 'invoice.preview', { id: next['id'] }))['mimeType']).toBe('application/pdf');
+    expect((await run(env, 'invoice.validate', { id: next['id'] }))).toMatchObject({ canIssue: false, issues: expect.arrayContaining([expect.objectContaining({ messageKey: 'final_needs_advance_invoice', severity: 'error' })]) });
+  });
+
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
     const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
@@ -66,6 +97,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'invoice.find_cancellation_by_number': ['invoices:read', 'read'],
       'identifier.check': ['contacts:read', 'read'],
       'invoice.tax_suggestion': ['invoices:read', 'read'],
+      'invoice.advance_candidates': ['invoices:read', 'read'],
       'number_sequence.list': ['invoices:read', 'read'],
       'number_sequence.set': ['invoices:issue', 'irreversible'],
       'number_sequence.preview': ['invoices:read', 'read'],

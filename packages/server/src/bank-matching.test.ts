@@ -95,6 +95,26 @@ describe('bank matching (in memory, Austrian module)', () => {
   });
 
   describe('an invoice paid by a transaction: the state follows the entry', () => {
+    it('a transaction that names the number of a settled advance invoice is suggested for the final invoice; the advance invoice itself takes nothing more (ADR-0023)', async () => {
+      const advance = await run(env, 'invoice.issue', {
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', quantity: '1', unit: 'piece', unitPrice: 500_00 }] }))['id'],
+      });
+      const first = await one({ amount: 600_00, bookingDate: '2026-05-12', remittance: `Anzahlung ${advance['number']}` });
+      await post((await match(first.id, { invoiceId: advance['id'] }))['entry'].id);
+      const final = await run(env, 'invoice.issue', {
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'piece', unitPrice: 1500_00 }] }))['id'],
+      });
+      expect(final).toMatchObject({ amountDue: 1200_00, openAmount: 1200_00 });
+      expect((await run(env, 'invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled', openAmount: 0 });
+      const rest = await one({ amount: 1200_00, bookingDate: '2026-06-30', remittance: `Rest zu ${advance['number']}` });
+      const suggestions = (await run(env, 'bank_transaction.suggest', { id: rest.id }))['suggestions'];
+      expect(suggestions[0]).toMatchObject({ kind: 'invoice', id: final['id'], openAmount: 1200_00, step: 1 });
+      expect(suggestions.map((candidate: { id: string }) => candidate.id)).not.toContain(advance['id']);
+      expect(await failing('bank_transaction.match', { id: rest.id, target: { invoiceId: advance['id'] } })).toMatchObject({ code: 'settled_by_final_invoice' });
+      await post((await match(rest.id, { invoiceId: final['id'] }))['entry'].id);
+      expect((await run(env, 'invoice.get', { id: final['id'] }))['document']).toMatchObject({ status: 'paid', openAmount: 0, paidAmount: 1200_00 });
+    });
+
     it('open, drafted, matched on posting, open again on reversal; the invoice follows', async () => {
       const invoice = await issued(1000_00);
       const t = await one({ amount: 1200_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH', remittance: `Rechnung ${invoice['number']}` });

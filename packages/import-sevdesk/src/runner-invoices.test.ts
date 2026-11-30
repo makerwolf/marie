@@ -97,6 +97,7 @@ const toy: CountryModule = {
     validate: () => [],
     requiredNotes: () => [],
     simplified: () => false,
+    advanceFinalSupport: () => ({ supported: false as const, reason: { en: 'not supported' } }),
     numbering: () => ({ maxLength: 60, allowedCharacters: /^[A-Za-z0-9\-/. ]+$/, consecutiveWithinSeries: true, multipleSeriesAllowed: true, source }),
     defaultIncomeAccount: () => 'XX:sales',
   },
@@ -273,14 +274,14 @@ async function setup(options: Setup = {}) {
   }
   if (options.existingCancellationNumber !== undefined) {
     await invoicing.documents.importIssued({
-      type: 'cancellation', importedAs: null, number: options.existingCancellationNumber, contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      type: 'cancellation', kind: 'regular', number: options.existingCancellationNumber, contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
       totals: { net: -100, tax: -20, gross: -120, byRate: [] }, lines: [], pdf: null,
     });
   }
   if (options.existingNumber !== undefined) {
     const contact = (await call(env, 'contact.create', { name: 'Vorhanden GmbH' }))['contact'];
     await invoicing.documents.importIssued({
-      type: 'invoice', importedAs: null, number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      type: 'invoice', kind: 'regular', number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
       totals: { net: 100, tax: 20, gross: 120, byRate: [] }, lines: [], pdf: null,
     });
   }
@@ -973,7 +974,7 @@ describe('cancellation pairs and advance invoices of the old system', () => {
     it('already_cancelled: a cancellation of MARIE is there', async () => {
       const { env, exported, invoice } = await interruptedRun();
       const own = await env.invoicing.documents.importIssued({
-        type: 'cancellation', importedAs: null, number: 'GS-1', contactId: null, buyerAddress: null, issueDate: '2026-06-03', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+        type: 'cancellation', kind: 'regular', number: 'GS-1', contactId: null, buyerAddress: null, issueDate: '2026-06-03', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
         totals: { net: -10000, tax: -2000, gross: -12000, byRate: [] }, lines: [], pdf: null,
       });
       await env.invoicing.documents.linkCancellation(own.id, invoice['id']);
@@ -993,7 +994,7 @@ describe('cancellation pairs and advance invoices of the old system', () => {
         name === 'invoice.find_cancellation_by_number' ? Promise.resolve({ status: 'executed', output: { found: [] } } as unknown as ExecutionResult) : run();
       // a cancellation with the number exists from the start: only the check is blinded
       await env.invoicing.documents.importIssued({
-        type: 'cancellation', importedAs: null, number: 'ST-2026-0001', contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+        type: 'cancellation', kind: 'regular', number: 'ST-2026-0001', contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
         totals: { net: -100, tax: -20, gross: -120, byRate: [] }, lines: [], pdf: null,
       });
       const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: blind }));
@@ -1089,9 +1090,9 @@ describe('cancellation pairs and advance invoices of the old system', () => {
       expect(applied.openInvoices?.years[0]).toMatchObject({ invoices: { created: 11, existing: 0 }, paid: 3 });
       const documents = await documentsOf(env);
       const advance = (await call(env, 'invoice.get', { id: byNumber(documents, 'AR-2026-0001')['id'] }))['document'];
-      expect(advance).toMatchObject({ importedAs: 'advance_invoice', status: 'paid', origin: 'import' });
+      expect(advance).toMatchObject({ kind: 'advance', status: 'paid', origin: 'import' });
       expect(advance['payments']).toEqual([expect.objectContaining({ paymentDate: '2026-07-02', amount: 12000, state: 'posted' })]);
-      expect(byNumber(documents, 'RE-2026-0001')['importedAs']).toBeNull();
+      expect(byNumber(documents, 'RE-2026-0001')['kind']).toBe('regular');
     });
   });
 });

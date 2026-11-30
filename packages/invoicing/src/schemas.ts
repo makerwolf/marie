@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LANGUAGES, UNITS } from './repository.js';
+import { DOCUMENT_KINDS, EXPECTED_SUPPLY, LANGUAGES, UNITS } from './repository.js';
 
 export const id = z.uuid();
 export const isoDate = z.iso.date();
@@ -190,7 +190,17 @@ const contactSnapshotOutput = z.object({
  * `reopened: true` (it is still the issued invoice, with its number, until it is issued again), so clients that
  * switch over the five states keep working; see docs/spikes/0026-invoice-reopen-notes.md.
  */
-export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'accepted', 'declined']);
+export const documentStatus = z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'accepted', 'declined', 'settled']);
+
+export const deductionOutput = z.object({
+  advanceInvoiceId: id,
+  advanceNumber: z.string().nullable(),
+  advanceIssueDate: isoDate,
+  rateBp: z.int(),
+  net: minorUnits,
+  tax: minorUnits,
+  gross: minorUnits,
+});
 
 export const documentOutput = z.object({
   id,
@@ -210,8 +220,20 @@ export const documentOutput = z.object({
   contactName: z.string(),
   /** `marie`: issued by MARIE (rendered by it, with snapshots). `import`: issued in another system; the PDF is the original, MARIE did not render it and took no snapshots. */
   origin: z.enum(['marie', 'import']),
-  /** Imported invoices only: `advance_invoice` when the other system issued it as an advance invoice; null for every other document. Never changes. */
-  importedAs: z.enum(['advance_invoice']).nullable(),
+  /** `regular`, `advance` (an advance invoice, also one issued in another system) or `final`. Chosen in the draft, never changes once the invoice has a number. */
+  kind: z.enum(DOCUMENT_KINDS),
+  /** Advance invoices: `dated` (the service dates are the expected period), `none_agreed` (no time of supply is agreed; the service dates are the issue date and mean nothing), null while nothing is said (a draft) and on an imported advance invoice. */
+  expectedSupply: z.enum(EXPECTED_SUPPLY).nullable(),
+  /** Final invoices: the advance invoices named (editable while a draft or reopened; frozen with the issue). */
+  advanceInvoiceIds: z.array(id),
+  /** Advance invoices: the final invoice that settled it (status `settled`); null while no issued final invoice names it. */
+  settledBy: z.object({ id, number: z.string().nullable() }).nullable(),
+  /** Final invoices: what was deducted when it was issued, per advance invoice and rate. Empty for a draft: see `advancePlan` of `invoice.get`. */
+  deductions: z.array(deductionOutput),
+  /** Final invoices: the gross of the deductions. */
+  deductedAmount: minorUnits,
+  /** The gross total less the deductions: what is owed before payments of the invoice itself (the total for every other invoice). */
+  amountDue: minorUnits,
   /** Imported documents only: the buyer's address as printed on the original, lines separated by a line feed. */
   buyerAddress: z.string().nullable(),
   issueDate: isoDate,

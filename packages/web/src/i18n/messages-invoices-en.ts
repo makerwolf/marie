@@ -147,6 +147,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.tab.issued': 'Open',
   'invoices.tab.partly_paid': 'Partly paid',
   'invoices.tab.paid': 'Paid',
+  'invoices.tab.settled': 'Settled',
   'invoices.tab.cancelled': 'Cancelled',
   'invoices.tab.overdue': 'Overdue',
   'invoices.search': 'Search',
@@ -167,6 +168,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.empty.issued': 'No open invoices',
   'invoices.empty.partly_paid': 'No partly paid invoices',
   'invoices.empty.paid': 'No paid invoices',
+  'invoices.empty.settled': 'No settled advance invoices',
   'invoices.empty.cancelled': 'No cancelled invoices',
   'invoices.empty.overdue': 'No overdue invoices',
   'invoices.state.draft': 'Draft',
@@ -177,6 +179,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.state.accepted': 'Accepted',
   'invoices.state.declined': 'Declined',
   'invoices.state.overdue': 'Overdue',
+  'invoices.state.settled': 'Settled',
   'invoices.type.cancellation': 'Cancellation document',
 
   'invoice.back': 'Back to invoices',

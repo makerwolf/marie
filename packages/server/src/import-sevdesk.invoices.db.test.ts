@@ -291,9 +291,9 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
 
   it('brings in an advance invoice marked as such; its payment is booked like any invoice payment and counts in the VAT return of its month', async () => {
     const advance = await invoiceOf(org, 'AR-2026-0001');
-    expect(advance).toMatchObject({ status: 'paid', origin: 'import', importedAs: 'advance_invoice', paidAmount: 12000 });
-    expect((await invoiceOf(org, 'RE-2026-0001'))['importedAs']).toBeNull();
-    expect(await rows(`SELECT imported_as FROM document WHERE organization_id = $1 AND imported_as IS NOT NULL`, [org.id])).toEqual([{ imported_as: 'advance_invoice' }]);
+    expect(advance).toMatchObject({ status: 'paid', origin: 'import', kind: 'advance', paidAmount: 12000 });
+    expect((await invoiceOf(org, 'RE-2026-0001'))['kind']).toBe('regular');
+    expect(await rows(`SELECT kind FROM document WHERE organization_id = $1 AND kind <> 'regular'`, [org.id])).toEqual([{ kind: 'advance' }]);
     expect((advance['payments'] as Array<Record<string, any>>).map((payment) => [payment.paymentDate, payment.amount, payment.state])).toEqual([['2026-06-10', 12000, 'posted']]);
     const june = ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 6 } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
     expect(Object.fromEntries(june.map((line) => [line['lineKey'], line['amount']]))).toEqual({ '000': 10000, '022': 10000 });

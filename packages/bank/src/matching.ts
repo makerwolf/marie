@@ -472,7 +472,11 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
                   name: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(detail.contactId))?.name) ?? detail.buyerAddress?.split('\n')[0] ?? null,
                   openAmount,
                   date: detail.dueDate ?? detail.issueDate,
-                  numbers: detail.number === null ? [] : [detail.number],
+                  // a final invoice is also found by the number of an advance invoice it settles (ADR-0023): the customer may still name that one
+                  numbers: [
+                    ...(detail.number === null ? [] : [detail.number]),
+                    ...detail.links.filter((link) => link.relation === 'final_for' && link.fromDocumentId === detail.id && link.toNumber !== null).map((link) => link.toNumber as string),
+                  ],
                   ibans: [],
                   ...(detail.contactId !== null && { contactId: detail.contactId }),
                 });
