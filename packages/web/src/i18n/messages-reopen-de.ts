@@ -94,6 +94,7 @@ export const reopenDe = {
   'protocol.event.invoice.draft.update': 'Bearbeitet (wieder geöffnet)',
   'protocol.event.invoice.draft.discard': 'Entwurf verworfen',
   'protocol.event.invoice.issue': 'Ausgestellt',
+  'protocol.event.invoice.import_issued': 'Aus einem anderen System übernommen',
   'protocol.event.invoice.issue.again': 'Erneut ausgestellt als Fassung {revision}',
   'protocol.event.invoice.reopen': 'Wieder geöffnet (Fassung {revision} wird ersetzt)',
   'protocol.event.invoice.reopen.cancel': 'Fassung {revision} wiederhergestellt, Änderungen verworfen',

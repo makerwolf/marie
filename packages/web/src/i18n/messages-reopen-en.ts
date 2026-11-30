@@ -89,6 +89,7 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'protocol.event.invoice.draft.update': 'Edited (reopened)',
   'protocol.event.invoice.draft.discard': 'Draft discarded',
   'protocol.event.invoice.issue': 'Issued',
+  'protocol.event.invoice.import_issued': 'Taken over from another system',
   'protocol.event.invoice.issue.again': 'Issued again as version {revision}',
   'protocol.event.invoice.reopen': 'Reopened (version {revision} is being replaced)',
   'protocol.event.invoice.reopen.cancel': 'Version {revision} restored, changes discarded',

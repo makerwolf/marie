@@ -154,8 +154,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   [notes](spikes/0017-import-sevdesk-notes.md)): archived accounts, receipts
   with their original files, entries reconstructed per payment, imported
   years closed and excluded from filings; dry run with a report of reason
-  codes. Open: the real run, issued invoices as documents, contacts,
-  carry-over into the first MARIE year (assets, open items, last VAT period)
+  codes. Open: the real run, carry-over into the first MARIE year (assets, last
+  VAT period)
 - **Decided 2026-11-29:** years come in closed or open by the person's
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
@@ -169,6 +169,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   the export are imported as ordinary contacts in every real run, whatever the
   years (`contact.import`; country and links between contacts are not
   carried; [notes](spikes/0017-import-sevdesk-notes.md), "Contacts").
+  **Done 2026-11-30:** the issued invoices of open years are applied as issued
+  documents with their original PDF and their payments booked the ordinary way
+  (`invoice.import_issued`; cancellations, advance and final invoices, credits
+  and the opening entry are not imported).
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by

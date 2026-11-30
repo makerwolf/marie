@@ -12,14 +12,13 @@ import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, sha256Hex } from '@marie/files';
 import { registerInvoicingCommands } from '@marie/invoicing';
-import { IMPORT_STORE, registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { MIGRATIONS_DIRECTORY, migrate } from './migrate.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-void IMPORT_STORE;
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'audit:read', 'import:write', 'documents:send']);
 const PROFILE = { legalName: 'Muster Fotografie e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', taxNumber: '91 123/4567', email: 'office@muster.example', iban: 'AT611904300234573201', bic: 'BKAUATWW', defaultPaymentDays: 14 };
 
@@ -328,7 +327,8 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
           [organization, sequence, contact, file],
         );
         await blank.admin.query(`ALTER TABLE document ENABLE TRIGGER USER`);
-        expect((await migrate({ connectionString: blank.ownerUrl })).applied).toEqual(['0028_invoice_import.sql']);
+        await cp(join(MIGRATIONS_DIRECTORY, '0028_invoice_import.sql'), join(directory, '0028_invoice_import.sql'));
+        expect((await migrate({ connectionString: blank.ownerUrl, directory })).applied).toEqual(['0028_invoice_import.sql']);
         expect((await blank.admin.query(`SELECT number, origin, buyer_address, status FROM document`)).rows).toEqual([{ number: '2026-0001', origin: 'marie', buyer_address: null, status: 'issued' }]);
         // the old rules still hold for a document of MARIE: without its sequence and snapshots it is not issued
         await expect(

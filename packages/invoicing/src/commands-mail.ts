@@ -118,9 +118,11 @@ const SENDABLE: Readonly<Record<string, readonly string[]>> = {
 function requireSendable(document: DocumentDetail): void {
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'A draft cannot be sent: issue it first.');
   if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (or restore it) before sending it.');
-  if (!(SENDABLE[document.type] ?? []).includes(document.status) || document.renderedPdfFileId === null) {
+  if (!(SENDABLE[document.type] ?? []).includes(document.status)) {
     throw new InvoicingError('wrong_status', `A ${document.type} that is ${document.status} cannot be sent.`);
   }
+  // An invoice taken over from another system may come without its original PDF: there is nothing to attach.
+  if (document.renderedPdfFileId === null) throw new InvoicingError('file_not_found', 'This document has no stored PDF to send.');
 }
 
 function warning(messageKey: string, path: string, de: string, en: string): IssueOutput {

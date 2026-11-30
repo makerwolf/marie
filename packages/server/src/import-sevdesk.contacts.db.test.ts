@@ -255,7 +255,8 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
         // before: a reference cannot point at a contact
         const contactId = (await blank.admin.query(`SELECT id FROM contact`)).rows[0].id as string;
         await expect(blank.admin.query(`INSERT INTO external_reference (organization_id, source_system, source_kind, source_id, target_type, target_id) VALUES ($1, 'sevdesk', 'contact', '9', 'contact', $2)`, [org, contactId])).rejects.toThrow(/target_type/);
-        expect((await migrate({ connectionString: blank.ownerUrl })).applied).toEqual(['0027_import_contact_reference.sql']);
+        await cp(join(MIGRATIONS_DIRECTORY, '0027_import_contact_reference.sql'), join(directory, '0027_import_contact_reference.sql'));
+        expect((await migrate({ connectionString: blank.ownerUrl, directory })).applied).toEqual(['0027_import_contact_reference.sql']);
         // what was there is as it was; the new column is empty for it
         expect((await blank.admin.query(`SELECT source_kind, source_number, source_fingerprint, target_type FROM external_reference`)).rows).toEqual([{ source_kind: 'booking_account', source_number: '6000', source_fingerprint: null, target_type: 'account' }]);
         expect((await blank.admin.query(`SELECT name FROM contact`)).rows).toEqual([{ name: 'Thud Handels GmbH' }]);
