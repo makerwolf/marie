@@ -67,6 +67,24 @@ the tax code `imported`; no filings; the year closed and marked imported.
   MARIE does not render them again. The number series of MARIE continues
   after the highest number of the old system.
 - **Contacts** are imported as far as documents of open years use them.
+- **A document from before the country module's range, paid in an open
+  year** (decided 2026-12-01): a receipt or an issued invoice dated before
+  the range, not paid at all before the first open year and paid in full in
+  an open year, is planned in the year of its payment. MARIE derives no rate
+  from the date of the supply for it; the rate is the one the old system
+  booked. The tax code of the mapping is checked on the payment date and
+  must carry that rate, else the document is not planned. The entry falls
+  into the month of the payment. Reverse charge and intra-Community
+  acquisitions are left out: their tax arose in the month of the supply,
+  not of the payment. Every such document is flagged and counted. Basis,
+  for taxation by received payments: input tax needs the payment (§ 12 Abs
+  1 Z 1 lit a UStG), output tax arises at the end of the month the
+  consideration is received, and for tax owed by the recipient at the end
+  of the month of the supply (§ 19 Abs 2 Z 1 lit b UStG; both read at RIS
+  on 2026-12-01). The exception of § 12 for a turnover above 2 000 000
+  Euro is not checked. That the payment year is the year of the expense or
+  income rests on § 19 EStG, not read at the source. The rate of the old
+  system is trusted, not verified. Not reviewed by a tax advisor.
 - **Entries count.** Whether an imported entry feeds a report or a filing
   follows the mode of its year, no longer the source type alone. Entries of
   an open year count; entries of a closed year stay left out.
