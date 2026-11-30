@@ -187,6 +187,15 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   an ordinary invoice marked as such; partial and final invoices, cancellations
   of paid invoices, credits and the opening entry are not imported
   ([notes](spikes/0017-import-sevdesk-notes.md), rules 73 to 92).
+- **Open:** the import in the web app. Today it runs from the command line
+  only (`pnpm import:sevdesk`), with the mappings as JSON files; the screens
+  show what a run left behind, nothing starts one. Needed: how the export
+  reaches the server (upload of the sealed export, or the server fetches it
+  with a token the person enters), forms for the bank, account and invoice
+  mappings, the choice of closed or open per year, the dry-run report as a
+  step before the real run, and a confirmation that a year imported as closed
+  cannot be opened again. Needs an ADR first. Order: after the first real run
+  from the command line, so that the screens follow what that run shows.
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
