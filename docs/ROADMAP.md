@@ -192,13 +192,14 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([notes](spikes/0017-import-sevdesk-notes.md), rules 73 to 92).
 - **Open:** the import in the web app. Today it runs from the command line
   only (`pnpm import:sevdesk`), with the mappings as JSON files; the screens
-  show what a run left behind, nothing starts one. Needed: how the export
-  reaches the server (upload of the sealed export, or the server fetches it
-  with a token the person enters), forms for the bank, account and invoice
-  mappings, the choice of closed or open per year, the dry-run report as a
-  step before the real run, and a confirmation that a year imported as closed
-  cannot be opened again. Needs an ADR first. Order: after the first real run
-  from the command line, so that the screens follow what that run shows.
+  show what a run left behind, nothing starts one. **Decided 2026-12-01**
+  ([ADR-0024](adr/0024-import-in-the-web-app.md)): an import draft on the
+  server, everything through commands, the export from a directory on the
+  server first and fetched with a token later, a list of the documents that
+  fall out with a screen where a person decides each of them, and no real
+  run while one is undecided. Nothing is built. Order: the list in the plan
+  and the server side first; the screens after the first real run from the
+  command line, so that they follow what that run shows.
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
