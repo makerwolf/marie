@@ -6,6 +6,7 @@ import { inspectFiles, loadExport } from './export-reader.js';
 import { buildPlan, PlanOptionsError, type ImportPlan, type PlanOptions } from './plan.js';
 
 export * from './account-mapping.js';
+export * from './account-mapping-fill.js';
 export * from './allocate.js';
 export * from './bank-mapping.js';
 export * from './contacts.js';

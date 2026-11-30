@@ -233,6 +233,21 @@ function helpDates(plan: ImportPlan, country: OpenYearCountry, combinations: rea
   return [...dates].filter((date) => answers(country, date, date)).sort();
 }
 
+/** The row of a combination as the template has it: the information from the export and nothing decided. */
+export const accountMappingTemplateRow = (combination: AccountCombination): AccountMappingRow => ({
+  accountId: combination.accountId,
+  accountNumber: combination.accountNumber,
+  accountName: combination.accountName,
+  taxType: combination.taxType,
+  taxSetId: combination.taxSetId,
+  ratePercent: percent(combination.rateBp),
+  positions: combination.positions,
+  firstDate: combination.firstDate,
+  lastDate: combination.lastDate,
+  category: null,
+  taxCodeKey: null,
+});
+
 /** The file the person edits: every combination in use, nothing decided, and what the country offers. */
 export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearCountry): AccountMappingFile {
   const combinations = accountCombinations(plan, country);
@@ -257,19 +272,7 @@ export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearC
       taxCodes: [...codes.values()].sort(byKey),
       expenseCategories: [...categories.values()].sort(byKey),
     },
-    combinations: combinations.map((combination) => ({
-      accountId: combination.accountId,
-      accountNumber: combination.accountNumber,
-      accountName: combination.accountName,
-      taxType: combination.taxType,
-      taxSetId: combination.taxSetId,
-      ratePercent: percent(combination.rateBp),
-      positions: combination.positions,
-      firstDate: combination.firstDate,
-      lastDate: combination.lastDate,
-      category: null,
-      taxCodeKey: null,
-    })),
+    combinations: combinations.map(accountMappingTemplateRow),
   };
 }
 
@@ -288,22 +291,72 @@ export interface ParseAccountMappingOptions {
   readonly closedThroughYear: number | null;
 }
 
-/**
- * Checks a mapping file against the combinations in use and the country. Returns the targets, or throws
- * `AccountMappingError` with every problem found (codes and counts). Nothing of the file is in the error.
- */
-export function parseAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: ParseAccountMappingOptions): AccountMapping {
-  const found = new Map<AccountMappingProblemCode, number>();
-  const problem = (code: AccountMappingProblemCode, count = 1): void => {
-    found.set(code, (found.get(code) ?? 0) + count);
-  };
-  const fail = (): never => {
-    throw new AccountMappingError([...found.entries()].map(([code, count]) => ({ code, count })).sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)));
-  };
+/** The problems of one decided row that are about its target: the person can answer them again. */
+export type AccountMappingRowProblem = Extract<AccountMappingProblemCode, 'account_mapping_category_unknown' | 'account_mapping_tax_code_invalid' | 'account_mapping_tax_code_rate_mismatch'>;
 
+/** The category and the tax code of a combination, checked against the country on the dates the combination is used on. Codes only. */
+export function accountMappingRowProblems(combination: AccountCombination, category: string, taxCodeKey: string, country: OpenYearCountry): AccountMappingRowProblem[] {
+  const problems: AccountMappingRowProblem[] = [];
+  const dates = [combination.firstDate, combination.lastDate];
+  const categoriesAt = (date: string): ReadonlySet<string> => {
+    try {
+      return new Set(country.expenseCategories(date).map((entry) => entry.key));
+    } catch {
+      return new Set();
+    }
+  };
+  const codeAt = (date: string): OpenYearTaxCode | undefined => {
+    try {
+      return country.taxCodes(date).find((code) => code.key === taxCodeKey);
+    } catch {
+      return undefined;
+    }
+  };
+  if (!dates.every((date) => categoriesAt(date).has(category))) problems.push('account_mapping_category_unknown');
+  const codes = dates.map(codeAt);
+  if (codes.some((code) => code === undefined || code.direction === 'output')) {
+    problems.push('account_mapping_tax_code_invalid');
+  } else if (codes.some((code) => !taxCodeFits(code as OpenYearTaxCode, { rateBp: combination.rateBp, taxZero: combination.taxAllZero }))) {
+    problems.push('account_mapping_tax_code_rate_mismatch');
+  }
+  return problems;
+}
+
+/** One combination of the file as the inspection found it. */
+export interface InspectedMappingRow {
+  readonly combination: AccountCombination;
+  /** The row object of the file (to be changed in place by the dialogue). */
+  readonly entry: Record<string, unknown>;
+  readonly category: string | null;
+  readonly taxCodeKey: string | null;
+  /** The row has no category or no tax code key. */
+  readonly undecided: boolean;
+  /** Only for a decided row. */
+  readonly problems: readonly AccountMappingRowProblem[];
+}
+
+export interface AccountMappingInspection {
+  /** Problems of the file as a whole or of the shape of a row (not the undecided ones, not the ones a row can answer again), with counts. */
+  readonly structural: ReadonlyMap<AccountMappingProblemCode, number>;
+  readonly rows: ReadonlyMap<string, InspectedMappingRow>;
+  /** Combinations in use that the file does not list. */
+  readonly missing: readonly AccountCombination[];
+}
+
+/**
+ * The checks of `parseAccountMapping`, without deciding what is acceptable: what is wrong with the file as a whole, and what is
+ * the state of every combination of it. `parseAccountMapping` refuses anything; the dialogue that fills in the file accepts
+ * undecided rows and invalid decided rows (it asks for them again).
+ */
+export function inspectAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: ParseAccountMappingOptions): AccountMappingInspection {
+  const structural = new Map<AccountMappingProblemCode, number>();
+  const problem = (code: AccountMappingProblemCode): void => {
+    structural.set(code, (structural.get(code) ?? 0) + 1);
+  };
+  const rows = new Map<string, InspectedMappingRow>();
   if (!isRow(raw) || raw['version'] !== ACCOUNT_MAPPING_VERSION || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
     problem('account_mapping_unreadable');
-    return fail();
+    return { structural, rows, missing: [] };
   }
   if (raw['until'] !== options.until) problem('account_mapping_wrong_until');
   if (raw['closedThrough'] !== options.closedThroughYear) problem('account_mapping_wrong_closed_through');
@@ -311,28 +364,6 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
 
   const known = new Map(combinations.map((combination) => [combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp), combination]));
   const seen = new Set<string>();
-  const targets = new Map<string, { category: string; taxCodeKey: string }>();
-  const categoriesOn = new Map<string, ReadonlySet<string>>();
-  const categoriesAt = (date: string): ReadonlySet<string> => {
-    let set = categoriesOn.get(date);
-    if (set === undefined) {
-      try {
-        set = new Set(country.expenseCategories(date).map((category) => category.key));
-      } catch {
-        set = new Set();
-      }
-      categoriesOn.set(date, set);
-    }
-    return set;
-  };
-  const codeAt = (date: string, key: string): OpenYearTaxCode | undefined => {
-    try {
-      return country.taxCodes(date).find((code) => code.key === key);
-    } catch {
-      return undefined;
-    }
-  };
-
   for (const entry of raw['combinations'] as unknown[]) {
     if (!isRow(entry)) {
       problem('account_mapping_unreadable');
@@ -373,22 +404,43 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
       continue;
     }
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') {
-      problem('account_mapping_undecided');
+      rows.set(key, { combination, entry, category, taxCodeKey, undecided: true, problems: [] });
       continue;
     }
-    const dates = [combination.firstDate, combination.lastDate];
-    if (!dates.every((date) => categoriesAt(date).has(category))) problem('account_mapping_category_unknown');
-    const codes = dates.map((date) => codeAt(date, taxCodeKey));
-    if (codes.some((code) => code === undefined || code.direction === 'output')) {
-      problem('account_mapping_tax_code_invalid');
-    } else if (codes.some((code) => !taxCodeFits(code as OpenYearTaxCode, { rateBp: combination.rateBp, taxZero: combination.taxAllZero }))) {
-      problem('account_mapping_tax_code_rate_mismatch');
+    rows.set(key, { combination, entry, category, taxCodeKey, undecided: false, problems: accountMappingRowProblems(combination, category, taxCodeKey, country) });
+  }
+  const missing = [...known.entries()].filter(([key]) => !seen.has(key)).map(([, combination]) => combination);
+  return { structural, rows, missing };
+}
+
+/**
+ * Checks a mapping file against the combinations in use and the country. Returns the targets, or throws
+ * `AccountMappingError` with every problem found (codes and counts). Nothing of the file is in the error.
+ */
+export function parseAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: ParseAccountMappingOptions): AccountMapping {
+  const inspection = inspectAccountMapping(raw, combinations, country, options);
+  const found = new Map<AccountMappingProblemCode, number>(inspection.structural);
+  const add = (code: AccountMappingProblemCode, count = 1): void => void found.set(code, (found.get(code) ?? 0) + count);
+  const targets = new Map<string, { category: string; taxCodeKey: string }>();
+  for (const [key, row] of inspection.rows) {
+    if (row.undecided) add('account_mapping_undecided');
+    else {
+      for (const code of row.problems) add(code);
+      targets.set(key, { category: row.category as string, taxCodeKey: row.taxCodeKey as string });
     }
-    targets.set(key, { category, taxCodeKey });
   }
   // a combination in use that the file does not list at all is undecided, too
-  for (const key of known.keys()) if (!seen.has(key)) problem('account_mapping_undecided');
-  if (found.size > 0) return fail();
+  add('account_mapping_undecided', inspection.missing.length);
+  return finish(found, targets);
+}
+
+/** The problems as a sorted list. */
+export const sortedProblems = (found: ReadonlyMap<AccountMappingProblemCode, number>): AccountMappingProblem[] =>
+  [...found.entries()].filter(([, count]) => count > 0).map(([code, count]) => ({ code, count })).sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+
+function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: ReadonlyMap<string, { category: string; taxCodeKey: string }>): AccountMapping {
+  const problems = sortedProblems(found);
+  if (problems.length > 0) throw new AccountMappingError(problems);
   return { targets };
 }
 
