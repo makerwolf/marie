@@ -171,8 +171,12 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   carried; [notes](spikes/0017-import-sevdesk-notes.md), "Contacts").
   **Done 2026-11-30:** the issued invoices of open years are applied as issued
   documents with their original PDF and their payments booked the ordinary way
-  (`invoice.import_issued`; cancellations, advance and final invoices, credits
-  and the opening entry are not imported).
+  (`invoice.import_issued`). **Done 2026-11-30:** a cancellation invoice and
+  the unpaid invoice it cancels come in as a cancelled invoice with an imported
+  cancellation document (`invoice.import_cancellation`), an advance invoice as
+  an ordinary invoice marked as such; partial and final invoices, cancellations
+  of paid invoices, credits and the opening entry are not imported
+  ([notes](spikes/0017-import-sevdesk-notes.md), rules 73 to 92).
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by

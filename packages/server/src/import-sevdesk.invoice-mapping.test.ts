@@ -91,7 +91,7 @@ describe('the invoice mapping on the command line', () => {
       expect(file.combinations).toEqual([
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 0, positions: 1, firstDate: '2026-03-03', lastDate: '2026-03-03', category: null, taxCodeKey: null },
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-03-02', lastDate: '2026-03-02', category: null, taxCodeKey: null },
-        { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 2, firstDate: '2026-03-01', lastDate: '2026-03-04', category: null, taxCodeKey: null },
+        { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 3, firstDate: '2026-03-01', lastDate: '2026-03-05', category: null, taxCodeKey: null },
       ]);
       expect(file.help.knowledge).toEqual({ from: '2026-01-01', until: '2026-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
@@ -157,14 +157,14 @@ describe('the invoice mapping on the command line', () => {
       expect(result).toMatchObject({ code: 0, err: '' });
       // without a bank mapping the paid invoice cannot be planned
       expect(result.out).toContain('plan for open invoices (planned, nothing is written):');
-      expect(result.out).toMatch(/^ {4}2026: 3 invoices planned \(3 unpaid, 0 partly paid, 0 paid\), 1 contacts; not planned: /m);
-      expect(result.out).toContain('open_invoice_cancellation [flagged] invoice: 1');
-      expect(result.out).toContain('open_invoice_cancelled [flagged] invoice: 1');
+      expect(result.out).toMatch(/^ {4}2026: 4 invoices planned \(3 unpaid, 0 partly paid, 0 paid, 1 cancelled; 0 advance invoices among them\), 1 contacts; not planned: /m);
+      // the cancellation invoice 8006 is planned with the invoice it cancels, 8005: the pair is not left for later
+      expect(result.out).not.toContain('open_invoice_cancellation [flagged]');
       expect(result.out).toContain('open_invoice_payment_unresolved [flagged] invoice: 1');
       expect(result.out).toContain('contacts of the planned invoices: 1; number formats recognised: 1');
       const json = JSON.parse(await readFile(report, 'utf8'));
       expect(json.planned.openInvoiceYearPlans).toEqual([
-        { year: 2026, insideKnowledge: true, unpaid: 3, partlyPaid: 0, paid: 0, contacts: 1, notPlanned: { open_invoice_cancellation: 1, open_invoice_cancelled: 1, open_invoice_payment_unresolved: 1 } },
+        { year: 2026, insideKnowledge: true, unpaid: 3, partlyPaid: 0, paid: 0, cancelled: 1, advance: 0, contacts: 1, notPlanned: { open_invoice_payment_unresolved: 1 } },
       ]);
       const visible = result.out + result.err + JSON.stringify(json);
       for (const secret of SECRETS) expect(visible, secret).not.toContain(secret);
@@ -184,7 +184,7 @@ describe('the invoice mapping on the command line', () => {
       const totals = join(work, 'totals-secret', 'totals.csv');
       const result = await run2026(['--bank-mapping', bankFile, '--invoice-mapping', file, '--totals', totals]);
       expect(result).toMatchObject({ code: 0, err: '' });
-      expect(result.out).toMatch(/^ {4}2026: 4 invoices planned \(3 unpaid, 0 partly paid, 1 paid\), 1 contacts; not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 5 invoices planned \(3 unpaid, 0 partly paid, 1 paid, 1 cancelled; 0 advance invoices among them\), 1 contacts; not planned: /m);
       const csv = await readFile(totals, 'utf8');
       expect(csv).toContain('# open_invoices_planned_not_applied');
       expect(csv).toContain('AT:ea.revenue_services;AT:vat.standard');
@@ -266,7 +266,7 @@ describe('the invoice mapping on the command line', () => {
       const result = await run2025(['--invoice-mapping', template]);
       expect(result).toMatchObject({ code: 0, err: '' });
       expect(result.out).toContain('open_year_outside_knowledge [flagged] year: 1');
-      expect(result.out).toMatch(/^ {4}2025: 0 invoices planned \(0 unpaid, 0 partly paid, 0 paid\), 0 contacts; not planned: open_year_outside_knowledge \d+$/m);
+      expect(result.out).toMatch(/^ {4}2025: 0 invoices planned \(0 unpaid, 0 partly paid, 0 paid, 0 cancelled; 0 advance invoices among them\), 0 contacts; not planned: open_year_outside_knowledge \d+$/m);
       expect(result.out).toContain('document_in_open_year [skipped] invoice:');
     });
   });

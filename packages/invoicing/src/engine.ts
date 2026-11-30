@@ -349,6 +349,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     contactId: document.contactId,
     contactName: document.contactSnapshot?.name ?? contact?.name ?? document.buyerAddress?.split('\n')[0] ?? '',
     origin: document.origin,
+    importedAs: document.importedAs,
     buyerAddress: document.buyerAddress,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,

@@ -10,18 +10,49 @@
  * profile are not snapshotted, because what was printed is the file and the file only; the buyer's address as printed is kept
  * as text. Everything after the import is the ordinary machinery: the status follows the posted payments (database triggers),
  * the document is frozen, it can be paid, refunded, sent, downloaded and cancelled, and it cannot be reopened.
+ *
+ * `invoice.import_cancellation` brings in the cancellation document that the other system issued for such an invoice, the same way: an
+ * ISSUED document of type `cancellation` and origin `import`, the number as given, the original PDF, no snapshot, nothing rendered. It is
+ * linked to the invoice, which becomes `cancelled` by the mechanism MARIE's own cancellation uses. An invoice can also be marked as an
+ * advance invoice of the other system (`importedAs`); nothing else differs for it.
  */
-import { defineCommand, divideRounded, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { defineCommand, divideRounded, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { DEFAULT_MAX_FILE_BYTES, FILE_STORE, base64Length, checkUpload, decodeBase64, sanitizeFileName, sha256Hex } from '@marie/files';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { requireContact, todayOf } from './engine.js';
+import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_STORE, UNITS, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
-import { id, isoDate } from './schemas.js';
+import { DOCUMENT_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
+import { documentOutput, id, isoDate } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
+
+/** The original file: the bytes as they are, a PDF only, retention as for an issued invoice (the date of the record, else the day of the import). */
+async function storeOriginalPdf(
+  context: HandlerContext,
+  module: ReturnType<CountryRegistry['get']>,
+  args: { readonly pdfBase64: string | undefined; readonly relatesTo: string; readonly fileName: string; readonly maxFileBytes: number },
+): Promise<{ pdf: ImportedInvoiceInput['pdf']; retentionBasis: 'record_date' | 'capture_date' | null; retentionExpired: boolean }> {
+  if (args.pdfBase64 === undefined) return { pdf: null, retentionBasis: null, retentionExpired: false };
+  const bytes = decodeBase64(args.pdfBase64, args.maxFileBytes);
+  const mimeType = checkUpload(bytes, { maxBytes: args.maxFileBytes });
+  if (mimeType !== 'application/pdf') throw new InvoicingError('invalid_input', 'The original file of an invoice must be a PDF.');
+  let until: string;
+  let retentionBasis: 'record_date' | 'capture_date';
+  try {
+    until = module.retention.retainUntil('issued_invoice', args.relatesTo);
+    retentionBasis = 'record_date';
+  } catch (error) {
+    // Never invent a rule: where the module cannot answer, the file keeps what an invoice issued today would get.
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    until = module.retention.retainUntil('issued_invoice', todayOf(context));
+    retentionBasis = 'capture_date';
+  }
+  const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+  const pdf = { sha256: blob.sha256, size: blob.size, mimeType, originalName: sanitizeFileName(args.fileName), storageKey: blob.storageKey, retainUntil: until };
+  return { pdf, retentionBasis, retentionExpired: until < todayOf(context) };
+}
 
 export interface InvoiceImportOptions {
   /** Largest original file accepted for an imported invoice, in bytes. Default 20 MB. */
@@ -60,7 +91,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         "MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. " +
         'Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). ' +
         'Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; ' +
-        'a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict).',
+        'a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). ' +
+        'importedAs: "advance_invoice" marks an invoice that the other system issued as an advance invoice (kept and shown, nothing else differs). The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation.',
       input: z.object({
         runId: id.optional(),
         sourceSystem: name,
@@ -86,6 +118,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         relatesTo: isoDate,
         /** The original PDF, base64. */
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
+        /** `advance_invoice` when the other system issued it as an advance invoice; absent for an ordinary invoice. It is kept and shown; nothing else differs. */
+        importedAs: z.enum(['advance_invoice']).optional(),
       }),
       output: z.object({
         id,
@@ -176,30 +210,12 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         }
         const totals: DocumentTotals = { net, tax, gross: net + tax, byRate: [...groups.values()] };
 
-        // The original file: the bytes as they are, a PDF only, retention as for an issued invoice (the date of the record, else the day of the import).
-        let pdf: ImportedInvoiceInput['pdf'] = null;
-        let retentionBasis: 'record_date' | 'capture_date' | null = null;
-        let retentionExpired = false;
-        if (input.pdfBase64 !== undefined) {
-          const bytes = decodeBase64(input.pdfBase64, maxFileBytes);
-          const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
-          if (mimeType !== 'application/pdf') throw new InvoicingError('invalid_input', 'The original file of an invoice must be a PDF.');
-          let until: string;
-          try {
-            until = module.retention.retainUntil('issued_invoice', input.relatesTo);
-            retentionBasis = 'record_date';
-          } catch (error) {
-            // Never invent a rule: where the module cannot answer, the file keeps what an invoice issued today would get.
-            if (!(error instanceof OutsideKnowledgeError)) throw error;
-            until = module.retention.retainUntil('issued_invoice', todayOf(context));
-            retentionBasis = 'capture_date';
-          }
-          retentionExpired = until < todayOf(context);
-          const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
-          pdf = { sha256: blob.sha256, size: blob.size, mimeType, originalName: sanitizeFileName(`invoice-${input.number}.pdf`), storageKey: blob.storageKey, retainUntil: until };
-        }
+        const stored = await storeOriginalPdf(context, module, { pdfBase64: input.pdfBase64, relatesTo: input.relatesTo, fileName: `invoice-${input.number}.pdf`, maxFileBytes });
+        const { pdf, retentionBasis, retentionExpired } = stored;
 
         const document = await documents.importIssued({
+          type: 'invoice',
+          importedAs: input.importedAs ?? null,
           number: input.number,
           contactId: input.contactId,
           buyerAddress: input.buyerAddress,
@@ -242,6 +258,137 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
 
   registry.register(
     defineCommand({
+      name: 'invoice.import_cancellation',
+      description:
+        'Bring in a cancellation document that another system issued for an invoice that was brought in with invoice.import_issued. It becomes an ISSUED document of type cancellation and origin import: ' +
+        "the number of the other system exactly as it is (nothing is taken from MARIE's cancellation sequence), the issue date, the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice), " +
+        "and the contact, the buyer's address as printed, the lines and the totals of the invoice, negated the way MARIE's own cancellation documents carry them. MARIE does not render it, takes no snapshot and writes no e-invoice data; " +
+        "MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. The cancellation is linked to the invoice (relation cancels), which becomes cancelled. " +
+        'It works for an imported invoice without a contact (unlike invoice.cancel, which renders a document of MARIE). ' +
+        'Refused: the invoice was not imported (not_imported), has payments (has_payments; pay back or reverse them first), is cancelled already (already_cancelled), is not issued (wrong_status), ' +
+        'the issue date is before the invoice date (invalid_input), the number belongs to another cancellation document (number_conflict). ' +
+        'The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing and answers created: false.',
+      input: z.object({
+        runId: id.optional(),
+        sourceSystem: name,
+        sourceKind: name,
+        /** The id of the cancellation record in the source (not the invoice's). */
+        sourceId: z.string().min(1).max(200),
+        /** The invoice in MARIE that the cancellation cancels: an invoice of origin import. */
+        invoiceId: id,
+        number: z.string().trim().min(1).max(100),
+        issueDate: isoDate,
+        /** The language of the original is not known to MARIE: German unless the caller says otherwise. */
+        language: z.enum(['de-AT', 'en']).default('de-AT'),
+        headerText: z.string().trim().min(1).max(2000).nullable().default(null),
+        footerText: z.string().trim().min(1).max(2000).nullable().default(null),
+        /** The date the record relates to, for the retention period: the latest of the invoice date and its payments. Default: the issue date. */
+        relatesTo: isoDate.optional(),
+        /** The original PDF, base64. */
+        pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
+      }),
+      output: z.object({
+        cancellation: documentOutput,
+        original: documentOutput,
+        /** False when the source record was imported before. */
+        created: z.boolean(),
+      }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      auditInput: (input) => {
+        const { pdfBase64, ...rest } = input;
+        const bytes = pdfBase64 === undefined ? undefined : Buffer.from(pdfBase64, 'base64');
+        return { ...rest, pdf: bytes === undefined ? null : { size: bytes.length, sha256: sha256Hex(bytes) } };
+      },
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const existing = await imports.findReference(input);
+        if (existing !== undefined) {
+          const found = await documents.get(existing.targetId);
+          if (found === undefined || found.type !== 'cancellation') throw new InvoicingError('not_found', 'The document of this reference does not exist.');
+          const link = found.links.find((entry) => entry.relation === 'cancels' && entry.fromDocumentId === found.id);
+          if (link === undefined) throw new InvoicingError('not_found', 'The cancellation of this reference is not linked to an invoice.');
+          return { cancellation: await toDocumentOutput(context, found), original: await toDocumentOutput(context, await requireDocument(context, link.toDocumentId)), created: false };
+        }
+        const original = await requireDocument(context, input.invoiceId, { forUpdate: true });
+        if (original.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only an invoice can be cancelled.');
+        if (original.origin !== 'import') {
+          throw new InvoicingError('not_imported', 'This invoice was issued by MARIE. A cancellation document issued in another system can only cancel an invoice that was issued in another system; cancel this one with invoice.cancel.');
+        }
+        if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
+        if (original.status === 'draft' || original.status === 'reopened') throw new InvoicingError('wrong_status', 'Only an issued invoice can be cancelled.');
+        const live = original.payments.filter((payment) => payment.state !== 'reversed');
+        if (live.some((payment) => payment.state === 'draft') || live.reduce((sum, payment) => sum + payment.amount, 0) !== 0) {
+          throw new InvoicingError(
+            'has_payments',
+            'Payments are recorded on this invoice. Pay back what was paid in full (invoice.record_refund, then post it), or reverse the posted payment entries (journal.reverse) or discard the draft ones (journal.draft.discard) first; then bring in the cancellation.',
+          );
+        }
+        if (original.status !== 'issued') throw new InvoicingError('wrong_status', 'Only an issued invoice can be cancelled.');
+        if (original.number === null) throw new InvoicingError('nothing_to_cancel', 'The invoice has no number.');
+        if (input.issueDate < original.issueDate) throw new InvoicingError('invalid_input', 'The cancellation is dated before the invoice it cancels.');
+        if ((await documents.cancellationsByNumber([input.number])).length > 0) {
+          throw new InvoicingError('number_conflict', 'A cancellation document with this number exists already. Nothing was imported.');
+        }
+        const module = countries.get((await organizationOf(context)).country);
+        // Lines and totals the way MARIE's own cancellation documents carry them: the invoice's, negated.
+        const lines: DocumentLineRecord[] = original.lines.map((line) => ({
+          ...line,
+          quantityMilli: -line.quantityMilli,
+          discountAmount: line.discountAmount === null ? null : -line.discountAmount,
+          discountNet: -line.discountNet,
+          net: -line.net,
+          tax: -line.tax,
+          gross: -line.gross,
+        }));
+        const totals: DocumentTotals = {
+          net: -original.totals.net,
+          tax: -original.totals.tax,
+          gross: -original.totals.gross,
+          byRate: original.totals.byRate.map((rate) => ({ ...rate, net: -rate.net, tax: -rate.tax })),
+        };
+        const { pdf } = await storeOriginalPdf(context, module, { pdfBase64: input.pdfBase64, relatesTo: input.relatesTo ?? input.issueDate, fileName: `cancellation-${input.number}.pdf`, maxFileBytes });
+        const document = await documents.importIssued({
+          type: 'cancellation',
+          importedAs: null,
+          number: input.number,
+          contactId: original.contactId,
+          buyerAddress: original.buyerAddress,
+          issueDate: input.issueDate,
+          serviceFrom: original.serviceFrom,
+          serviceTo: original.serviceTo,
+          dueDate: null,
+          currency: original.currency,
+          language: input.language,
+          headerText: input.headerText,
+          footerText: input.footerText,
+          totals,
+          lines,
+          pdf,
+        });
+        await imports.addReference({
+          sourceSystem: input.sourceSystem,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          sourceNumber: input.number,
+          sourceFingerprint: null,
+          targetType: 'document',
+          targetId: document.id,
+          importRunId: input.runId ?? null,
+        });
+        await documents.linkCancellation(document.id, original.id);
+        return {
+          cancellation: await toDocumentOutput(context, await requireDocument(context, document.id)),
+          original: await toDocumentOutput(context, await requireDocument(context, original.id)),
+          created: true,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'invoice.find_by_number',
       description:
         'Read only: which of these invoice numbers exist already, whatever their origin, with the id of the invoice, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. ' +
@@ -262,6 +409,43 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
       handler: async (input, context) => {
         const imports = context.tx.get(IMPORT_STORE);
         const hits = await context.tx.get(DOCUMENT_STORE).invoicesByNumber(input.numbers);
+        const found = [];
+        for (const hit of hits) {
+          const reference = await imports.findReferenceByTarget({ targetType: 'document', targetId: hit.id });
+          found.push({
+            number: hit.number,
+            id: hit.id,
+            origin: hit.origin,
+            reference: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind, sourceId: reference.sourceId },
+          });
+        }
+        return { found };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.find_cancellation_by_number',
+      description:
+        'Read only: which of these cancellation document numbers exist already, whatever their origin, with the id of the cancellation document, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. ' +
+        'Used to check the numbers of cancellation documents that are about to be imported against the ones that exist.',
+      input: z.object({ numbers: z.array(z.string().min(1).max(100)).min(1).max(1000) }),
+      output: z.object({
+        found: z.array(
+          z.object({
+            number: z.string(),
+            id,
+            origin: z.enum(['marie', 'import']),
+            reference: z.object({ sourceSystem: z.string(), sourceKind: z.string(), sourceId: z.string() }).nullable(),
+          }),
+        ),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const hits = await context.tx.get(DOCUMENT_STORE).cancellationsByNumber(input.numbers);
         const found = [];
         for (const hit of hits) {
           const reference = await imports.findReferenceByTarget({ targetType: 'document', targetId: hit.id });

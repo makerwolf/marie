@@ -55,16 +55,21 @@ export interface AppliedOpenInvoiceYear {
   readonly year: number;
   /** `invoice.import_issued` made them (`created`) or an earlier run did (`existing`). */
   readonly invoices: Created;
-  /** What the planned invoices are now: not paid (issued), partly paid, paid, or otherwise (cancelled or changed by a person). */
+  /** The cancellation documents of the cancelled pairs: `invoice.import_cancellation` made them (`created`) or an earlier run did (`existing`). */
+  readonly cancellations: Created;
+  /** What the planned invoices are now: not paid (issued), partly paid, paid, cancelled (expected for the invoices of the pairs), or otherwise (changed by a person). */
   readonly unpaid: number;
   readonly partlyPaid: number;
   readonly paid: number;
+  readonly cancelled: number;
   readonly other: number;
   /** Planned payments that are posted now. */
   readonly paymentsBooked: number;
   /** Invoices that have no original PDF in MARIE. */
   readonly withoutFile: number;
-  /** Refusals of commands for invoices and payments of this year, by `rejected:<code>`. */
+  /** Cancellation documents that have no original PDF in MARIE. */
+  readonly cancellationsWithoutFile: number;
+  /** Refusals of commands for invoices, cancellation documents and payments of this year, by `rejected:<code>`. */
   readonly refused: Readonly<Record<string, number>>;
 }
 
@@ -81,6 +86,8 @@ export interface AppliedOpenInvoices {
   readonly stopped: boolean;
   readonly years: readonly AppliedOpenInvoiceYear[];
   readonly sequence: SequenceOutcome;
+  /** The same for the cancellation number series of MARIE, with the cancellation number formats of the old system. */
+  readonly cancellationSequence: SequenceOutcome;
 }
 
 export interface AppliedSummary {
@@ -134,7 +141,7 @@ export interface ImportReport {
      */
     readonly openInvoiceYearPlans?: readonly OpenInvoiceYearPlan[];
     /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
-    readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number };
+    readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -171,7 +178,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       years: plan.years,
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
-      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length } }),
+      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
@@ -218,10 +225,10 @@ export function formatReport(report: ImportReport): string {
     for (const year of planned.openInvoiceYearPlans) {
       const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
       lines.push(
-        `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
+        `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid + year.cancelled} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid, ${year.cancelled} cancelled; ${year.advance} advance invoices among them), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
       );
     }
-    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}`);
+    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');
@@ -260,11 +267,11 @@ export function formatReport(report: ImportReport): string {
       for (const year of invoices.years) {
         const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
         lines.push(
-          `    ${year.year}: ${year.invoices.created} invoices created, ${year.invoices.existing} already there; now ${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
-            `; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
+          `    ${year.year}: ${year.invoices.created} invoices created, ${year.invoices.existing} already there; now ${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid${year.cancelled > 0 ? `, ${year.cancelled} cancelled` : ''}${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
+            `; cancelled pairs: ${year.cancellations.created} created, ${year.cancellations.existing} already there, ${year.cancellationsWithoutFile} cancellations without a file; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
         );
       }
-      lines.push(`    number series: ${invoices.sequence}`);
+      lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}`);
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }

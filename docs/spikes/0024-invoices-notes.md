@@ -235,6 +235,15 @@ Owners and members hold all of them; the read-only accountant holds `contacts:re
 - `invoice.cancel {id, reason?, issueDate?, acknowledgedWarnings[]}` returns `{cancellation, original}`. Errors:
   `has_payments` (message explains the order: `journal.reverse` for posted entries or `journal.draft.discard` for drafts, then
   cancel), `already_cancelled`, `wrong_status`.
+- `invoice.import_issued {runId?, sourceSystem, sourceKind, sourceId, number, contactId | null, buyerAddress | null, issueDate, serviceFrom,
+  serviceTo, dueDate | null, currency, language?, headerText | null, footerText | null, lines[], totals, relatesTo, pdfBase64?,
+  importedAs?: "advance_invoice"}` (scope `import:write`) returns `{id, created, number, status, fileStored, fileShared,
+  retentionBasis, retentionExpired}`; `importedAs` is returned on the document as `importedAs: "advance_invoice" | null`.
+- `invoice.import_cancellation {runId?, sourceSystem, sourceKind, sourceId, invoiceId, number (max 100), issueDate, language? (default
+  de-AT), headerText? | null, footerText? | null, relatesTo? (default issueDate), pdfBase64?}` (scope `import:write`, risk
+  `irreversible`) returns `{cancellation, original, created}` (two documents, as `invoice.cancel` does). Errors: `not_imported`,
+  `has_payments`, `already_cancelled`, `wrong_status`, `invalid_input` (dated before the invoice, or not a PDF), `number_conflict`,
+  `not_found`, `nothing_to_cancel`.
 - `invoice.record_payment {id, paymentDate, amount (gross minor units), account: bank|cash}` returns `{document, payment,
   entry (draft), warnings[]}`. Then `journal.post {id: entry.id}`. Errors: `overpayment`, `wrong_status`, `period_filed`
   (message names the submitted period and says to start a correction with `vat_return.start_correction`), plus the posting
@@ -272,7 +281,7 @@ The snapshots are `null` on a draft. Money is integer minor units; dates are `YY
 `invalid_line`, `tax_code_not_allowed` (the message says why, including the resolver's "no verified rule" reason),
 `profile_missing`, `validation_failed`, `warnings_not_acknowledged`, `render_failed`, `number_sequence_invalid`,
 `number_conflict`, `has_payments`, `already_cancelled`, `nothing_to_cancel`, `overpayment`, `invalid_payment`, `period_filed`,
-`foreign_currency_unsupported`, `outside_knowledge` (a date outside the module's years), `file_not_found`, `imported_document` (an invoice issued in another system cannot be reopened), `imported_without_contact` (it has no contact, so no cancellation document can be made for it).
+`foreign_currency_unsupported`, `outside_knowledge` (a date outside the module's years), `file_not_found`, `imported_document` (an invoice issued in another system cannot be reopened), `imported_without_contact` (it has no contact, so no cancellation document can be made for it). `not_imported` (a cancellation document issued in another system can only cancel an imported invoice).
 
 ### What a held `invoice.issue` shows a human
 
@@ -411,3 +420,44 @@ rules 63 to 72) brings one in as an **issued invoice of origin `import`**:
   episode, `origin` and optional snapshots on revisions, an external reference
   may point at a document and an imported document cannot commit without it.
   Tests: `packages/db/src/invoice-import.db.test.ts`.
+
+## Update 2026-11-30: cancellations and advance invoices issued in another system (ADR-0022, section 3)
+
+An invoice that the old system issued and then cancelled before the switch comes in with its cancellation document, so that the
+invoice is `cancelled` in MARIE as it was there, and a cancellation number of the old system is not given out again.
+
+**`invoice.import_cancellation`** (scope `import:write`, risk `irreversible`) brings in a cancellation document that the other
+system issued for an invoice that came in with `invoice.import_issued`:
+
+- It makes an **issued document of type `cancellation` and origin `import`**: the number as given (nothing from MARIE's
+  cancellation sequence, up to 100 characters), the issue date, the **original PDF** stored write-once with the retention of an issued
+  invoice (as for an imported invoice; no PDF is allowed), no snapshot, nothing rendered, no e-invoice data, and MARIE's own check for
+  issuing is not run. Contact, the buyer's address as printed, service period and currency are copied from the invoice; lines and totals
+  are the invoice's, negated, the way MARIE's own cancellation documents carry them. Revision 1 exists when the file does.
+- It is linked to the invoice with `cancels` and the invoice becomes `cancelled` by the mechanism that exists (the link trigger).
+  Because MARIE renders nothing, it works for an imported invoice **without a contact**, unlike `invoice.cancel`.
+- The external reference (target type `document`) is written in the same transaction; a second call for the same source record changes
+  nothing and answers `created: false` with the same two documents.
+- Refused (`code`): `not_imported` (the invoice was issued by MARIE: use `invoice.cancel`), `has_payments` (payments that do not net to
+  zero, or a draft payment; as for `invoice.cancel`), `already_cancelled`, `wrong_status` (not an invoice, or not issued), `invalid_input`
+  (the issue date is before the invoice's, or the file is not a PDF), `number_conflict` (another cancellation document has the number).
+- Database rules (migration `0029_import_cancellation.sql`): origin `import` is allowed for `cancellation` as well; an imported
+  cancellation cannot commit without its link to an invoice, and the link guard allows it only for an imported invoice
+  (`marie:not_imported`); the cancellation number is unique among cancellation documents whatever the origin
+  (`document_cancellation_number_unique`), and MARIE's own cancellation sequence refuses a number an imported cancellation has
+  (`number_conflict`); it is frozen like any issued document and cannot be reopened. Rules for documents MARIE issues itself are
+  unchanged (the migration test applies it on a database with documents in place).
+- MARIE's own `invoice.cancel` of an imported invoice stays as it was: it issues a document of origin `marie` with its own number.
+- `invoice.find_cancellation_by_number {numbers}` (scope `invoices:read`, risk `read`) is the lookup of `invoice.find_by_number` for cancellation documents: number, id, origin and the external reference it was imported from. The import of sevdesk checks the planned cancellation numbers with it before it writes anything (docs/spikes/0017-import-sevdesk-notes.md, rule 86).
+
+**Advance invoices.** `invoice.import_issued` takes `importedAs: "advance_invoice"` (absent for an ordinary invoice). It is stored in
+`document.imported_as` (only for origin `import` and type `invoice`; it never changes) and returned on the invoice as
+`importedAs: "advance_invoice" | null`. Nothing else differs: payments are booked as for any invoice, the second call changes nothing.
+The invoice page shows "Anzahlungsrechnung" / "advance invoice"; an imported cancellation document and an imported invoice cancelled
+there are shown as issued in another system, with the original PDF and without the actions that are refused (payment, cancelling,
+copying, reopening).
+
+**What is not claimed.** MARIE runs no legal check on these documents: it does not verify that the cancellation matches the invoice
+beyond what is stored (the amounts are the invoice's), that the other system's numbering or wording meets a country's rules, or that an
+advance invoice was treated correctly for VAT there. The marker is a record of what the other system called the document, nothing more.
+Nothing here was reviewed by a tax advisor. Tests: `packages/db/src/invoice-import.db.test.ts`, `packages/web/src/features/invoices/imported.test.tsx`.

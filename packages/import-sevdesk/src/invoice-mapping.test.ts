@@ -230,7 +230,6 @@ describe('the candidates, before any mapping', () => {
     expect(holds).toMatchObject({
       '8004': 'open_invoice_cancelled',
       '8005': 'open_invoice_cancellation',
-      '8006': 'open_invoice_advance_or_final',
       '8011': 'open_invoice_payment_unresolved',
       '8013': 'open_invoice_payment_opposite',
       '8016': 'open_invoice_number_missing',
@@ -239,7 +238,7 @@ describe('the candidates, before any mapping', () => {
       '8021': 'open_invoice_partly_paid_before_boundary',
     });
     // 8012 is held by its bank account only when the mapping is applied; the others have nothing against them
-    for (const id of ['8001', '8002', '8003', '8007', '8008', '8009', '8010', '8012', '8014', '8015', '8019', '8022']) expect(holds[id], id).toBeNull();
+    for (const id of ['8001', '8002', '8003', '8006', '8007', '8008', '8009', '8010', '8012', '8014', '8015', '8019', '8022']) expect(holds[id], id).toBeNull();
   });
 
   it('are not made for what is imported as closed (a document paid in full in a closed year), a draft, a foreign currency or a document after the cut-over', () => {
@@ -303,7 +302,21 @@ describe('each state and each reason, on single-rule exports', () => {
     expect(plan.openInvoiceYearPlans[0]).toMatchObject({ partlyPaid: 2 });
   });
 
-  it('a cancellation invoice (SR) and the invoice it cancels: open_invoice_cancellation, open_invoice_cancelled', () => {
+  it('a pair that the old system marks paid without a payment (status 1000, no link, paid amount 0, no pay date) is planned; with a pay date it is not', () => {
+    const plan = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2026-02-01', status: '1000', positions: [ONE] });
+        b.invoice({ id: 2, date: '2026-03-02', status: '1000', type: 'SR', origin: 1, positions: [{ rate: 20, net: -10000 }] });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['1:cancelled'], left: {} });
+    expect(plan.openInvoices[0]).toMatchObject({ payments: [], paidTotal: 0 });
+    // an ordinary invoice with the paid status and no link is still a payment without a link
+    const ordinary = applied(single((b) => b.invoice({ id: 1, date: '2026-02-01', status: '1000', positions: [ONE] })));
+    expect(only(ordinary).planned).toEqual([]);
+  });
+
+  it('a cancellation invoice (SR) and the invoice it cancels are planned as one pair; a draft cancellation does not cancel', () => {
     const plan = applied(
       single((b) => {
         b.invoice({ id: 1, date: '2026-02-01', status: '200', positions: [ONE] });
@@ -311,8 +324,7 @@ describe('each state and each reason, on single-rule exports', () => {
         b.invoice({ id: 3, date: '2026-02-03', status: '200', positions: [ONE] });
       }),
     );
-    expect(only(plan)).toEqual({ planned: ['3:unpaid'], left: { open_invoice_cancellation: 1, open_invoice_cancelled: 1 } });
-    // a draft cancellation does not cancel
+    expect(only(plan)).toEqual({ planned: ['1:cancelled', '3:unpaid'], left: {} });
     const draft = applied(
       single((b) => {
         b.invoice({ id: 1, date: '2026-02-01', status: '200', positions: [ONE] });
@@ -322,15 +334,19 @@ describe('each state and each reason, on single-rule exports', () => {
     expect(only(draft).planned).toEqual(['1:unpaid']);
   });
 
-  it('advance, partial and final invoices, and any other type or none: open_invoice_advance_or_final, open_invoice_type_unsupported', () => {
+  it('an advance invoice (AR) is planned like a regular one and flagged; partial and final invoices, and any other type or none, are not planned', () => {
     const plan = applied(
       single((b) => {
-        for (const [id, type] of [[1, 'AR'], [2, 'TR'], [3, 'ER']] as const) b.invoice({ id, date: '2026-02-01', status: '200', type, positions: [ONE] });
+        b.invoice({ id: 1, date: '2026-02-01', status: '200', type: 'AR', positions: [ONE] });
+        for (const [id, type] of [[2, 'TR'], [3, 'ER']] as const) b.invoice({ id, date: '2026-02-01', status: '200', type, positions: [ONE] });
         b.invoice({ id: 4, date: '2026-02-01', status: '200', type: 'WKR', positions: [ONE] });
         b.invoice({ id: 5, date: '2026-02-01', status: '200', positions: [ONE], extra: { invoiceType: undefined } });
       }),
     );
-    expect(only(plan)).toEqual({ planned: [], left: { open_invoice_advance_or_final: 3, open_invoice_type_unsupported: 2 } });
+    expect(only(plan)).toEqual({ planned: ['1:unpaid'], left: { open_invoice_advance_or_final: 2, open_invoice_type_unsupported: 2 } });
+    expect(plan.openInvoices[0]).toMatchObject({ sourceType: 'advance', cancellation: null });
+    expect(plan.openInvoiceYearPlans[0]).toMatchObject({ advance: 1, unpaid: 1 });
+    expect(count(plan, 'open_invoice_advance', 'invoice')).toBe(1);
   });
 
   it('a negative total or a negative position, and a total of zero', () => {
@@ -354,7 +370,7 @@ describe('each state and each reason, on single-rule exports', () => {
         b.invoice({ id: 4, date: '2026-02-04', status: '200', number: 'RE-2', positions: [ONE] });
         // the twin of a number that is held back for another reason does not make a duplicate
         b.invoice({ id: 5, date: '2026-02-05', status: '200', number: 'RE-3', positions: [ONE] });
-        b.invoice({ id: 6, date: '2026-02-06', status: '200', number: 'RE-3', type: 'AR', positions: [ONE] });
+        b.invoice({ id: 6, date: '2026-02-06', status: '200', number: 'RE-3', type: 'TR', positions: [ONE] });
       }),
     );
     expect(only(plan)).toEqual({ planned: ['4:unpaid', '5:unpaid'], left: { open_invoice_advance_or_final: 1, open_invoice_number_duplicate: 2, open_invoice_number_missing: 1 } });
@@ -456,7 +472,7 @@ describe('each state and each reason, on single-rule exports', () => {
     expect(count(plan, 'open_invoice_unit_assumed', 'invoice')).toBe(6);
     expect(count(plan, 'open_invoice_number_unparsable', 'invoice')).toBe(1);
     // the flags are raised for planned invoices only
-    const held = applied(single((b) => b.invoice({ id: 1, date: '2026-02-01', status: '200', file: null, type: 'AR', contact: null, positions: [ONE] })));
+    const held = applied(single((b) => b.invoice({ id: 1, date: '2026-02-01', status: '200', file: null, type: 'TR', contact: null, positions: [ONE] })));
     for (const reason of ['file_not_in_export', 'open_invoice_contact_missing', 'open_invoice_unit_assumed']) expect(count(held, reason), reason).toBe(0);
   });
 
@@ -464,6 +480,253 @@ describe('each state and each reason, on single-rule exports', () => {
     const plan = applied(single((b) => b.invoice({ id: 1, date: '2026-02-01', status: '200', positions: [ONE], extra: { headText: 'x'.repeat(2500) } })));
     expect(plan.openInvoices[0]?.headerText).toHaveLength(2000);
     expect(count(plan, 'field_truncated', 'invoice')).toBe(1);
+  });
+});
+
+describe('cancellation pairs: a cancellation invoice (SR) and the invoice it cancels', () => {
+  /** A cancellation invoice that names `origin` and, by default, negates the invoice ONE. */
+  const sr = (b: ExportBuilder, id: number, origin: number | undefined, over: { date?: string; number?: string | null; net?: number; status?: string; file?: null; extra?: Record<string, unknown> } = {}): void => {
+    b.invoice({
+      id,
+      date: over.date ?? '2026-03-01',
+      status: over.status ?? '200',
+      type: 'SR',
+      number: over.number === undefined ? `ST-2026-${String(id).padStart(4, '0')}` : over.number,
+      ...(origin !== undefined && { origin }),
+      positions: [{ rate: 20, net: over.net ?? -10000 }],
+      ...(over.file === null && { file: null }),
+      ...(over.extra !== undefined && { extra: over.extra }),
+    });
+  };
+  const invoice = (b: ExportBuilder, id: number, over: { date?: string; number?: string | null; status?: string; type?: string } = {}): void => {
+    b.invoice({ id, date: over.date ?? '2026-02-01', status: over.status ?? '200', number: over.number === undefined ? `RE-2026-${String(id).padStart(4, '0')}` : over.number, ...(over.type !== undefined && { type: over.type }), positions: [ONE] });
+  };
+  /** A country that knows the closed year before the open one, with output codes that are valid there. */
+  const wide = { ...toy({ from: '2025-01-01' }), taxCodes: () => toy().taxCodes('2026-06-30') };
+  const NOT_PLANNED = { open_invoice_cancellation: 1, open_invoice_cancelled: 1 };
+
+  it('are planned as the cancelled invoice in the state cancelled, with the cancellation (number, date, PDF) and no payments; the cancellation invoice is not an invoice of its own and not left for later', () => {
+    // 2 has the status of the real export (paid), no payment link and no paid amount
+    const plan = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { status: '1000', number: 'ST-0007', date: '2026-02-10' });
+        invoice(b, 3, { date: '2026-02-11' });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['1:cancelled', '3:unpaid'], left: {} });
+    expect(plan.openInvoices[0]).toMatchObject({
+      sourceId: '1',
+      state: 'cancelled',
+      sourceType: 'regular',
+      cancellation: { sourceId: '2', number: 'ST-0007', date: '2026-02-10', fileName: 'invoice-2.pdf' },
+      payments: [],
+      paidTotal: 0,
+      grossTotal: 12000,
+      relatesTo: '2026-02-10',
+    });
+    expect(plan.openInvoices[1]).toMatchObject({ state: 'unpaid', cancellation: null });
+    expect(plan.openInvoiceYearPlans[0]).toMatchObject({ unpaid: 1, cancelled: 1, partlyPaid: 0, paid: 0, advance: 0 });
+    // the cancellation invoice has no lines of its own in the plan: its position is no combination
+    expect(invoiceCombinations(plan, toy())).toEqual([expect.objectContaining({ rateBp: 2000, positions: 2 })]);
+    expect(plan.problems.filter((problem) => problem.reason.startsWith('open_invoice_cancel'))).toEqual([]);
+    // numbers of the planned cancellations: their own formats, the formats of the invoices are not changed
+    expect(plan.cancellationNumberFormats).toEqual([{ prefix: 'ST-', suffix: '', width: 4, all: 1, highestAll: 'ST-0007', highestAllCounter: 7, planned: 1, highestPlanned: 'ST-0007', highestPlannedCounter: 7 }]);
+    expect(plan.invoiceNumberFormats.map((format) => [format.prefix, format.all, format.planned])).toEqual([['RE-2026-', 2, 2], ['ST-', 1, 0]]);
+  });
+
+  it('flag a PDF of the cancellation invoice that is missing and plan the pair without its file; a cancellation number without a counter is flagged, too', () => {
+    const plan = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { file: null, number: 'STORNO' });
+      }),
+    );
+    expect(only(plan).planned).toEqual(['1:cancelled']);
+    expect(plan.openInvoices[0]?.cancellation).toMatchObject({ sourceId: '2', number: 'STORNO', fileName: null });
+    expect(count(plan, 'file_not_in_export', 'file')).toBe(1);
+    expect(count(plan, 'open_invoice_number_unparsable', 'invoice')).toBe(1);
+    expect(plan.cancellationNumberFormats).toEqual([]);
+  });
+
+  it('across the boundary: an invoice of the closed year that is still unpaid, cancelled in the open year, is planned; where the country knows nothing of that year it is not', () => {
+    const build = (b: ExportBuilder): void => {
+      invoice(b, 1, { date: '2025-12-20', number: 'RE-2025-0301' });
+      sr(b, 2, 1, { date: '2026-01-15' });
+    };
+    const plan = single(build);
+    const result = applied(plan, wide);
+    expect(only(result)).toEqual({ planned: ['1:cancelled'], left: {} });
+    expect(result.openInvoices[0]).toMatchObject({ invoiceDate: '2025-12-20', planYear: 2026, cancellation: { date: '2026-01-15' } });
+    // the invoice of 2025 is outside what the country knows: the pair is not planned
+    expect(only(applied(plan))).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_origin_unusable: 1 } });
+  });
+
+  it('wholly in a closed year (the cancellation dated there): nothing to carry over, neither is planned, the cancellation says why', () => {
+    const plan = applied(
+      single((b) => {
+        invoice(b, 1, { date: '2025-06-01' });
+        sr(b, 2, 1, { date: '2025-07-01' });
+      }),
+      wide,
+    );
+    expect(only(plan)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_in_closed_year: 1 } });
+    expect(count(plan, 'open_invoice_cancellation_in_closed_year', 'invoice')).toBe(1);
+  });
+
+  it('with a payment on either document, in any year (a link in an open year, a link after the cut-over, a paid amount), are not planned: open_invoice_cancellation_with_payments', () => {
+    const paid = applied(
+      single((b) => {
+        invoice(b, 1, { status: '1000' });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 12000, date: '2026-03-10' });
+        sr(b, 2, 1);
+      }),
+    );
+    expect(only(paid)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_with_payments: 1 } });
+    const later = applied(
+      single((b) => {
+        invoice(b, 1, { status: '1000' });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 411, amount: 12000, date: '2026-12-10' });
+        sr(b, 2, 1);
+      }),
+    );
+    expect(only(later)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_with_payments: 1 } });
+    const amount = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { extra: { paidAmount: '-120.00' } });
+      }),
+    );
+    expect(only(amount)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_with_payments: 1 } });
+  });
+
+  it('that do not negate each other exactly, are dated before the invoice, or are two for one invoice, are not planned: open_invoice_cancellation_differs', () => {
+    const sums = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { net: -9000 });
+      }),
+    );
+    expect(only(sums)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_differs: 1 } });
+    const before = applied(
+      single((b) => {
+        invoice(b, 1, { date: '2026-03-01' });
+        sr(b, 2, 1, { date: '2026-02-01' });
+      }),
+    );
+    expect(only(before)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_differs: 1 } });
+    // the same day is fine
+    const same = applied(
+      single((b) => {
+        invoice(b, 1, { date: '2026-03-01' });
+        sr(b, 2, 1, { date: '2026-03-01' });
+      }),
+    );
+    expect(only(same).planned).toEqual(['1:cancelled']);
+    const twice = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1);
+        sr(b, 3, 1);
+      }),
+    );
+    expect(only(twice)).toEqual({ planned: [], left: { open_invoice_cancellation: 2, open_invoice_cancelled: 1, open_invoice_cancellation_differs: 2 } });
+    // a draft cancellation does not count as a second one
+    const draft = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1);
+        sr(b, 3, 1, { status: '100' });
+      }),
+    );
+    expect(only(draft).planned).toEqual(['1:cancelled']);
+  });
+
+  it('that name no invoice, one that is not in the export, one that is not a regular invoice, a draft, or one that is held for another reason, are not planned: open_invoice_cancellation_origin_unusable', () => {
+    const none = applied(single((b) => sr(b, 2, undefined)));
+    expect(only(none)).toEqual({ planned: [], left: { open_invoice_cancellation: 1, open_invoice_cancellation_origin_unusable: 1 } });
+    const missing = applied(single((b) => sr(b, 2, 999)));
+    expect(only(missing)).toEqual({ planned: [], left: { open_invoice_cancellation: 1, open_invoice_cancellation_origin_unusable: 1 } });
+    const advance = applied(
+      single((b) => {
+        invoice(b, 1, { type: 'AR' });
+        sr(b, 2, 1);
+      }),
+    );
+    expect(only(advance)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_origin_unusable: 1 } });
+    const draft = applied(
+      single((b) => {
+        invoice(b, 1, { status: '100' });
+        sr(b, 2, 1);
+      }),
+    );
+    expect(only(draft)).toEqual({ planned: [], left: { open_invoice_cancellation: 1, open_invoice_cancellation_origin_unusable: 1 } });
+    const held = applied(
+      single((b) => {
+        invoice(b, 1, { number: null });
+        sr(b, 2, 1);
+      }),
+    );
+    expect(only(held)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_cancellation_origin_unusable: 1 } });
+  });
+
+  it('are not planned when the cancellation has no number, or is dated on or after the cut-over (then it is nothing of the plan, the invoice keeps open_invoice_cancelled)', () => {
+    const number = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { number: null });
+      }),
+    );
+    expect(only(number)).toEqual({ planned: [], left: { ...NOT_PLANNED, open_invoice_number_missing: 1 } });
+    const after = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { date: '2026-12-05' });
+      }),
+    );
+    expect(only(after)).toEqual({ planned: [], left: { open_invoice_cancelled: 1 } });
+  });
+
+  it('with a number that two cancellations share: none of those pairs is planned (open_invoice_cancellation_number_duplicate); a twin that is not planned does not count', () => {
+    const plan = applied(
+      single((b) => {
+        invoice(b, 1);
+        sr(b, 2, 1, { number: 'ST-1' });
+        invoice(b, 3);
+        sr(b, 4, 3, { number: 'ST-1' });
+        invoice(b, 5);
+        sr(b, 6, 5, { number: 'ST-2' });
+        // a twin of ST-2 that is not planned for its own reason (its sums differ)
+        invoice(b, 7);
+        sr(b, 8, 7, { number: 'ST-2', net: -1000 });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['5:cancelled'], left: { open_invoice_cancellation: 3, open_invoice_cancelled: 3, open_invoice_cancellation_number_duplicate: 2, open_invoice_cancellation_differs: 1 } });
+    expect(plan.cancellationNumberFormats.map((format) => [format.prefix, format.all, format.planned, format.highestPlanned])).toEqual([['ST-', 4, 1, 'ST-2']]);
+  });
+
+  it('whose invoice shares its number with another invoice that would be planned: neither invoice is planned, the cancellation says the invoice is unusable', () => {
+    const plan = applied(
+      single((b) => {
+        invoice(b, 1, { number: 'RE-9' });
+        sr(b, 2, 1);
+        invoice(b, 3, { number: 'RE-9' });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: [], left: { open_invoice_cancellation: 1, open_invoice_number_duplicate: 2, open_invoice_cancellation_origin_unusable: 1 } });
+  });
+
+  it('are not planned, and say nothing, when no invoice mapping is applied', () => {
+    const plan = single((b) => {
+      invoice(b, 1);
+      sr(b, 2, 1);
+    });
+    expect(plan.openInvoices).toEqual([]);
+    expect(plan.openInvoiceCandidates.map((candidate) => [candidate.sourceId, candidate.hold, candidate.cancelledByCount])).toEqual([
+      ['1', 'open_invoice_cancelled', 1],
+      ['2', 'open_invoice_cancellation', 0],
+    ]);
+    expect(plan.problems.filter((problem) => problem.reason.startsWith('open_invoice'))).toEqual([]);
   });
 });
 
@@ -501,7 +764,7 @@ describe('the contacts', () => {
     const alone = applied(
       single((b) => {
         b.contact({ id: 40, name: 'Zzyzx Papier' });
-        b.invoice({ id: 1, date: '2026-02-01', status: '200', type: 'AR', contact: 40, positions: [ONE] });
+        b.invoice({ id: 1, date: '2026-02-01', status: '200', type: 'TR', contact: 40, positions: [ONE] });
         b.invoice({ id: 2, date: '2026-02-02', status: '200', contact: 33, positions: [ONE] });
       }),
     );
@@ -536,10 +799,13 @@ describe('the numbers', () => {
     const plan = applied(withBank(planOf(story())));
     const format = (prefix: string) => plan.invoiceNumberFormats.find((f) => f.prefix === prefix);
     // all: every invoice with a number, whatever became of it (a draft, a foreign currency and a document after the cut-over, too);
-    // planned: 8001, 8002, 8003, 8007, 8008, 8009, 8010 and 8022 (8012 is on an unmapped account, 8014 and 8015 share a number, 8019 is dated before what the country knows)
-    expect(format('RE-2026-')).toMatchObject({ suffix: '', width: 4, all: 20, highestAll: 'RE-2026-0025', highestAllCounter: 25, planned: 8, highestPlanned: 'RE-2026-0022', highestPlannedCounter: 22 });
+    // planned: 8001, 8002, 8003, 8004 (cancelled), 8006 (advance), 8007, 8008, 8009, 8010 and 8022 (8012 is on an unmapped account, 8014 and 8015 share a number, 8019 is dated before what the country knows)
+    expect(format('RE-2026-')).toMatchObject({ suffix: '', width: 4, all: 20, highestAll: 'RE-2026-0025', highestAllCounter: 25, planned: 10, highestPlanned: 'RE-2026-0022', highestPlannedCounter: 22 });
     expect(format('RE-2025-')).toMatchObject({ all: 3, highestAll: 'RE-2025-0301', highestAllCounter: 301, planned: 0, highestPlanned: null });
     expect(format('ST-2026-')).toMatchObject({ all: 1, highestAll: 'ST-2026-0001', planned: 0, highestPlanned: null, highestPlannedCounter: null });
+    // the cancellation numbers have their own formats; the cancellation 8005 is planned with 8004
+    expect(plan.cancellationNumberFormats).toEqual([{ prefix: 'ST-2026-', suffix: '', width: 4, all: 1, highestAll: 'ST-2026-0001', highestAllCounter: 1, planned: 1, highestPlanned: 'ST-2026-0001', highestPlannedCounter: 1 }]);
+    expect(withBank(planOf(story())).cancellationNumberFormats[0]).toMatchObject({ all: 1, planned: 0, highestPlanned: null });
   });
 
   it('plans the invoices of a number without a counter, flagged, and leaves them out of the formats', () => {
@@ -572,7 +838,7 @@ describe('the template', () => {
     expect(template.combinations).toEqual([
       // 8010 has a position at 10 %; 8001, 8002, 8003 and so on are at 20 %; the ones held back for a reason of their own add none
       { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-05-07', lastDate: '2026-05-07', category: null, taxCodeKey: null },
-      { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 10, firstDate: '2026-02-10', lastDate: '2026-07-01', category: null, taxCodeKey: null },
+      { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 12, firstDate: '2026-02-10', lastDate: '2026-07-01', category: null, taxCodeKey: null },
     ]);
   });
 
@@ -639,6 +905,8 @@ describe('the strict reading', () => {
       '8001:unpaid',
       '8002:partly_paid',
       '8003:paid',
+      '8004:cancelled',
+      '8006:unpaid',
       '8007:unpaid',
       '8008:unpaid',
       '8009:unpaid',
@@ -653,6 +921,18 @@ describe('the strict reading', () => {
     ]);
     expect(mixed).toMatchObject({ number: 'RE-2026-0010', netTotal: 21000, taxTotal: 2850, grossTotal: 23850, state: 'unpaid', planYear: 2026, fileName: 'invoice-8010.pdf', paidTotal: 0 });
     expect(result.openInvoices.find((invoice) => invoice.sourceId === '8002')).toMatchObject({ state: 'partly_paid', paidTotal: 4000, relatesTo: '2026-03-20' });
+    // 8004 is cancelled by 8005 (planned with it: no invoice of its own); 8006 is an advance invoice
+    expect(result.openInvoices.find((invoice) => invoice.sourceId === '8004')).toMatchObject({
+      state: 'cancelled',
+      sourceType: 'regular',
+      cancellation: { sourceId: '8005', number: 'ST-2026-0001', date: '2026-05-02', fileName: 'invoice-8005.pdf' },
+      paidTotal: 0,
+      payments: [],
+      relatesTo: '2026-05-02',
+      grossTotal: 12000,
+    });
+    expect(result.openInvoices.find((invoice) => invoice.sourceId === '8006')).toMatchObject({ state: 'unpaid', sourceType: 'advance', cancellation: null });
+    expect(result.openInvoices.some((invoice) => invoice.sourceId === '8005')).toBe(false);
     // nothing of the closed years, the receipts or the candidates changes
     for (const key of ['receipts', 'entries', 'accounts', 'years', 'excluded', 'closeYears', 'bankAccounts', 'openCandidates', 'openReceipts', 'openYearPlans', 'accountMapping'] as const) expect(result[key], key).toEqual(plan[key]);
   });
@@ -734,7 +1014,7 @@ describe('the knowledge range of the country', () => {
     const country = toy({ from: '2027-01-01', until: '2027-12-31' });
     const result = apply(base, country, { version: 1, until: '2026-11-30', closedThrough: 2025, combinations: [] });
     expect(result.openInvoices).toEqual([]);
-    expect(result.openInvoiceYearPlans).toEqual([{ year: 2026, insideKnowledge: false, unpaid: 0, partlyPaid: 0, paid: 0, contacts: 0, notPlanned: { open_year_outside_knowledge: base.openInvoiceCandidates.length } }]);
+    expect(result.openInvoiceYearPlans).toEqual([{ year: 2026, insideKnowledge: false, unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, advance: 0, contacts: 0, notPlanned: { open_year_outside_knowledge: base.openInvoiceCandidates.length } }]);
     expect(count(result, 'open_year_outside_knowledge', 'year')).toBe(1);
     expect(count(result, 'open_year_outside_knowledge', 'invoice')).toBe(0);
     expect(invoiceCombinations(base, country)).toEqual([]);
@@ -754,12 +1034,9 @@ describe('the knowledge range of the country', () => {
     expect(apply(base, toy({ from: '2026-07-01' }), { version: 1, until: '2026-11-30', closedThrough: 2025, combinations: [] }).openInvoiceYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: false });
     const country = toy();
     const result = apply(base, country, filled(base, country));
-    expect(result.openInvoiceYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 6, partlyPaid: 1, paid: 1 });
+    expect(result.openInvoiceYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 7, partlyPaid: 1, paid: 1, cancelled: 1, advance: 1 });
     // 8019 is dated 2025-12-20, before what the country knows
     expect(result.openInvoiceYearPlans[0]?.notPlanned).toEqual({
-      open_invoice_advance_or_final: 1,
-      open_invoice_cancellation: 1,
-      open_invoice_cancelled: 1,
       open_invoice_negative: 1,
       open_invoice_number_duplicate: 2,
       open_invoice_number_missing: 1,
@@ -800,12 +1077,14 @@ describe('the report and the totals', () => {
   it('says per open year what is planned and what is left, and that a dry run only plans it', () => {
     const report = buildReport(plan, 'dry_run');
     expect(report.planned.openInvoiceYearPlans).toEqual(plan.openInvoiceYearPlans);
-    expect(report.planned.openInvoiceTotals).toEqual({ contacts: 2, numberFormats: plan.invoiceNumberFormats.length });
+    expect(report.planned.openInvoiceTotals).toEqual({ contacts: 2, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: 1 });
     const text = formatReport(report);
     expect(text).toContain('plan for open invoices (planned, nothing is written):');
-    expect(text).toMatch(/^ {4}2026: 8 invoices planned \(6 unpaid, 1 partly paid, 1 paid\), 2 contacts; not planned: open_invoice_advance_or_final 1, /m);
-    expect(text).toContain('open_invoice_cancellation [flagged] invoice: 1');
-    expect(text).toContain('contacts of the planned invoices: 2; number formats recognised: 3');
+    expect(text).toMatch(/^ {4}2026: 10 invoices planned \(7 unpaid, 1 partly paid, 1 paid, 1 cancelled; 1 advance invoices among them\), 2 contacts; not planned: open_invoice_negative 1, /m);
+    // the cancellation invoice 8005 is planned with 8004: it is not left for later
+    expect(text).not.toContain('open_invoice_cancellation [flagged]');
+    expect(text).toContain('open_invoice_advance [flagged] invoice: 1');
+    expect(text).toContain('contacts of the planned invoices: 2; number formats recognised: 3; cancellation number formats: 1');
     // a real run applies them (runner-invoices.test.ts): the plan is no longer said to be not applied
     expect(formatReport(buildReport(plan, 'applied'))).toContain('plan for open invoices:');
     expect(formatReport(buildReport(plan, 'applied'))).not.toContain('not applied yet');
@@ -824,18 +1103,21 @@ describe('the report and the totals', () => {
 
   it('adds blocks of the planned open invoices per year, per category and tax code, and the number formats; leaves them out without a mapping', () => {
     const totals = buildTotals(plan, new Date('2026-11-29T10:00:00Z'));
-    expect(totals.openInvoices?.years).toEqual([{ year: 2026, unpaid: 6, partlyPaid: 1, paid: 1, net: '910.00', tax: '168.50', gross: '1078.50', paidBeforeUntil: '160.00', stillOpen: '918.50' }]);
+    expect(totals.openInvoices?.years).toEqual([{ year: 2026, unpaid: 7, partlyPaid: 1, paid: 1, cancelled: 1, cancelledGross: '120.00', net: '1010.00', tax: '188.50', gross: '1198.50', paidBeforeUntil: '160.00', stillOpen: '1038.50' }]);
     expect(totals.openInvoices?.byCode).toEqual([
-      { year: 2026, categoryKey: 'XX:sales', taxCodeKey: 'XX:out', net: '775.00', tax: '155.00', lines: 9 },
+      { year: 2026, categoryKey: 'XX:sales', taxCodeKey: 'XX:out', net: '875.00', tax: '175.00', lines: 10 },
       { year: 2026, categoryKey: 'XX:sales', taxCodeKey: 'XX:outred', net: '135.00', tax: '13.50', lines: 1 },
     ]);
     expect(totals.openInvoices?.numbers.map((n) => [n.prefix, n.invoicesInExport, n.highestInExport, n.invoicesPlanned, n.highestPlanned])).toEqual([
       ['RE-2025-', 3, 'RE-2025-0301', 0, ''],
-      ['RE-2026-', 20, 'RE-2026-0025', 8, 'RE-2026-0022'],
+      ['RE-2026-', 20, 'RE-2026-0025', 10, 'RE-2026-0022'],
       ['ST-2026-', 1, 'ST-2026-0001', 0, ''],
     ]);
+    expect(totals.openInvoices?.cancellationNumbers).toEqual([{ prefix: 'ST-2026-', suffix: '', width: 4, invoicesInExport: 1, highestInExport: 'ST-2026-0001', invoicesPlanned: 1, highestPlanned: 'ST-2026-0001' }]);
+    // a cancelled invoice is counted and in no sum: not open, not paid, not in the lines by category
+    expect(totals.openInvoices?.years[0]).toMatchObject({ cancelled: 1, stillOpen: '1038.50' });
     const csv = totalsToCsv(totals);
-    for (const block of ['# open_invoices_planned_not_applied', '# open_invoices_by_code', '# invoice_number_formats']) expect(csv).toContain(block);
+    for (const block of ['# open_invoices_planned_not_applied', '# open_invoices_by_code', '# invoice_number_formats', '# cancellation_number_formats']) expect(csv).toContain(block);
     expect(totalsToJson(totals)).toContain('"openInvoices"');
     expect(totalsRowCount(totals)).toBeGreaterThan(totalsRowCount(buildTotals(plan0, new Date())));
     const without = buildTotals(plan0, new Date());

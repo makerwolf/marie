@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b5bbcc16ae68a385";
+export const GENERATED_COMMANDS_VERSION = "ed8990533d7f3b19";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1618,6 +1618,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -1749,6 +1750,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -1904,6 +1906,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2068,6 +2071,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2205,6 +2209,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2343,6 +2348,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -2510,6 +2516,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -2654,6 +2661,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -2711,6 +2719,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3139,6 +3148,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -3270,6 +3280,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -3428,6 +3439,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3595,6 +3607,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -3733,6 +3746,24 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Read only: which of these cancellation document numbers exist already, whatever their origin, with the id of the cancellation document, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. Used to check the numbers of cancellation documents that are about to be imported against the ones that exist. */
+  "invoice.find_cancellation_by_number": {
+    input: {
+      numbers: string[];
+    };
+    output: {
+      found: {
+        number: string;
+        id: string;
+        origin: "marie" | "import";
+        reference: {
+          sourceSystem: string;
+          sourceKind: string;
+          sourceId: string;
+        } | null;
+      }[];
+    };
+  };
   /** One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. The status follows the posted payments; `overdue` is derived from the due date. */
   "invoice.get": {
     input: {
@@ -3751,6 +3782,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4004,7 +4036,291 @@ export interface CommandTypes {
       nextBeforeSeq: number | null;
     };
   };
-  /** Bring in an invoice that another system issued and that is still open (ADR-0022, section 3). It becomes an ISSUED invoice of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's sequence), the dates, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). MARIE does not render it and writes no e-invoice data. MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). */
+  /** Bring in a cancellation document that another system issued for an invoice that was brought in with invoice.import_issued. It becomes an ISSUED document of type cancellation and origin import: the number of the other system exactly as it is (nothing is taken from MARIE's cancellation sequence), the issue date, the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice), and the contact, the buyer's address as printed, the lines and the totals of the invoice, negated the way MARIE's own cancellation documents carry them. MARIE does not render it, takes no snapshot and writes no e-invoice data; MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. The cancellation is linked to the invoice (relation cancels), which becomes cancelled. It works for an imported invoice without a contact (unlike invoice.cancel, which renders a document of MARIE). Refused: the invoice was not imported (not_imported), has payments (has_payments; pay back or reverse them first), is cancelled already (already_cancelled), is not issued (wrong_status), the issue date is before the invoice date (invalid_input), the number belongs to another cancellation document (number_conflict). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing and answers created: false. */
+  "invoice.import_cancellation": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      invoiceId: string;
+      number: string;
+      issueDate: string;
+      language?: "de-AT" | "en";
+      headerText?: string | null;
+      footerText?: string | null;
+      relatesTo?: string;
+      pdfBase64?: string;
+    };
+    output: {
+      cancellation: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        reopened: boolean;
+        overdue: boolean;
+        expired: boolean;
+        number: string | null;
+        revision: number;
+        contactId: string | null;
+        contactName: string;
+        origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
+        buyerAddress: string | null;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        validUntil: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          isBusiness?: boolean;
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          bankAccountId: string | null;
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      original: {
+        id: string;
+        type: "estimate" | "invoice" | "deposit_invoice" | "final_invoice" | "credit_note" | "cancellation";
+        status: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "accepted" | "declined";
+        reopened: boolean;
+        overdue: boolean;
+        expired: boolean;
+        number: string | null;
+        revision: number;
+        contactId: string | null;
+        contactName: string;
+        origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
+        buyerAddress: string | null;
+        issueDate: string;
+        serviceFrom: string;
+        serviceTo: string;
+        dueDate: string | null;
+        validUntil: string | null;
+        currency: string;
+        language: "de-AT" | "en";
+        priceMode: "net" | "gross";
+        headerText: string | null;
+        footerText: string | null;
+        paymentTerms: string | null;
+        totals: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        };
+        paidAmount: number;
+        openAmount: number;
+        lines: {
+          position: number;
+          description: string;
+          quantity: string;
+          quantityMilli: number;
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unitPrice: number;
+          discountBp: number | null;
+          discountAmount: number | null;
+          accountId: string;
+          taxCodeKey: string;
+          rateBp: number;
+          unitPriceNet: number;
+          discountNet: number;
+          net: number;
+          tax: number;
+          gross: number;
+        }[];
+        organizationSnapshot: {
+          legalName: string;
+          addressLine1: string;
+          addressLine2: string | null;
+          postalCode: string;
+          city: string;
+          country: string;
+          vatId: string | null;
+          taxNumber: string | null;
+          email: string | null;
+          phone: string | null;
+          web: string | null;
+          bankAccountHolder: string | null;
+          iban: string | null;
+          bic: string | null;
+          companyRegisterNumber: string | null;
+          invoiceFooterText: string | null;
+          defaultPaymentDays: number | null;
+          defaultIncomeAccountId: string | null;
+          logoFileId: string | null;
+          profileId: string;
+        } | null;
+        contactSnapshot: {
+          contactId: string;
+          kind: "company" | "person";
+          isBusiness?: boolean;
+          name: string;
+          addressLine1: string | null;
+          addressLine2: string | null;
+          postalCode: string | null;
+          city: string | null;
+          country: string | null;
+          vatId: string | null;
+          eInvoiceConsent: boolean;
+        } | null;
+        taxProfileSnapshot: {
+          scheme: string;
+          vatBasis: string;
+        } | null;
+        legalNotes: {
+          key: string;
+          texts: {
+            [key: string]: string;
+          };
+          wordingNeedsReview: boolean;
+        }[] | null;
+        acknowledgedWarnings: string[] | null;
+        pdfFileId: string | null;
+        contentHash: string | null;
+        embeddedXml: boolean | null;
+        xmlSkippedReason: string | null;
+        issuedAt: string | null;
+        payments: {
+          id: string;
+          journalEntryId: string;
+          paymentDate: string;
+          amount: number;
+          role: "bank" | "cash";
+          bankAccountId: string | null;
+          state: "draft" | "posted" | "reversed";
+          allocation: {
+            position: number;
+            net: number;
+            tax: number;
+            gross: number;
+          }[];
+        }[];
+        links: {
+          fromDocumentId: string;
+          toDocumentId: string;
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          fromNumber: string | null;
+          toNumber: string | null;
+        }[];
+        createdAt: string;
+      };
+      created: boolean;
+    };
+  };
+  /** Bring in an invoice that another system issued and that is still open (ADR-0022, section 3). It becomes an ISSUED invoice of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's sequence), the dates, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). MARIE does not render it and writes no e-invoice data. MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). importedAs: "advance_invoice" marks an invoice that the other system issued as an advance invoice (kept and shown, nothing else differs). The cancellation document of an invoice that was cancelled there comes in with invoice.import_cancellation. */
   "invoice.import_issued": {
     input: {
       runId?: string;
@@ -4042,6 +4358,7 @@ export interface CommandTypes {
       };
       relatesTo: string;
       pdfBase64?: string;
+      importedAs?: "advance_invoice";
     };
     output: {
       id: string;
@@ -4072,6 +4389,7 @@ export interface CommandTypes {
       contactId: string | null;
       contactName: string;
       origin: "marie" | "import";
+      importedAs: "advance_invoice" | null;
       buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
@@ -4217,6 +4535,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4293,6 +4612,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4483,6 +4803,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4668,6 +4989,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -4831,6 +5153,7 @@ export interface CommandTypes {
         contactId: string | null;
         contactName: string;
         origin: "marie" | "import";
+        importedAs: "advance_invoice" | null;
         buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
@@ -7131,9 +7454,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.draft.discard": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.create" },
   "invoice.draft.update": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.update" },
   "invoice.find_by_number": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.find_cancellation_by_number": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
   "invoice.history": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.import_cancellation": { scope: "import:write", risk: "irreversible", inverse: null },
   "invoice.import_issued": { scope: "import:write", risk: "irreversible", inverse: null },
   "invoice.issue": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },

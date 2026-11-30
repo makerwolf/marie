@@ -147,6 +147,10 @@ interface Setup {
   readonly expenseSales?: boolean;
   /** An invoice of MARIE (not imported) with this number exists. */
   readonly existingNumber?: string;
+  /** A cancellation document of MARIE (not imported) with this number exists. */
+  readonly existingCancellationNumber?: string;
+  /** The cancellation series of MARIE before the run. */
+  readonly cancellationSequence?: { readonly pattern: string; readonly reset: 'never' | 'yearly'; readonly nextValue: number; readonly lastYear?: number };
 }
 
 async function setup(options: Setup = {}) {
@@ -260,10 +264,23 @@ async function setup(options: Setup = {}) {
       if (stored !== undefined) (stored as { lastYear: number | null }).lastYear = options.sequence.lastYear;
     }
   }
+  if (options.cancellationSequence !== undefined) {
+    await call(env, 'number_sequence.set', { scope: 'cancellation', pattern: options.cancellationSequence.pattern, reset: options.cancellationSequence.reset, nextValue: options.cancellationSequence.nextValue });
+    if (options.cancellationSequence.lastYear !== undefined) {
+      const stored = (await invoicing.documents.sequences()).find((sequence) => sequence.scope === 'cancellation');
+      if (stored !== undefined) (stored as { lastYear: number | null }).lastYear = options.cancellationSequence.lastYear;
+    }
+  }
+  if (options.existingCancellationNumber !== undefined) {
+    await invoicing.documents.importIssued({
+      type: 'cancellation', importedAs: null, number: options.existingCancellationNumber, contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      totals: { net: -100, tax: -20, gross: -120, byRate: [] }, lines: [], pdf: null,
+    });
+  }
   if (options.existingNumber !== undefined) {
     const contact = (await call(env, 'contact.create', { name: 'Vorhanden GmbH' }))['contact'];
     await invoicing.documents.importIssued({
-      number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      type: 'invoice', importedAs: null, number: options.existingNumber, contactId: contact.id, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
       totals: { net: 100, tax: 20, gross: 120, byRate: [] }, lines: [], pdf: null,
     });
   }
@@ -423,7 +440,7 @@ describe('a run with the plan for the issued invoices of open years', () => {
     expect(applied.open?.stopped).toBe(false);
     expect(applied.openInvoices?.stopped).toBe(false);
     expect(applied.openInvoices?.years).toEqual([
-      { year: 2026, invoices: { created: 10, existing: 0 }, unpaid: 7, partlyPaid: 1, paid: 2, other: 0, paymentsBooked: 4, withoutFile: 1, refused: { 'rejected:amount_exceeds_remaining': 1 } },
+      { year: 2026, invoices: { created: 10, existing: 0 }, cancellations: { created: 0, existing: 0 }, unpaid: 7, partlyPaid: 1, paid: 2, cancelled: 0, other: 0, paymentsBooked: 4, withoutFile: 1, cancellationsWithoutFile: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
     ]);
     expect(problemsOf(applied, 'bank_match_transaction_missing', 'payment')).toBe(1);
     expect(problemsOf(applied, 'rejected:amount_exceeds_remaining', 'payment')).toBe(1);
@@ -834,6 +851,251 @@ describe('a run with the plan for the issued invoices of open years', () => {
   });
 });
 
+/** The export with one pair (invoice 8011 cancelled by 8012), optionally without the cancellation's PDF, and one advance invoice (8013) that is paid. */
+const pairExport = (options: { cancellationFile?: null } = {}): SyntheticExport =>
+  exportOf((b) => {
+    b.invoice({ id: 8011, date: '2026-06-01', status: '200', number: 'RE-2026-0011', positions: [ONE] });
+    b.invoice({ id: 8012, date: '2026-06-02', status: '200', type: 'SR', number: 'ST-2026-0001', origin: 8011, positions: [{ rate: 20, net: -10000 }], ...(options.cancellationFile === null && { file: null }) });
+  });
+
+const documentsOf = async (env: Env) => (await call(env, 'invoice.list', { limit: 200 }))['documents'] as Array<Record<string, any>>;
+
+describe('cancellation pairs and advance invoices of the old system', () => {
+  it('brings in the invoice and then the cancellation document with its original PDF; nothing is booked for it', async () => {
+    const plain = await setup();
+    await applyPlan(planOf(exportOf()), portsOf(plain, exportOf()));
+    const env = await setup();
+    const exported = pairExport();
+    const plan = planOf(exported);
+    expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8011')).toMatchObject({ state: 'cancelled', cancellation: { sourceId: '8012', number: 'ST-2026-0001' } });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.stopped).toBe(false);
+    expect(applied.openInvoices?.years[0]).toMatchObject({ year: 2026, invoices: { created: 11, existing: 0 }, cancellations: { created: 1, existing: 0 }, unpaid: 7, partlyPaid: 1, paid: 2, cancelled: 1, other: 0, cancellationsWithoutFile: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } });
+    expect(problemsOf(applied, 'open_invoice_cancellation_not_applied')).toBe(0);
+    expect(problemsOf(applied, 'open_invoice_cancellation_without_file')).toBe(0);
+
+    const documents = await documentsOf(env);
+    const invoice = byNumber(documents, 'RE-2026-0011');
+    const cancellation = byNumber(documents, 'ST-2026-0001');
+    expect((await call(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'cancelled', origin: 'import' });
+    const detail = (await call(env, 'invoice.get', { id: cancellation['id'] }))['document'];
+    expect(detail).toMatchObject({ type: 'cancellation', origin: 'import', status: 'issued', issueDate: '2026-06-02', totals: { net: -10000, tax: -2000, gross: -12000 }, organizationSnapshot: null });
+    const file = await call(env, 'invoice.get_file', { id: cancellation['id'] });
+    expect(Buffer.from(file['contentBase64'], 'base64').equals(Buffer.from(exported.files.get('invoice-8012.pdf') as Uint8Array))).toBe(true);
+    // the same references as the invoices: kind invoice, the source id of the cancellation record
+    const references = (await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', limit: 1000 }))['references'] as Array<Record<string, any>>;
+    expect(references.filter((reference) => reference['sourceKind'] === 'invoice' && ['8011', '8012'].includes(reference['sourceId']))).toHaveLength(2);
+    // no booking for the pair: the entries are those of the run without it
+    expect((await snapshot(env)).entries).toEqual((await snapshot(plain)).entries);
+  });
+
+  it('brings in a cancellation without a usable PDF and counts it', async () => {
+    const env = await setup();
+    const exported = pairExport({ cancellationFile: null });
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.openInvoices?.years[0]).toMatchObject({ cancellations: { created: 1, existing: 0 }, cancelled: 1, cancellationsWithoutFile: 1, withoutFile: 1 });
+    expect(problemsOf(applied, 'open_invoice_cancellation_without_file', 'invoice')).toBe(1);
+    expect(problemsOf(applied, 'open_invoice_without_file', 'invoice')).toBe(1);
+    expect(byNumber(await documentsOf(env), 'ST-2026-0001')).toMatchObject({ pdfFileId: null });
+  });
+
+  it('changes nothing in a second run, and counts the pair as already there', async () => {
+    const env = await setup();
+    const exported = pairExport();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const before = await snapshot(env);
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(await snapshot(env)).toEqual(before);
+    expect(second.openInvoices?.years[0]).toMatchObject({ invoices: { created: 0, existing: 11 }, cancellations: { created: 0, existing: 1 }, cancelled: 1, other: 0 });
+    expect(problemsOf(second, 'open_invoice_cancellation_not_applied')).toBe(0);
+  });
+
+  describe('stopped after any step and continued', () => {
+    for (const [step, nth] of [['invoice.import_issued', 11], ['invoice.import_cancellation', 1], ['invoice.get', 6], ['invoice.get', 14]] as const) {
+      it(`after ${step} was interrupted (call ${nth}), a second run ends in the state of one clean run`, async () => {
+        const exported = pairExport();
+        const clean = await setup();
+        await applyPlan(planOf(exported), portsOf(clean, exported));
+        const expected = await snapshot(clean);
+        const env = await setup();
+        let seen = 0;
+        const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+          if (name === step) {
+            seen += 1;
+            if (seen === nth) return Promise.reject(new Error('interrupted'));
+          }
+          return run();
+        };
+        await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+        const resumed = await applyPlan(planOf(exported), portsOf(env, exported));
+        expect(resumed.status).toBe('completed');
+        expect(await snapshot(env)).toEqual(expected);
+        expect(resumed.openInvoices?.years[0]).toMatchObject({ cancelled: 1, other: 0 });
+      });
+    }
+
+    it('a cancellation that is missing after the invoice was made is made by the next run (the invoice is not made again)', async () => {
+      const env = await setup();
+      const exported = pairExport();
+      const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => (name === 'invoice.import_cancellation' ? Promise.reject(new Error('interrupted')) : run());
+      await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+      expect(byNumber(await documentsOf(env), 'RE-2026-0011')).toMatchObject({ status: 'issued' });
+      expect((await documentsOf(env)).filter((document) => document['type'] === 'cancellation')).toHaveLength(0);
+      const second = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(second.openInvoices?.years[0]).toMatchObject({ invoices: { created: 0, existing: 11 }, cancellations: { created: 1, existing: 0 } });
+    });
+  });
+
+  describe('a refused cancellation leaves the invoice as it is, is counted and the run goes on', () => {
+    const interruptedRun = async () => {
+      const env = await setup();
+      const exported = pairExport();
+      const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => (name === 'invoice.import_cancellation' ? Promise.reject(new Error('interrupted')) : run());
+      await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+      return { env, exported, invoice: byNumber(await documentsOf(env), 'RE-2026-0011') };
+    };
+
+    it('has_payments: a person recorded a payment in MARIE meanwhile', async () => {
+      const { env, exported, invoice } = await interruptedRun();
+      const payment = await call(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-12-02', amount: 12000, account: 'bank' });
+      await call(env, 'journal.post', { id: payment['entry'].id });
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.status).toBe('completed');
+      expect(problemsOf(applied, 'rejected:has_payments', 'invoice')).toBe(1);
+      expect(problemsOf(applied, 'open_invoice_cancellation_not_applied', 'invoice')).toBe(1);
+      expect(applied.openInvoices?.years[0]).toMatchObject({ cancellations: { created: 0, existing: 0 }, cancelled: 0, paid: 3, refused: expect.objectContaining({ 'rejected:has_payments': 1 }) });
+      expect((await call(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'paid' });
+      // the rest of the run went on
+      expect(byNumber(await documentsOf(env), 'RE-2026-0010')).toMatchObject({ status: 'paid' });
+      expect(applied.openInvoices?.sequence).toBe('format_differs');
+    });
+
+    it('already_cancelled: a cancellation of MARIE is there', async () => {
+      const { env, exported, invoice } = await interruptedRun();
+      const own = await env.invoicing.documents.importIssued({
+        type: 'cancellation', importedAs: null, number: 'GS-1', contactId: null, buyerAddress: null, issueDate: '2026-06-03', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+        totals: { net: -10000, tax: -2000, gross: -12000, byRate: [] }, lines: [], pdf: null,
+      });
+      await env.invoicing.documents.linkCancellation(own.id, invoice['id']);
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(problemsOf(applied, 'rejected:already_cancelled', 'invoice')).toBe(1);
+      expect(problemsOf(applied, 'open_invoice_cancellation_not_applied', 'invoice')).toBe(1);
+      expect((await documentsOf(env)).filter((document) => document['type'] === 'cancellation' && document['number'] === 'ST-2026-0001')).toHaveLength(0);
+      // a third run says the same and changes nothing
+      const third = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(problemsOf(third, 'rejected:already_cancelled', 'invoice')).toBe(1);
+    });
+
+    it('number_conflict: the number is taken after the check (the command refuses it)', async () => {
+      const env = await setup();
+      const exported = pairExport();
+      const blind = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> =>
+        name === 'invoice.find_cancellation_by_number' ? Promise.resolve({ status: 'executed', output: { found: [] } } as unknown as ExecutionResult) : run();
+      // a cancellation with the number exists from the start: only the check is blinded
+      await env.invoicing.documents.importIssued({
+        type: 'cancellation', importedAs: null, number: 'ST-2026-0001', contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+        totals: { net: -100, tax: -20, gross: -120, byRate: [] }, lines: [], pdf: null,
+      });
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: blind }));
+      expect(applied.openInvoices?.stopped).toBe(false);
+      expect(problemsOf(applied, 'rejected:number_conflict', 'invoice')).toBe(1);
+      expect(problemsOf(applied, 'open_invoice_cancellation_not_applied', 'invoice')).toBe(1);
+      expect(byNumber((await documentsOf(env)).filter((document) => document['type'] === 'invoice'), 'RE-2026-0011')).toMatchObject({ status: 'issued' });
+    });
+  });
+
+  describe('the check before anything is written', () => {
+    it('stops the part when a cancellation number belongs to a cancellation that was not imported from this record', async () => {
+      const env = await setup({ existingCancellationNumber: 'ST-2026-0001' });
+      const exported = pairExport();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.openInvoices).toMatchObject({ stopped: true, sequence: 'not_run', cancellationSequence: 'not_run' });
+      expect(problemsOf(applied, 'open_invoice_number_collision', 'invoice')).toBe(1);
+      expect(problemsOf(applied, 'open_invoice_part_not_applied', 'year')).toBe(1);
+      expect(await invoicesOf(env)).toHaveLength(1);
+    });
+
+    it('a cancellation of this very record is no collision', async () => {
+      const env = await setup();
+      const exported = pairExport();
+      await applyPlan(planOf(exported), portsOf(env, exported));
+      const second = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(second.openInvoices?.stopped).toBe(false);
+      expect(problemsOf(second, 'open_invoice_number_collision')).toBe(0);
+    });
+  });
+
+  describe('the cancellation number series of MARIE', () => {
+    const outcome = async (setupOptions: Setup, plain = false) => {
+      const env = await setup(setupOptions);
+      const exported = plain ? exportOf() : pairExport();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      const sequence = ((await call(env, 'number_sequence.list'))['sequences'] as Array<Record<string, any>>).find((entry) => entry['scope'] === 'cancellation');
+      return { applied, outcome: applied.openInvoices?.cancellationSequence, sequence };
+    };
+
+    it('moves forward past the highest old cancellation number, apart from the invoice series', async () => {
+      const { outcome: result, sequence, applied } = await outcome({ cancellationSequence: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
+      expect(result).toBe('moved');
+      expect(sequence).toMatchObject({ pattern: 'ST-{YYYY}-{seq:4}', nextValue: 2 });
+      expect(applied.openInvoices?.sequence).toBe('format_differs');
+    });
+
+    it('leaves it alone when it is beyond the old numbers already', async () => {
+      const { outcome: result, sequence } = await outcome({ cancellationSequence: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 50 } });
+      expect(result).toBe('already_beyond');
+      expect(sequence).toMatchObject({ nextValue: 50 });
+    });
+
+    it('changes nothing and says so when its format is not the old one', async () => {
+      const first = await outcome({ cancellationSequence: { pattern: 'XX-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
+      expect(first.outcome).toBe('format_differs');
+      expect(problemsOf(first.applied, 'open_invoice_sequence_format_differs', 'invoice')).toBe(2);
+      const second = await outcome({ cancellationSequence: { pattern: 'GS-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
+      expect(second.outcome).toBe('format_differs');
+      expect(second.sequence).toMatchObject({ pattern: 'GS-{YYYY}-{seq:4}', nextValue: 1 });
+    });
+
+    it('does not move a yearly series that restarts in the year of the old numbers', async () => {
+      const { outcome: result, sequence, applied } = await outcome({ cancellationSequence: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 3, lastYear: 2025 } });
+      expect(result).toBe('not_moved');
+      expect(sequence).toMatchObject({ nextValue: 3 });
+      expect(problemsOf(applied, 'open_invoice_sequence_not_moved', 'invoice')).toBe(1);
+    });
+
+    it('says nothing when the export has no cancellation numbers, and counts a refusal of the command', async () => {
+      expect((await outcome({}, true)).outcome).toBe('none');
+      const env = await setup({ cancellationSequence: { pattern: 'ST-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
+      const exported = pairExport();
+      const refuse = (name: string, input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> =>
+        name === 'number_sequence.set' && (input as { scope: string }).scope === 'cancellation' ? Promise.resolve({ status: 'rejected', code: 'number_sequence_invalid', reason: 'refused for the test' } as unknown as ExecutionResult) : run();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: refuse }));
+      expect(applied.openInvoices?.cancellationSequence).toBe('not_moved');
+      expect(problemsOf(applied, 'rejected:number_sequence_invalid', 'invoice')).toBe(1);
+    });
+  });
+
+  describe('advance invoices', () => {
+    it('come in marked as advance invoices, otherwise as any invoice; the payment is booked as for any invoice', async () => {
+      const env = await setup();
+      const exported = exportOf((b) => {
+        b.transaction(420, 201, '2026-07-02', { amount: 12000 });
+        b.invoice({ id: 8013, date: '2026-06-20', status: '1000', type: 'AR', number: 'AR-2026-0001', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 8013, transaction: 420, amount: 12000, date: '2026-07-02' });
+      });
+      const plan = planOf(exported);
+      expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8013')).toMatchObject({ sourceType: 'advance', state: 'paid' });
+      const applied = await applyPlan(plan, portsOf(env, exported));
+      expect(applied.openInvoices?.years[0]).toMatchObject({ invoices: { created: 11, existing: 0 }, paid: 3 });
+      const documents = await documentsOf(env);
+      const advance = (await call(env, 'invoice.get', { id: byNumber(documents, 'AR-2026-0001')['id'] }))['document'];
+      expect(advance).toMatchObject({ importedAs: 'advance_invoice', status: 'paid', origin: 'import' });
+      expect(advance['payments']).toEqual([expect.objectContaining({ paymentDate: '2026-07-02', amount: 12000, state: 'posted' })]);
+      expect(byNumber(documents, 'RE-2026-0001')['importedAs']).toBeNull();
+    });
+  });
+});
+
 describe('what a report may contain, with the invoices of open years', () => {
   it('holds none of the names, addresses, numbers, IBANs, categories, tax codes or file names: not in the report, the console text, the log or the run record', async () => {
     const env = await setup();
@@ -874,8 +1136,8 @@ describe('what a report may contain, with the invoices of open years', () => {
     expect(dry).not.toContain('Applied');
     expect(real).not.toContain('planned, nothing is written');
     expect(real).not.toContain('not applied yet');
-    expect(real).toContain('2026: 10 invoices created, 0 already there; now 7 unpaid, 1 partly paid, 2 paid; 4 payments booked, 1 without a file; refused: rejected:amount_exceeds_remaining 1');
-    expect(real).toContain('number series: moved');
+    expect(real).toContain('2026: 10 invoices created, 0 already there; now 7 unpaid, 1 partly paid, 2 paid; cancelled pairs: 0 created, 0 already there, 0 cancellations without a file; 4 payments booked, 1 without a file; refused: rejected:amount_exceeds_remaining 1');
+    expect(real).toContain('number series: moved; cancellation number series: none');
     expect(real).toContain('open_invoice_payment_not_booked [flagged] payment: 2');
   });
 });

@@ -76,11 +76,42 @@ export interface InvoiceCombination {
 export const invoiceCombinationKey = (taxType: string, taxSetId: string | null, smallSettlement: boolean, rateBp: number): string => JSON.stringify([taxType, taxSetId, smallSettlement, rateBp]);
 const keyOfCandidate = (candidate: OpenInvoiceCandidate, rateBp: number): string => invoiceCombinationKey(candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, candidate.smallSettlement, rateBp);
 
-/** Why an invoice is not planned, whatever the mapping says; `ofYear`: the reason is the year's (it is flagged once, on the year). */
+/**
+ * Why an invoice is not planned, whatever the mapping says; `ofYear`: the reason is the year's (it is flagged once, on the year).
+ * `role`: a plain invoice; an invoice that a planned cancellation cancels (`cancelled`, planned in that state); or a cancellation
+ * invoice that is planned together with its invoice (`cancellation`: no planned invoice of its own, `partner` is the invoice). A
+ * cancellation invoice that is not planned keeps its reason of today (`open_invoice_cancellation`) and says why in `extra`.
+ */
 interface Classified {
   readonly candidate: OpenInvoiceCandidate;
   readonly reason: ReasonCode | null;
   readonly ofYear: boolean;
+  readonly extra: ReasonCode | null;
+  readonly role: 'plain' | 'cancelled' | 'cancellation';
+  readonly partner: OpenInvoiceCandidate | null;
+}
+
+type Reasoner = (candidate: OpenInvoiceCandidate, hold: ReasonCode | null) => { readonly reason: ReasonCode | null; readonly ofYear: boolean };
+type Verdict = { readonly invoice: OpenInvoiceCandidate } | { readonly reason: ReasonCode };
+
+/**
+ * The invoice a cancellation invoice cancels, or the flagged reason why the pair is not planned. Checked in this order: the date
+ * (a closed year: nothing to carry over), the number, the invoice it names (named, in the export, a regular invoice, among the
+ * candidates), payments on either, the invoice held for another reason, the date inside what the country knows, and whether the
+ * two belong together (one cancellation for the invoice, not dated before it, the sums exactly negated).
+ */
+function cancellationVerdict(candidate: OpenInvoiceCandidate, byId: ReadonlyMap<string, OpenInvoiceCandidate>, plan: ImportPlan, country: OpenYearCountry, reasonOf: Reasoner): Verdict {
+  if (plan.closedThroughYear !== null && Number(candidate.invoiceDate.slice(0, 4)) <= plan.closedThroughYear) return { reason: 'open_invoice_cancellation_in_closed_year' };
+  if (candidate.number === null) return { reason: 'open_invoice_number_missing' };
+  const origin = candidate.origin;
+  const invoice = origin === null ? undefined : byId.get(origin.sourceId);
+  if (origin === null || !origin.inExport || origin.type !== 'RE' || invoice === undefined) return { reason: 'open_invoice_cancellation_origin_unusable' };
+  if (candidate.paymentMarked || invoice.paymentMarked) return { reason: 'open_invoice_cancellation_with_payments' };
+  if (reasonOf(invoice, invoice.holdIfNotCancelled).reason !== null) return { reason: 'open_invoice_cancellation_origin_unusable' };
+  if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) return { reason: 'open_year_outside_knowledge' };
+  if (invoice.cancelledByCount !== 1 || candidate.invoiceDate < invoice.invoiceDate) return { reason: 'open_invoice_cancellation_differs' };
+  if (candidate.netTotal !== -invoice.netTotal || candidate.taxTotal !== -invoice.taxTotal || candidate.grossTotal !== -invoice.grossTotal) return { reason: 'open_invoice_cancellation_differs' };
+  return { invoice };
 }
 
 /**
@@ -88,25 +119,66 @@ interface Classified {
  * (type, number, total, payments), its date outside what the country knows, or a number that another invoice that would be
  * planned has too. Whether its payments are on mapped bank accounts is not asked here, so the combinations do not change with the
  * bank mapping.
+ *
+ * Cancellation pairs (rules 73 to 79 of the spike notes): a cancellation invoice (`SR`) and the regular invoice it names are
+ * planned together when every condition holds (`cancellationVerdict`); the invoice is then planned in the state `cancelled`.
+ * Otherwise both keep their reasons of today and the cancellation invoice gets one more that says why.
  */
 function classify(plan: ImportPlan, country: OpenYearCountry): Classified[] {
   const inside = insideYears(plan, country);
-  const found = plan.openInvoiceCandidates.map((candidate): Classified => {
-    if (!inside.has(candidate.planYear)) return { candidate, reason: 'open_year_outside_knowledge', ofYear: true };
-    if (candidate.hold !== null) return { candidate, reason: candidate.hold, ofYear: false };
-    if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) return { candidate, reason: 'open_year_outside_knowledge', ofYear: false };
-    return { candidate, reason: null, ofYear: false };
-  });
+  const byId = new Map(plan.openInvoiceCandidates.map((candidate) => [candidate.sourceId, candidate]));
+  const reasonOf: Reasoner = (candidate, hold) => {
+    if (!inside.has(candidate.planYear)) return { reason: 'open_year_outside_knowledge', ofYear: true };
+    if (hold !== null) return { reason: hold, ofYear: false };
+    if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) return { reason: 'open_year_outside_knowledge', ofYear: false };
+    return { reason: null, ofYear: false };
+  };
+  const found = plan.openInvoiceCandidates.map((candidate): Classified => ({ candidate, ...reasonOf(candidate, candidate.hold), extra: null, role: 'plain', partner: null }));
+
+  // 1. the cancellation invoices: the invoice each one would cancel, or why not
+  const verdicts = new Map<string, Verdict>();
+  for (const { candidate, reason } of found) if (candidate.invoiceType === 'SR' && reason === 'open_invoice_cancellation') verdicts.set(candidate.sourceId, cancellationVerdict(candidate, byId, plan, country, reasonOf));
+  // 2. cancellation numbers that two cancellations share: none of those pairs is planned
+  const perCancellation = new Map<string, number>();
+  for (const [id, verdict] of verdicts) if ('invoice' in verdict) perCancellation.set(byId.get(id)?.number as string, (perCancellation.get(byId.get(id)?.number as string) ?? 0) + 1);
+  for (const [id, verdict] of [...verdicts]) if ('invoice' in verdict && (perCancellation.get(byId.get(id)?.number as string) ?? 0) > 1) verdicts.set(id, { reason: 'open_invoice_cancellation_number_duplicate' });
+  // 3. the invoices of the remaining pairs count as planned for the numbers they share with other invoices
+  const pairedWith = new Map<string, string>();
+  for (const [id, verdict] of verdicts) if ('invoice' in verdict) pairedWith.set(verdict.invoice.sourceId, id);
+  const planned = (item: Classified): boolean => item.reason === null || pairedWith.has(item.candidate.sourceId);
   const perNumber = new Map<string, number>();
-  for (const item of found) if (item.reason === null) perNumber.set(item.candidate.number as string, (perNumber.get(item.candidate.number as string) ?? 0) + 1);
-  return found.map((item) => (item.reason === null && (perNumber.get(item.candidate.number as string) ?? 0) > 1 ? { ...item, reason: 'open_invoice_number_duplicate' } : item));
+  for (const item of found) if (planned(item)) perNumber.set(item.candidate.number as string, (perNumber.get(item.candidate.number as string) ?? 0) + 1);
+  const twin = (item: Classified): boolean => planned(item) && (perNumber.get(item.candidate.number as string) ?? 0) > 1;
+  const broken = new Set<string>();
+  for (const item of found) {
+    const cancellation = pairedWith.get(item.candidate.sourceId);
+    if (cancellation !== undefined && twin(item)) broken.add(cancellation);
+  }
+
+  return found.map((item): Classified => {
+    const { candidate } = item;
+    if (candidate.invoiceType === 'SR') {
+      const verdict = verdicts.get(candidate.sourceId);
+      if (verdict === undefined) return item;
+      if (broken.has(candidate.sourceId)) return { ...item, extra: 'open_invoice_cancellation_origin_unusable' };
+      if ('reason' in verdict) return { ...item, extra: verdict.reason };
+      return { ...item, reason: null, role: 'cancellation', partner: verdict.invoice };
+    }
+    const cancellation = pairedWith.get(candidate.sourceId);
+    if (cancellation !== undefined) {
+      if (broken.has(cancellation)) return { ...item, reason: 'open_invoice_number_duplicate' };
+      return { ...item, reason: null, role: 'cancelled', partner: byId.get(cancellation) ?? null };
+    }
+    return item.reason === null && twin(item) ? { ...item, reason: 'open_invoice_number_duplicate' } : item;
+  });
 }
 
 /** Every combination (tax type, tax set, small settlement, rate) that the invoices which can be planned use. */
 export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry): InvoiceCombination[] {
   const found = new Map<string, InvoiceCombination>();
-  for (const { candidate, reason } of classify(plan, country)) {
-    if (reason !== null) continue;
+  for (const { candidate, reason, role } of classify(plan, country)) {
+    // a cancellation invoice that is planned with its invoice has no lines of its own in the plan
+    if (reason !== null || role === 'cancellation') continue;
     for (const line of candidate.lines) {
       const key = keyOfCandidate(candidate, line.rateBp);
       const earlier = found.get(key);
@@ -333,20 +405,39 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
   const problems = new Problems();
   problems.merge(plan.problems);
   const mapped = new Set(plan.bankAccounts.map((account) => account.checkAccountId));
-  const years = new Map<number, { unpaid: number; partlyPaid: number; paid: number; contacts: Set<string>; notPlanned: Map<string, number> }>();
+  interface YearCounts {
+    unpaid: number;
+    partlyPaid: number;
+    paid: number;
+    cancelled: number;
+    advance: number;
+    contacts: Set<string>;
+    notPlanned: Map<string, number>;
+  }
+  const years = new Map<number, YearCounts>();
   for (const year of plan.openYears) {
-    years.set(year, { unpaid: 0, partlyPaid: 0, paid: 0, contacts: new Set(), notPlanned: new Map() });
+    years.set(year, { unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, advance: 0, contacts: new Set(), notPlanned: new Map() });
     // the year of an account mapping was flagged already (kind year, once per year)
     if (!inside.has(year) && !plan.accountMapping) problems.add('open_year_outside_knowledge', 'year');
   }
   const invoices: PlannedOpenInvoice[] = [];
 
-  for (const { candidate, reason: first, ofYear } of classify(plan, country)) {
-    const year = years.get(candidate.planYear) as { unpaid: number; partlyPaid: number; paid: number; contacts: Set<string>; notPlanned: Map<string, number> };
+  const cancellationNumbers: string[] = [];
+  for (const { candidate, reason: first, ofYear, extra, role, partner } of classify(plan, country)) {
+    const year = years.get(candidate.planYear) as YearCounts;
+    // a cancellation invoice that is planned with its invoice: the cancelled invoice carries it (and its PDF finding), it is not left for later
+    if (role === 'cancellation') {
+      if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
+      cancellationNumbers.push(candidate.number as string);
+      continue;
+    }
     const reason: ReasonCode | null = first ?? (candidate.payments.some((payment) => !mapped.has(payment.checkAccountId ?? '')) ? 'open_invoice_payment_unresolved' : null);
     if (reason !== null) {
-      year.notPlanned.set(reason, (year.notPlanned.get(reason) ?? 0) + 1);
-      if (!ofYear) problems.add(reason, 'invoice');
+      // a cancellation invoice that is not planned counts under its reason of today and under the one that says why
+      for (const code of extra === null ? [reason] : [reason, extra]) {
+        year.notPlanned.set(code, (year.notPlanned.get(code) ?? 0) + 1);
+        if (!ofYear) problems.add(code, 'invoice');
+      }
       continue;
     }
     const lines = candidate.lines.map((line) => {
@@ -355,9 +446,14 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       return { ...line, categoryKey: target.category, taxCodeKey: target.taxCodeKey };
     });
     const paidTotal = candidate.payments.reduce((sum, payment) => sum + payment.amount, 0);
-    const state = candidate.payments.length === 0 ? 'unpaid' : paidTotal >= candidate.grossTotal ? 'paid' : 'partly_paid';
+    const state: PlannedOpenInvoice['state'] = partner !== null ? 'cancelled' : candidate.payments.length === 0 ? 'unpaid' : paidTotal >= candidate.grossTotal ? 'paid' : 'partly_paid';
     if (state === 'partly_paid') year.partlyPaid += 1;
     else year[state] += 1;
+    const advance = candidate.invoiceType === 'AR';
+    if (advance) {
+      year.advance += 1;
+      problems.add('open_invoice_advance', 'invoice');
+    }
     invoices.push({
       sourceId: candidate.sourceId,
       number: candidate.number as string,
@@ -371,13 +467,15 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       footerText: candidate.footerText,
       currency: candidate.currency,
       state,
+      sourceType: advance ? 'advance' : 'regular',
+      cancellation: partner === null ? null : { sourceId: partner.sourceId, number: partner.number as string, date: partner.invoiceDate, fileName: partner.fileName },
       planYear: candidate.planYear,
       lines,
       netTotal: candidate.netTotal,
       taxTotal: candidate.taxTotal,
       grossTotal: candidate.grossTotal,
       fileName: candidate.fileName,
-      relatesTo: candidate.relatesTo,
+      relatesTo: partner !== null && partner.invoiceDate > candidate.relatesTo ? partner.invoiceDate : candidate.relatesTo,
       payments: candidate.payments,
       paidTotal,
     });
@@ -399,6 +497,12 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     'invoice',
     invoices.length - formats.reduce((sum, format) => sum + format.planned, 0),
   );
+  const cancellationFormats = withPlannedNumbers(plan.cancellationNumberFormats, cancellationNumbers);
+  problems.add(
+    'open_invoice_number_unparsable',
+    'invoice',
+    cancellationNumbers.length - cancellationFormats.reduce((sum, format) => sum + format.planned, 0),
+  );
 
   const yearPlans: OpenInvoiceYearPlan[] = [...years.entries()]
     .sort(([a], [b]) => a - b)
@@ -408,6 +512,8 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       unpaid: counts.unpaid,
       partlyPaid: counts.partlyPaid,
       paid: counts.paid,
+      cancelled: counts.cancelled,
+      advance: counts.advance,
       contacts: counts.contacts.size,
       notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
     }));
@@ -417,6 +523,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     openInvoices: invoices,
     openInvoiceYearPlans: yearPlans,
     invoiceNumberFormats: formats,
+    cancellationNumberFormats: cancellationFormats,
     problems: problems.list(),
   };
 }

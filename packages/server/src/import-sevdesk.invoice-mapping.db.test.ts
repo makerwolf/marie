@@ -139,7 +139,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(plain).toMatchObject({ code: 0, err: '' });
     expect(planned).toMatchObject({ code: 0, err: '' });
     expect(planned.out).toContain('plan for open invoices (planned, nothing is written):');
-    expect(planned.out).toMatch(/^ {4}2026: 3 invoices planned \(1 unpaid, 1 partly paid, 1 paid\), 1 contacts; not planned: open_invoice_cancellation 1, open_invoice_cancelled 1$/m);
+    expect(planned.out).toMatch(/^ {4}2026: 4 invoices planned \(1 unpaid, 1 partly paid, 1 paid, 1 cancelled; 0 advance invoices among them\), 1 contacts; not planned: none$/m);
     expect(plain.out).not.toContain('plan for open invoices');
 
     // a dry run writes nothing: the same records, table by table, and no document, contact or number series
@@ -148,10 +148,10 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(b.counts['document']).toBe(0);
     expect(b.counts['contact']).toBe(0);
     expect(b.counts['number_sequence']).toBe(0);
-    // a real run applies them (import-sevdesk.invoices.db.test.ts): the issued invoices are there, with their number
+    // a real run applies them (import-sevdesk.invoices.db.test.ts): the issued invoices and the cancellation of the pair are there, with their numbers
     expect(await cli(withMapping, ['--invoice-mapping', invoiceMappingFile])).toMatchObject({ code: 0, err: '' });
-    expect(await tally(withMapping)).toMatchObject({ counts: { document: 3, contact: 1 } });
-    expect(await rows(`SELECT number FROM document WHERE organization_id = $1 ORDER BY number`, [withMapping.id])).toEqual([{ number: 'RE-2026-0001' }, { number: 'RE-2026-0002' }, { number: 'RE-2026-0003' }]);
+    expect(await tally(withMapping)).toMatchObject({ counts: { document: 5, contact: 1 } });
+    expect(await rows(`SELECT number FROM document WHERE organization_id = $1 ORDER BY number`, [withMapping.id])).toEqual([{ number: 'RE-2026-0001' }, { number: 'RE-2026-0002' }, { number: 'RE-2026-0003' }, { number: 'RE-2026-0004' }, { number: 'ST-2026-0001' }]);
     expect(await run(withMapping, 'audit.verify')).toMatchObject({ intact: true });
     // the open year is not closed, the closed year is as always
     expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [withMapping.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);
@@ -164,7 +164,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(result).toMatchObject({ code: 0, err: '' });
     const report = await readFile(reportPath, 'utf8');
     expect(JSON.parse(report).planned.openInvoiceYearPlans).toEqual([
-      { year: 2026, insideKnowledge: true, unpaid: 1, partlyPaid: 1, paid: 1, contacts: 1, notPlanned: { open_invoice_cancellation: 1, open_invoice_cancelled: 1 } },
+      { year: 2026, insideKnowledge: true, unpaid: 1, partlyPaid: 1, paid: 1, cancelled: 1, advance: 0, contacts: 1, notPlanned: {} },
     ]);
     const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026-0001', 'ST-2026-0001', 'kunde@example.test', 'invoice-8001.pdf'];
     for (const secret of secrets) {

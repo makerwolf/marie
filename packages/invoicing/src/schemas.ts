@@ -210,6 +210,8 @@ export const documentOutput = z.object({
   contactName: z.string(),
   /** `marie`: issued by MARIE (rendered by it, with snapshots). `import`: issued in another system; the PDF is the original, MARIE did not render it and took no snapshots. */
   origin: z.enum(['marie', 'import']),
+  /** Imported invoices only: `advance_invoice` when the other system issued it as an advance invoice; null for every other document. Never changes. */
+  importedAs: z.enum(['advance_invoice']).nullable(),
   /** Imported documents only: the buyer's address as printed on the original, lines separated by a line feed. */
   buyerAddress: z.string().nullable(),
   issueDate: isoDate,

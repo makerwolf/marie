@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** An invoice that another system issued: origin import, no snapshot, the address as printed, the original PDF. */
 const DOC = (overrides: Record<string, unknown> = {}) => ({
-  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
+  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', importedAs: null, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
   buyerAddress: 'Muster Handels GmbH\nBeispielgasse 3\n1010 Wien', issueDate: '2026-03-02', serviceFrom: '2026-03-01', serviceTo: '2026-03-01', dueDate: '2026-03-16', validUntil: null, currency: 'EUR', language: 'de-AT',
   priceMode: 'net', headerText: null, footerText: null, paymentTerms: null,
   totals: { net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,
@@ -114,8 +114,53 @@ describe('an invoice that another system issued', () => {
     expect(within(own).queryByTestId('imported-marker')).not.toBeInTheDocument();
   });
 
+  it('says that it was an advance invoice in the other system', async () => {
+    mockApi(routes(DETAIL(DOC({ importedAs: 'advance_invoice' }))));
+    renderApp('/invoices/inv-9');
+    expect(await screen.findByTestId('advance-tag')).toHaveTextContent('Anzahlungsrechnung');
+    expect(screen.getByTestId('imported-advance')).toHaveTextContent('Im anderen System war das eine Anzahlungsrechnung.');
+    // payment and cancelling work as for any invoice
+    expect(screen.getByTestId('record-payment')).toBeInTheDocument();
+    expect(screen.getByTestId('cancel-invoice')).toBeInTheDocument();
+  });
+
+  it('shows no advance-invoice marker on an ordinary imported invoice', async () => {
+    mockApi(routes(DETAIL(DOC())));
+    renderApp('/invoices/inv-9');
+    await screen.findByTestId('imported-note');
+    expect(screen.queryByTestId('advance-tag')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('imported-advance')).not.toBeInTheDocument();
+  });
+
+  it('shows an imported cancellation document as issued elsewhere, with the original PDF and nothing that is refused: no payment, no cancelling, no copy, no reopening', async () => {
+    const cancellation = DOC({
+      id: 'st-9', type: 'cancellation', number: 'GS-2026-0007', status: 'issued', dueDate: null, paidAmount: 0, openAmount: 0, pdfFileId: 'file-9',
+      totals: { net: -10_000, tax: -2000, gross: -12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: -10_000, tax: -2000 }] },
+      links: [{ fromDocumentId: 'st-9', toDocumentId: 'inv-9', relation: 'cancels', fromNumber: 'GS-2026-0007', toNumber: 'RE-2026-0042' }],
+    });
+    mockApi(routes(DETAIL(cancellation)));
+    renderApp('/invoices/st-9');
+    const note = await screen.findByTestId('imported-note');
+    expect(note).toHaveTextContent('Dieser Stornobeleg wurde in einem anderen System ausgestellt. Das PDF ist das Original');
+    expect(screen.getByText('Das ist ein Stornobeleg')).toBeInTheDocument();
+    expect(screen.getByText(/Beträge und Nummer sind die des anderen Systems/)).toBeInTheDocument();
+    expect(screen.queryByTestId('imported-no-contact')).not.toBeInTheDocument();
+    for (const id of ['record-payment', 'record-refund', 'cancel-invoice', 'copy-invoice', 'reopen-invoice']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    expect(screen.getByTestId('download-pdf')).toBeInTheDocument();
+  });
+
+  it('shows an imported invoice that was cancelled there as cancelled, with no payment and no second cancellation offered', async () => {
+    const cancelled = DOC({ status: 'cancelled', openAmount: 0, importedAs: 'advance_invoice', links: [{ fromDocumentId: 'st-9', toDocumentId: 'inv-9', relation: 'cancels', fromNumber: 'GS-2026-0007', toNumber: 'RE-2026-0042' }] });
+    mockApi(routes(DETAIL(cancelled)));
+    renderApp('/invoices/inv-9');
+    expect(await screen.findByTestId('imported-note')).toHaveTextContent('in einem anderen System ausgestellt und dort storniert');
+    expect(screen.getByText('Diese Rechnung ist storniert')).toBeInTheDocument();
+    for (const id of ['record-payment', 'cancel-invoice', 'reopen-invoice']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    expect(screen.getByTestId('advance-tag')).toBeInTheDocument();
+  });
+
   it('has its words in both languages', () => {
-    for (const key of ['invoice.imported.title', 'invoice.imported.body', 'invoice.imported.bodyNoPdf', 'invoice.imported.noContact', 'invoice.imported.address', 'invoice.imported.noXml', 'invoices.imported.short', 'reopen.no.imported'] as const) {
+    for (const key of ['invoice.imported.advance', 'invoice.imported.advanceTag', 'invoice.imported.bodyCancelled', 'invoice.imported.bodyCancellation', 'invoice.imported.bodyCancellationNoPdf', 'invoice.imported.cancellationLinks', 'invoice.imported.title', 'invoice.imported.body', 'invoice.imported.bodyNoPdf', 'invoice.imported.noContact', 'invoice.imported.address', 'invoice.imported.noXml', 'invoices.imported.short', 'reopen.no.imported'] as const) {
       expect(de[key], key).toBeTruthy();
       expect(en[key], key).toBeTruthy();
     }

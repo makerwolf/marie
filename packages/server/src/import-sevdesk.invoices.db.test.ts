@@ -139,10 +139,14 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
         });
         b.link({ object: 'Invoice', documentId: 8004, transaction: 503, amount: 5000, date: '2026-05-20' });
         b.link({ object: 'Invoice', documentId: 8004, transaction: 504, amount: 6500, date: '2026-05-25' });
-        // 8005 has no PDF and no contact; a cancellation with the invoice it cancels (neither is imported)
+        // 8005 has no PDF and no contact; a cancellation with the invoice it cancels (a pair: the invoice, then the cancellation document with its PDF)
         b.invoice({ id: 8005, date: '2026-03-05', status: '200', number: 'RE-2026-0005', contact: null, file: null, positions: [{ rate: 20, net: 10000 }] });
         b.invoice({ id: 8006, date: '2026-03-06', status: '200', number: 'RE-2026-0006', positions: [{ rate: 20, net: 10000 }] });
         b.invoice({ id: 8007, date: '2026-03-07', status: '200', number: 'ST-2026-0001', type: 'SR', origin: 8006, positions: [{ rate: 20, net: -10000 }] });
+        // an advance invoice of the old system, paid in June
+        b.transaction(505, 201, '2026-06-10', { amount: 12000 });
+        b.invoice({ id: 8008, date: '2026-03-08', number: 'AR-2026-0001', type: 'AR', positions: [{ rate: 20, net: 10000 }] });
+        b.link({ object: 'Invoice', documentId: 8008, transaction: 505, amount: 12000, date: '2026-06-10' });
         // a purchase paid in July (the reverse-charge case of the receipts part): receipts, contacts and invoices in one run
         b.transaction(350, 201, '2026-07-06', { amount: -5000 });
         b.voucher({ id: 7050, date: '2026-07-02', positions: [{ account: 102, rate: 0, net: 5000 }], file: new TextEncoder().encode('%PDF-1.7 reverse') });
@@ -194,22 +198,25 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(first.out).toContain('contacts: 2 created, 0 already there');
     expect(first.out).toContain('open years:');
     expect(first.out).toContain('open invoices:');
-    expect(first.out).toContain('2026: 5 invoices created, 0 already there; now 2 unpaid, 1 partly paid, 2 paid;');
-    expect(first.out).toContain('number series: moved');
+    expect(first.out).toContain('2026: 7 invoices created, 0 already there; now 2 unpaid, 1 partly paid, 3 paid, 1 cancelled; cancelled pairs: 1 created, 0 already there, 0 cancellations without a file; 5 payments booked, 1 without a file;');
+    expect(first.out).toContain('number series: moved; cancellation number series: moved');
     expect(first.out).not.toContain('NOT applied');
     expect(first.out).not.toContain('not applied yet');
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    expect(report.applied.openInvoices).toMatchObject({ stopped: false, sequence: 'moved' });
-    expect(report.applied.openInvoices.years).toEqual([{ year: 2026, invoices: { created: 5, existing: 0 }, unpaid: 2, partlyPaid: 1, paid: 2, other: 0, paymentsBooked: 4, withoutFile: 1, refused: {} }]);
+    expect(report.applied.openInvoices).toMatchObject({ stopped: false, sequence: 'moved', cancellationSequence: 'moved' });
+    expect(report.applied.openInvoices.years).toEqual([{ year: 2026, invoices: { created: 7, existing: 0 }, cancellations: { created: 1, existing: 0 }, unpaid: 2, partlyPaid: 1, paid: 3, cancelled: 1, other: 0, paymentsBooked: 5, withoutFile: 1, cancellationsWithoutFile: 0, refused: {} }]);
   });
 
   it('issues the invoices with the numbers of the old system and the original PDF, byte for byte, linked to the imported contact', async () => {
-    expect(await rows(`SELECT number, status, origin FROM document WHERE organization_id = $1 ORDER BY number`, [org.id])).toEqual([
+    expect(await rows(`SELECT number, status, origin FROM document WHERE organization_id = $1 ORDER BY number COLLATE "C"`, [org.id])).toEqual([
+      { number: 'AR-2026-0001', status: 'paid', origin: 'import' },
       { number: 'RE-2026-0001', status: 'issued', origin: 'import' },
       { number: 'RE-2026-0002', status: 'paid', origin: 'import' },
       { number: 'RE-2026-0003', status: 'partly_paid', origin: 'import' },
       { number: 'RE-2026-0004', status: 'paid', origin: 'import' },
       { number: 'RE-2026-0005', status: 'issued', origin: 'import' },
+      { number: 'RE-2026-0006', status: 'cancelled', origin: 'import' },
+      { number: 'ST-2026-0001', status: 'issued', origin: 'import' },
     ]);
     const one = await invoiceOf(org, 'RE-2026-0001');
     const file = await run(org, 'invoice.get_file', { id: one['id'] });
@@ -220,7 +227,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(one['buyerAddress']).toBe('Corge Kunde GmbH\nGrault Strasse 7\n1010 Wien');
     const contact = (await rows(`SELECT id FROM contact WHERE organization_id = $1 AND name = 'Corge Kunde GmbH'`, [org.id]))[0];
     expect(one['contactId']).toBe(contact?.id);
-    expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND target_type = 'document'`, [org.id])).toBe(5);
+    expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND target_type = 'document'`, [org.id])).toBe(8);
     const file8004 = await run(org, 'invoice.get_file', { id: (await invoiceOf(org, 'RE-2026-0004'))['id'] });
     expect(Buffer.from(file8004['contentBase64'], 'base64').equals(pdfOf(8004))).toBe(true);
     const person = (await rows(`SELECT id FROM contact WHERE organization_id = $1 AND name = 'Erika Mustermann'`, [org.id]))[0];
@@ -263,6 +270,34 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(amounts(await lines(5))).toEqual({ '000': 13636, '022': 5000, '029': 8636 });
     // the tax point of a payment is its date, not the date of the invoice: in March, when the invoices are dated, there is only the input tax of a receipt
     expect((await lines(3)).map((line) => [line['lineKey'], line['amount']])).toEqual([['060', 2000]]);
+  });
+
+  it('brings in a cancelled pair: the invoice is cancelled, the cancellation document is imported with the original bytes, and nothing is booked for either', async () => {
+    const invoice = await invoiceOf(org, 'RE-2026-0006');
+    const cancellation = await invoiceOf(org, 'ST-2026-0001');
+    expect(invoice).toMatchObject({ status: 'cancelled', origin: 'import', openAmount: 0 });
+    expect(cancellation).toMatchObject({ type: 'cancellation', origin: 'import', status: 'issued', issueDate: '2026-03-07', organizationSnapshot: null, embeddedXml: null, contactId: invoice['contactId'] });
+    expect(cancellation['totals']).toMatchObject({ net: -10000, tax: -2000, gross: -12000 });
+    expect(cancellation['links']).toEqual([expect.objectContaining({ relation: 'cancels', fromNumber: 'ST-2026-0001', toNumber: 'RE-2026-0006' })]);
+    const file = await run(org, 'invoice.get_file', { id: cancellation['id'] });
+    expect(Buffer.from(file['contentBase64'], 'base64').equals(pdfOf(8007))).toBe(true);
+    expect(await count(`SELECT count(*) AS n FROM journal_line WHERE organization_id = $1 AND document_id = ANY($2::uuid[])`, [org.id, [invoice['id'], cancellation['id']]])).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM document_payment WHERE organization_id = $1 AND document_id = ANY($2::uuid[])`, [org.id, [invoice['id'], cancellation['id']]])).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND source_kind = 'invoice' AND source_id IN ('8006', '8007')`, [org.id])).toBe(2);
+    // the pair is in March and unpaid: the VAT return of March holds only the input tax of a receipt, as without the pair
+    const march = ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 3 } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
+    expect(march.map((line) => [line['lineKey'], line['amount']])).toEqual([['060', 2000]]);
+  });
+
+  it('brings in an advance invoice marked as such; its payment is booked like any invoice payment and counts in the VAT return of its month', async () => {
+    const advance = await invoiceOf(org, 'AR-2026-0001');
+    expect(advance).toMatchObject({ status: 'paid', origin: 'import', importedAs: 'advance_invoice', paidAmount: 12000 });
+    expect((await invoiceOf(org, 'RE-2026-0001'))['importedAs']).toBeNull();
+    expect(await rows(`SELECT imported_as FROM document WHERE organization_id = $1 AND imported_as IS NOT NULL`, [org.id])).toEqual([{ imported_as: 'advance_invoice' }]);
+    expect((advance['payments'] as Array<Record<string, any>>).map((payment) => [payment.paymentDate, payment.amount, payment.state])).toEqual([['2026-06-10', 12000, 'posted']]);
+    const june = ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 6 } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
+    expect(Object.fromEntries(june.map((line) => [line['lineKey'], line['amount']]))).toEqual({ '000': 10000, '022': 10000 });
+    expect(june[0]?.['contributions']).toEqual([expect.objectContaining({ entryDescription: 'AR-2026-0001', taxPointDate: '2026-06-10', side: 'output' })]);
   });
 
   it('suggests an unpaid invoice for a transaction of a bank file after the seam, and matches and posts it the ordinary way', async () => {
@@ -328,7 +363,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);
     expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
     const commands = new Set((await rows(`SELECT DISTINCT command FROM audit_event WHERE organization_id = $1 AND actor_id = $2`, [org.id, org.user])).map((row) => row.command));
-    for (const name of ['invoice.import_issued', 'contact.import', 'receipt.import_open', 'bank_transaction.match', 'journal.post', 'number_sequence.set']) expect(commands.has(name), name).toBe(true);
+    for (const name of ['invoice.import_issued', 'invoice.import_cancellation', 'contact.import', 'receipt.import_open', 'bank_transaction.match', 'journal.post', 'number_sequence.set']) expect(commands.has(name), name).toBe(true);
     // no PDF bytes and no names in the audit trail of the import
     const imported = await rows(`SELECT entry::text AS entry FROM audit_event WHERE organization_id = $1 AND command = 'invoice.import_issued' AND jsonb_typeof(entry -> 'input' -> 'pdf') = 'object' LIMIT 1`, [org.id]);
     expect(imported[0]?.entry).not.toContain('%PDF');
@@ -337,7 +372,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
 
   it('keeps the report, the console and the run record to codes and counts: no name, number, address, text, category or tax code', async () => {
     const report = await readFile(reportPath, 'utf8');
-    const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026', 'RE-2025', 'ST-2026', 'Corge', 'Grault', 'Mustermann', 'KD-33', 'Waldo', 'Garply', 'invoice-8001.pdf', '%PDF'];
+    const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026', 'RE-2025', 'ST-2026', 'AR-2026', 'Corge', 'Grault', 'Mustermann', 'KD-33', 'Waldo', 'Garply', 'invoice-8001.pdf', '%PDF'];
     for (const secret of secrets) {
       expect(first.out, secret).not.toContain(secret);
       expect(report, secret).not.toContain(secret);
@@ -349,12 +384,12 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     const fresh = await prepare('Open Invoices Again Org');
     expect(await cli(fresh)).toMatchObject({ code: 0, err: '' });
     const before = await tally(fresh);
-    expect(before.counts['document']).toBe(5);
-    expect(before.counts['document_payment']).toBe(4);
+    expect(before.counts['document']).toBe(8);
+    expect(before.counts['document_payment']).toBe(5);
     const again = await cli(fresh);
     expect(again).toMatchObject({ code: 0, err: '' });
-    expect(again.out).toContain('2026: 0 invoices created, 5 already there; now 2 unpaid, 1 partly paid, 2 paid;');
-    expect(again.out).toContain('number series: already_beyond');
+    expect(again.out).toContain('2026: 0 invoices created, 7 already there; now 2 unpaid, 1 partly paid, 3 paid, 1 cancelled; cancelled pairs: 0 created, 1 already there, 0 cancellations without a file;');
+    expect(again.out).toContain('number series: already_beyond; cancellation number series: already_beyond');
     expect(await tally(fresh)).toEqual(before);
     expect(await run(fresh, 'audit.verify')).toMatchObject({ intact: true });
   });
@@ -391,6 +426,44 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect((await rows(`SELECT next_value::int AS n FROM number_sequence WHERE organization_id = $1 AND scope = 'invoice'`, [other.id]))[0]?.n).toBe(1);
   });
 
+  it('stops the part, with codes, when the number of a cancellation belongs to a cancellation that was not imported from this record', async () => {
+    const other = await prepare('Cancellation Collision Org');
+    const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0];
+    const made = await run(other, 'invoice.import_issued', {
+      sourceSystem: 'another_system', sourceKind: 'invoice', sourceId: 'x1', number: 'XY-0001', contactId: null, buyerAddress: 'Wer auch immer', issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', headerText: null, footerText: null,
+      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
+      totals: { net: 1000, tax: 200, gross: 1200 }, relatesTo: '2026-01-05',
+    });
+    await run(other, 'invoice.import_cancellation', { sourceSystem: 'another_system', sourceKind: 'invoice', sourceId: 'x2', invoiceId: made['id'], number: 'ST-2026-0001', issueDate: '2026-01-06' });
+    const stopped = await cli(other);
+    expect(stopped.code).toBe(3);
+    expect(stopped.out).toContain('open_invoice_number_collision [flagged] invoice: 1');
+    expect(stopped.out).toContain('open_invoice_part_not_applied [flagged] year: 1');
+    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [other.id])).toBe(2);
+  });
+
+  it('keeps the invoice and goes on when a person recorded a payment in MARIE before the cancellation was brought in (has_payments)', async () => {
+    const other = await prepare('Payment Meanwhile Org');
+    // the invoice of the pair exists as an earlier run made it (same source record), and a person recorded a payment on it
+    const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0];
+    const made = await run(other, 'invoice.import_issued', {
+      sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: '8006', number: 'RE-2026-0006', contactId: null, buyerAddress: null, issueDate: '2026-03-06', serviceFrom: '2026-03-06', serviceTo: '2026-03-06', dueDate: null, currency: 'EUR', headerText: null, footerText: null,
+      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10000, tax: 2000 }],
+      totals: { net: 10000, tax: 2000, gross: 12000 }, relatesTo: '2026-03-06',
+    });
+    const payment = await run(other, 'invoice.record_payment', { id: made['id'], paymentDate: '2026-12-02', amount: 12000, account: 'bank' });
+    await run(other, 'journal.post', { id: payment['entry'].id });
+    const result = await cli(other);
+    expect(result.code).toBe(3);
+    expect(result.out).toContain('rejected:has_payments [skipped] invoice: 1');
+    expect(result.out).toContain('open_invoice_cancellation_not_applied [flagged] invoice: 1');
+    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1 AND type = 'cancellation'`, [other.id])).toBe(0);
+    expect((await invoiceOf(other, 'RE-2026-0006'))['status']).toBe('paid');
+    // the rest of the run went on
+    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [other.id])).toBe(7);
+    expect(await run(other, 'audit.verify')).toMatchObject({ intact: true });
+  });
+
   it('stops the part when the income category of the mapping is archived, and applies it on the next run', async () => {
     const archived = await prepare('Archived Income Org');
     const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [archived.id]))[0];
@@ -401,7 +474,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [archived.id])).toBe(0);
     await run(archived, 'account.set_active', { id: category?.id, active: true });
     expect(await cli(archived)).toMatchObject({ code: 0, err: '' });
-    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [archived.id])).toBe(5);
+    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [archived.id])).toBe(8);
   });
 
   it('leaves a series with another format alone and says so with a flagged reason; the invoices are applied all the same', async () => {
@@ -410,11 +483,12 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(result.code).toBe(0);
     expect(result.out).toContain('number series: format_differs');
     expect(result.out).toContain('open_invoice_sequence_format_differs [flagged] invoice: 1');
-    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [other.id])).toBe(5);
-    expect(await count(`SELECT count(*) AS n FROM number_sequence WHERE organization_id = $1`, [other.id])).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM document WHERE organization_id = $1`, [other.id])).toBe(8);
+    // only the cancellation series was moved (its default has the format of the old cancellation numbers); the invoice series does not exist
+    expect(await rows(`SELECT scope FROM number_sequence WHERE organization_id = $1`, [other.id])).toEqual([{ scope: 'cancellation' }]);
     // the person sets it; MARIE's next number then follows the old ones
     await run(other, 'number_sequence.set', { scope: 'invoice', pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 7 });
-    expect((await run(other, 'number_sequence.list'))['sequences'][0]).toMatchObject({ example: expect.stringMatching(/^RE-\d{4}-0007$/) });
+    expect(((await run(other, 'number_sequence.list'))['sequences'] as Array<Record<string, any>>).find((sequence) => sequence['scope'] === 'invoice')).toMatchObject({ example: expect.stringMatching(/^RE-\d{4}-0007$/) });
   });
 
   it('a dry run with all three mappings plans everything and writes nothing', async () => {
