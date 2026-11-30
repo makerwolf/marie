@@ -19,7 +19,7 @@ sql() { compose exec -T postgres psql -qAt -v ON_ERROR_STOP=1 -U marie_admin -d 
 in_app() { compose exec -T marie sh -c "$1"; }
 
 step "setup"
-"$here/setup.sh" --port "$port" >/dev/null
+"$here/setup.sh" --port "$port" --backup-dir "$tmp/backups" >/dev/null
 echo "MARIE_IMAGE=${MARIE_IMAGE:-marie:smoke}" >> "$MARIE_ENV_FILE"
 if "$here/setup.sh" >/dev/null 2>&1; then fail "setup overwrote an existing env file"; fi
 
@@ -46,6 +46,10 @@ step "backup"
 archive="$("$here/marie" backup "$tmp/backups")"
 [ -f "$archive" ] || fail "no archive"
 
+step "the nightly backup of the VM"
+nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup"
+[ -f "$nightly" ] && [ -f "$archive" ] || fail "nightly backup removed or missed an archive"
+
 step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
@@ -66,7 +70,10 @@ printf 'x' > "$tmp/broken.tar"
 if "$here/marie" restore "$tmp/broken.tar" --yes >/dev/null 2>&1; then fail "damaged archive accepted"; fi
 
 step "update and password reset command"
-"$here/marie" update >/dev/null || fail "update"
+"$here/marie" down >/dev/null 2>&1
+out="$("$here/marie" update 2>/dev/null)" || fail "update"
+echo "$out" | grep -q 'Backup before the update: .*marie-backup-' || fail "update made no backup after down"
+[ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "data lost by the update"
 if out="$("$here/marie" reset-user nobody@example.test 2>&1)"; then fail "reset of an unknown user succeeded"; fi
 echo "$out" | grep -qi 'nobody@example.test\|no user\|unknown' || fail "unexpected reset output: $out"
 

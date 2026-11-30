@@ -98,7 +98,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - German (Austria) and English UI; command palette; keyboard navigation
 - Docker Compose deployment, supported and tested on two targets: x86-64
   Linux (as a VM or container on Proxmox, or as an app on TrueNAS) and macOS
-  on Apple silicon (arm64 images)
+  on Apple silicon (arm64 images). **Done 2026-11-30** for Docker on macOS and
+  a Debian VM on Proxmox, with backup, restore and optional HTTPS
+  ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md)).
+  Open: a trial on a real Proxmox VM, TrueNAS, images from a registry
 
 ### I – Invoices (started ahead of the list below)
 - **Started 2026-11-26:** server side of outgoing invoices: organization

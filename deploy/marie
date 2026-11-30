@@ -102,7 +102,8 @@ restore() {
 case "$command" in
   up) up; echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
   update)
-    if has_image && [ -n "$(compose ps -aq postgres)" ]; then echo "Backup before the update: $(backup)"; fi
+    # The data volume decides, not the containers: after `down` there are none, but the data is still there.
+    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup)"; echo "Backup before the update: $saved"; fi
     build
     up
     echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;

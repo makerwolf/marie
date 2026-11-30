@@ -28,6 +28,7 @@ user interface.
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | data model |
 | [docs/AI.md](docs/AI.md) | MCP server, receipt pipeline, AI providers, benchmark |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | MVP and later phases |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | running MARIE with Docker on macOS or on Proxmox, backup and restore |
 | [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | decisions taken and questions still open |
 | [docs/adr/](docs/adr/README.md) | architecture decision records |
 
