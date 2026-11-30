@@ -55,6 +55,8 @@ export interface AppliedSummary {
   readonly accounts: Created;
   readonly receipts: Created;
   readonly entries: Created;
+  /** The contacts of the export (ADR-0022, section 3): `existing` are those an earlier run made. */
+  readonly contacts: Created;
   readonly receiptsWithFileStored: number;
   readonly accountsArchived: number;
   readonly yearsClosed: readonly number[];
@@ -78,6 +80,8 @@ export interface ImportReport {
     readonly accounts: { readonly booking: number; readonly check: number; readonly technical: number };
     readonly receipts: number;
     readonly receiptsWithFile: number;
+    /** The contacts of the export that MARIE can represent; a real run applies them whatever the years. */
+    readonly contacts: number;
     readonly entries: number;
     readonly entryLines: number;
     readonly years: readonly YearSummary[];
@@ -126,12 +130,13 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       accounts: { booking: count('booking_account'), check: count('check_account'), technical: count('technical_account') },
       receipts: plan.receipts.length,
       receiptsWithFile: plan.receipts.filter((receipt) => receipt.fileName !== null).length,
+      contacts: plan.contacts.length,
       entries: plan.entries.length,
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
-      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: plan.openContacts.length, numberFormats: plan.invoiceNumberFormats.length } }),
+      ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length } }),
       ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
@@ -153,6 +158,7 @@ export function formatReport(report: ImportReport): string {
   lines.push('Plan:');
   lines.push(`  accounts: ${planned.accounts.booking} booking, ${planned.accounts.check} check, ${planned.accounts.technical} technical`);
   lines.push(`  receipts: ${planned.receipts} (${planned.receiptsWithFile} with a file)`);
+  lines.push(`  contacts: ${planned.contacts}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}`);
   lines.push(`  entries: ${planned.entries} (${planned.entryLines} lines)`);
   lines.push(`  closed through: ${report.closedThroughYear ?? 'none'}`);
   lines.push(`  years to close: ${planned.yearsToClose.length === 0 ? 'none' : planned.yearsToClose.join(', ')}`);
@@ -180,7 +186,7 @@ export function formatReport(report: ImportReport): string {
         `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
       );
     }
-    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts planned: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}`);
+    if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}`);
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   lines.push('  A year imported as closed can never be opened again.');
@@ -191,6 +197,7 @@ export function formatReport(report: ImportReport): string {
     lines.push(`  accounts: ${applied.accounts.created} created, ${applied.accounts.existing} already there, ${applied.accountsArchived} archived`);
     lines.push(`  receipts: ${applied.receipts.created} created, ${applied.receipts.existing} already there, ${applied.receiptsWithFileStored} files stored`);
     lines.push(`  entries: ${applied.entries.created} created, ${applied.entries.existing} already there`);
+    lines.push(`  contacts: ${applied.contacts.created} created, ${applied.contacts.existing} already there`);
     if (applied.bank !== undefined) {
       const bank = applied.bank;
       const unreadable = Object.entries(bank.transactions.unreadable).map(([reason, count]) => `${reason} ${count}`);

@@ -8,6 +8,7 @@ import { buildPlan, PlanOptionsError, type ImportPlan, type PlanOptions } from '
 export * from './account-mapping.js';
 export * from './allocate.js';
 export * from './bank-mapping.js';
+export * from './contacts.js';
 export * from './decimal.js';
 export * from './export-reader.js';
 export * from './invoice-mapping.js';

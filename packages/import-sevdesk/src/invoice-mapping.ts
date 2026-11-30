@@ -8,7 +8,7 @@
  *    output tax codes and income categories the country knows) and the two fields to fill in;
  *  - `parseInvoiceMapping` checks a filled file against the combinations and the country;
  *  - `applyInvoiceMapping` turns the candidates of a plan into the planned invoices (`openInvoices`) and their contacts
- *    (`openContacts`), with the counts per open year and the highest invoice numbers per number format.
+ *    (planned apart, `plan.contacts`), with the counts per open year and the highest invoice numbers per number format.
  *
  * Nothing is applied: the runner ignores all of it (part 2 applies it). This package knows no country; what it needs comes
  * through the port `OpenYearCountry`. The file holds tax types and dates of the real account, no names: a refusal is a list of
@@ -19,9 +19,8 @@
  * dates the combination is used on, and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
 import { answers, insideYears, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
-import { withPlannedNumbers, type OpenContact, type OpenInvoiceCandidate } from './open-invoices.js';
+import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
-import { compareIds } from './decimal.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
 export const INVOICE_MAPPING_VERSION = 1;
@@ -324,7 +323,7 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
 
 /**
  * The plan with the invoice mapping applied: every issued invoice of an open year that MARIE can represent becomes a planned
- * invoice (`openInvoices`) and the contacts they use `openContacts`; the others stay left for later with the reason of today and
+ * invoice (`openInvoices`) (their contacts are `plan.contacts`, planned apart from the invoices); the others stay left for later with the reason of today and
  * one flagged reason that says why. Pure; nothing of the closed years, the receipts or the account mapping is touched. Apply the
  * bank mapping and the account mapping first (a payment is usable only on a check account that is mapped to a bank account, and
  * a year the country does not know is flagged once, by the receipts if there are any).
@@ -341,8 +340,6 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     if (!inside.has(year) && !plan.accountMapping) problems.add('open_year_outside_knowledge', 'year');
   }
   const invoices: PlannedOpenInvoice[] = [];
-  const contactById = new Map(plan.openContactCandidates.map((contact) => [contact.sourceId, contact]));
-  const contacts = new Map<string, OpenContact>();
 
   for (const { candidate, reason: first, ofYear } of classify(plan, country)) {
     const year = years.get(candidate.planYear) as { unpaid: number; partlyPaid: number; paid: number; contacts: Set<string>; notPlanned: Map<string, number> };
@@ -385,11 +382,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       paidTotal,
     });
     if (candidate.contactSourceId === null) problems.add('open_invoice_contact_missing', 'invoice');
-    else {
-      year.contacts.add(candidate.contactSourceId);
-      const contact = contactById.get(candidate.contactSourceId);
-      if (contact !== undefined) contacts.set(contact.sourceId, contact);
-    }
+    else year.contacts.add(candidate.contactSourceId);
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'invoice');
     problems.add('open_invoice_line_details_differ', 'position', candidate.detailsDiffer);
@@ -422,7 +415,6 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     ...plan,
     invoiceMapping: true,
     openInvoices: invoices,
-    openContacts: [...contacts.values()].sort((a, b) => compareIds(a.sourceId, b.sourceId)),
     openInvoiceYearPlans: yearPlans,
     invoiceNumberFormats: formats,
     problems: problems.list(),

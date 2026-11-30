@@ -38,9 +38,11 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
+import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
+import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
@@ -73,7 +75,7 @@ const toy: CountryModule = {
     },
   },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
-  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: toyIdentifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: {
     retainUntil: (_type, relatesTo) => {
       if (relatesTo < '2023-01-01') throw new OutsideKnowledgeError('XX', relatesTo, '2023-01-01', '2030-12-31');
@@ -92,6 +94,7 @@ async function setup() {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
   const entryStatus = async (entryId: string) => {
@@ -126,6 +129,7 @@ async function setup() {
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
+          [CONTACT_STORE, contacts],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
           [FILE_STORE, files],
@@ -146,9 +150,10 @@ async function setup() {
   registerBankAccountCommands(registry);
   registerBankStatementCommands(registry, countries);
   registerImportCommands(registry);
+  registerContactImportCommands(registry, countries);
   registerBankImportCommands(registry);
   const executor = new CommandExecutor({ registry, unitOfWork });
-  return { ledger, imports, statements, banks, executor, registry };
+  return { ledger, imports, contacts, statements, banks, executor, registry };
 }
 type Env = Awaited<ReturnType<typeof setup>>;
 
@@ -168,7 +173,7 @@ function mappingOf(exported: SyntheticExport, change: (alpha: Record<string, any
 function planOf(exported: SyntheticExport, options: { closedThroughYear?: number | null; mapping?: unknown } = {}): ImportPlan {
   const closedThroughYear = options.closedThroughYear === undefined ? 2025 : options.closedThroughYear;
   const data = toExportData(exported);
-  const plan = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear, today: '2026-11-26' });
+  const plan = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear, today: '2026-11-26', contactChecks: toyContactChecks });
   const mapping = options.mapping === undefined ? mappingOf(exported) : options.mapping;
   return applyBankMapping(plan, parseBankMapping(mapping, summarizeCheckAccounts(data, UNTIL), { until: UNTIL, closedThroughYear, usedByPayments: checkAccountsUsedBy(plan) }));
 }

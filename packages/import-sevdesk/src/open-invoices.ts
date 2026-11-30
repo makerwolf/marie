@@ -67,7 +67,7 @@ export interface OpenInvoiceCandidate {
   /** The end of the service period, where the export has one. */
   readonly deliveryDateUntil: string | null;
   readonly dueDate: string | null;
-  /** The contact in the export (found, with a name); `null`: none. */
+  /** The contact in the export (planned: found, with a usable name); `null`: none. */
   readonly contactSourceId: string | null;
   /** The address as printed on the invoice, lines separated by `\n`. */
   readonly addressBlock: string | null;
@@ -98,23 +98,6 @@ export interface OpenInvoiceCandidate {
   /** The valid payments in open years, in date order. */
   readonly payments: readonly PlannedOpenPayment[];
   readonly hold: OpenInvoiceHold | null;
-}
-
-/** A contact of the export that a planned invoice refers to (fields of MARIE's contact model, as far as the export has them). */
-export interface OpenContact {
-  /** The contact id in the export. */
-  readonly sourceId: string;
-  readonly kind: 'company' | 'person';
-  readonly name: string;
-  readonly customerNumber: string | null;
-  readonly vatId: string | null;
-  readonly email: string | null;
-  readonly addressLine1: string | null;
-  readonly postalCode: string | null;
-  readonly city: string | null;
-  /** The country is a reference to a table the export does not hold: it is carried, not resolved. */
-  readonly countrySourceId: string | null;
-  readonly defaultPaymentDays: number | null;
 }
 
 /** One number format of the issued invoices: what comes before and after the counter, and the highest counter. */
@@ -298,52 +281,5 @@ export function unitResolver(unitRows: readonly unknown[]): (row: Row) => OpenIn
   return (row) => {
     const id = idOf(row['unity']);
     return id === null ? null : (byId.get(id) ?? null);
-  };
-}
-
-/** The contacts of the export, found by id. A contact without a usable name is not found. */
-export function contactIndex(rows: { readonly contacts: readonly unknown[]; readonly contactAddresses: readonly unknown[]; readonly communicationWays: readonly unknown[] }): (id: string) => OpenContact | null {
-  const asRow = (value: unknown): Row | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : null);
-  const contacts = new Map<string, Row>();
-  for (const raw of rows.contacts) {
-    const row = asRow(raw);
-    const id = row === null ? null : idOf(row['id']);
-    if (row !== null && id !== null && !contacts.has(id)) contacts.set(id, row);
-  }
-  const firstBy = (list: readonly unknown[], pick: (row: Row) => boolean): Map<string, Row> => {
-    const found = new Map<string, Row>();
-    for (const raw of [...list].sort((a, b) => compareIds(idOf(asRow(a)?.['id']) ?? '', idOf(asRow(b)?.['id']) ?? ''))) {
-      const row = asRow(raw);
-      const contact = row === null ? null : idOf(row['contact']);
-      if (row !== null && contact !== null && pick(row) && !found.has(contact)) found.set(contact, row);
-    }
-    return found;
-  };
-  const addresses = firstBy(rows.contactAddresses, () => true);
-  const mainEmail = firstBy(rows.communicationWays, (row) => scalarText(row['type'])?.toUpperCase() === 'EMAIL' && flag(row['main']));
-  const anyEmail = firstBy(rows.communicationWays, (row) => scalarText(row['type'])?.toUpperCase() === 'EMAIL');
-  return (id) => {
-    const row = contacts.get(id);
-    if (row === undefined) return null;
-    const organisation = cleanText(row['name']);
-    const person = [cleanText(row['surename']), cleanText(row['familyname'])].filter((part) => part !== null).join(' ');
-    const name = clipText(organisation ?? (person === '' ? null : person), 200);
-    if (name === null) return null;
-    const address = addresses.get(id);
-    const email = clipText(cleanText((mainEmail.get(id) ?? anyEmail.get(id))?.['value']), 200);
-    const days = scalarText(row['defaultTimeToPay']);
-    return {
-      sourceId: id,
-      kind: organisation !== null ? 'company' : 'person',
-      name,
-      customerNumber: clipText(cleanText(row['customerNumber']), 50),
-      vatId: clipText(cleanText(row['vatNumber']), 30),
-      email,
-      addressLine1: clipText(cleanText(address?.['street']), 200),
-      postalCode: clipText(cleanText(address?.['zip']), 20),
-      city: clipText(cleanText(address?.['city']), 100),
-      countrySourceId: idOf(address?.['country']),
-      defaultPaymentDays: days !== null && /^\d{1,3}$/.test(days) && Number(days) <= 365 ? Number(days) : null,
-    };
   };
 }

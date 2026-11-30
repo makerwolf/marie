@@ -5,7 +5,7 @@
  */
 
 /** What a record is, in the words of the export. */
-export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year'] as const;
+export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year', 'contact'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /**
@@ -52,7 +52,7 @@ export const REASONS = {
   position_asset: { disposition: 'flagged', text: 'A voucher position is marked as an asset; it is imported as booked, without depreciation or an asset record.' },
   document_total_zero: { disposition: 'flagged', text: 'The gross total is zero: no entry can be derived.' },
   invoice_document_not_stored: { disposition: 'flagged', text: 'The issued invoice is imported through its payment entries only; its PDF has no home in MARIE yet (the unchanged export is the archive).' },
-  field_truncated: { disposition: 'flagged', text: 'A text of the voucher was longer than MARIE stores and was cut.' },
+  field_truncated: { disposition: 'flagged', text: 'A text of a voucher, a planned issued invoice or a contact was longer than MARIE stores and was cut.' },
   // payments
   payment_link_document_missing: { disposition: 'skipped', text: 'A payment link points at a voucher or invoice that is not in the export (or has been skipped for another reason).' },
   payment_link_unsupported_object: { disposition: 'skipped', text: 'A payment link points at something other than a voucher or an invoice (a credit note, for example).' },
@@ -118,6 +118,15 @@ export const REASONS = {
   open_receipt_needs_review: { disposition: 'flagged', text: 'A receipt of an open year does not pass the checks of an ordinary receipt (receipt.mark_ready): it is in review and a person completes it.' },
   open_receipt_not_booked: { disposition: 'flagged', text: 'A paid receipt of an open year is not booked (the bank transaction is not stored, or a command refused the match or the posting, counted next to it as rejected:<code>): it stays ready and is booked by hand, or by the next run.' },
   open_receipt_amount_differs: { disposition: 'flagged', text: 'The booking of a paid receipt of an open year would move another amount on the bank account than the payment of the old system: the draft was discarded and the receipt stays ready.' },
+  // the contacts (ADR-0022, section 3; always planned, applied in every real run)
+  contact_name_missing: { disposition: 'skipped', text: 'A contact of the export has neither an organisation name nor a first or family name: it is not imported.' },
+  contact_person_of_organisation: { disposition: 'flagged', text: 'A person of the export belongs to an organisation (its parent): MARIE\'s contact has no link between contacts, so the person is imported as a contact of its own and the link is not kept.' },
+  contact_country_unresolved: { disposition: 'flagged', text: 'The address of a contact has a country that is a reference to a table the export does not hold: it is not guessed, the contact comes in without a country. Check it before an invoice depends on it.' },
+  contact_vat_id_refused: { disposition: 'flagged', text: 'The check of the country refuses the VAT number of a contact (or it is longer than MARIE stores): the contact is imported without it.' },
+  contact_vat_id_shared: { disposition: 'flagged', text: 'Another contact of the export has the same VAT number: both are imported, nothing is merged. Count: contacts.' },
+  contact_name_shared: { disposition: 'flagged', text: 'Another contact of the export has exactly the same name: both are imported, nothing is merged. Count: contacts.' },
+  contact_matches_existing: { disposition: 'flagged', text: 'A contact that was in MARIE before has the same VAT number as the contact that was just imported: the imported one is made all the same, nothing is merged or changed.' },
+  contact_source_changed: { disposition: 'info', text: 'A contact imported by an earlier run has another row in this export: the contact in MARIE is left as it is (it may have been edited there), nothing is overwritten.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
   dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },

@@ -143,11 +143,11 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     expect(planned.out).toMatch(/^ {4}2026: 3 invoices planned \(1 unpaid, 1 partly paid, 1 paid\), 1 contacts; not planned: open_invoice_cancellation 1, open_invoice_cancelled 1$/m);
     expect(plain.out).not.toContain('plan for open invoices');
 
-    // nothing of the plan is in the database: the same records, table by table, and no document, contact or number series
+    // nothing of the plan is in the database: the same records, table by table, and no document or number series (the contact is there in both runs: contacts are imported whatever the mapping)
     const [a, b] = [await tally(without), await tally(withMapping)];
     expect(b).toEqual(a);
     expect(b.counts['document']).toBe(0);
-    expect(b.counts['contact']).toBe(0);
+    expect(b.counts['contact']).toBe(1);
     expect(b.counts['number_sequence']).toBe(0);
     expect(b.counts['receipt']).toBeGreaterThan(0);
     expect(await run(withMapping, 'audit.verify')).toMatchObject({ intact: true });

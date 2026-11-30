@@ -416,6 +416,9 @@ importers:
       '@marie/country-api':
         specifier: workspace:*
         version: link:../country-api
+      '@marie/invoicing':
+        specifier: workspace:*
+        version: link:../invoicing
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@24.19.2)(jsdom@31.0.1(@napi-rs/canvas@1.2.1)(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2))
