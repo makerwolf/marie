@@ -180,7 +180,7 @@ export function renderHybridInvoice(invoice: Invoice, options: RenderOptions): P
   doc.font('regular').fontSize(9);
   const facts: [string, string][] = [
     [labels.issueDate, displayDate(invoice.issueDate)],
-    [labels.deliveryDate, displayDate(invoice.deliveryDate)],
+    ...(invoice.deliveryDate === undefined ? [] : ([[labels.deliveryDate, displayDate(invoice.deliveryDate)]] as [string, string][])),
     ...(invoice.dueDate === undefined ? [] : ([[labels.dueDate, displayDate(invoice.dueDate)]] as [string, string][])),
   ];
   y = 292;

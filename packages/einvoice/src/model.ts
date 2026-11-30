@@ -70,16 +70,20 @@ export interface InvoiceLine {
 export interface Invoice {
   /** BT-1. */
   readonly number: string;
-  /** BT-3: 380 invoice, 381 credit note, 384 corrected invoice. */
-  readonly typeCode: '380' | '381' | '384';
+  /** BT-3: 380 invoice, 381 credit note, 384 corrected invoice, 386 prepayment (advance) invoice. */
+  readonly typeCode: '380' | '381' | '384' | '386';
   /** BT-2. */
   readonly issueDate: IsoDate;
-  /** BT-72. */
-  readonly deliveryDate: IsoDate;
+  /** BT-72. Absent: no time of supply is stated (an advance invoice with no agreed time of supply). */
+  readonly deliveryDate?: IsoDate;
   /** BG-14: the service period, when it is longer than a day. */
   readonly servicePeriod?: { readonly from: IsoDate; readonly to: IsoDate };
   /** BG-3: the invoice this one corrects or cancels (BT-25, BT-26). */
   readonly precedingInvoice?: { readonly number: string; readonly issueDate: IsoDate };
+  /** BG-3 repeated: the advance invoices a final invoice deducts, in order (BT-25, BT-26). Written after `precedingInvoice`. */
+  readonly precedingInvoices?: readonly { readonly number: string; readonly issueDate: IsoDate }[];
+  /** BT-113: the amount already paid (the gross total of the advance payments a final invoice deducts). BT-115 is the total less this. */
+  readonly prepaidAmount?: number;
   /** BT-9. */
   readonly dueDate?: IsoDate;
   /** BT-5. */
@@ -124,7 +128,9 @@ export interface InvoiceTotals {
   readonly taxTotal: number;
   /** BT-112. */
   readonly grandTotal: number;
-  /** BT-115. */
+  /** BT-113 (0 when the invoice has no prepaid amount). */
+  readonly prepaid: number;
+  /** BT-115: the total with VAT less the prepaid amount (BR-CO-16). */
   readonly duePayable: number;
   readonly vatBreakdown: readonly VatBreakdown[];
 }
@@ -183,7 +189,9 @@ export function computeTotals(invoice: Invoice): InvoiceTotals {
   const lineTotal = lineNets.reduce((sum, net) => sum + net, 0);
   const taxTotal = vatBreakdown.reduce((sum, group) => sum + group.tax, 0);
   const grandTotal = lineTotal + taxTotal;
-  return { lineNets, lineTotal, taxBasisTotal: lineTotal, taxTotal, grandTotal, duePayable: grandTotal, vatBreakdown };
+  const prepaid = invoice.prepaidAmount ?? 0;
+  assertInteger(prepaid, 'prepaidAmount');
+  return { lineNets, lineTotal, taxBasisTotal: lineTotal, taxTotal, grandTotal, prepaid, duePayable: grandTotal - prepaid, vatBreakdown };
 }
 
 /** Minor units as a decimal string with two places: 12345 becomes `123.45`. */

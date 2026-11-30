@@ -44,8 +44,8 @@ export function toPrintable(invoice: Invoice, options: { locale?: string; isDraf
     currency: invoice.currency,
     labels: locale === 'en' ? printLabelsEn : printLabelsDe,
     issueDate: invoice.issueDate,
-    serviceFrom: invoice.servicePeriod?.from ?? invoice.deliveryDate,
-    serviceTo: invoice.servicePeriod?.to ?? invoice.deliveryDate,
+    serviceFrom: invoice.servicePeriod?.from ?? invoice.deliveryDate ?? invoice.issueDate,
+    serviceTo: invoice.servicePeriod?.to ?? invoice.deliveryDate ?? invoice.issueDate,
     ...(invoice.dueDate === undefined ? {} : { dueDate: invoice.dueDate }),
     seller: {
       name: invoice.seller.name,

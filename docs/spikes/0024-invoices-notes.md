@@ -576,3 +576,57 @@ period: valid, but the code is not 386 yet. Type code 386, BT-113 and BG-3 come 
 The layout of the two kinds (heading, deduction table, the number series question), the e-invoice of the two kinds and its validators, the screens, the import of
 final invoices from another system, and a check of the deductions against filed VAT periods (a payment of the advance invoice in a submitted period was refused
 when it was recorded).
+
+### Update: the layout and the e-invoice of the two kinds (ADR-0023)
+
+This section replaces "What the page is fed" (the plain lines in `notes`) and "E-invoice data for the new kinds" above; the rest of the notes stands. Nothing here was
+reviewed by a tax advisor, and no statement of law is made: the layout shows what the snapshot holds, and the mapping follows the EN 16931 business terms.
+
+**The page** (`packages/einvoice/src/invoice-pdf.ts`; words from the country module labels, de-AT and en; MARIE's own layout). The plain lines are gone from `notes`;
+`printable.advanceFinal` drives the page. An ordinary invoice, an estimate and a cancellation render to the same bytes as before (the pinned hashes in the tests hold).
+
+- Advance invoice: the title `title.advance`; in the information block, where the date of supply stands on an ordinary invoice, the row `expectedSupply` with the
+  period (or the single day), or, with no agreed time, the statement `noSupplyTimeAgreed` in its place. No other row for the supply date.
+- Final invoice, after the totals of the supply (net and VAT by rate, total): a block `deductionsHeading` with the columns rate, net, VAT, gross: one row per advance
+  invoice and rate, the caption `advanceInvoice <number> (<date>)` on the first row of an advance invoice, the amounts as received (positive). An advance invoice on which
+  nothing was received is one row with zeros and no rate. Then `deductedTotal` with the gross deducted as a negative figure, then `amountDue` in a shaded box with a
+  heavy rule above it, in the largest type of the page: the last and strongest figure. Amount due 0 is printed as such.
+- Page breaks: the totals stay together, then the block flows. A page break inside the block repeats the small heading and the column heads; the last advance invoice
+  is kept with the closing rows, so the amount due is never alone. If the notes and the payment lines do not fit after the block they take a page of their own (seen
+  in the long sample: page 5 of 5 holds only the payment lines).
+- PDF/A-3: the new content uses the same fonts and drawing calls; the validator accepts every sample (below).
+
+**The e-invoice** (`en16931Of` in `packages/invoicing/src/snapshot.ts`, the writer `packages/einvoice/src/cii.ts`, the model `model.ts`). The skip rules for the two kinds
+are gone; the model has `typeCode` `386`, an optional `deliveryDate`, `precedingInvoices` (BG-3, repeated) and `prepaidAmount` (BT-113).
+
+| Case | Written |
+|---|---|
+| Advance invoice with an expected period | type code 386 (BT-3); the expected period as BG-14 when it is longer than a day, BT-72 the last day, as for any invoice |
+| Advance invoice, no time agreed | 386; **no BT-72, no BG-14**; the mandatory element `ram:ApplicableHeaderTradeDelivery` is written empty (`<ram:ApplicableHeaderTradeDelivery/>`) |
+| Final invoice | 380 (384 when it replaces a version with the same number); one `ram:InvoiceReferencedDocument` per advance invoice named, in order (BT-25 number, BT-26 issue date), including one on which nothing was received; `ram:TotalPrepaidAmount` (BT-113) = deducted gross; `ram:DuePayableAmount` (BT-115) = total with VAT less BT-113 (BR-CO-16), 0.00 when the deductions cover it; lines, VAT breakdown and BT-109/110/112 are those of the whole supply |
+| Advance invoice, no time agreed, with a line of VAT category K | still no XML: rule BR-IC-11 (delivery date or period required for intra-community supplies); the reason is returned in `xmlSkippedReason` |
+
+Verified against: the Mustang validator 2.26.0 (`.tools/Mustang-CLI-2.26.0.jar`; the EN 16931 schema and Schematron of the Factur-X profile, plus veraPDF for PDF/A-3b) on
+the samples in `packages/einvoice/samples/advance-final.ts`, registered in `packages/einvoice/scripts/validate.ts` (`MARIE_VALIDATE_OUT=<dir> pnpm --filter @marie/einvoice validate`).
+The whole EN 16931 rule text was not re-read: the business rules named here (BR-CO-16, BR-IC-11) are as the validator reports and as the writer's existing comments cite them.
+
+Validator results (run 2026-11-30, the pre-existing samples included): all 16 files report `valid` (PDF/A-3b `isCompliant=true`, XML `valid`):
+`advance-dated`, `advance-no-time`, `final-two-advances` (two advance invoices, two rates, prepaid 1000.00, due 750.00), `final-covered` (three advance invoices, one with nothing
+received, due 0.00), `final-long` (64 lines, 30 advance invoices, 5 pages), and the 11 earlier samples. Notices and warnings that remain (they are not EN 16931 errors; the earlier
+samples show the first three too):
+- `PEPPOL-EN16931-R001`, `BR-DE-2`, `BR-DE-21`: notices of the XRechnung and Peppol profiles (business process and specification identifier), on every sample.
+- `BR-DE-17` (notice, `advance-dated` and `advance-no-time`): the German XRechnung list of type codes does not contain 386. Irrelevant to the Austrian use here, but an XRechnung recipient would not take it.
+- `BR-DE-TMP-32` (notice, `advance-no-time`): the XRechnung wants a delivery date or a period; EN 16931 does not.
+- `PEPPOL-EN16931-R008` (**warning**, `advance-no-time`): "document must not contain empty elements", from the empty `ram:ApplicableHeaderTradeDelivery`. The element is mandatory in the CII
+  schema and has no required child in the EN 16931 profile; the validator still reports `valid`. A recipient that runs the Peppol rule strictly could reject this one case.
+
+**Tests:** unit tests of the writer (`einvoice.test.ts`) and of the layout by drawn text and page count (`invoice-pdf.test.ts`: both languages, zero amount due, the page break of the table and of
+the block); a database test (`advance-final.db.test.ts`, case xiii) issues advance and final invoices through the commands and reads the XML back out of the stored PDF (386 and 380, the
+references, BT-113, BT-115, no period for the undated one).
+
+**Assumed and open:**
+- That the gross of what was received (net plus tax per rate, from the allocations) is what BT-113 wants; the sums agree with the total by construction, the validator checks the arithmetic only.
+- That the final invoice shows the whole supply in its VAT breakdown and not only the remainder (as asked in the brief; not checked against a source). No tax advisor has seen the page or the XML.
+- The repetition of BG-3 (several preceding invoices) passed the validator's schema; whether every receiving system accepts more than one is not known.
+- The layout was looked at as rendered images only for the samples; not on a printed page, not with a logo, not in a draft (the watermark path is unchanged).
+- Not done: the screens (another agent), the number series question, the e-invoice for a cancellation of a final invoice (it is written as any cancellation, without the deductions).
