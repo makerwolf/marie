@@ -29,6 +29,7 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'reopen.no.already_reopened': 'This invoice is reopened already.',
   'reopen.no.not_issued': 'Only an issued invoice can be reopened.',
   'reopen.no.not_invoice': 'This document cannot be reopened.',
+  'reopen.no.imported': 'This invoice comes from another system. MARIE cannot print a new version of a document it did not create. Correct it with a cancellation document and a new invoice.',
   'reopen.no.other': 'This invoice cannot be reopened.',
   'reopen.hint.download': 'After you download it, the invoice counts as released and can no longer be reopened.',
   'reopen.hint.downloadWarn': 'After you download it, the invoice can only be reopened with a warning and a reason.',

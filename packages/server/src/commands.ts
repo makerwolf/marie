@@ -36,7 +36,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
-  registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.mail !== undefined && { mail: options.mail }) });
+  registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry);
   registerOverviewCommands(registry, countries);
   registerAgentCommands(registry);

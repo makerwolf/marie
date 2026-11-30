@@ -1,8 +1,7 @@
 /**
- * The invoice mapping on the real stack (ADR-0022, section 3, part 1): a real run with `--invoice-mapping` plans the issued invoices
- * of the open year and their contacts, says so in codes and counts, and changes nothing in the database compared with a run
- * without it: no document, no contact, no number sequence, no receipt, entry, file or bank record that the run without it does not
- * make. PostgreSQL (a throw-away database), the disk file store in a temp directory, the Austrian country module and the command
+ * The invoice mapping on the real stack (ADR-0022, section 3): a dry run with `--invoice-mapping` plans the issued invoices
+ * of the open year and their contacts, says so in codes and counts, and changes nothing in the database; a real run applies them
+ * (the full story is in import-sevdesk.invoices.db.test.ts). PostgreSQL (a throw-away database), the disk file store in a temp directory, the Austrian country module and the command
  * line. Needs MARIE_TEST_DATABASE_URL (pnpm test:db); skipped otherwise. The data is invented.
  */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -132,24 +131,27 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     await rm(work, { recursive: true, force: true });
   });
 
-  it('plans the invoices and the contacts, says so in codes and counts, and changes nothing in the database compared with a run without the mapping', async () => {
+  it('plans the invoices and the contacts, says so in codes and counts, and a DRY run with the mapping changes nothing in the database compared with one without it', async () => {
     const without = await prepare('Without Invoice Mapping Org');
     const withMapping = await prepare('With Invoice Mapping Org');
-    const plain = await cli(without, []);
-    const planned = await cli(withMapping, ['--invoice-mapping', invoiceMappingFile, '--report', join(work, 'report.json')]);
+    const plain = await cli(without, ['--dry-run']);
+    const planned = await cli(withMapping, ['--dry-run', '--invoice-mapping', invoiceMappingFile, '--report', join(work, 'report.json')]);
     expect(plain).toMatchObject({ code: 0, err: '' });
     expect(planned).toMatchObject({ code: 0, err: '' });
-    expect(planned.out).toContain('plan for open invoices (planned; not applied yet');
+    expect(planned.out).toContain('plan for open invoices (planned, nothing is written):');
     expect(planned.out).toMatch(/^ {4}2026: 3 invoices planned \(1 unpaid, 1 partly paid, 1 paid\), 1 contacts; not planned: open_invoice_cancellation 1, open_invoice_cancelled 1$/m);
     expect(plain.out).not.toContain('plan for open invoices');
 
-    // nothing of the plan is in the database: the same records, table by table, and no document or number series (the contact is there in both runs: contacts are imported whatever the mapping)
+    // a dry run writes nothing: the same records, table by table, and no document, contact or number series
     const [a, b] = [await tally(without), await tally(withMapping)];
     expect(b).toEqual(a);
     expect(b.counts['document']).toBe(0);
-    expect(b.counts['contact']).toBe(1);
+    expect(b.counts['contact']).toBe(0);
     expect(b.counts['number_sequence']).toBe(0);
-    expect(b.counts['receipt']).toBeGreaterThan(0);
+    // a real run applies them (import-sevdesk.invoices.db.test.ts): the issued invoices are there, with their number
+    expect(await cli(withMapping, ['--invoice-mapping', invoiceMappingFile])).toMatchObject({ code: 0, err: '' });
+    expect(await tally(withMapping)).toMatchObject({ counts: { document: 3, contact: 1 } });
+    expect(await rows(`SELECT number FROM document WHERE organization_id = $1 ORDER BY number`, [withMapping.id])).toEqual([{ number: 'RE-2026-0001' }, { number: 'RE-2026-0002' }, { number: 'RE-2026-0003' }]);
     expect(await run(withMapping, 'audit.verify')).toMatchObject({ intact: true });
     // the open year is not closed, the closed year is as always
     expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [withMapping.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);

@@ -43,7 +43,7 @@ interface Header {
 
 function headerOf(doc: Doc): Header {
   return {
-    contactId: doc.contactId,
+    contactId: doc.contactId ?? '',
     issueDate: isoToInput(doc.issueDate),
     serviceFrom: isoToInput(doc.serviceFrom),
     serviceTo: doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
@@ -402,14 +402,14 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       )}
       <section className={styles['topRow']} aria-label={t('invoice.head')}>
         <div className={styles['recipient']} id="invoice-contact">
-          <ContactPicker value={header.contactId} current={{ id: doc.contactId, name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
+          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
           {recipient !== undefined && (
             <address className={styles['address']} data-testid="recipient-address">
               {addressLines(recipient).map((line) => (
                 <span key={line}>{line}</span>
               ))}
               {recipient.vatId !== null && <span className="mono">{recipient.vatId}</span>}
-              <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }} className={styles['editContact']}>
+              <Link to="/contacts/$contactId" params={{ contactId: doc.contactId ?? '' }} className={styles['editContact']}>
                 {t('invoice.recipient.edit')}
               </Link>
             </address>
@@ -630,7 +630,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
             })
           }
           onGo={goto}
-          contactId={doc.contactId}
+          contactId={doc.contactId ?? ''}
           language={header.language}
           disabled={!canIssue}
         />

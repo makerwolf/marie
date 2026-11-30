@@ -22,6 +22,7 @@ import { profileFields, recipientOf, totalsOf, type InvoiceCommandOptions } from
 import {
   addDays,
   checkDocument,
+  contactIdOf,
   describeIssues,
   hasErrors,
   inputOfLine,
@@ -107,7 +108,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
 
   /** The issue-time check of an estimate draft, with the notes and the number to be. */
   async function evaluate(context: HandlerContext, document: DocumentDetail) {
-    const contact = await requireContact(context, document.contactId, { allowArchived: true });
+    const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
     const profile = await profileOf(context);
     const checked = await checkDocument(context, countries, viewOf(document, null), contact, profile);
     const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
@@ -188,7 +189,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireEstimateDraft(draft);
-        const contactId = input.contactId ?? draft.contactId;
+        const contactId = input.contactId ?? contactIdOf(draft);
         const contact = await requireContact(context, contactId);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? draft.issueDate;
@@ -326,7 +327,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const document = await requireDocument(context, input.id);
         requireEstimate(document);
         if (document.status !== 'draft') throw new InvoicingError('wrong_status', 'Only an estimate draft has a preview; an issued estimate has its stored PDF (invoice.get_file).');
-        const contact = await requireContact(context, document.contactId, { allowArchived: true });
+        const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const view = viewOf(document, null);
@@ -362,7 +363,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireEstimateDraft(draft);
-        const contact = await requireContact(context, draft.contactId);
+        const contact = await requireContact(context, contactIdOf(draft));
         const evaluated = await evaluate(context, draft);
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         const profile = evaluated.profile;
@@ -465,7 +466,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         if (estimate.status !== 'issued' && estimate.status !== 'accepted') {
           throw new InvoicingError('wrong_status', `The estimate is ${estimate.status}; only an issued or accepted estimate can be converted.`);
         }
-        const contact = await requireContact(context, estimate.contactId);
+        const contact = await requireContact(context, contactIdOf(estimate));
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? todayOf(context);
         const days = contact.defaultPaymentDays ?? profile?.defaultPaymentDays ?? null;
@@ -509,7 +510,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const source = await requireDocument(context, input.id);
         requireEstimate(source);
-        const contact = await requireContact(context, source.contactId);
+        const contact = await requireContact(context, contactIdOf(source));
         const profile = await profileOf(context);
         const issueDate = todayOf(context);
         const environment = await taxEnvironment(context, countries, issueDate);

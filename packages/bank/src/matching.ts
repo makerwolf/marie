@@ -11,7 +11,7 @@
  * frees the transaction again; `unmatch` removes only the link and leaves the entry.
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment, recordInvoiceRefund } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment, recordInvoiceRefund } from '@marie/invoicing';
 import { LEDGER_STORE, entryOutput, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
@@ -468,12 +468,13 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
                   kind: 'invoice',
                   id: detail.id,
                   number: detail.number,
-                  name: detail.contactSnapshot?.name ?? null,
+                  // an imported invoice has no snapshot: the contact it is linked to, else the first line of the address as printed
+                  name: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(detail.contactId))?.name) ?? detail.buyerAddress?.split('\n')[0] ?? null,
                   openAmount,
                   date: detail.dueDate ?? detail.issueDate,
                   numbers: detail.number === null ? [] : [detail.number],
                   ibans: [],
-                  contactId: detail.contactId,
+                  ...(detail.contactId !== null && { contactId: detail.contactId }),
                 });
               }
               if (batch.length < 200) break;

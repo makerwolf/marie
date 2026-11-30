@@ -10,7 +10,7 @@
  *  - `applyInvoiceMapping` turns the candidates of a plan into the planned invoices (`openInvoices`) and their contacts
  *    (planned apart, `plan.contacts`), with the counts per open year and the highest invoice numbers per number format.
  *
- * Nothing is applied: the runner ignores all of it (part 2 applies it). This package knows no country; what it needs comes
+ * Nothing here writes anything: the runner applies the planned invoices (`runner-invoices.ts`). This package knows no country; what it needs comes
  * through the port `OpenYearCountry`. The file holds tax types and dates of the real account, no names: a refusal is a list of
  * codes with counts.
  *

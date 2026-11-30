@@ -320,13 +320,15 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const [paying, setPaying] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const contact = useQuery(commandQuery('contact.get', { id: doc.contactId }, 30_000));
+  const contact = useQuery({ ...commandQuery('contact.get', { id: doc.contactId ?? '' }, 30_000), enabled: doc.contactId !== null });
+  // issued in another system: the PDF is the original, MARIE did not render it and prints no new version of it
+  const imported = doc.origin === 'import';
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const copy = useMutation({
     mutationFn: () =>
       callCommand('invoice.draft.create', {
-        contactId: doc.contactId,
+        contactId: doc.contactId ?? '',
         language: doc.language,
         priceMode: doc.priceMode,
         ...(doc.headerText !== null && { headerText: doc.headerText }),
@@ -382,13 +384,13 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
               </button>
             )}
             {doc.pdfFileId !== null && <SendAction id={doc.id} number={doc.number} kind={isCancellation ? 'cancellation' : 'invoice'} />}
-            {!isCancellation && doc.status !== 'cancelled' && <ReopenAction detail={detail} doc={doc} />}
-            {!isCancellation && doc.status !== 'cancelled' && canIssue && (
+            {!isCancellation && !imported && doc.status !== 'cancelled' && <ReopenAction detail={detail} doc={doc} />}
+            {!isCancellation && doc.status !== 'cancelled' && canIssue && doc.contactId !== null && (
               <button type="button" className="btn" onClick={() => setCancelling(true)} data-testid="cancel-invoice">
                 {t('cancel.button')}
               </button>
             )}
-            {!isCancellation && canWrite && (
+            {!isCancellation && canWrite && doc.contactId !== null && (
               <button type="button" className="btn" disabled={copy.isPending} onClick={() => copy.mutate()} data-testid="copy-invoice">
                 {t('invoice.copy')}
               </button>
@@ -402,6 +404,14 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
       {copy.error !== null && <ErrorNotice error={copy.error} />}
       <div className={styles['issued']}>
         <div className="stack-lg">
+          {imported && (
+            <Alert kind="info" live={false} title={t('invoice.imported.title')}>
+              <div className="stack-sm" data-testid="imported-note">
+                <span>{doc.pdfFileId === null ? t('invoice.imported.bodyNoPdf') : t('invoice.imported.body')}</span>
+                {doc.contactId === null && doc.status !== 'cancelled' && <span data-testid="imported-no-contact">{t('invoice.imported.noContact')}</span>}
+              </div>
+            </Alert>
+          )}
           {doc.status === 'cancelled' && (
             <Alert kind="warn" live={false} title={t('invoice.cancelled.title')}>
               <span>{t('invoice.cancelled.body')}</span>
@@ -420,11 +430,22 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
               <div>
                 <dt>{t('invoice.customer')}</dt>
                 <dd>
-                  <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }}>
-                    {doc.contactSnapshot?.name ?? doc.contactName}
-                  </Link>
+                  {doc.contactId === null ? (
+                    <span>{doc.contactSnapshot?.name ?? doc.contactName}</span>
+                  ) : (
+                    <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }}>
+                      {doc.contactSnapshot?.name ?? doc.contactName}
+                    </Link>
+                  )}
                   {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}
                   {doc.contactSnapshot?.vatId != null && <div className="mono">{doc.contactSnapshot.vatId}</div>}
+                  {imported && doc.buyerAddress !== null && (
+                    <div data-testid="buyer-address" style={{ whiteSpace: 'pre-line' }}>
+                      <span className="muted">{t('invoice.imported.address')}</span>
+                      {'\n'}
+                      {doc.buyerAddress}
+                    </div>
+                  )}
                 </dd>
               </div>
               <div>
@@ -587,7 +608,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                   <Icon name="download" />
                   <span>{t('invoice.view.download')}</span>
                 </button>
-                <span className="muted">{doc.embeddedXml ? t('invoice.view.xml') : (doc.xmlSkippedReason ?? t('invoice.view.noXml'))}</span>
+                <span className="muted">{imported ? t('invoice.imported.noXml') : doc.embeddedXml ? t('invoice.view.xml') : (doc.xmlSkippedReason ?? t('invoice.view.noXml'))}</span>
               </div>
               {downloadHint !== undefined && (
                 <p className="muted" data-testid="download-hint">
@@ -603,7 +624,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         </div>
       </div>
       <div className="stack-lg" style={{ marginTop: 'var(--space-5)' }}>
-        <RevisionHistory detail={detail} />
+        {!imported && <RevisionHistory detail={detail} />}
         <InvoiceProtocol invoiceId={doc.id} />
       </div>
       {paying && <PaymentDialog doc={doc} onClose={() => setPaying(false)} />}

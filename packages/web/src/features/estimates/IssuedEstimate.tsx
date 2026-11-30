@@ -127,7 +127,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
               <div>
                 <dt>{t('invoice.customer')}</dt>
                 <dd>
-                  <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }}>
+                  <Link to="/contacts/$contactId" params={{ contactId: doc.contactId ?? '' }}>
                     {doc.contactSnapshot?.name ?? doc.contactName}
                   </Link>
                   {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}

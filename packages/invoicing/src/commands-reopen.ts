@@ -15,7 +15,7 @@
  */
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
-import { addDays, requireContact, requireDocument, todayOf, toDocumentOutput } from './engine.js';
+import { addDays, contactIdOf, requireContact, requireDocument, todayOf, toDocumentOutput } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { decideReopen, assertReopenAllowed, type ReopenDecision } from './reopen.js';
 import { DOCUMENT_STORE, INVOICE_POLICIES, type DocumentDetail, type InvoicePolicy, type ReopenEpisode, type RevisionRecord } from './repository.js';
@@ -69,7 +69,7 @@ export const episodeOutput = z.object({
 
 export const reopenInfoOutput = z.object({
   allowed: z.boolean(),
-  /** ok, policy_strict, left_marie, has_payments, cancelled, is_cancellation, not_invoice, not_issued, already_reopened. */
+  /** ok, policy_strict, left_marie, has_payments, cancelled, is_cancellation, not_invoice, imported, not_issued, already_reopened. */
   reasonCode: z.string(),
   requiresReason: z.boolean(),
   /** Shown before the person confirms, by locale; null when there is nothing to warn about. */
@@ -129,6 +129,7 @@ export async function reopenState(context: HandlerContext, document: DocumentDet
   const decision = decideReopen({
     policy: currentPolicy,
     type: document.type,
+    origin: document.origin,
     status: document.status,
     hasOpenPayments: document.payments.some((payment) => payment.state !== 'reversed'),
     leftMarie: currentRevision?.leftMarie != null,
@@ -254,7 +255,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
           if (document.issueDate !== today) {
             const offset = document.dueDate === null ? null : Math.round((Date.parse(document.dueDate) - Date.parse(document.issueDate)) / 86_400_000);
             await documents.updateDraft(document.id, {
-              contactId: document.contactId,
+              contactId: contactIdOf(document),
               validUntil: null,
               issueDate: today,
               serviceFrom: document.serviceFrom,
@@ -276,7 +277,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
       preview: async (input, context) => {
         const document = await requireDocument(context, input.id);
         const state = await reopenState(context, document);
-        const contact = await requireContact(context, document.contactId, { allowArchived: true });
+        const contact = document.contactId === null ? undefined : await requireContact(context, document.contactId, { allowArchived: true });
         return {
           wouldReopen: {
             documentId: document.id,
@@ -284,7 +285,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
             revision: document.revision,
             issueDate: document.issueDate,
             totals: { net: document.totals.net, tax: document.totals.tax, gross: document.totals.gross },
-            recipient: { name: contact.name, vatId: contact.vatId },
+            recipient: { name: contact?.name ?? document.buyerAddress?.split('\n')[0] ?? '', vatId: contact?.vatId ?? null },
             policy: state.policy,
             leftMarie: leftOf(state.currentRevision?.leftMarie ?? null),
             decision: { ...state.decision },

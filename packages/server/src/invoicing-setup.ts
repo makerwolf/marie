@@ -81,7 +81,7 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
       const documentId = lines.find((line) => line.documentId !== undefined)?.documentId;
       if (documentId !== undefined) {
         const document = await stores.documents.get(documentId);
-        return { kind: 'invoice' as const, id: documentId, number: document?.number ?? null, ...(document !== undefined && { contactId: document.contactId }) };
+        return { kind: 'invoice' as const, id: documentId, number: document?.number ?? null, ...(document?.contactId != null && { contactId: document.contactId }) };
       }
       const receiptId = lines.find((line) => line.receiptId !== undefined)?.receiptId;
       return receiptId === undefined ? null : { kind: 'receipt' as const, id: receiptId };

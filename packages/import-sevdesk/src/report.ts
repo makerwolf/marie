@@ -50,6 +50,39 @@ export interface AppliedOpen {
   readonly years: readonly AppliedOpenYear[];
 }
 
+/** What the run did for the issued invoices of one open year (ADR-0022, section 3). Counts only. */
+export interface AppliedOpenInvoiceYear {
+  readonly year: number;
+  /** `invoice.import_issued` made them (`created`) or an earlier run did (`existing`). */
+  readonly invoices: Created;
+  /** What the planned invoices are now: not paid (issued), partly paid, paid, or otherwise (cancelled or changed by a person). */
+  readonly unpaid: number;
+  readonly partlyPaid: number;
+  readonly paid: number;
+  readonly other: number;
+  /** Planned payments that are posted now. */
+  readonly paymentsBooked: number;
+  /** Invoices that have no original PDF in MARIE. */
+  readonly withoutFile: number;
+  /** Refusals of commands for invoices and payments of this year, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
+/**
+ * What became of the number series of MARIE: `moved` (forward, past the highest old number), `already_beyond` (its next number is beyond the old
+ * ones, or the old ones lie in an earlier year), `format_differs` (the series has not the format of any old number: the person sets it),
+ * `not_moved` (it has the format but could not be moved: the person sets it), `none` (the old numbers have no counter), `not_run` (the check
+ * before the invoices failed).
+ */
+export type SequenceOutcome = 'moved' | 'already_beyond' | 'format_differs' | 'not_moved' | 'none' | 'not_run';
+
+export interface AppliedOpenInvoices {
+  /** The check before the invoices failed (a category, a tax code or a number): nothing of this part was applied; the rest of the run is as usual. */
+  readonly stopped: boolean;
+  readonly years: readonly AppliedOpenInvoiceYear[];
+  readonly sequence: SequenceOutcome;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -64,6 +97,8 @@ export interface AppliedSummary {
   readonly bank?: AppliedBank;
   /** Only with an account mapping that planned receipts of open years. */
   readonly open?: AppliedOpen;
+  /** Only with an invoice mapping that planned invoices of open years. */
+  readonly openInvoices?: AppliedOpenInvoices;
   readonly problems: readonly ProblemCount[];
 }
 
@@ -179,7 +214,7 @@ export function formatReport(report: ImportReport): string {
     }
   }
   if (planned.openInvoiceYearPlans !== undefined) {
-    lines.push(report.mode === 'applied' ? '  plan for open invoices (planned; not applied yet, a later version of the import applies them):' : '  plan for open invoices (planned, nothing is written):');
+    lines.push(report.mode === 'applied' ? '  plan for open invoices:' : '  plan for open invoices (planned, nothing is written):');
     for (const year of planned.openInvoiceYearPlans) {
       const left = Object.entries(year.notPlanned).map(([reason, count]) => `${reason} ${count}`);
       lines.push(
@@ -218,6 +253,18 @@ export function formatReport(report: ImportReport): string {
             `; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
         );
       }
+    }
+    if (applied.openInvoices !== undefined) {
+      const invoices = applied.openInvoices;
+      lines.push(`  open invoices${invoices.stopped ? ' (NOT applied: a check before the invoices failed, see the reason codes)' : ''}:`);
+      for (const year of invoices.years) {
+        const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
+        lines.push(
+          `    ${year.year}: ${year.invoices.created} invoices created, ${year.invoices.existing} already there; now ${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid${year.other > 0 ? `, ${year.other} otherwise` : ''}` +
+            `; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
+        );
+      }
+      lines.push(`    number series: ${invoices.sequence}`);
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }

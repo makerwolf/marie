@@ -205,8 +205,13 @@ export const documentOutput = z.object({
   number: z.string().nullable(),
   /** The current revision: 0 for a draft, 1 once issued, +1 for every re-issue after a reopening. */
   revision: z.int(),
-  contactId: id,
+  /** Null only for an invoice issued in another system whose contact is not known: `buyerAddress` is then all there is. */
+  contactId: id.nullable(),
   contactName: z.string(),
+  /** `marie`: issued by MARIE (rendered by it, with snapshots). `import`: issued in another system; the PDF is the original, MARIE did not render it and took no snapshots. */
+  origin: z.enum(['marie', 'import']),
+  /** Imported documents only: the buyer's address as printed on the original, lines separated by a line feed. */
+  buyerAddress: z.string().nullable(),
   issueDate: isoDate,
   serviceFrom: isoDate,
   serviceTo: isoDate,
