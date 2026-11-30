@@ -6,8 +6,8 @@
  * The lines hold names of booking accounts: whoever wires `print` must make sure they go to a terminal and nowhere else. The
  * result holds counts and codes only.
  *
- * Nothing is guessed. The only defaults are the category another row of the same booking account has (the person decided it a
- * moment ago) and the single tax code that fits. The checks are those of `parseAccountMapping`. Nothing here is a legal or tax
+ * Nothing is guessed. The only defaults are the category (or "not an expense") another row of the same booking account has (the person
+ * decided it a moment ago) and the single tax code that fits. The checks are those of `parseAccountMapping`. Nothing here is a legal or tax
  * statement; none of it was reviewed by a tax advisor.
  */
 import {
@@ -49,10 +49,10 @@ export type FillAccountMappingResult =
       readonly problems: readonly AccountMappingProblem[];
     };
 
-const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..]; s skip this row; b back to the previous row; q save and quit; ? this help.';
+const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..]; n not an expense: no receipt is made; s skip this row; b back to the previous row; q save and quit; ? this help.';
 const percentText = (rateBp: number | null): string => (rateBp === null ? 'no rate' : `${rateBp / 100} %`);
 
-type Choice = { readonly kind: 'pick'; readonly key: string } | { readonly kind: 'skip' } | { readonly kind: 'back' } | { readonly kind: 'quit' };
+type Choice = { readonly kind: 'pick'; readonly key: string } | { readonly kind: 'not_an_expense' } | { readonly kind: 'skip' } | { readonly kind: 'back' } | { readonly kind: 'quit' };
 interface Option {
   readonly key: string;
   readonly text: string;
@@ -98,30 +98,33 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
   const keys = combinations.map((combination) => combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
   const entryOf = (index: number): Record<string, unknown> => (rows.get(keys[index] as string) as { entry: Record<string, unknown> }).entry;
 
-  const stateOf = (index: number): { category: string | null; taxCodeKey: string | null } => {
+  const stateOf = (index: number): { target: 'receipt' | 'not_an_expense'; category: string | null; taxCodeKey: string | null } => {
     const entry = entryOf(index);
-    return { category: typeof entry['category'] === 'string' ? entry['category'] : null, taxCodeKey: typeof entry['taxCodeKey'] === 'string' ? entry['taxCodeKey'] : null };
+    return { target: entry['target'] === 'not_an_expense' ? 'not_an_expense' : 'receipt', category: typeof entry['category'] === 'string' ? entry['category'] : null, taxCodeKey: typeof entry['taxCodeKey'] === 'string' ? entry['taxCodeKey'] : null };
   };
-  /** `undefined`: decided and valid; else the codes (undecided, or the problems of the decided row). */
+  /** `[]`: decided and valid; else the codes (undecided, or the problems of the decided row). */
   const problemsOf = (index: number): AccountMappingProblemCode[] => {
-    const { category, taxCodeKey } = stateOf(index);
+    const { target, category, taxCodeKey } = stateOf(index);
+    if (target === 'not_an_expense') return (category ?? '').trim() === '' && (taxCodeKey ?? '').trim() === '' ? [] : ['account_mapping_target_conflict'];
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') return ['account_mapping_undecided'];
     return accountMappingRowProblems(combinations[index] as AccountCombination, category, taxCodeKey, country);
   };
 
   /** Reads an answer to a list of options. */
-  const choose = async (label: string, options: readonly Option[], defaultKey: string | null): Promise<Choice> => {
+  const choose = async (label: string, options: readonly Option[], defaultKey: string | null, allowNot = false, defaultNot = false): Promise<Choice> => {
     let shown = options;
     for (;;) {
-      const answer = await io.ask(`${label}${defaultKey === null ? '' : ` [${defaultKey}]`}> `);
+      const answer = await io.ask(`${label}${defaultNot ? ' [not an expense]' : defaultKey === null ? '' : ` [${defaultKey}]`}> `);
       if (answer === null) return { kind: 'quit' };
       const text = answer.trim();
       const lower = text.toLowerCase();
       if (text === '') {
+        if (defaultNot) return { kind: 'not_an_expense' };
         if (defaultKey !== null) return { kind: 'pick', key: defaultKey };
         io.print('There is no default here: choose one, or use s, b, q, ?.');
         continue;
       }
+      if (allowNot && lower === 'n') return { kind: 'not_an_expense' };
       if (lower === 's') return { kind: 'skip' };
       if (lower === 'b') return { kind: 'back' };
       if (lower === 'q') return { kind: 'quit' };
@@ -155,40 +158,68 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     const state = stateOf(index);
     const problems = problemsOf(index);
     io.print('');
-    io.print(`Row ${index + 1} of ${total} (${problems[0] === 'account_mapping_undecided' ? 'undecided' : `decided, but invalid: ${problems.join(', ')}`})`);
+    const status =
+      problems.length === 0
+        ? state.target === 'not_an_expense'
+          ? 'decided: not an expense'
+          : `decided: ${state.category}, ${state.taxCodeKey}`
+        : problems[0] === 'account_mapping_undecided'
+          ? 'undecided'
+          : `decided, but invalid: ${problems.join(', ')}`;
+    io.print(`Row ${index + 1} of ${total} (${status})`);
     io.print(`  Account ${combination.accountNumber ?? '(no number)'} ${combination.accountName ?? '(no name)'}`);
     io.print(`  Tax type ${combination.taxType}${combination.taxSetId === null ? '' : `, tax set ${combination.taxSetId}`}, rate ${percentText(combination.rateBp)}`);
     io.print(`  ${combination.positions} position${combination.positions === 1 ? '' : 's'}, ${combination.firstDate} to ${combination.lastDate}`);
 
+    const decideNot = async (): Promise<{ readonly kind: 'done' }> => {
+      const entry = entryOf(index);
+      entry['target'] = 'not_an_expense';
+      entry['category'] = null;
+      entry['taxCodeKey'] = null;
+      await io.save(file);
+      io.print('  Saved: not an expense (no receipt is made).');
+      return { kind: 'done' };
+    };
+
     const codes = taxCodesFor(country, combination);
-    if (codes.length === 0) {
-      io.print('  No tax code of the country fits this rate on both dates: the row stays undecided.');
-      return { kind: 'skip' };
-    }
     const categories = categoriesFor(country, combination);
-    if (categories.length === 0) {
-      io.print('  No expense category is valid on both dates: the row stays undecided.');
-      return { kind: 'skip' };
-    }
-    io.print('  Expense categories:');
-    categories.forEach((category, number) => io.print(`    ${number + 1}. ${category.key}${category.label === null ? '' : `  ${category.label}`}`));
-    const own = state.category !== null && categories.some((entry) => entry.key === state.category) ? state.category : null;
+    // what another row of the same booking account that is decided and valid has: a category, or "not an expense"
     const sameAccount = keys
       .map((_, other) => other)
       .filter((other) => other !== index && (combinations[other] as AccountCombination).accountId === combination.accountId && problemsOf(other).length === 0)
-      .map((other) => stateOf(other).category)
-      .find((category): category is string => category !== null && categories.some((entry) => entry.key === category));
-    if (own === null && sameAccount !== undefined) io.print(`  (Enter takes ${sameAccount}: another row of this account has it.)`);
-    const category = await choose('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameAccount ?? null);
+      .map((other): { readonly not: true } | { readonly category: string } | undefined => {
+        const earlier = stateOf(other);
+        if (earlier.target === 'not_an_expense') return { not: true };
+        return earlier.category !== null && categories.some((entry) => entry.key === earlier.category) ? { category: earlier.category } : undefined;
+      })
+      .find((found) => found !== undefined);
+    const ownNot = state.target === 'not_an_expense' && problems.length === 0;
+    if (codes.length === 0 || categories.length === 0) {
+      io.print(codes.length === 0 ? '  No tax code of the country fits this rate on both dates: the row stays undecided.' : '  No expense category is valid on both dates: the row stays undecided.');
+      io.print('  n = not an expense: no receipt is made for a voucher with this combination (s skips the row).');
+      const only = await choose('Category', [], null, true, ownNot || (sameAccount !== undefined && 'not' in sameAccount));
+      return only.kind === 'not_an_expense' ? decideNot() : only.kind === 'pick' ? { kind: 'skip' } : only;
+    }
+    io.print('  Expense categories:');
+    categories.forEach((category, number) => io.print(`    ${number + 1}. ${category.key}${category.label === null ? '' : `  ${category.label}`}`));
+    const own = state.target === 'receipt' && state.category !== null && categories.some((entry) => entry.key === state.category) ? state.category : null;
+    const sameCategory = sameAccount !== undefined && 'category' in sameAccount ? sameAccount.category : null;
+    const sameNot = sameAccount !== undefined && 'not' in sameAccount;
+    if (own === null && !ownNot && sameCategory !== null) io.print(`  (Enter takes ${sameCategory}: another row of this account has it.)`);
+    if (own === null && !ownNot && sameNot) io.print('  (Enter takes "not an expense": another row of this account is.)');
+    io.print('  n = not an expense: no receipt is made for a voucher with this combination.');
+    const category = await choose('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameCategory, true, ownNot || (own === null && sameNot));
+    if (category.kind === 'not_an_expense') return decideNot();
     if (category.kind !== 'pick') return category;
 
     io.print('  Tax codes that fit:');
     codes.forEach((code, number) => io.print(`    ${number + 1}. ${code.key}  ${percentText(code.rateBp)}${code.label === null ? '' : `  ${code.label}`}${code.reverseCharge ? '  [reverse charge]' : ''}`));
-    const ownCode = state.taxCodeKey !== null && codes.some((code) => code.key === state.taxCodeKey) ? state.taxCodeKey : null;
+    const ownCode = state.target === 'receipt' && state.taxCodeKey !== null && codes.some((code) => code.key === state.taxCodeKey) ? state.taxCodeKey : null;
     const code = await choose('Tax code', codes.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), ownCode ?? (codes.length === 1 ? (codes[0] as OpenYearTaxCode).key : null));
     if (code.kind !== 'pick') return code;
 
     const entry = entryOf(index);
+    entry['target'] = 'receipt';
     entry['category'] = category.key;
     entry['taxCodeKey'] = code.key;
     await io.save(file);

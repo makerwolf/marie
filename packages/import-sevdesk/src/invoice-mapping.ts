@@ -404,7 +404,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
   const inside = insideYears(plan, country);
   const problems = new Problems();
   problems.merge(plan.problems);
-  const mapped = new Set(plan.bankAccounts.map((account) => account.checkAccountId));
+  const mapped = new Set([...plan.bankAccounts.map((account) => account.checkAccountId), ...plan.cashAccounts]);
   interface YearCounts {
     unpaid: number;
     partlyPaid: number;

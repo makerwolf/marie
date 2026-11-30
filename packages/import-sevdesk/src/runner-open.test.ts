@@ -135,6 +135,8 @@ interface Setup {
   readonly withoutCategory?: string;
   readonly archivedCategory?: string;
   readonly incomeCategory?: string;
+  /** The chart has an account with the system role `cash`. */
+  readonly cashAccount?: boolean;
 }
 
 async function setup(options: Setup = {}) {
@@ -169,6 +171,7 @@ async function setup(options: Setup = {}) {
   const banks = new InMemoryBankAccountRepository((bankAccountId, seam) => statements.seamConflicts(bankAccountId, seam));
   // the chart of the organization: the bank, the tax accounts of the posting policy and two categories
   await ledger.createAccount({ key: 'bank', name: 'Bank', kind: 'asset', systemRole: 'bank' });
+  if (options.cashAccount === true) await ledger.createAccount({ key: 'cash', name: 'Cash', kind: 'asset', systemRole: 'cash' });
   await ledger.createAccount({ key: 'vat_input', name: 'Input tax', kind: 'asset', systemRole: 'vat_input' });
   await ledger.createAccount({ key: 'vat_payable', name: 'VAT payable', kind: 'liability', systemRole: 'vat_payable' });
   if (options.withoutCategory !== 'XX:office') await ledger.createAccount({ key: 'office', name: 'Office', kind: options.incomeCategory === 'XX:office' ? 'income' : 'expense', templateKey: 'XX:office' });
@@ -240,14 +243,14 @@ function exportOf(extend?: (builder: Parameters<NonNullable<Parameters<typeof op
   });
 }
 
-function planOf(exported: SyntheticExport, options: { codes?: (on: string) => readonly TaxCode[]; mapping?: (row: Record<string, unknown>) => void } = {}): ImportPlan {
+function planOf(exported: SyntheticExport, options: { codes?: (on: string) => readonly TaxCode[]; mapping?: (row: Record<string, unknown>) => void; cash?: boolean } = {}): ImportPlan {
   const data = toExportData(exported);
   const base = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29', contactChecks: toyContactChecks });
   const bankFile = structuredClone(buildBankMappingTemplate(data, UNTIL)) as unknown as { checkAccounts: Array<Record<string, any>> };
   const alpha = bankFile.checkAccounts.find((account) => account['id'] === '201') as Record<string, any>;
   alpha['target'] = 'bank_account';
   alpha['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
-  (bankFile.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>)['target'] = 'none';
+  (bankFile.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>)['target'] = options.cash === true ? 'cash' : 'none';
   const withBank = applyBankMapping(base, parseBankMapping(bankFile, summarizeCheckAccounts(data, UNTIL), { until: UNTIL, closedThroughYear: 2025, usedByPayments: checkAccountsUsedBy(base) }));
   const country = portOf(options.codes);
   const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(withBank, country))) as { combinations: Array<Record<string, unknown>> };
@@ -688,5 +691,85 @@ describe('what a report may contain, with the receipts of open years', () => {
     expect(real).not.toContain('planned, nothing is written');
     expect(real).toContain('2026: 8 receipts created, 0 already there; now 6 ready, 0 in review, 2 booked; refused: rejected:amount_exceeds_remaining 1');
     expect(real).toContain('open_receipt_not_booked [flagged] receipt: 2');
+  });
+});
+
+describe('a receipt paid in cash', () => {
+  const cashExport = (): SyntheticExport => exportOf();
+
+  it('is booked on the cash account on the payment date with receipt.book, posted, with no bank account and no transaction for the cash check account', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const plan = planOf(exported, { cash: true });
+    expect(plan.bankAccounts.map((account) => account.checkAccountId)).toEqual(['201']);
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7008')).toMatchObject({ state: 'paid', payments: [{ checkAccountId: '202', amount: 12000, date: '2026-06-01' }] });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.open?.years).toEqual([{ year: 2026, receipts: { created: 9, existing: 0 }, ready: 6, inReview: 0, booked: 3, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } }]);
+    expect(applied.bank?.accounts).toEqual({ created: 1, existing: 0 });
+
+    const receipt = byNumber(await receiptsOf(env), 'RN-7008');
+    expect(receipt['status']).toBe('booked');
+    expect(receipt['entries']).toEqual([expect.objectContaining({ status: 'posted', entryDate: '2026-06-01' })]);
+    const entry = await call(env, 'journal.get', { id: receipt['journalEntryId'] });
+    const cashAccount = ((await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<Record<string, any>>).find((account) => account['systemRole'] === 'cash') as Record<string, any>;
+    expect(entry['lines'].filter((line: any) => line.accountId === cashAccount['id']).map((line: any) => line.amount)).toEqual([-12000]);
+    // one bank account (the mapped 201), and the transaction of the cash check account (304) is stored nowhere
+    const banks = (await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>;
+    expect(banks).toHaveLength(1);
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: banks[0]?.['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    expect(transactions.map((transaction) => transaction['bankReference'])).not.toContain('sevdesk:304');
+    expect(problemsOf(applied, 'dependency_failed')).toBe(0);
+  });
+
+  it('a second run changes nothing', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const plan = planOf(exported, { cash: true });
+    await applyPlan(plan, portsOf(env, exported));
+    const before = await snapshot(env);
+    const second = await applyPlan(plan, portsOf(env, exported));
+    expect(await snapshot(env)).toEqual(before);
+    expect(second.open?.years[0]?.receipts).toEqual({ created: 0, existing: 9 });
+    expect(second.open?.years[0]?.booked).toBe(3);
+  });
+
+  it('continues a receipt whose draft entry was made and not posted', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const plan = planOf(exported, { cash: true });
+    let stop = true;
+    await applyPlan(plan, portsOf(env, exported, {
+      wrap: async (name, input, run) => {
+        // the posting of the first cash entry is refused once (the run goes on, the draft stays)
+        if (stop && name === 'journal.post') {
+          const entry = await call(env, 'journal.get', { id: (input as { id: string }).id });
+          if (entry['sourceType'] === 'receipt' && entry['lines'].some((line: any) => line.amount === -12000) && entry['entryDate'] === '2026-06-01') {
+            stop = false;
+            return { status: 'rejected', code: 'closed_for_test', reason: 'test' } as unknown as ExecutionResult;
+          }
+        }
+        return run();
+      },
+    }));
+    expect(byNumber(await receiptsOf(env), 'RN-7008')['status']).toBe('ready');
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(byNumber(await receiptsOf(env), 'RN-7008')['status']).toBe('booked');
+    expect(again.open?.years[0]?.booked).toBe(3);
+  });
+
+  it('stays ready, counted as refused, when the chart has no cash account', async () => {
+    const env = await setup();
+    const exported = cashExport();
+    const applied = await applyPlan(planOf(exported, { cash: true }), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(byNumber(await receiptsOf(env), 'RN-7008')['status']).toBe('ready');
+    expect(applied.problems.filter((problem) => problem.reason.startsWith('rejected:') && problem.kind === 'receipt').length).toBeGreaterThan(0);
+    expect(problemsOf(applied, 'open_receipt_not_booked', 'receipt')).toBe(3);
+  });
+
+  it('without the mapping to the cash box the voucher is not planned, as before', async () => {
+    const plan = planOf(cashExport());
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7008');
   });
 });

@@ -3,7 +3,8 @@
  * entry is made by a command (validated, audited, one transaction each, external reference written with the record).
  * The runner knows no database and no file system path: it talks to an `execute` function and a file reader.
  *
- * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping), receipts (with their
+ * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping; a check account mapped to the
+ * cash box makes none and is looked up as the cash account of the organization), receipts (with their
  * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed, then
  * the contacts (every real run; ordinary contacts, which decide nothing about a year), then the receipts of open years
  * (only with an account mapping; `runner-open.ts`), which are ordinary receipts, and last the issued invoices of open years
@@ -189,6 +190,15 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         }
       }
       log(`bank: ${bank.accounts.created} accounts created, ${bank.accounts.existing} already there; ${bank.transactions.added} transactions added`);
+    }
+
+    // the cash box: a check account mapped to it makes no bank account; its entries move the cash account of the organization
+    const cash = { checkAccountIds: new Set(plan.cashAccounts), ledgerAccountId: undefined as string | undefined };
+    if (plan.cashAccounts.length > 0) {
+      const cashAccount = ((await call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>).find((account) => account.systemRole === 'cash');
+      cash.ledgerAccountId = cashAccount?.id;
+      if (cashAccount !== undefined) for (const checkAccountId of plan.cashAccounts) accountIds.set(refKey({ kind: 'cash_ledger', id: checkAccountId }), cashAccount.id);
+      log(`cash box: ${plan.cashAccounts.length} check accounts${cashAccount === undefined ? ' (the organization has no cash account: their entries cannot be imported)' : ''}`);
     }
 
     // receipts
@@ -414,6 +424,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         sourceSystem: SOURCE_SYSTEM,
         problems,
         bankAccountOf: new Map([...bankOf].map(([checkAccountId, target]) => [checkAccountId, target.bankAccountId])),
+        cash,
         knownVouchers: receiptsKnown,
         log,
       },
@@ -424,7 +435,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const openInvoices = await applyOpenInvoices(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
-      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, contactIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
     );
 
     const summary: AppliedSummary = {

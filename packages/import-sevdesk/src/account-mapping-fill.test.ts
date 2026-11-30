@@ -239,6 +239,80 @@ describe('filling in the account mapping', () => {
     expect(result).toMatchObject({ status: 'done', decided: 0 });
   });
 
+  describe('the command n: not an expense', () => {
+    const targetOf = (file: FileShape, index: number): unknown => file.combinations[index]?.['target'];
+
+    it('decides the row without asking for a tax code, writes target not_an_expense with no category and no tax code, and the file passes the check', async () => {
+      // row 1: n; row 2: Enter takes "not an expense" (same account); row 3: travel and its only code
+      const { result, saves, prompts, lines } = await run(template(), ['n', '', '2', '']);
+      expect(result).toMatchObject({ status: 'done', total: 3, decided: 3, undecided: 0, valid: true });
+      const final = last(saves);
+      expect([0, 1, 2].map((index) => targetOf(final, index))).toEqual(['not_an_expense', 'not_an_expense', 'receipt']);
+      expect(decision(final, 0)).toEqual([null, null]);
+      expect(decision(final, 1)).toEqual([null, null]);
+      expect(decision(final, 2)).toEqual(['XX:travel', 'XX:red']);
+      expect(prompts).toEqual(['Category> ', 'Category [not an expense]> ', 'Category> ', 'Tax code [XX:red]> ']);
+      expect(lines.join('\n')).toContain('Saved: not an expense (no receipt is made).');
+      expect(lines.join('\n')).toContain('n not an expense: no receipt is made');
+      expect(() => parseAccountMapping(final, combinations, country, options)).not.toThrow();
+    });
+
+    it('changes a receipt row that was decided before to not an expense, and a not-an-expense row back to a receipt', async () => {
+      const file = template();
+      Object.assign(file.combinations[0]!, { category: 'XX:office', taxCodeKey: 'XX:zero' });
+      const first = await run(file, ['b', 'q']);
+      // nothing to go back to on the first row; now decide row 2 as an expense, then go back to it and make it a non-expense
+      expect(first.result).toMatchObject({ decided: 1 });
+      const { saves } = await run(template(), ['1', '1', '1', '1', 'b', 'n', 'q']);
+      expect(targetOf(last(saves), 1)).toBe('not_an_expense');
+      expect(decision(last(saves), 1)).toEqual([null, null]);
+      const back = await run(last(saves), ['q']);
+      expect(back.result).toMatchObject({ decided: 2 });
+    });
+
+    it('shows a row decided as not an expense correctly when going back to it with b, and keeps it as the default', async () => {
+      const { lines, prompts, saves } = await run(template(), ['n', 'n', 'b', '', 'q']);
+      const text = lines.join('\n');
+      // row 2 is asked, decided as not an expense, then row 3 asks and "b" shows row 2 again: it is decided, not "invalid"
+      expect(text).toContain('Row 2 of 3 (undecided)');
+      expect(text).toContain('Row 2 of 3 (decided: not an expense)');
+      expect(text).not.toContain('decided, but invalid: ');
+      expect(prompts).toContain('Category [not an expense]> ');
+      expect(targetOf(last(saves), 1)).toBe('not_an_expense');
+    });
+
+    it('shows a decided receipt row with its category and tax code when going back to it', async () => {
+      const { lines } = await run(template(), ['1', '1', '1', '1', 'b', 'q']);
+      expect(lines.join('\n')).toContain('Row 2 of 3 (decided: XX:office, XX:std)');
+    });
+
+    it('asks again for a not-an-expense row that also has a category (the conflict), and leaves a clean one alone', async () => {
+      const file = template();
+      Object.assign(file.combinations[0]!, { target: 'not_an_expense', category: 'XX:office' });
+      Object.assign(file.combinations[1]!, { target: 'not_an_expense', category: null, taxCodeKey: null });
+      const { lines } = await run(file, ['q']);
+      const text = lines.join('\n');
+      expect(text).toContain('Row 1 of 3 (decided, but invalid: account_mapping_target_conflict)');
+      expect(text).not.toContain('Row 2 of 3');
+    });
+
+    it('can be answered when no tax code fits: the row is decided, and s still skips it', async () => {
+      const narrow: OpenYearCountry = { ...country, taxCodes: () => [] };
+      const saves: FileShape[] = [];
+      const lines: string[] = [];
+      const answers = ['n', 's', 'q'];
+      let next = 0;
+      const result = await fillAccountMapping(template(), accountCombinations(plan, narrow), narrow, options, {
+        ask: async () => answers[next++] ?? null,
+        print: (line) => lines.push(line),
+        save: async (saved) => void saves.push(JSON.parse(JSON.stringify(saved)) as FileShape),
+      });
+      expect(lines.join('\n')).toContain('No tax code of the country fits this rate on both dates: the row stays undecided.');
+      expect(targetOf(last(saves), 0)).toBe('not_an_expense');
+      expect(result).toMatchObject({ status: 'done', decided: 1, undecided: 2 });
+    });
+  });
+
   describe('refuses a file that does not match the run, without asking anything and without saving', () => {
     const refuse = async (file: unknown): Promise<Record<string, number>> => {
       const done = await run(file, ['1']);

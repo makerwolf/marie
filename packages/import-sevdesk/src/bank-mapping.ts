@@ -21,7 +21,7 @@ export const BANK_MAPPING_PROBLEMS = {
   bank_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1, "until" and the list "checkAccounts").',
   bank_mapping_wrong_until: 'The "until" of the file is not the --until of this run: the template was made for another cut-over date.',
   bank_mapping_unknown_field: 'A field the mapping does not have (a typo would otherwise be ignored).',
-  bank_mapping_target_invalid: 'The target is not "bank_account", "none" or null.',
+  bank_mapping_target_invalid: 'The target is not "bank_account", "cash", "none" or null.',
   bank_mapping_duplicate_account: 'A check account is listed twice.',
   bank_mapping_unknown_account: 'A check account that is not in the export is listed.',
   bank_mapping_undecided: 'A check account that has transactions before --until, or that a payment in scope uses, has no target yet (null).',
@@ -48,7 +48,12 @@ export class BankMappingError extends Error {
 
 export const formatBankMappingProblems = (problems: readonly BankMappingProblem[]): string => problems.map((problem) => `${problem.code}: ${problem.count}`).join(', ');
 
-export type BankMappingTarget = 'bank_account' | 'none';
+/**
+ * `bank_account`: becomes a bank account of MARIE (name, IBAN and seam date are read). `cash`: is the cash box: no bank account is made, no
+ * transaction is stored, `bankAccount` and `seamDate` are ignored; its payments move the cash account of the organization (system role
+ * `cash`). `none`: nothing is imported for it.
+ */
+export type BankMappingTarget = 'bank_account' | 'cash' | 'none';
 
 /** One check account in the file. The first six fields are information from the export and are not read back. */
 export interface BankMappingAccount {
@@ -158,6 +163,8 @@ export function buildBankMappingTemplate(data: ExportData, until: string): BankM
 /** A mapping that was checked: the check accounts that become bank accounts. */
 export interface BankMapping {
   readonly accounts: readonly PlannedBankAccount[];
+  /** The check accounts mapped to the cash box (several are possible). */
+  readonly cashAccounts: readonly string[];
 }
 
 const ENTRY_KEYS = new Set(['id', 'name', 'iban', 'type', 'transactionsBeforeUntil', 'firstTransaction', 'lastTransaction', 'target', 'bankAccount', 'seamDate']);
@@ -209,6 +216,7 @@ export function parseBankMapping(raw: unknown, summaries: readonly CheckAccountS
   const known = new Map(summaries.map((summary) => [summary.id, summary]));
   const seen = new Set<string>();
   const mapped: PlannedBankAccount[] = [];
+  const cash: string[] = [];
   const ibans = new Map<string, number>();
   for (const entry of raw['checkAccounts'] as unknown[]) {
     if (!isRow(entry)) {
@@ -232,7 +240,7 @@ export function parseBankMapping(raw: unknown, summaries: readonly CheckAccountS
       continue;
     }
     const target = entry['target'];
-    if (target !== null && target !== 'bank_account' && target !== 'none') {
+    if (target !== null && target !== 'bank_account' && target !== 'cash' && target !== 'none') {
       problem('bank_mapping_target_invalid');
       continue;
     }
@@ -241,6 +249,10 @@ export function parseBankMapping(raw: unknown, summaries: readonly CheckAccountS
       continue;
     }
     if (target === 'none') continue;
+    if (target === 'cash') {
+      cash.push(id);
+      continue;
+    }
 
     // target: bank_account
     const bankAccount = entry['bankAccount'];
@@ -286,7 +298,7 @@ export function parseBankMapping(raw: unknown, summaries: readonly CheckAccountS
   }
   for (const count of ibans.values()) if (count > 1) problem('bank_mapping_iban_duplicate', count);
   if (found.size > 0) return fail();
-  return { accounts: mapped };
+  return { accounts: mapped, cashAccounts: cash };
 }
 
 /** The check accounts that an entry of the plan books on. */
@@ -299,17 +311,23 @@ export function checkAccountsUsedBy(plan: ImportPlan): Set<string> {
 /**
  * The plan with the mapping applied: the counter line of every payment of a mapped check account names the ledger account
  * of the bank account instead (`bank_ledger`), and the check account is no planned account any more, so no imported
- * account is made for it. Pure; nothing else of the plan changes.
+ * account is made for it. The same for a check account mapped to the cash box: its lines name the cash account of the
+ * organization (`cash_ledger`). Pure; nothing else of the plan changes.
  */
 export function applyBankMapping(plan: ImportPlan, mapping: BankMapping): ImportPlan {
-  const mapped = new Set(mapping.accounts.map((account) => account.checkAccountId));
+  const banks = new Set(mapping.accounts.map((account) => account.checkAccountId));
+  const cash = new Set(mapping.cashAccounts);
+  const mapped = new Set([...banks, ...cash]);
   const swap = (line: PlannedEntryLine): PlannedEntryLine =>
-    line.accountRef.kind === 'check_account' && mapped.has(line.accountRef.id) ? { ...line, accountRef: { kind: 'bank_ledger', id: line.accountRef.id } satisfies AccountRef } : line;
+    line.accountRef.kind === 'check_account' && mapped.has(line.accountRef.id)
+      ? { ...line, accountRef: { kind: banks.has(line.accountRef.id) ? 'bank_ledger' : 'cash_ledger', id: line.accountRef.id } satisfies AccountRef }
+      : line;
   return {
     ...plan,
     accounts: plan.accounts.filter((account) => !(account.ref.kind === 'check_account' && mapped.has(account.ref.id))),
     bankMapping: true,
     bankAccounts: mapping.accounts,
+    cashAccounts: mapping.cashAccounts,
     entries: plan.entries.map((entry) => (entry.lines.some((line) => line.accountRef.kind === 'check_account' && mapped.has(line.accountRef.id)) ? { ...entry, lines: entry.lines.map(swap) } : entry)),
   };
 }

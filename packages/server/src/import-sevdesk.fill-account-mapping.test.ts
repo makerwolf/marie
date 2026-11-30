@@ -110,6 +110,24 @@ describe('--fill-account-mapping', () => {
     expect(check).toMatchObject({ code: 0, err: '' });
   });
 
+  it('takes the command n: the row is written as not an expense, the console says only counts, and the file passes --account-mapping', async () => {
+    await writeTemplate();
+    // row 1: n; row 2: the category and tax code of the account (Enter takes "not an expense" for the same account, so name them); row 3: n
+    const { terminal, shown } = scripted(['n', 'AT:ea.office_supplies', 'AT:vat.standard', 'n']);
+    const result = await cli(['--dry-run', '--fill-account-mapping', file], terminal);
+    expect(result).toMatchObject({ code: 0, err: '' });
+    expect(result.out.trim().split('\n').pop()).toBe('Account mapping: 3 of 3 decided, 0 undecided; the file passes the check.');
+    expect(shown.join('\n')).toContain('Saved: not an expense (no receipt is made).');
+    expect(result.out).not.toContain('Zzyzx');
+    const filled = JSON.parse(await readFile(file, 'utf8'));
+    expect(filled.combinations.map((row: Record<string, unknown>) => [row['target'], row['category'], row['taxCodeKey']])).toEqual([
+      ['not_an_expense', null, null],
+      ['receipt', 'AT:ea.office_supplies', 'AT:vat.standard'],
+      ['not_an_expense', null, null],
+    ]);
+    expect(await cli(['--dry-run', '--account-mapping', file])).toMatchObject({ code: 0, err: '' });
+  });
+
   it('exits with 3 when rows are left, and keeps what was decided', async () => {
     await writeTemplate();
     const { terminal } = scripted(['AT:ea.office_supplies', 'AT:vat.input.none', 'q']);

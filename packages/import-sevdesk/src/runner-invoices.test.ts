@@ -144,6 +144,8 @@ interface Setup {
   /** The invoice series of MARIE before the run: a pattern and the next value (and the year of the last number given out), else none exists. */
   readonly sequence?: { readonly pattern: string; readonly reset: 'never' | 'yearly'; readonly nextValue: number; readonly lastYear?: number };
   readonly withoutIncome?: boolean;
+  /** The chart has an account with the system role `cash`. */
+  readonly cashAccount?: boolean;
   readonly archivedIncome?: boolean;
   readonly expenseSales?: boolean;
   /** An invoice of MARIE (not imported) with this number exists. */
@@ -193,6 +195,7 @@ async function setup(options: Setup = {}) {
   const banks = new InMemoryBankAccountRepository((bankAccountId, seam) => statements.seamConflicts(bankAccountId, seam));
   // the chart of the organization: the bank, the tax accounts of the posting policy, two expense and the income categories
   await ledger.createAccount({ key: 'bank', name: 'Bank', kind: 'asset', systemRole: 'bank' });
+  if (options.cashAccount === true) await ledger.createAccount({ key: 'cash', name: 'Cash', kind: 'asset', systemRole: 'cash' });
   await ledger.createAccount({ key: 'vat_input', name: 'Input tax', kind: 'asset', systemRole: 'vat_input' });
   await ledger.createAccount({ key: 'vat_payable', name: 'VAT payable', kind: 'liability', systemRole: 'vat_payable' });
   await ledger.createAccount({ key: 'office', name: 'Office', kind: 'expense', templateKey: 'XX:office' });
@@ -348,6 +351,8 @@ interface PlanOptions {
   readonly codes?: (on: string) => readonly TaxCode[];
   readonly invoiceMapping?: (row: Record<string, unknown>) => void;
   readonly withoutInvoiceMapping?: boolean;
+  /** The check account 202 is the cash box. */
+  readonly cash?: boolean;
 }
 
 function planOf(exported: SyntheticExport, options: PlanOptions = {}): ImportPlan {
@@ -357,7 +362,7 @@ function planOf(exported: SyntheticExport, options: PlanOptions = {}): ImportPla
   const alpha = bankFile.checkAccounts.find((account) => account['id'] === '201') as Record<string, any>;
   alpha['target'] = 'bank_account';
   alpha['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
-  (bankFile.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>)['target'] = 'none';
+  (bankFile.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>)['target'] = options.cash === true ? 'cash' : 'none';
   const withBank = applyBankMapping(base, parseBankMapping(bankFile, summarizeCheckAccounts(data, UNTIL), { until: UNTIL, closedThroughYear: 2025, usedByPayments: checkAccountsUsedBy(base) }));
   const country = portOf(options.codes);
   const accountTemplate = JSON.parse(JSON.stringify(buildAccountMappingTemplate(withBank, country))) as { combinations: Array<Record<string, unknown>> };
@@ -1140,5 +1145,78 @@ describe('what a report may contain, with the invoices of open years', () => {
     expect(real).toContain('2026: 10 invoices created, 0 already there; now 7 unpaid, 1 partly paid, 2 paid; cancelled pairs: 0 created, 0 already there, 0 cancellations without a file; 4 payments booked, 1 without a file; refused: rejected:amount_exceeds_remaining 1');
     expect(real).toContain('number series: moved; cancellation number series: none');
     expect(real).toContain('open_invoice_payment_not_booked [flagged] payment: 2');
+  });
+});
+
+describe('an invoice paid in cash', () => {
+  /** 8011 is paid in full on the cash check account (202), by a transaction that is not stored anywhere. */
+  const cashExport = (): SyntheticExport =>
+    exportOf((b) => {
+      b.transaction(411, 202, '2026-06-10', { amount: 12000 });
+      b.invoice({ id: 8011, date: '2026-06-01', number: 'RE-2026-0011', positions: [ONE] });
+      b.link({ object: 'Invoice', documentId: 8011, transaction: 411, amount: 12000, date: '2026-06-10' });
+    });
+
+  it('is not planned while 202 is not mapped: its payment cannot be used', () => {
+    const plan = planOf(cashExport());
+    expect(plan.openInvoices.map((invoice) => invoice.sourceId)).not.toContain('8011');
+  });
+
+  it('has the payment recorded on the cash account with invoice.record_payment, posted on the payment date; no bank transaction is involved', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const plan = planOf(exported, { cash: true });
+    expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8011')).toMatchObject({ state: 'paid', payments: [{ checkAccountId: '202', amount: 12000, date: '2026-06-10' }] });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.openInvoices?.years[0]).toMatchObject({ invoices: { created: 11, existing: 0 }, paid: 3, paymentsBooked: 5 });
+    const invoice = byNumber(await invoicesOf(env), 'RE-2026-0011');
+    expect(invoice).toMatchObject({ status: 'paid', paidAmount: 12000, openAmount: 0 });
+    expect(invoice['payments']).toEqual([expect.objectContaining({ paymentDate: '2026-06-10', amount: 12000, state: 'posted' })]);
+    const entry = await call(env, 'journal.get', { id: invoice['payments'][0].journalEntryId });
+    const cashAccount = ((await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<Record<string, any>>).find((account) => account['systemRole'] === 'cash') as Record<string, any>;
+    expect(entry).toMatchObject({ status: 'posted', entryDate: '2026-06-10' });
+    expect(entry['lines'].filter((line: any) => line.accountId === cashAccount['id']).map((line: any) => line.amount)).toEqual([12000]);
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>);
+    expect(bank).toHaveLength(1);
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank[0]?.['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    expect(transactions.map((transaction) => transaction['bankReference'])).not.toContain('sevdesk:411');
+    expect(problemsOf(applied, 'dependency_failed')).toBe(0);
+  });
+
+  it('changes nothing when it runs again', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const plan = planOf(exported, { cash: true });
+    await applyPlan(plan, portsOf(env, exported));
+    const before = await snapshot(env);
+    await applyPlan(plan, portsOf(env, exported));
+    expect(await snapshot(env)).toEqual(before);
+  });
+
+  it('discards the draft and does not book the payment when the cash account would move another amount', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = cashExport();
+    const applied = await applyPlan(planOf(exported, { cash: true }), portsOf(env, exported, {
+      wrap: async (name, _input, run) => {
+        const result = await run();
+        if (name !== 'invoice.record_payment' || result.status !== 'executed') return result;
+        const output = structuredClone(result.output) as { entry: { lines: Array<{ amount: number }> } };
+        output.entry.lines = output.entry.lines.map((line) => (line.amount === 12000 ? { ...line, amount: 12100 } : line));
+        return { ...result, output } as ExecutionResult;
+      },
+    }));
+    expect(problemsOf(applied, 'open_invoice_amount_differs', 'payment')).toBe(1);
+    expect(byNumber(await invoicesOf(env), 'RE-2026-0011')).toMatchObject({ status: 'issued', payments: [], openAmount: 12000 });
+  });
+
+  it('counts the refusal of the command when the chart has no cash account, and goes on', async () => {
+    const env = await setup();
+    const exported = cashExport();
+    const applied = await applyPlan(planOf(exported, { cash: true }), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(byNumber(await invoicesOf(env), 'RE-2026-0011')).toMatchObject({ status: 'issued', payments: [] });
+    expect(applied.problems.some((problem) => problem.reason.startsWith('rejected:') && problem.kind === 'payment')).toBe(true);
+    expect(problemsOf(applied, 'open_invoice_payment_not_booked', 'payment')).toBeGreaterThanOrEqual(1);
   });
 });
