@@ -310,6 +310,13 @@ function CancelDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
 
 // --- the issued invoice ------------------------------------------------------------------------------------------
 
+/** What the note on a document issued in another system says: an invoice, a cancelled invoice, or a cancellation document, with or without the original PDF. */
+function importedBodyKey(doc: Doc): 'invoice.imported.body' | 'invoice.imported.bodyNoPdf' | 'invoice.imported.bodyCancelled' | 'invoice.imported.bodyCancellation' | 'invoice.imported.bodyCancellationNoPdf' {
+  if (doc.type === 'cancellation') return doc.pdfFileId === null ? 'invoice.imported.bodyCancellationNoPdf' : 'invoice.imported.bodyCancellation';
+  if (doc.status === 'cancelled') return 'invoice.imported.bodyCancelled';
+  return doc.pdfFileId === null ? 'invoice.imported.bodyNoPdf' : 'invoice.imported.body';
+}
+
 export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const i18n = useI18n();
   const { t, money, date, dateTime, percentBp } = i18n;
@@ -370,7 +377,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
-        lead={<><StatusWord doc={doc} /><FromEstimate doc={doc} /></>}
+        lead={<><StatusWord doc={doc} />{doc.importedAs === 'advance_invoice' && <span className="status status-draft" data-testid="advance-tag"> {t('invoice.imported.advanceTag')}</span>}<FromEstimate doc={doc} /></>}
         actions={
           <>
             {open && !isCancellation && canPay && (
@@ -407,8 +414,9 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
           {imported && (
             <Alert kind="info" live={false} title={t('invoice.imported.title')}>
               <div className="stack-sm" data-testid="imported-note">
-                <span>{doc.pdfFileId === null ? t('invoice.imported.bodyNoPdf') : t('invoice.imported.body')}</span>
-                {doc.contactId === null && doc.status !== 'cancelled' && <span data-testid="imported-no-contact">{t('invoice.imported.noContact')}</span>}
+                <span>{t(importedBodyKey(doc))}</span>
+                {doc.importedAs === 'advance_invoice' && <span data-testid="imported-advance">{t('invoice.imported.advance')}</span>}
+                {doc.contactId === null && doc.status !== 'cancelled' && !isCancellation && <span data-testid="imported-no-contact">{t('invoice.imported.noContact')}</span>}
               </div>
             </Alert>
           )}
@@ -419,7 +427,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
           )}
           {isCancellation && (
             <Alert kind="info" live={false} title={t('invoice.cancellation.title')}>
-              <span>{t('invoice.cancellation.body')}</span>
+              <span>{t(imported ? 'invoice.imported.cancellationLinks' : 'invoice.cancellation.body')}</span>
             </Alert>
           )}
           <section className="card stack" aria-labelledby="invoice-facts">

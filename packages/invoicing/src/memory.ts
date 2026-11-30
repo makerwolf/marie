@@ -208,6 +208,14 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return { value: sequence.nextValue, year };
   }
 
+  function byNumber(type: 'invoice' | 'cancellation', numbers: readonly string[]): InvoiceNumberHit[] {
+    const hits: InvoiceNumberHit[] = [];
+    for (const stored of documentRows.values()) {
+      if (stored.record.type === type && stored.record.number !== null && numbers.includes(stored.record.number)) hits.push({ id: stored.record.id, number: stored.record.number, origin: stored.record.origin });
+    }
+    return hits.sort((a, b) => (a.number < b.number ? -1 : 1));
+  }
+
   const documents: DocumentRepository = {
     async createDraft(input) {
       if (!contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
@@ -217,6 +225,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         id: id(),
         status: 'draft',
         origin: 'marie',
+        importedAs: null,
         buyerAddress: null,
         number: null,
         netTotal: totals.net,
@@ -419,7 +428,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async importIssued(input: ImportedInvoiceInput) {
       if (input.contactId !== null && !contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
-      if ([...documentRows.values()].some((stored) => stored.record.type === 'invoice' && stored.record.number === input.number)) {
+      if ([...documentRows.values()].some((stored) => stored.record.type === input.type && stored.record.number === input.number)) {
         throw new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
       }
       // the same bytes are held by one file only
@@ -429,10 +438,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const stamp = now().toISOString();
       const record: DocumentRecord = {
         id: id(),
-        type: 'invoice',
+        type: input.type,
         status: 'issued',
         number: input.number,
         origin: 'import',
+        importedAs: input.importedAs,
         contactId: input.contactId,
         buyerAddress: input.buyerAddress,
         issueDate: input.issueDate,
@@ -492,13 +502,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return detail(stored);
     },
 
-    async invoicesByNumber(numbers) {
-      const hits: InvoiceNumberHit[] = [];
-      for (const stored of documentRows.values()) {
-        if (stored.record.type === 'invoice' && stored.record.number !== null && numbers.includes(stored.record.number)) hits.push({ id: stored.record.id, number: stored.record.number, origin: stored.record.origin });
-      }
-      return hits.sort((a, b) => (a.number < b.number ? -1 : 1));
-    },
+    invoicesByNumber: async (numbers) => byNumber('invoice', numbers),
+    cancellationsByNumber: async (numbers) => byNumber('cancellation', numbers),
 
     currentPolicy: async () => policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY,
 
@@ -578,6 +583,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (rows.some((row) => row.state === 'draft') || rows.reduce((sum, row) => sum + row.amount, 0) !== 0) {
         throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first (or pay back what was paid in full).');
       }
+      const cancellation = documentRows.get(cancellationId);
+      if (cancellation?.record.origin === 'import' && original.record.origin !== 'import') throw new InvoicingError('not_imported', 'A cancellation document issued in another system can only cancel an invoice that was issued in another system.');
       links.push({ from: cancellationId, to: invoiceId, relation: 'cancels' });
       original.record = { ...original.record, status: 'cancelled' };
     },

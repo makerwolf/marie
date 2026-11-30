@@ -39,7 +39,8 @@ export type InvoicingErrorCode =
   | 'mail_not_configured'
   | 'mail_failed'
   | 'imported_document'
-  | 'imported_without_contact';
+  | 'imported_without_contact'
+  | 'not_imported';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class InvoicingError extends DomainError<InvoicingErrorCode> {

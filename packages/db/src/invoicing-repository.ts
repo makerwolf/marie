@@ -60,7 +60,7 @@ interface PgError extends Error {
 export function translateInvoicingDbError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const pg = error as PgError;
-  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique')) {
+  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique')) {
     return new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
   }
   if (pg.code === '23503') {
@@ -96,6 +96,8 @@ export function translateInvoicingDbError(error: unknown): unknown {
       return new InvoicingError('reason_required', message);
     case 'imported_document':
       return new InvoicingError('imported_document', message);
+    case 'not_imported':
+      return new InvoicingError('not_imported', message);
     default:
       return error;
   }
@@ -355,6 +357,7 @@ interface DocumentRow {
   status: DocumentRecord['status'];
   number: string | null;
   origin: DocumentRecord['origin'];
+  imported_as: DocumentRecord['importedAs'];
   buyer_address: string | null;
   contact_id: string | null;
   issue_date: string;
@@ -440,6 +443,7 @@ function toRecord(row: DocumentRow): DocumentRecord {
     status: row.status,
     number: row.number,
     origin: row.origin,
+    importedAs: row.imported_as,
     buyerAddress: row.buyer_address,
     contactId: row.contact_id,
     issueDate: row.issue_date,
@@ -787,9 +791,9 @@ export class PgDocumentRepository implements DocumentRepository {
       const org = this.#organizationId;
       const row = (
         await sql<{ id: string }>`
-          INSERT INTO document (organization_id, type, origin, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
+          INSERT INTO document (organization_id, type, origin, imported_as, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
             payment_terms, net_total, tax_total, gross_total, totals)
-          VALUES (${org}, 'invoice', 'import', ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
+          VALUES (${org}, ${input.type}, 'import', ${input.importedAs}, ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
             'net', ${input.headerText}, ${input.footerText}, NULL, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
@@ -812,12 +816,20 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
-  async invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+  invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+    return this.#byNumber('invoice', numbers);
+  }
+
+  cancellationsByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+    return this.#byNumber('cancellation', numbers);
+  }
+
+  async #byNumber(type: 'invoice' | 'cancellation', numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
     if (numbers.length === 0) return [];
     const rows = (
       await sql<{ id: string; number: string; origin: InvoiceNumberHit['origin'] }>`
         SELECT id, number, origin FROM document
-        WHERE organization_id = ${this.#organizationId} AND type = 'invoice' AND number = ANY(${sql.val([...numbers])}::text[]) ORDER BY number`.execute(this.#db)
+        WHERE organization_id = ${this.#organizationId} AND type = ${type} AND number = ANY(${sql.val([...numbers])}::text[]) ORDER BY number`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({ id: row.id, number: row.number, origin: row.origin }));
   }

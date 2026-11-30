@@ -17,6 +17,10 @@ export type IssuableType = Extract<DocumentType, 'estimate' | 'invoice' | 'cance
 export const DOCUMENT_ORIGINS = ['marie', 'import'] as const;
 export type DocumentOrigin = (typeof DOCUMENT_ORIGINS)[number];
 
+/** What an imported invoice was in the other system, when that was not an ordinary invoice. It never changes; nothing else differs. */
+export const IMPORTED_AS = ['advance_invoice'] as const;
+export type ImportedAs = (typeof IMPORTED_AS)[number];
+
 export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
@@ -248,6 +252,8 @@ export interface DocumentRecord {
   readonly number: string | null;
   /** Who issued it. An imported document has no snapshot of the seller, the buyer or the tax profile: MARIE did not print it. */
   readonly origin: DocumentOrigin;
+  /** Imported invoices only: `advance_invoice` when the other system issued it as an advance invoice; null otherwise. */
+  readonly importedAs: ImportedAs | null;
   /** Null only for an imported invoice whose contact is not known (then `buyerAddress` is all there is). */
   readonly contactId: string | null;
   /** Imported documents only: the address of the buyer as it was printed on the invoice of the other system, lines separated by a line feed. */
@@ -479,8 +485,14 @@ export interface FreezeInput {
   readonly pdf: NewStoredFile;
 }
 
-/** An invoice issued in another system, as it comes in: its own number, its own file, no snapshot taken by MARIE. */
+/**
+ * An invoice, or a cancellation document, issued in another system, as it comes in: its own number, its own file, no snapshot taken by MARIE.
+ * A cancellation is linked to its invoice afterwards (`linkCancellation`) in the same unit of work.
+ */
 export interface ImportedInvoiceInput {
+  readonly type: 'invoice' | 'cancellation';
+  /** Invoices only. */
+  readonly importedAs: ImportedAs | null;
   readonly number: string;
   readonly contactId: string | null;
   readonly buyerAddress: string | null;
@@ -557,12 +569,14 @@ export interface DocumentRepository {
   /** Draft to issued: stores the snapshots, the number and the rendered file, and freezes the row. */
   freeze(id: string, input: FreezeInput): Promise<DocumentDetail>;
   /**
-   * Makes an issued invoice of origin `import` in one step: the number as given (nothing is taken from a sequence), the lines, the file,
+   * Makes an issued invoice or cancellation document of origin `import` in one step: the number as given (nothing is taken from a sequence), the lines, the file,
    * no snapshots. The caller writes the external reference in the same unit of work (the database refuses to commit without it).
    */
   importIssued(input: ImportedInvoiceInput): Promise<DocumentDetail>;
   /** The invoices (not cancellations) that carry one of these numbers. */
   invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
+  /** The cancellation documents, of whatever origin, that carry one of these numbers. */
+  cancellationsByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
   // --- policy, revisions, reopening (ADR-0019) ---
   currentPolicy(): Promise<InvoicePolicy>;
   /** Records the change with the policy it replaces. */
