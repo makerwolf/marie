@@ -343,6 +343,10 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     // the cancelled invoice is frozen, cannot be paid, and the invoice number is still found as an invoice
     expect((await documentRow(invoice['id'])).status).toBe('cancelled');
     expect((await run('invoice.find_by_number', { numbers: ['GS-2026-0001', 'RE-2026-0100'] }))['found']).toEqual([expect.objectContaining({ number: 'RE-2026-0100', origin: 'import' })]);
+    // the other lookup finds the cancellation by its number, with the reference it came from, and not the invoice
+    expect((await run('invoice.find_cancellation_by_number', { numbers: ['GS-2026-0001', 'RE-2026-0100'] }))['found']).toEqual([
+      expect.objectContaining({ number: 'GS-2026-0001', id: made['cancellation'].id, origin: 'import', reference: { sourceSystem: 'sevdesk', sourceKind: 'cancellation', sourceId: input.sourceId } }),
+    ]);
   });
 
   it('works without a PDF and for an invoice without a contact (MARIE renders nothing); the file of an unpaid invoice that came without one stays absent', async () => {

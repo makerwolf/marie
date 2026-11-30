@@ -423,4 +423,41 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
       },
     }),
   );
+
+  registry.register(
+    defineCommand({
+      name: 'invoice.find_cancellation_by_number',
+      description:
+        'Read only: which of these cancellation document numbers exist already, whatever their origin, with the id of the cancellation document, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. ' +
+        'Used to check the numbers of cancellation documents that are about to be imported against the ones that exist.',
+      input: z.object({ numbers: z.array(z.string().min(1).max(100)).min(1).max(1000) }),
+      output: z.object({
+        found: z.array(
+          z.object({
+            number: z.string(),
+            id,
+            origin: z.enum(['marie', 'import']),
+            reference: z.object({ sourceSystem: z.string(), sourceKind: z.string(), sourceId: z.string() }).nullable(),
+          }),
+        ),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const hits = await context.tx.get(DOCUMENT_STORE).cancellationsByNumber(input.numbers);
+        const found = [];
+        for (const hit of hits) {
+          const reference = await imports.findReferenceByTarget({ targetType: 'document', targetId: hit.id });
+          found.push({
+            number: hit.number,
+            id: hit.id,
+            origin: hit.origin,
+            reference: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind, sourceId: reference.sourceId },
+          });
+        }
+        return { found };
+      },
+    }),
+  );
 }

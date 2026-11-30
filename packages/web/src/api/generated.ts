@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "7d7628871f39438a";
+export const GENERATED_COMMANDS_VERSION = "ed8990533d7f3b19";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3746,6 +3746,24 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Read only: which of these cancellation document numbers exist already, whatever their origin, with the id of the cancellation document, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. Used to check the numbers of cancellation documents that are about to be imported against the ones that exist. */
+  "invoice.find_cancellation_by_number": {
+    input: {
+      numbers: string[];
+    };
+    output: {
+      found: {
+        number: string;
+        id: string;
+        origin: "marie" | "import";
+        reference: {
+          sourceSystem: string;
+          sourceKind: string;
+          sourceId: string;
+        } | null;
+      }[];
+    };
+  };
   /** One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. The status follows the posted payments; `overdue` is derived from the due date. */
   "invoice.get": {
     input: {
@@ -7436,6 +7454,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.draft.discard": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.create" },
   "invoice.draft.update": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.update" },
   "invoice.find_by_number": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.find_cancellation_by_number": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
   "invoice.history": { scope: "invoices:read", risk: "read", inverse: null },
