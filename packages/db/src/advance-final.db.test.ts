@@ -4,6 +4,7 @@
  * Nothing here was reviewed by a tax advisor.
  */
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor } from '@marie/core';
@@ -20,6 +21,26 @@ import { PgUnitOfWork } from './unit-of-work.js';
 
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'audit:read', 'import:write', 'bank:read', 'bank:write']);
 const PROFILE = { legalName: 'Muster Fotografie e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', taxNumber: '91 123/4567', email: 'office@muster.example', iban: 'AT611904300234573201', bic: 'BKAUATWW', defaultPaymentDays: 14 };
+
+
+/** The XML embedded in a stored PDF: the pdfkit streams are deflated, so every stream is tried. */
+function embeddedXmlOf(pdf: Uint8Array): string {
+  const raw = Buffer.from(pdf);
+  let from = 0;
+  for (;;) {
+    const start = raw.indexOf('stream\n', from, 'latin1');
+    if (start < 0) throw new Error('No embedded XML in the PDF.');
+    const end = raw.indexOf('\nendstream', start, 'latin1');
+    from = end < 0 ? raw.length : end + 1;
+    try {
+      const text = inflateSync(raw.subarray(start + 7, end)).toString('utf8');
+      if (text.includes('<rsm:CrossIndustryInvoice')) return text;
+    } catch {
+      // not a deflated stream
+    }
+    if (end < 0) throw new Error('No embedded XML in the PDF.');
+  }
+}
 
 describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL', () => {
   let t: TestDatabase;
@@ -129,8 +150,8 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     expect(await rows(`SELECT status FROM document WHERE id = $1`, [advance['id']])).toEqual([{ status: 'settled' }]);
     expect((await run('invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled', settledBy: { id: final['id'], number: final['number'] }, openAmount: 0 });
 
-    // the printed page: a plain block with the deductions and the amount due; the render input carries the structured data
-    expect(final['embeddedXml']).toBe(false);
+    // the printed page carries the deduction block; the structured data is in the render input, and the XML names the advance invoice and the prepaid amount
+    expect(final['embeddedXml']).toBe(true);
     expect((await rows(`SELECT rendering FROM document WHERE id = $1`, [final['id']]))[0]?.rendering.advanceFinal).toMatchObject({ kind: 'final', deductedGross: 1200_00, amountDue: 2400_00, deductions: [{ number: advance['number'], gross: 1200_00 }] });
 
     // June: the final invoice is issued, nothing arrived; the advance made May
@@ -204,6 +225,39 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     expect(await statusOf(advance['id'])).toBe('paid');
   });
 
+  it('(xiii) the stored PDF of an advance invoice embeds type 386; of a final invoice type 380 with the advance invoices, the prepaid amount and the amount due', async () => {
+    const xmlOf = async (id: string): Promise<string> => embeddedXmlOf(Buffer.from(((await run('invoice.get_file', { id }))['contentBase64']) as string, 'base64'));
+
+    const dated = await issueAdvance(customer, 1000_00);
+    const datedXml = await xmlOf(dated['id']);
+    expect(datedXml).toContain('<ram:TypeCode>386</ram:TypeCode>');
+    expect(datedXml).toContain('<ram:BillingSpecifiedPeriod>');
+    expect(datedXml).not.toContain('TotalPrepaidAmount');
+    const none = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, kind: 'advance', noSupplyTimeAgreed: true, issueDate: '2026-05-02', lines: [supply(100_00)] }))['id'] });
+    const noneXml = await xmlOf(none['id']);
+    expect(noneXml).toContain('<ram:TypeCode>386</ram:TypeCode>');
+    expect(noneXml).not.toContain('ActualDeliverySupplyChainEvent');
+    expect(noneXml).not.toContain('BillingSpecifiedPeriod');
+
+    const a = await issueAdvance(customer, 1000_00);
+    const b = await issueAdvance(customer, 500_00, { line: { taxCodeKey: 'AT:vat.reduced_10' } });
+    await pay(a['id'], 1200_00, '2026-05-10');
+    await pay(b['id'], 550_00, '2026-05-20');
+    const final = await issueFinal(customer, [a['id'], b['id']], [supply(3000_00), supply(1000_00, { taxCodeKey: 'AT:vat.reduced_10' })]);
+    const finalXml = await xmlOf(final['id']);
+    expect(finalXml).toContain('<ram:TypeCode>380</ram:TypeCode>');
+    expect(finalXml.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(2);
+    for (const advance of [a, b]) {
+      expect(finalXml).toContain(`<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>${advance['number']}</ram:IssuerAssignedID><ram:FormattedIssueDateTime><qdt:DateTimeString format="102">20260502</qdt:DateTimeString>`);
+    }
+    expect(finalXml).toContain('<ram:GrandTotalAmount>4700.00</ram:GrandTotalAmount><ram:TotalPrepaidAmount>1750.00</ram:TotalPrepaidAmount><ram:DuePayableAmount>2950.00</ram:DuePayableAmount>');
+
+    const c = await issueAdvance(customer, 1000_00);
+    await pay(c['id'], 1200_00, '2026-05-10');
+    const covered = await issueFinal(customer, [c['id']], [supply(1000_00)]);
+    expect(await xmlOf(covered['id'])).toContain('<ram:TotalPrepaidAmount>1200.00</ram:TotalPrepaidAmount><ram:DuePayableAmount>0.00</ram:DuePayableAmount>');
+  });
+
   it('(vi) refuses what cannot be deducted, and advance invoices that cannot be named', async () => {
     const advance = await issueAdvance(customer, 1000_00);
     await pay(advance['id'], 1200_00, '2026-05-10');
@@ -239,7 +293,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     expect(await refused('invoice.issue', { id: bare['id'] })).toMatchObject({ code: 'validation_failed' });
     expect(await refused('invoice.draft.create', { contactId: customer, kind: 'advance', noSupplyTimeAgreed: true, serviceFrom: '2026-06-01', lines: [supply(100_00)] })).toMatchObject({ code: 'invalid_input' });
     const none = await run('invoice.issue', { id: (await run('invoice.draft.update', { id: bare['id'], noSupplyTimeAgreed: true }))['id'] });
-    expect(none).toMatchObject({ kind: 'advance', expectedSupply: 'none_agreed', embeddedXml: false });
+    expect(none).toMatchObject({ kind: 'advance', expectedSupply: 'none_agreed', embeddedXml: true });
     // the database says the same where it guards: the kind of a document with a number never changes
     await expect(asApp((c) => c.query(`UPDATE document SET kind = 'regular' WHERE id = $1`, [none['id']]))).rejects.toThrow();
     await expect(asApp((c) => c.query(`UPDATE document SET kind = 'advance' WHERE id = $1`, [regular['id']]))).rejects.toThrow();

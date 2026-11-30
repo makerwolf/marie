@@ -12,6 +12,8 @@ import { labelsDeAt, samples } from '../samples/invoices.js';
 import type { Invoice } from '../src/index.js';
 import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
+import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalLong, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
+import type { PrintableInvoice } from '../src/index.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
 // MARIE_TOOLS_DIR points at a directory with the Mustang CLI jar (default: .tools at the repository root).
@@ -26,14 +28,23 @@ const out = process.env['MARIE_VALIDATE_OUT'] ?? join(tools, 'out');
 mkdirSync(out, { recursive: true });
 
 // The spike's plain layout, and the invoice layout of the product (window envelope, page breaks, footer) for the same data.
-const cases: Array<[string, Invoice, 'spike' | 'layout']> = [
+// Advance and final invoices (ADR-0023): the page of the product only.
+const advanceFinalCases: Array<[string, Invoice, PrintableInvoice]> = [
+  ['advance-dated', advanceDated, advancePrintable(advanceDated, 'dated')],
+  ['advance-no-time', advanceNoTime, advancePrintable(advanceNoTime, 'none_agreed')],
+  ['final-two-advances', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances)],
+  ['final-covered', finalCovered.invoice, finalPrintable(finalCovered, { locale: 'en' })],
+  ['final-long', finalLong().invoice, finalPrintable(finalLong(), { lines: finalLong().lines })],
+];
+
+const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [name, invoice, 'spike']),
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [`layout-${name}`, invoice, 'layout']),
   ['layout-long', longInvoice(64), 'layout'],
 ];
 
 let failed = false;
-for (const [name, invoice, kind] of cases) {
+for (const [name, invoice, kind] of [...cases, ...advanceFinalCases]) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);
   writeFileSync(xmlPath, writeCii(invoice));
@@ -42,7 +53,7 @@ for (const [name, invoice, kind] of cases) {
     pdfPath,
     kind === 'spike'
       ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
-      : await renderInvoicePdf(toPrintable(invoice), { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice) }),
+      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice) }),
   );
 
   let report: string;

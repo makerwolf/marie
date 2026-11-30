@@ -124,10 +124,10 @@ export function writeCii(invoice: Invoice): string {
             party('ram:SellerTradeParty', invoice.seller) +
             party('ram:BuyerTradeParty', invoice.buyer),
         ) +
-        el(
-          'ram:ApplicableHeaderTradeDelivery',
-          el('ram:ActualDeliverySupplyChainEvent', el('ram:OccurrenceDateTime', date(invoice.deliveryDate))),
-        ) +
+        // The element itself is mandatory in the syntax; without a delivery date it is empty (BT-72 is optional).
+        (invoice.deliveryDate === undefined
+          ? '<ram:ApplicableHeaderTradeDelivery/>'
+          : el('ram:ApplicableHeaderTradeDelivery', el('ram:ActualDeliverySupplyChainEvent', el('ram:OccurrenceDateTime', date(invoice.deliveryDate))))) +
         el(
           'ram:ApplicableHeaderTradeSettlement',
           text('ram:PaymentReference', invoice.paymentReference) +
@@ -155,15 +155,18 @@ export function writeCii(invoice: Invoice): string {
                 el('ram:TaxBasisTotalAmount', formatAmount(totals.taxBasisTotal)) +
                 el('ram:TaxTotalAmount', formatAmount(totals.taxTotal), ` currencyID="${currency}"`) +
                 el('ram:GrandTotalAmount', formatAmount(totals.grandTotal)) +
+                (invoice.prepaidAmount === undefined ? '' : el('ram:TotalPrepaidAmount', formatAmount(totals.prepaid))) +
                 el('ram:DuePayableAmount', formatAmount(totals.duePayable)),
             ) +
-            (invoice.precedingInvoice === undefined
-              ? ''
-              : el(
+            [...(invoice.precedingInvoice === undefined ? [] : [invoice.precedingInvoice]), ...(invoice.precedingInvoices ?? [])]
+              .map((preceding) =>
+                el(
                   'ram:InvoiceReferencedDocument',
-                  text('ram:IssuerAssignedID', invoice.precedingInvoice.number) +
-                    el('ram:FormattedIssueDateTime', `<qdt:DateTimeString format="102">${invoice.precedingInvoice.issueDate.replace(/-/g, '')}</qdt:DateTimeString>`),
-                )),
+                  text('ram:IssuerAssignedID', preceding.number) +
+                    el('ram:FormattedIssueDateTime', `<qdt:DateTimeString format="102">${preceding.issueDate.replace(/-/g, '')}</qdt:DateTimeString>`),
+                ),
+              )
+              .join(''),
         ),
     );
 

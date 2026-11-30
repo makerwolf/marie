@@ -286,7 +286,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const view = { ...(await draftViewFor(draft, args.cancels)), number };
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
-    const advanceFinal = advanceFinalOf(view, input.labels);
+    const advanceFinal = advanceFinalOf(view);
     const logo = await logoOf(context, args.organization.logoFileId);
     let bytes: Uint8Array;
     try {

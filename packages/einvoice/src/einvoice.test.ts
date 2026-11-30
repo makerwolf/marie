@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import {
   computeTotals,
@@ -95,5 +96,47 @@ describe('hybrid PDF', () => {
     expect(text).toContain('/AFRelationship /Alternative');
     expect(text).toContain('<pdfaid:part>3</pdfaid:part>');
     expect(text).toContain('<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>');
+  });
+});
+
+describe('advance and final invoices (EN 16931)', () => {
+  it('writes an advance invoice as type 386 with its expected period', () => {
+    const xml = writeCii(advanceDated);
+    expect(xml).toContain('<ram:TypeCode>386</ram:TypeCode>');
+    expect(xml).toContain('<ram:BillingSpecifiedPeriod><ram:StartDateTime><udt:DateTimeString format="102">20261201</udt:DateTimeString></ram:StartDateTime><ram:EndDateTime><udt:DateTimeString format="102">20270131</udt:DateTimeString>');
+    expect(xml).toContain('<ram:ActualDeliverySupplyChainEvent>');
+    expect(xml).not.toContain('TotalPrepaidAmount');
+  });
+
+  it('writes an advance invoice with no agreed time of supply without a delivery date and without a period', () => {
+    const xml = writeCii(advanceNoTime);
+    expect(xml).toContain('<ram:TypeCode>386</ram:TypeCode>');
+    expect(xml).toContain('<ram:ApplicableHeaderTradeDelivery/>');
+    expect(xml).not.toContain('ActualDeliverySupplyChainEvent');
+    expect(xml).not.toContain('BillingSpecifiedPeriod');
+  });
+
+  it('writes a final invoice as 380 with a reference per advance invoice, the prepaid amount and the amount due', () => {
+    const xml = writeCii(finalTwoAdvances.invoice);
+    expect(xml).toContain('<ram:TypeCode>380</ram:TypeCode>');
+    expect(xml.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(2);
+    expect(xml).toContain('<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>2026-0011</ram:IssuerAssignedID><ram:FormattedIssueDateTime><qdt:DateTimeString format="102">20260901</qdt:DateTimeString>');
+    expect(xml).toContain('<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>2026-0014</ram:IssuerAssignedID>');
+    expect(xml).toContain('<ram:GrandTotalAmount>1750.00</ram:GrandTotalAmount><ram:TotalPrepaidAmount>1000.00</ram:TotalPrepaidAmount><ram:DuePayableAmount>750.00</ram:DuePayableAmount>');
+    // the VAT breakdown stays that of the whole supply
+    expect(xml).toContain('<ram:BasisAmount>1000.00</ram:BasisAmount>');
+    expect(xml).toContain('<ram:BasisAmount>500.00</ram:BasisAmount>');
+    expect(computeTotals(finalTwoAdvances.invoice)).toMatchObject({ grandTotal: 1750_00, prepaid: 1000_00, duePayable: 750_00 });
+  });
+
+  it('writes an amount due of zero when the deductions cover the total', () => {
+    const xml = writeCii(finalCovered.invoice);
+    expect(xml).toContain('<ram:TotalPrepaidAmount>1200.00</ram:TotalPrepaidAmount><ram:DuePayableAmount>0.00</ram:DuePayableAmount>');
+    expect(xml.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(3);
+  });
+
+  it('writes no prepaid amount on an ordinary invoice', () => {
+    expect(writeCii(domesticStandard)).not.toContain('TotalPrepaidAmount');
+    expect(computeTotals(domesticStandard).duePayable).toBe(1152_00);
   });
 });

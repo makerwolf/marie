@@ -191,54 +191,29 @@ export interface PrintInput {
   readonly isDraft: boolean;
 }
 
-/**
- * The data the layout of an advance or a final invoice is built from, and a minimal plain block of text lines with the same content (printed under the totals
- * until the layout exists). Words come from the labels of the country module.
- */
-function advanceFinalPrintable(view: DocumentView, labels: Readonly<Record<string, string>>, locale: string): { readonly data: PrintableAdvanceFinal; readonly lines: readonly string[] } | undefined {
-  const money = (minor: number): string => formatMoney(minor, view.currency, locale);
+/** What the render input and the frozen rendering summary carry for an advance or a final invoice: the numbers and dates the layout needs (the words come from the page's labels). */
+export function advanceFinalOf(view: DocumentView): PrintableAdvanceFinal | undefined {
   if (view.type !== 'invoice') return undefined;
   if (view.kind === 'advance') {
-    const expected = view.expectedSupply ?? undefined;
-    const period = view.serviceFrom === view.serviceTo ? formatDateText(view.serviceTo, locale) : `${formatDateText(view.serviceFrom, locale)} – ${formatDateText(view.serviceTo, locale)}`;
-    return {
-      data: { kind: 'advance', expectedSupply: expected, deductions: [], deductedNet: 0, deductedTax: 0, deductedGross: 0, amountDue: view.totals.gross },
-      lines: [expected === 'none_agreed' ? (labels['noSupplyTimeAgreed'] ?? '') : `${labels['expectedSupply'] ?? ''}: ${period}`],
-    };
+    return { kind: 'advance', expectedSupply: view.expectedSupply ?? undefined, deductions: [], deductedNet: 0, deductedTax: 0, deductedGross: 0, amountDue: view.totals.gross };
   }
   if (view.kind !== 'final' || view.advanceFinal == null) return undefined;
   const block = view.advanceFinal;
-  const lines = [`${labels['deductionsHeading'] ?? ''}:`];
-  for (const advance of block.advances) {
-    for (const rate of advance.byRate) {
-      lines.push(`${labels['advanceInvoice'] ?? ''} ${advance.number} (${formatDateText(advance.issueDate, locale)}), ${formatRateText(rate.rateBp, locale)}: ${labels['net'] ?? ''} ${money(rate.net)}, ${labels['vat'] ?? ''} ${money(rate.tax)}`);
-    }
-    if (advance.byRate.length === 0) lines.push(`${labels['advanceInvoice'] ?? ''} ${advance.number} (${formatDateText(advance.issueDate, locale)}): ${money(0)}`);
-  }
-  lines.push(`${labels['deductedTotal'] ?? ''}: ${money(-block.deductedGross)}`, `${labels['amountDue'] ?? ''}: ${money(block.amountDue)}`);
   return {
-    data: {
-      kind: 'final',
-      deductions: block.advances.map((advance) => ({
-        number: advance.number,
-        issueDate: advance.issueDate,
-        byRate: advance.byRate.map((rate) => ({ rateBp: rate.rateBp, net: rate.net, tax: rate.tax })),
-        net: advance.byRate.reduce((sum, rate) => sum + rate.net, 0),
-        tax: advance.byRate.reduce((sum, rate) => sum + rate.tax, 0),
-        gross: advance.byRate.reduce((sum, rate) => sum + rate.net + rate.tax, 0),
-      })),
-      deductedNet: block.deductedNet,
-      deductedTax: block.deductedTax,
-      deductedGross: block.deductedGross,
-      amountDue: block.amountDue,
-    },
-    lines,
+    kind: 'final',
+    deductions: block.advances.map((advance) => ({
+      number: advance.number,
+      issueDate: advance.issueDate,
+      byRate: advance.byRate.map((rate) => ({ rateBp: rate.rateBp, net: rate.net, tax: rate.tax })),
+      net: advance.byRate.reduce((sum, rate) => sum + rate.net, 0),
+      tax: advance.byRate.reduce((sum, rate) => sum + rate.tax, 0),
+      gross: advance.byRate.reduce((sum, rate) => sum + rate.net + rate.tax, 0),
+    })),
+    deductedNet: block.deductedNet,
+    deductedTax: block.deductedTax,
+    deductedGross: block.deductedGross,
+    amountDue: block.amountDue,
   };
-}
-
-/** What the render input and the frozen rendering summary carry for an advance or a final invoice (the same shape the page is fed). */
-export function advanceFinalOf(view: DocumentView, labels: Readonly<Record<string, string>>): PrintableAdvanceFinal | undefined {
-  return advanceFinalPrintable(view, labels, view.language)?.data;
 }
 
 export function printableOf(input: PrintInput): PrintableInvoice {
@@ -262,7 +237,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     };
   });
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
-  const advanceFinal = advanceFinalPrintable(view, labels, locale);
+  const advanceFinal = advanceFinalOf(view);
   const titleKey = view.type === 'cancellation' ? 'title.cancellation' : view.type === 'estimate' ? 'title.estimate' : view.kind === 'advance' ? 'title.advance' : view.kind === 'final' ? 'title.final' : 'title.invoice';
   return {
     title: labels[titleKey] ?? view.type,
@@ -307,9 +282,9 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     netTotal: view.totals.net,
     taxTotal: view.totals.tax,
     grossTotal: view.totals.gross,
-    ...(advanceFinal !== undefined && { advanceFinal: advanceFinal.data }),
+    ...(advanceFinal !== undefined && { advanceFinal }),
     ...(view.kind === 'advance' && view.expectedSupply === 'none_agreed' && { hideServiceDate: true }),
-    notes: [...advanceFinal?.lines ?? [], ...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
+    notes: [...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
     ...(blankToUndefined(view.paymentTerms) !== undefined && { paymentTerms: view.paymentTerms as string }),
     ...(blankToUndefined(organization.invoiceFooterText) !== undefined && { footerText: organization.invoiceFooterText as string }),
   };
@@ -325,10 +300,11 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   const { view, organization, contact, notes } = input;
   const cancellation = view.type === 'cancellation';
   if (view.number === null) return { skippedReason: 'The document has no number yet.' };
-  // ADR-0023: the writer states what is true. A final invoice would show its whole total as the amount due and an advance invoice with no agreed time of supply
-  // would show a date of supply nobody agreed; the type code 386, the prepaid amount and the preceding invoices follow with the layout.
-  if (view.kind === 'final') return { skippedReason: 'Final invoices carry no e-invoice data yet (the deductions and the prepaid amount are not written); the invoice is a plain PDF.' };
-  if (view.kind === 'advance' && view.expectedSupply !== 'dated') return { skippedReason: 'An advance invoice with no agreed time of supply carries no e-invoice data yet; the invoice is a plain PDF.' };
+  // ADR-0023: an advance invoice is type 386; with no agreed time of supply it carries no date of supply and no period (BT-72 and BG-14 are optional).
+  // A final invoice is type 380 and names the advance invoices it deducts (BG-3) and the amount already paid (BT-113).
+  const advance = view.kind === 'advance' && !cancellation;
+  const datedSupply = !advance || view.expectedSupply === 'dated';
+  const final = view.kind === 'final' && !cancellation && view.advanceFinal != null ? view.advanceFinal : undefined;
   const hasVatId = blankToUndefined(organization.vatId) !== undefined;
   const hasTaxNumber = blankToUndefined(organization.taxNumber) !== undefined;
   if (!hasVatId && !hasTaxNumber) {
@@ -343,6 +319,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       return { skippedReason: `Tax code ${line.taxCodeKey} has no EN 16931 category (not verified yet); the invoice is a plain PDF.` };
     }
     const category = code.en16931Category as VatCategory;
+    // BR-IC-11: an intra-community supply needs a delivery date or an invoice period, and an advance invoice with no agreed time of supply has neither.
+    if (category === 'K' && !datedSupply) return { skippedReason: 'An advance invoice with no agreed time of supply cannot carry e-invoice data for an intra-community supply (rule BR-IC-11 needs a delivery date or a period); the invoice is a plain PDF.' };
     if (category !== 'S' && exemptionReasons[category] === undefined) {
       const note = notes.find((candidate) => candidate.key === code.invoiceNoteKey);
       if (note === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} needs an exemption reason text, and the document carries no note for it.` };
@@ -379,10 +357,10 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   const invoice: Invoice = {
     number: view.number,
     // A corrected invoice with the same number: 384 and a reference to the preceding version (BG-3), the same number and its date.
-    typeCode: cancellation ? '381' : view.replaces != null ? '384' : '380',
+    typeCode: cancellation ? '381' : view.replaces != null ? '384' : advance ? '386' : '380',
     issueDate: view.issueDate,
-    deliveryDate: view.serviceTo,
-    ...(view.serviceFrom !== view.serviceTo && { servicePeriod: { from: view.serviceFrom, to: view.serviceTo } }),
+    ...(datedSupply && { deliveryDate: view.serviceTo }),
+    ...(datedSupply && view.serviceFrom !== view.serviceTo && { servicePeriod: { from: view.serviceFrom, to: view.serviceTo } }),
     ...(view.dueDate !== null && { dueDate: view.dueDate }),
     currency: view.currency,
     seller,
@@ -394,6 +372,10 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     ...(Object.keys(exemptionReasons).length > 0 && { exemptionReasons }),
     ...(view.cancels !== null && { precedingInvoice: view.cancels }),
     ...(view.replaces != null && { precedingInvoice: { number: view.number, issueDate: view.replaces.issueDate } }),
+    ...(final !== undefined && {
+      precedingInvoices: final.advances.map((named) => ({ number: named.number, issueDate: named.issueDate })),
+      prepaidAmount: final.deductedGross,
+    }),
     lines: invoiceLines,
   };
   return { invoice };

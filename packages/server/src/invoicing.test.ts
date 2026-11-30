@@ -71,8 +71,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     const payment = await run(env, 'invoice.record_payment', { id: advance['id'], paymentDate: '2026-05-12', amount: 600_00, account: 'bank' });
     await run(env, 'journal.post', { id: payment['entry'].id });
     const final = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 1500_00 }] }))['id'] });
-    expect(final).toMatchObject({ kind: 'final', embeddedXml: false, amountDue: 1200_00, deductedAmount: 600_00 });
-    expect(final['xmlSkippedReason']).toContain('Final invoices carry no e-invoice data yet');
+    expect(final).toMatchObject({ kind: 'final', embeddedXml: true, xmlSkippedReason: null, amountDue: 1200_00, deductedAmount: 600_00 });
     // the stored files and the previews of both kinds are PDFs; the page is fed the structured data the layout will be built from
     for (const id of [advance['id'], final['id']]) expect(decodeBase64((await run(env, 'invoice.get_file', { id }))['contentBase64'], 10_000_000).slice(0, 5)).toEqual(new TextEncoder().encode('%PDF-'));
     const next = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [], lines: [{ description: 'x', unitPrice: 100_00 }] });
