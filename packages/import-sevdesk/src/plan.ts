@@ -36,8 +36,10 @@ export type Direction = 'expense' | 'income';
 /**
  * `bank_ledger` is never the kind of a planned account: it names the ledger account of the bank account that a mapped
  * check account was given (see `applyBankMapping`); the runner resolves it when it has made or found the bank account.
+ * `cash_ledger` is the same for a check account that the bank mapping calls the cash box: it names the ledger account with the system
+ * role `cash`, which the runner looks up (nothing is made).
  */
-export type AccountSourceKind = 'booking_account' | 'check_account' | 'technical_account' | 'bank_ledger';
+export type AccountSourceKind = 'booking_account' | 'check_account' | 'technical_account' | 'bank_ledger' | 'cash_ledger';
 
 export interface AccountRef {
   readonly kind: AccountSourceKind;
@@ -337,6 +339,8 @@ export interface ImportPlan {
   readonly bankMapping: boolean;
   /** The bank accounts of the mapping (empty without one): their check accounts have no planned account, their payments move the bank's ledger account. */
   readonly bankAccounts: readonly PlannedBankAccount[];
+  /** The ids of the check accounts that the bank mapping calls the cash box (empty without one): no bank account, no stored transactions, their entries move the cash account of the organization. */
+  readonly cashAccounts: readonly string[];
   readonly receipts: readonly PlannedReceipt[];
   /** Expense vouchers in scope for an open year, before any mapping. Input of `applyAccountMapping`; the runner does not read it. */
   readonly openCandidates: readonly OpenCandidate[];
@@ -1348,6 +1352,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     accounts: [...accounts.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
     bankMapping: false,
     bankAccounts: [],
+    cashAccounts: [],
     receipts,
     openCandidates,
     accountMapping: false,

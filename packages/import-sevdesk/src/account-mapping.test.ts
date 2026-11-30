@@ -262,9 +262,9 @@ describe('the template', () => {
   it('lists one row per combination that the plannable expense vouchers use, with what is known and nothing decided', () => {
     expect(template).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
     expect(template.combinations).toEqual([
-      { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', category: null, taxCodeKey: null },
-      { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 5, firstDate: '2026-02-02', lastDate: '2026-07-20', category: null, taxCodeKey: null },
-      { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: null, ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', category: null, taxCodeKey: null },
+      { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
+      { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 5, firstDate: '2026-02-02', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
+      { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: null, ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
     ].map((row) => (row.accountId === '103' ? { ...row, taxSetId: '55' } : row)));
   });
 
@@ -504,5 +504,83 @@ describe('the closed years', () => {
     expect(mapped.openReceipts).toEqual([]);
     expect(mapped.openYearPlans).toEqual([]);
     for (const key of ['receipts', 'entries', 'accounts', 'years', 'problems'] as const) expect(mapped[key], key).toEqual(plain[key]);
+  });
+});
+
+describe('a combination that is not an expense', () => {
+  const plan = withBank(planOf(openYearExport()));
+  const country = toy();
+  /** Row of the account 103 (vouchers 7006): not an expense. */
+  const notExpense = (row: Row): void => {
+    if (row['accountId'] === '103') Object.assign(row, { target: 'not_an_expense', category: null, taxCodeKey: null });
+  };
+
+  it('is written into the template as the target "receipt" on every row, and the note explains both values', () => {
+    const template = buildAccountMappingTemplate(plan, country);
+    expect(template.combinations.map((row) => row.target)).toEqual(['receipt', 'receipt', 'receipt']);
+    expect(template.help.note).toContain('"target": "not_an_expense"');
+    expect(template.help.note).toContain('"target": "receipt"');
+  });
+
+  it('counts as decided: no receipt is made for the whole voucher, which keeps its reason of today and gets open_receipt_not_an_expense', () => {
+    const result = apply(plan, country, filled(plan, country, notExpense));
+    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7007', '7013', '7015']);
+    expect(result.openYearPlans[0]?.notPlanned).toMatchObject({ open_receipt_not_an_expense: 1 });
+    expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(1);
+    expect(count(result, 'document_in_open_year', 'voucher')).toBe(count(plan, 'document_in_open_year', 'voucher'));
+    // the closed part, the bank accounts and the entries are as they were
+    for (const key of ['receipts', 'entries', 'accounts', 'bankAccounts'] as const) expect(result[key], key).toEqual(plan[key]);
+  });
+
+  it('takes the whole voucher out, also when its other lines are expenses', () => {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(103, 'Plugh Reisen', '7000');
+    b.voucher({ id: 1, date: '2026-03-01', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }, { account: 103, rate: 20, net: 5000 }] });
+    b.voucher({ id: 2, date: '2026-03-02', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }] });
+    const two = planOf(b.build());
+    const result = apply(two, country, filled(two, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'not_an_expense', category: null, taxCodeKey: null }) : undefined)));
+    expect(result.openReceipts.map((r) => r.sourceId)).toEqual(['2']);
+    expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(1);
+  });
+
+  it('is decided before the payment is looked at: a paid voucher with such a line says so, not "payment unresolved"', () => {
+    const unmapped = planOf(openYearExport());
+    const result = apply(unmapped, country, filled(unmapped, country, (row) => (row['accountId'] === '101' && row['ratePercent'] === 20 ? Object.assign(row, { target: 'not_an_expense', category: null, taxCodeKey: null }) : undefined)));
+    expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(5);
+    // only the voucher that is held back for its own payment (7009) keeps that reason
+    expect(count(result, 'open_receipt_payment_unresolved', 'voucher')).toBe(1);
+  });
+
+  it('refuses a "not_an_expense" row that also has a category or a tax code, and a target that is neither value', () => {
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'not_an_expense' }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'not_an_expense', category: null }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'private', category: null, taxCodeKey: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
+  });
+
+  it('keeps a receipt row with a missing category undecided, as before', () => {
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'receipt', category: null }) : undefined)))).toEqual({ account_mapping_undecided: 1 });
+  });
+
+  it('accepts a file that was written without the field "target" on its rows', () => {
+    const old = filled(plan, country, (row) => void delete row['target']);
+    expect(old.combinations.every((row) => !('target' in row))).toBe(true);
+    const result = apply(plan, country, old);
+    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7006', '7007', '7013', '7015']);
+    expect(count(result, 'open_receipt_not_an_expense')).toBe(0);
+  });
+});
+
+describe('a voucher paid on a check account mapped to the cash box', () => {
+  const country = toy();
+  const withCash = (base: ImportPlan): ImportPlan => ({ ...withBank(base), cashAccounts: ['202'] });
+
+  it('is planned as paid, with its payment on the cash check account; without the mapping it is not usable', () => {
+    const plain = withBank(planOf(openYearExport()));
+    expect(apply(plain, country, filled(plain, country)).openReceipts.map((r) => r.sourceId)).not.toContain('7008');
+    const cash = withCash(planOf(openYearExport()));
+    const result = apply(cash, country, filled(cash, country));
+    expect(result.openReceipts.find((r) => r.sourceId === '7008')).toMatchObject({ state: 'paid', payments: [{ date: '2026-06-01', amount: 12000, transactionId: '304', checkAccountId: '202' }] });
+    expect(count(result, 'open_receipt_payment_unresolved')).toBe(count(apply(plain, country, filled(plain, country)), 'open_receipt_payment_unresolved') - 1);
   });
 });

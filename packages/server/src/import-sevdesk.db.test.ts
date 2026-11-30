@@ -966,4 +966,101 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1`, [org.id])).toBe(accountsBefore);
     });
   });
+  describe('with the cash box, the Austrian module and a 2026 open year', () => {
+    const FROM = '2026-11-30';
+    let dir: string;
+    let org: Org;
+    let first: Cli;
+    let reportPath: string;
+    let bankMappingFile: string;
+    let accountMappingFile: string;
+    const cashAccount = async (target: Org) => (await rows(`SELECT id FROM account WHERE organization_id = $1 AND system_role = 'cash'`, [target.id]))[0]?.id as string;
+    const receiptOf = async (number: string) => run(org, 'receipt.get', { id: (await rows(`SELECT id FROM receipt WHERE organization_id = $1 AND document_number = $2`, [org.id, number]))[0]?.id });
+    const tally = async (target: Org) => ({
+      receipts: await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [target.id]),
+      entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [target.id]),
+      journalLines: await count(`SELECT count(*) AS n FROM journal_line WHERE organization_id = $1`, [target.id]),
+      references: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [target.id]),
+      matches: await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [target.id]),
+      transactions: await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [target.id]),
+    });
+
+    beforeAll(async () => {
+      dir = join(work, 'export-cash');
+      await writeExport(
+        dir,
+        openYearExport((b) => {
+          // a voucher of the closed year 2025, paid in cash (202)
+          b.transaction(402, 202, '2025-04-10', { amount: -12000 });
+          b.voucher({ id: 7101, date: '2025-04-01', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 closed cash') });
+          b.link({ object: 'Voucher', documentId: 7101, transaction: 402, amount: 12000, date: '2025-04-10' });
+        }),
+      );
+      const bankTemplate = join(work, 'cash-bank-template.json');
+      expect(await cli(null, ['--dry-run', '--write-bank-mapping', bankTemplate], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+      const bankFile = JSON.parse(await readFile(bankTemplate, 'utf8')) as { checkAccounts: Array<Record<string, any>> };
+      for (const account of bankFile.checkAccounts) {
+        account['target'] = account['id'] === '201' ? 'bank_account' : 'cash';
+        if (account['id'] === '201') account['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+      }
+      bankMappingFile = join(work, 'cash-bank-filled.json');
+      await writeFile(bankMappingFile, JSON.stringify(bankFile));
+      const template = join(work, 'cash-accounts-template.json');
+      expect(await cli(null, ['--dry-run', '--bank-mapping', bankMappingFile, '--write-account-mapping', template], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+      const mapping = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
+      for (const row of mapping.combinations) {
+        row['category'] = 'AT:ea.office_supplies';
+        row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      }
+      accountMappingFile = join(work, 'cash-accounts-filled.json');
+      await writeFile(accountMappingFile, JSON.stringify(mapping));
+      org = await newOrg('Cash Box Org');
+      await run(org, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-03-15' });
+      await run(org, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      reportPath = join(work, 'report-cash.json');
+      first = await cli(org, ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile, '--report', reportPath], { dir, until: FROM });
+    });
+
+    it('finishes, with one bank account only: the cash check account makes none and stores no transaction', async () => {
+      expect(first.err).toBe('');
+      expect(first.code).toBe(0);
+      expect(first.out).toContain('cash box: 1 check accounts');
+      expect(await count(`SELECT count(*) AS n FROM bank_account WHERE organization_id = $1`, [org.id])).toBe(1);
+      expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND source_kind = 'check_account'`, [org.id])).toBe(0);
+      expect(await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1 AND dedupe_key IN ('sevdesk:304', 'sevdesk:402')`, [org.id])).toBe(0);
+      const report = await readFile(reportPath, 'utf8');
+      for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.office_supplies']) {
+        expect(first.out, secret).not.toContain(secret);
+        expect(report, secret).not.toContain(secret);
+      }
+    });
+
+    it('books the paid receipt of the open year on the cash account with receipt.book, on the payment date, and posts it', async () => {
+      const receipt = await receiptOf('RN-7008');
+      expect(receipt).toMatchObject({ status: 'booked', origin: 'import', grossTotal: 12000 });
+      const entry = await run(org, 'journal.get', { id: receipt['entries'][0].id });
+      expect(entry).toMatchObject({ sourceType: 'receipt', status: 'posted', entryDate: '2026-06-01' });
+      expect(entry['lines'].filter((line: any) => line.amount === -12000).map((line: any) => line.accountId)).toEqual([await cashAccount(org)]);
+      // the bank-paid ones are booked as before
+      expect((await receiptOf('RN-7002'))['status']).toBe('booked');
+      const audited = new Set((await rows(`SELECT DISTINCT command FROM audit_event WHERE organization_id = $1 AND actor_id = $2`, [org.id, org.user])).map((row) => row.command));
+      expect(audited.has('receipt.book')).toBe(true);
+    });
+
+    it('moves the cash account in the closed year, with no imported account for the cash check account', async () => {
+      const cash = await cashAccount(org);
+      const closed = await rows(`SELECT e.entry_date::text AS date, e.source_type, l.amount FROM journal_entry e JOIN journal_line l ON l.entry_id = e.id WHERE e.organization_id = $1 AND l.account_id = $2 AND e.entry_date < '2026-01-01'`, [org.id, cash]);
+      expect(closed).toEqual([{ date: '2025-04-10', source_type: 'import', amount: -12000 }]);
+      expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1 AND origin = 'import' AND name LIKE '%Cash Desk%'`, [org.id])).toBe(0);
+      expect(await rows(`SELECT year, status, imported FROM fiscal_period WHERE organization_id = $1 ORDER BY year`, [org.id])).toEqual([{ year: 2025, status: 'closed', imported: true }]);
+    });
+
+    it('does nothing when it runs again, and keeps the audit chain intact', async () => {
+      const before = await tally(org);
+      const again = await cli(org, ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile], { dir, until: FROM });
+      expect(again).toMatchObject({ code: 0, err: '' });
+      expect(await tally(org)).toEqual(before);
+      expect(await run(org, 'audit.verify')).toMatchObject({ intact: true });
+    });
+  });
 });

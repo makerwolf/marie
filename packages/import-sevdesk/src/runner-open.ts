@@ -8,7 +8,8 @@
  *     with codes and counts; the closed part is not affected.
  *  2. `receipt.import_open` makes the receipt (header, lines, file, external reference, in one transaction). It passes the
  *     ordinary checks of `receipt.mark_ready` and is ready, or it stays in review. No check is bypassed.
- *  3. A paid receipt is booked the ordinary way: `bank_transaction.match` with the receipt on the stored transaction
+ *  3. A paid receipt that was paid on a check account mapped to the cash box is booked with `receipt.book` (`paymentAccount: 'cash'`)
+ *     on the payment date, and posted. Otherwise a paid receipt is booked the ordinary way: `bank_transaction.match` with the receipt on the stored transaction
  *     `sevdesk:<id>` of the mapped bank account, dated at the payment of the old system, then `journal.post`. A refusal leaves
  *     the receipt ready, is counted as `rejected:<code>` and the run goes on.
  *
@@ -47,6 +48,8 @@ export interface OpenPartContext {
   readonly problems: Problems;
   /** The bank account of MARIE per check account of the old system, for the check accounts this run (or an earlier one) mapped. */
   readonly bankAccountOf: ReadonlyMap<string, string>;
+  /** The check accounts mapped to the cash box, and the ledger account with the system role `cash` (`undefined`: the chart has none). A payment on one is booked with `receipt.book` and `paymentAccount: 'cash'`, no bank transaction is involved. */
+  readonly cash?: { readonly checkAccountIds: ReadonlySet<string>; readonly ledgerAccountId: string | undefined };
   /** The voucher references that exist already (receipts of the earlier runs). */
   readonly knownVouchers: ReadonlyMap<string, string>;
   readonly log: (line: string) => void;
@@ -257,6 +260,33 @@ async function bookPaid(
   }
   if (detail.entries.length > 0) return;
 
+  if (payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
+    // paid in cash: booked on the cash account on the payment date (receipt.book), the amount checked as for a bank payment
+    let booked: Output;
+    try {
+      booked = await ports.call('receipt.book', { id, paymentDate: payment.date, paymentAccount: 'cash' });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      refuse(error.code);
+      return;
+    }
+    const entry = booked['entry'] as { id: string; lines: Array<{ accountId: string; amount: number }> };
+    const ledgerAccountId = context.cash.ledgerAccountId;
+    const moved = entry.lines.filter((line) => line.accountId === ledgerAccountId).reduce((sum, line) => sum + line.amount, 0);
+    if (ledgerAccountId === undefined || Math.abs(moved) !== payment.amount) {
+      // another amount moves on the cash account than the old system paid: not posted, the draft is discarded, a person looks at it
+      problems.add('open_receipt_amount_differs', 'receipt');
+      try {
+        await ports.call('journal.draft.discard', { id: entry.id });
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        refuse(error.code);
+      }
+      return;
+    }
+    await post(entry.id);
+    return;
+  }
   const bankAccountId = payment.checkAccountId === null ? undefined : context.bankAccountOf.get(payment.checkAccountId);
   if (bankAccountId === undefined || payment.transactionId === null) {
     problems.add('dependency_failed', 'receipt');

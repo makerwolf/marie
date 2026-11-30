@@ -106,25 +106,30 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --totals <file>                  write the sums per year for reconciliation: <file> as CSV and <file>.json. They hold AMOUNTS
                                    of the account, so the path must be ignored by git (or outside any repository); mode 0600
   --write-bank-mapping <file>      with --dry-run: write a template that lists every check account of the export (id, name, IBAN, type, number and dates
-                                   of its transactions before --until) and the fields to fill in: target ("bank_account", "none"), the bank account (name, IBAN) and the
-                                   seam date. It holds names and IBANs of real accounts: the path must be ignored by git (or outside any repository), mode 0600,
+                                   of its transactions before --until) and the fields to fill in: target ("bank_account", "cash", "none"), the bank account (name, IBAN) and the
+                                   seam date. "cash" marks the cash box: no bank account is made and no transaction is stored, name, IBAN and seam date are ignored, its
+                                   payments move the cash account of the organization (system role cash); several check accounts may be "cash". It holds names and IBANs of real accounts: the path must be ignored by git (or outside any repository), mode 0600,
                                    an existing file is not overwritten, and nothing of it goes to the console or the report
-  --bank-mapping <file>            read the filled-in mapping: each mapped check account becomes a bank account of MARIE, its transactions are stored (up to its seam
-                                   date) and its payments are linked to them. Refused as a whole when a check account with transactions or payments is undecided, an id
+  --bank-mapping <file>            read the filled-in mapping: each check account with the target "bank_account" becomes a bank account of MARIE, its transactions are stored (up to
+                                   its seam date) and its payments are linked to them; a check account with the target "cash" makes none: its entries move the cash account,
+                                   an expense voucher paid on it is booked with receipt.book (cash) on the payment date and an issued invoice paid on it with invoice.record_payment (cash). Refused as a whole when a check account with transactions or payments is undecided, an id
                                    is unknown, a seam is missing, not before --until or later than the last transaction. Without it nothing of the old bank transactions is imported
   --write-account-mapping <file>   with --dry-run: write a template that lists every combination (booking account, tax type, tax set, rate) that the expense vouchers of open
-                                   years use, with a help block (the tax codes and expense categories the country knows) and the fields to fill in: category and taxCodeKey.
-                                   It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
+                                   years use, with a help block (the tax codes and expense categories the country knows) and the fields to fill in: target ("receipt", the default, or
+                                   "not_an_expense" for a booking account that is not an expense at all: VAT paid to the tax office, income tax, a private withdrawal), category and
+                                   taxCodeKey (both null for "not_an_expense"). It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
                                    overwritten, and nothing of it goes to the console or the report
   --account-mapping <file>         read the filled-in mapping: the expense vouchers of open years are PLANNED as receipts (unpaid, or paid once on a check account
                                    that is mapped to a bank account); a dry run only plans them, a run APPLIES them after the closed part as ordinary receipts: ready or
-                                   in review, the paid ones booked and posted through their stored bank transaction. Refused as a whole when a combination has no target,
+                                   in review, the paid ones booked and posted through their stored bank transaction (or, when paid on a check account mapped to "cash", with receipt.book on the cash account).
+                                   A voucher with a line whose combination is "not_an_expense" is not planned at all (flagged open_receipt_not_an_expense): its bank transaction stays open and is
+                                   booked in MARIE through bank matching. Refused as a whole when a combination has no target (or a "not_an_expense" row has a category or tax code),
                                    a category is not in the country template, a tax code is not valid on a date it is used on or has another rate than the source (a
                                    reverse-charge code fits a source with rate 0 and tax 0). The run also checks the categories against the real chart and stops the open
                                    part, with codes, if one is missing or archived. Without it open years are only counted
   --fill-account-mapping <file>    with --dry-run, in a terminal: ask, row by row, for every combination of a template that --write-account-mapping wrote and that is not
                                    decided yet (or is decided invalidly), offering only the categories valid on both dates and the tax codes that pass the check, and write the
-                                   answers into the same file after every row (commands: s skip, b back, q save and quit, ? help). Needs a terminal on stdin and stdout, because
+                                   answers into the same file after every row (commands: n not an expense, s skip, b back, q save and quit, ? help). Needs a terminal on stdin and stdout, because
                                    the names of booking accounts are shown: it refuses otherwise. The path must be ignored by git (or outside any repository). Cannot be combined
                                    with --write-account-mapping or --account-mapping. The console says only counts; no report is printed. Exit 0 when every row is decided and
                                    the file passes the check, 3 when rows are left

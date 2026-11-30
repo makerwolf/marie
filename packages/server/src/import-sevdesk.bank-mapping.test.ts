@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BANK_IBAN, FIXTURE_SECRETS, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseArguments, runImportCli, UsageError } from './import-sevdesk.js';
+import { parseArguments, runImportCli, USAGE, UsageError } from './import-sevdesk.js';
 
 const SECRETS = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'Mapping Secret Name'];
 
@@ -125,6 +125,28 @@ describe('the bank mapping on the command line', () => {
       for (const secret of SECRETS) {
         expect(result.out + (await readFile(report, 'utf8')), secret).not.toContain(secret);
       }
+    });
+
+    it('takes the target "cash" for a check account: no bank account is made for it, its entries are counted as moving the cash account; name, IBAN and seam date are not needed', async () => {
+      const file = await fillIn(template, join(work, 'cash.json'), (accounts) => Object.assign(accounts[1] as object, { target: 'cash', bankAccount: null, seamDate: null }));
+      const report = join(work, 'report-cash.json');
+      const result = await cli(['--bank-mapping', file, '--report', report]);
+      expect(result).toMatchObject({ code: 0, err: '' });
+      expect(result.out).toContain('accounts: 4 booking, 0 check, 3 technical');
+      expect(result.out).toContain('bank accounts: 1 (11 entries move their ledger accounts)');
+      expect(result.out).toContain('cash box: 1 check accounts (1 entries move the cash account)');
+      expect(JSON.parse(await readFile(report, 'utf8')).planned.bank).toEqual({ accounts: 1, entries: 11, cash: { accounts: 1, entries: 1 } });
+      // both check accounts may be the cash box
+      const both = await fillIn(template, join(work, 'cash-both.json'), (accounts) => accounts.forEach((account) => Object.assign(account, { target: 'cash' })));
+      const twice = await cli(['--bank-mapping', both]);
+      expect(twice).toMatchObject({ code: 0, err: '' });
+      expect(twice.out).toContain('cash box: 2 check accounts');
+      for (const secret of SECRETS) expect(result.out + twice.out, secret).not.toContain(secret);
+    });
+
+    it('says in the help that "cash" is a target', () => {
+      expect(USAGE).toContain('"bank_account", "cash", "none"');
+      expect(USAGE).toContain('not_an_expense');
     });
 
     it('says "bank_mapping_missing" in the report of a run without it, and nothing about bank accounts', async () => {

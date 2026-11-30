@@ -9,7 +9,8 @@
  *     port), and every planned number is looked up: a number that belongs to an invoice that was not imported from this source record
  *     is a collision. Any failure stops this part, with codes and counts; nothing else of the run is affected.
  *  2. `invoice.import_issued` makes the invoice (number as it is, original PDF, external reference in the same transaction).
- *  3. Each planned payment is booked the ordinary way: `bank_transaction.match` with the invoice on the stored transaction
+ *  3. Each planned payment received in cash (a check account mapped to the cash box) is recorded with `invoice.record_payment` (`account: 'cash'`) and
+ *     posted. Each other planned payment is booked the ordinary way: `bank_transaction.match` with the invoice on the stored transaction
  *     `sevdesk:<id>` of the mapped bank account, with the amount and the date of the old system's link, then `journal.post`. If the
  *     entry would move another amount on the bank account than the payment, the draft is discarded. A refusal leaves the invoice as far
  *     as it got, is counted as `rejected:<code>`, and the run goes on.
@@ -39,6 +40,8 @@ export interface OpenInvoicesContext {
   readonly problems: Problems;
   /** The bank account of MARIE per check account of the old system, for the check accounts this run (or an earlier one) mapped. */
   readonly bankAccountOf: ReadonlyMap<string, string>;
+  /** The check accounts mapped to the cash box, and the ledger account with the system role `cash` (`undefined`: the chart has none). A payment on one is recorded with `invoice.record_payment` and `account: 'cash'`. */
+  readonly cash?: { readonly checkAccountIds: ReadonlySet<string>; readonly ledgerAccountId: string | undefined };
   /** The contacts of MARIE by the source id of the contact (made by this run or an earlier one). */
   readonly contactIds: ReadonlyMap<string, string>;
   /** The invoice references that exist already (invoices of the earlier runs), by source id. */
@@ -381,6 +384,32 @@ async function bookPayments(
       const found = pool.splice(index, 1)[0] as { journalEntryId: string; state: string };
       // a draft entry from an earlier run (the match was made, the posting not): post it; a posted or reversed one is left as it is
       if (found.state === 'draft') await post(found.journalEntryId);
+      continue;
+    }
+    if (payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
+      // received in cash: recorded on the cash account on the payment date, no bank transaction; the amount is checked as for a bank payment
+      let recorded: Output;
+      try {
+        recorded = await ports.call('invoice.record_payment', { id, paymentDate: payment.date, amount: payment.amount, account: 'cash' });
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        refuse(error.code);
+        continue;
+      }
+      const entry = recorded['entry'] as { id: string; lines: Array<{ accountId: string; amount: number }> };
+      const cashLedgerId = context.cash.ledgerAccountId;
+      const moved = entry.lines.filter((line) => line.accountId === cashLedgerId).reduce((sum, line) => sum + line.amount, 0);
+      if (cashLedgerId === undefined || Math.abs(moved) !== payment.amount) {
+        problems.add('open_invoice_amount_differs', 'payment');
+        try {
+          await ports.call('journal.draft.discard', { id: entry.id });
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          refuse(error.code);
+        }
+        continue;
+      }
+      await post(entry.id);
       continue;
     }
     const bankAccountId = payment.checkAccountId === null ? undefined : context.bankAccountOf.get(payment.checkAccountId);

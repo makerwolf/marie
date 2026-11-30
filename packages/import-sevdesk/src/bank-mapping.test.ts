@@ -13,6 +13,7 @@ import {
   type BankMappingProblemCode,
 } from './bank-mapping.js';
 import { buildPlan, refKey } from './plan.js';
+import { buildReport, formatReport } from './report.js';
 import { BANK_IBAN, FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData } from './testing.js';
 
 const UNTIL = '2026-01-01';
@@ -94,6 +95,42 @@ describe('a filled-in mapping', () => {
   it('may decide that no check account becomes a bank account', () => {
     const none = filled((file) => file.checkAccounts.forEach((account) => Object.assign(account, { target: 'none' })));
     expect(parseBankMapping(none, summaries, options).accounts).toEqual([]);
+  });
+
+  describe('the target "cash"', () => {
+    const cash = (id: string) => (file: Mutable): void => void Object.assign(file.checkAccounts.find((account) => account['id'] === id) as Record<string, any>, { target: 'cash' });
+
+    it('is the cash box: no name, IBAN or seam date is needed or read, and nothing about the account is checked', () => {
+      const mapping = parseBankMapping(filled(cash('202')), summaries, options);
+      expect(mapping).toEqual({ accounts: [expect.objectContaining({ checkAccountId: '201' })], cashAccounts: ['202'] });
+      // whatever the bank fields hold is ignored: garbage, a seam in the future, a duplicate IBAN
+      const ignored = parseBankMapping(
+        filled((file) => {
+          cash('202')(file);
+          Object.assign(file.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>, { bankAccount: 'garbage', seamDate: 'yesterday' });
+        }),
+        summaries,
+        options,
+      );
+      expect(ignored.cashAccounts).toEqual(['202']);
+      const duplicateIban = parseBankMapping(filled((file) => Object.assign(file.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>, { target: 'cash', bankAccount: { name: 'x', iban: BANK_IBAN } })), summaries, options);
+      expect(duplicateIban.accounts).toHaveLength(1);
+    });
+
+    it('needs no transaction in the export, and several check accounts may be the cash box', () => {
+      const lonely = summarizeCheckAccounts({ ...data, rows: { ...data.rows, checkAccountTransactions: [] } }, UNTIL);
+      const both = filled((file) => {
+        cash('201')(file);
+        cash('202')(file);
+      });
+      expect(parseBankMapping(both, lonely, options)).toEqual({ accounts: [], cashAccounts: ['201', '202'] });
+      expect(parseBankMapping(both, summaries, options)).toEqual({ accounts: [], cashAccounts: ['201', '202'] });
+    });
+
+    it('is refused as a whole only for the other reasons: an id twice, an id that is not in the export', () => {
+      expect(refusal(filled((file) => { cash('202')(file); file.checkAccounts.push({ ...(file.checkAccounts[1] as Record<string, any>) }); }))).toEqual({ bank_mapping_duplicate_account: 1 });
+      expect(refusal(filled((file) => file.checkAccounts.push({ id: '999', target: 'cash' })))).toEqual({ bank_mapping_unknown_account: 1 });
+    });
   });
 
   const cases: Array<[string, BankMappingProblemCode, (file: Mutable) => void]> = [
@@ -199,6 +236,32 @@ describe('applying a mapping to a plan', () => {
     for (const entry of mapped.entries) for (const line of entry.lines) expect(line.accountRef.kind === 'bank_ledger' || planned.has(refKey(line.accountRef))).toBe(true);
   });
 
+  describe('with a check account mapped to the cash box', () => {
+    const cashMapping = parseBankMapping(filled((file) => Object.assign(file.checkAccounts.find((account) => account['id'] === '202') as Record<string, any>, { target: 'cash' })), summaries, options);
+    const withCash = applyBankMapping(plan, cashMapping);
+
+    it('lets its payments move the cash account instead (cash_ledger), makes no imported account and no bank account for it', () => {
+      expect(withCash.accounts.some((account) => account.ref.kind === 'check_account' && account.ref.id === '202')).toBe(false);
+      expect(withCash.accounts).toHaveLength(plan.accounts.length - 2);
+      expect(withCash.bankAccounts.map((account) => account.checkAccountId)).toEqual(['201']);
+      expect(withCash.cashAccounts).toEqual(['202']);
+      const onCash = withCash.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'cash_ledger'));
+      expect(onCash.map((entry) => entry.payment)).toEqual([{ checkAccountId: '202', transactionId: '303' }]);
+      expect(onCash[0]?.lines.filter((line) => line.accountRef.kind === 'cash_ledger')).toEqual([expect.objectContaining({ accountRef: { kind: 'cash_ledger', id: '202' } })]);
+      // the amounts are the same as without the mapping
+      expect(withCash.entries.map((entry) => entry.lines.map((line) => line.amount))).toEqual(plan.entries.map((entry) => entry.lines.map((line) => line.amount)));
+      const planned = new Set(withCash.accounts.map((account) => refKey(account.ref)));
+      for (const entry of withCash.entries) for (const line of entry.lines) expect(['bank_ledger', 'cash_ledger'].includes(line.accountRef.kind) || planned.has(refKey(line.accountRef))).toBe(true);
+    });
+
+    it('the report counts the cash box next to the bank accounts', () => {
+      const report = buildReport(withCash, 'dry_run');
+      expect(report.planned.bank).toEqual({ accounts: 1, entries: 11, cash: { accounts: 1, entries: 1 } });
+      expect(formatReport(report)).toContain('cash box: 1 check accounts (1 entries move the cash account)');
+      expect(buildReport(mapped, 'dry_run').planned.bank).toEqual({ accounts: 1, entries: 11 });
+    });
+  });
+
   it('changes nothing else: the same amounts, the same receipts, the same years', () => {
     expect(mapped.receipts).toEqual(plan.receipts);
     expect(mapped.years).toEqual(plan.years);
@@ -206,7 +269,7 @@ describe('applying a mapping to a plan', () => {
   });
 
   it('is the plan as it was without a mapping, with none of the accounts decided to become bank accounts', () => {
-    const none = applyBankMapping(plan, { accounts: [] });
+    const none = applyBankMapping(plan, { accounts: [], cashAccounts: [] });
     expect(none.bankMapping).toBe(true);
     expect(none.accounts).toEqual(plan.accounts);
     expect(none.entries).toEqual(plan.entries);

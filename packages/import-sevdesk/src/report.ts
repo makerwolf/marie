@@ -129,7 +129,7 @@ export interface ImportReport {
     readonly years: readonly YearSummary[];
     readonly yearsToClose: readonly number[];
     /** Only with a bank mapping: the check accounts that become bank accounts, and the entries that move the bank's ledger account. */
-    readonly bank?: { readonly accounts: number; readonly entries: number };
+    readonly bank?: { readonly accounts: number; readonly entries: number; /** Only when a check account is mapped to the cash box: how many, and the entries that move the cash account. */ readonly cash?: { readonly accounts: number; readonly entries: number } };
     /**
      * Only with an account mapping: per open year, how many receipts are planned (`unpaid`, `paid`) and how many documents are
      * left for later, by flagged reason. In a dry run these are planned, nothing is written; the applied report says what was done (`applied.open`).
@@ -179,7 +179,13 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
-      ...(plan.bankMapping && { bank: { accounts: plan.bankAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length } }),
+      ...(plan.bankMapping && {
+        bank: {
+          accounts: plan.bankAccounts.length,
+          entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger')).length,
+          ...(plan.cashAccounts.length > 0 && { cash: { accounts: plan.cashAccounts.length, entries: plan.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'cash_ledger')).length } }),
+        },
+      }),
     },
     problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
     ...(applied !== undefined && { applied }),
@@ -231,6 +237,7 @@ export function formatReport(report: ImportReport): string {
     if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
   }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
+  if (planned.bank?.cash !== undefined) lines.push(`  cash box: ${planned.bank.cash.accounts} check accounts (${planned.bank.cash.entries} entries move the cash account)`);
   lines.push('  A year imported as closed can never be opened again.');
   if (report.applied !== undefined) {
     const applied = report.applied;

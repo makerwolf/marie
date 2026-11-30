@@ -70,9 +70,9 @@ describe('the account mapping on the command line', () => {
       const file = JSON.parse(await readFile(target, 'utf8'));
       expect(file).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
       expect(file.combinations).toEqual([
-        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', category: null, taxCodeKey: null },
-        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 6, firstDate: '2025-12-20', lastDate: '2026-07-20', category: null, taxCodeKey: null },
-        { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', category: null, taxCodeKey: null },
+        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
+        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 6, firstDate: '2025-12-20', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
+        { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
       ]);
       // the help block: the codes the module lists for input tax (no output-only code), the expense categories of its template (no income category, no system account)
       expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2026-12-31' });
@@ -180,6 +180,33 @@ describe('the account mapping on the command line', () => {
       expect((await stat(totals)).mode & 0o777).toBe(0o600);
       // the totals stay out of the console
       expect(result.out).not.toContain('AT:ea.office_supplies');
+    });
+
+    it('takes a row that is not an expense: the voucher is not planned (open_receipt_not_an_expense), and a file without the field "target" still passes', async () => {
+      const file = await fillIn(template, join(work, 'not-expense.json'), (rows) => {
+        Object.assign(rows[2] as Row, { target: 'not_an_expense', category: null, taxCodeKey: null });
+      });
+      const report = join(work, 'report-not-expense.json');
+      const result = await run2026(['--account-mapping', file, '--report', report]);
+      expect(result).toMatchObject({ code: 0, err: '' });
+      expect(result.out).toMatch(/^ {4}2026: 4 receipts planned \(4 unpaid, 0 paid\); not planned: /m);
+      expect(result.out).toContain('open_receipt_not_an_expense [flagged] voucher: 1');
+      expect(JSON.parse(await readFile(report, 'utf8')).planned.openYearPlans[0].notPlanned).toMatchObject({ open_receipt_not_an_expense: 1 });
+      // an older file: no "target" on any row
+      const old = await fillIn(template, join(work, 'no-target.json'), (rows) => rows.forEach((row) => void delete row['target']));
+      expect(await run2026(['--account-mapping', old])).toMatchObject({ code: 0, err: '' });
+    });
+
+    it('refuses a not-an-expense row that has a category, and an unknown target, with codes only', async () => {
+      const conflict = await fillIn(template, join(work, 'conflict.json'), (rows) => void Object.assign(rows[2] as Row, { target: 'not_an_expense' }));
+      const first = await run2026(['--account-mapping', conflict]);
+      expect(first.code).toBe(1);
+      expect(first.err).toContain('Refusing the account mapping (account_mapping_target_conflict: 1)');
+      const unknown = await fillIn(template, join(work, 'unknown-target.json'), (rows) => void Object.assign(rows[2] as Row, { target: 'private' }));
+      const second = await run2026(['--account-mapping', unknown]);
+      expect(second.code).toBe(1);
+      expect(second.err).toContain('account_mapping_target_invalid: 1');
+      expect(second.err).not.toContain('private');
     });
 
     it('refuses a rate that is not the source rate', async () => {
