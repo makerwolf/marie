@@ -125,6 +125,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   transaction, not against the invoice; re-reading the CSV preview keeps
   the header-row count and the mapping; one transaction for several
   invoices.
+- Advance and final invoices (ADR-0023): the editor does not explain a
+  refused expected supply date beyond the module's knowledge (from January
+  2027 this hits every advance invoice for a later supply); structured
+  problems in `advancePlan` (number, rate) so the screen can speak German;
+  taking back a saved expected period; kind and deductions on the approvals
+  page; the cancellation document of a final invoice.
 - An existing organization gets new template defaults only when
   `chart.install_country_template` runs again; nothing runs it by itself.
 - Receipt review: the part amount for receipts (a receipt is booked whole).
