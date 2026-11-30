@@ -138,8 +138,15 @@ function assertActive(account: BankAccount): void {
 
 const matchTarget = z.union([
   z.object({ invoiceId: id, refund: z.literal(true), amount: positive.optional().describe('Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice).') }).strict(),
-  z.object({ invoiceId: id, amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.') }).strict(),
-  z.object({ receiptId: id }).strict(),
+  z.object({
+    invoiceId: id,
+    amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.'),
+    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for an invoice imported from another system whose own date lies before what the country module knows. Refused for any other invoice.'),
+  }).strict(),
+  z.object({
+    receiptId: id,
+    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt.'),
+  }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
 
@@ -227,12 +234,12 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
               `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
             );
           }
-          const paid = await recordInvoicePayment(context, countries, { id: target.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id });
+          const paid = await recordInvoicePayment(context, countries, { id: target.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...('rateByPaymentDate' in target && target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
           return { transaction: await linkAndShow(context, transaction, paid.entry.id, amount), entry: paid.entry, warnings: paid.warnings };
         }
 
         if ('receiptId' in target) {
-          const planned = await planReceiptBooking(context, countries, { id: target.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id });
+          const planned = await planReceiptBooking(context, countries, { id: target.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
           const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
           assertFits(moved, open, 'Booking this receipt');
           await periodOpen(context, countries, planned.plan.result.entryDate, planned.plan.result.lines);

@@ -112,6 +112,18 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
+/** The toy module with a rate date that throws for a supply date outside its range (2026 on), like a real module. */
+const strictToy: CountryModule = {
+  ...toy,
+  tax: {
+    ...toy.tax,
+    rateDate: (input) => {
+      for (const date of [input.paymentDate, ...(input.supplyDate === undefined ? [] : [input.supplyDate])]) if (date < '2026-01-01') throw new OutsideKnowledgeError('XX', date, '2026-01-01', '2030-12-31');
+      return { date: input.supplyDate ?? input.paymentDate, assumed: input.supplyDate === undefined, source };
+    },
+  },
+};
+
 /** The port of the plan for open years, over the toy module; `codes` narrows what the port lists. */
 function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYearCountry {
   return {
@@ -148,6 +160,8 @@ interface Setup {
   readonly cashAccount?: boolean;
   readonly archivedIncome?: boolean;
   readonly expenseSales?: boolean;
+  /** The module's rate date refuses a supply date before 2026, as the Austrian one does outside its range. */
+  readonly strictSupply?: boolean;
   /** An invoice of MARIE (not imported) with this number exists. */
   readonly existingNumber?: string;
   /** A cancellation document of MARIE (not imported) with this number exists. */
@@ -246,7 +260,7 @@ async function setup(options: Setup = {}) {
       }),
   };
   const countries = new CountryRegistry();
-  countries.register(toy);
+  countries.register(options.strictSupply === true ? strictToy : toy);
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
@@ -1218,5 +1232,66 @@ describe('an invoice paid in cash', () => {
     expect(byNumber(await invoicesOf(env), 'RE-2026-0011')).toMatchObject({ status: 'issued', payments: [] });
     expect(applied.problems.some((problem) => problem.reason.startsWith('rejected:') && problem.kind === 'payment')).toBe(true);
     expect(problemsOf(applied, 'open_invoice_payment_not_booked', 'payment')).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('an invoice dated before the range of the country, paid in an open year (ADR-0022, section 3)', () => {
+  const oldExport = (): SyntheticExport =>
+    exportOf((b) => {
+      b.transaction(440, 201, '2026-06-20', { amount: 12000 });
+      b.invoice({ id: 8040, date: '2025-12-10', number: 'RE-2025-0040', positions: [ONE] });
+      b.link({ object: 'Invoice', documentId: 8040, transaction: 440, amount: 12000, date: '2026-06-20' });
+    });
+  /** A port whose rate date refuses a supply date before 2026 (as the Austrian module does) and records what it was asked. */
+  const strictPort = (asked: Array<{ paymentDate: string; supplyDate?: string }>): OpenYearCountry => ({
+    ...portOf(),
+    rateDate: (input) => {
+      asked.push(input);
+      for (const date of [input.paymentDate, ...(input.supplyDate === undefined ? [] : [input.supplyDate])]) if (date < '2026-01-01') throw new Error('outside the range');
+      return input.supplyDate ?? input.paymentDate;
+    },
+  });
+
+  it('is planned marked, applied without a supply date, paid by payment date and posted; the invoice keeps its own date', async () => {
+    const env = await setup({ strictSupply: true });
+    const exported = oldExport();
+    const plan = planOf(exported);
+    expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8040')).toMatchObject({ state: 'paid', rateFromSource: true, invoiceDate: '2025-12-10' });
+    expect(plan.openInvoices.filter((invoice) => invoice.rateFromSource === true)).toHaveLength(1);
+    expect(problemsOf(plan, 'open_document_before_knowledge', 'invoice')).toBe(1);
+
+    const asked: Array<{ paymentDate: string; supplyDate?: string }> = [];
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { country: strictPort(asked), wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    expect(applied.status).toBe('completed');
+    expect(applied.openInvoices?.stopped).toBe(false);
+    // the port was asked for the payment date alone, never for a date of the document
+    expect(asked.some((input) => input.paymentDate === '2026-06-20' && input.supplyDate === undefined)).toBe(true);
+    expect(asked.some((input) => input.supplyDate === '2025-12-10')).toBe(false);
+    // the commands are told: the codes of the payment date, the payment by payment date
+    expect(calls.filter((entry) => entry.name === 'invoice.import_issued' && entry.input.sourceId === '8040').map((entry) => entry.input.rateDate)).toEqual(['2026-06-20']);
+    expect(calls.filter((entry) => entry.name === 'bank_transaction.match' && entry.input.target.rateByPaymentDate === true)).toHaveLength(1);
+
+    const invoice = byNumber(await invoicesOf(env), 'RE-2025-0040');
+    expect(invoice).toMatchObject({ status: 'paid', origin: 'import', issueDate: '2025-12-10' });
+    expect(invoice['payments']).toEqual([expect.objectContaining({ paymentDate: '2026-06-20', amount: 12000, state: 'posted' })]);
+  });
+
+  it('refuses the old supply date unless asked for by payment date; only an imported invoice may be paid that way', async () => {
+    const env = await setup({ strictSupply: true });
+    const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
+    const input = (over: Record<string, unknown>) => ({
+      sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: 'x1', number: 'OLD-1', contactId: null, buyerAddress: 'Corge Kunde GmbH', issueDate: '2025-12-10', serviceFrom: '2025-12-10', serviceTo: '2025-12-10', dueDate: null, currency: 'EUR',
+      headerText: null, footerText: null, totals: { net: 10000, tax: 2000, gross: 12000 }, relatesTo: '2026-06-20',
+      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: (accounts.find((account) => account.templateKey === 'XX:sales') as { id: string }).id, taxCodeKey: 'XX:out', rateBp: 2000, net: 10000, tax: 2000 }],
+      ...over,
+    });
+    expect(await env.executor.execute('invoice.import_issued', input({}), context())).toMatchObject({ status: 'rejected' });
+    const made = await call(env, 'invoice.import_issued', input({ rateDate: '2026-06-20' }));
+    expect(made['status']).toBe('issued');
+    const ordinary = await env.executor.execute('invoice.record_payment', { id: made['id'], paymentDate: '2026-06-20', amount: 12000, account: 'bank' }, context());
+    expect(ordinary).toMatchObject({ status: 'rejected' });
+    const byPayment = await call(env, 'invoice.record_payment', { id: made['id'], paymentDate: '2026-06-20', amount: 12000, account: 'bank', rateByPaymentDate: true });
+    expect(byPayment['entry']).toMatchObject({ status: 'draft', entryDate: '2026-06-20' });
   });
 });

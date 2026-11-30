@@ -230,6 +230,24 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     await expect(run('invoice.record_payment', { id, paymentDate: '2026-06-01', amount: 80_00, account: 'bank' })).rejects.toThrow(/overpayment/);
   });
 
+  it('an invoice whose supply lies before what the country module knows comes in with the codes of its payment date, and is paid by payment date (ADR-0022, section 3)', async () => {
+    const old = { issueDate: '2024-12-10', serviceFrom: '2024-12-10', serviceTo: '2024-12-10', dueDate: null, relatesTo: '2026-03-05' };
+    // the codes are looked up for the end of the service period, which the Austrian module does not know: refused
+    expect(await refused('invoice.import_issued', importInput('RE-2024-0099', old))).toMatchObject({ status: 'rejected', code: 'outside_knowledge' });
+    // with the date of the payment: the invoice comes in, with its own dates
+    const made = await run('invoice.import_issued', importInput('RE-2024-0099', { ...old, rateDate: '2026-03-05' }));
+    expect(made).toMatchObject({ created: true, status: 'issued' });
+    expect((await rows(`SELECT issue_date::text AS issue_date, service_date_to::text AS service_to FROM document WHERE id = $1`, [made['id']]))[0]).toEqual({ issue_date: '2024-12-10', service_to: '2024-12-10' });
+    // a payment is booked on the end of the service period by default: refused; by payment date it is booked
+    expect(await refused('invoice.record_payment', { id: made['id'], paymentDate: '2026-03-05', amount: 120_00, account: 'bank' })).toMatchObject({ status: 'rejected' });
+    const paid = await run('invoice.record_payment', { id: made['id'], paymentDate: '2026-03-05', amount: 120_00, account: 'bank', rateByPaymentDate: true });
+    expect(paid['entry']).toMatchObject({ status: 'draft', entryDate: '2026-03-05' });
+    await run('journal.post', { id: paid['entry'].id });
+    expect((await rows(`SELECT status FROM document WHERE id = $1`, [made['id']]))[0].status).toBe('paid');
+    const taxLine = (await rows(`SELECT tax_code, tax_rate_bp, tax_point_date::text AS point FROM journal_line WHERE entry_id = $1 AND tax_code IS NOT NULL`, [paid['entry'].id]))[0];
+    expect(taxLine).toMatchObject({ tax_code: 'AT:vat.standard', tax_rate_bp: 2000, point: '2026-03-05' });
+  });
+
   it('cannot be reopened: the command says imported_document, the database refuses the episode and the status change as well', async () => {
     const made = await run('invoice.import_issued', importInput('RE-2026-0071'));
     expect((await refused('invoice.reopen', { id: made['id'] })).code).toBe('imported_document');

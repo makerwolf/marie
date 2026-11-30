@@ -120,6 +120,12 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
         /** `advance_invoice` when the other system issued it as an advance invoice (it comes in with kind advance); absent for an ordinary invoice. */
         importedAs: z.enum(['advance_invoice']).optional(),
+        /**
+         * The date whose tax codes the lines are checked against, instead of the end of the service period. For an invoice whose supply lies before what the
+         * country module knows and that the other system saw paid later: the date of its (first) payment, which is what decides the rate of the booking of the
+         * payment (`invoice.record_payment` with `rateByPaymentDate`). The invoice keeps its own dates.
+         */
+        rateDate: isoDate.optional(),
       }),
       output: z.object({
         id,
@@ -159,7 +165,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         const module = countries.get(organization.country);
         let codes: readonly { key: string; direction: string }[];
         try {
-          codes = module.tax.codes(module.tax.rateDate({ paymentDate: input.serviceTo, supplyDate: input.serviceTo }).date);
+          const rateOn = input.rateDate ?? input.serviceTo;
+          codes = module.tax.codes(module.tax.rateDate({ paymentDate: rateOn, supplyDate: rateOn }).date);
         } catch (error) {
           if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
           throw error;
@@ -171,7 +178,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           if (account === undefined) throw new InvoicingError('account_not_found', `${at}: no account ${line.accountId}.`);
           if (account.kind !== 'income' || !account.active) throw new InvoicingError('invalid_line', `${at}: account ${account.key} must be an active income account.`);
           const code = codes.find((candidate) => candidate.key === line.taxCodeKey);
-          if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is not valid on ${input.serviceTo}.`);
+          if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is not valid on ${input.rateDate ?? input.serviceTo}.`);
           if (code.direction === 'input') throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is for purchases and cannot be used on an invoice.`);
           if (line.discountBp !== null && line.discountAmount !== null) throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
           // quantity times price is the amount before the discount; what the other system calls the net is that less the discount

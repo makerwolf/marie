@@ -78,6 +78,11 @@ export interface RecordPaymentInput {
   readonly amount: number;
   readonly account: 'bank' | 'cash';
   readonly bankAccountId?: string | undefined;
+  /**
+   * The payment date alone selects the tax codes (the module's rate date without a supply date); the end of the service period is not used for it.
+   * Only for an invoice of origin `import` (issued in another system, its supply before what the country module knows): any other invoice is refused.
+   */
+  readonly rateByPaymentDate?: boolean | undefined;
 }
 
 /**
@@ -89,6 +94,9 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
   const document = await requireDocument(context, input.id, { forUpdate: true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Payments are recorded on invoices.');
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'Issue the invoice first; a draft cannot be paid.');
+  if (input.rateByPaymentDate === true && document.origin !== 'import') {
+    throw new InvoicingError('invalid_input', 'rateByPaymentDate is for an invoice that was imported from another system; the rate of any other invoice follows the end of its service period.');
+  }
   refuseSettled(document);
   if (document.status === 'cancelled') throw new InvoicingError('wrong_status', 'The invoice is cancelled.');
   if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (invoice.issue) or restore it (invoice.reopen.cancel) first.');
@@ -132,7 +140,7 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
     {
       kind: 'income_received',
       paymentDate: input.paymentDate,
-      supplyDate: document.serviceTo,
+      supplyDate: input.rateByPaymentDate === true ? undefined : document.serviceTo,
       paymentRole: input.account,
       currency: organization.baseCurrency,
       description: description === '' ? document.id : description,
@@ -265,7 +273,7 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
         'Post the entry with journal.post: the invoice becomes partly_paid or paid when the entry is posted, and goes back when the draft is discarded or the entry reversed. ' +
         'On a final invoice (ADR-0023) what is open is the total less its deductions less its own payments, and a payment takes what is left of each line, so that income and tax are booked once across the advance payments and the final payments. ' +
         'An advance invoice that a final invoice settled takes no payment (settled_by_final_invoice).',
-      input: z.object({ id, paymentDate: isoDate, amount: z.int().min(1).describe('Minor units, gross, as received.'), account: z.enum(['bank', 'cash']), bankAccountId: id.optional().describe('Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank.') }),
+      input: z.object({ id, paymentDate: isoDate, amount: z.int().min(1).describe('Minor units, gross, as received.'), account: z.enum(['bank', 'cash']), bankAccountId: id.optional().describe('Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank.'), rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for an invoice imported from another system whose own date lies before what the country module knows. Refused for any other invoice.') }),
       output: z.object({
         document: documentOutput,
         payment: paymentOutput,

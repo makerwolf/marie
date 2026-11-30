@@ -527,6 +527,20 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(env.files.size).toBe(1);
     });
 
+    it('dated before what the country module knows, it is booked by the payment date alone (rateByPaymentDate), never together with a supply date; a captured receipt cannot ask for it', async () => {
+      const made = await importOpen({ issueDate: '2025-12-10', relatesTo: '2026-03-15' });
+      expect(made).toMatchObject({ created: true, status: 'ready' });
+      // by the ordinary rule the supply date is the issue date, which the module does not know
+      expect(await refused(env, 'receipt.book', { id: made['id'], paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'outside_knowledge' });
+      expect(await refused(env, 'receipt.book', { id: made['id'], paymentDate: '2026-03-15', paymentAccount: 'bank', rateByPaymentDate: true, supplyDate: '2026-03-01' })).toMatchObject({ code: 'invalid_input' });
+      const booked = await book(made['id'], { rateByPaymentDate: true });
+      expect(booked['entry']).toMatchObject({ status: 'draft', entryDate: '2026-03-15' });
+      await run(env, 'journal.post', { id: booked['entry'].id });
+      expect(await get(made['id'])).toMatchObject({ status: 'booked', origin: 'import', issueDate: '2025-12-10' });
+      // a receipt that was captured by MARIE follows the date of its supply
+      expect(await refused(env, 'receipt.book', { id: await readyReceipt(), paymentDate: '2026-03-15', paymentAccount: 'bank', rateByPaymentDate: true })).toMatchObject({ code: 'invalid_input' });
+    });
+
     it('can be edited, marked ready, booked and posted like any receipt, and rejected and reopened', async () => {
       const made = await importOpen();
       const edited = await run(env, 'receipt.update', { id: made['id'], documentNumber: 'R-9a' });

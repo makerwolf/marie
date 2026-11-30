@@ -57,12 +57,20 @@ export interface OpenPartContext {
 
 const freshCounts = (): { created: number; existing: number } => ({ created: 0, existing: 0 });
 
-/** The dates a booking of this receipt takes its tax codes from. */
+/**
+ * The dates a booking of this receipt takes its tax codes from. A receipt marked `rateFromSource` (dated before the range of the country, ADR-0022,
+ * section 3) has only the payment date: its own date is never asked about, and the booking is asked for by payment date (`rateByPaymentDate`).
+ */
 function datesOf(receipt: PlannedOpenReceipt, country: OpenYearCountry): string[] | null {
-  const dates = new Set<string>([receipt.issueDate]);
+  const byPayment = receipt.rateFromSource === true;
+  const dates = new Set<string>(byPayment ? [] : [receipt.issueDate]);
   const payment = receipt.payments[0];
   try {
-    if (payment !== undefined) {
+    if (byPayment) {
+      if (payment === undefined) return null;
+      dates.add(payment.date);
+      dates.add(country.rateDate({ paymentDate: payment.date }));
+    } else if (payment !== undefined) {
       dates.add(payment.date);
       // receipt.book: the supply date is the end of the service period, else the issue date
       dates.add(country.rateDate({ paymentDate: payment.date, supplyDate: receipt.issueDate }));
@@ -264,7 +272,7 @@ async function bookPaid(
     // paid in cash: booked on the cash account on the payment date (receipt.book), the amount checked as for a bank payment
     let booked: Output;
     try {
-      booked = await ports.call('receipt.book', { id, paymentDate: payment.date, paymentAccount: 'cash' });
+      booked = await ports.call('receipt.book', { id, paymentDate: payment.date, paymentAccount: 'cash', ...(receipt.rateFromSource === true && { rateByPaymentDate: true }) });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       refuse(error.code);
@@ -300,7 +308,7 @@ async function bookPaid(
   }
   let matched: Output;
   try {
-    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id }, paymentDate: payment.date });
+    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id, ...(receipt.rateFromSource === true && { rateByPaymentDate: true }) }, paymentDate: payment.date });
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     refuse(error.code);
