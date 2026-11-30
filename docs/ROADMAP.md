@@ -102,6 +102,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   a Debian VM on Proxmox, with backup, restore and optional HTTPS
   ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md)).
   Open: a trial on a real Proxmox VM, TrueNAS, images from a registry
+- Encrypted backups: the archive of `deploy/marie backup` is encrypted, so
+  that it can be stored away from the installation; restore reads it with a
+  key kept apart from the archive. Today the archives are not encrypted
 
 ### I – Invoices (started ahead of the list below)
 - **Started 2026-11-26:** server side of outgoing invoices: organization
