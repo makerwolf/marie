@@ -93,7 +93,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 8 | Deductibility and fixed assets | Q-30 to Q-32 |
 | 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
 | 10 | Booking incoming receipts and bank movements | Q-37 to Q-39, Q-49 to Q-51 |
-| 11 | Invoices | Q-40, Q-48 |
+| 11 | Invoices | Q-40, Q-48, Q-52 |
 | 12 | Kleinunternehmer | Q-41, Q-42 |
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
 | 14 | Points settled by testing, not by the advisor | |
@@ -985,6 +985,33 @@ The first user is the project owner, a sole proprietor in Austria:
   REQUIREMENTS_AT 6.5.
 - **Research 2026-11-29.** Partly. The frame is § 131 Abs 1 Z 6 BAO, § 11 Abs 12 and § 19 Abs 3 UStG (liability arises when the invoice is handed over) and UStR Rz 1533. No source says whether a corrected version may keep its number; no wording is prescribed [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** A
+
+### Q-52 Advance invoices and the final invoice
+
+- **Question.** (a) An advance invoice was issued with tax shown and was
+  not paid, or paid in part, when the final invoice is issued: must it be
+  cancelled or corrected, or is it enough that the final invoice deducts
+  only what was received? (b) Is tax owed because of an advance invoice
+  that shows tax while nothing is paid (§ 11 Abs 12 or 14 UStG)? (c) What
+  must the deduction on the final invoice show: per advance invoice its
+  number and date, the net and the tax received? (d) A payment was received
+  in advance without an advance invoice: how is it shown on the invoice for
+  the supply? (e) The tax rate changes between the advance and the supply:
+  what is deducted and what is corrected?
+- **Why it matters.** MARIE is to get advance and final invoices
+  (ADR-0023, proposed). A final invoice that deducts wrongly shows tax
+  twice.
+- **What MARIE currently assumes.** Nothing is built. The proposal: the
+  final invoice deducts the payments received on the named advance
+  invoices and their tax, per rate; an advance invoice that was not paid in
+  full is settled by the final invoice without a cancellation document,
+  with a warning when nothing was paid; a rate change is refused.
+- **Source MARIE relies on.** § 11 Abs 1 Z 4 and Abs 12 UStG, § 19 Abs 2
+  Z 1 lit a and b UStG **[L]** (read at RIS on 2026-11-30); UStR 2000
+  Rz 1521 to 1527 read on a secondary page only, not at the source **[?]**.
+- **Where it comes from.** `docs/adr/0023-advance-and-final-invoices.md`;
+  REQUIREMENTS_AT 6.6.
+- **Priority.** B (A before the feature is built)
 
 ## 12. Kleinunternehmer
 
