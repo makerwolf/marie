@@ -16,8 +16,19 @@ describe('country module AT', () => {
   });
 
   it('refuses dates outside its verified range', () => {
-    expect(() => austria.tax.codes('2025-12-31')).toThrow(OutsideKnowledgeError);
+    expect(() => austria.tax.codes('2024-12-31')).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.codes('2027-01-01')).toThrow(OutsideKnowledgeError);
+  });
+
+  it('answers for 2025 with E 1a 2025 and no U 30', () => {
+    expect(austria.forms.versions('2025-06-15').map((v) => `${v.formKey}@${v.version}`)).toEqual(['AT:E1a@2025']);
+    for (const code of austria.tax.codes('2025-06-15')) expect(code.reportLines ?? [], code.key).toEqual([]);
+    for (const account of austria.chart.template('AT:standard', '2025-06-15')) {
+      for (const line of account.reportLines ?? []) expect(line.formVersion).toBe('2025');
+    }
+    expect(() =>
+      austria.forms.finalize({ formKey: 'AT:U30', formVersion: '2026', period: { kind: 'month', year: 2025, month: 6 }, amounts: [] }),
+    ).toThrow(/before 2026-01-01/);
   });
 
   it('marks every rule as not yet reviewed by a tax advisor', () => {

@@ -487,14 +487,14 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         expect(first.err).toBe('');
         expect(first.code).toBe(0);
         expect(first.out).not.toContain('not applied yet');
-        expect(first.out).toContain('2026: 7 receipts created, 0 already there; now 4 ready, 0 in review, 3 booked; refused: none');
+        expect(first.out).toContain('2026: 8 receipts created, 0 already there; now 5 ready, 0 in review, 3 booked; refused: none');
         const report = await readFile(reportPath, 'utf8');
         for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.office_supplies', 'AT:vat.standard', 'RN-7002']) {
           expect(first.out, secret).not.toContain(secret);
           expect(report, secret).not.toContain(secret);
         }
         for (const row of await rows(`SELECT counts::text AS counts FROM import_run WHERE organization_id = $1`, [org.id])) for (const secret of [...FIXTURE_SECRETS, 'AT:ea.office_supplies']) expect(row.counts, secret).not.toContain(secret);
-        expect(JSON.parse(report)).toMatchObject({ applied: { status: 'completed', open: { stopped: false, years: [{ year: 2026, ready: 4, booked: 3, inReview: 0 }] } } });
+        expect(JSON.parse(report)).toMatchObject({ applied: { status: 'completed', open: { stopped: false, years: [{ year: 2026, ready: 5, booked: 3, inReview: 0 }] } } });
       });
 
       it('leaves the closed year as before: frozen, imported, excluded from the filings; the open year is not closed', async () => {
@@ -510,16 +510,16 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
 
       it('makes ordinary receipts: origin import, not frozen, with the category, tax code and file the mapping gave, and the retention of a receipt', async () => {
         const open = await rows(`SELECT r.id, r.status, r.origin, r.reviewed_by_actor_id FROM receipt r WHERE r.organization_id = $1 AND r.status <> 'imported'`, [org.id]);
-        expect(open).toHaveLength(7);
+        expect(open).toHaveLength(8);
         for (const receipt of open) expect(receipt).toMatchObject({ origin: 'import', reviewed_by_actor_id: org.user });
-        expect(open.map((receipt) => receipt.status).sort()).toEqual(['booked', 'booked', 'booked', 'ready', 'ready', 'ready', 'ready']);
+        expect(open.map((receipt) => receipt.status).sort()).toEqual(['booked', 'booked', 'booked', 'ready', 'ready', 'ready', 'ready', 'ready']);
         const paid = await receiptOf('RN-7002');
         expect(paid).toMatchObject({ status: 'booked', origin: 'import', supplierName: 'Zzyzx Papier', netTotal: 10000, taxTotal: 2000, grossTotal: 12000 });
         expect(paid['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'AT:vat.standard', net: 10000, tax: 2000, rateBpSnapshot: 2000 })]);
         expect((await rows(`SELECT template_key, kind FROM account WHERE id = $1`, [paid['lines'][0].accountId]))[0]).toEqual({ template_key: 'AT:ea.office_supplies', kind: 'expense' });
         expect(paid['files']).toEqual([expect.objectContaining({ source: 'import', mimeType: 'application/pdf', retainUntil: '2033-12-31' })]);
-        // six of the seven have a file (7015 has none)
-        expect(await count(`SELECT count(*) AS n FROM receipt_file rf JOIN receipt r ON r.id = rf.receipt_id WHERE rf.organization_id = $1 AND r.status <> 'imported'`, [org.id])).toBe(6);
+        // seven of the eight have a file (7015 has none)
+        expect(await count(`SELECT count(*) AS n FROM receipt_file rf JOIN receipt r ON r.id = rf.receipt_id WHERE rf.organization_id = $1 AND r.status <> 'imported'`, [org.id])).toBe(7);
       });
 
       it('has booked the paid ones the ordinary way: a posted entry of the receipt on the bank account, and the stored transaction is matched', async () => {
@@ -536,8 +536,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         for (const key of ['sevdesk:301', 'sevdesk:307', 'sevdesk:350']) expect(state(key), key).toBe('matched');
         // a transaction nobody paid a document with is stored and open
         expect(state('sevdesk:302')).toBe('open');
-        // 7001, 7006, 7007 and 7013 are ready and unpaid: no entry
-        for (const number of ['RN-7001', 'RN-7006', 'RN-7007', 'RN-7013']) expect(await receiptOf(number)).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+        // 7001, 7006, 7007, 7012 (dated in December 2025, open at the boundary) and 7013 are ready and unpaid: no entry
+        for (const number of ['RN-7001', 'RN-7006', 'RN-7007', 'RN-7012', 'RN-7013']) expect(await receiptOf(number)).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
       });
 
       it('counts in the VAT return of the period: the entry is an ordinary entry, and the reverse-charge receipt has its tax computed', async () => {
@@ -595,10 +595,10 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         const args = ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile];
         expect(await cli(fresh, args, { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
         const before = await tally(fresh);
-        expect(before.statuses).toEqual(['booked:3', 'imported:1', 'ready:4']);
+        expect(before.statuses).toEqual(['booked:3', 'imported:1', 'ready:5']);
         const again = await cli(fresh, args, { dir, until: FROM });
         expect(again).toMatchObject({ code: 0, err: '' });
-        expect(again.out).toContain('2026: 0 receipts created, 7 already there; now 4 ready, 0 in review, 3 booked; refused: none');
+        expect(again.out).toContain('2026: 0 receipts created, 8 already there; now 5 ready, 0 in review, 3 booked; refused: none');
         expect(await tally(fresh)).toEqual(before);
         expect(await run(fresh, 'audit.verify')).toMatchObject({ intact: true });
       });
@@ -617,7 +617,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         expect(await tally(archived)).toMatchObject({ receipts: 1, entries: 1, statuses: ['imported:1'] });
         await run(archived, 'account.set_active', { id: category?.id, active: true });
         expect(await cli(archived, args, { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
-        expect((await tally(archived)).statuses).toEqual(['booked:3', 'imported:1', 'ready:4']);
+        expect((await tally(archived)).statuses).toEqual(['booked:3', 'imported:1', 'ready:5']);
       });
     });
 

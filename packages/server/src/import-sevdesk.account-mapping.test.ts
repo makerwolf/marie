@@ -19,7 +19,7 @@ type Row = Record<string, any>;
 describe('the account mapping on the command line', () => {
   let work: string;
   let open2026: string;
-  let open2025: string;
+  let open2024: string;
   let repo: string;
 
   const cli = async (exportDir: string, until: string, closedThrough: string, extra: string[], options: { dryRun?: boolean } = {}) => {
@@ -30,7 +30,7 @@ describe('the account mapping on the command line', () => {
     return { code, out, err };
   };
   const run2026 = (extra: string[]) => cli(open2026, '2026-11-30', '2025', extra);
-  const run2025 = (extra: string[]) => cli(open2025, '2026-01-01', '2024', extra);
+  const run2024 = (extra: string[]) => cli(open2024, '2025-01-01', '2023', extra);
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
   /** The template as the person gets it, decided with the codes of the Austrian module. */
   const fillIn = async (template: string, target: string, change: (rows: Row[]) => void = () => undefined): Promise<string> => {
@@ -47,9 +47,9 @@ describe('the account mapping on the command line', () => {
   beforeAll(async () => {
     work = await mkdtemp(join(tmpdir(), 'marie-accmap-'));
     open2026 = join(work, 'export-2026');
-    open2025 = join(work, 'export-2025');
+    open2024 = join(work, 'export-2024');
     await writeExport(open2026, openYearExport());
-    await writeExport(open2025, syntheticExport());
+    await writeExport(open2024, syntheticExport());
     repo = join(work, 'repo');
     await mkdir(join(repo, 'secret'), { recursive: true });
     execFileSync('git', ['init', '-q', repo]);
@@ -71,16 +71,16 @@ describe('the account mapping on the command line', () => {
       expect(file).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
       expect(file.combinations).toEqual([
         { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', category: null, taxCodeKey: null },
-        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 5, firstDate: '2026-02-02', lastDate: '2026-07-20', category: null, taxCodeKey: null },
+        { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 6, firstDate: '2025-12-20', lastDate: '2026-07-20', category: null, taxCodeKey: null },
         { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', category: null, taxCodeKey: null },
       ]);
       // the help block: the codes the module lists for input tax (no output-only code), the expense categories of its template (no income category, no system account)
-      expect(file.help.knowledge).toEqual({ from: '2026-01-01', until: '2026-12-31' });
+      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2026-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
       const codes = file.help.taxCodes.map((code: Row) => code.key);
       expect(codes).toEqual(expect.arrayContaining(['AT:vat.standard', 'AT:vat.reduced_10', 'AT:vat.input.none', 'AT:vat.input.non_deductible']));
       expect(codes).not.toContain('AT:vat.exempt.small_business');
-      expect(file.help.taxCodes.find((code: Row) => code.key === 'AT:vat.standard')).toMatchObject({ direction: 'both', ratePercent: 20, validFrom: '2026-01-01' });
+      expect(file.help.taxCodes.find((code: Row) => code.key === 'AT:vat.standard')).toMatchObject({ direction: 'both', ratePercent: 20, validFrom: '2025-01-01' });
       const categories = file.help.expenseCategories.map((category: Row) => category.key);
       expect(categories).toContain('AT:ea.office_supplies');
       expect(categories).not.toContain('AT:ea.revenue_services');
@@ -139,21 +139,20 @@ describe('the account mapping on the command line', () => {
       // without a bank mapping no paid voucher can be planned: the four unpaid ones come in
       expect(result.out).toContain('2026 open (not imported yet; the receipts are only planned)');
       expect(result.out).toContain('plan for open years (planned, nothing is written):');
-      expect(result.out).toMatch(/^ {4}2026: 4 receipts planned \(4 unpaid, 0 paid\); not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 5 receipts planned \(5 unpaid, 0 paid\); not planned: /m);
       expect(result.out).toContain('open_receipt_payment_unresolved [flagged] voucher: 4');
       expect(result.out).toContain('open_receipt_part_payments [flagged] voucher: 2');
       expect(result.out).toContain('open_receipt_negative [flagged] voucher: 1');
       expect(result.out).toContain('open_receipt_payment_opposite [flagged] voucher: 1');
-      expect(result.out).toContain('open_year_outside_knowledge [flagged] voucher: 1');
       expect(result.out).not.toContain('open_year_outside_knowledge [flagged] year');
       const json = JSON.parse(await readFile(report, 'utf8'));
       expect(json.planned.openYearPlans).toEqual([
         {
           year: 2026,
           insideKnowledge: true,
-          unpaid: 4,
+          unpaid: 5,
           paid: 0,
-          notPlanned: { open_receipt_negative: 1, open_receipt_part_payments: 2, open_receipt_payment_opposite: 1, open_receipt_payment_unresolved: 4, open_receipt_zero_total: 1, open_year_outside_knowledge: 1 },
+          notPlanned: { open_receipt_negative: 1, open_receipt_part_payments: 2, open_receipt_payment_opposite: 1, open_receipt_payment_unresolved: 4, open_receipt_zero_total: 1 },
         },
       ]);
       const visible = result.out + result.err + JSON.stringify(json);
@@ -174,7 +173,7 @@ describe('the account mapping on the command line', () => {
       const totals = join(work, 'totals-secret', 'totals.csv');
       const result = await run2026(['--bank-mapping', bankFile, '--account-mapping', file, '--totals', totals]);
       expect(result).toMatchObject({ code: 0, err: '' });
-      expect(result.out).toMatch(/^ {4}2026: 6 receipts planned \(4 unpaid, 2 paid\); not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 7 receipts planned \(5 unpaid, 2 paid\); not planned: /m);
       const csv = await readFile(totals, 'utf8');
       expect(csv).toContain('# open_receipts_planned_not_applied');
       expect(csv).toContain('AT:ea.office_supplies;AT:vat.standard');
@@ -227,18 +226,18 @@ describe('the account mapping on the command line', () => {
     });
   });
 
-  describe('--account-mapping, a 2025 open year the Austrian module does not know', () => {
+  describe('--account-mapping, a 2024 open year the Austrian module does not know', () => {
     it('plans nothing of it: the year is flagged, the documents keep their reasons, the run is not refused', async () => {
-      const template = join(work, 'template-2025.json');
-      const written = await run2025(['--write-account-mapping', template]);
+      const template = join(work, 'template-2024.json');
+      const written = await run2024(['--write-account-mapping', template]);
       expect(written).toMatchObject({ code: 0, err: '' });
       expect(written.out).toContain('Account mapping template written: 0 combinations to decide.');
       const file = JSON.parse(await readFile(template, 'utf8'));
-      expect(file.help.openYears).toEqual([{ year: 2025, inside: false }]);
-      const result = await run2025(['--account-mapping', template]);
+      expect(file.help.openYears).toEqual([{ year: 2024, inside: false }]);
+      const result = await run2024(['--account-mapping', template]);
       expect(result).toMatchObject({ code: 0, err: '' });
       expect(result.out).toContain('open_year_outside_knowledge [flagged] year: 1');
-      expect(result.out).toMatch(/^ {4}2025: 0 receipts planned \(0 unpaid, 0 paid\); not planned: open_year_outside_knowledge \d+$/m);
+      expect(result.out).toMatch(/^ {4}2024: 0 receipts planned \(0 unpaid, 0 paid\); not planned: open_year_outside_knowledge \d+$/m);
       expect(result.out).toContain('document_in_open_year [skipped] voucher:');
     });
   });

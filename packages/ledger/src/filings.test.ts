@@ -36,7 +36,7 @@ const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({ key, dir
 const formVersion: FormVersion = { formKey: FORM, version: '1', validFrom: '2026-01-01', validUntil: '2026-12-31', purpose: 'periodic_vat_return', status: 'published', source };
 
 const toy: CountryModule = {
-  meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' },
+  meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2025-01-01', knowledgeUntil: '2026-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
     codes: (on) => {
@@ -62,7 +62,9 @@ const toy: CountryModule = {
     lineLabels: () => ({}),
     dueDate: () => undefined,
     versions: (on) => {
-      if (on < '2026-01-01' || on > '2026-12-31') throw new OutsideKnowledgeError('XX', on, '2026-01-01', '2026-12-31');
+      if (on < '2025-01-01' || on > '2026-12-31') throw new OutsideKnowledgeError('XX', on, '2025-01-01', '2026-12-31');
+      // 2025 is known, but only with an annual form: no periodic return exists for it.
+      if (on < '2026-01-01') return [{ formKey: 'XX:ANNUAL', version: '2025', validFrom: '2025-01-01', validUntil: '2025-12-31', status: 'published', source }];
       return [formVersion];
     },
     finalize: (input) => {
@@ -241,6 +243,13 @@ describe('filings (in memory, toy country)', () => {
     await income('2026-07-03', 1000_00, 100_00, '2026-07-03', 'XX:vat.retired');
     expect(await refused(env, 'vat_return.prepare', { period: july })).toMatchObject({ reason: 'domain_error', code: 'has_problems' });
     expect((await run(env, 'vat_return.list', {}))['filings']).toEqual([]);
+  });
+
+  it('refuses a period of a year the module knows without a periodic return form', async () => {
+    const june2025 = { kind: 'month', year: 2025, month: 6 } as const;
+    for (const name of ['vat_return.compute', 'vat_return.prepare']) {
+      expect(await refused(env, name, { period: june2025 })).toMatchObject({ code: 'no_vat_return_form' });
+    }
   });
 
   it('refuses a period outside the knowledge of the module and a missing scope', async () => {
