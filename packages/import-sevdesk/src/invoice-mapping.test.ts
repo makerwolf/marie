@@ -174,7 +174,6 @@ describe('the candidates, before any mapping', () => {
     expect(ids).toEqual(['8001', '8002', '8003', '8004', '8005', '8006', '8007', '8008', '8009', '8010', '8011', '8012', '8013', '8014', '8015', '8016', '8017', '8018', '8019', '8021', '8022']);
     expect(plan.invoiceMapping).toBe(false);
     expect(plan.openInvoices).toEqual([]);
-    expect(plan.openContacts).toEqual([]);
     expect(plan.openInvoiceYearPlans).toEqual([]);
     // today's reasons stay, nothing new is said
     expect(count(plan, 'document_in_open_year', 'invoice')).toBe(19);
@@ -472,26 +471,28 @@ describe('the contacts', () => {
   const country = toy();
   const plan = applied(withBank(planOf(story())), country);
 
-  it('are one per contact that a planned invoice refers to, with the fields of MARIE that the export has', () => {
-    expect(plan.openContacts).toEqual([
-      {
-        sourceId: '33',
-        kind: 'company',
-        name: 'Corge Kunde GmbH',
-        customerNumber: 'KD-4711',
-        vatId: 'ATU11223344',
-        email: 'Garply Kundenmail',
-        addressLine1: 'Grault Strasse 7',
-        postalCode: '1010',
-        city: 'Wien',
-        countrySourceId: '1',
-        defaultPaymentDays: null,
-      },
-      { sourceId: '34', kind: 'person', name: 'Waldo Fred', customerNumber: 'KD-4712', vatId: null, email: null, addressLine1: 'Grault Strasse 7', postalCode: '1010', city: 'Wien', countrySourceId: '1', defaultPaymentDays: null },
-    ]);
+  it('are planned apart from the invoices (every contact of the export), with the fields of MARIE that the export has; the invoices point at them by source id', () => {
+    expect(plan.contacts.find((contact) => contact.sourceId === '33')).toMatchObject({
+      sourceId: '33',
+      kind: 'company',
+      name: 'Corge Kunde GmbH',
+      customerNumber: 'KD-4711',
+      vatId: 'ATU11223344',
+      email: 'Garply Kundenmail',
+      phone: null,
+      addressLine1: 'Grault Strasse 7',
+      addressLine2: null,
+      postalCode: '1010',
+      city: 'Wien',
+      countrySourceId: '1',
+      defaultPaymentDays: null,
+    });
+    expect(plan.contacts.find((contact) => contact.sourceId === '34')).toMatchObject({ kind: 'person', name: 'Waldo Fred', customerNumber: 'KD-4712', vatId: null, email: null });
+    const used = new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId));
+    for (const id of used) if (id !== null) expect(plan.contacts.map((contact) => contact.sourceId)).toContain(id);
   });
 
-  it('leave out contacts that only invoices that are not planned use, and a contact that is not in the export; an invoice without one is planned without a reference', () => {
+  it('an invoice whose contact is not in the export (or has no name) is planned without a reference; contacts do not depend on which invoices are planned', () => {
     const planned = plan.openInvoices.map((invoice) => [invoice.sourceId, invoice.contactSourceId]);
     expect(planned).toContainEqual(['8008', null]);
     expect(planned).toContainEqual(['8009', null]);
@@ -504,7 +505,9 @@ describe('the contacts', () => {
         b.invoice({ id: 2, date: '2026-02-02', status: '200', contact: 33, positions: [ONE] });
       }),
     );
-    expect(alone.openContacts.map((contact) => contact.sourceId)).toEqual(['33']);
+    expect(alone.openInvoices.map((invoice) => invoice.contactSourceId)).toEqual(['33']);
+    // the contact of the invoice that is not planned is a contact all the same
+    expect(alone.contacts.map((contact) => contact.sourceId)).toEqual(['33', '40']);
   });
 
   it('a contact without a name counts as missing; the payment term of the contact is read', () => {
@@ -517,7 +520,7 @@ describe('the contacts', () => {
       }),
     );
     expect(result.openInvoices.map((invoice) => invoice.contactSourceId)).toEqual([null, '42']);
-    expect(result.openContacts[0]?.defaultPaymentDays).toBe(30);
+    expect(result.contacts.find((contact) => contact.sourceId === '42')?.defaultPaymentDays).toBe(30);
   });
 });
 
@@ -802,7 +805,7 @@ describe('the report and the totals', () => {
     expect(text).toContain('plan for open invoices (planned, nothing is written):');
     expect(text).toMatch(/^ {4}2026: 8 invoices planned \(6 unpaid, 1 partly paid, 1 paid\), 2 contacts; not planned: open_invoice_advance_or_final 1, /m);
     expect(text).toContain('open_invoice_cancellation [flagged] invoice: 1');
-    expect(text).toContain('contacts planned: 2; number formats recognised: 3');
+    expect(text).toContain('contacts of the planned invoices: 2; number formats recognised: 3');
     expect(formatReport(buildReport(plan, 'applied'))).toContain('plan for open invoices (planned; not applied yet');
     // without a mapping nothing of this is said
     const without = buildReport(plan0, 'dry_run');

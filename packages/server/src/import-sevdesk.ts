@@ -44,12 +44,14 @@ import {
   verifyManifest,
   type ImportPlan,
   type ImportReport,
+  type ContactChecks,
   type OpenYearCountry,
   type ProblemCount,
 } from '@marie/import-sevdesk';
 import { austria } from '@marie/country-at';
 import { DiskFileStore } from '@marie/storage-disk';
 import { createCommandRegistry } from './commands.js';
+import { contactChecksOf } from './import-contact-checks.js';
 import { openYearCountryOf } from './import-open-year-country.js';
 import { mayWriteSecrets } from './totals-guard.js';
 
@@ -134,6 +136,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --organization-id <uuid>         the organization to import into (required unless --dry-run)
   --user-id <uuid>                 the importing user (required unless --dry-run)
   --max-file-mb <n>                largest file a receipt takes, default 20
+Every contact of the export is planned, whatever the years and mappings; a real run imports them as ordinary contacts (after the closed part, before the
+receipts of open years). A contact that an earlier run made is never changed or overwritten. A dry run only plans them.
 `;
 
 export function parseArguments(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): CliOptions {
@@ -212,6 +216,8 @@ export interface CliDeps {
   readonly now?: () => Date;
   /** For tests: a country for the plan of open years instead of the Austrian module. */
   readonly openYearCountry?: OpenYearCountry;
+  /** For tests: the check of a VAT number of a contact instead of the Austrian module's. */
+  readonly contactChecks?: ContactChecks;
   /** For tests: a file store instead of the directory. */
   readonly fileStore?: FileStore;
 }
@@ -346,6 +352,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       ...(accountMapping !== undefined && { accountMapping }),
       ...(invoiceMapping !== undefined && { invoiceMapping }),
       ...((accountMapping !== undefined || invoiceMapping !== undefined) && { openYearCountry }),
+      contactChecks: deps.contactChecks ?? contactChecksOf(austria),
       cutover: options.until,
       closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),

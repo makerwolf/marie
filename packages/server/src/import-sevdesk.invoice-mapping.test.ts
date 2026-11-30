@@ -161,7 +161,7 @@ describe('the invoice mapping on the command line', () => {
       expect(result.out).toContain('open_invoice_cancellation [flagged] invoice: 1');
       expect(result.out).toContain('open_invoice_cancelled [flagged] invoice: 1');
       expect(result.out).toContain('open_invoice_payment_unresolved [flagged] invoice: 1');
-      expect(result.out).toContain('contacts planned: 1; number formats recognised: 1');
+      expect(result.out).toContain('contacts of the planned invoices: 1; number formats recognised: 1');
       const json = JSON.parse(await readFile(report, 'utf8'));
       expect(json.planned.openInvoiceYearPlans).toEqual([
         { year: 2026, insideKnowledge: true, unpaid: 3, partlyPaid: 0, paid: 0, contacts: 1, notPlanned: { open_invoice_cancellation: 1, open_invoice_cancelled: 1, open_invoice_payment_unresolved: 1 } },

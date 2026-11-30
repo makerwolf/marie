@@ -4,8 +4,9 @@
  * The runner knows no database and no file system path: it talks to an `execute` function and a file reader.
  *
  * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping), receipts (with their
- * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed, and
- * last the receipts of open years (only with an account mapping; `runner-open.ts`), which are ordinary receipts. A run
+ * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed, then
+ * the contacts (every real run; ordinary contacts, which decide nothing about a year) and last the receipts of open years
+ * (only with an account mapping; `runner-open.ts`), which are ordinary receipts. A run
  * that stops half-way leaves consistent records (each command is atomic) and no closed year; running again skips
  * what exists (the plan is matched to the external references) and continues. A year is closed only when nothing
  * in it failed.
@@ -54,7 +55,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     throw new RunnerError('The plan has receipts of open years but the runner has no country to check their tax codes against.');
   }
   const problems = new Problems();
-  const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 } };
+  const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 }, contacts: { created: 0, existing: 0 } };
   let filesStored = 0;
   let archived = 0;
   const failedYears = new Set<number>();
@@ -73,17 +74,22 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
   try {
     // what an earlier run made
     const known = new Map<string, Map<string, string>>();
+    /** The fingerprint of the source row that a reference was written with, by source id (only the kinds that keep one). */
+    const fingerprints = new Map<string, string | null>();
     const refsOf = async (kind: string): Promise<Map<string, string>> => {
       const found = new Map<string, string>();
       let afterId: string | undefined;
       for (;;) {
         const page = await call('import.list_refs', { sourceSystem: SOURCE_SYSTEM, sourceKind: kind, limit: 1000, ...(afterId !== undefined && { afterId }) });
-        for (const reference of page['references'] as Array<{ sourceId: string; targetId: string }>) found.set(reference.sourceId, reference.targetId);
+        for (const reference of page['references'] as Array<{ sourceId: string; targetId: string; sourceFingerprint: string | null }>) {
+          found.set(reference.sourceId, reference.targetId);
+          if (kind === 'contact') fingerprints.set(reference.sourceId, reference.sourceFingerprint);
+        }
         afterId = (page['nextAfterId'] as string | null) ?? undefined;
         if (afterId === undefined) return found;
       }
     };
-    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment']) known.set(kind, await refsOf(kind));
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact']) known.set(kind, await refsOf(kind));
 
     // accounts
     const accountIds = new Map<string, string>();
@@ -355,6 +361,44 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     }
     const left = plan.closeYears.filter((year) => !closed.has(year) && !yearsClosed.includes(year));
 
+    // the contacts of the export: ordinary contacts, whatever the years; their failure leaves no year open. A contact that an earlier
+    // run made is never touched again (a person may have edited it), a changed source row is only counted.
+    const knownContacts = known.get('contact') as Map<string, string>;
+    for (const contact of plan.contacts) {
+      if (knownContacts.has(contact.sourceId)) {
+        counts.contacts.existing += 1;
+        const earlier = fingerprints.get(contact.sourceId);
+        if (earlier !== null && earlier !== undefined && earlier !== contact.fingerprint) problems.add('contact_source_changed', 'contact');
+        continue;
+      }
+      try {
+        const output = await call('contact.import', {
+          runId,
+          sourceSystem: SOURCE_SYSTEM,
+          sourceKind: 'contact',
+          sourceId: contact.sourceId,
+          ...(contact.customerNumber !== null && { sourceNumber: contact.customerNumber }),
+          sourceFingerprint: contact.fingerprint,
+          kind: contact.kind,
+          name: contact.name,
+          addressLine1: contact.addressLine1,
+          addressLine2: contact.addressLine2,
+          postalCode: contact.postalCode,
+          city: contact.city,
+          email: contact.email,
+          phone: contact.phone,
+          vatId: contact.vatId,
+          defaultPaymentDays: contact.defaultPaymentDays,
+        });
+        counts.contacts[output['created'] === true ? 'created' : 'existing'] += 1;
+        if (output['matchesExisting'] === true) problems.add('contact_matches_existing', 'contact');
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), 'contact');
+      }
+    }
+    log(`contacts: ${counts.contacts.created} created, ${counts.contacts.existing} already there`);
+
     // the receipts of open years: ordinary receipts, after the closed part, which they do not change
     const open = await applyOpenReceipts(
       plan,
@@ -374,6 +418,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       accounts: counts.accounts,
       receipts: counts.receipts,
       entries: counts.entries,
+      contacts: counts.contacts,
       receiptsWithFileStored: filesStored,
       accountsArchived: archived,
       yearsClosed,
@@ -404,6 +449,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     accounts: summary.accounts,
     receipts: summary.receipts,
     entries: summary.entries,
+    contacts: summary.contacts,
     filesStored: summary.receiptsWithFileStored,
     accountsArchived: summary.accountsArchived,
     yearsClosed: summary.yearsClosed,

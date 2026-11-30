@@ -14,17 +14,16 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
+import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import {
   addressBlockOf,
   buildInvoiceLines,
   clipText,
-  contactIndex,
   dueDateOf,
   multilineText,
   summarizeNumbers,
   unitResolver,
   type InvoiceNumberFormat,
-  type OpenContact,
   type OpenInvoiceCandidate,
   type OpenInvoiceHold,
   type OpenInvoiceLine,
@@ -215,7 +214,7 @@ export interface PlannedOpenInvoice {
   readonly deliveryDate: string | null;
   readonly deliveryDateUntil: string | null;
   readonly dueDate: string | null;
-  /** The contact of `openContacts` (its `sourceId`); `null`: the export has none, the address block is all there is. */
+  /** The contact of `contacts` (its `sourceId`); `null`: the export has none, the address block is all there is. */
   readonly contactSourceId: string | null;
   readonly addressBlock: string | null;
   readonly headerText: string | null;
@@ -330,16 +329,14 @@ export interface ImportPlan {
   readonly openYearPlans: readonly OpenYearPlan[];
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
-  /** The contacts the candidates refer to (only those found in the export). */
-  readonly openContactCandidates: readonly OpenContact[];
+  /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
+  readonly contacts: readonly PlannedContact[];
   /** The number formats of all invoices of the export; with an invoice mapping the planned ones are counted in, too. */
   readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
   /** The planned issued invoices of open years (empty without an invoice mapping). Not applied by the runner yet. */
   readonly openInvoices: readonly PlannedOpenInvoice[];
-  /** The contacts of the planned invoices (empty without an invoice mapping). */
-  readonly openContacts: readonly OpenContact[];
   readonly openInvoiceYearPlans: readonly OpenInvoiceYearPlan[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
@@ -369,6 +366,11 @@ export interface PlanOptions {
   readonly baseCurrency?: string;
   /** Take the base currency for documents that have none. Off by default: a missing currency is not guessed. */
   readonly assumeBaseCurrencyWhenMissing?: boolean;
+  /**
+   * What the plan asks of the country for the contacts: whether a VAT number passes MARIE's check (a port: this package knows no country).
+   * Without it a VAT number is taken as it is, trimmed, and not checked.
+   */
+  readonly contactChecks?: ContactChecks;
 }
 
 export class PlanOptionsError extends Error {
@@ -1165,7 +1167,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (target !== null) cancelledInvoices.add(target);
   }
   const unitOf = unitResolver(data.rows.units);
-  const contactOf = contactIndex({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays });
+  const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays }, problems, options.contactChecks);
+  const contactOf = contactPlan.find;
   const rawInvoiceCandidates: Array<Omit<OpenInvoiceCandidate, 'fileName' | 'fileProblem'>> = [];
   for (const id of invoiceIds) {
     const row = invoices.get(id) as Row;
@@ -1294,8 +1297,6 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const file = invoiceFileOf(candidate.sourceId);
       return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
     });
-  const contactIds = [...new Set(openInvoiceCandidates.map((candidate) => candidate.contactSourceId).filter((contact): contact is string => contact !== null))].sort(compareIds);
-  const openContactCandidates = contactIds.map((contactId) => contactOf(contactId) as OpenContact);
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
@@ -1313,11 +1314,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openReceipts: [],
     openYearPlans: [],
     openInvoiceCandidates,
-    openContactCandidates,
+    contacts: contactPlan.contacts,
     invoiceNumberFormats: summarizeNumbers(allNumbers),
     invoiceMapping: false,
     openInvoices: [],
-    openContacts: [],
     openInvoiceYearPlans: [],
     entries,
     closeYears,

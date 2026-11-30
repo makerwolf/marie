@@ -32,8 +32,10 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
+import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
+import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
@@ -67,7 +69,7 @@ const toy: CountryModule = {
     },
   },
   thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
-  invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
+  invoiceRules: NO_INVOICING.invoiceRules, identifiers: toyIdentifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: {
     retainUntil: (_type, relatesTo) => {
       if (relatesTo < '2024-01-01') throw new OutsideKnowledgeError('XX', relatesTo, '2024-01-01', '2030-12-31');
@@ -86,6 +88,7 @@ function setup() {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
   const unitOfWork: UnitOfWork = {
@@ -100,6 +103,7 @@ function setup() {
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
+          [CONTACT_STORE, contacts],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
         ]),
@@ -115,13 +119,14 @@ function setup() {
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries);
   registerImportCommands(registry);
+  registerContactImportCommands(registry, countries);
   const executor = new CommandExecutor({ registry, unitOfWork });
-  return { ledger, receipts, imports, files, audit, executor };
+  return { ledger, receipts, imports, contacts, files, audit, executor };
 }
 type Env = ReturnType<typeof setup>;
 
 const planOf = (exported: SyntheticExport, options: { cutover?: string; closedThroughYear?: number | null } = {}): ImportPlan =>
-  buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', ...options });
+  buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', contactChecks: toyContactChecks, ...options });
 
 function portsOf(env: Env, exported: SyntheticExport, wrap: (name: string, run: () => Promise<ExecutionResult>) => Promise<ExecutionResult> = (_name, run) => run()): RunnerPorts {
   return {
@@ -356,7 +361,7 @@ describe('applying the plan', () => {
   it('refuses to apply a plan built without the essential resources', async () => {
     const env = setup();
     const exported = syntheticExport();
-    const plan = buildPlan({ ...toExportData(exported), missing: ['transactionLog'] }, fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26' });
+    const plan = buildPlan({ ...toExportData(exported), missing: ['transactionLog'] }, fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', contactChecks: toyContactChecks });
     await expect(applyPlan(plan, portsOf(env, exported))).rejects.toThrow(RunnerError);
     expect(((await call(env, 'import.list_runs', {}))['runs'] as unknown[]).length).toBe(0);
   });

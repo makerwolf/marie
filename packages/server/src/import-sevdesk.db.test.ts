@@ -332,8 +332,9 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect((await cli(a)).code).toBe(0);
       expect((await cli(b)).code).toBe(0);
       const mine = (org: Org) => inOrganization(t.app, org.id, async (client) => Number((await client.query(`SELECT count(*) AS n FROM external_reference`)).rows[0].n));
-      expect(await mine(a)).toBe(33);
-      expect(await mine(b)).toBe(33);
+      // 33 of the accounts, receipts and entries, and the 5 contacts
+      expect(await mine(a)).toBe(38);
+      expect(await mine(b)).toBe(38);
       // the other tenant's references are not visible, and cannot be written
       await expect(
         inOrganization(t.app, a.id, (client) =>

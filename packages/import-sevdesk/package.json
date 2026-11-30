@@ -28,6 +28,7 @@
   "devDependencies": {
     "@marie/bank": "workspace:*",
     "@marie/country-api": "workspace:*",
+    "@marie/invoicing": "workspace:*",
     "vitest": "^5.1.1"
   }
 }

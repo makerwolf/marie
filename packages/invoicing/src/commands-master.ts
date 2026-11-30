@@ -23,7 +23,7 @@ import { contactFieldsInput, contactOutput, hintOutput, id, profileFieldsInput, 
 
 export { readLogo } from './engine.js';
 
-type Hint = z.output<typeof hintOutput>;
+export type Hint = z.output<typeof hintOutput>;
 
 /** The largest logo file: it is stored once but read for every page that is rendered. */
 export const MAX_LOGO_BYTES = 1024 * 1024;
@@ -66,7 +66,7 @@ export function checkLogoBytes(bytes: Uint8Array): 'image/png' | 'image/jpeg' {
 }
 
 /** Syntax hints for the identifiers of a contact or of the organization. Never a refusal. */
-async function identifierHints(context: HandlerContext, countries: CountryRegistry, entries: ReadonlyArray<{ path: string; kind: 'vat_id' | 'tax_number'; value: string | null; country: string | null }>): Promise<Hint[]> {
+export async function identifierHints(context: HandlerContext, countries: CountryRegistry, entries: ReadonlyArray<{ path: string; kind: 'vat_id' | 'tax_number'; value: string | null; country: string | null }>): Promise<Hint[]> {
   const organization = await organizationOf(context);
   const module = countries.get(organization.country);
   const hints: Hint[] = [];
@@ -78,14 +78,22 @@ async function identifierHints(context: HandlerContext, countries: CountryRegist
   return hints;
 }
 
-async function normalizedVatId(context: HandlerContext, countries: CountryRegistry, value: string | null, countryCode: string | null): Promise<string | null> {
+export async function normalizedVatId(context: HandlerContext, countries: CountryRegistry, value: string | null, countryCode: string | null): Promise<string | null> {
   if (value === null) return null;
   const organization = await organizationOf(context);
   const check = countries.get(organization.country).identifiers.validate('vat_id', value, countryCode ?? organization.country);
   return check.valid && check.normalized !== undefined ? check.normalized : value.trim();
 }
 
-const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input, isBusiness: input.isBusiness ?? input.kind === 'company' });
+export const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input, isBusiness: input.isBusiness ?? input.kind === 'company' });
+
+/** What `contact.create` does, for the commands that make contacts the same way (`contact.import`): the VAT ID is normalised if the module knows it, the hints say what looks wrong. */
+export async function createContactRecord(context: HandlerContext, countries: CountryRegistry, input: z.output<typeof contactFieldsInput>): Promise<{ contact: ContactRecord; hints: Hint[] }> {
+  const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+  const contact = await context.tx.get(CONTACT_STORE).create(contactFields({ ...input, vatId }));
+  const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: input.country }]);
+  return { contact, hints };
+}
 
 const sequenceOutput = z.object({
   id,
@@ -223,9 +231,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       risk: 'draft',
       inverse: 'contact.archive',
       handler: async (input, context) => {
-        const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
-        const contact = await context.tx.get(CONTACT_STORE).create(contactFields({ ...input, vatId }));
-        const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: input.country }]);
+        const { contact, hints } = await createContactRecord(context, countries, input);
         return { contact: contactOutput.parse(contact), hints };
       },
     }),

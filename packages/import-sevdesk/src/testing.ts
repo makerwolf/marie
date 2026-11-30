@@ -37,6 +37,22 @@ export const FIXTURE_SECRETS = [
   'KD-4711',
   'ATU11223344',
   'Garply Kundenmail',
+  'Thud Handels GmbH',
+  'KD-9001',
+  'ATU55667788',
+  'Blorp Gasse 3',
+  'office@thud-handels.example',
+  '+43 732 55 55 55',
+  'Wibble Zork',
+  'KD-9002',
+  'Quark Zwilling OG',
+  'ATU66778899',
+  'ATU1234',
+  'Snark Strasse 5',
+  'Quark Einzel e.U.',
+  'KD-9004',
+  'KD-9005',
+  'KD-9006',
   'RE-2026-0042',
   'Waldo Leistung Marke Fred',
   '120.00',
@@ -204,20 +220,42 @@ export class ExportBuilder {
     return this;
   }
 
-  /** A contact of the export (an organisation; `person: true` makes a person with a first and a family name). */
-  contact(spec: { readonly id: number; readonly name?: string | null; readonly person?: boolean; readonly customerNumber?: string; readonly vatNumber?: string; readonly street?: string; readonly zip?: string; readonly city?: string; readonly email?: string; readonly timeToPay?: number }): this {
+  /**
+   * A contact of the export: an organisation (`name`), or with `person: true` a person (the first and family name of the spec, else Waldo Fred),
+   * or with `name: null` one without any name. `parent`: the organisation of a person. `street` may hold several lines; `noAddress` leaves the
+   * address row out. `phone`: a communication way of type PHONE.
+   */
+  contact(spec: {
+    readonly id: number;
+    readonly name?: string | null;
+    readonly person?: boolean;
+    readonly surename?: string;
+    readonly familyname?: string;
+    readonly parent?: number;
+    readonly customerNumber?: string;
+    readonly vatNumber?: string;
+    readonly street?: string;
+    readonly zip?: string;
+    readonly city?: string;
+    readonly email?: string;
+    readonly phone?: string;
+    readonly timeToPay?: number;
+    readonly noAddress?: boolean;
+  }): this {
     const named = spec.name === undefined ? 'Corge Kunde GmbH' : spec.name;
     this.resources.contacts.push({
       id: String(spec.id),
       objectName: 'Contact',
-      ...(spec.person === true ? { surename: 'Waldo', familyname: 'Fred' } : named !== null && { name: named }),
+      ...(spec.person === true ? { surename: spec.surename ?? 'Waldo', familyname: spec.familyname ?? 'Fred' } : named !== null && { name: named }),
+      ...(spec.parent !== undefined && { parent: ref(spec.parent, 'Contact') }),
       customerNumber: spec.customerNumber ?? 'KD-4711',
       vatNumber: spec.vatNumber ?? 'ATU11223344',
       ...(spec.timeToPay !== undefined && { defaultTimeToPay: String(spec.timeToPay) }),
       futureField: 1,
     });
-    this.resources.contactAddresses.push({ id: String(50000 + spec.id), objectName: 'ContactAddress', contact: ref(spec.id, 'Contact'), street: spec.street ?? 'Grault Strasse 7', zip: spec.zip ?? '1010', city: spec.city ?? 'Wien', country: ref(1, 'StaticCountry') });
+    if (spec.noAddress !== true) this.resources.contactAddresses.push({ id: String(50000 + spec.id), objectName: 'ContactAddress', contact: ref(spec.id, 'Contact'), street: spec.street ?? 'Grault Strasse 7', zip: spec.zip ?? '1010', city: spec.city ?? 'Wien', country: ref(1, 'StaticCountry') });
     if (spec.email !== undefined) this.resources.communicationWays.push({ id: String(60000 + spec.id), objectName: 'CommunicationWay', contact: ref(spec.id, 'Contact'), type: 'EMAIL', value: spec.email, main: '1' });
+    if (spec.phone !== undefined) this.resources.communicationWays.push({ id: String(65000 + spec.id), objectName: 'CommunicationWay', contact: ref(spec.id, 'Contact'), type: 'PHONE', value: spec.phone, main: '1' });
     return this;
   }
 
@@ -387,6 +425,15 @@ export function syntheticExport(extend?: (builder: ExportBuilder) => void): Synt
   b.link({ object: 'Voucher', documentId: 5018, transaction: 301, amount: 1200, date: '2025-07-10' });
   b.voucher({ id: 5019, date: '2025-07-04', positions: [{ account: 101, rate: 20, net: 1000 }], file: new TextEncoder().encode('<html>not a document</html>') });
   b.link({ object: 'Voucher', documentId: 5019, transaction: 309, amount: 1200, date: '2025-07-10' });
+
+  // contacts (they are planned whatever the years): an organisation, a person of it, one without a name, one with a VAT number the check
+  // refuses, and twins (the same name and the same VAT number)
+  b.contact({ id: 901, name: 'Thud Handels GmbH', customerNumber: 'KD-9001', vatNumber: 'ATU55667788', street: 'Blorp Gasse 3', zip: '4020', city: 'Linz', email: 'office@thud-handels.example', phone: '+43 732 55 55 55', timeToPay: 14 });
+  b.contact({ id: 902, person: true, surename: 'Wibble', familyname: 'Zork', parent: 901, customerNumber: 'KD-9002', vatNumber: '', street: 'Blorp Gasse 3', zip: '4020', city: 'Linz' });
+  b.contact({ id: 903, name: null, customerNumber: 'KD-9003', vatNumber: '' });
+  b.contact({ id: 904, name: 'Quark Einzel e.U.', customerNumber: 'KD-9004', vatNumber: 'ATU1234', street: 'Snark Strasse 5', zip: '1020', city: 'Wien' });
+  b.contact({ id: 905, name: 'Quark Zwilling OG', customerNumber: 'KD-9005', vatNumber: 'ATU66778899', street: 'Snark Strasse 5', zip: '1020', city: 'Wien' });
+  b.contact({ id: 906, name: 'Quark Zwilling OG', customerNumber: 'KD-9006', vatNumber: 'ATU66778899', street: 'Snark Strasse 5', zip: '1020', city: 'Wien' });
 
   // links that point nowhere or at something else
   b.link({ object: 'Voucher', documentId: 424242, transaction: 301, amount: 100, date: '2025-01-01' });

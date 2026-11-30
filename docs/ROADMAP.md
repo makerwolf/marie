@@ -165,7 +165,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   not imported yet). **Done 2026-11-30:** periods filed in the old system are
   recorded as filed elsewhere (no figures, locked like a submitted period,
   withdrawable); a correction of such a period is open
-  ([notes](spikes/0015-filings-notes.md)).
+  ([notes](spikes/0015-filings-notes.md)). **Done 2026-11-30:** the contacts of
+  the export are imported as ordinary contacts in every real run, whatever the
+  years (`contact.import`; country and links between contacts are not
+  carried; [notes](spikes/0017-import-sevdesk-notes.md), "Contacts").
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by

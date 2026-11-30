@@ -38,6 +38,7 @@ function toReference(row: ReferenceRow): ExternalReference {
     sourceKind: row.source_kind,
     sourceId: row.source_id,
     sourceNumber: row.source_number,
+    sourceFingerprint: row.source_fingerprint,
     targetType: row.target_type,
     targetId: row.target_id,
   };
@@ -103,6 +104,11 @@ export class PgImportRepository implements ImportRepository {
     return row === undefined ? undefined : toReference(row);
   }
 
+  async findReferenceByTarget(target: { targetType: ExternalReference['targetType']; targetId: string }): Promise<ExternalReference | undefined> {
+    const row = await this.#db.selectFrom('external_reference').selectAll().where('target_type', '=', target.targetType).where('target_id', '=', target.targetId).executeTakeFirst();
+    return row === undefined ? undefined : toReference(row);
+  }
+
   async addReference(input: NewExternalReference): Promise<ExternalReference> {
     try {
       const row = await this.#db
@@ -113,6 +119,7 @@ export class PgImportRepository implements ImportRepository {
           source_kind: input.sourceKind,
           source_id: input.sourceId,
           source_number: input.sourceNumber ?? null,
+          source_fingerprint: input.sourceFingerprint ?? null,
           target_type: input.targetType,
           target_id: input.targetId,
           import_run_id: input.importRunId ?? null,

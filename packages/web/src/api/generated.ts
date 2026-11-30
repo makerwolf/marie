@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "596841c6a284e6d2";
+export const GENERATED_COMMANDS_VERSION = "f8ba890e2b50dc86";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1383,6 +1383,70 @@ export interface CommandTypes {
         updatedAt: string;
       };
       inUse: boolean;
+    };
+  };
+  /** Import a contact of another system as an ordinary contact (editable, archivable, usable on documents), with an external reference (source kind of the caller, target type contact) written in the same transaction. The same checks as contact.create. If the source contact was imported before, nothing changes and the existing contact is returned (created: false), whatever was edited since. A contact that exists already is never touched or merged; if another contact has the same VAT ID the new one is still made and matchesExisting says so. sourceNumber is the number the source knew the contact by (the customer number); sourceFingerprint is a SHA-256 of the source record as read, kept to notice later changes of the source. */
+  "contact.import": {
+    input: {
+      kind?: "company" | "person";
+      isBusiness?: boolean;
+      name: string;
+      addressLine1?: string | null;
+      addressLine2?: string | null;
+      postalCode?: string | null;
+      city?: string | null;
+      country?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      vatId?: string | null;
+      isCustomer?: boolean;
+      isSupplier?: boolean;
+      defaultPaymentDays?: number | null;
+      defaultLanguage?: ("de-AT" | "en") | null;
+      eInvoiceConsent?: boolean;
+      eInvoiceConsentDate?: string | null;
+      notes?: string | null;
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      sourceNumber?: string;
+      sourceFingerprint?: string;
+    };
+    output: {
+      contact: {
+        kind: "company" | "person";
+        isBusiness: boolean;
+        name: string;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        postalCode: string | null;
+        city: string | null;
+        country: string | null;
+        email: string | null;
+        phone: string | null;
+        vatId: string | null;
+        isCustomer: boolean;
+        isSupplier: boolean;
+        defaultPaymentDays: number | null;
+        defaultLanguage: ("de-AT" | "en") | null;
+        eInvoiceConsent: boolean;
+        eInvoiceConsentDate: string | null;
+        notes: string | null;
+        id: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+      created: boolean;
+      matchesExisting: boolean;
+      hints: {
+        path: string;
+        message: {
+          [key: string]: string;
+        };
+        verified: boolean;
+      }[];
     };
   };
   /** List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page). */
@@ -2977,7 +3041,8 @@ export interface CommandTypes {
         sourceKind: string;
         sourceId: string;
         sourceNumber: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account";
+        sourceFingerprint: string | null;
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -6925,6 +6990,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "contact.archive": { scope: "contacts:write", risk: "draft", inverse: "contact.archive" },
   "contact.create": { scope: "contacts:write", risk: "draft", inverse: "contact.archive" },
   "contact.get": { scope: "contacts:read", risk: "read", inverse: null },
+  "contact.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "contact.list": { scope: "contacts:read", risk: "read", inverse: null },
   "contact.update": { scope: "contacts:write", risk: "draft", inverse: "contact.update" },
   "document.send": { scope: "documents:send", risk: "irreversible", inverse: null },

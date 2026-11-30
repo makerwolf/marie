@@ -563,6 +563,10 @@ export class InMemoryImportRepository implements ImportRepository {
     return this.#references.find((r) => r.sourceSystem === ref.sourceSystem && r.sourceKind === ref.sourceKind && r.sourceId === ref.sourceId);
   }
 
+  async findReferenceByTarget(target: { targetType: ExternalReference['targetType']; targetId: string }): Promise<ExternalReference | undefined> {
+    return this.#references.find((r) => r.targetType === target.targetType && r.targetId === target.targetId);
+  }
+
   async addReference(input: NewExternalReference): Promise<ExternalReference> {
     if ((await this.findReference(input)) !== undefined || this.#references.some((r) => r.targetType === input.targetType && r.targetId === input.targetId)) {
       throw new LedgerError('import_conflict', 'This source record, or the record made from it, has an external reference already.');
@@ -573,6 +577,7 @@ export class InMemoryImportRepository implements ImportRepository {
       sourceKind: input.sourceKind,
       sourceId: input.sourceId,
       sourceNumber: input.sourceNumber ?? null,
+      sourceFingerprint: input.sourceFingerprint ?? null,
       targetType: input.targetType,
       targetId: input.targetId,
     };

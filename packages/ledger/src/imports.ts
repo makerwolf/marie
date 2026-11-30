@@ -25,7 +25,7 @@ import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from './repository.js';
 /** The tax code of every line of an imported entry. No country module has it, so no filing can pick the line up. */
 export const IMPORTED_TAX_CODE = 'imported';
 
-export type ImportTargetType = 'account' | 'receipt' | 'journal_entry' | 'bank_account';
+export type ImportTargetType = 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact';
 export type ImportRunStatus = 'running' | 'completed' | 'failed' | 'abandoned';
 
 export interface ImportRun {
@@ -50,6 +50,8 @@ export interface ExternalReference {
   readonly sourceKind: string;
   readonly sourceId: string;
   readonly sourceNumber: string | null;
+  /** A SHA-256 (hex) of the source record as the import read it, for records a person may edit afterwards (contacts); `null` where none was kept. */
+  readonly sourceFingerprint: string | null;
   readonly targetType: ImportTargetType;
   readonly targetId: string;
 }
@@ -59,6 +61,7 @@ export interface NewExternalReference {
   readonly sourceKind: string;
   readonly sourceId: string;
   readonly sourceNumber?: string | null | undefined;
+  readonly sourceFingerprint?: string | null | undefined;
   readonly targetType: ImportTargetType;
   readonly targetId: string;
   readonly importRunId?: string | null | undefined;
@@ -72,6 +75,8 @@ export interface ImportRepository {
   /** Newest first. */
   listRuns(filter: { readonly sourceSystem?: string | undefined; readonly limit: number }): Promise<readonly ImportRun[]>;
   findReference(ref: { readonly sourceSystem: string; readonly sourceKind: string; readonly sourceId: string }): Promise<ExternalReference | undefined>;
+  /** The reference of a record of MARIE, if it was made by an import (any source). */
+  findReferenceByTarget(target: { readonly targetType: ImportTargetType; readonly targetId: string }): Promise<ExternalReference | undefined>;
   /** Throws `import_conflict` when the source record or the target has a reference already. */
   addReference(input: NewExternalReference): Promise<ExternalReference>;
   /** Oldest first, keyset-paged by `afterId`. */
@@ -107,7 +112,8 @@ const referenceOutput = z.object({
   sourceKind: z.string(),
   sourceId: z.string(),
   sourceNumber: z.string().nullable(),
-  targetType: z.enum(['account', 'receipt', 'journal_entry', 'bank_account']),
+  sourceFingerprint: z.string().nullable(),
+  targetType: z.enum(['account', 'receipt', 'journal_entry', 'bank_account', 'contact']),
   targetId: id,
 });
 

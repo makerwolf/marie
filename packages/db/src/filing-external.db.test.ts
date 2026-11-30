@@ -414,7 +414,7 @@ describe.skipIf(!databaseTestsEnabled)('migration 0026', () => {
       });
 
       const result = await migrate({ connectionString: fresh.ownerUrl });
-      expect(result.applied).toEqual(['0026_filing_external.sql']);
+      expect(result.applied.slice(0, 1)).toEqual(['0026_filing_external.sql']);
       expect((await fresh.admin.query(`SELECT status, origin, external_note, withdrawn_reason FROM filing ORDER BY period_start`)).rows).toEqual([
         { status: 'prepared', origin: 'marie', external_note: null, withdrawn_reason: null },
         { status: 'discarded', origin: 'marie', external_note: null, withdrawn_reason: null },
