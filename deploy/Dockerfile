@@ -1,0 +1,30 @@
+# The MARIE image: server, web build and migrations. Builds natively on amd64 and arm64.
+# Build context is the repository root (see /.dockerignore).
+FROM node:24-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /app
+RUN corepack enable
+
+FROM base AS build
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm run web:build
+# Only the package manifests, for the production install below.
+RUN mkdir /manifests && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /manifests/ \
+  && for f in packages/*/package.json; do mkdir -p "/manifests/$(dirname "$f")" && cp "$f" "/manifests/$f"; done
+# Besides dist, two packages read files next to it: the SQL migrations and the design tokens of the consent pages.
+RUN for d in packages/*/dist packages/db/migrations packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
+
+FROM base AS runtime
+ENV NODE_ENV=production
+COPY --from=build /manifests ./
+RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf /pnpm/store /root/.cache
+# Compiled output of every workspace package, the SQL migrations and the web build.
+COPY --from=build /out/ ./
+RUN mkdir -p /data/files && chown -R node:node /data && chmod 700 /data/files
+ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_WEB_DIR=/app/packages/web/dist
+USER node
+EXPOSE 3940
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3940/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "packages/server/dist/serve.js"]

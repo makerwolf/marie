@@ -1,0 +1,10 @@
+[Unit]
+Description=MARIE backup of database and files
+After=docker.service
+Requires=docker.service
+# Nothing to back up before deploy/setup.sh has run.
+ConditionPathExists=@DEPLOY@/.env
+
+[Service]
+Type=oneshot
+ExecStart=@DEPLOY@/proxmox/nightly-backup.sh

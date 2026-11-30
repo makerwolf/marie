@@ -27,3 +27,8 @@ coverage/
 # Playwright output of the web package (screenshots of the end-to-end run go to /.data/e2e-screenshots).
 /packages/web/test-results/
 /packages/web/playwright-report/
+
+# Production installation: secrets and backups.
+/deploy/.env
+/deploy/.env.*
+/backups/
