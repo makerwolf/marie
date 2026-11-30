@@ -740,6 +740,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     readonly description: string;
     readonly receiptSourceId: string | null;
     readonly accountOf: (position: ParsedPosition) => AccountRef;
+    /**
+     * A cancellation invoice, or an invoice that one names as its origin. The old system sets both to its paid status without
+     * a payment (seen as structure in a real export: no link, paid amount 0, no pay date): that is not a payment.
+     */
+    readonly cancellationPair?: boolean;
   }
 
   /** The payments of a document as entries, in the order sevdesk's cash basis saw them. */
@@ -795,7 +800,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const paidAmount = parseMinorUnits(doc.row['paidAmount']);
       const paid = status === PAID || status === PARTLY_PAID || (paidAmount !== null && paidAmount !== 0);
       // An unpaid document has no entry; the caller says why it is not imported (it depends on its date).
-      if (!paid) return { entries: result, local, laterPayments: 0, zeroTotal: false, infos: [], openGross: total };
+      const settledByCancellation = doc.cancellationPair === true && (paidAmount === null || paidAmount === 0) && scalarText(doc.row['payDate']) === null;
+      if (!paid || settledByCancellation) return { entries: result, local, laterPayments: 0, zeroTotal: false, infos: [], openGross: total };
       payments.push({
         sourceKind: 'unlinked_payment',
         sourceId: `${doc.kind}:${doc.id}`,
@@ -1214,6 +1220,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       description: number === null ? 'Imported payment: invoice' : `Imported payment: invoice ${number}`,
       receiptSourceId: null,
       accountOf: (position) => ({ kind: 'booking_account', id: position.bucket as string }),
+      cancellationPair: (scalarText(row['invoiceType']) === 'SR' && scalarText(row['status']) !== DRAFT_INVOICE) || cancelledInvoices.has(id),
     };
     const payments = paymentsOf(doc);
     const invoiceTotal = sumAmounts(prepared.positions.map((position) => position.amounts));

@@ -302,6 +302,20 @@ describe('each state and each reason, on single-rule exports', () => {
     expect(plan.openInvoiceYearPlans[0]).toMatchObject({ partlyPaid: 2 });
   });
 
+  it('a pair that the old system marks paid without a payment (status 1000, no link, paid amount 0, no pay date) is planned; with a pay date it is not', () => {
+    const plan = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2026-02-01', status: '1000', positions: [ONE] });
+        b.invoice({ id: 2, date: '2026-03-02', status: '1000', type: 'SR', origin: 1, positions: [{ rate: 20, net: -10000 }] });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['1:cancelled'], left: {} });
+    expect(plan.openInvoices[0]).toMatchObject({ payments: [], paidTotal: 0 });
+    // an ordinary invoice with the paid status and no link is still a payment without a link
+    const ordinary = applied(single((b) => b.invoice({ id: 1, date: '2026-02-01', status: '1000', positions: [ONE] })));
+    expect(only(ordinary).planned).toEqual([]);
+  });
+
   it('a cancellation invoice (SR) and the invoice it cancels are planned as one pair; a draft cancellation does not cancel', () => {
     const plan = applied(
       single((b) => {
