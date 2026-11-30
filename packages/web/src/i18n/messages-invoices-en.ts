@@ -177,6 +177,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.state.accepted': 'Accepted',
   'invoices.state.declined': 'Declined',
   'invoices.state.overdue': 'Overdue',
+  'invoices.state.settled': 'Settled by final invoice',
   'invoices.type.cancellation': 'Cancellation document',
 
   'invoice.back': 'Back to invoices',

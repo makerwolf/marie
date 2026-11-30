@@ -377,7 +377,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
-        lead={<><StatusWord doc={doc} />{doc.importedAs === 'advance_invoice' && <span className="status status-draft" data-testid="advance-tag"> {t('invoice.imported.advanceTag')}</span>}<FromEstimate doc={doc} /></>}
+        lead={<><StatusWord doc={doc} />{doc.kind === 'advance' && <span className="status status-draft" data-testid="advance-tag"> {t('invoice.imported.advanceTag')}</span>}<FromEstimate doc={doc} /></>}
         actions={
           <>
             {open && !isCancellation && canPay && (
@@ -415,7 +415,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
             <Alert kind="info" live={false} title={t('invoice.imported.title')}>
               <div className="stack-sm" data-testid="imported-note">
                 <span>{t(importedBodyKey(doc))}</span>
-                {doc.importedAs === 'advance_invoice' && <span data-testid="imported-advance">{t('invoice.imported.advance')}</span>}
+                {doc.kind === 'advance' && doc.origin === 'import' && <span data-testid="imported-advance">{t('invoice.imported.advance')}</span>}
                 {doc.contactId === null && doc.status !== 'cancelled' && !isCancellation && <span data-testid="imported-no-contact">{t('invoice.imported.noContact')}</span>}
               </div>
             </Alert>

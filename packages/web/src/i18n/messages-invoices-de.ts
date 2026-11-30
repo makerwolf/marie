@@ -179,6 +179,7 @@ export const invoicesDe = {
   'invoices.state.accepted': 'Angenommen',
   'invoices.state.declined': 'Abgelehnt',
   'invoices.state.overdue': 'Überfällig',
+  'invoices.state.settled': 'Mit Schlussrechnung abgeschlossen',
   'invoices.type.cancellation': 'Stornobeleg',
 
   // --- invoice editor
