@@ -1,0 +1,187 @@
+# ADR-0024: The import from another system in the web app, with a screen for the documents that fall out
+
+- Status: Accepted
+- Date: 2026-12-01
+- Decided by: project owner (drafted by the main session)
+
+Builds on [ADR-0017](0017-rules-by-date-and-imported-years.md) and
+[ADR-0022](0022-open-years-from-another-system.md). Both stay as they are.
+Nothing here was reviewed by a tax advisor.
+
+## Context
+
+The import of the old system runs from the command line only
+(`pnpm import:sevdesk`). The choice of years is a flag, the three mappings
+(bank, booking accounts, issued invoices) are JSON files a person fills in,
+and the dry-run report is printed to the console. The web app shows what a
+run left behind; nothing in it starts one.
+
+The logic is ready for more than a command line. `@marie/import-sevdesk`
+builds the plan as a pure function of the export and the options, applies
+the mappings as pure steps, and the runner applies the plan through the
+command layer and finds what an earlier run made by its external reference.
+
+One thing is missing for a person who wants to decide. The plan says why a
+document is not imported with a reason code and a count
+(`plan.problems`), never with the document. That rule was made for the
+console and the report, which must hold no value of the account. A person
+who has to decide what happens to a document has to see the document.
+
+## Decision
+
+### 1. An import draft on the server
+
+- One draft per organization and source system holds what the command line
+  takes as flags and files today: the cut-over date, the last closed year,
+  the bank mapping, the account mapping, the invoice mapping, the switch for
+  a missing currency, and the decisions of section 5.
+- The mappings keep the shape of the JSON files, so a file filled in for the
+  command line can be read into a draft.
+- The plan is never stored. It is built from the export and the draft every
+  time it is asked for; the server may keep it in memory for the hash of the
+  manifest and the version of the draft.
+- The draft is ordinary data of the organization (row-level security) and is
+  changed by commands only.
+
+### 2. Everything through the command layer
+
+- Commands open a draft, set the years, set each mapping, decide a document
+  and start a run; queries give the preview (the report of a dry run), the
+  options a mapping row may take, and the list of section 4. The web app and
+  an agent over MCP use the same ones
+  ([ADR-0011](0011-one-command-layer-for-ui-and-mcp.md)).
+- The rules of the command line hold unchanged: no default for closed or
+  open, a mapping is refused as a whole while a combination has no target,
+  an export that does not match its manifest is refused before anything is
+  read.
+- A run is started by a command and works in the background. Its progress
+  is the counts on `import_run`; the web app asks for them. A run that is
+  repeated writes nothing twice, as today.
+- Starting a run that closes a year needs the last closed year typed in by
+  the person, because a year imported as closed never opens again
+  (ADR-0022, section 1).
+- The command line stays. It is the same commands with files as input.
+
+### 3. How the export reaches the server
+
+- **First: a directory on the server.** The server reads a sealed export
+  from a directory named in its configuration (`MARIE_IMPORT_DIR`). The
+  person puts the export there; the web app lists what it finds and shows
+  the result of the manifest check. No upload path and no token on the
+  server.
+- **Later: the server fetches the export** with a token the person enters.
+  The token is used for that fetch only, in the `Authorization` header, GET
+  only, and is not stored or logged. This is a slice of its own and gets its
+  own notes before it is built.
+
+### 4. The documents that fall out
+
+- The plan gains a list beside the counts: every voucher and issued invoice
+  that is skipped (disposition `skipped`) or not planned (the `open_*` holds
+  and the "not planned" reasons), with its source kind and id, its reason
+  code, its year, and what a person needs to recognise it: date, number,
+  contact name, gross amount, direction, and whether the export has a file
+  for it.
+- A document that is imported and only flagged is not on this list. Its
+  flag is shown on the record after the run.
+- The list is served to a signed-in person of the organization and to
+  nothing else. The rule of `reasons.ts` stands for everything else: the
+  console, the report, the log and `import_run.counts` hold codes, kinds,
+  counts and year labels only.
+- The web app has a screen of its own for the list: grouped by reason, with
+  the original file from the export, the data of the old system and the
+  reason in the person's language.
+
+### 5. Decisions
+
+- A decision belongs to one source document and is stored in the draft:
+  source kind, source id, the reason it answers, the choice, who and when.
+  Every decision is in the audit log
+  ([ADR-0010](0010-immutability-and-audit-log.md)).
+- A decision is input of the plan, like a mapping. The plan with the same
+  export and the same draft is the same plan.
+- If the reason of a document changes (another mapping, another export), a
+  decision made for the old reason no longer counts and the document is
+  undecided again.
+- **Choices of the first version:**
+  - `leave_out`: the document is not imported. It stays in the sealed
+    export, which is kept. Possible for every reason, and for a whole group
+    at once.
+  - `as_receipt_for_review`: an expense voucher in scope for an open year
+    comes in as an ordinary receipt of origin `import` with its file, in
+    review and not booked. The person completes and books it with the
+    ordinary commands. Offered only where the hold is about the payment
+    (`open_receipt_part_payments`, `open_receipt_payment_unresolved`).
+- **A choice never makes a tax treatment.** It selects between paths MARIE
+  already has. Where MARIE has no path (foreign currency, a credit, a
+  partial or final invoice of the old system) the only choice is
+  `leave_out`, until that path is built by its own decision.
+- **A real run needs every document on the list decided.** A dry run does
+  not. This follows ADR-0022: nothing is guessed, and nothing is left out
+  without somebody having said so.
+
+### 6. The screens
+
+Under the settings, as steps a person can leave and come back to: source
+and seal; cut-over date and closed or open per year, with the counts per
+year; bank accounts with the seam date; booking accounts; issued invoices;
+the dry-run report; the documents that fall out; the run with its
+confirmation, progress and result. The mapping steps offer only targets the
+check accepts (the logic of `account-mapping-fill.ts`). The interface is
+MARIE's own ([ADR-0018](0018-web-app-first-slice.md)).
+
+### 7. Order
+
+1. The plan: the list of section 4 and decisions as input.
+2. The server: draft, commands, queries, API and MCP catalogue, the export
+   from the directory.
+3. The screens, after the first real run from the command line, so that the
+   groups of the list follow what a real export shows: first source, years,
+   report and run; then the three mappings; then the documents that fall
+   out.
+4. The fetch with a token; further choices.
+
+## Consequences
+
+- The plan holds names and amounts of documents in one more place. The test
+  that looks for distinctive values in the report must stay green, and the
+  new list needs the same kind of test for the log and the run counts.
+- One table and a group of commands are new. The command line moves onto
+  them, so there is one path, not two.
+- A person with many old documents that fall out for the same reason decides
+  them as a group; without the group choice the rule of section 5 would not
+  be usable.
+- A receipt brought in for review has no payment from the old system. Its
+  bank transaction, where the bank mapping stored one, stays open and is
+  matched by hand.
+- An installation whose person cannot reach the server's disk cannot import
+  until the fetch of section 3 is built.
+
+## Open
+
+- Whether `receipt.import_open` takes a voucher with a negative total. Until
+  that is checked, `as_receipt_for_review` is not offered for
+  `open_receipt_negative`.
+- Further choices: giving a payment its bank transaction by hand, credits
+  and refunds, keeping an issued invoice as a document without a booking,
+  partial and final invoices of the old system.
+- Whether a decision can be taken back after a real run. In the first
+  version it cannot change what a run made; `leave_out` can be changed
+  before the next run.
+- What the list shows for a run on real data has not been seen; the reasons
+  were built against one export.
+
+## Alternatives considered
+
+- **Upload of the export through the browser:** works without access to the
+  server; an export is many files and large, the upload needs a resumable
+  path and a check per file against the manifest. More to build and to
+  secure than a directory, and the fetch serves the same person better.
+- **Let a run go ahead with undecided documents:** fewer clicks; documents
+  would be left out without anybody having looked, and the screen would be a
+  report, not a decision.
+- **Store the plan:** the screens would read rows instead of building the
+  plan; a stored plan can differ from the export and the draft it came
+  from, and holds the whole account a second time.
+- **Decisions as a fourth mapping file only:** fits the command line; a
+  person cannot decide about a document from an id in a file.
