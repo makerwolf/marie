@@ -149,6 +149,7 @@ export const invoicesDe = {
   'invoices.tab.issued': 'Offen',
   'invoices.tab.partly_paid': 'Teilweise bezahlt',
   'invoices.tab.paid': 'Bezahlt',
+  'invoices.tab.settled': 'Abgerechnet',
   'invoices.tab.cancelled': 'Storniert',
   'invoices.tab.overdue': 'Überfällig',
   'invoices.search': 'Suchen',
@@ -169,6 +170,7 @@ export const invoicesDe = {
   'invoices.empty.issued': 'Keine offenen Rechnungen',
   'invoices.empty.partly_paid': 'Keine teilweise bezahlten Rechnungen',
   'invoices.empty.paid': 'Keine bezahlten Rechnungen',
+  'invoices.empty.settled': 'Keine abgerechneten Anzahlungsrechnungen',
   'invoices.empty.cancelled': 'Keine stornierten Rechnungen',
   'invoices.empty.overdue': 'Keine überfälligen Rechnungen',
   'invoices.state.draft': 'Entwurf',
@@ -179,7 +181,7 @@ export const invoicesDe = {
   'invoices.state.accepted': 'Angenommen',
   'invoices.state.declined': 'Abgelehnt',
   'invoices.state.overdue': 'Überfällig',
-  'invoices.state.settled': 'Mit Schlussrechnung abgeschlossen',
+  'invoices.state.settled': 'Abgerechnet',
   'invoices.type.cancellation': 'Stornobeleg',
 
   // --- invoice editor

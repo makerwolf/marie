@@ -14,6 +14,10 @@ export type Validation = CommandOutput<'invoice.validate'>;
 export type Suggestion = CommandOutput<'invoice.tax_suggestion'>;
 export type LineInput = NonNullable<CommandInput<'invoice.draft.update'>['lines']>[number];
 export type Unit = DocLine['unit'];
+export type Kind = Doc['kind'];
+export type AdvancePlan = NonNullable<CommandOutput<'invoice.get'>['advancePlan']>;
+export type AdvanceCandidate = CommandOutput<'invoice.advance_candidates'>['candidates'][number];
+export const KINDS: readonly Kind[] = ['regular', 'advance', 'final'];
 
 export const UNITS: readonly Unit[] = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'];
 
@@ -120,6 +124,8 @@ export type IssueTarget = { readonly kind: 'field'; readonly id: string } | { re
 export function issueTarget(path: string): IssueTarget {
   if (path === 'issueDate') return { kind: 'field', id: 'invoice-issueDate' };
   if (path === 'service' || path.startsWith('service.')) return { kind: 'field', id: 'invoice-serviceFrom' };
+  if (path === 'expectedSupply') return { kind: 'field', id: 'invoice-serviceFrom' };
+  if (path.startsWith('advance:') || path === 'advanceInvoiceIds') return { kind: 'field', id: 'invoice-advance' };
   if (path === 'dueDate') return { kind: 'field', id: 'invoice-dueDate' };
   if (path === 'contactId') return { kind: 'field', id: 'invoice-contact' };
   if (path.startsWith('seller.') || path === 'organization') return { kind: 'company' };

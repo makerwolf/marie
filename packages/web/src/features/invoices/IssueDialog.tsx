@@ -6,7 +6,8 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { addressLines } from '../contacts/model';
-import { issueText, type Doc, type Validation } from './model';
+import { DeductionBlock } from './AdvanceSection';
+import { issueText, type AdvancePlan, type Doc, type Validation } from './model';
 import { NotesPreview } from './ValidationPanel';
 
 /**
@@ -16,12 +17,15 @@ import { NotesPreview } from './ValidationPanel';
  */
 export function IssueDialog({
   doc,
+  plan,
   validation,
   acknowledged,
   onClose,
   onIssued,
 }: {
   doc: Doc;
+  /** A final invoice: the deductions the issue freezes (the server's plan of the last save). */
+  plan?: AdvancePlan | null | undefined;
   validation: Validation;
   acknowledged: readonly string[];
   onClose: () => void;
@@ -75,10 +79,20 @@ export function IssueDialog({
               {contact.data?.contact.vatId != null && <div className="mono">{contact.data.contact.vatId}</div>}
             </dd>
           </div>
+          {doc.kind !== 'regular' && (
+            <div>
+              <dt className="muted">{t('invoice.issue.kind')}</dt>
+              <dd data-testid="issue-kind">
+                <strong>{t(`invoice.kind.${doc.kind}`)}</strong>
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="muted">{t('invoice.issue.dates')}</dt>
             <dd>
-              {t('invoice.issue.datesValue', { issue: date(doc.issueDate), service: doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`, due: doc.dueDate === null ? '–' : date(doc.dueDate) })}
+              {doc.kind === 'advance' && doc.expectedSupply === 'none_agreed'
+                ? t('invoice.issue.datesAdvanceNone', { issue: date(doc.issueDate), due: doc.dueDate === null ? '–' : date(doc.dueDate) })
+                : t(doc.kind === 'advance' ? 'invoice.issue.datesAdvance' : 'invoice.issue.datesValue', { issue: date(doc.issueDate), service: doc.serviceFrom === doc.serviceTo ? date(doc.serviceFrom) : `${date(doc.serviceFrom)} – ${date(doc.serviceTo)}`, due: doc.dueDate === null ? '–' : date(doc.dueDate) })}
             </dd>
           </div>
           <div>
@@ -93,6 +107,11 @@ export function IssueDialog({
             </dd>
           </div>
         </dl>
+        {doc.kind === 'final' && (
+          <div data-testid="issue-deductions">
+            <DeductionBlock plan={plan} grossTotal={doc.totals.gross} currency={doc.currency} stale={plan == null} selectedCount={doc.advanceInvoiceIds.length} />
+          </div>
+        )}
         <NotesPreview notes={validation.requiredNotes} language={doc.language} />
         {acknowledgedIssues.length > 0 && (
           <section className="stack-sm" aria-labelledby="ack-title">

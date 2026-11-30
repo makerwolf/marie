@@ -8,14 +8,16 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Invoices.module.css';
 
-export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'overdue'] as const;
+export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue'] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof value === 'string' && (INVOICE_TABS as readonly string[]).includes(value);
+export type InvoiceKindFilter = 'advance' | 'final' | 'regular';
+export const isInvoiceKind = (value: unknown): value is InvoiceKindFilter => value === 'advance' || value === 'final' || value === 'regular';
 
 type Row = CommandOutput<'invoice.list'>['documents'][number];
 
 /** Invoices by state; "Überfällig" is a filter the server derives from the due date, not a state. */
-export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }) {
+export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: string; kind?: InvoiceKindFilter | undefined }) {
   const { t, money, date } = useI18n();
   const navigate = useNavigate();
   const canWrite = useCan('invoices:write');
@@ -28,10 +30,10 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
     return () => clearTimeout(timer);
   }, [query]);
   const list = useInfiniteQuery({
-    queryKey: ['command', 'invoice.list', 'pages', tab, searched],
+    queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all'],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -48,7 +50,7 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? INVOICE_TABS.length - 1 : (Math.max(current, 0) + delta + INVOICE_TABS.length) % INVOICE_TABS.length;
     const value = INVOICE_TABS[next] as InvoiceTab;
-    void navigate({ to: '/invoices', search: value === 'issued' ? {} : { tab: value } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
+    void navigate({ to: '/invoices', search: { ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }) } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
   };
 
   // Arrows move between the invoices, as in the receipt list; Enter opens (they are links).
@@ -86,7 +88,7 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
               aria-controls="invoices-panel"
               tabIndex={value === tab ? 0 : -1}
               to="/invoices"
-              search={value === 'issued' ? {} : { tab: value }}
+              search={{ ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }) }}
               className={styles['tab']}
               data-active={value === tab}
             >
@@ -95,9 +97,30 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
           ))}
         </div>
         <div id="invoices-panel" role="tabpanel" aria-labelledby={`invoices-tab-${tab}`} className="stack">
-          <div className="field">
-            <label htmlFor="invoice-search">{t('invoices.search')}</label>
-            <input id="invoice-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('invoices.search.placeholder')} autoComplete="off" />
+          <div className={styles['listFilters']}>
+            <div className="field">
+              <label htmlFor="invoice-search">{t('invoices.search')}</label>
+              <input id="invoice-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('invoices.search.placeholder')} autoComplete="off" />
+            </div>
+            <div className="field">
+              <label htmlFor="invoice-kind">{t('invoice.kind.filter')}</label>
+              <select
+                id="invoice-kind"
+                className="select"
+                value={kind ?? ''}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }), ...(isInvoiceKind(next) && { kind: next }) } });
+                }}
+              >
+                <option value="">{t('invoice.kind.filter.all')}</option>
+                {(['regular', 'advance', 'final'] as const).map((value) => (
+                  <option key={value} value={value}>
+                    {t(`invoice.kind.${value}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           {list.isError && <ErrorNotice error={list.error} />}
           {list.data === undefined && !list.isError ? (
@@ -136,6 +159,11 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
                         <Link to="/invoices/$invoiceId" params={{ invoiceId: row.id }} data-invoice-link>
                           {row.number ?? t('invoices.draft')}
                         </Link>
+                        {(row.kind === 'advance' || row.kind === 'final') && (
+                          <span className={styles['kindMarker']} data-testid="kind-marker" data-kind={row.kind}>
+                            {t(`invoice.kind.${row.kind}`)}
+                          </span>
+                        )}
                         {row.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}
                         {row.reopened && (
                           <span className="status status-draft" data-testid="reopened-marker">

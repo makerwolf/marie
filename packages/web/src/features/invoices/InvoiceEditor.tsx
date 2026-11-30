@@ -16,17 +16,23 @@ import { ContactPicker } from '../contacts/ContactPicker';
 import { FromEstimate } from '../estimates/FromEstimate';
 import { addressLines, localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { AdvanceSection } from './AdvanceSection';
 import { IssueDialog } from './IssueDialog';
 import { LineEditor } from './LineEditor';
 import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
-import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Row, type Suggestion } from './model';
+import { blankRow, KINDS, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row, type Suggestion } from './model';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
 
 interface Header {
+  kind: Kind;
+  /** Advance invoices: "no time of supply agreed" (then the service dates mean nothing and are not shown). */
+  noSupply: boolean;
+  /** Final invoices: the advance invoices this invoice settles. */
+  advanceIds: string[];
   contactId: string;
   issueDate: string;
   serviceFrom: string;
@@ -41,12 +47,18 @@ interface Header {
   paymentTerms: string;
 }
 
+/** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
+const hasServiceDates = (doc: Doc): boolean => doc.kind !== 'advance' || doc.expectedSupply === 'dated';
+
 function headerOf(doc: Doc): Header {
   return {
+    kind: doc.kind,
+    noSupply: doc.kind === 'advance' && doc.expectedSupply === 'none_agreed',
+    advanceIds: [...doc.advanceInvoiceIds],
     contactId: doc.contactId ?? '',
     issueDate: isoToInput(doc.issueDate),
-    serviceFrom: isoToInput(doc.serviceFrom),
-    serviceTo: doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
+    serviceFrom: hasServiceDates(doc) ? isoToInput(doc.serviceFrom) : '',
+    serviceTo: !hasServiceDates(doc) || doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
     dueDate: doc.dueDate === null ? '' : isoToInput(doc.dueDate),
     dueSource: 'stored',
     language: doc.language,
@@ -163,8 +175,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const latest = useRef({ header, rows, defaultCode, suggestionKnown });
-  latest.current = { header, rows, defaultCode, suggestionKnown };
+  const latest = useRef({ header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply });
+  latest.current = { header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply };
   const saving = useRef(false);
   const again = useRef(false);
 
@@ -173,15 +185,22 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       again.current = true;
       return;
     }
-    const { header: h, rows: current, defaultCode: code, suggestionKnown: known } = latest.current;
+    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, expectedSupply } = latest.current;
     const issue = parseDateText(h.issueDate);
     const from = parseDateText(h.serviceFrom);
     const to = h.serviceTo.trim() === '' ? from : parseDateText(h.serviceTo);
     const due = parseDateText(h.dueDate);
-    if (!issue.ok || !from.ok || !to.ok || h.contactId === '' || !known) {
+    // What the draft says about the time of supply: the dates (any invoice; an advance invoice's expected period), the statement that
+    // none is agreed, or - an advance invoice with neither yet - nothing, which the check at issue then names.
+    const advance = h.kind === 'advance';
+    const datesWanted = !advance || (!h.noSupply && h.serviceFrom.trim() !== '');
+    // An expected period the server already holds cannot be taken back by leaving the field empty: say so instead of saving silently.
+    const emptiedDated = advance && !h.noSupply && h.serviceFrom.trim() === '' && expectedSupply === 'dated';
+    if (!issue.ok || (datesWanted && (!from.ok || !to.ok)) || emptiedDated || h.contactId === '' || !known) {
       setSaveState('invalid');
       return;
     }
+    const supply = !datesWanted ? { noSupplyTimeAgreed: h.noSupply } : from.ok && to.ok ? { serviceFrom: from.iso, serviceTo: to.iso, ...(advance && { noSupplyTimeAgreed: false }) } : {};
     if (h.dueSource === 'date' && h.dueDate.trim() !== '' && !due.ok) {
       setSaveState('invalid');
       return;
@@ -196,8 +215,9 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         id,
         contactId: h.contactId,
         issueDate: issue.iso,
-        serviceFrom: from.iso,
-        serviceTo: to.iso,
+        kind: h.kind,
+        ...supply,
+        ...(h.kind === 'final' && { advanceInvoiceIds: h.advanceIds }),
         ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
         language: h.language,
         priceMode: h.priceMode,
@@ -220,6 +240,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       setPreviewVersion((value) => value + 1);
       await client.invalidateQueries({ queryKey: ['command', 'invoice.validate'] });
       await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
+      // The deductions a final invoice would freeze come with `invoice.get`: asked again after each save (the lines, the list or the payments may have changed).
+      if (result.kind === 'final') await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
     } catch (error) {
       setSaveError(error);
       setSaveState('error');
@@ -281,6 +303,18 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     if (before.ok && after.ok && due.ok) setH({ issueDate: text, dueDate: isoToInput(addDaysIso(after.iso, daysBetweenIso(before.iso, due.iso))), dueSource: 'date' });
     else setH({ issueDate: text });
   };
+  /** The kind of the document: the person's choice while the draft has no number. An advance invoice starts without a date, so that the expected time of supply is a decision and not the date of today. */
+  const setKind = (kind: Kind): void => {
+    setHeader((state) => {
+      if (state.kind === kind) return state;
+      const next: Header = { ...state, kind, advanceIds: kind === 'final' ? state.advanceIds : [] };
+      if (kind === 'advance') return { ...next, noSupply: false, serviceFrom: '', serviceTo: '' };
+      if (state.kind === 'advance') return { ...next, noSupply: false, serviceFrom: state.serviceFrom.trim() === '' ? state.issueDate : state.serviceFrom };
+      return next;
+    });
+    setPeriodOpen(false);
+    touch();
+  };
   const setRow = (index: number, patch: Partial<Row>): void => {
     setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
     touch();
@@ -312,6 +346,10 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
 
   const validation = useQuery({ ...commandQuery('invoice.validate', { id }, 0), enabled: saveState === 'saved' || saveState === 'dirty' || saveState === 'saving' || saveState === 'invalid' });
   const unsaved = version.current !== savedVersion.current;
+  // A final invoice: the deductions an issue now would freeze and the amount still due (`advancePlan` of `invoice.get`, the server's own answer to the last save).
+  const planQuery = useQuery({ ...commandQuery('invoice.get', { id }, 0), enabled: doc.kind === 'final' });
+  const plan = planQuery.data?.advancePlan;
+  const planStale = unsaved || planQuery.isFetching || header.kind !== doc.kind || saveState !== 'saved';
   const problemsByRow = rows.map((row) => readRow(row, defaultCode));
   // Rows the server cannot hold yet stay in the browser session of this draft, so that leaving the page loses nothing.
   const unfinishedKey = JSON.stringify(rows.filter((_, index) => problemsByRow[index]?.blank === false && (problemsByRow[index]?.problems.length ?? 0) > 0));
@@ -384,6 +422,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     ...[...computed.values()].map((line) => t('invoice.line.result.vatGross', { tax: money(line.tax, doc.currency), gross: money(line.gross, doc.currency) }).length),
   );
   const hasPeriod = header.serviceTo.trim() !== '' || periodOpen;
+  const kindHint = initial.number !== null ? t('invoice.kind.frozen') : header.kind === 'regular' ? undefined : t(`invoice.kind.hint.${header.kind}`);
 
   const form = (
     <div className={styles['sheet']}>
@@ -400,6 +439,22 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           {t('invoice.rows.restored', { count: restored })}
         </p>
       )}
+      <div className={styles['kindRow']}>
+        <fieldset className={styles['kindGroup']} data-testid="kind-group" aria-describedby={kindHint === undefined ? undefined : 'invoice-kind-hint'}>
+          <legend>{t('invoice.kind.legend')}</legend>
+          {KINDS.map((value) => (
+            <label key={value} className={styles['segment']}>
+              <input type="radio" name="invoiceKind" value={value} checked={header.kind === value} disabled={!canWrite || initial.number !== null} onChange={() => setKind(value)} />
+              <span>{t(`invoice.kind.${value}`)}</span>
+            </label>
+          ))}
+        </fieldset>
+        {kindHint !== undefined && (
+          <p className="hint" id="invoice-kind-hint" data-testid="kind-hint">
+            {kindHint}
+          </p>
+        )}
+      </div>
       <section className={styles['topRow']} aria-label={t('invoice.head')}>
         <div className={styles['recipient']} id="invoice-contact">
           <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
@@ -427,22 +482,57 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
               </div>
             )}
           </div>
-          <div className={styles['serviceBlock']}>
-            <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={hasPeriod}
-                disabled={!canWrite}
-                onChange={(event) => {
-                  setPeriodOpen(event.target.checked);
-                  if (!event.target.checked) setH({ serviceTo: '' });
-                }}
-              />
-              <span>{t('invoice.period')}</span>
-            </label>
-            {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
-          </div>
+          {header.kind === 'advance' ? (
+            <div className={styles['serviceBlock']} role="group" aria-labelledby="invoice-supply-title" data-testid="advance-supply">
+              <p id="invoice-supply-title" className={styles['supplyTitle']}>
+                {t('invoice.advance.supply')}
+              </p>
+              {!header.noSupply && (
+                <>
+                  <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.advance.serviceFromPeriod') : t('invoice.advance.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={hasPeriod}
+                      disabled={!canWrite}
+                      onChange={(event) => {
+                        setPeriodOpen(event.target.checked);
+                        if (!event.target.checked) setH({ serviceTo: '' });
+                      }}
+                    />
+                    <span>{t('invoice.period')}</span>
+                  </label>
+                  {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.advance.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
+                </>
+              )}
+              <label className="check">
+                <input type="checkbox" checked={header.noSupply} disabled={!canWrite} aria-describedby={header.noSupply ? 'invoice-noSupply-hint' : undefined} onChange={(event) => setH({ noSupply: event.target.checked })} data-testid="no-supply" />
+                <span>{t('invoice.advance.noSupply')}</span>
+              </label>
+              {header.noSupply && (
+                <div className="hint" id="invoice-noSupply-hint">
+                  {t('invoice.advance.noSupply.hint')}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className={styles['serviceBlock']}>
+              <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={hasPeriod}
+                  disabled={!canWrite}
+                  onChange={(event) => {
+                    setPeriodOpen(event.target.checked);
+                    if (!event.target.checked) setH({ serviceTo: '' });
+                  }}
+                />
+                <span>{t('invoice.period')}</span>
+              </label>
+              {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
+            </div>
+          )}
           <div className={styles['dueBlock']}>
             <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date' })} readOnly={!canWrite} />
             <div className="field">
@@ -614,6 +704,20 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         </div>
       </section>
 
+      {header.kind === 'final' && (
+        <AdvanceSection
+          finalId={id}
+          contactId={header.contactId}
+          selected={header.advanceIds}
+          onChange={(advanceIds) => setH({ advanceIds })}
+          plan={plan}
+          planStale={planStale}
+          grossTotal={doc.totals.gross}
+          currency={doc.currency}
+          disabled={!canWrite}
+        />
+      )}
+
       <Field label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
       <Field label={t('invoice.paymentTerms')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}</Field>
 
@@ -687,6 +791,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       {issueOpen && validation.data !== undefined && (
         <IssueDialog
           doc={doc}
+          plan={plan}
           validation={validation.data}
           acknowledged={[...liveAcknowledged]}
           onClose={() => setIssueOpen(false)}

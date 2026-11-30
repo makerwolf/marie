@@ -205,3 +205,35 @@ The owner called the first editor "eine Wurst" (a long sausage). What changed, a
 - **Also.** A hint that appears while typing (the "reads as" line of a date field, the "stale" line of the check) takes no room, so
   nothing moves when the field loses focus and a click lands where it was aimed. The viewer's page sits at the top of its pane
   instead of in the middle.
+
+## 8. Advance and final invoices in the screens (ADR-0023, `feat/advance-final-web`)
+
+Web only; the server core is described in 0024 ("advance and final invoices"). Nothing here was reviewed by a tax advisor.
+
+- **Editor.** The kind (Rechnung, Anzahlungsrechnung, Schlussrechnung) is the first line of the sheet, three separate choices (they wrap on a phone),
+  changeable while the draft has no number (disabled with a sentence on a reopened invoice). An advance invoice starts with an *empty* expected date:
+  the time of supply is a decision, not today's date. The service block becomes "Voraussichtlicher Leistungszeitraum" with the option "Kein
+  Leistungszeitpunkt vereinbart"; the save sends `noSupplyTimeAgreed: true` without dates (the server refuses both), dates with `noSupplyTimeAgreed:
+  false`, or neither (then the server's check `expectedSupply` blocks the issue, with a link to the field). An expected period the server already
+  holds cannot be emptied (the API has no way to take it back): the editor shows "nicht gespeichert" instead of saving silently.
+- **Final invoice.** Below the positions: the advance invoices of the contact (`invoice.advance_candidates`) as cards with number, date, amount, what was
+  received, a hint where nothing was received and a warning where a payment is still a draft entry; a chosen one that is no longer offered can be
+  removed. Below: deductions per advance invoice and rate, total deducted, amount due, all from `advancePlan` of `invoice.get` (asked again after each
+  save of a final invoice; shown as "erscheint nach dem Speichern" while stale). Problems of the plan are explained by their code in both languages,
+  followed by the server's English message. The new warning `AT:invoice.advance_not_paid@advance:<number>` is acknowledged in the validation panel and listed
+  in the issue dialog like any warning; the dialog also shows kind, the expected supply and the deduction block.
+- **Issued page.** Kind tag; advance: expected supply; settled: link to the final invoice, no payment, refund, cancel or reopen, one sentence why; final:
+  deduction block with links, deducted, amount due, payment pre-filled with the open amount (the server's, net of deductions). The "issued in another
+  system" notes work for an imported advance invoice (kind `advance`, no expected supply: the plain "Leistung" row stays).
+- **List.** The kind as a second quiet line under the number, a filter "Art" (URL parameter `kind`, kept across tabs), a tab "Abgerechnet" for `settled`.
+
+**Limits and open points.**
+- The country module knows rules until 2026-12-31: an expected date of supply later makes `invoice.tax_suggestion` and the draft save fail, and the
+  editor stays at "nicht gespeichert". For advance invoices (supply usually in the future) this will bite from January 2027 on; the editor does not
+  yet explain it.
+- The problems of `advancePlan` carry only a code and an English message (no advance number or rate as fields), so the screen cannot name the advance invoice in
+  its own words.
+- The approvals page (`invoice.issue` held for an agent) does not show the kind or the deduction.
+- The PDF preview of the new kinds is provisional (other work); the tests do not assert on it.
+- Tests: `advance.test.tsx` (components) and `e2e/advance-final.spec.ts` (advance issued and paid, final with deduction and rest paid, settled advance with its
+  link, list, keyboard, phone; axe in German/English, light/dark).

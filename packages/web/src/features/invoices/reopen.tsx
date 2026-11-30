@@ -39,7 +39,7 @@ export function useReopenWhy(): (detail: Detail) => string {
       const left = currentRevision(detail)?.leftMarie;
       return t('reopen.no.left_marie', { when: left?.at == null ? '' : dateTime(left.at), how: how(left?.kind ?? null) });
     }
-    const known = ['policy_strict', 'has_payments', 'cancelled', 'is_cancellation', 'already_reopened', 'not_issued', 'not_invoice', 'imported'];
+    const known = ['policy_strict', 'has_payments', 'cancelled', 'is_cancellation', 'already_reopened', 'not_issued', 'not_invoice', 'imported', 'settled'];
     return known.includes(code) ? t(`reopen.no.${code}` as 'reopen.no.cancelled') : t('reopen.no.other');
   };
 }
@@ -97,7 +97,7 @@ export function ReopenWhy({ detail }: { detail: Detail }) {
   if (!canIssue || detail.reopen.allowed) return null;
   // A cancelled invoice, a cancellation document and an invoice that is already open say so elsewhere.
   // An invoice from another system says so in the banner at the top of the page.
-  if (['cancelled', 'is_cancellation', 'already_reopened', 'not_issued', 'not_invoice', 'imported'].includes(detail.reopen.reasonCode)) return null;
+  if (['cancelled', 'is_cancellation', 'already_reopened', 'not_issued', 'not_invoice', 'imported', 'settled'].includes(detail.reopen.reasonCode)) return null;
   return (
     <p className="muted" data-testid="reopen-why">
       {why(detail)}
