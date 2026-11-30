@@ -20,6 +20,7 @@ import { z } from 'zod';
 import {
   addDays,
   checkDocument,
+  contactIdOf,
   describeIssues,
   hasErrors,
   inputOfLine,
@@ -146,7 +147,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
 
   /** The issue-time check of a draft, with the notes, the number to be and what the PDF will contain. */
   async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked }> {
-    const contact = await requireContact(context, document.contactId, { allowArchived: true });
+    const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
     const profile = await profileOf(context);
     const view = await draftView(context, document);
     const checked = await checkDocument(context, countries, view, contact, profile);
@@ -322,7 +323,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireDraft(draft);
-        const contactId = input.contactId ?? draft.contactId;
+        const contactId = input.contactId ?? contactIdOf(draft);
         const contact = await requireContact(context, contactId);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? draft.issueDate;
@@ -542,7 +543,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const document = await requireDocument(context, input.id);
         requireNotEstimate(document);
         if ((document.status !== 'draft' && document.status !== 'reopened') || document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Only a draft or a reopened invoice has a preview; an issued invoice has its stored PDF (invoice.get_file).');
-        const contact = await requireContact(context, document.contactId, { allowArchived: true });
+        const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const checked = await checkDocument(context, countries, await draftView(context, document), contact, profile);
@@ -599,7 +600,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireDraft(draft);
-        const contact = await requireContact(context, draft.contactId);
+        const contact = await requireContact(context, contactIdOf(draft));
         const profile = await profileOf(context);
         const evaluated = await evaluateDraft(context, draft);
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
@@ -696,9 +697,19 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         'Payments are recorded on this invoice. Pay back what was paid in full (invoice.record_refund, then post it), or reverse the posted payment entries (journal.reverse) or discard the draft ones (journal.draft.discard) first; then cancel the invoice.',
       );
     }
-    if (original.organizationSnapshot === null || original.contactSnapshot === null || original.number === null) {
-      throw new InvoicingError('nothing_to_cancel', 'The invoice has no issued snapshot.');
+    if (original.number === null) throw new InvoicingError('nothing_to_cancel', 'The invoice has no number.');
+    let organization = original.organizationSnapshot;
+    let contactSnapshot = original.contactSnapshot;
+    if (original.origin === 'import') {
+      // The invoice was issued in another system and MARIE took no snapshot of it. The cancellation is issued by MARIE, now: its seller is
+      // the organization as it is today, its buyer the contact as it is today. It names the number and the date of the original.
+      const profile = await profileOf(context);
+      if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
+      const contact = await requireContact(context, contactIdOf(original), { allowArchived: true });
+      organization = { ...profileFields(profile), profileId: profile.id };
+      contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
     }
+    if (organization === null || contactSnapshot === null) throw new InvoicingError('nothing_to_cancel', 'The invoice has no issued snapshot.');
     const issueDate = input.issueDate ?? todayOf(context);
     const lines: DocumentLineRecord[] = original.lines.map((line) => ({
       ...line,
@@ -717,7 +728,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     };
     const draft = {
       type: 'cancellation' as const,
-      contactId: original.contactId,
+      contactId: contactSnapshot.contactId,
       issueDate,
       serviceFrom: original.serviceFrom,
       serviceTo: original.serviceTo,
@@ -749,8 +760,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       lines,
       cancels: { number: original.number, issueDate: original.issueDate },
     };
-    const checked = await checkDocument(context, countries, view, { ...original.contactSnapshot, isBusiness: original.contactSnapshot.isBusiness ?? original.contactSnapshot.kind === 'company' }, original.organizationSnapshot);
-    return { original, draft, checked, organization: original.organizationSnapshot, contact: original.contactSnapshot };
+    const checked = await checkDocument(context, countries, view, { ...contactSnapshot, isBusiness: contactSnapshot.isBusiness ?? contactSnapshot.kind === 'company' }, organization);
+    return { original, draft, checked, organization, contact: contactSnapshot };
   }
 
 }

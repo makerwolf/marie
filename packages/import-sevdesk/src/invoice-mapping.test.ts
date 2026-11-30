@@ -797,7 +797,7 @@ describe('the report and the totals', () => {
   const country = toy();
   const plan = apply(plan0, country, filled(plan0, country));
 
-  it('says per open year what is planned and what is left, and that a dry run only plans it and a real run has not applied it yet', () => {
+  it('says per open year what is planned and what is left, and that a dry run only plans it', () => {
     const report = buildReport(plan, 'dry_run');
     expect(report.planned.openInvoiceYearPlans).toEqual(plan.openInvoiceYearPlans);
     expect(report.planned.openInvoiceTotals).toEqual({ contacts: 2, numberFormats: plan.invoiceNumberFormats.length });
@@ -806,7 +806,9 @@ describe('the report and the totals', () => {
     expect(text).toMatch(/^ {4}2026: 8 invoices planned \(6 unpaid, 1 partly paid, 1 paid\), 2 contacts; not planned: open_invoice_advance_or_final 1, /m);
     expect(text).toContain('open_invoice_cancellation [flagged] invoice: 1');
     expect(text).toContain('contacts of the planned invoices: 2; number formats recognised: 3');
-    expect(formatReport(buildReport(plan, 'applied'))).toContain('plan for open invoices (planned; not applied yet');
+    // a real run applies them (runner-invoices.test.ts): the plan is no longer said to be not applied
+    expect(formatReport(buildReport(plan, 'applied'))).toContain('plan for open invoices:');
+    expect(formatReport(buildReport(plan, 'applied'))).not.toContain('not applied yet');
     // without a mapping nothing of this is said
     const without = buildReport(plan0, 'dry_run');
     expect(without.planned).not.toHaveProperty('openInvoiceYearPlans');

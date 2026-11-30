@@ -124,10 +124,14 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    It is a file of its own, apart from the account mapping. It holds tax types and dates of the account: the path must be ignored by version
                                    control (or outside any repository), mode 0600, an existing file is not overwritten, and nothing of it goes to the console or the report
   --invoice-mapping <file>         read the filled-in mapping: the issued invoices of open years (dated in an open year, or dated before the first open year and not paid at all
-                                   before it) are PLANNED, with their contacts and the highest invoice numbers; NOTHING is applied yet, neither by a dry run nor by a real run.
-                                   Cancellations, cancelled, advance and final invoices, credits, refunds, payments that cannot be used and invoices without a number are not
-                                   planned (flagged, with a reason code). Refused as a whole when a combination has no target, a category is not an income category of the country
-                                   template, a tax code is not valid for output tax on a date it is used on or has another rate than the source. Without it they are only counted
+                                   before it) are PLANNED, with their contacts and the highest invoice numbers; a dry run only plans them, a run APPLIES them after the receipts of
+                                   open years: each becomes an ISSUED invoice of MARIE with its number as it is and its ORIGINAL PDF (MARIE does not render it), its payments are booked
+                                   through the stored bank transaction and posted, and the invoice number series of MARIE moves past the highest old number if it has the format of the
+                                   old numbers (else a flagged reason says so). The run checks the categories, the tax codes and the numbers before anything of the invoices is written
+                                   and stops this part, with codes, if one fails. Cancellations, cancelled, advance and final invoices, credits, refunds, payments that cannot be used
+                                   and invoices without a number are not planned (flagged, with a reason code). Refused as a whole when a combination has no target, a category is not an
+                                   income category of the country template, a tax code is not valid for output tax on a date it is used on or has another rate than the source. Without it
+                                   they are only counted
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -137,7 +141,7 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --user-id <uuid>                 the importing user (required unless --dry-run)
   --max-file-mb <n>                largest file a receipt takes, default 20
 Every contact of the export is planned, whatever the years and mappings; a real run imports them as ordinary contacts (after the closed part, before the
-receipts of open years). A contact that an earlier run made is never changed or overwritten. A dry run only plans them.
+receipts and invoices of open years). A contact that an earlier run made is never changed or overwritten. A dry run only plans them.
 `;
 
 export function parseArguments(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): CliOptions {
@@ -485,7 +489,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     const report = buildReport(plan, 'applied', applied, manifestProblems);
     deps.out(formatReport(report));
     await writeReport(report);
-    const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed') || applied.open?.stopped === true;
+    const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed') || applied.open?.stopped === true || applied.openInvoices?.stopped === true;
     return refused || applied.yearsLeftOpen.length > 0 ? 3 : 0;
   } catch (error) {
     deps.err(`The import stopped (${describeError(error)}). Everything imported so far is kept; run the same command again to continue.\n`);

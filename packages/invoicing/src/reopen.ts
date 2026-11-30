@@ -7,7 +7,7 @@
  * document. Then the policy: `strict` never; `until_released` while the revision has not left MARIE; `with_warning` always,
  * with a warning and a mandatory reason once the revision has left MARIE.
  */
-import type { DocumentStatus, DocumentType, InvoicePolicy } from './repository.js';
+import type { DocumentOrigin, DocumentStatus, DocumentType, InvoicePolicy } from './repository.js';
 import { InvoicingError, type InvoicingErrorCode } from './errors.js';
 
 export type ReopenReasonCode =
@@ -19,11 +19,14 @@ export type ReopenReasonCode =
   | 'is_cancellation'
   | 'not_invoice'
   | 'not_issued'
-  | 'already_reopened';
+  | 'already_reopened'
+  | 'imported';
 
 export interface ReopenDecisionInput {
   readonly policy: InvoicePolicy;
   readonly type: DocumentType;
+  /** An invoice issued in another system is never reopened: MARIE did not render it and cannot print a new version. Absent: MARIE's own. */
+  readonly origin?: DocumentOrigin | undefined;
   readonly status: DocumentStatus;
   /** A payment that is not reversed exists: posted or still a draft entry. */
   readonly hasOpenPayments: boolean;
@@ -57,6 +60,7 @@ const decided = (reasonCode: ReopenReasonCode): ReopenDecision => ({ allowed: fa
 export function decideReopen(input: ReopenDecisionInput): ReopenDecision {
   if (input.type === 'cancellation') return decided('is_cancellation');
   if (input.type !== 'invoice') return decided('not_invoice');
+  if (input.origin === 'import') return decided('imported');
   if (input.status === 'cancelled') return decided('cancelled');
   if (input.status === 'reopened') return decided('already_reopened');
   if (input.status === 'draft') return decided('not_issued');
@@ -79,6 +83,7 @@ const REFUSALS: Readonly<Record<Exclude<ReopenReasonCode, 'ok'>, readonly [Invoi
   is_cancellation: ['wrong_status', 'A cancellation document cannot be reopened.'],
   not_invoice: ['wrong_status', 'Only an invoice can be reopened.'],
   not_issued: ['wrong_status', 'The invoice is a draft; it can be edited as it is.'],
+  imported: ['imported_document', 'This invoice was issued in another system and MARIE holds its original PDF: it cannot print a new version of a document it did not render. Correct it by a cancellation (invoice.cancel) and a new invoice.'],
   already_reopened: ['already_reopened', 'The invoice is reopened already: edit it and issue it again, or restore it with invoice.reopen.cancel.'],
 };
 

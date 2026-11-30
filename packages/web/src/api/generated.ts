@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f8ba890e2b50dc86";
+export const GENERATED_COMMANDS_VERSION = "b5bbcc16ae68a385";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1615,8 +1615,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -1744,8 +1746,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -1897,8 +1901,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -2059,8 +2065,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -2194,8 +2202,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -2330,8 +2340,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -2495,8 +2507,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -2637,8 +2651,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -2692,8 +2708,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -3042,7 +3060,7 @@ export interface CommandTypes {
         sourceId: string;
         sourceNumber: string | null;
         sourceFingerprint: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -3118,8 +3136,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -3247,8 +3267,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -3403,8 +3425,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -3568,8 +3592,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -3689,6 +3715,24 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
+  /** Read only: which of these invoice numbers exist already, whatever their origin, with the id of the invoice, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. Used to check the numbers of invoices that are about to be imported against the invoices that exist. */
+  "invoice.find_by_number": {
+    input: {
+      numbers: string[];
+    };
+    output: {
+      found: {
+        number: string;
+        id: string;
+        origin: "marie" | "import";
+        reference: {
+          sourceSystem: string;
+          sourceKind: string;
+          sourceId: string;
+        } | null;
+      }[];
+    };
+  };
   /** One document with its lines, frozen snapshots (when issued), payments, links to a cancellation, the id of the issued PDF, and for a draft the problems issuing would raise. The status follows the posted payments; `overdue` is derived from the due date. */
   "invoice.get": {
     input: {
@@ -3704,8 +3748,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -3958,6 +4004,56 @@ export interface CommandTypes {
       nextBeforeSeq: number | null;
     };
   };
+  /** Bring in an invoice that another system issued and that is still open (ADR-0022, section 3). It becomes an ISSUED invoice of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's sequence), the dates, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). MARIE does not render it and writes no e-invoice data. MARIE's own check for issuing is NOT run: the document was issued elsewhere, and its record says so. It has no snapshot of the seller, the buyer or the tax profile, because MARIE took none. Afterwards it can be paid (invoice.record_payment, bank_transaction.match), refunded, sent, downloaded and cancelled; invoice.reopen is refused (imported_document). Without a PDF the invoice still comes in (it cannot be sent or downloaded). The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another invoice has is refused (number_conflict). */
+  "invoice.import_issued": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      number: string;
+      contactId: string | null;
+      buyerAddress: string | null;
+      issueDate: string;
+      serviceFrom: string;
+      serviceTo: string;
+      dueDate: string | null;
+      currency: string;
+      language?: "de-AT" | "en";
+      headerText: string | null;
+      footerText: string | null;
+      lines: {
+        description: string;
+        quantityMilli: number;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp: number | null;
+        discountAmount: number | null;
+        accountId: string;
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+      }[];
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+      };
+      relatesTo: string;
+      pdfBase64?: string;
+    };
+    output: {
+      id: string;
+      created: boolean;
+      number: string;
+      status: string;
+      fileStored: boolean;
+      fileShared: boolean;
+      retentionBasis: ("record_date" | "capture_date") | null;
+      retentionExpired: boolean;
+    };
+  };
   /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. */
   "invoice.issue": {
     input: {
@@ -3973,8 +4069,10 @@ export interface CommandTypes {
       expired: boolean;
       number: string | null;
       revision: number;
-      contactId: string;
+      contactId: string | null;
       contactName: string;
+      origin: "marie" | "import";
+      buyerAddress: string | null;
       issueDate: string;
       serviceFrom: string;
       serviceTo: string;
@@ -4116,8 +4214,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -4190,8 +4290,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -4378,8 +4480,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -4561,8 +4665,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -4722,8 +4828,10 @@ export interface CommandTypes {
         expired: boolean;
         number: string | null;
         revision: number;
-        contactId: string;
+        contactId: string | null;
         contactName: string;
+        origin: "marie" | "import";
+        buyerAddress: string | null;
         issueDate: string;
         serviceFrom: string;
         serviceTo: string;
@@ -7022,9 +7130,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.draft.create": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },
   "invoice.draft.discard": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.create" },
   "invoice.draft.update": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.update" },
+  "invoice.find_by_number": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
   "invoice.history": { scope: "invoices:read", risk: "read", inverse: null },
+  "invoice.import_issued": { scope: "import:write", risk: "irreversible", inverse: null },
   "invoice.issue": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.preview": { scope: "invoices:read", risk: "read", inverse: null },

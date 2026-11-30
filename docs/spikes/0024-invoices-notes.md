@@ -272,7 +272,7 @@ The snapshots are `null` on a draft. Money is integer minor units; dates are `YY
 `invalid_line`, `tax_code_not_allowed` (the message says why, including the resolver's "no verified rule" reason),
 `profile_missing`, `validation_failed`, `warnings_not_acknowledged`, `render_failed`, `number_sequence_invalid`,
 `number_conflict`, `has_payments`, `already_cancelled`, `nothing_to_cancel`, `overpayment`, `invalid_payment`, `period_filed`,
-`foreign_currency_unsupported`, `outside_knowledge` (a date outside the module's years), `file_not_found`.
+`foreign_currency_unsupported`, `outside_knowledge` (a date outside the module's years), `file_not_found`, `imported_document` (an invoice issued in another system cannot be reopened), `imported_without_contact` (it has no contact, so no cancellation document can be made for it).
 
 ### What a held `invoice.issue` shows a human
 
@@ -365,3 +365,49 @@ Reopening stays blocked by any non-reversed row. `bank_transaction.match`
 takes `{invoiceId, refund: true}` for a debit; there are no suggestions for
 it yet. The screen has a "Rückzahlung erfassen" action; there is no
 Playwright test for it yet.
+
+## Update 2026-11-30: invoices issued in another system (ADR-0022, section 3)
+
+A person who switches while a year is running has invoices that the old
+system issued and that are still open. `invoice.import_issued` (scope
+`import:write`, risk `irreversible`; see the notes on the import, spike 0017,
+rules 63 to 72) brings one in as an **issued invoice of origin `import`**:
+
+- the number is the one of the old system, as it is; nothing is taken from a
+  sequence of MARIE. The file is the **original PDF**; MARIE does not render
+  it, writes no e-invoice data and does **not** run its own check for issuing
+  (mandatory details, simplified form, notes). The document was issued
+  elsewhere; `origin`, the invoice page and the import report say so. Nothing
+  here says that it meets the rules of a country (not reviewed by a tax
+  advisor).
+- **No snapshot of the seller, the buyer or the tax profile.** The profile of
+  today is not what was printed then, and the file is the only record of what
+  was. The buyer's address as printed is kept as text (`buyerAddress`); the
+  contact is linked if there is one (`contactId` may be null for such an
+  invoice only).
+- The rules of an issued document hold: frozen, never deleted, the status
+  follows the posted payments, the number is unique among invoices (also
+  against the numbers MARIE gives out itself). A revision 1 exists when the
+  invoice has its file, so that a mail can name it.
+- Allowed afterwards: payments and refunds (also through
+  `bank_transaction.match`; an unpaid imported invoice is suggested for a
+  matching bank transaction like any other), sending (the original PDF goes
+  out), downloading, cancelling (MARIE issues its own cancellation document
+  with its own number that names the old number and date; seller and buyer of
+  that document are the organization and the contact as they are then; an
+  invoice without a contact cannot be cancelled). **Not allowed:**
+  `invoice.reopen` (`imported_document`, also at the database): MARIE cannot
+  print a new version of a document it did not render. Correct such an
+  invoice with a cancellation and a new invoice.
+- The web app shows on the invoice that it was issued in another system and
+  that the PDF is the original, shows the printed address next to the contact,
+  does not offer reopening (or cancelling and copying when there is no
+  contact) and marks the invoice in the list; filters and search work as
+  before.
+- Migration `0028_invoice_import.sql`: `document.origin`, `buyer_address`, a
+  contact that may be missing for imports, `document_issue_fields` split by
+  origin, `document_invoice_number_unique`, the number check in
+  `document_allocate_number`, the guards of the document and of the reopen
+  episode, `origin` and optional snapshots on revisions, an external reference
+  may point at a document and an imported document cannot commit without it.
+  Tests: `packages/db/src/invoice-import.db.test.ts`.

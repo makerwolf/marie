@@ -13,6 +13,10 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 /** Types this slice can create and issue; the others exist in the schema for later. */
 export type IssuableType = Extract<DocumentType, 'estimate' | 'invoice' | 'cancellation'>;
 
+/** Who issued a document: MARIE, or another system whose invoice was imported (ADR-0022, section 3). It never changes. */
+export const DOCUMENT_ORIGINS = ['marie', 'import'] as const;
+export type DocumentOrigin = (typeof DOCUMENT_ORIGINS)[number];
+
 export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
@@ -242,7 +246,12 @@ export interface DocumentRecord {
   readonly type: DocumentType;
   readonly status: DocumentStatus;
   readonly number: string | null;
-  readonly contactId: string;
+  /** Who issued it. An imported document has no snapshot of the seller, the buyer or the tax profile: MARIE did not print it. */
+  readonly origin: DocumentOrigin;
+  /** Null only for an imported invoice whose contact is not known (then `buyerAddress` is all there is). */
+  readonly contactId: string | null;
+  /** Imported documents only: the address of the buyer as it was printed on the invoice of the other system, lines separated by a line feed. */
+  readonly buyerAddress: string | null;
   readonly issueDate: IsoDate;
   readonly serviceFrom: IsoDate;
   readonly serviceTo: IsoDate;
@@ -470,6 +479,32 @@ export interface FreezeInput {
   readonly pdf: NewStoredFile;
 }
 
+/** An invoice issued in another system, as it comes in: its own number, its own file, no snapshot taken by MARIE. */
+export interface ImportedInvoiceInput {
+  readonly number: string;
+  readonly contactId: string | null;
+  readonly buyerAddress: string | null;
+  readonly issueDate: IsoDate;
+  readonly serviceFrom: IsoDate;
+  readonly serviceTo: IsoDate;
+  readonly dueDate: IsoDate | null;
+  readonly currency: string;
+  readonly language: Language;
+  readonly headerText: string | null;
+  readonly footerText: string | null;
+  readonly totals: DocumentTotals;
+  readonly lines: readonly NewDocumentLine[];
+  /** The original file of the other system, stored write-once; none if the export had none. */
+  readonly pdf: NewStoredFile | null;
+}
+
+/** An invoice that has this number, for the check of a number before it is imported. */
+export interface InvoiceNumberHit {
+  readonly id: string;
+  readonly number: string;
+  readonly origin: DocumentOrigin;
+}
+
 export interface NewPayment {
   readonly documentId: string;
   readonly journalEntryId: string;
@@ -521,6 +556,13 @@ export interface DocumentRepository {
 
   /** Draft to issued: stores the snapshots, the number and the rendered file, and freezes the row. */
   freeze(id: string, input: FreezeInput): Promise<DocumentDetail>;
+  /**
+   * Makes an issued invoice of origin `import` in one step: the number as given (nothing is taken from a sequence), the lines, the file,
+   * no snapshots. The caller writes the external reference in the same unit of work (the database refuses to commit without it).
+   */
+  importIssued(input: ImportedInvoiceInput): Promise<DocumentDetail>;
+  /** The invoices (not cancellations) that carry one of these numbers. */
+  invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
   // --- policy, revisions, reopening (ADR-0019) ---
   currentPolicy(): Promise<InvoicePolicy>;
   /** Records the change with the policy it replaces. */

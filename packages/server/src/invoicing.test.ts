@@ -60,6 +60,8 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'contact.list': ['contacts:read', 'read'],
       'contact.get': ['contacts:read', 'read'],
       'contact.import': ['import:write', 'irreversible'],
+      'invoice.import_issued': ['import:write', 'irreversible'],
+      'invoice.find_by_number': ['invoices:read', 'read'],
       'identifier.check': ['contacts:read', 'read'],
       'invoice.tax_suggestion': ['invoices:read', 'read'],
       'number_sequence.list': ['invoices:read', 'read'],

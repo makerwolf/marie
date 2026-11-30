@@ -25,7 +25,7 @@ import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from './repository.js';
 /** The tax code of every line of an imported entry. No country module has it, so no filing can pick the line up. */
 export const IMPORTED_TAX_CODE = 'imported';
 
-export type ImportTargetType = 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact';
+export type ImportTargetType = 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document';
 export type ImportRunStatus = 'running' | 'completed' | 'failed' | 'abandoned';
 
 export interface ImportRun {
@@ -113,7 +113,7 @@ const referenceOutput = z.object({
   sourceId: z.string(),
   sourceNumber: z.string().nullable(),
   sourceFingerprint: z.string().nullable(),
-  targetType: z.enum(['account', 'receipt', 'journal_entry', 'bank_account', 'contact']),
+  targetType: z.enum(['account', 'receipt', 'journal_entry', 'bank_account', 'contact', 'document']),
   targetId: id,
 });
 

@@ -143,6 +143,12 @@ export function InvoiceList({ tab, search }: { tab: InvoiceTab; search: string }
                             {t('invoices.state.reopened')}
                           </span>
                         )}
+                        {row.origin === 'import' && (
+                          <span className="muted" data-testid="imported-marker">
+                            {' '}
+                            · {t('invoices.imported.short')}
+                          </span>
+                        )}
                         {row.revision > 1 && (
                           <span className="muted" data-testid="revision-marker">
                             {' '}

@@ -335,7 +335,7 @@ export interface ImportPlan {
   readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
-  /** The planned issued invoices of open years (empty without an invoice mapping). Not applied by the runner yet. */
+  /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
   readonly openInvoices: readonly PlannedOpenInvoice[];
   readonly openInvoiceYearPlans: readonly OpenInvoiceYearPlan[];
   readonly entries: readonly PlannedEntry[];

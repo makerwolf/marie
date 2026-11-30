@@ -94,6 +94,12 @@ export async function requireContact(context: HandlerContext, contactId: string,
   return contact;
 }
 
+/** The contact of a document that must have one: a draft and an estimate always do; an imported invoice may have none. */
+export function contactIdOf(document: { readonly contactId: string | null }): string {
+  if (document.contactId === null) throw new InvoicingError('imported_without_contact', 'This invoice was issued in another system and has no contact in MARIE.');
+  return document.contactId;
+}
+
 export async function requireDocument(context: HandlerContext, documentId: string, options: { forUpdate?: boolean } = {}): Promise<DocumentDetail> {
   const document = await context.tx.get(DOCUMENT_STORE).get(documentId, options);
   if (document === undefined) throw new InvoicingError('not_found', `No document ${documentId}.`);
@@ -324,7 +330,7 @@ export function describeIssues(issues: readonly IssueOutput[]): string {
 
 export async function toDocumentOutput(context: HandlerContext, document: DocumentDetail | (DocumentSummary & { lines?: readonly DocumentLineRecord[] })): Promise<DocumentOutput> {
   const detail = document as DocumentDetail;
-  const contact = await context.tx.get(CONTACT_STORE).get(document.contactId);
+  const contact = document.contactId === null ? undefined : await context.tx.get(CONTACT_STORE).get(document.contactId);
   const payments = detail.payments ?? [];
   const paid = 'paidAmount' in document ? document.paidAmount : payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
   const today = todayOf(context);
@@ -341,7 +347,9 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     number: document.number,
     revision: document.revision,
     contactId: document.contactId,
-    contactName: document.contactSnapshot?.name ?? contact?.name ?? '',
+    contactName: document.contactSnapshot?.name ?? contact?.name ?? document.buyerAddress?.split('\n')[0] ?? '',
+    origin: document.origin,
+    buyerAddress: document.buyerAddress,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,
     serviceTo: document.serviceTo,

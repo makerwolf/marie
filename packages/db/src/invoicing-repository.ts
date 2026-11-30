@@ -20,6 +20,8 @@ import {
   type DocumentTotals,
   type DraftPatch,
   type FreezeInput,
+  type ImportedInvoiceInput,
+  type InvoiceNumberHit,
   type InvoicePolicy,
   type IssuableType,
   type LeftMarie,
@@ -58,7 +60,7 @@ interface PgError extends Error {
 export function translateInvoicingDbError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const pg = error as PgError;
-  if (pg.code === '23505' && pg.constraint === 'document_number_unique') {
+  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique')) {
     return new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
   }
   if (pg.code === '23503') {
@@ -92,6 +94,8 @@ export function translateInvoicingDbError(error: unknown): unknown {
       return new InvoicingError('left_marie', message);
     case 'reason_required':
       return new InvoicingError('reason_required', message);
+    case 'imported_document':
+      return new InvoicingError('imported_document', message);
     default:
       return error;
   }
@@ -350,7 +354,9 @@ interface DocumentRow {
   type: DocumentRecord['type'];
   status: DocumentRecord['status'];
   number: string | null;
-  contact_id: string;
+  origin: DocumentRecord['origin'];
+  buyer_address: string | null;
+  contact_id: string | null;
   issue_date: string;
   service_date_from: string;
   service_date_to: string;
@@ -433,6 +439,8 @@ function toRecord(row: DocumentRow): DocumentRecord {
     type: row.type,
     status: row.status,
     number: row.number,
+    origin: row.origin,
+    buyerAddress: row.buyer_address,
     contactId: row.contact_id,
     issueDate: row.issue_date,
     serviceFrom: row.service_date_from,
@@ -694,6 +702,7 @@ export class PgDocumentRepository implements DocumentRepository {
         const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
         return sql`AND (d.number ILIKE ${pattern}
           OR coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id)) ILIKE ${pattern}
+          OR d.buyer_address ILIKE ${pattern}
           OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND l.description ILIKE ${pattern}))`;
       });
     const rows = (
@@ -773,6 +782,46 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
+  importIssued(input: ImportedInvoiceInput): Promise<DocumentDetail> {
+    return guarded(async () => {
+      const org = this.#organizationId;
+      const row = (
+        await sql<{ id: string }>`
+          INSERT INTO document (organization_id, type, origin, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
+            payment_terms, net_total, tax_total, gross_total, totals)
+          VALUES (${org}, 'invoice', 'import', ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
+            'net', ${input.headerText}, ${input.footerText}, NULL, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
+          RETURNING id`.execute(this.#db)
+      ).rows[0] as { id: string };
+      await this.#insertLines(row.id, input.lines);
+      // The original file, write-once. Bytes that another record holds already (the hash is unique) are not stored again: the invoice then has no file.
+      let fileId: string | null = null;
+      if (input.pdf !== null) {
+        const file = (
+          await sql<{ id: string }>`
+            INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until)
+            VALUES (${org}, ${input.pdf.sha256}, ${input.pdf.size}, ${input.pdf.mimeType}, ${input.pdf.originalName}, ${input.pdf.storageKey}, 'import', ${input.pdf.retainUntil}::date)
+            ON CONFLICT (organization_id, sha256) DO NOTHING RETURNING id`.execute(this.#db)
+        ).rows[0];
+        fileId = file?.id ?? null;
+      }
+      await sql`
+        UPDATE document SET status = 'issued', number = ${input.number}, rendered_pdf_file_id = ${fileId}, content_hash = ${fileId === null ? null : (input.pdf as { sha256: string }).sha256}
+        WHERE organization_id = ${org} AND id = ${row.id} AND status = 'draft'`.execute(this.#db);
+      return (await this.get(row.id)) as DocumentDetail;
+    });
+  }
+
+  async invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+    if (numbers.length === 0) return [];
+    const rows = (
+      await sql<{ id: string; number: string; origin: InvoiceNumberHit['origin'] }>`
+        SELECT id, number, origin FROM document
+        WHERE organization_id = ${this.#organizationId} AND type = 'invoice' AND number = ANY(${sql.val([...numbers])}::text[]) ORDER BY number`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ id: row.id, number: row.number, origin: row.origin }));
+  }
+
   // --- policy, revisions, reopening --------------------------------------------------------------------------------
 
   async currentPolicy(): Promise<InvoicePolicy> {
@@ -817,7 +866,7 @@ export class PgDocumentRepository implements DocumentRepository {
           LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
         WHERE e.organization_id = ${this.#organizationId}
           AND e.command LIKE 'invoice.%'
-          AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history')
+          AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history', 'invoice.find_by_number')
           AND (e.command <> 'invoice.draft.update' OR e.entry -> 'output' ->> 'reopened' = 'true')
           AND COALESCE(e.entry -> 'output' -> 'document' ->> 'id', e.entry -> 'output' -> 'original' ->> 'id', e.entry -> 'output' ->> 'id', e.entry -> 'input' ->> 'id', e.entry -> 'input' ->> 'invoiceId') = ${documentId}
           ${before}

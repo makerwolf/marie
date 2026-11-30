@@ -5,8 +5,10 @@
  *
  * Order: accounts, bank accounts with their seam and the old transactions (only with a bank mapping), receipts (with their
  * files), entries, the links of payments to the old transactions, then the accounts are archived and the years closed, then
- * the contacts (every real run; ordinary contacts, which decide nothing about a year) and last the receipts of open years
- * (only with an account mapping; `runner-open.ts`), which are ordinary receipts. A run
+ * the contacts (every real run; ordinary contacts, which decide nothing about a year), then the receipts of open years
+ * (only with an account mapping; `runner-open.ts`), which are ordinary receipts, and last the issued invoices of open years
+ * (only with an invoice mapping; `runner-invoices.ts`): issued documents with their original PDF, paid the ordinary way, and the
+ * number series of MARIE moved past the old numbers. A run
  * that stops half-way leaves consistent records (each command is atomic) and no closed year; running again skips
  * what exists (the plan is matched to the external references) and continues. A year is closed only when nothing
  * in it failed.
@@ -16,6 +18,7 @@ import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { Refused, applyOpenReceipts } from './runner-open.js';
+import { applyOpenInvoices } from './runner-invoices.js';
 import type { AppliedBank, AppliedSummary } from './report.js';
 import type { OpenYearCountry } from './account-mapping.js';
 
@@ -51,8 +54,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
   if (plan.blockingResources.length > 0) {
     throw new RunnerError(`The export lacks essential resources (${plan.blockingResources.join(', ')}); refusing to import a plan built without them.`);
   }
-  if (plan.openReceipts.length > 0 && ports.openYearCountry === undefined) {
-    throw new RunnerError('The plan has receipts of open years but the runner has no country to check their tax codes against.');
+  if ((plan.openReceipts.length > 0 || plan.openInvoices.length > 0) && ports.openYearCountry === undefined) {
+    throw new RunnerError('The plan has receipts or invoices of open years but the runner has no country to check their tax codes against.');
   }
   const problems = new Problems();
   const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 }, contacts: { created: 0, existing: 0 } };
@@ -89,7 +92,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         if (afterId === undefined) return found;
       }
     };
-    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact']) known.set(kind, await refsOf(kind));
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'invoice']) known.set(kind, await refsOf(kind));
 
     // accounts
     const accountIds = new Map<string, string>();
@@ -364,6 +367,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     // the contacts of the export: ordinary contacts, whatever the years; their failure leaves no year open. A contact that an earlier
     // run made is never touched again (a person may have edited it), a changed source row is only counted.
     const knownContacts = known.get('contact') as Map<string, string>;
+    /** The contact of MARIE per source id, for the invoices (those an earlier run made and those this run makes). */
+    const contactIds = new Map<string, string>(knownContacts);
     for (const contact of plan.contacts) {
       if (knownContacts.has(contact.sourceId)) {
         counts.contacts.existing += 1;
@@ -391,6 +396,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           defaultPaymentDays: contact.defaultPaymentDays,
         });
         counts.contacts[output['created'] === true ? 'created' : 'existing'] += 1;
+        contactIds.set(contact.sourceId, (output['contact'] as { id: string }).id);
         if (output['matchesExisting'] === true) problems.add('contact_matches_existing', 'contact');
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
@@ -413,6 +419,14 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       },
     );
 
+    // the issued invoices of open years: issued with their original PDF, paid the ordinary way, after the receipts
+    const bankAccountOf = new Map([...bankOf].map(([checkAccountId, target]) => [checkAccountId, target.bankAccountId]));
+    const openInvoices = await applyOpenInvoices(
+      plan,
+      { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, contactIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
+    );
+
     const summary: AppliedSummary = {
       status: 'completed',
       accounts: counts.accounts,
@@ -425,6 +439,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       yearsLeftOpen: left,
       ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
       ...(open !== undefined && { open }),
+      ...(openInvoices !== undefined && { openInvoices }),
       problems: problems.list(),
     };
     await call('import.finish_run', { id: runId, status: 'completed', counts: summaryCounts(summary) });
@@ -456,6 +471,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     yearsLeftOpen: summary.yearsLeftOpen,
     ...(summary.bank !== undefined && { bank: summary.bank }),
     ...(summary.open !== undefined && { open: summary.open }),
+    ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

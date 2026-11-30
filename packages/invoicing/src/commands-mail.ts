@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { readFileContent } from '@marie/files';
 import { z } from 'zod';
-import { requireContact, requireDocument, todayOf, type IssueOutput } from './engine.js';
+import { profileOf, requireContact, requireDocument, todayOf, type IssueOutput } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { LOCAL_MAIL_HOSTS, MAIL_SECURITY, MAIL_SETTINGS_STORE, type DocumentDeliveryRecord, type MailCommandOptions, type MailSettingsRecord } from './mail.js';
 import { defaultMail } from './mail-templates.js';
@@ -118,18 +118,20 @@ const SENDABLE: Readonly<Record<string, readonly string[]>> = {
 function requireSendable(document: DocumentDetail): void {
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'A draft cannot be sent: issue it first.');
   if (document.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again (or restore it) before sending it.');
-  if (!(SENDABLE[document.type] ?? []).includes(document.status) || document.renderedPdfFileId === null) {
+  if (!(SENDABLE[document.type] ?? []).includes(document.status)) {
     throw new InvoicingError('wrong_status', `A ${document.type} that is ${document.status} cannot be sent.`);
   }
+  // An invoice taken over from another system may come without its original PDF: there is nothing to attach.
+  if (document.renderedPdfFileId === null) throw new InvoicingError('file_not_found', 'This document has no stored PDF to send.');
 }
 
 function warning(messageKey: string, path: string, de: string, en: string): IssueOutput {
   return { id: `${messageKey}@${path}`, severity: 'warning', path, messageKey, message: { 'de-AT': de, en }, source: null };
 }
 
-function sendWarnings(document: DocumentDetail, contact: ContactRecord, today: string): IssueOutput[] {
+function sendWarnings(document: DocumentDetail, contact: ContactRecord | undefined, today: string): IssueOutput[] {
   const warnings: IssueOutput[] = [];
-  if (document.type !== 'estimate' && !contact.eInvoiceConsent) {
+  if (document.type !== 'estimate' && contact?.eInvoiceConsent !== true) {
     warnings.push(
       warning(
         'einvoice_consent_missing',
@@ -163,7 +165,8 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
   async function prepare(context: HandlerContext, documentId: string) {
     const document = await requireDocument(context, documentId);
     requireSendable(document);
-    const contact = await requireContact(context, document.contactId, { allowArchived: true });
+    // An invoice imported from another system may have no contact: the address as printed is on the PDF, the person types the recipient.
+    const contact = document.contactId === null ? undefined : await requireContact(context, document.contactId, { allowArchived: true });
     const file = await context.tx.get(DOCUMENT_STORE).getFile(document.id);
     if (file === undefined) throw new InvoicingError('file_not_found', 'This document has no issued file.');
     const warnings = sendWarnings(document, contact, todayOf(context));
@@ -176,7 +179,7 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
       currency: document.currency,
       dueDate: document.dueDate,
       validUntil: document.validUntil,
-      organizationName: document.organizationSnapshot?.legalName ?? '',
+      organizationName: document.organizationSnapshot?.legalName ?? (await profileOf(context))?.legalName ?? '',
     });
     return { document, contact, file, warnings, ...text };
   }
@@ -271,7 +274,7 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
       handler: async (input, context) => {
         const prepared = await prepare(context, input.id);
         return {
-          to: prepared.contact.email === null || prepared.contact.email.trim() === '' ? [] : [prepared.contact.email.trim()],
+          to: prepared.contact?.email == null || prepared.contact.email.trim() === '' ? [] : [prepared.contact.email.trim()],
           subject: prepared.subject,
           body: prepared.body,
           attachmentName: prepared.file.originalName,

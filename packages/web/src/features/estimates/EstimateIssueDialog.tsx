@@ -29,7 +29,7 @@ export function EstimateIssueDialog({
 }) {
   const { t, money, date, locale, percentBp } = useI18n();
   const titleId = useId();
-  const contact = useQuery(commandQuery('contact.get', { id: doc.contactId }, 30_000));
+  const contact = useQuery(commandQuery('contact.get', { id: doc.contactId ?? '' }, 30_000));
   const issue = useMutation({
     mutationFn: () => callCommand('estimate.issue', { id: doc.id, acknowledgedWarnings: [...acknowledged] }),
     onSuccess: onIssued,

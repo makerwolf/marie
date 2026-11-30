@@ -26,6 +26,8 @@ import type {
   PolicyChange,
   ReopenEpisode,
   RevisionRecord,
+  ImportedInvoiceInput,
+  InvoiceNumberHit,
   IssuableType,
   NumberSequence,
   LogoFile,
@@ -214,6 +216,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         ...header,
         id: id(),
         status: 'draft',
+        origin: 'marie',
+        buyerAddress: null,
         number: null,
         netTotal: totals.net,
         taxTotal: totals.tax,
@@ -301,8 +305,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.to !== undefined && record.issueDate > filter.to) continue;
         if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
         if (words.length > 0) {
-          const contactName = record.contactSnapshot?.name ?? contactRows.get(record.contactId)?.name ?? '';
-          const texts = [record.number ?? '', contactName, ...stored.lines.map((line) => line.description)].map((text) => text.toLowerCase());
+          const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map((text) => text.toLowerCase());
           if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
         }
         rows.push({ ...record, status, revision: stored.revisions.length, paidAmount: paidOf(payments) });
@@ -346,6 +350,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (sequence === undefined) throw new InvoicingError('number_sequence_invalid', 'The sequence does not exist yet.');
       const { value, year } = nextOf(sequence, issueDate);
       const number = formatNumber(sequence.pattern, value, year);
+      if ([...documentRows.values()].some((stored) => stored.record.type === scope && stored.record.number === number)) {
+        throw new InvoicingError('number_conflict', `The number ${number} exists already (an invoice of another system has it); set the next value of the sequence above it (number_sequence.set).`);
+      }
       sequenceRows.set(scope, { ...sequence, issued: [...sequence.issued, { year, value }], nextValue: value + 1, lastYear: year });
       return { sequenceId: sequence.id, number, value, year };
     },
@@ -408,6 +415,89 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         file: { id: fileId, ...input.pdf },
       });
       return detail(stored);
+    },
+
+    async importIssued(input: ImportedInvoiceInput) {
+      if (input.contactId !== null && !contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
+      if ([...documentRows.values()].some((stored) => stored.record.type === 'invoice' && stored.record.number === input.number)) {
+        throw new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
+      }
+      // the same bytes are held by one file only
+      const shared = input.pdf !== null && [...documentRows.values()].some((stored) => stored.file?.sha256 === input.pdf?.sha256);
+      const fileId = input.pdf === null || shared ? null : id();
+      const file = fileId === null || input.pdf === null ? undefined : { id: fileId, ...input.pdf };
+      const stamp = now().toISOString();
+      const record: DocumentRecord = {
+        id: id(),
+        type: 'invoice',
+        status: 'issued',
+        number: input.number,
+        origin: 'import',
+        contactId: input.contactId,
+        buyerAddress: input.buyerAddress,
+        issueDate: input.issueDate,
+        serviceFrom: input.serviceFrom,
+        serviceTo: input.serviceTo,
+        dueDate: input.dueDate,
+        validUntil: null,
+        currency: input.currency,
+        language: input.language,
+        priceMode: 'net',
+        headerText: input.headerText,
+        footerText: input.footerText,
+        paymentTerms: null,
+        netTotal: input.totals.net,
+        taxTotal: input.totals.tax,
+        grossTotal: input.totals.gross,
+        totals: input.totals,
+        organizationSnapshot: null,
+        contactSnapshot: null,
+        taxProfileSnapshot: null,
+        legalNotes: null,
+        rendering: null,
+        acknowledgedWarnings: null,
+        renderedPdfFileId: fileId,
+        contentHash: file?.sha256 ?? null,
+        issuedAt: stamp,
+        issuedBy: actor,
+        revision: file === undefined ? 0 : 1,
+        createdAt: stamp,
+        createdBy: actor,
+      };
+      const stored: StoredDocument = { record, lines: [...input.lines], payments: [], file, revisions: [], episodes: [] };
+      if (file !== undefined) {
+        stored.revisions.push({
+          record: {
+            revision: 1,
+            number: input.number,
+            issueDate: input.issueDate,
+            grossTotal: input.totals.gross,
+            pdfFileId: file.id,
+            structuredFileId: null,
+            contentHash: file.sha256,
+            issuedAt: stamp,
+            issuedBy: actor,
+            supersededAt: null,
+            supersededBy: null,
+            supersededByRevision: null,
+            supersedeReason: null,
+            supersedePolicy: null,
+            leftMarie: null,
+          },
+          frozen: { record: { ...record }, lines: [...input.lines] },
+          file,
+        });
+      }
+      documentRows.set(record.id, stored);
+      return detail(stored);
+    },
+
+    async invoicesByNumber(numbers) {
+      const hits: InvoiceNumberHit[] = [];
+      for (const stored of documentRows.values()) {
+        if (stored.record.type === 'invoice' && stored.record.number !== null && numbers.includes(stored.record.number)) hits.push({ id: stored.record.id, number: stored.record.number, origin: stored.record.origin });
+      }
+      return hits.sort((a, b) => (a.number < b.number ? -1 : 1));
     },
 
     currentPolicy: async () => policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY,
