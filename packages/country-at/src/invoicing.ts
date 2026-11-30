@@ -7,6 +7,7 @@
 import type {
   IdentifierCheck,
   IdentifierKind,
+  AdvanceFinalSupport,
   InvoiceContext,
   InvoiceFacts,
   InvoiceIssue,
@@ -78,6 +79,7 @@ const SRC = {
   placeOfService: ustg('§ 3a Abs 6 UStG ("wird vorbehaltlich der Abs. 8 bis 16 und Art. 3a an dem Ort ausgeführt, von dem aus der Empfänger sein Unternehmen betreibt")', '3a'),
   retention: ustg('§ 11 Abs 2 UStG ("eine Durchschrift oder Abschrift anzufertigen und sieben Jahre aufzubewahren"); § 132 Abs 1 BAO (Frist läuft "vom Schluß des Kalenderjahres")'),
   rates: ustg('§ 10 Abs 1 UStG ("Die Steuer beträgt für jeden steuerpflichtigen Umsatz 20% der Bemessungsgrundlage"); ermäßigte Sätze: Abs 1a, 2, 3', '10'),
+  advanceInvoice: ustg('§ 11 Abs 1 Z 4 UStG; UStR 2000 Rz 1523, 1524, 1526 (secondary page, not read at the source: ADR-0023 section "What the sources say"); nothing reviewed by a tax advisor'),
   electronic: ustg('§ 11 Abs 2 UStG ("Als Rechnung gilt auch eine elektronische Rechnung, sofern der Empfänger dieser Art der Rechnungsausstellung zustimmt.")'),
 } as const;
 
@@ -194,6 +196,17 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
       add('error', `lines[${index}].tax`, 'tax_shown_reverse_charge', text('Bei Steuerschuld des Leistungsempfängers darf keine Umsatzsteuer ausgewiesen werden.', 'No VAT may be shown when the recipient is liable.'), SRC.recipientLiable);
     }
   });
+  const advance = document.kind === 'advance';
+  if (advance && document.expectedSupply === undefined) {
+    add('error', 'expectedSupply', 'advance_supply_missing', text('Die Anzahlungsrechnung nennt weder den voraussichtlichen Leistungszeitpunkt noch, dass keiner vereinbart ist.', 'The advance invoice names neither the expected time of supply nor that none is agreed.'), SRC.advanceInvoice);
+  }
+  if (document.kind === 'final') {
+    for (const named of document.advances ?? []) {
+      if (named.receivedGross === 0) {
+        add('warning', `advance:${named.number}`, 'advance_not_paid', text(`Auf die Anzahlungsrechnung ${named.number} ist nichts eingegangen; sie wird mit der Schlussrechnung abgeschlossen, ohne dass etwas abgezogen wird.`, `Nothing was received on advance invoice ${named.number}; the final invoice settles it and takes nothing off.`), SRC.advanceInvoice);
+      }
+    }
+  }
   if (document.serviceFrom === undefined || document.serviceTo === undefined) {
     add('error', 'service', 'service_date_missing', text('Leistungsdatum oder Leistungszeitraum fehlt.', 'The date or period of the supply is missing.'), SRC.serviceDate);
   } else if (document.serviceTo < document.serviceFrom) {
@@ -231,7 +244,7 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
   }
 
   // Deadlines (informational; the document may be a late issue by choice).
-  if (document.issueDate !== undefined && document.serviceTo !== undefined) {
+  if (!advance && document.issueDate !== undefined && document.serviceTo !== undefined) {
     if (euCase && document.issueDate > fifteenthOfNextMonth(document.serviceTo)) {
       add('warning', 'issueDate', 'late_eu_invoice', text('Rechnungen über Leistungen im übrigen Gemeinschaftsgebiet sind spätestens am 15. des Folgemonats auszustellen.', 'Invoices for supplies in other member states are due by the 15th of the following month.'), SRC.deadlineEu);
     } else if (!euCase && document.issueDate > addMonthsEnd(document.serviceTo, 6)) {
@@ -416,6 +429,14 @@ const LABELS_DE: InvoiceLabelTable = {
   priceNet: 'Preise netto',
   priceGross: 'Preise brutto',
   issuedAs: 'Ausgestellt als',
+  'title.advance': 'Anzahlungsrechnung',
+  'title.final': 'Schlussrechnung',
+  expectedSupply: 'Voraussichtliche Leistung',
+  noSupplyTimeAgreed: 'Ein Zeitpunkt der Leistung ist nicht vereinbart.',
+  deductionsHeading: 'Abzug erhaltener Anzahlungen',
+  advanceInvoice: 'Anzahlungsrechnung',
+  deductedTotal: 'Abzüglich erhaltener Anzahlungen (brutto)',
+  amountDue: 'Noch zu zahlen',
 };
 
 const LABELS_EN: InvoiceLabelTable = {
@@ -472,13 +493,35 @@ const LABELS_EN: InvoiceLabelTable = {
   priceNet: 'Prices net',
   priceGross: 'Prices gross',
   issuedAs: 'Issued as',
+  'title.advance': 'Advance invoice',
+  'title.final': 'Final invoice',
+  expectedSupply: 'Expected supply',
+  noSupplyTimeAgreed: 'No time of supply has been agreed.',
+  deductionsHeading: 'Deduction of advance payments received',
+  advanceInvoice: 'Advance invoice',
+  deductedTotal: 'Less advance payments received (gross)',
+  amountDue: 'Amount due',
 };
 
 export function invoiceLabels(locale: string): InvoiceLabelTable {
   return locale === 'en' ? LABELS_EN : LABELS_DE;
 }
 
+/** Advance and final invoices (ADR-0023): written for taxation by received payments only; for taxation by agreed consideration the module refuses until that case is researched. */
+export function advanceFinalSupport(context: InvoiceContext): AdvanceFinalSupport {
+  assertKnown(context.on);
+  if (context.vatBasis === 'cash') return { supported: true };
+  return {
+    supported: false,
+    reason: text(
+      'Anzahlungs- und Schlussrechnungen sind für die Besteuerung nach vereinnahmten Entgelten vorgesehen; für die Besteuerung nach vereinbarten Entgelten ist der Fall noch nicht untersucht (ADR-0023).',
+      'Advance and final invoices are written for taxation by received payments; for taxation by agreed consideration the case has not been researched yet (ADR-0023).',
+    ),
+  };
+}
+
 export const invoiceRules = {
+  advanceFinalSupport,
   defaultIncomeAccount: (_schemeKey: string, kind: SupplyKind): string | undefined => (kind === 'service' ? 'AT:ea.revenue_services' : undefined),
   validate: validateInvoice,
   requiredNotes: notesFor,

@@ -45,6 +45,32 @@ export interface PrintableRateTotal {
   readonly tax: number;
 }
 
+/**
+ * What an advance invoice and a final invoice say beyond an ordinary invoice (ADR-0023). Everything the layout needs is here as numbers and dates; the words
+ * are in `labels`. Amounts are minor units.
+ */
+export interface PrintableAdvanceFinal {
+  readonly kind: 'advance' | 'final';
+  /** Advance invoice: `dated` (the service period is what is expected) or `none_agreed` (no time of supply is agreed). */
+  readonly expectedSupply?: 'dated' | 'none_agreed' | undefined;
+  /** Final invoice: one entry per advance invoice named, in the order of the list; `byRate` is empty when nothing was received on it. */
+  readonly deductions: readonly PrintableDeduction[];
+  readonly deductedNet: number;
+  readonly deductedTax: number;
+  readonly deductedGross: number;
+  /** The gross total less the deductions: what the recipient still owes, before payments of the final invoice itself. */
+  readonly amountDue: number;
+}
+
+export interface PrintableDeduction {
+  readonly number: string;
+  readonly issueDate: IsoDate;
+  readonly byRate: readonly PrintableRateTotal[];
+  readonly net: number;
+  readonly tax: number;
+  readonly gross: number;
+}
+
 export interface PrintableInvoice {
   /** Resolved heading, e.g. `Rechnung`. */
   readonly title: string;
@@ -63,6 +89,10 @@ export interface PrintableInvoice {
   readonly kind?: 'estimate' | undefined;
   /** An estimate's last day of validity. */
   readonly validUntil?: IsoDate | undefined;
+  /** The date of supply is not printed (an advance invoice with no agreed time of supply). */
+  readonly hideServiceDate?: boolean | undefined;
+  /** Advance and final invoices (ADR-0023); absent on every other document. */
+  readonly advanceFinal?: PrintableAdvanceFinal | undefined;
   readonly seller: PrintableSeller;
   readonly buyer: PrintableParty;
   /** E.g. `Storno zu Rechnung 2026-0001 vom 10.05.2026`. */

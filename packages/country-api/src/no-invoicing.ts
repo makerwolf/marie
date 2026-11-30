@@ -13,6 +13,7 @@ export const NO_INVOICING: Pick<CountryModule, 'invoiceRules' | 'identifiers' | 
     validate: () => unsupported('invoice rules'),
     requiredNotes: () => unsupported('invoice rules'),
     simplified: () => unsupported('invoice rules'),
+    advanceFinalSupport: () => ({ supported: false, reason: { en: 'This country module does not support advance and final invoices.' } }),
     numbering: () => unsupported('invoice rules'),
     defaultIncomeAccount: () => undefined,
   },

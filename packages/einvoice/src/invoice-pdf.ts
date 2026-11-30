@@ -200,7 +200,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (estimate) {
     if (invoice.validUntil !== undefined) facts.push([label(labels, 'validUntil'), formatDateText(invoice.validUntil, locale)]);
   } else {
-    facts.push(
+    if (invoice.hideServiceDate !== true) facts.push(
       invoice.serviceFrom === invoice.serviceTo
         ? [label(labels, 'serviceDate'), formatDateText(invoice.serviceTo, locale)]
         : [label(labels, 'servicePeriod'), `${formatDateText(invoice.serviceFrom, locale)} – ${formatDateText(invoice.serviceTo, locale)}`],
