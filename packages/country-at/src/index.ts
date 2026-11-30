@@ -299,6 +299,23 @@ const taxCodes: readonly TaxCode[] = [
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 11 Abs 1a UStG', `${USTG_URL('3a')} ; ${USTG_URL('11')}`),
   },
+  {
+    // Service whose place of supply is in a third country: to a business there (§ 3a Abs 6 makes no difference between
+    // the rest of the EU and a third country), or the grant of rights under copyright law to a non-business there
+    // (§ 3a Abs 14 Z 1). Not taxable in Austria, in no U 30 line (U 1a note 3) and not in the recapitulative statement
+    // (Art. 21 Abs 3 BMR names the rest of the EU only). § 11 Abs 1a asks for no note here. OPEN: any other service to a
+    // non-business in a third country is taxable in Austria (§ 3a Abs 7): this code must not be used for it, and nothing
+    // checks that. It has no EN 16931 category yet (O was not checked against the rules), so an invoice issued with it is
+    // a plain PDF; the rules for issuing (invoicing.ts) do not resolve to it. Read at RIS in the versions of 2025-01-01,
+    // 2025-06-01 and 2026-11-30 on 2026-11-30. Not reviewed by a tax advisor.
+    key: 'AT:vat.out_of_scope.third_country_service',
+    labels: { 'de-AT': 'Nicht steuerbar – Drittlandsleistung', en: 'Outside the scope – third-country service' },
+    direction: 'output',
+    category: 'outside_scope',
+    rate: 0,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 3a Abs 6 UStG; § 3a Abs 14 Z 1 UStG; U 1a Anm. 3', USTG_URL('3a')),
+  },
 ];
 
 const monitors: readonly ThresholdMonitor[] = [
@@ -609,6 +626,15 @@ const fixtures: readonly ConformanceFixture[] = [
     name: 'a service to an EU business is not taxable in Austria and appears in no U 30 line',
     on: '2026-03-15',
     taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service',
+    expectLines: [],
+    expectInputDeductible: true,
+    source: u1aNote('3'),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'a service with its place of supply in a third country is not taxable in Austria and appears in no U 30 line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.out_of_scope.third_country_service',
     expectLines: [],
     expectInputDeductible: true,
     source: u1aNote('3'),
