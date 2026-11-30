@@ -31,7 +31,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0020](0020-bank-statements-and-matching.md) | Bank statements by file import, and matching them to invoices and receipts | Accepted |
 | [0021](0021-tax-period-of-corrections.md) | The tax period of corrections: change of the consideration or error | Accepted |
 | [0022](0022-open-years-from-another-system.md) | Years from another system come in closed or open; bank data and a sealed export come with them | Accepted |
-| [0023](0023-advance-and-final-invoices.md) | Advance invoices and final invoices | Proposed |
+| [0023](0023-advance-and-final-invoices.md) | Advance invoices and final invoices | Accepted |
 
 ## Template
 

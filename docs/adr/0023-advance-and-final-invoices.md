@@ -1,10 +1,10 @@
 # ADR-0023: Advance invoices and final invoices
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
-- Decided by: waiting for the project owner (drafted by the main session)
+- Decided by: project owner (drafted by the main session)
 
-Nothing here is built. Nothing here was reviewed by a tax advisor.
+Nothing here was reviewed by a tax advisor.
 
 ## Context
 
@@ -121,8 +121,9 @@ invoice is posted, whatever the invoice is for.
 ### 4. An advance invoice that is not paid in full when the final invoice is issued
 
 - The final invoice deducts what was received, which may be nothing.
-- The named advance invoice is then settled: a state of its own
-  (`settled`), reached only through the link of an issued final invoice.
+- Every advance invoice that an issued final invoice names is settled, paid
+  in full or not: a state of its own (`settled`), reached only through the
+  link of an issued final invoice.
   Nothing is open on it any more, no further payment can be recorded on it,
   and a bank transaction that names its number is suggested for the final
   invoice.

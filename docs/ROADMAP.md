@@ -122,7 +122,7 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   ([notes](spikes/0029-logo-mail-notes.md)). Refunds to customers in the
   period of the refund, and cancelling a fully refunded invoice
   ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Open: deposit and
-  final invoices (proposed, not built:
+  final invoices (decided, not built:
   [ADR-0023](adr/0023-advance-and-final-invoices.md))
 
 ### E – Estimates
