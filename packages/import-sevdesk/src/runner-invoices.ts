@@ -60,6 +60,15 @@ export function servicePeriodOf(invoice: PlannedOpenInvoice): { from: string; to
 
 /** The dates a booking of this invoice takes its tax codes from: its own date, the end of the service, each payment and the date that selects the rate. */
 function datesOf(invoice: PlannedOpenInvoice, ports: OpenPartPorts): string[] | null {
+  // dated before the range of the country (`rateFromSource`, ADR-0022, section 3): only the payments count, the dates of the document are never asked about
+  if (invoice.rateFromSource === true) {
+    if (invoice.payments.length === 0) return null;
+    try {
+      return [...new Set(invoice.payments.flatMap((payment) => [payment.date, ports.country.rateDate({ paymentDate: payment.date })]))];
+    } catch {
+      return null;
+    }
+  }
   const supply = servicePeriodOf(invoice).to;
   const dates = new Set<string>([invoice.invoiceDate, supply]);
   try {
@@ -239,6 +248,8 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
           totals: { net: invoice.netTotal, tax: invoice.taxTotal, gross: invoice.grossTotal },
           relatesTo: invoice.relatesTo,
           ...(invoice.sourceType === 'advance' && { importedAs: 'advance_invoice' }),
+          // the tax codes of the payment date, not of the supply (which lies before what the country module knows)
+          ...(invoice.rateFromSource === true && { rateDate: (invoice.payments[0] as { date: string }).date }),
           ...(pdf !== undefined && { pdfBase64: pdf }),
         });
       } catch (error) {
@@ -390,7 +401,7 @@ async function bookPayments(
       // received in cash: recorded on the cash account on the payment date, no bank transaction; the amount is checked as for a bank payment
       let recorded: Output;
       try {
-        recorded = await ports.call('invoice.record_payment', { id, paymentDate: payment.date, amount: payment.amount, account: 'cash' });
+        recorded = await ports.call('invoice.record_payment', { id, paymentDate: payment.date, amount: payment.amount, account: 'cash', ...(invoice.rateFromSource === true && { rateByPaymentDate: true }) });
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
         refuse(error.code);
@@ -425,7 +436,7 @@ async function bookPayments(
     }
     let matched: Output;
     try {
-      matched = await ports.call('bank_transaction.match', { id: transactionId, target: { invoiceId: id, amount: payment.amount }, paymentDate: payment.date });
+      matched = await ports.call('bank_transaction.match', { id: transactionId, target: { invoiceId: id, amount: payment.amount, ...(invoice.rateFromSource === true && { rateByPaymentDate: true }) }, paymentDate: payment.date });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       refuse(error.code);

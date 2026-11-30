@@ -196,6 +196,12 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
   readonly relatesTo: string;
   /** Empty for `unpaid`; the one payment for `paid`. */
   readonly payments: readonly PlannedOpenPayment[];
+  /**
+   * The document is dated before the range of the country module and was paid in an open year (ADR-0022, section 3): the rate is the one the
+   * old system booked, the tax codes are those of the payment date, and the booking is asked for by payment date (`rateByPaymentDate`). Flagged
+   * `open_document_before_knowledge`. Absent otherwise.
+   */
+  readonly rateFromSource?: boolean;
 }
 
 /**
@@ -249,6 +255,8 @@ export interface PlannedOpenInvoice {
   readonly payments: readonly PlannedOpenPayment[];
   /** The sum of the payments, minor units. */
   readonly paidTotal: number;
+  /** As for `PlannedOpenReceipt`: dated before the range of the country module, paid in full in open years, the rate is the one of the old system. Absent otherwise. */
+  readonly rateFromSource?: boolean;
 }
 
 /** What the plan for the issued invoices of an open year comes to (counts only). */

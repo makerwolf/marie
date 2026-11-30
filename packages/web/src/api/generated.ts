@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f993a8dd61f04e91";
+export const GENERATED_COMMANDS_VERSION = "8ded71e902422d70";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -858,8 +858,12 @@ export interface CommandTypes {
         invoiceId: string;
         /** Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice. */
         amount?: number;
+        /** Select the tax codes by the payment date alone (no supply date): for an invoice imported from another system whose own date lies before what the country module knows. Refused for any other invoice. */
+        rateByPaymentDate?: true;
       } | {
         receiptId: string;
+        /** Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt. */
+        rateByPaymentDate?: true;
       } | {
         entryId: string;
         /** Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet. */
@@ -4697,6 +4701,7 @@ export interface CommandTypes {
       relatesTo: string;
       pdfBase64?: string;
       importedAs?: "advance_invoice";
+      rateDate?: string;
     };
     output: {
       id: string;
@@ -4971,6 +4976,8 @@ export interface CommandTypes {
       account: "bank" | "cash";
       /** Which bank account received the money, when there is more than one; only with account "bank". Without it: the account with the system role bank. */
       bankAccountId?: string;
+      /** Select the tax codes by the payment date alone (no supply date): for an invoice imported from another system whose own date lies before what the country module knows. Refused for any other invoice. */
+      rateByPaymentDate?: true;
     };
     output: {
       document: {
@@ -6328,6 +6335,8 @@ export interface CommandTypes {
       /** Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank. */
       bankAccountId?: string;
       supplyDate?: string;
+      /** Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate. */
+      rateByPaymentDate?: true;
     };
     output: {
       receipt: {

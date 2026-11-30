@@ -12,6 +12,7 @@ import {
   invoiceCombinationKey,
   invoiceCombinations,
   parseInvoiceMapping,
+  type InvoiceMapping,
   type InvoiceMappingFile,
 } from './invoice-mapping.js';
 import { parseInvoiceNumber, summarizeNumbers, withPlannedNumbers } from './open-invoices.js';
@@ -1037,6 +1038,7 @@ describe('the knowledge range of the country', () => {
     expect(result.openInvoiceYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 7, partlyPaid: 1, paid: 1, cancelled: 1, advance: 1 });
     // 8019 is dated 2025-12-20, before what the country knows
     expect(result.openInvoiceYearPlans[0]?.notPlanned).toEqual({
+      open_document_before_knowledge_not_planned: 1,
       open_invoice_negative: 1,
       open_invoice_number_duplicate: 2,
       open_invoice_number_missing: 1,
@@ -1044,10 +1046,10 @@ describe('the knowledge range of the country', () => {
       open_invoice_payment_opposite: 1,
       open_invoice_payment_unresolved: 2,
       open_invoice_zero_total: 1,
-      open_year_outside_knowledge: 1,
     });
-    expect(count(result, 'open_year_outside_knowledge', 'invoice')).toBe(1);
-    expect(count(result, 'open_year_outside_knowledge', 'year')).toBe(0);
+    // dated before the range and not paid: the reason of the document, not the one of a year
+    expect(count(result, 'open_document_before_knowledge_not_planned', 'invoice')).toBe(1);
+    expect(count(result, 'open_year_outside_knowledge')).toBe(0);
   });
 
   it('flags every open year the country does not answer for, also when the range covers one of two', () => {
@@ -1069,6 +1071,76 @@ describe('the knowledge range of the country', () => {
   });
 });
 
+describe('an invoice dated before the range, paid in an open year (ADR-0022, section 3)', () => {
+  const paidOld = (b: ExportBuilder): void => {
+    b.invoice({ id: 1, date: '2025-12-20', positions: [ONE] });
+    b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 12000, date: '2026-03-10' });
+  };
+  /** A mapping made by hand: the same code for every combination. */
+  const mappingWith = (plan: ImportPlan, taxCodeKey: string, country = toy()): InvoiceMapping => ({
+    targets: new Map(invoiceCombinations(plan, country).map((c) => [invoiceCombinationKey(c.taxType, c.taxSetId, c.smallSettlement, c.rateBp), { category: 'XX:sales', taxCodeKey }])),
+  });
+
+  it('is planned in the year of its payment, marked and flagged; its combination is looked at on the payment date', () => {
+    const plan = single(paidOld);
+    expect(invoiceCombinations(plan, toy())).toMatchObject([{ firstDate: '2026-03-10', lastDate: '2026-03-10' }]);
+    const result = applied(plan);
+    expect(result.openInvoices).toHaveLength(1);
+    expect(result.openInvoices[0]).toMatchObject({ sourceId: '1', state: 'paid', invoiceDate: '2025-12-20', rateFromSource: true });
+    expect(count(result, 'open_document_before_knowledge', 'invoice')).toBe(1);
+    expect(result.openInvoiceYearPlans[0]).toMatchObject({ paid: 1, notPlanned: {} });
+    // a code that is not valid on the payment date is refused by the mapping
+    const country = toy();
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['taxCodeKey'] = 'XX:late')))).toEqual({ invoice_mapping_tax_code_invalid: 1 });
+    // an invoice inside the range is not marked
+    expect(applied(single((b) => b.invoice({ id: 2, date: '2026-02-10', status: '200', positions: [ONE] }))).openInvoices[0]?.rateFromSource).toBeUndefined();
+  });
+
+  it('is not planned unpaid, partly paid, or paid on or after the cut-over (reason of the document); an advance invoice keeps the reason of the range', () => {
+    const unpaid = applied(single((b) => b.invoice({ id: 1, date: '2025-12-20', status: '200', positions: [ONE] })));
+    expect(only(unpaid)).toEqual({ planned: [], left: { open_document_before_knowledge_not_planned: 1 } });
+    const part = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2025-12-20', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 6000, date: '2026-03-10' });
+      }),
+    );
+    expect(only(part)).toEqual({ planned: [], left: { open_document_before_knowledge_not_planned: 1 } });
+    const later = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2025-12-20', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 411, amount: 12000, date: '2026-12-10' });
+      }),
+    );
+    expect(only(later)).toEqual({ planned: [], left: { open_document_before_knowledge_not_planned: 1 } });
+    expect(count(later, 'open_document_before_knowledge_not_planned', 'invoice')).toBe(1);
+    const advance = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2025-12-20', type: 'AR', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 12000, date: '2026-03-10' });
+      }),
+    );
+    expect(only(advance)).toEqual({ planned: [], left: { open_year_outside_knowledge: 1 } });
+  });
+
+  it('is not planned when the code is not valid on the payment date, does not fit the rate, or is missing from the mapping', () => {
+    const plan = single(paidOld);
+    const country = toy();
+    expect(only(applyInvoiceMapping(plan, mappingWith(plan, 'XX:late'), country))).toEqual({ planned: [], left: { open_document_before_knowledge_not_planned: 1 } });
+    expect(only(applyInvoiceMapping(plan, mappingWith(plan, 'XX:outred'), country))).toEqual({ planned: [], left: { open_document_before_knowledge_not_planned: 1 } });
+    expect(only(applyInvoiceMapping(plan, mappingWith(plan, 'XX:in'), country)).left).toEqual({ open_document_before_knowledge_not_planned: 1 });
+    expect(only(applyInvoiceMapping(plan, { targets: new Map() }, country)).left).toEqual({ open_document_before_knowledge_not_planned: 1 });
+  });
+
+  it('is not planned with a reverse-charge code: the tax arose in the month of the supply', () => {
+    const plan = single(paidOld);
+    const result = applyInvoiceMapping(plan, mappingWith(plan, 'XX:rc'), toy());
+    expect(only(result)).toEqual({ planned: [], left: { open_document_before_knowledge_tax_at_supply: 1 } });
+    expect(count(result, 'open_document_before_knowledge_tax_at_supply', 'invoice')).toBe(1);
+    expect(count(result, 'open_document_before_knowledge')).toBe(0);
+  });
+});
+
 describe('the report and the totals', () => {
   const plan0 = withBank(planOf(story()));
   const country = toy();
@@ -1080,7 +1152,7 @@ describe('the report and the totals', () => {
     expect(report.planned.openInvoiceTotals).toEqual({ contacts: 2, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: 1 });
     const text = formatReport(report);
     expect(text).toContain('plan for open invoices (planned, nothing is written):');
-    expect(text).toMatch(/^ {4}2026: 10 invoices planned \(7 unpaid, 1 partly paid, 1 paid, 1 cancelled; 1 advance invoices among them\), 2 contacts; not planned: open_invoice_negative 1, /m);
+    expect(text).toMatch(/^ {4}2026: 10 invoices planned \(7 unpaid, 1 partly paid, 1 paid, 1 cancelled; 1 advance invoices among them\), 2 contacts; not planned: open_document_before_knowledge_not_planned 1, open_invoice_negative 1, /m);
     // the cancellation invoice 8005 is planned with 8004: it is not left for later
     expect(text).not.toContain('open_invoice_cancellation [flagged]');
     expect(text).toContain('open_invoice_advance [flagged] invoice: 1');

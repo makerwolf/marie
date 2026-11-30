@@ -202,6 +202,12 @@ export interface BookReceiptInput {
   readonly paymentAccount: 'bank' | 'cash' | 'private';
   readonly bankAccountId?: string | undefined;
   readonly supplyDate?: string | undefined;
+  /**
+   * The payment date alone selects the tax codes (the module's rate date without a supply date); the date of the document and the end of its
+   * service period are not used for it. Only for a receipt of origin `import` (a document of another system, dated before what the country module
+   * knows, whose rate is the one the other system booked): any other receipt is refused. Not together with `supplyDate`.
+   */
+  readonly rateByPaymentDate?: boolean | undefined;
 }
 
 /** A booking worked out but not stored: what `receipt.book` would make of a ready receipt. */
@@ -228,7 +234,11 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   if (errors.length > 0) throw new ReceiptError('not_ready', `The receipt cannot be booked: ${errors.map((check) => check.message).join(' ')}`);
 
   const sign = receipt.kind === 'credit_note' ? -1 : 1;
-  const supplyDate = input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? undefined;
+  if (input.rateByPaymentDate === true) {
+    if (receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'rateByPaymentDate is for a receipt that was imported from another system; the rate of any other receipt follows the date of its supply.');
+    if (input.supplyDate !== undefined) throw new ReceiptError('invalid_input', 'Give either supplyDate or rateByPaymentDate, not both.');
+  }
+  const supplyDate = input.rateByPaymentDate === true ? undefined : (input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   // Data, not interface text: supplier and document number as they are on the document (the entry's source type says it came from a
   // receipt; the screens put that in the user's language). Without both, the name of the file.
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
@@ -563,6 +573,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         paymentAccount: z.enum(['bank', 'cash', 'private']).describe('Where the money came from (a credit note: where it went).'),
         bankAccountId: id.optional().describe('Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank.'),
         supplyDate: isoDate.optional(),
+        rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate.'),
       }),
       output: z.object({
         receipt: receiptDetailOutput,

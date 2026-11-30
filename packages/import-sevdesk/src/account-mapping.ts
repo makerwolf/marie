@@ -142,10 +142,74 @@ export function insideYears(plan: ImportPlan, country: OpenYearCountry): Set<num
   return new Set(plan.openYears.filter((year) => answers(country, yearSpan(plan, year).from, yearSpan(plan, year).to)));
 }
 
-/** The candidates the mapping is about: not held back whatever the mapping says, in a year and on a date the country answers for. */
-function plannable(plan: ImportPlan, country: OpenYearCountry): OpenCandidate[] {
+/** A document dated before the range the country answers for (its own date is never asked about). */
+export const beforeKnowledge = (country: OpenYearCountry, date: string): boolean => date < country.knowledgeFrom;
+
+/**
+ * The payment dates of a document dated before the range of the country (ADR-0022, section 3), when every one of them lies in an open year
+ * the country answers for in full; `null` when it has no payment or one of them lies elsewhere. The caller decides whether the payments cover
+ * the document.
+ */
+export function paymentDatesInside(plan: ImportPlan, country: OpenYearCountry, payments: readonly { readonly date: string }[]): string[] | null {
+  if (payments.length === 0) return null;
   const inside = insideYears(plan, country);
-  return plan.openCandidates.filter((candidate) => candidate.hold === null && inside.has(candidate.planYear) && answers(country, candidate.issueDate, candidate.issueDate));
+  const dates = payments.map((payment) => payment.date);
+  return dates.every((date) => inside.has(Number(date.slice(0, 4))) && answers(country, date, date)) ? dates : null;
+}
+
+/** Why a document dated before the range has its tax codes refused (codes only). */
+export type BeforeKnowledgeVerdict = 'open_document_before_knowledge_not_planned' | 'open_document_before_knowledge_tax_at_supply';
+
+/**
+ * The check of the tax codes of a document dated before the range of the country: on every payment date the code of every line is valid
+ * for the direction and fits the rate of the source; a code of the reverse-charge or intra-Community kind never does (the tax arose in the
+ * month of the supply, not of the payment). `null`: the document may be planned. A line without a target (the mapping has no code for its
+ * combination) is not planned.
+ */
+export function beforeKnowledgeVerdict(
+  dates: readonly string[],
+  lines: readonly { readonly taxCodeKey: string | undefined; readonly rateBp: number; readonly tax: number }[],
+  direction: 'input' | 'output',
+  country: OpenYearCountry,
+): BeforeKnowledgeVerdict | null {
+  const wrong = direction === 'input' ? 'output' : 'input';
+  let notPlanned = false;
+  let atSupply = false;
+  for (const date of dates) {
+    let codes: readonly OpenYearTaxCode[];
+    try {
+      codes = country.taxCodes(date);
+    } catch {
+      return 'open_document_before_knowledge_not_planned';
+    }
+    for (const line of lines) {
+      const code = line.taxCodeKey === undefined ? undefined : codes.find((candidate) => candidate.key === line.taxCodeKey);
+      if (code === undefined || code.direction === wrong) notPlanned = true;
+      else if (code.reverseCharge) atSupply = true;
+      else if (!taxCodeFits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 })) notPlanned = true;
+    }
+  }
+  if (atSupply) return 'open_document_before_knowledge_tax_at_supply';
+  return notPlanned ? 'open_document_before_knowledge_not_planned' : null;
+}
+
+/**
+ * The candidates the mapping is about: not held back whatever the mapping says, in a year and on a date the country answers for, with the
+ * dates their tax codes are looked at on. A document dated before the range is among them when it is paid in open years the country answers
+ * for (every payment, and the payments cover the total); its dates are those of the payments, never its own.
+ */
+function plannable(plan: ImportPlan, country: OpenYearCountry): Array<{ candidate: OpenCandidate; dates: string[] }> {
+  const inside = insideYears(plan, country);
+  const found: Array<{ candidate: OpenCandidate; dates: string[] }> = [];
+  for (const candidate of plan.openCandidates) {
+    if (candidate.hold !== null || !inside.has(candidate.planYear)) continue;
+    if (answers(country, candidate.issueDate, candidate.issueDate)) found.push({ candidate, dates: [candidate.issueDate] });
+    else if (beforeKnowledge(country, candidate.issueDate)) {
+      const dates = paymentDatesInside(plan, country, candidate.payments);
+      if (dates !== null && candidate.payments.reduce((sum, payment) => sum + payment.amount, 0) === candidate.grossTotal) found.push({ candidate, dates });
+    }
+  }
+  return found;
 }
 
 /**
@@ -156,7 +220,9 @@ function plannable(plan: ImportPlan, country: OpenYearCountry): OpenCandidate[] 
  */
 export function accountCombinations(plan: ImportPlan, country: OpenYearCountry): AccountCombination[] {
   const found = new Map<string, { combination: AccountCombination }>();
-  for (const candidate of plannable(plan, country)) {
+  for (const { candidate, dates } of plannable(plan, country)) {
+    const first = [...dates].sort()[0] as string;
+    const last = [...dates].sort().at(-1) as string;
     for (const line of candidate.candidateLines) {
       const key = combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp);
       const earlier = found.get(key)?.combination;
@@ -169,8 +235,8 @@ export function accountCombinations(plan: ImportPlan, country: OpenYearCountry):
           taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
           rateBp: line.rateBp,
           positions: (earlier?.positions ?? 0) + 1,
-          firstDate: earlier === undefined || candidate.issueDate < earlier.firstDate ? candidate.issueDate : earlier.firstDate,
-          lastDate: earlier === undefined || candidate.issueDate > earlier.lastDate ? candidate.issueDate : earlier.lastDate,
+          firstDate: earlier === undefined || first < earlier.firstDate ? first : earlier.firstDate,
+          lastDate: earlier === undefined || last > earlier.lastDate ? last : earlier.lastDate,
           taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
         },
       });
@@ -467,7 +533,7 @@ function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: 
 }
 
 /** The reason codes that explain why a document of an open year is left unplanned, in the order they are looked at. */
-export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense'>;
+export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_not_planned' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense'>;
 
 /**
  * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
@@ -493,18 +559,31 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     const year = years.get(candidate.planYear) as { unpaid: number; paid: number; notPlanned: Map<string, number> };
     let reason: NotPlannedReason | null = null;
     let reasonOfYear = false;
+    const before = beforeKnowledge(country, candidate.issueDate);
+    const paymentDates = before ? paymentDatesInside(plan, country, candidate.payments) : null;
+    const paidInside = paymentDates !== null && candidate.payments.reduce((sum, payment) => sum + payment.amount, 0) === candidate.grossTotal;
     if (!inside.has(candidate.planYear)) {
       reason = 'open_year_outside_knowledge';
       reasonOfYear = true;
     } else if (candidate.hold !== null) {
       reason = candidate.hold;
-    } else if (!answers(country, candidate.issueDate, candidate.issueDate)) {
+    } else if (!answers(country, candidate.issueDate, candidate.issueDate) && !before) {
       reason = 'open_year_outside_knowledge';
+    } else if (before && !paidInside) {
+      // dated before the range: only a document paid in full in open years the country answers for can be planned (ADR-0022, section 3)
+      reason = 'open_document_before_knowledge_not_planned';
     } else if (candidate.candidateLines.some((line) => mapping.notAnExpense.has(combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)))) {
       // the whole voucher: a receipt has no part that is not an expense
       reason = 'open_receipt_not_an_expense';
     } else if (candidate.payments.length > 0 && !mapped.has(candidate.payments[0]?.checkAccountId ?? '')) {
       reason = 'open_receipt_payment_unresolved';
+    } else if (before) {
+      reason = beforeKnowledgeVerdict(
+        paymentDates as string[],
+        candidate.candidateLines.map((line) => ({ taxCodeKey: mapping.targets.get(combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp))?.taxCodeKey, rateBp: line.rateBp, tax: line.tax })),
+        'input',
+        country,
+      );
     }
     if (reason !== null) {
       year.notPlanned.set(reason, (year.notPlanned.get(reason) ?? 0) + 1);
@@ -533,7 +612,8 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments });
+    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, ...(before && { rateFromSource: true }) });
+    if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
     if (candidate.recurring) problems.add('voucher_recurring', 'voucher');

@@ -102,6 +102,18 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
+/** The toy module with a rate date that throws for a supply date outside its range (2026 on), like a real module. */
+const strictToy: CountryModule = {
+  ...toy,
+  tax: {
+    ...toy.tax,
+    rateDate: (input) => {
+      for (const date of [input.paymentDate, ...(input.supplyDate === undefined ? [] : [input.supplyDate])]) if (date < '2026-01-01') throw new OutsideKnowledgeError('XX', date, '2026-01-01', '2030-12-31');
+      return { date: input.supplyDate ?? input.paymentDate, assumed: input.supplyDate === undefined, source };
+    },
+  },
+};
+
 /** The port of the plan for open years, over the toy module; `codes` narrows what the port lists. */
 function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYearCountry {
   return {
@@ -137,6 +149,8 @@ interface Setup {
   readonly incomeCategory?: string;
   /** The chart has an account with the system role `cash`. */
   readonly cashAccount?: boolean;
+  /** The module's rate date refuses a supply date before 2026, as the Austrian one does outside its range. */
+  readonly strictSupply?: boolean;
 }
 
 async function setup(options: Setup = {}) {
@@ -201,7 +215,7 @@ async function setup(options: Setup = {}) {
       }),
   };
   const countries = new CountryRegistry();
-  countries.register(toy);
+  countries.register(options.strictSupply === true ? strictToy : toy);
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
@@ -771,5 +785,79 @@ describe('a receipt paid in cash', () => {
   it('without the mapping to the cash box the voucher is not planned, as before', async () => {
     const plan = planOf(cashExport());
     expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7008');
+  });
+});
+
+describe('a receipt dated before the range of the country, paid in an open year (ADR-0022, section 3)', () => {
+  const oldExport = (): SyntheticExport =>
+    exportOf((b) => {
+      b.transaction(340, 201, '2026-06-20', { amount: -12000 });
+      b.voucher({ id: 7040, date: '2025-12-10', positions: [{ account: 101, rate: 20, net: 10000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7040, transaction: 340, amount: 12000, date: '2026-06-20' });
+    });
+  /** A port whose rate date refuses a supply date before 2026 (as the Austrian module does) and records what it was asked. */
+  const strictPort = (asked: Array<{ paymentDate: string; supplyDate?: string }>): OpenYearCountry => ({
+    ...portOf(),
+    rateDate: (input) => {
+      asked.push(input);
+      for (const date of [input.paymentDate, ...(input.supplyDate === undefined ? [] : [input.supplyDate])]) if (date < '2026-01-01') throw new Error('outside the range');
+      return input.supplyDate ?? input.paymentDate;
+    },
+  });
+
+  it('is planned marked, applied without a supply date, booked on the payment date and posted; the receipt keeps its own date', async () => {
+    const env = await setup({ strictSupply: true });
+    const exported = oldExport();
+    const plan = planOf(exported);
+    const planned = plan.openReceipts.find((receipt) => receipt.sourceId === '7040');
+    expect(planned).toMatchObject({ state: 'paid', rateFromSource: true, issueDate: '2025-12-10' });
+    expect(plan.openReceipts.filter((receipt) => receipt.rateFromSource === true)).toHaveLength(1);
+
+    const asked: Array<{ paymentDate: string; supplyDate?: string }> = [];
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { country: strictPort(asked), wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    expect(applied.status).toBe('completed');
+    expect(applied.open?.stopped).toBe(false);
+    // the port was asked for the payment date alone, never for the date of the document
+    expect(asked.some((input) => input.paymentDate === '2026-06-20' && input.supplyDate === undefined)).toBe(true);
+    expect(asked.some((input) => input.supplyDate === '2025-12-10')).toBe(false);
+    // the booking is asked for by payment date
+    expect(calls.filter((entry) => entry.name === 'bank_transaction.match' && entry.input.target.rateByPaymentDate === true)).toHaveLength(1);
+    // flagged by the plan (the run record carries the plan's problems)
+    expect(problemsOf(plan, 'open_document_before_knowledge', 'voucher')).toBe(1);
+
+    const receipt = byNumber(await receiptsOf(env), 'RN-7040');
+    expect(receipt).toMatchObject({ status: 'booked', origin: 'import', issueDate: '2025-12-10' });
+    expect(receipt['entries']).toEqual([expect.objectContaining({ status: 'posted', entryDate: '2026-06-20' })]);
+  });
+
+  it('the booking refuses the old supply date unless it is asked for by payment date; with a supply date given too it is refused', async () => {
+    const env = await setup({ strictSupply: true });
+    const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
+    const made = await call(env, 'receipt.import_open', {
+      sourceSystem: 'sevdesk',
+      sourceKind: 'voucher',
+      sourceId: 'x1',
+      kind: 'invoice',
+      supplierName: 'Zzyzx',
+      supplierVatId: null,
+      documentNumber: 'OLD-1',
+      issueDate: '2025-12-11',
+      dueDate: null,
+      currency: 'EUR',
+      netTotal: 10000,
+      taxTotal: 2000,
+      grossTotal: 12000,
+      paymentHints: {},
+      relatesTo: '2026-06-21',
+      lines: [{ description: 'x', accountId: (accounts.find((account) => account.templateKey === 'XX:office') as { id: string }).id, taxCodeKey: 'XX:std', net: 10000, tax: 2000 }],
+    });
+    expect(made['status']).toBe('ready');
+    const ordinary = await env.executor.execute('receipt.book', { id: made['id'], paymentDate: '2026-06-21', paymentAccount: 'bank' }, context());
+    expect(ordinary).toMatchObject({ status: 'rejected' });
+    const both = await env.executor.execute('receipt.book', { id: made['id'], paymentDate: '2026-06-21', paymentAccount: 'bank', rateByPaymentDate: true, supplyDate: '2026-06-01' }, context());
+    expect(both).toMatchObject({ status: 'rejected' });
+    const byPayment = await call(env, 'receipt.book', { id: made['id'], paymentDate: '2026-06-21', paymentAccount: 'bank', rateByPaymentDate: true });
+    expect(byPayment['entry']).toMatchObject({ status: 'draft', entryDate: '2026-06-21' });
   });
 });

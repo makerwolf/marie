@@ -18,7 +18,7 @@
  * category is an income category of the template, that the tax code is one the country lists as valid for output tax on the
  * dates the combination is used on, and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
-import { answers, insideYears, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
+import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
 import { Problems, type ReasonCode } from './reasons.js';
@@ -127,10 +127,15 @@ function cancellationVerdict(candidate: OpenInvoiceCandidate, byId: ReadonlyMap<
 function classify(plan: ImportPlan, country: OpenYearCountry): Classified[] {
   const inside = insideYears(plan, country);
   const byId = new Map(plan.openInvoiceCandidates.map((candidate) => [candidate.sourceId, candidate]));
+  const paidInside = (candidate: OpenInvoiceCandidate): boolean => paymentDatesInside(plan, country, candidate.payments) !== null && candidate.payments.reduce((sum, payment) => sum + payment.amount, 0) >= candidate.grossTotal;
   const reasonOf: Reasoner = (candidate, hold) => {
     if (!inside.has(candidate.planYear)) return { reason: 'open_year_outside_knowledge', ofYear: true };
     if (hold !== null) return { reason: hold, ofYear: false };
-    if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) return { reason: 'open_year_outside_knowledge', ofYear: false };
+    if (!answers(country, candidate.invoiceDate, candidate.invoiceDate)) {
+      // dated before the range (ADR-0022, section 3): planned when it is paid in full in open years the country answers for, an advance invoice is not
+      if (!beforeKnowledge(country, candidate.invoiceDate) || candidate.invoiceType === 'AR') return { reason: 'open_year_outside_knowledge', ofYear: false };
+      return paidInside(candidate) ? { reason: null, ofYear: false } : { reason: 'open_document_before_knowledge_not_planned', ofYear: false };
+    }
     return { reason: null, ofYear: false };
   };
   const found = plan.openInvoiceCandidates.map((candidate): Classified => ({ candidate, ...reasonOf(candidate, candidate.hold), extra: null, role: 'plain', partner: null }));
@@ -179,6 +184,10 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry):
   for (const { candidate, reason, role } of classify(plan, country)) {
     // a cancellation invoice that is planned with its invoice has no lines of its own in the plan
     if (reason !== null || role === 'cancellation') continue;
+    // a document dated before the range is looked at on the dates of its payments, never on its own
+    const dates = beforeKnowledge(country, candidate.invoiceDate) ? candidate.payments.map((payment) => payment.date).sort() : [candidate.invoiceDate];
+    const first = dates[0] as string;
+    const last = dates.at(-1) as string;
     for (const line of candidate.lines) {
       const key = keyOfCandidate(candidate, line.rateBp);
       const earlier = found.get(key);
@@ -188,8 +197,8 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry):
         smallSettlement: candidate.smallSettlement,
         rateBp: line.rateBp,
         positions: (earlier?.positions ?? 0) + 1,
-        firstDate: earlier === undefined || candidate.invoiceDate < earlier.firstDate ? candidate.invoiceDate : earlier.firstDate,
-        lastDate: earlier === undefined || candidate.invoiceDate > earlier.lastDate ? candidate.invoiceDate : earlier.lastDate,
+        firstDate: earlier === undefined || first < earlier.firstDate ? first : earlier.firstDate,
+        lastDate: earlier === undefined || last > earlier.lastDate ? last : earlier.lastDate,
         taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
       });
     }
@@ -431,7 +440,19 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       cancellationNumbers.push(candidate.number as string);
       continue;
     }
-    const reason: ReasonCode | null = first ?? (candidate.payments.some((payment) => !mapped.has(payment.checkAccountId ?? '')) ? 'open_invoice_payment_unresolved' : null);
+    const before = beforeKnowledge(country, candidate.invoiceDate);
+    const reason: ReasonCode | null =
+      first ??
+      (candidate.payments.some((payment) => !mapped.has(payment.checkAccountId ?? ''))
+        ? 'open_invoice_payment_unresolved'
+        : before
+          ? beforeKnowledgeVerdict(
+              candidate.payments.map((payment) => payment.date),
+              candidate.lines.map((line) => ({ taxCodeKey: mapping.targets.get(keyOfCandidate(candidate, line.rateBp))?.taxCodeKey, rateBp: line.rateBp, tax: line.tax })),
+              'output',
+              country,
+            )
+          : null);
     if (reason !== null) {
       // a cancellation invoice that is not planned counts under its reason of today and under the one that says why
       for (const code of extra === null ? [reason] : [reason, extra]) {
@@ -478,7 +499,9 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       relatesTo: partner !== null && partner.invoiceDate > candidate.relatesTo ? partner.invoiceDate : candidate.relatesTo,
       payments: candidate.payments,
       paidTotal,
+      ...(before && { rateFromSource: true }),
     });
+    if (before) problems.add('open_document_before_knowledge', 'invoice');
     if (candidate.contactSourceId === null) problems.add('open_invoice_contact_missing', 'invoice');
     else year.contacts.add(candidate.contactSourceId);
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
