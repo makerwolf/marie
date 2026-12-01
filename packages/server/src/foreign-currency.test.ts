@@ -270,6 +270,23 @@ describe('receipts in a foreign currency (in memory, Austrian module)', () => {
       expect(await failing('fx_rate.set', { currency: 'EUR', date: '2026-05-01', rate: '1' })).toMatchObject({ code: 'fx_rate_invalid' });
     });
 
+    it('fx_rate.find gives the rate a booking would use and stores nothing; null when there is none; the base currency is refused', async () => {
+      remote = [{ date: '2026-04-30', rate: '1.0900' }, { date: '2026-05-01', rate: '1.1000' }];
+      expect((await run(env, 'fx_rate.find', { currency: 'USD', date: '2026-05-03' }))['rate']).toEqual({ currency: 'USD', date: '2026-05-01', source: 'ecb', rate: '1.10000000' });
+      expect(fetched).toHaveLength(1);
+      expect((await run(env, 'fx_rate.list', {}))['rates']).toEqual([]);
+
+      // a manual rate of the day wins over the fetched one; with the day stored the source is not asked
+      await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-05-01', rate: '1.2' });
+      expect((await run(env, 'fx_rate.find', { currency: 'USD', date: '2026-05-01' }))['rate']).toMatchObject({ source: 'manual', rate: '1.20000000' });
+      expect(fetched).toHaveLength(1);
+
+      remote = [];
+      expect((await run(env, 'fx_rate.find', { currency: 'USD', date: '2026-05-09' }))['rate']).toBeNull(); // 8 days after the last stored day
+      expect((await run(env, 'fx_rate.find', { currency: 'GBP', date: '2026-05-01' }))['rate']).toBeNull();
+      expect(await failing('fx_rate.find', { currency: 'EUR', date: '2026-05-01' })).toMatchObject({ code: 'fx_rate_invalid' });
+    });
+
     it('fx_rate.list filters by currency and days; newest first, manual before ecb on one day', async () => {
       await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-05-01', rate: '1.2' });
       await run(env, 'fx_rate.set', { currency: 'GBP', date: '2026-05-02', rate: '0.85' });

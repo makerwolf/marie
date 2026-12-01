@@ -89,27 +89,48 @@ export interface FoundRate {
   readonly source: FxRateSourceName;
 }
 
+interface RateLookup {
+  /** The rate the lookup ends with, or undefined. */
+  readonly found: FxRateRecord | undefined;
+  /** Fetched rows that are not stored yet; only the booking path stores them. */
+  readonly fetched: readonly FxRateRecord[];
+}
+
 /**
- * The rate for a currency on a day: the stored one, else one fetched from the configured source. Throws `fx_rate_missing`
- * naming currency and day when there is none within the last `MAX_RATE_AGE_DAYS` days.
+ * The rule in one place: the last rate on or before the day, at most `MAX_RATE_AGE_DAYS` back, manual before ecb on one day.
+ * A stored rate of an earlier day is not enough to skip the source: the day itself may have a rate that was never fetched (an
+ * older rate got stored for another booking). The source is asked unless the day itself is stored. Stores nothing.
  */
-export async function findFxRate(context: HandlerContext, currency: string, day: string): Promise<FoundRate> {
+async function lookupFxRate(context: HandlerContext, currency: string, day: string): Promise<RateLookup> {
   const store = context.tx.get(FX_RATE_STORE);
   const notBefore = daysBefore(day, MAX_RATE_AGE_DAYS);
-  let found = await store.latest(currency, notBefore, day);
-  // A stored rate of an earlier day is not enough to skip the source: the day itself may have a rate that was never fetched
-  // (an older rate got stored for another booking). The source is asked unless the day itself is stored.
-  if (found === undefined || found.date < day) {
+  const stored = await store.latest(currency, notBefore, day);
+  const fetched: FxRateRecord[] = [];
+  if (stored === undefined || stored.date < day) {
     const source = sourceOf(context);
     if (source !== undefined && (source.baseCurrency === undefined || source.baseCurrency === (await organizationOf(context)).baseCurrency)) {
-      const fetched = await source.ratesFor(currency, notBefore, day);
-      for (const entry of fetched) {
+      for (const entry of await source.ratesFor(currency, notBefore, day)) {
         const rate = normalizeRate(entry.rate);
-        if (rate !== undefined && entry.date >= notBefore && entry.date <= day) await store.upsert({ currency, date: entry.date, source: 'ecb', rate });
+        if (rate !== undefined && entry.date >= notBefore && entry.date <= day) fetched.push({ currency, date: entry.date, source: 'ecb', rate });
       }
-      found = await store.latest(currency, notBefore, day);
     }
   }
+  // What the store would hold after storing the fetched rows: the newest day; on that day a manual rate beats a fetched one.
+  let found = stored;
+  for (const candidate of fetched) {
+    if (found === undefined || candidate.date > found.date || (candidate.date === found.date && found.source !== 'manual')) found = candidate;
+  }
+  return { found, fetched };
+}
+
+/**
+ * The rate for a currency on a day: the stored one, else one fetched from the configured source (which is then stored). Throws
+ * `fx_rate_missing` naming currency and day when there is none within the last `MAX_RATE_AGE_DAYS` days.
+ */
+export async function findFxRate(context: HandlerContext, currency: string, day: string): Promise<FoundRate> {
+  const { found, fetched } = await lookupFxRate(context, currency, day);
+  const store = context.tx.get(FX_RATE_STORE);
+  for (const record of fetched) await store.upsert(record);
   if (found === undefined) {
     throw new LedgerError(
       'fx_rate_missing',
@@ -151,6 +172,27 @@ export function registerFxRateCommands(registry: CommandRegistry): void {
         }
         const stored = await context.tx.get(FX_RATE_STORE).upsert({ currency: input.currency, date: input.date, source: 'manual', rate });
         return { rate: stored };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'fx_rate.find',
+      description:
+        'Look up the rate a booking would use for a currency on a day, without storing anything: the last rate on or before the day, at most 7 days back, a manual one before a fetched one; ' +
+        'when the day itself is not stored the configured source is asked. Returns null when there is none.',
+      input: z.object({ currency: currencyCode, date: z.iso.date() }),
+      output: z.object({ rate: fxRateOutput.nullable() }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const organization = await organizationOf(context);
+        if (input.currency === organization.baseCurrency) {
+          throw new LedgerError('fx_rate_invalid', `${input.currency} is the currency of the organization; a rate is for another currency.`);
+        }
+        const { found } = await lookupFxRate(context, input.currency, input.date);
+        return { rate: found ?? null };
       },
     }),
   );
