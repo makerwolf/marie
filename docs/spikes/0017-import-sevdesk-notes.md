@@ -503,3 +503,17 @@ Otherwise it answers `{ started: true }` at once. The job starts only after the 
 - A command that is rolled back after it took the place gives the place back, but the state in memory of an earlier finished or failed run is restored only as far as the job remembered it at that moment.
 - `import.bank_account` records the name and IBAN of the account in the audit log as its input (the command line does the same); the commands of the draft and the run do not. That is older than this step and unchanged.
 - The progress lines have no time stamps and no percentage; the web app can only show the last lines and the report at the end.
+
+### Screens (step 3a)
+
+`packages/web/src/features/import/`, route `/settings/import?step=...` (default `source`), linked from the settings page with scope `import:read`; controls that write need `import:write`. One component file per step (`SourceStep`, `ScopeStep`, `ReportStep`, `RunStep`; `BankStep`, `AccountsStep`, `InvoicesStep`, `ExceptionsStep` are thin wrappers around `ComingStep` and become their own screens later). Texts: `messages-import-de.ts` / `-en.ts`. No server command was changed.
+
+**Known limits.**
+- The years step has no default for the closed year; the counts per year are those of the saved draft (from `import_draft.preview`), not of the unsaved form.
+- Reason codes have a German and English sentence for about forty codes; others show the raw code. The report is read loosely (`planned` and `applied` are untyped in the API): unknown shapes are left out, not shown.
+- "What blocks the run" is the screen's reading of `get` and `preview` (plan state, mappings `incomplete`/`unchecked`, undecided count, blocking resources); the server decides at the start and its refusal is shown through the error translation. The seal is not re-read by the screen.
+- The run page polls `run_status` every two seconds while it says `running`, and for ten seconds after a start (the job starts after the commit). Progress lines have no percentage. The report of a finished run repeats the block "what would be imported" (planned figures of the applied report; these can read zero once everything exists).
+- `unknown_after_restart` is explained; the screen offers a new start.
+- A run from the web needs every document that falls out decided; until the screen for them exists a person (or the e2e test) decides with the command `import_draft.decide`.
+- e2e (`e2e/import.spec.ts`): the harness takes `importDirectory`; the spec writes sealed synthetic exports (`@marie/import-sevdesk/testing`, `writeExport`) into a temp folder, one tampered and one without manifest. It also drives a real run without mappings, after leaving out all groups with the command.
+

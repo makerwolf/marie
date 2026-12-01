@@ -627,6 +627,9 @@ importers:
       '@marie/files':
         specifier: workspace:*
         version: link:../files
+      '@marie/import-sevdesk':
+        specifier: workspace:*
+        version: link:../import-sevdesk
       '@marie/server':
         specifier: workspace:*
         version: link:../server

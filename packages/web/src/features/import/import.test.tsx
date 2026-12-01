@@ -1,0 +1,364 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const MAPPING = (state: 'missing' | 'incomplete' | 'ok' | 'unchecked' = 'missing', extra: Record<string, unknown> = {}) => ({ state, problems: [], rows: null, ...extra });
+
+const DRAFT = (overrides: Record<string, unknown> = {}) => ({
+  configured: true,
+  draft: { id: 'd-1', version: 3, updatedAt: '2026-12-01T08:00:00.000Z' },
+  source: { exportName: null, manifestSha256: null, seal: 'unchecked', sealProblems: [] },
+  scope: { cutoverDate: null, closedThroughYear: null, closedThroughChosen: false, assumeBaseCurrency: false },
+  plan: { state: 'source_missing', code: null },
+  mappings: { bank: MAPPING(), account: MAPPING(), invoice: MAPPING() },
+  undecided: null,
+  decisions: { stored: 0, stale: null, unknown: null },
+  ...overrides,
+});
+
+/** A draft with export, years (closed through 2025, cut-over 2026-11-30) and a plan. */
+const READY = (overrides: Record<string, unknown> = {}) =>
+  DRAFT({
+    source: { exportName: 'export-1', manifestSha256: 'a'.repeat(64), seal: 'ok', sealProblems: [] },
+    scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false },
+    plan: { state: 'ready', code: null },
+    mappings: { bank: MAPPING('ok', { rows: 2 }), account: MAPPING('ok', { rows: 3 }), invoice: MAPPING('missing') },
+    undecided: 0,
+    ...overrides,
+  });
+
+const REPORT = (extra: Record<string, unknown> = {}) => ({
+  sourceSystem: 'sevdesk',
+  mode: 'dry_run',
+  cutover: '2026-11-30',
+  closedThroughYear: 2025,
+  rowsRead: { vouchers: 40 },
+  missingResources: [],
+  blockingResources: [],
+  planned: {
+    accounts: { booking: 5, check: 2, technical: 1 },
+    receipts: 31,
+    receiptsWithFile: 29,
+    contacts: 7,
+    entries: 33,
+    entryLines: 80,
+    years: [
+      { year: 2024, mode: 'closed', receipts: 12, receiptsWithFile: 12, entries: 13, documentsLater: 0, paymentsLater: 0 },
+      { year: 2026, mode: 'open', receipts: 0, receiptsWithFile: 0, entries: 0, documentsLater: 4, paymentsLater: 1 },
+    ],
+    yearsToClose: [2024, 2025],
+  },
+  problems: [
+    { reason: 'currency_foreign', kind: 'voucher', count: 2 },
+    { reason: 'brand_new_reason_code', kind: 'invoice', count: 1 },
+  ],
+  ...extra,
+});
+
+const PREVIEW = (extra: Record<string, unknown> = {}) => ({
+  report: REPORT(),
+  seal: 'ok',
+  mappings: { bank: MAPPING('ok'), account: MAPPING('ok'), invoice: MAPPING('missing') },
+  undecided: 0,
+  decisions: { stored: 0, stale: 0, unknown: 0 },
+  ...extra,
+});
+
+const IDLE = { state: 'idle', origin: 'none', startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run: null };
+
+const SCOPES = ['ledger:read', 'import:read', 'import:write'];
+
+function routes(overrides: Record<string, Handler> = {}, scopes = SCOPES) {
+  return signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView({ scopes })),
+    'POST /api/commands/import_draft.get': () => ok(READY()),
+    'POST /api/commands/import_draft.list_sources': () => ok({ sources: [{ name: 'export-1', hasManifest: true }, { name: 'export-2', hasManifest: false }] }),
+    'POST /api/commands/import_draft.preview': () => ok(PREVIEW()),
+    'POST /api/commands/import_draft.run_status': () => ok(IDLE),
+    ...overrides,
+  });
+}
+
+describe('import: the steps', () => {
+  it('shows all eight steps with a short state each and keeps the step in the address', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 4 })) }));
+    const user = userEvent.setup();
+    const view = renderApp('/settings/import');
+    const nav = await screen.findByRole('navigation', { name: 'Schritte des Imports' });
+    const items = within(nav).getAllByRole('listitem');
+    expect(items).toHaveLength(8);
+    expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual(['Export', 'Jahre', 'Bankkonten', 'Buchungskonten', 'Ausgangsrechnungen', 'Probelauf-Bericht', 'Nicht übernommene Belege', 'Import starten']);
+    expect(within(items[0] as HTMLElement).getByText('Gewählt: export-1')).toBeInTheDocument();
+    expect(within(items[1] as HTMLElement).getByText('Umstieg 30.11.2026, abgeschlossen bis 2025')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByText('Vollständig')).toBeInTheDocument();
+    expect(within(items[4] as HTMLElement).getByText('Nicht gespeichert')).toBeInTheDocument();
+    expect(within(items[5] as HTMLElement).getByText('Bereit zum Ansehen')).toBeInTheDocument();
+    expect(within(items[6] as HTMLElement).getByText('4 offen')).toBeInTheDocument();
+    expect(await within(items[7] as HTMLElement).findByText('Nicht gestartet')).toBeInTheDocument();
+    expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('aria-current', 'page');
+
+    await user.click(within(nav).getByRole('link', { name: /Jahre/u }));
+    expect(await screen.findByRole('heading', { name: 'Jahre', level: 2 })).toBeInTheDocument();
+    expect(view.history.location.search).toContain('step=scope');
+  });
+
+  it('opens at the step named in the address and says that the four mapping and decision screens come next', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ mappings: { bank: MAPPING('incomplete', { rows: 2, problems: [{ code: 'bank_mapping_undecided', count: 1 }] }), account: MAPPING('ok'), invoice: MAPPING() } })) }));
+    renderApp('/settings/import?step=bank');
+    expect(await screen.findByText('Diese Maske kommt als Nächstes')).toBeInTheDocument();
+    expect(screen.getByText(/Kommandozeile/u)).toBeInTheDocument();
+    expect(screen.getByText('2 Zeilen zu entscheiden')).toBeInTheDocument();
+    expect(screen.getByText('bank_mapping_undecided')).toBeInTheDocument();
+  });
+
+  it('explains MARIE_IMPORT_DIR when the server has no import folder', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok({ ...DRAFT(), configured: false, draft: null }) }));
+    renderApp('/settings/import');
+    expect(await screen.findByText('Der Import ist auf diesem Server nicht eingerichtet')).toBeInTheDocument();
+    expect(screen.getByText(/MARIE_IMPORT_DIR/u)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Schritte des Imports' })).not.toBeInTheDocument();
+  });
+
+  it('explains it as well when a command is refused with import_not_configured', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => fail(409, 'domain_error', 'The import is not set up.', { code: 'import_not_configured' }) }));
+    renderApp('/settings/import');
+    expect(await screen.findByText('Der Import ist auf diesem Server nicht eingerichtet')).toBeInTheDocument();
+  });
+
+  it('is offered in the settings only with the scope import:read', async () => {
+    mockApi(routes({}, ['ledger:read']));
+    const view = renderApp('/settings');
+    await screen.findByRole('heading', { name: 'Einstellungen', level: 1 });
+    expect(screen.queryByTestId('import-link')).not.toBeInTheDocument();
+    view.unmount();
+
+    mockApi(routes());
+    renderApp('/settings');
+    expect(await screen.findByTestId('import-link')).toHaveAttribute('href', '/settings/import');
+  });
+});
+
+describe('import: source', () => {
+  it('lists the exports, says what the seal check found and chooses one', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.get': (call) =>
+          ok(call.body?.checkSeal === true ? READY({ source: { exportName: 'export-1', manifestSha256: 'a'.repeat(64), seal: 'mismatch', sealProblems: [{ code: 'manifest_file_changed', count: 2 }] } }) : READY()),
+        'POST /api/commands/import_draft.set_source': () => ok({ exportName: 'export-2', seal: 'missing', manifestSha256: null, version: 4 }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import');
+    const list = await screen.findByRole('group', { name: 'Exporte im Importordner' });
+    expect(within(list).getByRole('radio', { name: /export-1/u })).toBeChecked();
+    expect(within(list).getByText('ohne Manifest')).toBeInTheDocument();
+    const seal = await screen.findByTestId('import-seal');
+    expect(await within(seal).findByText(/Das Siegel stimmt nicht/u)).toBeInTheDocument();
+    expect(within(seal).getByText('manifest_file_changed: 2')).toBeInTheDocument();
+
+    await user.click(within(list).getByRole('radio', { name: /export-2/u }));
+    await user.click(screen.getByRole('button', { name: 'Diesen Export wählen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.set_source')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.set_source')[0]?.body).toEqual({ exportName: 'export-2' });
+    expect(await screen.findByText('Der Export export-2 ist gewählt.')).toBeInTheDocument();
+  });
+
+  it('says plainly when an export has no manifest, and when the seal holds', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': (call) => ok(READY({ source: { exportName: 'export-2', manifestSha256: null, seal: call.body?.checkSeal === true ? 'missing' : 'unchecked', sealProblems: [] } })) }));
+    renderApp('/settings/import');
+    expect(await screen.findByText(/Dieser Export hat kein Manifest/u)).toBeInTheDocument();
+  });
+});
+
+describe('import: years', () => {
+  const unchosen = () => ok(DRAFT({ source: { exportName: 'export-1', manifestSha256: 'a'.repeat(64), seal: 'ok', sealProblems: [] }, plan: { state: 'scope_missing', code: null } }));
+
+  it('has no default for the closed year: the person must choose, and nothing is saved before', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/import_draft.get': unchosen, 'POST /api/commands/import_draft.set_scope': () => ok({ cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false, version: 4 }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=scope');
+    const form = await screen.findByTestId('import-scope-form');
+    const radios = within(form).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) expect(radio).not.toBeChecked();
+    expect(within(form).queryByRole('textbox', { name: /^Jahr/u })).not.toBeInTheDocument();
+    expect(screen.getByText('Ein abgeschlossenes Jahr lässt sich nie wieder öffnen')).toBeInTheDocument();
+
+    await user.type(within(form).getByRole('textbox', { name: /Umstiegsdatum/u }), '30.11.2026');
+    await user.click(within(form).getByRole('button', { name: 'Jahre speichern' }));
+    expect(await within(form).findByText('Wählen Sie, ob ein Jahr abgeschlossen ist.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/import_draft.set_scope')).toHaveLength(0);
+
+    await user.click(within(form).getByRole('radio', { name: /Bis zu diesem Jahr/u }));
+    await user.click(within(form).getByRole('button', { name: 'Jahre speichern' }));
+    expect(await within(form).findByText('Geben Sie ein Jahr mit vier Ziffern ein.')).toBeInTheDocument();
+    await user.type(within(form).getByRole('textbox', { name: /^Jahr/u }), '2025');
+    await user.click(within(form).getByRole('button', { name: 'Jahre speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.set_scope')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.set_scope')[0]?.body).toEqual({ cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+  });
+
+  it('can say that no year is closed, as an explicit choice', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/import_draft.get': unchosen, 'POST /api/commands/import_draft.set_scope': () => ok({ cutoverDate: '2026-11-30', closedThroughYear: null, assumeBaseCurrency: true, version: 4 }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=scope');
+    const form = await screen.findByTestId('import-scope-form');
+    await user.type(within(form).getByRole('textbox', { name: /Umstiegsdatum/u }), '30.11.2026');
+    await user.click(within(form).getByRole('radio', { name: /Kein Jahr ist abgeschlossen/u }));
+    await user.click(within(form).getByRole('checkbox', { name: /ohne Währungsangabe/u }));
+    await user.click(within(form).getByRole('button', { name: 'Jahre speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.set_scope')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.set_scope')[0]?.body).toEqual({ cutoverDate: '2026-11-30', closedThroughYear: null, assumeBaseCurrency: true });
+  });
+
+  it('shows the counts per year of the saved choice', async () => {
+    mockApi(routes());
+    renderApp('/settings/import?step=scope');
+    const table = await screen.findByRole('table', { name: 'Zahlen je Jahr' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText('wird abgeschlossen importiert')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('bleibt offen, noch nicht importiert')).toBeInTheDocument();
+  });
+
+  it('is read-only without import:write', async () => {
+    mockApi(routes({}, ['ledger:read', 'import:read']));
+    renderApp('/settings/import?step=scope');
+    const form = await screen.findByTestId('import-scope-form');
+    expect(screen.getByText('Sie dürfen den Import ansehen, aber nichts ändern oder starten.')).toBeInTheDocument();
+    expect(within(form).queryByRole('button', { name: 'Jahre speichern' })).not.toBeInTheDocument();
+    for (const radio of within(form).getAllByRole('radio')) expect(radio).toBeDisabled();
+    expect(within(form).getByRole('textbox', { name: /Umstiegsdatum/u })).toHaveAttribute('readonly');
+  });
+});
+
+describe('import: report', () => {
+  it('shows the counts, translates a reason where there is a message and shows the raw code otherwise', async () => {
+    mockApi(routes());
+    renderApp('/settings/import?step=report');
+    const problems = await screen.findByRole('table', { name: 'Hinweise nach Grund' });
+    expect(within(problems).getByText(/Fremdwährung wird nicht übernommen/u)).toBeInTheDocument();
+    expect(within(problems).getByText('currency_foreign')).toBeInTheDocument();
+    expect(within(problems).getByText('brand_new_reason_code')).toBeInTheDocument();
+    expect(screen.getByText('Konten der Bank und Kasse')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Zahlen je Jahr' })).toBeInTheDocument();
+  });
+
+  it('says what is missing while there is no plan', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(DRAFT()) }));
+    renderApp('/settings/import?step=report');
+    expect(await screen.findByText('Der Bericht braucht noch Angaben')).toBeInTheDocument();
+    expect(screen.getByText('Wählen Sie zuerst den Export.')).toBeInTheDocument();
+  });
+});
+
+describe('import: run', () => {
+  it('lists what blocks the run and keeps the button disabled', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 3, mappings: { bank: MAPPING('incomplete'), account: MAPPING('ok'), invoice: MAPPING() } })) }));
+    renderApp('/settings/import?step=run');
+    const form = await screen.findByTestId('import-run-form');
+    expect(within(form).getByText('Die Zuordnung „Bankkonten“ ist unvollständig.')).toBeInTheDocument();
+    expect(within(form).getByText(/Für 3 Belege, die nicht übernommen werden, fehlt noch eine Entscheidung/u)).toBeInTheDocument();
+    expect(within(form).getByTestId('import-start')).toBeDisabled();
+  });
+
+  it('starts only after the last closed year is typed, then polls the progress', async () => {
+    let started = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.start_run': () => {
+          started = true;
+          return ok({ started: true });
+        },
+        'POST /api/commands/import_draft.run_status': () => ok(started ? { ...IDLE, state: 'running', origin: 'memory', startedAt: '2026-12-01T09:00:00.000Z', progress: ['years: 2024 closed'] } : IDLE),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=run');
+    const form = await screen.findByTestId('import-run-form');
+    const button = within(form).getByTestId('import-start');
+    expect(within(form).getByText('Nichts hält den Start auf.')).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    const field = within(form).getByRole('textbox', { name: 'Letztes abgeschlossenes Jahr zur Bestätigung' });
+    await user.type(field, '2024');
+    expect(button).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, '2025');
+    expect(button).toBeEnabled();
+    await user.click(button);
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.start_run')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.start_run')[0]?.body).toEqual({ confirmClosedThroughYear: 2025 });
+    const progress = await screen.findByTestId('import-progress');
+    expect(within(progress).getByText('years: 2024 closed')).toBeInTheDocument();
+    expect(screen.queryByTestId('import-run-form')).not.toBeInTheDocument();
+  });
+
+  it('asks for the confirmation "no closed year" when none is closed, and for the missing manifest', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.get': () => ok(READY({ scope: { cutoverDate: '2026-11-30', closedThroughYear: null, closedThroughChosen: true, assumeBaseCurrency: false } })),
+        'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ seal: 'missing' })),
+        'POST /api/commands/import_draft.start_run': () => ok({ started: true }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=run');
+    const form = await screen.findByTestId('import-run-form');
+    const start = within(form).getByTestId('import-start');
+    await user.click(await within(form).findByRole('checkbox', { name: 'Ich bestätige: Es wird kein Jahr als abgeschlossen importiert.' }));
+    expect(start).toBeDisabled();
+    await user.click(within(form).getByRole('checkbox', { name: /kein Manifest hat/u }));
+    expect(start).toBeEnabled();
+    await user.click(start);
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.start_run')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.start_run')[0]?.body).toEqual({ confirmClosedThroughYear: null, allowUnsealed: true });
+  });
+
+  it('shows a refusal of the start in plain words', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.start_run': () => fail(409, 'domain_error', 'Documents are undecided.', { code: 'import_run_undecided' }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=run');
+    const form = await screen.findByTestId('import-run-form');
+    await user.type(within(form).getByRole('textbox', { name: 'Letztes abgeschlossenes Jahr zur Bestätigung' }), '2025');
+    await user.click(within(form).getByTestId('import-start'));
+    expect(await screen.findByText(/Für einige Belege, die nicht importiert werden, fehlt noch eine Entscheidung/u)).toBeInTheDocument();
+  });
+
+  it('cannot be started without import:write', async () => {
+    mockApi(routes({}, ['ledger:read', 'import:read']));
+    renderApp('/settings/import?step=run');
+    await screen.findByText('Nichts hält den Start auf.');
+    expect(screen.queryByTestId('import-start')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Letztes abgeschlossenes Jahr zur Bestätigung' })).not.toBeInTheDocument();
+  });
+
+  it('explains the state after a restart of the server', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.run_status': () => ok({ ...IDLE, state: 'unknown_after_restart', origin: 'database', run: { id: 'r-1', status: 'running', cutoverDate: '2026-11-30', closedThroughYear: 2025, startedAt: '2026-12-01T09:00:00.000Z', finishedAt: null, counts: { receipts: 4 } } }) }));
+    renderApp('/settings/import?step=run');
+    expect(await screen.findByText('Der Stand des Imports ist nach einem Neustart unklar')).toBeInTheDocument();
+    expect(screen.getByText(/Starten Sie den Import erneut/u)).toBeInTheDocument();
+  });
+
+  it('shows the result of a finished run, and the code of a failed one', async () => {
+    const applied = REPORT({ mode: 'applied', applied: { status: 'completed', accounts: { created: 5, existing: 0 }, receipts: { created: 31, existing: 0 }, entries: { created: 33, existing: 0 }, contacts: { created: 7, existing: 0 }, yearsClosed: [2024, 2025], yearsLeftOpen: [] } });
+    const api = mockApi(routes({ 'POST /api/commands/import_draft.run_status': () => ok({ ...IDLE, state: 'finished', origin: 'memory', startedAt: '2026-12-01T09:00:00.000Z', finishedAt: '2026-12-01T09:02:00.000Z', report: applied }) }));
+    const first = renderApp('/settings/import?step=run');
+    expect(await screen.findByText('Der Import ist abgeschlossen')).toBeInTheDocument();
+    expect(screen.getByText('31 neu, 0 schon vorhanden')).toBeInTheDocument();
+    expect(screen.getByText('2024, 2025')).toBeInTheDocument();
+    first.unmount();
+
+    api.on('POST /api/commands/import_draft.run_status', () => ok({ ...IDLE, state: 'failed', origin: 'memory', failure: { code: 'import_run_busy', message: null } }));
+    renderApp('/settings/import?step=run');
+    expect(await screen.findByText('Der Import ist fehlgeschlagen')).toBeInTheDocument();
+    expect(screen.getByText('Fehlercode: import_run_busy')).toBeInTheDocument();
+  });
+});

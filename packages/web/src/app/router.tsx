@@ -22,6 +22,7 @@ import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
+import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
@@ -287,6 +288,16 @@ const bankRoute = createRoute({
   },
 });
 const bankAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-accounts', component: BankAccountsPage });
+const ImportPage = lazyRouteComponent(() => import('../features/import/ImportPage'), 'ImportPage');
+const importRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'settings/import',
+  validateSearch: (search: Record<string, unknown>): { step?: ImportStep } => (isImportStep(search['step']) && search['step'] !== 'source' ? { step: search['step'] } : {}),
+  component: function ImportRoute() {
+    const { step } = importRoute.useSearch();
+    return <ImportPage step={step ?? 'source'} />;
+  },
+});
 const contactsRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts', component: ContactsPage });
 const newContactRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts/new', component: NewContactPage });
 const contactRoute = createRoute({
@@ -365,7 +376,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

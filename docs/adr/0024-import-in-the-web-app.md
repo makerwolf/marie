@@ -198,6 +198,14 @@ folder is `MARIE_IMPORT_DIR`. The file route does not write the file access
 log. Details: spike notes 0017, "Server (step
 2b)".
 
+Step 3a is built: the page `/settings/import` with the eight steps (the
+current one in the search param `step`), and the screens for source and seal,
+years, dry-run report and run with its confirmation and progress. The four
+other steps (bank accounts, booking accounts, issued invoices, documents that
+fall out) are in the navigation with their state and a short page that says
+the screen comes next. Details and limits: spike notes 0017, "Screens (step
+3a)".
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

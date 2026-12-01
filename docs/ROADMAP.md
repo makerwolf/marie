@@ -201,7 +201,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   and the whole server side (2026-12-01): the draft with its commands, the
   run as a background job (`import_draft.start_run`, `run_status`), the gate
   that refuses a run while a document is undecided, and `--decisions` and
-  `--leave-out-undecided` on the command line. Open: the screens. Order: the
+  `--leave-out-undecided` on the command line. Screens built (step 3a,
+  `/settings/import`): source and seal, years, report, run; open: the three
+  mapping screens and the documents that fall out. Order: the
   screens after the first real run from the command line, so that they
   follow what that run shows.
 

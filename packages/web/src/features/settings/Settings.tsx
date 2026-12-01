@@ -351,6 +351,26 @@ function BankAccountsLink() {
   );
 }
 
+/** "Import aus dem alten System": for the people who may read it (it shows names and amounts of the old books). */
+function ImportLink() {
+  const { t } = useI18n();
+  const canRead = useCan('import:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-import">
+      <h2 id="settings-import" className="h3">
+        {t('import.title')}
+      </h2>
+      <p className="muted">{t('import.settingsLead')}</p>
+      <p>
+        <Link to="/settings/import" className="btn" data-testid="import-link">
+          {t('import.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   return (
@@ -377,6 +397,7 @@ export function SettingsPage() {
         <CompanyLink />
         <MailLink />
         <BankAccountsLink />
+        <ImportLink />
         <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />
