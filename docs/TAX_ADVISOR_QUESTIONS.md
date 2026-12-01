@@ -134,6 +134,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 14 | Points settled by testing, not by the advisor | |
 | 15 | Encoded rules awaiting review | |
 | 16 | Questions added on 2026-12-01 | Q-53 to Q-58 |
+| 17 | Foreign currency | Q-59 to Q-61 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -1635,4 +1636,55 @@ and the first lines of EStR Rz 1378, 1657, 3701 and UStR Rz 59, 475.
 - **MARIE assumes.** Nothing.
 - **Relies on.** EStR Rz 4100 ff [G] (research agent; limits not re-read).
 - **Where from.** Second check 2026-12-01.
+- **Priority.** C
+
+## 17. Foreign currency
+
+Asked for [ADR-0026](adr/0026-foreign-currency.md) (proposed, nothing
+built). The law texts were read by a fetch agent in the RIS on 2026-12-01;
+UStR Rz 2731 and EStR Rz 671 by the main session.
+
+### Q-59 The amount on the bank statement as the rate of the day for VAT
+
+- **Question.** A supplier abroad invoices a service in US dollars; the tax
+  is owed by the recipient; the card is charged in Euro. May the Euro amount
+  of the bank transaction be the tax base (rate of the day proven by a bank
+  notice), also when the payment falls in another month than the supply and
+  when the bank's rate contains a margin? Or must the base be converted with
+  the ECB rate or the monthly average rate at the supply?
+- **Why it matters.** Decides whether a document has one Euro amount or two.
+- **MARIE assumes.** Nothing built. ADR-0026 proposes the last ECB rate at
+  the day of the supply for VAT.
+- **Relies on.** § 20 Abs 6 UStG [L]; UStR 2000 Rz 2731 [G]; § 19 Abs 2 Z 1
+  lit b UStG [L]. That the moment for the recipient is the supply is
+  `[inferred]`.
+- **Where from.** ADR-0026.
+- **Priority.** C
+
+### Q-60 The expense in Euro under the cash basis
+
+- **Question.** Is the expense for a document in a foreign currency the
+  Euro amount charged to the account, including a conversion margin inside
+  the bank's rate? Is a conversion fee shown separately a bank charge or
+  part of the expense of the document?
+- **Why it matters.** The amount in E 1a for every such document.
+- **MARIE assumes.** Nothing built. ADR-0026 proposes the amount of the bank
+  transaction, and a separate fee as an entry of its own.
+- **Relies on.** § 19 Abs 1 and 2 EStG [L]; EStR 2000 Rz 671 (version of
+  21 April 2026, exact wording, an interpretation aid). No rule naming a
+  rate was found `[inferred]`.
+- **Where from.** ADR-0026.
+- **Priority.** C
+
+### Q-61 Issued invoices in a foreign currency under cash-basis VAT
+
+- **Question.** The Euro tax amount is known only when the customer pays.
+  Which sentence on the invoice satisfies the duty to name the conversion
+  method, and is the tax then converted with the rate at the day of the
+  payment received, or is it the Euro amount that arrives?
+- **Why it matters.** Mandatory invoice content; the second slice of
+  ADR-0026 waits for it.
+- **MARIE assumes.** Nothing built.
+- **Relies on.** § 11 Abs 1 Z 3 lit f UStG [L]; § 20 Abs 6 UStG [L].
+- **Where from.** ADR-0026.
 - **Priority.** C
