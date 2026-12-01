@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { uploadLogo } from '../../api/files';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
@@ -12,6 +12,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { IdentifierHint } from '../contacts/IdentifierHint';
 import { COUNTRIES, countryName, localized } from '../contacts/model';
 import { useDebounced } from '../receipts/useDebounced';
+import { CompanyFromOldSystem, type Taken, type TakeableField } from './CompanyFromOldSystem';
 import { InvoicePolicySection } from './InvoicePolicySection';
 
 type Profile = NonNullable<CommandOutput<'organization_profile.get'>['current']>;
@@ -43,6 +44,8 @@ function ProfileForm() {
   const [form, setForm] = useState<Form | undefined>(undefined);
   const [saved, setSaved] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
+  // Fields filled from the old system that are not saved yet; the mark stays until the form is saved.
+  const [taken, setTaken] = useState<ReadonlySet<TakeableField>>(new Set());
   useEffect(() => {
     if (profile.data !== undefined && form === undefined) setForm(formOf(profile.data.current, session.organization.country));
   }, [profile.data, form, session.organization.country]);
@@ -73,6 +76,7 @@ function ProfileForm() {
       }),
     onSuccess: async () => {
       setSaved(true);
+      setTaken(new Set());
       await client.invalidateQueries({ queryKey: ['command', 'organization_profile.get'] });
     },
   });
@@ -89,6 +93,20 @@ function ProfileForm() {
     setSaved(false);
     setForm((current) => (current === undefined ? current : { ...current, [name]: value }));
   };
+  const take = (values: Taken): void => {
+    setSaved(false);
+    setForm((current) => (current === undefined ? current : { ...current, ...values }));
+    setTaken((current) => new Set([...current, ...(Object.keys(values) as TakeableField[])]));
+  };
+  const marked = (name: TakeableField, base?: ReactNode): ReactNode =>
+    taken.has(name) ? (
+      <>
+        <strong data-testid={`taken-${name}`}>{t('company.fromOld.marked')}</strong>
+        {base !== undefined && base !== null && <> {base}</>}
+      </>
+    ) : (
+      base
+    );
   const required = (name: FieldName): string | undefined => (showMissing && form[name].trim() === '' ? t('form.required') : undefined);
   const daysOk = form.defaultPaymentDays.trim() === '' || (/^\d{1,3}$/u.test(form.defaultPaymentDays.trim()) && Number(form.defaultPaymentDays) <= 365);
   const submit = (event: FormEvent): void => {
@@ -101,6 +119,11 @@ function ProfileForm() {
   const missing = profile.data.missing;
 
   return (
+    <>
+    <CompanyFromOldSystem
+      values={{ legalName: form.legalName, addressLine1: form.addressLine1, postalCode: form.postalCode, city: form.city, vatId: form.vatId, taxNumber: form.taxNumber, companyRegisterNumber: form.companyRegisterNumber, email: form.email, phone: form.phone, web: form.web, iban: form.iban, bic: form.bic, defaultPaymentDays: form.defaultPaymentDays, invoiceFooterText: form.invoiceFooterText }}
+      onTake={take}
+    />
     <form className="stack" onSubmit={submit} noValidate data-testid="company-form">
       <Alert kind="info" live={false} title={t('company.printed.title')}>
         <span>{t('company.printed.body')}</span>
@@ -112,14 +135,14 @@ function ProfileForm() {
         </Alert>
       )}
       {save.error !== null && <ErrorNotice error={save.error} />}
-      <fieldset className="stack">
+      <fieldset className="stack" id="company-identity">
         <legend>{t('company.group.identity')}</legend>
-        <TextField label={t('company.legalName')} value={form.legalName} onChange={(event) => set('legalName', event.target.value)} error={required('legalName')} required autoComplete="organization" disabled={!canWrite} />
-        <TextField label={t('contact.address1')} value={form.addressLine1} onChange={(event) => set('addressLine1', event.target.value)} error={required('addressLine1')} required autoComplete="address-line1" disabled={!canWrite} />
+        <TextField label={t('company.legalName')} hint={marked('legalName')} value={form.legalName} onChange={(event) => set('legalName', event.target.value)} error={required('legalName')} required autoComplete="organization" disabled={!canWrite} />
+        <TextField label={t('contact.address1')} hint={marked('addressLine1')} value={form.addressLine1} onChange={(event) => set('addressLine1', event.target.value)} error={required('addressLine1')} required autoComplete="address-line1" disabled={!canWrite} />
         <TextField label={t('contact.address2')} value={form.addressLine2} onChange={(event) => set('addressLine2', event.target.value)} autoComplete="address-line2" disabled={!canWrite} />
         <div className="cluster">
-          <TextField label={t('contact.postalCode')} value={form.postalCode} onChange={(event) => set('postalCode', event.target.value)} error={required('postalCode')} required autoComplete="postal-code" disabled={!canWrite} />
-          <TextField label={t('contact.city')} value={form.city} onChange={(event) => set('city', event.target.value)} error={required('city')} required autoComplete="address-level2" disabled={!canWrite} />
+          <TextField label={t('contact.postalCode')} hint={marked('postalCode')} value={form.postalCode} onChange={(event) => set('postalCode', event.target.value)} error={required('postalCode')} required autoComplete="postal-code" disabled={!canWrite} />
+          <TextField label={t('contact.city')} hint={marked('city')} value={form.city} onChange={(event) => set('city', event.target.value)} error={required('city')} required autoComplete="address-level2" disabled={!canWrite} />
         </div>
         <Field label={t('contact.country')}>
           {(aria) => (
@@ -136,26 +159,26 @@ function ProfileForm() {
       </fieldset>
       <fieldset className="stack">
         <legend>{t('company.group.tax')}</legend>
-        <TextField label={t('company.vatId')} value={form.vatId} onChange={(event) => set('vatId', event.target.value)} hint={<IdentifierHint kind="vat_id" value={form.vatId} country={form.country} />} spellCheck={false} autoComplete="off" disabled={!canWrite} />
-        <TextField label={t('company.taxNumber')} value={form.taxNumber} onChange={(event) => set('taxNumber', event.target.value)} hint={<IdentifierHint kind="tax_number" value={form.taxNumber} country={form.country} />} spellCheck={false} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.vatId')} value={form.vatId} onChange={(event) => set('vatId', event.target.value)} hint={marked('vatId', <IdentifierHint kind="vat_id" value={form.vatId} country={form.country} />)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.taxNumber')} value={form.taxNumber} onChange={(event) => set('taxNumber', event.target.value)} hint={marked('taxNumber', <IdentifierHint kind="tax_number" value={form.taxNumber} country={form.country} />)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
         <p className="hint">{t('company.identifiers.note')}</p>
-        <TextField label={t('company.register')} value={form.companyRegisterNumber} onChange={(event) => set('companyRegisterNumber', event.target.value)} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.register')} hint={marked('companyRegisterNumber')} value={form.companyRegisterNumber} onChange={(event) => set('companyRegisterNumber', event.target.value)} autoComplete="off" disabled={!canWrite} />
       </fieldset>
       <fieldset className="stack">
         <legend>{t('company.group.contact')}</legend>
-        <TextField label={t('contact.email')} type="email" value={form.email} onChange={(event) => set('email', event.target.value)} autoComplete="email" disabled={!canWrite} />
-        <TextField label={t('contact.phone')} type="tel" value={form.phone} onChange={(event) => set('phone', event.target.value)} autoComplete="tel" disabled={!canWrite} />
-        <TextField label={t('company.web')} value={form.web} onChange={(event) => set('web', event.target.value)} autoComplete="url" disabled={!canWrite} />
+        <TextField label={t('contact.email')} hint={marked('email')} type="email" value={form.email} onChange={(event) => set('email', event.target.value)} autoComplete="email" disabled={!canWrite} />
+        <TextField label={t('contact.phone')} hint={marked('phone')} type="tel" value={form.phone} onChange={(event) => set('phone', event.target.value)} autoComplete="tel" disabled={!canWrite} />
+        <TextField label={t('company.web')} hint={marked('web')} value={form.web} onChange={(event) => set('web', event.target.value)} autoComplete="url" disabled={!canWrite} />
       </fieldset>
       <fieldset className="stack">
         <legend>{t('company.group.bank')}</legend>
         <TextField label={t('company.bankHolder')} value={form.bankAccountHolder} onChange={(event) => set('bankAccountHolder', event.target.value)} autoComplete="off" disabled={!canWrite} />
-        <TextField label={t('company.iban')} value={form.iban} onChange={(event) => set('iban', event.target.value)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
-        <TextField label={t('company.bic')} value={form.bic} onChange={(event) => set('bic', event.target.value)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.iban')} hint={marked('iban')} value={form.iban} onChange={(event) => set('iban', event.target.value)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.bic')} hint={marked('bic')} value={form.bic} onChange={(event) => set('bic', event.target.value)} spellCheck={false} autoComplete="off" disabled={!canWrite} />
       </fieldset>
       <fieldset className="stack">
         <legend>{t('company.group.invoices')}</legend>
-        <TextField label={t('company.paymentDays')} inputMode="numeric" value={form.defaultPaymentDays} onChange={(event) => set('defaultPaymentDays', event.target.value)} error={daysOk ? undefined : t('contact.paymentDays.invalid')} hint={t('company.paymentDays.hint')} autoComplete="off" disabled={!canWrite} />
+        <TextField label={t('company.paymentDays')} inputMode="numeric" value={form.defaultPaymentDays} onChange={(event) => set('defaultPaymentDays', event.target.value)} error={daysOk ? undefined : t('contact.paymentDays.invalid')} hint={marked('defaultPaymentDays', t('company.paymentDays.hint'))} autoComplete="off" disabled={!canWrite} />
         <Field label={t('company.incomeAccount')} hint={t('company.incomeAccount.hint')}>
           {(aria) => (
             <select className="select" {...aria} value={form.defaultIncomeAccountId} onChange={(event) => set('defaultIncomeAccountId', event.target.value)} disabled={!canWrite}>
@@ -168,7 +191,7 @@ function ProfileForm() {
             </select>
           )}
         </Field>
-        <Field label={t('company.footer')} hint={t('company.footer.hint')}>
+        <Field label={t('company.footer')} hint={marked('invoiceFooterText', t('company.footer.hint'))}>
           {(aria) => <textarea className="input" rows={3} {...aria} value={form.invoiceFooterText} onChange={(event) => set('invoiceFooterText', event.target.value)} maxLength={500} disabled={!canWrite} />}
         </Field>
       </fieldset>
@@ -188,6 +211,7 @@ function ProfileForm() {
         </ul>
       )}
     </form>
+    </>
   );
 }
 

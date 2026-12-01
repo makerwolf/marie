@@ -1,17 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { commandQuery, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { TextField } from '../../ui/Field';
 import { domainText } from './importModel';
 import { useRefreshImport } from './importQueries';
+import { TokenForm, tokenMayTravel, type Place } from './TokenForm';
 import styles from './Import.module.css';
 
-/** Where a token may be typed: over HTTPS, or on the machine itself. Anything else sends it unencrypted. */
-export function tokenMayTravel(place: { readonly protocol: string; readonly hostname: string }): boolean {
-  return place.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(place.hostname);
-}
+export { tokenMayTravel };
 
 /** The fixed resource names of the server's progress (`import_draft.fetch_status`) that have a readable label. */
 const LABELLED = new Set([
@@ -29,15 +26,12 @@ function ResourceLabel({ name }: { name: string | null }) {
   return <code>{name}</code>;
 }
 
-type Place = { readonly protocol: string; readonly hostname: string };
-
 function FetchState({ canWrite, where }: { canWrite: boolean; where?: Place | undefined }) {
   const i18n = useI18n();
   const { t, number, dateTime } = i18n;
   const refresh = useRefreshImport();
   const [pollUntil, setPollUntil] = useState(0);
   const [startError, setStartError] = useState<unknown>(null);
-  const [token, setToken] = useState('');
   const status = useQuery({
     ...commandQuery('import_draft.fetch_status', {}, 0),
     // The job begins after the command has committed, so the first answers after a start may still say "idle".
@@ -56,18 +50,12 @@ function FetchState({ canWrite, where }: { canWrite: boolean; where?: Place | un
     previous.current = state;
   }, [state, refresh]);
 
-  const secure = tokenMayTravel(where ?? window.location);
   const busy = start.isPending || running;
 
-  async function submit(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    const value = token.trim();
-    if (value === '' || !secure || busy) return;
-    // The state is emptied before anything else happens: the token lives in this variable and in the request only.
-    setToken('');
+  async function submit(token: string): Promise<void> {
     setStartError(null);
     try {
-      await start.mutateAsync({ token: value });
+      await start.mutateAsync({ token });
       setPollUntil(Date.now() + 15_000);
       await status.refetch();
     } catch (error) {
@@ -82,30 +70,7 @@ function FetchState({ canWrite, where }: { canWrite: boolean; where?: Place | un
   return (
     <div className="stack-sm">
       {canWrite ? (
-        <form className="stack-sm" onSubmit={(event) => void submit(event)} data-testid="import-fetch-form" noValidate>
-          {!secure && (
-            <Alert kind="warn" live={false}>
-              <span data-testid="import-fetch-insecure">{t('import.fetch.insecure')}</span>
-            </Alert>
-          )}
-          <TextField
-            label={t('import.fetch.token')}
-            hint={t('import.fetch.tokenHint')}
-            type="password"
-            name="sevdesk-token"
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            value={token}
-            disabled={busy || !secure}
-            onChange={(event) => setToken(event.target.value)}
-          />
-          <div className="cluster">
-            <button type="submit" className="btn btn-primary" disabled={token.trim() === '' || busy || !secure}>
-              {t('import.fetch.start')}
-            </button>
-          </div>
-        </form>
+        <TokenForm submitLabel={t('import.fetch.start')} busy={busy} where={where} testId="import-fetch" onToken={(token) => void submit(token)} />
       ) : (
         <Alert kind="info" live={false}>
           <span>{t('import.fetch.readOnly')}</span>

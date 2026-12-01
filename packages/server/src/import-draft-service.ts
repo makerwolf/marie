@@ -14,6 +14,7 @@ import { DEFAULT_MAX_FILE_BYTES } from '@marie/files';
 import {
   AccountMappingError,
   BankMappingError,
+  COMPANY_RECORD_FILE,
   InvoiceMappingError,
   PlanOptionsError,
   RESOURCE_FILES,
@@ -78,7 +79,13 @@ export type ImportDraftErrorCode =
   | 'import_fetch_needs_person'
   | 'import_fetch_busy'
   | 'import_fetch_not_running'
-  | 'import_fetch_disk';
+  | 'import_fetch_disk'
+  | 'import_fetch_unauthorized'
+  | 'import_fetch_rate_limited'
+  | 'import_fetch_network'
+  | 'import_fetch_unexpected_response'
+  | 'import_fetch_cancelled'
+  | 'import_company_record_unreadable';
 
 /** A refusal of an import draft command. The message holds no value of the export; the code says what is missing or wrong. */
 export class ImportDraftError extends DomainError<ImportDraftErrorCode> {
@@ -87,6 +94,9 @@ export class ImportDraftError extends DomainError<ImportDraftErrorCode> {
     this.name = 'ImportDraftError';
   }
 }
+
+/** The company record is one object; anything bigger than this is not one. */
+const COMPANY_RECORD_MAX_BYTES = 1024 * 1024;
 
 /** A directory name below the import folder; never a path. */
 export const EXPORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -367,6 +377,34 @@ export class ImportDraftService {
       unknown: applied.unknown,
       decisions: stored.length,
     };
+  }
+
+  /**
+   * The answer of `/SevClient` as the export holds it (`undocumented_SevClient.json`), for the company proposal. The export is the one the
+   * draft chose, read under the rules of the plan: a seal that does not hold is refused (`import_seal_mismatch`), a manifest that is not the
+   * chosen one is refused (`import_source_changed`), the file is read from inside the export's real path only and only when it is a plain,
+   * small file. `undefined`: the export has no such file (an export fetched before the endpoint was part of it, or the old system refused it).
+   */
+  async readCompanyRecord(draft: ImportDraft): Promise<unknown | undefined> {
+    if (draft.exportName === null) throw new ImportDraftError('import_source_missing', 'Choose the export first.');
+    const directory = await this.exportDirectory(draft.exportName);
+    const seal = await verifyManifest(directory);
+    if (seal.status === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
+    if ((seal.status === 'ok' ? seal.manifestSha256 : null) !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
+    let real: string;
+    try {
+      real = await realpath(join(directory, COMPANY_RECORD_FILE));
+    } catch {
+      return undefined;
+    }
+    if (!real.startsWith(`${directory}${sep}`)) return undefined;
+    try {
+      const info = await stat(real);
+      if (!info.isFile() || info.size > COMPANY_RECORD_MAX_BYTES) throw new ImportDraftError('import_company_record_unreadable', 'The company record of the export cannot be read.');
+      return JSON.parse(await readFile(real, 'utf8')) as unknown;
+    } catch {
+      throw new ImportDraftError('import_company_record_unreadable', 'The company record of the export cannot be read.');
+    }
   }
 
   /**

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "303555a2af4c3ece";
+export const GENERATED_COMMANDS_VERSION = "2354a090c44b63dc";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3565,6 +3565,35 @@ export interface CommandTypes {
       cancelling: true;
     };
   };
+  /** A proposal for the company profile ("Meine Firma") from the company record of the export chosen in the import draft (the file of the old system's `/SevClient`): the fields it can fill (name, address, VAT and tax number, contact, IBAN and BIC, register number, days to pay, plain-text footer) and, per field it did not take, a code (never a value): the country and the small-business flag are never taken, a value that is empty, too long or of another shape is not. The seal of the export is checked as for the plan (a mismatch is refused). `available` is false with a code when no export is chosen (`import_source_missing`), the import is off (`import_not_configured`) or the export has no company record (`company_record_missing`). It changes nothing: saving is `organization_profile.set`, by a person, after looking. Read-only. */
+  "import_draft.company_proposal": {
+    input: Record<string, unknown>;
+    output: {
+      proposal: {
+        legalName?: string;
+        addressLine1?: string;
+        postalCode?: string;
+        city?: string;
+        vatId?: string;
+        taxNumber?: string;
+        email?: string;
+        phone?: string;
+        web?: string;
+        iban?: string;
+        bic?: string;
+        companyRegisterNumber?: string;
+        defaultPaymentDays?: number;
+        invoiceFooterText?: string;
+      };
+      notTaken: {
+        field: string;
+        code: string;
+      }[];
+      available: boolean;
+      code: string | null;
+      exportName: string | null;
+    };
+  };
   /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. */
   "import_draft.decide": {
     input: {
@@ -3585,6 +3614,34 @@ export interface CommandTypes {
         choice: "leave_out" | "as_receipt_for_review";
       }[];
       undecided: number;
+    };
+  };
+  /** The same proposal for the company profile, fetched from the old system (sevdesk) with an API token the person types in: one GET of the company record, with the network rules of the export fetch (fixed host, GET only, no redirect, the token only in the Authorization header). Nothing is written to disk or stored, and it works without the import folder. A PERSON calls it: an agent is refused, because a token must not pass through a model. It answers when the request is over (at most 15 seconds); a failure is a code (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response). It changes nothing in the books or in the profile: saving is `organization_profile.set`, by a person, after looking. */
+  "import_draft.fetch_company_proposal": {
+    input: {
+      token: string;
+    };
+    output: {
+      proposal: {
+        legalName?: string;
+        addressLine1?: string;
+        postalCode?: string;
+        city?: string;
+        vatId?: string;
+        taxNumber?: string;
+        email?: string;
+        phone?: string;
+        web?: string;
+        iban?: string;
+        bic?: string;
+        companyRegisterNumber?: string;
+        defaultPaymentDays?: number;
+        invoiceFooterText?: string;
+      };
+      notTaken: {
+        field: string;
+        code: string;
+      }[];
     };
   };
   /** Fetch the export from the old system (sevdesk) with an API token the person types in, into the import folder of the server. The server sends the token only as the Authorization header of GET requests to the old system, holds it in memory for the time of the fetch and stores it nowhere (not in the audit log, not in a file). A PERSON starts it: an agent is refused, because a token must not pass through a model. It answers at once; ask `import_draft.fetch_status` for the progress. The export gets a new directory name (sevdesk-YYYY-MM-DD-HHMM) and is sealed with a manifest; nothing is overwritten. It does not choose the export for the draft: choose it in the source step, where the seal is checked. Refused without the import folder, while a fetch or an import run of this organization works, and when the server cannot write to the import folder. */
@@ -8688,7 +8745,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
+  "import_draft.company_proposal": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.decide": { scope: "import:write", risk: "draft", inverse: "import_draft.undecide" },
+  "import_draft.fetch_company_proposal": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_company_proposal" },
   "import_draft.fetch_export": { scope: "import:write", risk: "draft", inverse: "import_draft.cancel_fetch" },
   "import_draft.fetch_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.get": { scope: "import:read", risk: "read", inverse: null },
