@@ -300,6 +300,39 @@ export interface ImportRunTable {
   closed_through_year: number | null;
 }
 
+export interface ImportDraftTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_system: string;
+  export_name: string | null;
+  manifest_sha256: string | null;
+  cutover_date: string | null;
+  closed_through_year: number | null;
+  closed_through_chosen: Generated<boolean>;
+  assume_base_currency: Generated<boolean>;
+  bank_mapping: ColumnType<unknown, string | null, string | null>;
+  account_mapping: ColumnType<unknown, string | null, string | null>;
+  invoice_mapping: ColumnType<unknown, string | null, string | null>;
+  version: Generated<number>;
+  created_at: Created;
+  updated_at: Generated<Date>;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
+}
+
+export interface ImportDecisionTable {
+  id: Generated<string>;
+  organization_id: string;
+  draft_id: string;
+  source_kind: 'voucher' | 'invoice';
+  source_id: string;
+  reason: string;
+  choice: 'leave_out' | 'as_receipt_for_review';
+  decided_by_actor_type: Generated<string>;
+  decided_by_actor_id: Generated<string>;
+  decided_at: Generated<Date>;
+}
+
 export interface ExternalReferenceTable {
   id: Generated<string>;
   organization_id: string;
@@ -423,5 +456,7 @@ export interface Database {
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
   import_run: ImportRunTable;
+  import_draft: ImportDraftTable;
+  import_decision: ImportDecisionTable;
   external_reference: ExternalReferenceTable;
 }

@@ -16,7 +16,7 @@
  * category is in the template, that the tax code is one the country lists as valid for input tax on the dates it is used on,
  * and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
-import { exceptionKey, refineExceptions } from './exceptions.js';
+import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, ReceiptHeader } from './plan.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
@@ -627,7 +627,28 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
   const openYearPlans: OpenYearPlan[] = [...years.entries()]
     .sort(([a], [b]) => a - b)
     .map(([year, counts]) => ({ year, insideKnowledge: inside.has(year), unpaid: counts.unpaid, paid: counts.paid, notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) }));
-  return { ...plan, accountMapping: true, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, exceptions: refineExceptions(plan.exceptions, outcomes), problems: problems.list() };
+  const withMapping = { ...plan, accountMapping: true, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, problems: problems.list() };
+  // A held voucher may come in as a receipt for review only where `applyDecisions` can plan it with this mapping (ADR-0024, section 5).
+  const reviewable = new Set<string>();
+  for (const candidate of plan.openCandidates) {
+    const key = exceptionKey('voucher', candidate.sourceId);
+    const reason = outcomes.get(key);
+    if (reason !== undefined && reason !== null && REVIEW_REASONS.has(reason) && canBePlannedByDecision(withMapping, candidate, country)) reviewable.add(key);
+  }
+  return { ...withMapping, exceptions: refineExceptions(plan.exceptions, outcomes, reviewable) };
+}
+
+/**
+ * Whether a held voucher could be planned as a receipt by a person's decision with the account mapping that is applied: its year and its
+ * date are inside what the country knows, and every combination of its lines has a target. Held vouchers are not among
+ * `accountCombinations`, so the mapping may have no target for such a line. Before a mapping is applied: never.
+ */
+export function canBePlannedByDecision(plan: ImportPlan, candidate: OpenCandidate, country: OpenYearCountry): boolean {
+  if (!plan.accountMapping) return false;
+  if (!insideYears(plan, country).has(candidate.planYear) || !answers(country, candidate.issueDate, candidate.issueDate)) return false;
+  return candidate.candidateLines.every(
+    (line) => plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)] !== undefined,
+  );
 }
 
 /** The booking accounts that need a decision, as a count: what the console may say about the template. */

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
@@ -12,6 +12,7 @@ import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgBankStatementRepository } from './bank-statement-repository.js';
 import { PgFileAccessLog } from './file-access-log.js';
 import { PgFilingRepository } from './filing-repository.js';
+import { PgImportDraftRepository } from './import-draft-repository.js';
 import { PgImportRepository } from './import-repository.js';
 import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
@@ -59,6 +60,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [FILING_STORE, new PgFilingRepository(trx, context.organizationId)],
           [RECEIPT_STORE, new PgReceiptRepository(trx, context.organizationId)],
           [IMPORT_STORE, new PgImportRepository(trx, context.organizationId)],
+          [IMPORT_DRAFT_STORE, new PgImportDraftRepository(trx, context.organizationId)],
           [FILE_ACCESS_LOG, new PgFileAccessLog(trx, context.organizationId)],
           [ORGANIZATION_PROFILE_STORE, new PgOrganizationProfileRepository(trx, context.organizationId)],
           [CONTACT_STORE, new PgContactRepository(trx, context.organizationId)],

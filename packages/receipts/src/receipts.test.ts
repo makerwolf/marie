@@ -518,6 +518,17 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(receipt['files']).toEqual([expect.objectContaining({ source: 'import', mimeType: 'application/pdf', retainUntil: '2033-12-31' })]);
     });
 
+    it('with leaveInReview a receipt that passes the checks stays in needs_review, with no one marked as reviewer, and can be marked ready by a person', async () => {
+      const made = await importOpen({ leaveInReview: true });
+      expect(made).toMatchObject({ created: true, status: 'needs_review', problems: [] });
+      expect(await get(made['id'])).toMatchObject({ status: 'needs_review', origin: 'import', reviewedBy: null });
+      expect(await run(env, 'receipt.mark_ready', { id: made['id'] })).toMatchObject({ status: 'ready' });
+    });
+
+    it('with leaveInReview false, as without it, a receipt that passes the checks is ready', async () => {
+      expect(await importOpen({ leaveInReview: false })).toMatchObject({ created: true, status: 'ready' });
+    });
+
     it('is idempotent: the second call changes nothing and returns the status it has now', async () => {
       const first = await importOpen();
       await run(env, 'receipt.update', { id: first['id'], supplierName: 'Edited' });

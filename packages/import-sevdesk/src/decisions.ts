@@ -2,7 +2,7 @@
  * Decisions of a person about the documents that fall out (ADR-0024, section 5), as input of the plan, like a mapping: the same
  * export, the same mappings and the same decisions give the same plan. Called after the mappings. Pure.
  */
-import { answers, combinationKey, insideYears, type OpenYearCountry } from './account-mapping.js';
+import { canBePlannedByDecision, combinationKey, type OpenYearCountry } from './account-mapping.js';
 import { exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, PlannedOpenReceipt } from './plan.js';
 import { Problems } from './reasons.js';
@@ -20,8 +20,7 @@ export interface AppliedDecisions {
  * makes for it (its year and its date inside what the country knows, a target for every combination of its lines). `null`: it cannot be.
  */
 function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: OpenYearCountry): PlannedOpenReceipt | null {
-  if (!plan.accountMapping) return null;
-  if (!insideYears(plan, country).has(candidate.planYear) || !answers(country, candidate.issueDate, candidate.issueDate)) return null;
+  if (!canBePlannedByDecision(plan, candidate, country)) return null;
   const lines = [];
   for (const line of candidate.candidateLines) {
     const target = plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)];

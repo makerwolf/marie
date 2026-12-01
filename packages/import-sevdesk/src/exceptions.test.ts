@@ -3,6 +3,7 @@
  * `buildPlan` and after each mapping, the choices per reason, both decisions, decisions that no longer fit, determinism and what a
  * report may hold. A toy country stands in for a real one: this package knows none.
  */
+import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
 import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { applyDecisions } from './decisions.js';
@@ -247,6 +248,37 @@ describe('the choices', () => {
     expect(find(full, 'v7008').choices).toContain('as_receipt_for_review');
     expect(find(full, 'v7005').choices).toEqual(['leave_out']);
     expect(find(full, 'i8002').choices).toEqual(['leave_out']);
+  });
+
+  it('do not offer as_receipt_for_review before an account mapping is applied', () => {
+    for (const plan of [base, withBank(base)]) {
+      for (const exception of plan.exceptions) expect(exception.choices, keyOf(exception)).toEqual(['leave_out']);
+    }
+  });
+
+  it('offer as_receipt_for_review only for a held voucher whose lines all have a target in the applied mapping', () => {
+    // 7060 is held for its payments and is the only voucher with this combination (account 103 at 13 %): held vouchers are not among the
+    // combinations the mapping answers, so the mapping has no target for its line.
+    const lonely = exported((b) => {
+      b.voucher({ id: 7060, date: '2026-05-02', positions: [{ account: 103, rate: 13, net: 1000 }], file: samplePdf('o7060') });
+      b.link({ object: 'Voucher', documentId: 7060, transaction: 303, amount: 600, date: '2026-05-04' });
+      b.link({ object: 'Voucher', documentId: 7060, transaction: 302, amount: 600, date: '2026-05-05' });
+    });
+    const mapped = accountMapped(withBank(baseOf(lonely)));
+    const reason = find(mapped, 'v7060').reason;
+    expect(['open_receipt_part_payments', 'open_receipt_payment_unresolved']).toContain(reason);
+    expect(find(mapped, 'v7060').choices).toEqual(['leave_out']);
+    // the others are as before
+    expect(find(mapped, 'v7004').choices).toEqual(['leave_out', 'as_receipt_for_review']);
+    // a decision for it, forced or stored from earlier, is stale and plans nothing
+    const result = applyDecisions(mapped, [decide('voucher', '7060', reason, 'as_receipt_for_review')], country);
+    expect(result).toMatchObject({ stale: 1, unknown: 0 });
+    expect(result.plan.openReceipts.some((receipt) => receipt.byDecision)).toBe(false);
+    // and where the choice is offered, the decision plans the receipt: what is offered is what works
+    for (const exception of mapped.exceptions) {
+      if (!exception.choices.includes('as_receipt_for_review')) continue;
+      expect(applyDecisions(mapped, [decide('voucher', exception.sourceId, exception.reason, 'as_receipt_for_review')], country).stale, keyOf(exception)).toBe(0);
+    }
   });
 });
 

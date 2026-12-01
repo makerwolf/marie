@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8ded71e902422d70";
+export const GENERATED_COMMANDS_VERSION = "db3258df05941c72";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6715,7 +6715,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed. Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. */
+  /** Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview it stays in needs_review in every case, for a person to look at). Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. */
   "receipt.import_open": {
     input: {
       runId?: string;
@@ -6746,6 +6746,7 @@ export interface CommandTypes {
         tax?: number;
       }[];
       relatesTo: string;
+      leaveInReview?: boolean;
       file?: {
         fileName: string;
         contentBase64: string;

@@ -175,6 +175,7 @@ export type LedgerErrorCode =
   | 'year_already_closed'
   | 'import_conflict'
   | 'unknown_import_run'
+  | 'unknown_import_draft'
   | 'unknown_bank_account'
   | 'bank_account_inactive'
   | 'bank_account_needs_bank_role'

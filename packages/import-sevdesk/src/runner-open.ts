@@ -7,7 +7,8 @@
  *     document, the payment date, the date that selects the rate), through the country port. Any failure stops the open part
  *     with codes and counts; the closed part is not affected.
  *  2. `receipt.import_open` makes the receipt (header, lines, file, external reference, in one transaction). It passes the
- *     ordinary checks of `receipt.mark_ready` and is ready, or it stays in review. No check is bypassed.
+ *     ordinary checks of `receipt.mark_ready` and is ready, or it stays in review. No check is bypassed. A receipt that comes in by a
+ *     person's decision (`byDecision`) is made with `leaveInReview` and stays in review whatever the checks say.
  *  3. A paid receipt that was paid on a check account mapped to the cash box is booked with `receipt.book` (`paymentAccount: 'cash'`)
  *     on the payment date, and posted. Otherwise a paid receipt is booked the ordinary way: `bank_transaction.match` with the receipt on the stored transaction
  *     `sevdesk:<id>` of the mapped bank account, dated at the payment of the old system, then `journal.post`. A refusal leaves
@@ -199,14 +200,13 @@ export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
           tax: line.tax,
         })),
         relatesTo: receipt.relatesTo,
+        // A receipt that comes in by a person's decision stays in review, whatever the checks say; the command keeps it there.
+        ...(receipt.byDecision && { leaveInReview: true }),
         ...(file !== undefined && { file }),
       });
       if (made === undefined) continue;
       id = made['id'] as string;
       year.receipts[made['created'] === true ? 'created' : 'existing'] += 1;
-      // A receipt that comes in by a person's decision stays in review, whatever the checks say. The command makes a receipt that passes ready; an
-      // update that changes nothing moves it back (the command layer has no other way back from ready), so a person looks at it and marks it ready.
-      if (receipt.byDecision && made['created'] === true && made['status'] === 'ready') await attempt(receipt.planYear, 'receipt.update', { id, currency: receipt.currency });
       if (made['created'] === true) {
         if (made['fileShared'] === true) problems.add('file_content_shared', 'file');
         if (made['retentionBasis'] === 'capture_date') problems.add('retention_capture_date_used', 'file');
