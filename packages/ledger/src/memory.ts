@@ -312,11 +312,12 @@ export class InMemoryLedgerRepository implements LedgerRepository {
 }
 
 function mirror(line: JournalEntry['lines'][number]): JournalEntry['lines'][number] {
-  const { tax, ...rest } = line;
+  const { tax, original, ...rest } = line;
   return {
     ...rest,
     amount: -line.amount,
     ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
+    ...(original !== undefined && { original: { ...original, amount: -original.amount } }),
   };
 }
 

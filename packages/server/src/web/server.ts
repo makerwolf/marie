@@ -11,6 +11,7 @@ import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type
 import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
+import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -63,6 +64,8 @@ export interface WebServerOptions {
   readonly mailCaptureDirectory?: string;
   /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
   readonly importDirectory?: string;
+  /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
+  readonly fxRateSource?: FxRateSource;
   readonly auth?: Partial<AuthConfig>;
   readonly agents?: AgentOptions;
   readonly clock?: () => Date;
@@ -104,7 +107,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
   const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }) });
-  const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore]]);
+  const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor, registry.list().map((command) => command.scope));
   const auth = new AuthService({

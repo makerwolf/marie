@@ -195,7 +195,9 @@ export type LedgerErrorCode =
   | 'seam_in_use'
   | 'invalid_iban'
   | 'duplicate_iban'
-  | 'no_bank_ledger_account';
+  | 'no_bank_ledger_account'
+  | 'fx_rate_missing'
+  | 'fx_rate_invalid';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

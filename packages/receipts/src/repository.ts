@@ -64,6 +64,20 @@ export interface ReceiptEntryRef {
   readonly reversesEntryId: string | null;
 }
 
+/**
+ * How a receipt in a foreign currency was converted when it was booked (ADR-0026): the rate that turned the tax base into the base
+ * currency, the day it is of and where it came from, and the amount of the base currency that moved for the whole document.
+ * Written with the link to the entry, cleared with it.
+ */
+export interface ReceiptFxSnapshot {
+  /** Units of the receipt's currency for 1 unit of the base currency, decimal string. */
+  readonly vatRate: string;
+  readonly vatRateDate: string;
+  readonly vatRateSource: 'ecb' | 'manual';
+  /** Positive minor units of the base currency. */
+  readonly paidBase: number;
+}
+
 /** Where a receipt comes from: captured by a person or an agent, or imported as booked from another system. */
 export const RECEIPT_ORIGINS = ['capture', 'import'] as const;
 export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
@@ -94,6 +108,8 @@ export interface ReceiptRecord {
   readonly createdBy: ActorRef;
   /** The entry made by `receipt.book`: a draft while the receipt is `ready`, posted when it is `booked`. Null otherwise. */
   readonly journalEntryId: string | null;
+  /** The conversion of a foreign-currency receipt that has a booking (draft or posted); null otherwise. */
+  readonly fx: ReceiptFxSnapshot | null;
 }
 
 export interface ReceiptDetail extends ReceiptRecord {
@@ -236,8 +252,11 @@ export interface ReceiptRepository {
   ): Promise<void>;
   /** Records the rate each line was booked with (positions from 1), before the receipt is linked to its entry. */
   snapshotRates(id: string, rates: readonly number[]): Promise<void>;
-  /** Links the receipt to the draft entry `receipt.book` made. From then on the receipt is frozen. */
-  linkEntry(id: string, entryId: string): Promise<void>;
+  /**
+   * Links the receipt to the draft entry `receipt.book` made, together with the conversion snapshot of a foreign-currency receipt.
+   * From then on the receipt is frozen.
+   */
+  linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void>;
   /** The file of a receipt (default: the original) with the key the store needs. */
   getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined>;
   /** A file by its own id, with the receipt it belongs to (a file belongs to one receipt). */

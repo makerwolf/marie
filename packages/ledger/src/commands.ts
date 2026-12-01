@@ -71,7 +71,9 @@ const summaryOutput = z.object({
   postedAt: z.string().nullable(),
   reversesEntryId: id.nullable(),
 });
-export const entryOutput = summaryOutput.extend({ lines: z.array(lineInput) });
+/** A line as it is shown: what a draft takes, and `original` when the line was made from a document in a foreign currency (ADR-0026). */
+const lineOutput = lineInput.extend({ original: z.object({ amount: minorUnits, currency }).optional() });
+export const entryOutput = summaryOutput.extend({ lines: z.array(lineOutput) });
 const listItemOutput = summaryOutput.extend({
   sourceId: id.nullable(),
   debitTotals: z.array(z.object({ currency, amount: minorUnits })),

@@ -10,6 +10,7 @@ import {
   type ReceiptDetail,
   type ReceiptEntryRef,
   type ReceiptFilter,
+  type ReceiptFxSnapshot,
   type ReceiptKind,
   type ReceiptLineRecord,
   type ReceiptPatch,
@@ -87,6 +88,10 @@ function toRecord(row: ReceiptRow): ReceiptRecord {
     createdAt: row.created_at.toISOString(),
     createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
     journalEntryId: row.journal_entry_id,
+    fx:
+      row.fx_vat_rate === null || row.fx_vat_rate_date === null || row.fx_vat_rate_source === null || row.fx_paid_base_amount === null
+        ? null
+        : { vatRate: row.fx_vat_rate, vatRateDate: row.fx_vat_rate_date, vatRateSource: row.fx_vat_rate_source, paidBase: row.fx_paid_base_amount },
   };
 }
 
@@ -372,9 +377,16 @@ export class PgReceiptRepository implements ReceiptRepository {
     }
   }
 
-  async linkEntry(id: string, entryId: string): Promise<void> {
+  async linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void> {
     try {
-      const result = await this.#db.updateTable('receipt').set({ journal_entry_id: entryId }).where('id', '=', id).executeTakeFirst();
+      const result = await this.#db
+        .updateTable('receipt')
+        .set({
+          journal_entry_id: entryId,
+          ...(fx !== undefined && { fx_vat_rate: fx.vatRate, fx_vat_rate_date: fx.vatRateDate, fx_vat_rate_source: fx.vatRateSource, fx_paid_base_amount: fx.paidBase }),
+        })
+        .where('id', '=', id)
+        .executeTakeFirst();
       if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
     } catch (error) {
       throw translateReceiptDbError(error);

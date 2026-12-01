@@ -147,6 +147,8 @@ export interface JournalLineTable {
   tax_base_amount: number | null;
   tax_amount: number | null;
   tax_point_date: string | null;
+  original_amount: number | null;
+  original_currency: string | null;
   contact_id: string | null;
   receipt_id: string | null;
   document_id: string | null;
@@ -259,9 +261,29 @@ export interface ReceiptTable {
   reviewed_by_actor_type: string | null;
   reviewed_by_actor_id: string | null;
   journal_entry_id: string | null;
+  /** The booking snapshot of a foreign-currency receipt (0033); numeric comes back as text. */
+  fx_vat_rate: string | null;
+  fx_vat_rate_date: string | null;
+  fx_vat_rate_source: 'ecb' | 'manual' | null;
+  fx_paid_base_amount: number | null;
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
+}
+
+export interface FxRateTable {
+  id: Generated<string>;
+  organization_id: string;
+  currency: string;
+  rate_date: string;
+  source: 'ecb' | 'manual';
+  rate: string;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+  updated_at: Created;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
 }
 
 export interface ReceiptFileTable {
@@ -443,6 +465,7 @@ export interface Database {
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;
+  fx_rate: FxRateTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

@@ -4,7 +4,7 @@
  * compared, never interpreted.
  *
  *   1  the number is found and the amount is equal
- *   2  the number is found, the amount differs (a part payment)
+ *   2  the number is found, the amount differs (a part payment; also a document in a foreign currency, whose amount is not compared)
  *   3  the amount is equal and the IBAN is known
  *   4  the amount is equal and the name is close
  *   5  the amount is equal
@@ -38,6 +38,13 @@ export interface SuggestCandidate {
   readonly numbers: readonly string[];
   /** The IBAN the receipt names for payment. */
   readonly ibans: readonly string[];
+  /**
+   * The amount of `openAmount` is in a foreign currency, so it cannot be compared with the transaction: the candidate is found only by
+   * its number (step 2), never by an equal amount (ADR-0026).
+   */
+  readonly foreign?: boolean | undefined;
+  /** The currency of `openAmount`; the currency of the transaction when absent. */
+  readonly currency?: string | undefined;
   /** The contact of an invoice; matched against the contacts known from earlier payments of the counterparty IBAN. */
   readonly contactId?: string | undefined;
 }
@@ -120,9 +127,11 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
   candidates.forEach((candidate, index) => {
     const reasons: SuggestReason[] = [];
     const found = findNumber(candidate.numbers, transaction.remittances);
-    const equal = candidate.openAmount === transaction.remaining;
+    const foreign = candidate.foreign === true;
+    const equal = !foreign && candidate.openAmount === transaction.remaining;
     if (found !== undefined) reasons.push({ code: 'number_in_remittance', number: found });
-    reasons.push(equal ? { code: 'amount_equal', amount: candidate.openAmount } : { code: 'amount_differs', open: candidate.openAmount, remaining: transaction.remaining });
+    // Amounts in two currencies are not compared: a foreign-currency candidate carries no amount reason.
+    if (!foreign) reasons.push(equal ? { code: 'amount_equal', amount: candidate.openAmount } : { code: 'amount_differs', open: candidate.openAmount, remaining: transaction.remaining });
 
     let step: 1 | 2 | 3 | 4 | 5 | undefined;
     if (found !== undefined) step = equal ? 1 : 2;

@@ -3,7 +3,7 @@ import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
-import { registerBankAccountCommands, registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportRunJob } from './import-run-job.js';
@@ -41,6 +41,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBankMatchingCommands(registry, countries);
   registerBankImportCommands(registry);
   registerBookingCommands(registry, countries);
+  registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
