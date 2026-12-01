@@ -55,12 +55,24 @@ export interface TaxSnapshot {
   readonly pointDate?: string | undefined;
 }
 
+/** An amount as it stood on a document in a foreign currency. */
+export interface OriginalAmount {
+  /** Signed minor units of `currency`. */
+  readonly amount: number;
+  readonly currency: string;
+}
+
 export interface JournalLine {
   readonly accountId: string;
   /** Signed minor units: positive = debit, negative = credit. */
   readonly amount: number;
   readonly currency: string;
   readonly tax?: TaxSnapshot | undefined;
+  /**
+   * What the line was in the currency of the document, when that is not the currency of the ledger (ADR-0026): signed as
+   * the tax base of the line. Absent for a line in the base currency.
+   */
+  readonly original?: OriginalAmount | undefined;
   readonly contactId?: string | undefined;
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;

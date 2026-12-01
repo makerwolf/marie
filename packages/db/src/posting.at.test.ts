@@ -281,11 +281,89 @@ describe('cash_basis posting: rounding and warnings', () => {
   });
 });
 
+describe('cash_basis posting: a document in a foreign currency (ADR-0026)', () => {
+  const usd = (lines: readonly BookingLine[], fx: BookingEvent['fx'] = { vatRate: '1.0850', paidBase: 92_00 }, scheme = STANDARD) =>
+    post(scheme, { currency: 'USD', supplyDate: '2026-02-10', paymentDate: '2026-03-15', fx, lines });
+
+  it('reverse charge, deductible: tax base converted for VAT, the amount that moved on the money side', () => {
+    const result = usd([line(ACCOUNTS.software, RC, 100_00, 0)]);
+    // 100.00 USD / 1.0850 = 92.17 EUR of tax base, 18.43 of tax; 92.00 EUR moved
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, 92_00],
+      [ACCOUNTS.vatInput, 18_43],
+      [ACCOUNTS.vatPayable, -18_43],
+      [ACCOUNTS.bank, -92_00],
+    ]);
+    expect(result.lines[0]?.tax).toEqual({ code: RC, rateBp: 2000, baseAmount: 92_17, amount: 18_43, pointDate: '2026-02-28' });
+    expect(result.lines[0]?.original).toEqual({ amount: 100_00, currency: 'USD' });
+    expect(result.lines[1]?.original).toBeUndefined();
+    expect(result.lines.every((l) => l.currency === 'EUR')).toBe(true);
+    expect(sum(result)).toBe(0);
+  });
+
+  it('reverse charge, not deductible: the tax is part of the cost', () => {
+    const result = usd([line(ACCOUNTS.software, RC, 100_00, 0)], undefined, SMALL);
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, 92_00 + 18_43],
+      [ACCOUNTS.vatPayable, -18_43],
+      [ACCOUNTS.bank, -92_00],
+    ]);
+    expect(sum(result)).toBe(0);
+  });
+
+  it('two lines: what moved is split in proportion to the net, exactly', () => {
+    const result = usd([line(ACCOUNTS.software, RC, 100_00, 0), line(ACCOUNTS.office, RC, 50_00, 0)], { vatRate: '1.0850', paidBase: 138_01 });
+    const categories = result.lines.slice(0, 2).map((l) => l.amount);
+    expect(categories).toEqual([92_01, 46_00]);
+    expect(result.lines.at(-1)).toMatchObject({ accountId: ACCOUNTS.bank, amount: -138_01 });
+    expect(result.lines[0]?.tax?.baseAmount).toBe(92_17);
+    expect(result.lines[1]?.tax?.baseAmount).toBe(46_08);
+    expect(sum(result)).toBe(0);
+  });
+
+  it('a credit note: negative lines, money received', () => {
+    const result = usd([line(ACCOUNTS.software, RC, -100_00, 0)]);
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, -92_00],
+      [ACCOUNTS.vatInput, -18_43],
+      [ACCOUNTS.vatPayable, 18_43],
+      [ACCOUNTS.bank, 92_00],
+    ]);
+    expect(result.lines[0]?.tax).toMatchObject({ baseAmount: -92_17, amount: -18_43 });
+    expect(result.lines[0]?.original).toEqual({ amount: -100_00, currency: 'USD' });
+    expect(sum(result)).toBe(0);
+  });
+
+  it('a code without tax: only the money side', () => {
+    const result = usd([line(ACCOUNTS.software, NO_INPUT_TAX, 100_00, 0)]);
+    expect(shape(result)).toEqual([
+      [ACCOUNTS.software, 92_00],
+      [ACCOUNTS.bank, -92_00],
+    ]);
+    expect(result.lines[0]?.original).toEqual({ amount: 100_00, currency: 'USD' });
+  });
+
+  it.each<[string, () => unknown, PostingErrorCode]>([
+    ['tax on the document', () => usd([line(ACCOUNTS.office, STD, 100_00, 20_00)]), 'foreign_currency_tax_on_document'],
+    ['a taxable code without the tax shown', () => usd([line(ACCOUNTS.office, STD, 100_00, 0)]), 'foreign_currency_tax_on_document'],
+    ['tax shown on a reverse-charge line', () => usd([line(ACCOUNTS.software, RC, 100_00, 5_00)]), 'foreign_currency_tax_on_document'],
+    ['no conversion data', () => post(STANDARD, { currency: 'USD', lines: [line(ACCOUNTS.software, RC, 100_00, 0)] }), 'foreign_currency_unsupported'],
+    ['income', () => post(STANDARD, { kind: 'income_received', currency: 'USD', fx: { vatRate: '1.085', paidBase: 92_00 }, lines: [line(ACCOUNTS.revenue, OUT_OF_SCOPE, 100_00, 0)] }), 'foreign_currency_unsupported'],
+    ['a zero amount that moved', () => usd([line(ACCOUNTS.software, RC, 100_00, 0)], { vatRate: '1.0850', paidBase: 0 }), 'invalid_amount'],
+    ['a malformed rate', () => usd([line(ACCOUNTS.software, RC, 100_00, 0)], { vatRate: '1,085', paidBase: 92_00 }), 'invalid_amount'],
+    ['lines with different signs', () => usd([line(ACCOUNTS.software, RC, 100_00, 0), line(ACCOUNTS.office, RC, -10_00, 0)]), 'inconsistent_signs'],
+    ['a line too small for a share', () => usd([line(ACCOUNTS.software, RC, 100_000_00, 0), line(ACCOUNTS.office, RC, 1, 0)], { vatRate: '1.0850', paidBase: 10 }), 'invalid_amount'],
+    ['conversion data for a document in Euro', () => post(STANDARD, { fx: { vatRate: '1.085', paidBase: 100_00 }, lines: [line(ACCOUNTS.office, STD, 100_00, 20_00)] }), 'invalid_amount'],
+  ])('refuses: %s', (_name, run, code) => {
+    expect(errorOf(run)).toBe(code);
+  });
+});
+
 describe('cash_basis posting: typed errors', () => {
   const ok = [line(ACCOUNTS.office, STD, 100_00, 20_00)];
 
   it.each<[string, () => unknown, PostingErrorCode]>([
-    ['foreign currency', () => post(STANDARD, { currency: 'USD', lines: ok }), 'foreign_currency_unsupported'],
+    ['foreign currency without conversion data', () => post(STANDARD, { currency: 'USD', lines: ok }), 'foreign_currency_unsupported'],
     ['no lines', () => post(STANDARD, { lines: [] }), 'no_lines'],
     ['zero net', () => post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 0, 0)] }), 'invalid_amount'],
     ['fractional amount', () => post(STANDARD, { lines: [line(ACCOUNTS.office, STD, 100.5, 20)] }), 'invalid_amount'],

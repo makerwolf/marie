@@ -30,11 +30,18 @@
  * | income, taxable                                   | D payment net + tax, C category net, C vat_payable tax                  |
  * | income, no VAT (zero rate, exempt, outside scope) | D payment net, C category net                                           |
  *
+ * A document in a foreign currency (ADR-0026) is booked in the base currency only, with two Euro amounts: the VAT side
+ * (tax base and tax) converts every line net with `fx.vatRate`; the money side splits `fx.paidBase`, the amount that
+ * really moved, over the lines in proportion to their net (largest remainder, so the shares add up exactly). The table
+ * above holds with "net" meaning that share. Only an expense whose lines show no tax on the document is supported
+ * (reverse charge, intra-community, or codes without tax); every journal line carries the base currency, and each
+ * category line also carries the line net in the document's currency (`original`), signed as the tax base.
+ *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
  * example meals) is a matter of the profit report and does not change a posting.
  */
-import { DomainError, applyBasisPoints } from '@marie/core';
+import { DomainError, apportion, applyBasisPoints, convertToBase } from '@marie/core';
 import type { TaxCode, TaxPointInput, TaxPointResult, VatBasis, VatScheme } from '@marie/country-api';
 import { balancedPerCurrency } from './balance.js';
 import type { Account, JournalLine } from './repository.js';
@@ -71,10 +78,16 @@ export interface BookingEvent {
   readonly currency: string;
   readonly description: string;
   readonly lines: readonly BookingLine[];
+  /**
+   * Required when `currency` is not the base currency (ADR-0026), and only then. `vatRate`: units of the document's
+   * currency for 1 unit of the base currency, as a decimal string; it converts the tax base. `paidBase`: the positive
+   * amount of the base currency that moved for the whole document, minor units.
+   */
+  readonly fx?: { readonly vatRate: string; readonly paidBase: number } | undefined;
 }
 
 export interface PostingContext {
-  /** Currency of the organization; the only one supported for now. */
+  /** Currency of the organization; the ledger is kept in it. */
   readonly baseCurrency: string;
   /** All accounts of the organization (archived ones included); system roles are found here. */
   readonly accounts: readonly Account[];
@@ -104,6 +117,7 @@ export interface PostingResult {
 
 export type PostingErrorCode =
   | 'foreign_currency_unsupported'
+  | 'foreign_currency_tax_on_document'
   | 'no_lines'
   | 'invalid_amount'
   | 'inconsistent_signs'
@@ -136,10 +150,36 @@ const TAX_TOLERANCE = 1;
 const isReverse = (code: TaxCode): boolean => code.category === 'reverse_charge' || code.category === 'intra_community';
 
 export function postCashBasis(event: BookingEvent, context: PostingContext): PostingResult {
-  if (event.currency !== context.baseCurrency) {
-    throw new PostingError('foreign_currency_unsupported', `Foreign currency not supported yet (${event.currency}, the organization books in ${context.baseCurrency}).`);
+  const foreign = event.currency !== context.baseCurrency;
+  if (foreign && (event.kind !== 'expense_paid' || event.fx === undefined)) {
+    throw new PostingError('foreign_currency_unsupported', `Foreign currency not supported here (${event.currency}, the organization books in ${context.baseCurrency}); only a paid expense with its amounts in ${context.baseCurrency} is.`);
+  }
+  if (!foreign && event.fx !== undefined) {
+    throw new PostingError('invalid_amount', `The conversion data is for a foreign currency; the document is in ${event.currency}, the currency of the organization.`);
   }
   if (event.lines.length === 0) throw new PostingError('no_lines', 'A booking needs at least one line.');
+  const base = context.baseCurrency;
+  // The money side of a foreign-currency document: what moved, split over the lines in proportion to their net.
+  let shares: number[] | undefined;
+  let vatRate = '';
+  if (foreign && event.fx !== undefined) {
+    vatRate = event.fx.vatRate;
+    if (!Number.isSafeInteger(event.fx.paidBase) || event.fx.paidBase <= 0) {
+      throw new PostingError('invalid_amount', 'The amount that moved (paidBase) must be a positive integer in minor units of the base currency.');
+    }
+    if (event.lines.some((line) => !Number.isSafeInteger(line.net) || line.net === 0)) {
+      throw new PostingError('invalid_amount', 'Net must be a non-zero integer, in minor units.');
+    }
+    if (new Set(event.lines.map((line) => Math.sign(line.net))).size > 1) {
+      throw new PostingError('inconsistent_signs', 'The lines of a document in a foreign currency must all be positive or all negative.');
+    }
+    shares = apportion(event.fx.paidBase, event.lines.map((line) => Math.abs(line.net)));
+    try {
+      convertToBase(1, event.currency, base, vatRate);
+    } catch (error) {
+      throw new PostingError('invalid_amount', error instanceof Error ? error.message : 'Invalid rate.');
+    }
+  }
 
   const expense = event.kind === 'expense_paid';
   const role = (name: string): Account => {
@@ -191,11 +231,23 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (!expense && code.category === 'taxable' && !context.scheme.chargesVat) {
       throw new PostingError('scheme_does_not_charge_vat', `${at}: scheme ${context.scheme.key} does not charge VAT; ${code.key} is a taxable code.`);
     }
+    if (foreign && (line.tax !== 0 || (!reverse && code.category === 'taxable' && code.rate !== 0))) {
+      throw new PostingError(
+        'foreign_currency_tax_on_document',
+        `${at}: a document in ${event.currency} that shows tax (or whose tax code ${code.key} charges tax) is not supported yet; only reverse-charge, intra-community and tax-free lines are.`,
+      );
+    }
     if (!reverse && line.tax !== 0 && (code.category !== 'taxable' || code.rate === 0)) {
       throw new PostingError('tax_not_allowed', `${at}: tax code ${code.key} carries no tax, but the line shows ${line.tax}.`);
     }
 
-    const expected = applyBasisPoints(line.net, code.rate);
+    // The VAT side works on the base-currency value of the line net; the money side on its share of what was paid.
+    const vatBase = foreign ? convertToBase(line.net, event.currency, base, vatRate) : line.net;
+    const money = shares === undefined ? line.net : Math.sign(line.net) * (shares[index] as number);
+    if (money === 0) {
+      throw new PostingError('invalid_amount', `${at}: the line is too small to carry a share of the amount that moved.`);
+    }
+    const expected = applyBasisPoints(vatBase, code.rate);
     // Under reverse charge the document shows no tax: the tax is computed. Otherwise the document's tax stands.
     const tax = reverse ? expected : line.tax;
     if ((!reverse || line.tax !== 0) && Math.abs(line.tax - expected) > TAX_TOLERANCE) {
@@ -229,23 +281,24 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const sign = expense ? 1 : -1;
     categoryLines.push({
       accountId: account.id,
-      amount: sign * (expense && !deductible ? line.net + tax : line.net),
-      currency: event.currency,
-      tax: { code: code.key, rateBp: code.rate, baseAmount: line.net, amount: tax, pointDate: point.date },
+      amount: sign * (expense && !deductible ? money + tax : money),
+      currency: base,
+      tax: { code: code.key, rateBp: code.rate, baseAmount: vatBase, amount: tax, pointDate: point.date },
+      ...(foreign && { original: { amount: line.net, currency: event.currency } }),
     });
     if (expense) {
       if (deductible) inputVat += tax;
       if (reverse) owedVat += tax;
-      paid += reverse ? line.net : line.net + tax;
+      paid += reverse ? money : money + tax;
     } else {
       owedVat += tax;
-      paid += line.net + tax;
+      paid += money + tax;
     }
   });
 
   const lines: JournalLine[] = [...categoryLines];
   const push = (accountId: string, amount: number) => {
-    if (amount !== 0) lines.push({ accountId, amount, currency: event.currency });
+    if (amount !== 0) lines.push({ accountId, amount, currency: base });
   };
   if (inputVat !== 0) push(role('vat_input').id, inputVat);
   if (owedVat !== 0) push(role('vat_payable').id, -owedVat);
