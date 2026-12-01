@@ -204,6 +204,9 @@ export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
       if (made === undefined) continue;
       id = made['id'] as string;
       year.receipts[made['created'] === true ? 'created' : 'existing'] += 1;
+      // A receipt that comes in by a person's decision stays in review, whatever the checks say. The command makes a receipt that passes ready; an
+      // update that changes nothing moves it back (the command layer has no other way back from ready), so a person looks at it and marks it ready.
+      if (receipt.byDecision && made['created'] === true && made['status'] === 'ready') await attempt(receipt.planYear, 'receipt.update', { id, currency: receipt.currency });
       if (made['created'] === true) {
         if (made['fileShared'] === true) problems.add('file_content_shared', 'file');
         if (made['retentionBasis'] === 'capture_date') problems.add('retention_capture_date_used', 'file');
@@ -226,7 +229,7 @@ export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
         if (receipt.state === 'paid') problems.add('open_receipt_not_booked', 'receipt');
       } else if (detail.status === 'needs_review') {
         tally.inReview += 1;
-        problems.add('open_receipt_needs_review', 'receipt');
+        if (!receipt.byDecision) problems.add('open_receipt_needs_review', 'receipt');
       } else tally.other += 1;
     }
     years.push({ year: yearNumber, receipts: year.receipts, ...tally, refused: year.refused });

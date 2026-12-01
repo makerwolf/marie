@@ -19,6 +19,7 @@
  * dates the combination is used on, and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
 import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
+import { exceptionKey, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
 import { Problems, type ReasonCode } from './reasons.js';
@@ -432,10 +433,13 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
   const invoices: PlannedOpenInvoice[] = [];
 
   const cancellationNumbers: string[] = [];
+  /** What became of every candidate, for the list of the documents that fall out (ADR-0024): planned (`null`) or the most specific reason. */
+  const outcomes = new Map<string, ReasonCode | null>();
   for (const { candidate, reason: first, ofYear, extra, role, partner } of classify(plan, country)) {
     const year = years.get(candidate.planYear) as YearCounts;
     // a cancellation invoice that is planned with its invoice: the cancelled invoice carries it (and its PDF finding), it is not left for later
     if (role === 'cancellation') {
+      outcomes.set(exceptionKey('invoice', candidate.sourceId), null);
       if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
       cancellationNumbers.push(candidate.number as string);
       continue;
@@ -453,6 +457,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
               country,
             )
           : null);
+    outcomes.set(exceptionKey('invoice', candidate.sourceId), reason === null ? null : (extra ?? reason));
     if (reason !== null) {
       // a cancellation invoice that is not planned counts under its reason of today and under the one that says why
       for (const code of extra === null ? [reason] : [reason, extra]) {
@@ -543,6 +548,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
   return {
     ...plan,
     invoiceMapping: true,
+    exceptions: refineExceptions(plan.exceptions, outcomes),
     openInvoices: invoices,
     openInvoiceYearPlans: yearPlans,
     invoiceNumberFormats: formats,

@@ -11,6 +11,8 @@ export * from './allocate.js';
 export * from './bank-mapping.js';
 export * from './contacts.js';
 export * from './decimal.js';
+export * from './decisions.js';
+export * from './exceptions.js';
 export * from './export-reader.js';
 export * from './invoice-mapping.js';
 export * from './manifest.js';
