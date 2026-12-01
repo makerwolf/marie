@@ -159,7 +159,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - Open items, due dates, manual "paid" marking
 - Contacts with VAT-ID check; items catalogue
 - Not yet: recurring invoices, dunning, foreign
-  currency, Peppol, invoices to federal agencies
+  currency ([ADR-0026](adr/0026-foreign-currency.md), proposed), Peppol,
+  invoices to federal agencies
 
 ### Migration
 - **Started 2026-11-26:** import of closed sevdesk years as booked
