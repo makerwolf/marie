@@ -197,7 +197,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   server, everything through commands, the export from a directory on the
   server first and fetched with a token later, a list of the documents that
   fall out with a screen where a person decides each of them, and no real
-  run while one is undecided. Nothing is built. Order: the list in the plan
+  run while one is undecided. Built: the list and the decisions in the plan
+  (pure code, nothing reads it yet). Order: the list in the plan
   and the server side first; the screens after the first real run from the
   command line, so that they follow what that run shows.
 
