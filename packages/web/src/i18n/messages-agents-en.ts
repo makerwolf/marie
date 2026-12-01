@@ -58,6 +58,7 @@ export const agentsEn: Record<keyof typeof agentsDe, string> = {
   'approvals.cmd.unknown': 'Action: {command}',
   'approvals.cmd.chart.install_country_template': 'Set up the country\'s chart of accounts',
   'approvals.cmd.chart.install_template': 'Set up a chart of accounts',
+  'approvals.cmd.asset.post_depreciation': 'Post the depreciation of a year',
   'approvals.cmd.fiscal_year.close': 'Close a fiscal year',
   'approvals.cmd.import.account': 'Import an account from another system',
   'approvals.cmd.import.entry': 'Import an entry from another system',

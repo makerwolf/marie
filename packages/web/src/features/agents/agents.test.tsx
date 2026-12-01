@@ -143,6 +143,6 @@ describe('the connected agents screen', () => {
     expect(grantState({ revokedAt: null, expiresAt: null }, now)).toBe('active');
     expect(grantState({ revokedAt: null, expiresAt: '2026-11-26T11:00:00Z' }, now)).toBe('expired');
     expect(grantState({ revokedAt: '2026-11-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z' }, now)).toBe('revoked');
-    expect(commandsOfScope('ledger:post').map((command) => command.name)).toEqual(['fiscal_year.close', 'journal.post', 'journal.reverse']);
+    expect(commandsOfScope('ledger:post').map((command) => command.name)).toEqual(['asset.post_depreciation', 'fiscal_year.close', 'journal.post', 'journal.reverse']);
   });
 });

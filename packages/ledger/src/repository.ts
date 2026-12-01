@@ -214,7 +214,11 @@ export type LedgerErrorCode =
   | 'asset_on_credit_note'
   | 'capitalise_required'
   | 'asset_account_missing'
-  | 'asset_not_found';
+  | 'asset_not_found'
+  | 'depreciation_too_early'
+  | 'depreciation_account_missing'
+  | 'depreciation_missing'
+  | 'asset_has_depreciation';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

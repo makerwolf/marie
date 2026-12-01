@@ -52,7 +52,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, options);
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
-  registerImportCommands(registry);
+  registerImportCommands(registry, countries);
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
   registerAgentCommands(registry);

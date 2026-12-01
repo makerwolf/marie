@@ -470,4 +470,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.capitalise_required': 'The cost is above the limit for low-value assets (1,000 Euro, net where the input tax is deductible, gross otherwise). Capitalise the line as an asset or choose another category.',
   'error.domain.asset_account_missing': 'The account "Fixed assets" is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
   'error.domain.asset_not_found': 'This asset does not exist.',
+  'error.domain.depreciation_too_early': 'The depreciation of a year can be posted from 1 December of that year.',
+  'error.domain.depreciation_account_missing': 'The category "Depreciation" is missing from the chart of accounts. Install the chart of accounts again.',
+  'error.domain.depreciation_missing': 'The depreciation of this year is not posted for every asset. Post the depreciation first, then close the year.',
+  'error.domain.asset_has_depreciation': 'Depreciation of this asset is posted. Reverse the depreciation first, then the purchase.',
 };

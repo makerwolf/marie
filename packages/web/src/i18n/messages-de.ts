@@ -471,4 +471,8 @@ export const de = {
   'error.domain.capitalise_required': 'Die Kosten liegen über der Grenze für geringwertige Wirtschaftsgüter (1.000 Euro, netto bei abziehbarer Vorsteuer, sonst brutto). Aktivieren Sie die Zeile als Anlage oder wählen Sie eine andere Kategorie.',
   'error.domain.asset_account_missing': 'Das Konto „Anlagevermögen“ fehlt im Kontenplan und konnte nicht angelegt werden. Installieren Sie den Kontenplan neu.',
   'error.domain.asset_not_found': 'Diese Anlage gibt es nicht.',
+  'error.domain.depreciation_too_early': 'Die Abschreibung eines Jahres kann ab 1. Dezember dieses Jahres gebucht werden.',
+  'error.domain.depreciation_account_missing': 'Die Kategorie „Abschreibungen (AfA)“ fehlt im Kontenplan. Installieren Sie den Kontenplan neu.',
+  'error.domain.depreciation_missing': 'Die Abschreibung dieses Jahres ist nicht für jede Anlage gebucht. Buchen Sie zuerst die Abschreibung und schließen Sie dann das Jahr ab.',
+  'error.domain.asset_has_depreciation': 'Für diese Anlage ist Abschreibung gebucht. Stornieren Sie zuerst die Abschreibung, dann den Einkauf.',
 } as const satisfies Record<string, string>;

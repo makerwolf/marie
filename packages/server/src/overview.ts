@@ -13,7 +13,7 @@
 import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { DOCUMENT_STORE } from '@marie/invoicing';
-import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
+import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, unpostedDepreciation, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
 
@@ -25,7 +25,17 @@ const overviewOutput = z.object({
   year: z.int(),
   currency: z.string(),
   /** From 1 January of the year to `on`, posted entries only, net of VAT, before the corrections of the tax return. */
-  profit: z.object({ income: minor, expenses: minor, result: minor, from: isoDate, to: isoDate }),
+  profit: z.object({
+    income: minor,
+    expenses: minor,
+    result: minor,
+    from: isoDate,
+    to: isoDate,
+    /** The depreciation planned for the year that `expenses` does not hold yet (ADR-0028): the plan less the posted entries dated up to the day (they are dated 31 December). Zero without assets or once it is in `expenses`. */
+    plannedDepreciation: minor,
+    /** `result` less `plannedDepreciation`: the profit as it will stand once the depreciation of the year is posted. */
+    resultAfterPlanned: minor,
+  }),
   vat: z.object({
     /** What the organization owes the tax office by the posted entries from the carry-over date on (all of them without one); negative: a credit. */
     position: minor,
@@ -66,6 +76,8 @@ const overviewOutput = z.object({
     bankDrafted: z.int().nullable(),
     /** Journal entries still in draft. */
     journalDrafts: z.int(),
+    /** Assets whose depreciation for the year is not posted yet; counted from 1 December of the year on, zero before. */
+    depreciationToPost: z.int(),
   }),
 });
 
@@ -79,10 +91,10 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
       name: 'overview.get',
       description:
         'The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, ' +
-        'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), ' +
+        'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), ' +
         'what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
         '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
-        'open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only.',
+        'open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only.',
       input: z.object({ on: isoDate.optional() }),
       output: overviewOutput,
       scope: 'ledger:read',
@@ -164,11 +176,13 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           bankDrafted = coverage.reduce((sum, entry) => sum + entry.draftedCredits.count + entry.draftedDebits.count, 0);
         }
 
+        const unposted = await unpostedDepreciation(context, countries, year, on);
+
         return {
           on,
           year,
           currency,
-          profit: { income, expenses, result: income - expenses, from, to: on },
+          profit: { income, expenses, result: income - expenses, from, to: on, plannedDepreciation: unposted.notYetInProfit, resultAfterPlanned: income - expenses - unposted.notYetInProfit },
           vat: { position, periods },
           invoices,
           todo: {
@@ -177,6 +191,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
             bankOpen,
             bankDrafted,
             journalDrafts: await ledger.countEntries('draft'),
+            depreciationToPost: on >= `${year}-12-01` ? unposted.assets : 0,
           },
         };
       },

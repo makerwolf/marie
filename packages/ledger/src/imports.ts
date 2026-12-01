@@ -16,8 +16,9 @@
  *
  * Scopes: `import:write` (everything that writes), `ledger:read` (lists), `ledger:post` (closing a year).
  */
-import { defineCommand, storeKey, type CommandRegistry, type HandlerContext } from '@marie/core';
+import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
+import { unpostedDepreciation } from './assets.js';
 import { balancedPerCurrency } from './balance.js';
 import { bankAccountOutput, createBankAccountRecord, normalizeIban } from './bank-account.js';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from './repository.js';
@@ -131,7 +132,11 @@ function repository(context: HandlerContext) {
   return context.tx.get(IMPORT_STORE);
 }
 
-export function registerImportCommands(registry: CommandRegistry): void {
+/**
+ * `countries` is what `fiscal_year.close` needs to look at the asset register (ADR-0028): a year is not closed while an asset
+ * has depreciation planned for it that is not posted. Without it the command closes as before.
+ */
+export function registerImportCommands(registry: CommandRegistry, countries?: CountryRegistry): void {
   registry.register(
     defineCommand({
       name: 'import.start_run',
@@ -335,12 +340,27 @@ export function registerImportCommands(registry: CommandRegistry): void {
       name: 'fiscal_year.close',
       description:
         'Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another ' +
-        'system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing.',
+        'system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing. ' +
+        'Refused with depreciation_missing (the message names how many assets) while an active asset has depreciation planned for the year ' +
+        'and none posted: run asset.post_depreciation first. A year marked as imported is not checked.',
       input: z.object({ year: z.int().min(1900).max(9999), imported: z.boolean().default(false) }),
       output: yearOutput,
       scope: 'ledger:post',
       risk: 'irreversible',
-      handler: ({ year, imported }, context) => context.tx.get(LEDGER_STORE).closeFiscalYear(year, { imported }),
+      handler: async ({ year, imported }, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        const already = (await ledger.listFiscalYears()).some((entry) => entry.year === year && entry.status === 'closed');
+        if (!imported && !already && countries !== undefined) {
+          const open = await unpostedDepreciation(context, countries, year, `${year}-12-31`);
+          if (open.assets > 0) {
+            throw new LedgerError(
+              'depreciation_missing',
+              `Fiscal year ${year} has depreciation that is not posted for ${open.assets} asset${open.assets === 1 ? '' : 's'}; post it first (asset.post_depreciation).`,
+            );
+          }
+        }
+        return ledger.closeFiscalYear(year, { imported });
+      },
     }),
   );
 

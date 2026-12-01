@@ -30,6 +30,7 @@ export const assetRules: AssetRules = {
   lowValueLimit: LOW_VALUE_LIMIT,
   lowValueSource,
   lowValueCategoryKey: 'AT:ea.low_value_assets',
+  depreciationCategoryKey: 'AT:ea.depreciation',
   classes,
   // § 7 Abs 2 EStG: used for more than six months of the year -> the full yearly amount, otherwise half.
   halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, source: source('§ 7 Abs 2 EStG', ESTG_URL('7')) },
