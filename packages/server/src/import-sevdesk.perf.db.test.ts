@@ -34,7 +34,7 @@ describe.skipIf(!enabled)('sevdesk import, a few thousand documents', () => {
     const created = await createOrganization(t.db, { name: 'Perf Org', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'perf@example.test', ownerName: 'Perf' });
     const args = [
       '--export-dir', join(work, 'export'), '--until', '2026-01-01', '--closed-through', '2025',
-      '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', created.organizationId, '--user-id', created.ownerUserId,
+      '--leave-out-undecided', '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', created.organizationId, '--user-id', created.ownerUserId,
     ];
     const io = (sink: { out: string }) => ({ env: {}, out: (text: string) => (sink.out += text), err: (text: string) => (sink.out += text), today: () => '2026-11-26' });
 

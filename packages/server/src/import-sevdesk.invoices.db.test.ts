@@ -78,7 +78,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     let out = '';
     let err = '';
     const args = ['--export-dir', overrides.dir ?? dir, '--until', FROM, '--closed-through', '2025', '--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile, '--invoice-mapping', invoiceMappingFile, ...extra];
-    if (org !== null) args.push('--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
+    if (org !== null) args.push('--leave-out-undecided', '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
     const code = await runImportCli(args, { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-29' });
     return { code, out, err };
   };

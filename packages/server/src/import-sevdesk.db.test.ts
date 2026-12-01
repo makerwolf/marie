@@ -61,7 +61,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     let out = '';
     let err = '';
     const args = ['--export-dir', options.dir ?? exportDir, '--until', options.until ?? '2026-01-01', '--closed-through', options.closedThrough ?? '2025', ...extra];
-    if (org !== null) args.push('--database-url', (options.database ?? t).appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
+    if (org !== null) args.push('--leave-out-undecided', '--database-url', (options.database ?? t).appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
     const code = await runImportCli(args, { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-26' });
     return { code, out, err };
   };
@@ -630,7 +630,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         const result = await cli({ id: '00000000-0000-7000-8000-0000000000aa', user: '00000000-0000-7000-8000-0000000000bb' }, [], { database: old });
         expect(result.code).toBe(1);
         expect(result.err).toMatch(/schema is behind this code.*0008_import\.sql/);
-        expect(result.out).toMatch(/^Manifest: ok \(\d+ files unchanged since they were fetched\)\.\n$/);
+        expect(result.out).toMatch(/^Manifest: ok \(\d+ files unchanged since they were fetched\)\.\n(Left out without a decision: \d+ \(.*\)\.\n)?$/);
       } finally {
         await rm(directory, { recursive: true, force: true });
         await old.drop();

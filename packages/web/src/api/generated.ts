@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "99bff151cccd107f";
+export const GENERATED_COMMANDS_VERSION = "9333bfedfd7f9de0";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3590,6 +3590,54 @@ export interface CommandTypes {
       };
     };
   };
+  /** The state of the import run of this organization: idle, running, finished or failed, when it started and finished, the last progress lines of the runner (counts only), the report of a finished run and, for a failed one, a short code. The state is in the memory of the server process. After a restart it is answered from the newest import run of the source system in the database: `unknown_after_restart` when that run is still marked running (it was interrupted or is not known to be working), otherwise finished or failed, with its counts and without progress lines. Read-only. */
+  "import_draft.run_status": {
+    input: Record<string, unknown>;
+    output: {
+      state: "idle" | "running" | "finished" | "failed" | "unknown_after_restart";
+      origin: "memory" | "database" | "none";
+      startedAt: string | null;
+      finishedAt: string | null;
+      progress: string[];
+      report: {
+        sourceSystem: string;
+        mode: "dry_run" | "applied";
+        cutover: string;
+        closedThroughYear: number | null;
+        rowsRead: {
+          [key: string]: number;
+        };
+        missingResources: string[];
+        blockingResources: string[];
+        planned: {
+          [key: string]: unknown;
+        };
+        problems: {
+          reason: string;
+          kind: string;
+          count: number;
+        }[];
+        applied?: {
+          [key: string]: unknown;
+        };
+      } | null;
+      failure: {
+        code: string;
+        message: string | null;
+      } | null;
+      run: {
+        id: string;
+        status: "running" | "completed" | "failed" | "abandoned";
+        cutoverDate: string;
+        closedThroughYear: number | null;
+        startedAt: string;
+        finishedAt: string | null;
+        counts: {
+          [key: string]: unknown;
+        };
+      } | null;
+    };
+  };
   /** Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with target, category, taxCodeKey). It is stored even when it is not complete (a person fills it in over time); the answer says its state and the problem codes with counts. Names of booking accounts are not copied to the audit log. */
   "import_draft.set_account_mapping": {
     input: {
@@ -3677,6 +3725,16 @@ export interface CommandTypes {
       seal: "ok" | "missing";
       manifestSha256: string | null;
       version: number;
+    };
+  };
+  /** Start the import from the import draft: the plan (export, years, the mappings that are ok, the decisions) is applied in the background, as the person who asked, through the same commands as the command line. IRREVERSIBLE: a year imported as closed never opens again, so a person confirms it; `confirmClosedThroughYear` must be the last closed year of the draft (null: no year is closed) and says that the person looked at it. Refused while the seal of the export does not hold (it is checked again now), while an export without a manifest is not allowed with `allowUnsealed`, while a saved mapping is incomplete, while essential resources are missing, while a document of the list is undecided, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress. A run that stops keeps what it imported, and starting again continues. */
+  "import_draft.start_run": {
+    input: {
+      confirmClosedThroughYear: number | null;
+      allowUnsealed?: boolean;
+    };
+    output: {
+      started: true;
     };
   };
   /** Take back decisions about documents that fall out of the import: the documents are undecided again. A document without a decision is skipped. The answer lists the ones that were taken back. */
@@ -8318,11 +8376,13 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.list_exceptions": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.list_sources": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.preview": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.run_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.set_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
   "import_draft.set_bank_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_bank_mapping" },
   "import_draft.set_invoice_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_invoice_mapping" },
   "import_draft.set_scope": { scope: "import:write", risk: "draft", inverse: "import_draft.set_scope" },
   "import_draft.set_source": { scope: "import:write", risk: "draft", inverse: "import_draft.set_source" },
+  "import_draft.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.undecide": { scope: "import:write", risk: "draft", inverse: "import_draft.decide" },
   "invoice.advance_candidates": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.cancel": { scope: "invoices:issue", risk: "irreversible", inverse: null },

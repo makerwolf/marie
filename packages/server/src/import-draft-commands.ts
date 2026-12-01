@@ -10,7 +10,7 @@
  * The audit log holds ids, reason codes, choices, states and counts; never a name, an amount or the body of a mapping (it holds names
  * and IBANs of real accounts). A command that does not fit to the audit log says so in `auditInput`.
  */
-import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
+import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import {
   accountMappingTemplateRow,
   buildReport,
@@ -30,8 +30,9 @@ import {
   type PlanException,
   type ProblemCount,
 } from '@marie/import-sevdesk';
-import { IMPORT_DRAFT_STORE, type ImportDraft, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, type ImportDraft, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { z } from 'zod';
+import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, validateScope, type DraftPlan, type ImportDraftService, type MappingStatus } from './import-draft-service.js';
 
 const SOURCE_SYSTEM = 'sevdesk';
@@ -154,7 +155,7 @@ function undecidedOf(plan: { readonly exceptions: readonly PlanException[] }): n
 
 // ---- the commands -------------------------------------------------------------------------------------------------------------------
 
-export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined): void {
+export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob): void {
   // -- get --------------------------------------------------------------------------------------------------------------------------
   registry.register(
     defineCommand({
@@ -630,6 +631,111 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           next,
           groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[] })),
         };
+      },
+    }),
+  );
+
+  // -- the run -----------------------------------------------------------------------------------------------------------------------
+  const runStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'unknown_after_restart']);
+  const appliedReportSchema = reportSchema.extend({ applied: z.record(z.string(), z.unknown()).optional() });
+  const importRunSchema = z.object({
+    id: z.uuid(),
+    status: z.enum(['running', 'completed', 'failed', 'abandoned']),
+    cutoverDate: isoDate,
+    closedThroughYear: z.int().nullable(),
+    startedAt: z.string(),
+    finishedAt: z.string().nullable(),
+    /** Counts by record kind and reason code, never values of the source. */
+    counts: z.record(z.string(), z.unknown()),
+  });
+  // a plain copy (no readonly arrays) for the output
+  const plain = (value: unknown): any => JSON.parse(JSON.stringify(value)); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.start_run',
+      description:
+        'Start the import from the import draft: the plan (export, years, the mappings that are ok, the decisions) is applied in the background, as the person who asked, through the same commands as the command line. ' +
+        'IRREVERSIBLE: a year imported as closed never opens again, so a person confirms it; `confirmClosedThroughYear` must be the last closed year of the draft (null: no year is closed) and says that the person looked at it. ' +
+        'Refused while the seal of the export does not hold (it is checked again now), while an export without a manifest is not allowed with `allowUnsealed`, while a saved mapping is incomplete, while essential resources are missing, while a document of the list is undecided, and while a run of this organization is working. ' +
+        'It answers at once; ask `import_draft.run_status` for the progress. A run that stops keeps what it imported, and starting again continues.',
+      input: z.object({ confirmClosedThroughYear: z.int().nullable(), allowUnsealed: z.boolean().optional() }),
+      output: z.object({ started: z.literal(true) }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const source = service(importer);
+        if (job === undefined) throw new ImportDraftError('import_not_configured', 'The import is not set up on this server (MARIE_IMPORT_DIR).');
+        const { draft, built } = await needPlan(source, context);
+        const exportName = draft.exportName as string;
+        // the seal, read from the files now and never from the cache
+        const checked = await source.verifySeal(exportName);
+        if (checked.state === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
+        if (checked.manifestSha256 !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
+        if (checked.state === 'missing' && input.allowUnsealed !== true) {
+          throw new ImportDraftError('import_run_unsealed', 'The export has no manifest, so nobody can tell whether it is unchanged. Fetch it again with the current export script, or start the run with allowUnsealed.');
+        }
+        const notReady = (['bank', 'account', 'invoice'] as const).filter((kind) => built.mappings[kind].state === 'incomplete' || built.mappings[kind].state === 'unchecked');
+        if (notReady.length > 0) throw new ImportDraftError('import_run_mapping_not_ready', `A saved mapping is not complete or cannot be checked yet (${notReady.join(', ')}). Finish it or save an empty one first.`);
+        if (built.plan.blockingResources.length > 0) {
+          throw new ImportDraftError('import_run_blocking_resources', `Essential resources of the export are missing (${built.plan.blockingResources.join(', ')}).`);
+        }
+        const undecided = undecidedOf(built.plan);
+        if (undecided > 0) throw new ImportDraftError('import_run_undecided', `${undecided} document(s) that fall out of the import are not decided yet.`);
+        if (input.confirmClosedThroughYear !== draft.closedThroughYear) {
+          throw new ImportDraftError('import_run_closed_year_differs', 'The year that was confirmed is not the last closed year of the draft. Look at the draft again.');
+        }
+        const userId = context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
+        if (userId === undefined) throw new ImportDraftError('import_run_needs_person', 'The import runs as a person; this caller acts for none.');
+        const organizationId = context.organizationId;
+        const previous = job.status(organizationId);
+        if (!job.reserve(organizationId)) throw new ImportDraftError('import_run_busy', 'A run of this organization is working. Wait for it to finish.');
+        // as the dry run adds them: no manifest, no bank mapping
+        const extraProblems: ProblemCount[] = [];
+        if (built.seal.state === 'missing') extraProblems.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+        if (built.mappings.bank.state !== 'ok') extraProblems.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+        // the work starts when the transaction of this command is over, not inside it
+        context.tx.get(COMMIT_HOOKS).add(
+          () => void job.launch({ organizationId, userId, exportName, manifestSha256: draft.manifestSha256 ?? null, plan: built.plan, country: built.country, extraProblems }),
+          () => job.release(organizationId, previous),
+        );
+        return { started: true as const };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.run_status',
+      description:
+        'The state of the import run of this organization: idle, running, finished or failed, when it started and finished, the last progress lines of the runner (counts only), the report of a finished run and, for a failed one, a short code. ' +
+        'The state is in the memory of the server process. After a restart it is answered from the newest import run of the source system in the database: `unknown_after_restart` when that run is still marked running (it was interrupted or is not known to be working), otherwise finished or failed, with its counts and without progress lines. Read-only.',
+      input: z.object({}),
+      output: z.object({
+        state: runStateSchema,
+        /** `memory`: this process ran it; `database`: answered from the newest import run; `none`: nothing was run. */
+        origin: z.enum(['memory', 'database', 'none']),
+        startedAt: z.string().nullable(),
+        finishedAt: z.string().nullable(),
+        progress: z.array(z.string()),
+        report: appliedReportSchema.nullable(),
+        failure: z.object({ code: z.string(), message: z.string().nullable() }).nullable(),
+        /** The newest import run of the source system in the database. */
+        run: importRunSchema.nullable(),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        service(importer);
+        const newest = (await context.tx.get(IMPORT_STORE).listRuns({ sourceSystem: SOURCE_SYSTEM, limit: 1 }))[0];
+        const run = newest === undefined ? null : { id: newest.id, status: newest.status, cutoverDate: newest.cutoverDate, closedThroughYear: newest.closedThroughYear, startedAt: newest.startedAt, finishedAt: newest.finishedAt, counts: plain({ ...newest.counts }) };
+        const memory = job?.status(context.organizationId);
+        if (memory !== undefined) {
+          return { state: memory.state, origin: 'memory' as const, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report === null ? null : plain(memory.report), failure: memory.failure === null ? null : { ...memory.failure }, run };
+        }
+        if (newest === undefined) return { state: 'idle' as const, origin: 'none' as const, startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run };
+        const state = newest.status === 'running' ? ('unknown_after_restart' as const) : newest.status === 'completed' ? ('finished' as const) : ('failed' as const);
+        return { state, origin: 'database' as const, startedAt: newest.startedAt, finishedAt: newest.finishedAt, progress: [], report: null, failure: null, run };
       },
     }),
   );

@@ -197,10 +197,13 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   server, everything through commands, the export from a directory on the
   server first and fetched with a token later, a list of the documents that
   fall out with a screen where a person decides each of them, and no real
-  run while one is undecided. Built: the list and the decisions in the plan
-  (pure code, nothing reads it yet). Order: the list in the plan
-  and the server side first; the screens after the first real run from the
-  command line, so that they follow what that run shows.
+  run while one is undecided. Built: the list and the decisions in the plan,
+  and the whole server side (2026-12-01): the draft with its commands, the
+  run as a background job (`import_draft.start_run`, `run_status`), the gate
+  that refuses a run while a document is undecided, and `--decisions` and
+  `--leave-out-undecided` on the command line. Open: the screens. Order: the
+  screens after the first real run from the command line, so that they
+  follow what that run shows.
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by

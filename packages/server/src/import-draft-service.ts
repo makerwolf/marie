@@ -67,7 +67,14 @@ export type ImportDraftErrorCode =
   | 'import_cursor_invalid'
   | 'import_decision_input'
   | 'import_decision_refused'
-  | 'import_group_unknown';
+  | 'import_group_unknown'
+  | 'import_run_unsealed'
+  | 'import_run_mapping_not_ready'
+  | 'import_run_blocking_resources'
+  | 'import_run_undecided'
+  | 'import_run_closed_year_differs'
+  | 'import_run_busy'
+  | 'import_run_needs_person';
 
 /** A refusal of an import draft command. The message holds no value of the export; the code says what is missing or wrong. */
 export class ImportDraftError extends DomainError<ImportDraftErrorCode> {

@@ -178,20 +178,24 @@ MARIE's own ([ADR-0018](0018-web-app-first-slice.md)).
 Step 1 of section 7 is built (2026-12-01): `ImportPlan.exceptions`, the
 choices, `applyDecisions` and `undecidedExceptions` in
 `@marie/import-sevdesk`, and the runner leaves a receipt by decision in
-review. Nothing reads it yet. The rule that a real run needs every document
-decided is not enforced: it comes with the server step, together with
-decisions for the command line. Rules as built and known limits:
+review. The rule that a real run needs every document
+decided is enforced since step 2c (see below), together with decisions for
+the command line. Rules as built and known limits:
 [spike notes 0017](../spikes/0017-import-sevdesk-notes.md), "Documents that
 fall out".
 
-Step 2 is built up to the commands (2026-12-01): `import_draft.*` in
+Step 2 is built up to the commands and the run (2026-12-01); the screens are
+open. The gate "every document decided" is enforced now: by
+`import_draft.start_run` and by the command line (a real run is refused while
+a document is undecided, unless `--leave-out-undecided` says that all of them
+are left out). Rules as built: spike notes 0017, "Run (step 2c)". What step
+2b built: `import_draft.*` in
 `packages/server` (source and seal, years, the three mappings as forms with
 the targets a row may take, the preview, the list of documents that fall out
 with paging and groups, decisions for single documents and whole groups) and
 the route of the original file, on the draft storage of step 2a. The export
-folder is `MARIE_IMPORT_DIR`. A run, the gate "every document decided", the
-command line on the draft and the screens are not built, and the file route
-does not write the file access log. Details: spike notes 0017, "Server (step
+folder is `MARIE_IMPORT_DIR`. The file route does not write the file access
+log. Details: spike notes 0017, "Server (step
 2b)".
 
 ## Alternatives considered

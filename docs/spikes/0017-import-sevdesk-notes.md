@@ -417,7 +417,7 @@ Step 1 of ADR-0024 is pure code in `packages/import-sevdesk` (`exceptions.ts`, `
 
 **Decisions.** `applyDecisions(plan, decisions, country)` runs after the mappings and counts a decision only when an entry with the same key and the same reason offers the choice (`stale`: the entry exists with another reason or without that choice, or the receipt cannot be planned; `unknown`: no such entry). `leave_out` only sets `decision`. `as_receipt_for_review` plans the voucher as a `PlannedOpenReceipt` of its plan year, as an unpaid voucher would be planned, with no payments and `byDecision: true`, flagged `open_receipt_by_decision`. It uses the receipt targets of the applied account mapping, which the plan now carries as `accountTargets`; without an account mapping, for a year or date the country does not answer for, or for a combination without a target, the decision is stale. The entry stays on the list with its decision. The year plan counts the receipt as unpaid instead of not planned; the counts of the hold in `plan.problems` stay as they were. `undecidedExceptions(plan)` counts the entries without a decision.
 
-**Runner.** A receipt with `byDecision` is made by `receipt.import_open` with the input `leaveInReview: true`: the command does not make it ready even if it passes the checks, it stays `needs_review` from the start (no workaround update, no state in between). A person marks it ready and books it with the ordinary commands. It is counted as `inReview` and is not flagged `open_receipt_needs_review`. The runner does not refuse a plan with undecided entries; that gate comes with the server step.
+**Runner.** A receipt with `byDecision` is made by `receipt.import_open` with the input `leaveInReview: true`: the command does not make it ready even if it passes the checks, it stays `needs_review` from the start (no workaround update, no state in between). A person marks it ready and books it with the ordinary commands. It is counted as `inReview` and is not flagged `open_receipt_needs_review`. The runner does not refuse a plan with undecided entries; the gate is in the command and in the command line (see "Run (step 2c)").
 
 **Known limits.**
 - A voucher that is held is not among the combinations of the account mapping (`accountCombinations` leaves held candidates out). If no other voucher uses its combination, the mapping has no target for it: the list then offers only `leave_out` for it (the choice is offered only where `applyDecisions` can plan the receipt), so such a voucher can only be left out unless another voucher uses its combination. The tax code of a target is also not checked on the date of such a voucher before the run. Asking for these combinations in the mapping would lift the first limit; the mapping file format is unchanged here.
@@ -457,10 +457,44 @@ The set commands are `draft`: they change a working copy and nothing is imported
 
 **Known limits.**
 - The plan builds inside the transaction of the command; for a large export the first call after a change takes as long as the command line takes to read it, and it hashes every file for the seal. Concurrent first calls of one organization build once (the cache holds the promise); the cache is per process.
-- The manifest is verified when the plan is built, not at every cached call: a file changed on disk after that is seen at the next change of the draft or the next day. A run must verify the seal again (next step).
+- The manifest is verified when the plan is built, not at every cached call: a file changed on disk after that is seen at the next change of the draft or the next day. A run verifies the seal again (see "Run (step 2c)").
 - Without a manifest nothing can say the export is unchanged: `import_source_changed` cannot fire (the hash is null both times).
 - The mapping bodies are stored as sent. A mapping with a row that no longer exists is `incomplete` with `*_unknown_combination`; the person sends the form's rows again to clear it.
 - Nothing limits which person of the organization may decide; the audit log says who did.
-- The command line cannot read the draft yet (ADR-0024, section 2: "the same commands with files as input" comes with the run).
+- The command line does not read the draft; it takes decisions from a file (`--decisions`, see "Run (step 2c)").
 - `import:read` is also given to the read-only role; if the accountant must not see the documents of the old account, the scope belongs in `OWNER_ONLY_SCOPES`.
 - Web messages for the new refusal codes and the wording of `import:read` are in; no screen uses them yet.
+
+### Run (step 2c)
+
+The run from the draft is a background job of the server process (`packages/server/src/import-run-job.ts`), started by the command `import_draft.start_run` and read through `import_draft.run_status`. The command line has the same gate and takes decisions from a file.
+
+**`import_draft.start_run`.** Input `{ confirmClosedThroughYear: int | null, allowUnsealed?: boolean }`; the field is required, and `null` confirms that no year is closed. Scope `import:write`, risk `irreversible`: a year imported as closed never opens again, so an agent is held for a person's confirmation (the run then goes as the user the agent acts for). It is refused, each time with its own code, when:
+
+| Code | When |
+|---|---|
+| `import_not_configured` | no import folder (`MARIE_IMPORT_DIR`), or the server has no job |
+| `import_source_missing`, `import_scope_missing`, `import_seal_mismatch`, `import_source_changed`, `import_plan_failed`, `import_scope_invalid` | the draft has no plan (the codes of the plan service) |
+| `import_seal_mismatch`, `import_source_changed` | the seal does not hold now: the manifest is verified again from the files at this moment, never from the plan cache, and its hash must be the one the person chose |
+| `import_run_unsealed` | the export has no manifest and `allowUnsealed` is not `true` |
+| `import_run_mapping_not_ready` | a saved mapping is `incomplete` or `unchecked` (a mapping that was never saved is fine) |
+| `import_run_blocking_resources` | the plan has blocking resources |
+| `import_run_undecided` | `undecidedExceptions(plan) > 0`; the message says how many |
+| `import_run_closed_year_differs` | `confirmClosedThroughYear` is not the draft's closed year |
+| `import_run_busy` | a run of this organization is working |
+| `import_run_needs_person` | the caller is neither a user nor an agent acting for one |
+
+Otherwise it answers `{ started: true }` at once. The job starts only after the transaction of the command has committed: the unit of work has a new store `COMMIT_HOOKS` (`@marie/core`), through which a handler registers a function that runs after the commit, and one that runs when the scope is rolled back. The place for the run is taken inside the command (synchronously, so two commands cannot both get it) and given back by the rollback function if the command does not commit.
+
+**The job.** It runs `applyPlan` as the command line does: commands through the executor as the person who started it, channel `job`, with every scope of the registry; `readVoucherFile` and `readTransactionFile` of the export's real path; the open-year country of the plan; the manifest hash of the draft. The executor exists after the registry, so the job gets it by `attach` in `server.ts`. One run per organization at a time. Per organization it keeps in memory: the state (`idle`, `running`, `finished`, `failed`), the start and finish time, the progress lines of the runner (counts and year labels only; the last 200), the final report (`buildReport(plan, 'applied', …)` with `manifest_missing` and `bank_mapping_missing` added as the dry run adds them) and, for a failure, a code. The code is the code of a refusal of the command layer, `runner_error` (its message is written by the runner and holds no value of the source) or `unexpected_error` (with the system error code if there is one); the message of anything else is not kept. The runner records on the import run, besides its counts, how many decisions of each choice the plan carried (`counts.decisions`, new `runCounts` option). A run that fails or is interrupted keeps what it imported; starting again continues, because the runner finds what exists (external references).
+
+**`import_draft.run_status`.** Scope `import:read`. It answers the state of the job in memory (`origin: memory`) and, whatever the origin, the newest import run of the source system (`run`: status, cut-over date, closed year, times, counts). When the process has no memory of a run (it restarted), it answers from that run: `finished` for a completed one, `failed` for a failed or abandoned one, and `unknown_after_restart` when the run is still `running` in the database; there are no progress lines and no report then.
+
+**Command line.** `--decisions <file>` reads a JSON array of `{sourceKind, sourceId, reason, choice}` and applies it with `applyDecisions` after the mappings; the console says how many were applied, stale and unknown. `--leave-out-undecided` states that every document without a decision is left out; the console says how many, by reason code. A real run is refused (exit 1, before the database is touched) while documents are undecided and neither covers them; the message gives the count per reason code and names both flags. A dry run prints the number of undecided documents per reason code after the report. A file that cannot be read or is not an array of well-formed decisions is refused (`decisions_unreadable`, `decisions_invalid`). The example in CLAUDE.md is a dry run and stays valid.
+
+**Known limits.**
+- The state of the job is in the memory of the process. A restart ends a run that was working (its import run stays `running` until the next `import.start_run` marks it abandoned); `run_status` then says `unknown_after_restart`, and the person starts again. With several server processes each would have its own memory and its own idea of "one run at a time"; MARIE runs one.
+- The plan a run uses is the one the command built (cached inside the command's transaction), not one built again at the start of the job. The seal is checked again at the command; a file changed between the command and the moment the job reads it is not seen by the seal. The runner reads files by the names of the plan.
+- A command that is rolled back after it took the place gives the place back, but the state in memory of an earlier finished or failed run is restored only as far as the job remembered it at that moment.
+- `import.bank_account` records the name and IBAN of the account in the audit log as its input (the command line does the same); the commands of the draft and the run do not. That is older than this step and unchanged.
+- The progress lines have no time stamps and no percentage; the web app can only show the last lines and the report at the end.

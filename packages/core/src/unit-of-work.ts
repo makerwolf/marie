@@ -12,6 +12,43 @@ import type { Actor, CommandContext, PendingActionStore } from './commands.js';
 
 export type MaybePromise<T> = T | Promise<T>;
 
+/**
+ * What a handler may ask to be done once its transaction is over: `onCommit` runs after the commit (never inside the transaction, and
+ * never when the scope rolls back), `onRollback` when the scope is rolled back. Neither may throw into the caller: a failing hook is
+ * dropped. For work that must not start before the effect is visible to others, such as a background job.
+ */
+export interface CommitHooks {
+  add(onCommit: () => void, onRollback?: () => void): void;
+}
+
+export class CommitHookList implements CommitHooks {
+  readonly #hooks: Array<{ readonly commit: () => void; readonly rollback: (() => void) | undefined }> = [];
+
+  add(onCommit: () => void, onRollback?: () => void): void {
+    this.#hooks.push({ commit: onCommit, rollback: onRollback });
+  }
+
+  committed(): void {
+    for (const hook of this.#hooks.splice(0)) {
+      try {
+        hook.commit();
+      } catch {
+        // a hook does not undo a commit
+      }
+    }
+  }
+
+  rolledBack(): void {
+    for (const hook of this.#hooks.splice(0)) {
+      try {
+        hook.rollback?.();
+      } catch {
+        // dropped
+      }
+    }
+  }
+}
+
 /** A typed token under which an adapter registers a store, e.g. a ledger repository. */
 export interface StoreKey<T> {
   readonly name: string;
@@ -22,6 +59,8 @@ export interface StoreKey<T> {
 export function storeKey<T>(name: string): StoreKey<T> {
   return { name };
 }
+
+export const COMMIT_HOOKS = storeKey<CommitHooks>('commitHooks');
 
 /** Opaque, transaction-scoped access to stores. Handlers ask for the store they need by key. */
 export interface TransactionHandle {
@@ -83,13 +122,22 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     this.#newId = newId;
   }
 
-  run<T>(_context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
-    return work({
-      audit: this.#audit,
-      pending: this.#pending,
-      tx: new StoreRegistryHandle(),
-      newId: this.#newId,
-      actAs: () => undefined,
-    });
+  async run<T>(_context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
+    const hooks = new CommitHookList();
+    let result: T;
+    try {
+      result = await work({
+        audit: this.#audit,
+        pending: this.#pending,
+        tx: new StoreRegistryHandle([[COMMIT_HOOKS, hooks]]),
+        newId: this.#newId,
+        actAs: () => undefined,
+      });
+    } catch (error) {
+      hooks.rolledBack();
+      throw error;
+    }
+    hooks.committed();
+    return result;
   }
 }

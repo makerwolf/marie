@@ -1,0 +1,189 @@
+/**
+ * The run of the import from the import draft (ADR-0024, step 2c): a job owned by the server process. It runs `applyPlan` exactly as the
+ * command line does (the same ports: commands through the executor as the person who started the run, channel `job`, every scope of the
+ * registry; the files of the export; the open-year country; the hash of the manifest), one run per organization at a time.
+ *
+ * What it keeps in memory per organization: the state, the times, the progress lines of the runner (counts only, the last 200), the
+ * final report and, for a failure, a short code. Nothing of it is written anywhere; after a restart the state is answered from the newest
+ * import run in the database (`import_draft.run_status`). A run that fails or is interrupted keeps what it imported; starting again
+ * continues, because the runner finds what exists.
+ */
+import { CommandExecutor, DomainError } from '@marie/core';
+import {
+  RunnerError,
+  applyPlan,
+  buildReport,
+  readTransactionFile,
+  readVoucherFile,
+  type AppliedSummary,
+  type ImportPlan,
+  type ImportReport,
+  type OpenYearCountry,
+  type ProblemCount,
+  type RunnerOptions,
+  type RunnerPorts,
+} from '@marie/import-sevdesk';
+import type { ImportDraftService } from './import-draft-service.js';
+
+export type RunState = 'idle' | 'running' | 'finished' | 'failed';
+
+export interface RunFailure {
+  /** A short code: the code of a refusal, `runner_error` or `unexpected_error`. */
+  readonly code: string;
+  /** Only for an error class whose message holds no value of the source; otherwise null. */
+  readonly message: string | null;
+}
+
+export interface RunStatus {
+  readonly state: RunState;
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  /** The last progress lines of the runner (at most 200): counts and year labels only. */
+  readonly progress: readonly string[];
+  readonly report: ImportReport | null;
+  readonly failure: RunFailure | null;
+}
+
+/** Everything a run needs, taken from the draft when the command was accepted. */
+export interface RunRequest {
+  readonly organizationId: string;
+  /** The person who started the run (for an agent: the user it acts for). */
+  readonly userId: string;
+  readonly exportName: string;
+  /** The hash of the manifest that was verified when the run was accepted; null for an unsealed export. */
+  readonly manifestSha256: string | null;
+  readonly plan: ImportPlan;
+  readonly country: OpenYearCountry;
+  /** Added to the problems of the report, as the dry run adds them (`manifest_missing`, `bank_mapping_missing`). */
+  readonly extraProblems: readonly ProblemCount[];
+}
+
+type Apply = (plan: ImportPlan, ports: RunnerPorts, options?: RunnerOptions) => Promise<AppliedSummary>;
+
+export interface ImportRunJobOptions {
+  readonly importDraft: ImportDraftService;
+  /** Server log; only counts and codes are written to it. */
+  readonly log?: (line: string) => void;
+  readonly clock?: () => Date;
+  /** For tests: another runner than `applyPlan`. */
+  readonly apply?: Apply;
+}
+
+const MAX_PROGRESS = 200;
+
+interface Memory {
+  state: RunState;
+  startedAt: string | null;
+  finishedAt: string | null;
+  progress: string[];
+  report: ImportReport | null;
+  failure: RunFailure | null;
+}
+
+/** How many decisions of each choice a plan carries (counts only). */
+export function decisionCounts(plan: ImportPlan): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const exception of plan.exceptions) if (exception.decision !== null) counts[exception.decision] = (counts[exception.decision] ?? 0) + 1;
+  return counts;
+}
+
+/** What may be said about a failure: the code of a refusal or of the runner, otherwise nothing of the message (it might carry a value). */
+export function describeFailure(error: unknown): RunFailure {
+  if (error instanceof RunnerError) return { code: 'runner_error', message: error.message };
+  if (error instanceof DomainError) return { code: error.code, message: null };
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  return { code: typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? `unexpected_error_${code}` : 'unexpected_error', message: null };
+}
+
+export class ImportRunJob {
+  readonly #options: ImportRunJobOptions;
+  readonly #memory = new Map<string, Memory>();
+  #executor: CommandExecutor | undefined;
+  #scopes: ReadonlySet<string> = new Set();
+
+  constructor(options: ImportRunJobOptions) {
+    this.#options = options;
+  }
+
+  /** The executor and the scopes of the registry exist only after the registry that holds the commands of this job; they are handed over here. */
+  attach(executor: CommandExecutor, scopes: Iterable<string>): void {
+    this.#executor = executor;
+    this.#scopes = new Set(scopes);
+  }
+
+  #now(): string {
+    return (this.#options.clock?.() ?? new Date()).toISOString();
+  }
+
+  /** The state in memory; `undefined` when this process has not seen a run of the organization. */
+  status(organizationId: string): RunStatus | undefined {
+    const memory = this.#memory.get(organizationId);
+    return memory === undefined ? undefined : { state: memory.state, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report, failure: memory.failure };
+  }
+
+  isRunning(organizationId: string): boolean {
+    return this.#memory.get(organizationId)?.state === 'running';
+  }
+
+  /** Takes the place of the one run of the organization; false when a run is working. Synchronous, so two commands cannot both get it. */
+  reserve(organizationId: string): boolean {
+    if (this.isRunning(organizationId)) return false;
+    this.#memory.set(organizationId, { state: 'running', startedAt: this.#now(), finishedAt: null, progress: [], report: null, failure: null });
+    return true;
+  }
+
+  /** Gives the place back when the command that reserved it was rolled back: as if nothing had been asked. */
+  release(organizationId: string, previous?: RunStatus): void {
+    const memory = this.#memory.get(organizationId);
+    if (memory === undefined || memory.state !== 'running') return;
+    if (previous === undefined) this.#memory.delete(organizationId);
+    else this.#memory.set(organizationId, { ...previous, progress: [...previous.progress] });
+  }
+
+  /** Starts the run of a reserved place. Call it after the transaction of the command has committed. Returns at once; the run goes on in the background. */
+  launch(request: RunRequest): Promise<void> {
+    const memory = this.#memory.get(request.organizationId);
+    if (memory === undefined || memory.state !== 'running') return Promise.resolve();
+    const log = this.#options.log ?? (() => undefined);
+    log('[import] run started');
+    return this.#execute(request, memory).then(
+      () => {
+        memory.state = 'finished';
+        memory.finishedAt = this.#now();
+        log(`[import] run finished (${memory.progress.length} progress lines)`);
+      },
+      (error: unknown) => {
+        memory.failure = describeFailure(error);
+        memory.state = 'failed';
+        memory.finishedAt = this.#now();
+        log(`[import] run failed (${memory.failure.code})`);
+      },
+    );
+  }
+
+  async #execute(request: RunRequest, memory: Memory): Promise<void> {
+    const executor = this.#executor;
+    if (executor === undefined) throw new RunnerError('The import job has no executor.');
+    const exportDir = await this.#options.importDraft.exportDirectory(request.exportName);
+    const actor = { type: 'user' as const, id: request.userId, scopes: this.#scopes };
+    const apply: Apply = this.#options.apply ?? applyPlan;
+    const applied = await apply(
+      request.plan,
+      {
+        execute: (name, input) => executor.execute(name, input, { actor, channel: 'job', organizationId: request.organizationId, now: new Date() }),
+        readFile: (name) => readVoucherFile(exportDir, name),
+        readTransactionFile: () => readTransactionFile(exportDir),
+        openYearCountry: request.country,
+      },
+      {
+        log: (line) => {
+          memory.progress.push(line);
+          if (memory.progress.length > MAX_PROGRESS) memory.progress.splice(0, memory.progress.length - MAX_PROGRESS);
+        },
+        ...(request.manifestSha256 !== null && { manifestSha256: request.manifestSha256 }),
+        runCounts: { decisions: decisionCounts(request.plan) },
+      },
+    );
+    memory.report = buildReport(request.plan, 'applied', applied, request.extraProblems);
+  }
+}

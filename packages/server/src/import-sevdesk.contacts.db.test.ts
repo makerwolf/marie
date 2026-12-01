@@ -46,7 +46,7 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
     let out = '';
     let err = '';
     const args = ['--export-dir', dir, '--until', '2026-01-01', '--closed-through', '2025', ...extra];
-    if (org !== null) args.push('--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
+    if (org !== null) args.push('--leave-out-undecided', '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user);
     const code = await runImportCli(args, { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-26' });
     return { code, out, err };
   };

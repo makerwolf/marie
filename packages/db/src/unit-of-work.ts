@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_GRANT_STORE, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
+import { AGENT_GRANT_STORE, COMMIT_HOOKS, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
@@ -48,7 +48,20 @@ export class PgUnitOfWork implements UnitOfWork {
     this.#extraStores = extraStores;
   }
 
-  run<T>(context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
+  async run<T>(context: CommandContext, work: (scope: UnitScope) => Promise<T>): Promise<T> {
+    const hooks = new CommitHookList();
+    let result: T;
+    try {
+      result = await this.#runInTransaction(context, work, hooks);
+    } catch (error) {
+      hooks.rolledBack();
+      throw error;
+    }
+    hooks.committed();
+    return result;
+  }
+
+  #runInTransaction<T>(context: CommandContext, work: (scope: UnitScope) => Promise<T>, hooks: CommitHookList): Promise<T> {
     return this.#db.transaction().execute(async (trx) => {
       await bindTransaction(trx, context.organizationId, context.actor);
       const audit = new PgAuditLog(trx);
@@ -73,6 +86,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [BANK_ACCOUNT_STORE, new PgBankAccountRepository(trx, context.organizationId)],
           [BANK_STATEMENT_STORE, new PgBankStatementRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
+          [COMMIT_HOOKS, hooks],
           ...this.#extraStores,
         ]),
         // Pending actions get database-generated UUIDv7 ids.

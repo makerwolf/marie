@@ -24,6 +24,7 @@ import {
   BankMappingError,
   InvoiceMappingError,
   PlanOptionsError,
+  applyDecisions,
   applyPlan,
   buildReport,
   bankMappingTemplateFromDirectory,
@@ -42,6 +43,7 @@ import {
   totalsToCsv,
   totalsToJson,
   verifyManifest,
+  type ImportDecision,
   type ImportPlan,
   type ImportReport,
   type ContactChecks,
@@ -53,6 +55,7 @@ import { DiskFileStore } from '@marie/storage-disk';
 import { createCommandRegistry } from './commands.js';
 import { contactChecksOf } from './import-contact-checks.js';
 import { openYearCountryOf } from './import-open-year-country.js';
+import { decisionCounts } from './import-run-job.js';
 import { fillAccountMappingFile, type Terminal } from './import-fill-account-mapping.js';
 import { mayWriteSecrets } from './totals-guard.js';
 
@@ -78,6 +81,10 @@ export interface CliOptions {
   readonly writeInvoiceMapping: string | undefined;
   /** Read the invoice mapping for open years from here. */
   readonly invoiceMapping: string | undefined;
+  /** A JSON file with decisions about the documents that fall out of the import (`[{sourceKind, sourceId, reason, choice}]`). */
+  readonly decisions: string | undefined;
+  /** The person states that every document on the list that has no decision is left out. */
+  readonly leaveOutUndecided: boolean;
   readonly assumeBaseCurrency: boolean;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
@@ -146,6 +153,11 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    and invoices without a number are not planned (flagged, with a reason code). Refused as a whole when a combination has no target, a category is not an
                                    income category of the country template, a tax code is not valid for output tax on a date it is used on or has another rate than the source. Without it
                                    they are only counted
+  --decisions <file>               read the decisions about the documents that fall out of the import: a JSON array of {sourceKind ("voucher"|"invoice"), sourceId, reason, choice
+                                   ("leave_out"|"as_receipt_for_review")}. Applied after the mappings; a decision counts only when the document is on the list with that reason and offers
+                                   the choice. The console says only how many were applied, stale (another reason, choice not offered) or unknown (not on the list)
+  --leave-out-undecided            the documents on the list without a decision are left out (they stay in the sealed export). The console says how many, by reason code.
+                                   A real run is refused while documents are undecided and neither this flag nor --decisions covers them; a dry run prints how many there are
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
@@ -162,8 +174,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
-  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--decisions', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed', '--leave-out-undecided']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
     if (boolean.has(arg)) flags.add(arg);
@@ -220,6 +232,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     fillAccountMapping: values.get('--fill-account-mapping'),
     writeInvoiceMapping: values.get('--write-invoice-mapping'),
     invoiceMapping: values.get('--invoice-mapping'),
+    decisions: values.get('--decisions'),
+    leaveOutUndecided: flags.has('--leave-out-undecided'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
@@ -248,6 +262,28 @@ export interface CliDeps {
   readonly terminal?: () => Terminal | null;
   /** For tests: a file store instead of the directory. */
   readonly fileStore?: FileStore;
+}
+
+/** The documents of the list without a decision, by reason code. */
+function undecidedByReason(plan: ImportPlan): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const exception of plan.exceptions) if (exception.decision === null) counts.set(exception.reason, (counts.get(exception.reason) ?? 0) + 1);
+  return counts;
+}
+
+const formatByReason = (counts: ReadonlyMap<string, number>): string => (counts.size === 0 ? '' : ` (${[...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([reason, count]) => `${reason}: ${count}`).join(', ')})`);
+
+/** The decisions of a file, or undefined when it is not an array of well-formed decisions. */
+function parseDecisionsFile(raw: unknown): ImportDecision[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const parsed: ImportDecision[] = [];
+  for (const item of raw as unknown[]) {
+    if (typeof item !== 'object' || item === null) return undefined;
+    const { sourceKind, sourceId, reason, choice } = item as Record<string, unknown>;
+    if ((sourceKind !== 'voucher' && sourceKind !== 'invoice') || typeof sourceId !== 'string' || sourceId === '' || typeof reason !== 'string' || reason === '' || (choice !== 'leave_out' && choice !== 'as_receipt_for_review')) return undefined;
+    parsed.push({ sourceKind, sourceId, reason: reason as ImportDecision['reason'], choice });
+  }
+  return parsed;
 }
 
 /** What may be said about an unexpected error: its class and code, never its message (it might carry a value). */
@@ -391,6 +427,22 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       return 1;
     }
   }
+  let decisions: readonly ImportDecision[] = [];
+  if (options.decisions !== undefined) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(options.decisions, 'utf8'));
+    } catch {
+      deps.err('Refusing the decisions: decisions_unreadable: 1 (the file cannot be read or is not JSON).\n');
+      return 1;
+    }
+    const parsed = parseDecisionsFile(raw);
+    if (parsed === undefined) {
+      deps.err('Refusing the decisions: decisions_invalid: 1 (the file must be an array of {sourceKind, sourceId, reason, choice}).\n');
+      return 1;
+    }
+    decisions = parsed;
+  }
   const openYearCountry = deps.openYearCountry ?? openYearCountryOf(austria);
 
   let plan: ImportPlan;
@@ -462,6 +514,17 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     }
   }
 
+  if (options.decisions !== undefined) {
+    const applied = applyDecisions(plan, decisions, openYearCountry);
+    plan = applied.plan;
+    deps.out(`Decisions: ${decisions.length - applied.stale - applied.unknown} applied, ${applied.stale} stale, ${applied.unknown} unknown.\n`);
+  }
+  if (options.leaveOutUndecided) {
+    const left = undecidedByReason(plan);
+    plan = { ...plan, exceptions: plan.exceptions.map((exception) => (exception.decision === null ? { ...exception, decision: 'leave_out' as const } : exception)) };
+    deps.out(`Left out without a decision: ${[...left.values()].reduce((sum, count) => sum + count, 0)}${formatByReason(left)}.\n`);
+  }
+
   const writeReport = async (report: ImportReport): Promise<void> => {
     if (options.report === undefined) return;
     await mkdir(dirname(resolve(options.report)), { recursive: true });
@@ -482,6 +545,8 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   if (options.dryRun) {
     const report = buildReport(plan, 'dry_run', undefined, manifestProblems);
     deps.out(formatReport(report));
+    const undecided = undecidedByReason(plan);
+    deps.out(`Undecided documents that fall out of the import: ${[...undecided.values()].reduce((sum, count) => sum + count, 0)}${formatByReason(undecided)}.\n`);
     await writeReport(report);
     return plan.blockingResources.length > 0 ? 1 : 0;
   }
@@ -489,6 +554,14 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   if (plan.blockingResources.length > 0) {
     deps.out(formatReport(buildReport(plan, 'dry_run', undefined, manifestProblems)));
     deps.err(`Refusing to import: essential resources of the export are missing (${plan.blockingResources.join(', ')}).\n`);
+    return 1;
+  }
+  const undecided = undecidedByReason(plan);
+  if (undecided.size > 0) {
+    deps.err(
+      `Refusing to import: ${[...undecided.values()].reduce((sum, count) => sum + count, 0)} document(s) that fall out of the import have no decision${formatByReason(undecided)}. ` +
+        'Decide about them with --decisions <file>, or state that all of them are left out with --leave-out-undecided. A dry run lists the counts.\n',
+    );
     return 1;
   }
   if (options.organizationId === '' || options.userId === '') {
@@ -538,7 +611,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
         readTransactionFile: () => readTransactionFile(options.exportDir),
         openYearCountry,
       },
-      { log: (line) => deps.out(`${line}\n`), manifestSha256 },
+      { log: (line) => deps.out(`${line}\n`), manifestSha256, runCounts: { decisions: decisionCounts(plan) } },
     );
     const report = buildReport(plan, 'applied', applied, manifestProblems);
     deps.out(formatReport(report));
