@@ -77,3 +77,13 @@ test('the cash box asks for a 1 January without an import, with the keyboard onl
   await expect(cash.getByTestId('opening-amount')).toContainText('100,00');
   await captureScreen(page, '202-opening-balances-cash');
 });
+
+// A carry-over date comes from a completed import run, which this harness cannot set up: the form for the VAT of the old
+// time is covered by the component tests and by the server tests; here the state without an import.
+test('the VAT of the old time says that it needs an import and offers no form without one', async () => {
+  await page.goto('/settings/opening-balances');
+  await expect(page.getByRole('heading', { level: 2, name: 'Umsatzsteuer aus der Zeit davor' })).toBeVisible();
+  await expect(page.getByTestId('opening-vat-none')).toContainText('braucht es einen Import');
+  await expect(page.getByTestId('opening-vat-add')).toHaveCount(0);
+  await captureScreen(page, '203-opening-balances-vat-none');
+});

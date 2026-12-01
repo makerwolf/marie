@@ -7,7 +7,7 @@ import { parseSignedAmount } from './OpeningBalancesPage';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const SCOPES = ['ledger:read', 'ledger:write', 'bank:read', 'bank:write'];
+const SCOPES = ['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'filings:write'];
 
 function target(overrides: Record<string, unknown> = {}): Record<string, any> {
   return { kind: 'bank_account', bankAccountId: 'ba-1', name: 'Girokonto', active: true, openingAmount: null, entryId: null, entryDate: null, date: '2026-01-01', ledgerBalance: 12_345, ...overrides };
@@ -18,7 +18,7 @@ const CASH = { kind: 'cash', bankAccountId: null, name: 'Kassa', active: true, o
 function routes(overview: () => unknown, overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return signedInRoutes({
     'GET /api/auth/session': () => ok(sessionView({ scopes: SCOPES })),
-    'POST /api/commands/opening.overview': () => ok(overview()),
+    'POST /api/commands/opening.overview': () => ok({ vatPeriods: [], ...(overview() as object) }),
     ...overrides,
   });
 }
@@ -107,12 +107,111 @@ describe('opening balances in the settings', () => {
     mockApi(
       signedInRoutes({
         'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })),
-        'POST /api/commands/opening.overview': () => ok({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [target()] }),
+        'POST /api/commands/opening.overview': () => ok({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [target()], vatPeriods: [] }),
       }),
     );
     renderApp('/settings/opening-balances');
     expect(await screen.findByTestId('opening-row')).toBeInTheDocument();
     expect(screen.queryByTestId('opening-form')).toBeNull();
-    expect(screen.getByText(/nicht ändern/u)).toBeInTheDocument();
+    expect(screen.getByText(/Eröffnungssalden ansehen, aber nicht ändern/u)).toBeInTheDocument();
+  });
+});
+
+function vatRow(overrides: Record<string, unknown> = {}): Record<string, any> {
+  return { period: { kind: 'month', from: '2025-12-01', to: '2025-12-31' }, openingAmount: null, entryId: null, filedElsewhere: null, ...overrides };
+}
+
+describe('VAT of the old time in the settings', () => {
+  it('says that it needs an import and shows no form without a carry-over date', async () => {
+    mockApi(routes(() => ({ carryOverDate: null, currency: 'EUR', cash: null, bankAccounts: [] })));
+    renderApp('/settings/opening-balances');
+    expect(await screen.findByRole('heading', { name: 'Umsatzsteuer aus der Zeit davor' })).toBeInTheDocument();
+    expect(screen.getByTestId('opening-vat-none')).toHaveTextContent('braucht es einen Import');
+    expect(screen.queryByTestId('opening-vat-add')).toBeNull();
+  });
+
+  it('lists the periods, edits one and removes it, adds a quarter', async () => {
+    let rows = [
+      vatRow({ openingAmount: 123_400, filedElsewhere: { filingId: 'f-1', note: 'FinanzOnline 12/2025' } }),
+      vatRow({ period: { kind: 'quarter', from: '2025-10-01', to: '2025-12-31' } }),
+    ];
+    const api = mockApi(
+      routes(() => ({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: rows }), {
+        'POST /api/commands/opening.set_vat_carry_over': (call) => {
+          const amount = call.body.amount as number;
+          const from = call.body.period.kind === 'quarter' ? `${call.body.period.year}-${String((call.body.period.quarter - 1) * 3 + 1).padStart(2, '0')}-01` : `${call.body.period.year}-${String(call.body.period.month).padStart(2, '0')}-01`;
+          const row = vatRow({ period: { kind: call.body.period.kind, from, to: from }, openingAmount: amount === 0 ? null : amount });
+          rows = [...rows.filter((r) => r.period.from !== from || r.period.kind !== row.period.kind), row].filter((r) => r.openingAmount !== null || r.filedElsewhere !== null || r.period.kind === 'quarter');
+          return ok({ period: row, changed: true, entry: null, reversedEntryId: null });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/opening-balances');
+    const list = await screen.findAllByTestId('opening-vat-row');
+    expect(list).toHaveLength(2);
+    expect(within(list[0] as HTMLElement).getByRole('heading', { name: 'Dezember 2025' })).toBeInTheDocument();
+    expect(within(list[0] as HTMLElement).getByTestId('opening-vat-filed')).toHaveTextContent('in der Vorgängersoftware eingereicht: FinanzOnline 12/2025');
+    expect(within(list[0] as HTMLElement).getByTestId('opening-vat-amount')).toHaveTextContent('1.234,00');
+    expect(within(list[1] as HTMLElement).getByRole('heading', { name: '4. Quartal 2025' })).toBeInTheDocument();
+    expect(within(list[1] as HTMLElement).getByTestId('opening-vat-amount')).toHaveTextContent('nicht gesetzt');
+
+    // Edit with a credit.
+    const december = list[0] as HTMLElement;
+    const field = within(december).getByLabelText('Betrag der eingereichten Erklärung für Dezember 2025');
+    await user.clear(field);
+    await user.type(field, 'x');
+    await user.click(within(december).getByRole('button', { name: /speichern/iu }));
+    expect(await within(december).findByText(/nicht lesbar/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(0);
+    await user.clear(field);
+    await user.type(field, '-50,25');
+    await user.click(within(december).getByRole('button', { name: /speichern/iu }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[0]?.body).toEqual({ period: { kind: 'month', year: 2025, month: 12 }, amount: -5025 });
+    expect(await screen.findByTestId('opening-vat-result')).toHaveTextContent('Umsatzsteuer für Dezember 2025');
+
+    // Add a quarter (default: the last quarter before the carry-over date).
+    const form = screen.getByTestId('opening-vat-add');
+    await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
+    expect(await within(form).findByText(/ungleich 0/u)).toBeInTheDocument();
+    await user.selectOptions(within(form).getByLabelText('Quartal'), '3');
+    await user.type(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u), '2.000');
+    await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
+    expect(await within(form).findByText(/ungleich 0/u)).toBeInTheDocument();
+    await user.clear(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u));
+    await user.type(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u), '2000,00');
+    await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(2));
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[1]?.body).toEqual({ period: { kind: 'quarter', year: 2025, quarter: 3 }, amount: 200_000 });
+    expect(await screen.findByText(/Umsatzsteuer für 3\. Quartal 2025 übertragen/u)).toBeInTheDocument();
+  });
+
+  it('names a refusal in German', async () => {
+    mockApi(
+      routes(() => ({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: [] }), {
+        'POST /api/commands/opening.set_vat_carry_over': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'vat_carry_over_overlap', message: 'x' } } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/opening-balances');
+    const form = await screen.findByTestId('opening-vat-add');
+    await user.type(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u), '100');
+    await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
+    expect(await within(form).findByText(/Ein Monat und ein Quartal, die sich überschneiden/u)).toBeInTheDocument();
+  });
+
+  it('is read-only without the scope to write filings', async () => {
+    mockApi(
+      signedInRoutes({
+        'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read', 'bank:write'] })),
+        'POST /api/commands/opening.overview': () => ok({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: [vatRow({ openingAmount: 5000 })] }),
+      }),
+    );
+    renderApp('/settings/opening-balances');
+    expect(await screen.findByTestId('opening-vat-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('opening-vat-form')).toBeNull();
+    expect(screen.queryByTestId('opening-vat-add')).toBeNull();
+    expect(screen.getByText('Sie dürfen diese Beträge ansehen, aber nicht ändern.')).toBeInTheDocument();
   });
 });

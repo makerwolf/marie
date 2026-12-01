@@ -11,10 +11,12 @@ import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from '../bank/bankQueries';
+import { commandPeriod, periodName, type PeriodRef } from '../vat/vatModel';
 import styles from './OpeningBalances.module.css';
 
 type Overview = CommandOutput<'opening.overview'>;
 type Target = Overview['bankAccounts'][number];
+type VatPeriod = Overview['vatPeriods'][number];
 
 /** `1.234,56`, `-250,00`, `` (empty: no balance) to signed minor units; undefined when the text cannot be read. */
 export function parseSignedAmount(text: string): number | undefined {
@@ -117,6 +119,210 @@ function TargetCard({ target, overview, canWrite, onDone }: { target: Target; ov
   );
 }
 
+interface VatResult {
+  readonly period: string;
+  readonly outcome: Outcome;
+  readonly amount: number;
+}
+
+/** The period of a row as the VAT screens name it: the quarter is counted from the first day. */
+function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
+  const year = Number(period.from.slice(0, 4));
+  const month = Number(period.from.slice(5, 7));
+  return { kind: period.kind, year, number: period.kind === 'month' ? month : Math.floor((month - 1) / 3) + 1 };
+}
+
+function vatOutcomeOf(before: number | null, answer: CommandOutput<'opening.set_vat_carry_over'>): Outcome {
+  if (!answer.changed) return 'unchanged';
+  if (answer.period.openingAmount === null) return 'removed';
+  return before === null ? 'set' : 'changed';
+}
+
+function VatPeriodForm({ period, label, currency, onDone }: { period: VatPeriod; label: string; currency: string; onDone: (result: VatResult) => void }) {
+  const { t, locale } = useI18n();
+  const refresh = useRefreshBank();
+  const [amountText, setAmountText] = useState(period.openingAmount === null ? '' : minorToInput(period.openingAmount, locale));
+  const [showProblem, setShowProblem] = useState(false);
+  const amount = parseSignedAmount(amountText);
+  const save = useMutation({
+    mutationFn: (minor: number) => callCommand('opening.set_vat_carry_over', { period: commandPeriod(refOfVatPeriod(period.period)), amount: minor }),
+    onSuccess: async (answer, minor) => {
+      onDone({ period: label, outcome: vatOutcomeOf(period.openingAmount, answer), amount: minor });
+      await refresh();
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setShowProblem(true);
+    if (amount === undefined) return;
+    save.mutate(amount);
+  };
+  return (
+    <form className={`stack ${styles['edit']}`} onSubmit={submit} noValidate data-testid="opening-vat-form">
+      {save.error !== null && <ErrorNotice error={save.error} />}
+      <TextField
+        label={t('opening.vat.amount.label', { period: label })}
+        hint={`${t('opening.vat.amount.hint')} (${currency})`}
+        value={amountText}
+        onChange={(event) => setAmountText(event.target.value)}
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        error={showProblem && amount === undefined ? t('opening.amount.invalid') : undefined}
+      />
+      <div>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending} aria-label={t('opening.vat.save.label', { period: label })}>
+          {t('opening.save')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function VatPeriodCard({ period, currency, canWrite, onDone }: { period: VatPeriod; currency: string; canWrite: boolean; onDone: (result: VatResult) => void }) {
+  const i18n = useI18n();
+  const { t, money } = i18n;
+  const ref = refOfVatPeriod(period.period);
+  const label = periodName(i18n, ref, period.period.from);
+  return (
+    <li className={`card stack ${styles['target']}`} data-testid="opening-vat-row">
+      <div className="stack-sm">
+        <h3 className="h3">{label}</h3>
+        {period.filedElsewhere !== null && (
+          <small className="muted" data-testid="opening-vat-filed">
+            {t('opening.vat.filedElsewhere')}
+            {period.filedElsewhere.note !== null && period.filedElsewhere.note !== '' ? `: ${period.filedElsewhere.note}` : ''}
+          </small>
+        )}
+      </div>
+      <dl className={styles['facts']}>
+        <dt>{t('opening.vat.amount.current')}</dt>
+        <dd data-testid="opening-vat-amount">{period.openingAmount === null ? t('opening.amount.none') : money(period.openingAmount, currency)}</dd>
+      </dl>
+      {canWrite && <VatPeriodForm key={`${period.openingAmount}`} period={period} label={label} currency={currency} onDone={onDone} />}
+    </li>
+  );
+}
+
+function monthName(locale: string, month: number): string {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'de-AT', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, month - 1, 1)));
+}
+
+function VatAddForm({ carryOverDate, currency, onDone }: { carryOverDate: string; currency: string; onDone: (result: VatResult) => void }) {
+  const i18n = useI18n();
+  const { t, locale } = i18n;
+  const refresh = useRefreshBank();
+  const [kind, setKind] = useState<'month' | 'quarter'>('quarter');
+  const [yearText, setYearText] = useState(String(Number(carryOverDate.slice(0, 4)) - 1));
+  const [number, setNumber] = useState(4);
+  const [amountText, setAmountText] = useState('');
+  const [showProblem, setShowProblem] = useState(false);
+  const year = /^\d{4}$/u.test(yearText.trim()) ? Number(yearText.trim()) : undefined;
+  const amount = parseSignedAmount(amountText);
+  const amountProblem = amount === undefined || amount === 0;
+  const save = useMutation({
+    mutationFn: (input: { ref: PeriodRef; minor: number }) => callCommand('opening.set_vat_carry_over', { period: commandPeriod(input.ref), amount: input.minor }),
+    onSuccess: async (answer, input) => {
+      onDone({ period: periodName(i18n, input.ref, answer.period.period.from), outcome: vatOutcomeOf(null, answer), amount: input.minor });
+      setAmountText('');
+      setShowProblem(false);
+      await refresh();
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setShowProblem(true);
+    if (year === undefined || amount === undefined || amount === 0) return;
+    save.mutate({ ref: { kind, year, number }, minor: amount });
+  };
+  const count = kind === 'month' ? 12 : 4;
+  return (
+    <form className="card stack" onSubmit={submit} noValidate data-testid="opening-vat-add" aria-labelledby="opening-vat-add-title">
+      <h3 className="h3" id="opening-vat-add-title">
+        {t('opening.vat.add.title')}
+      </h3>
+      {save.error !== null && <ErrorNotice error={save.error} />}
+      <div className="field">
+        <label htmlFor="opening-vat-kind">{t('opening.vat.add.kind')}</label>
+        <select
+          id="opening-vat-kind"
+          className="select"
+          value={kind}
+          onChange={(event) => {
+            const next = event.target.value === 'month' ? 'month' : 'quarter';
+            setKind(next);
+            setNumber(next === 'month' ? 12 : 4);
+          }}
+        >
+          <option value="quarter">{t('opening.vat.add.kind.quarter')}</option>
+          <option value="month">{t('opening.vat.add.kind.month')}</option>
+        </select>
+      </div>
+      <TextField label={t('opening.vat.add.year')} value={yearText} onChange={(event) => setYearText(event.target.value)} inputMode="numeric" autoComplete="off" error={showProblem && year === undefined ? t('opening.vat.add.year.invalid') : undefined} />
+      <div className="field">
+        <label htmlFor="opening-vat-number">{kind === 'month' ? t('opening.vat.add.month') : t('opening.vat.add.quarter')}</label>
+        <select id="opening-vat-number" className="select" value={number} onChange={(event) => setNumber(Number(event.target.value))}>
+          {Array.from({ length: count }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>
+              {kind === 'month' ? monthName(locale, value) : t('opening.vat.add.quarter.option', { quarter: value })}
+            </option>
+          ))}
+        </select>
+      </div>
+      <TextField
+        label={t('opening.vat.add.amount')}
+        hint={`${t('opening.vat.add.amount.hint')} (${currency})`}
+        value={amountText}
+        onChange={(event) => setAmountText(event.target.value)}
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        error={showProblem && amountProblem ? t('opening.vat.add.amount.invalid') : undefined}
+      />
+      <div>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          {t('opening.vat.add.save')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function VatSection({ overview }: { overview: Overview }) {
+  const { t, money } = useI18n();
+  const canWrite = useCan('filings:write');
+  const [result, setResult] = useState<VatResult | undefined>(undefined);
+  return (
+    <section className="stack" aria-labelledby="opening-vat-title" data-testid="opening-vat">
+      <h2 className="h2" id="opening-vat-title">
+        {t('opening.vat.title')}
+      </h2>
+      {overview.carryOverDate === null ? (
+        <p data-testid="opening-vat-none">{t('opening.vat.noCarryOver')}</p>
+      ) : (
+        <>
+          <p>{t('opening.vat.lead')}</p>
+          {!canWrite && <Alert kind="info">{t('opening.vat.readOnly')}</Alert>}
+          {result !== undefined && (
+            <Alert kind="ok">
+              <span data-testid="opening-vat-result">{t(`opening.vat.result.${result.outcome}`, { period: result.period, amount: money(result.amount, overview.currency) })}</span>
+            </Alert>
+          )}
+          {overview.vatPeriods.length === 0 && <p className="muted">{t('opening.vat.empty')}</p>}
+          {overview.vatPeriods.length > 0 && (
+            <ul className={styles['list']} aria-label={t('opening.vat.list')}>
+              {overview.vatPeriods.map((period) => (
+                <VatPeriodCard key={`${period.period.kind}:${period.period.from}`} period={period} currency={overview.currency} canWrite={canWrite} onDone={setResult} />
+              ))}
+            </ul>
+          )}
+          {canWrite && <VatAddForm carryOverDate={overview.carryOverDate} currency={overview.currency} onDone={setResult} />}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Settings: the opening balance of every bank account and of the cash box (ADR-0027). */
 export function OpeningBalancesPage() {
   const { t, money, date } = useI18n();
@@ -155,6 +361,7 @@ export function OpeningBalancesPage() {
                 ))}
               </ul>
             )}
+            <VatSection overview={data} />
           </>
         )}
       </div>
