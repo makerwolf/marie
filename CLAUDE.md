@@ -160,6 +160,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Today the run only moves a series of MARIE that already has the old
   format; otherwise it reports `format_differs` and the person sets the
   series by hand before the first new invoice.
+- From the second check of the tax questions (2026-12-01,
+  docs/TAX_ADVISOR_QUESTIONS.md): `vehicle_costs_zero_emission` knows no
+  cost limit (full input tax up to 40 000 Euro, self-supply up to 80 000,
+  none above; Q-31); business meals have no default tax code although the
+  input tax is all or nothing (Q-30); whether a downloaded or resent
+  invoice is marked as a duplicate (Q-57); a prepayment to a foreign
+  supplier before the month of the supply (Q-06 d).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
