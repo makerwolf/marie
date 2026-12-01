@@ -154,6 +154,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   step drops unsaved input without a warning; the tax type of a mapping row
   is shown raw; the list of documents that fall out carries no currency;
   none of the screens was used with a real export yet.
+- Fetch of the export (ADR-0024, step 4, docs/spikes/0035): never run
+  against the real service; no resume and no disk-space check; the state
+  lives in the server's memory; the import volume is not part of
+  `deploy/marie backup` although a document that is left out exists in the
+  sealed export only; where a person finds the token in the old system is
+  not documented.
+- `e2e/receipts.spec.ts` "keyboard only: from the list to a booked receipt"
+  failed once in a full run (tabbing before the list was there) and passed
+  three times alone.
 - Tests under load (after the fix of 2026-12-01): the timeout of the test
   "is deleted only while its invoice is a draft" in
   `packages/db/src/estimates.db.test.ts` was not reproduced (at most 0.6 s
