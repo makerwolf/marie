@@ -316,6 +316,39 @@ export interface ReceiptLineTable {
   net: number;
   tax: Generated<number>;
   rate_bp_snapshot: number | null;
+  /** The asset choice of the line (0035): all four set, or none; the address is optional. */
+  asset_designation: string | null;
+  asset_class: string | null;
+  asset_in_service_date: string | null;
+  asset_life_years: number | null;
+  asset_supplier_address: string | null;
+}
+
+export interface FixedAssetTable {
+  id: Generated<string>;
+  organization_id: string;
+  designation: string;
+  asset_class: string;
+  supplier_name: string | null;
+  supplier_address: string | null;
+  acquisition_date: string;
+  in_service_date: string;
+  cost: number;
+  useful_life_years: number;
+  method: Generated<'straight_line'>;
+  receipt_id: string | null;
+  receipt_line_position: number | null;
+  journal_entry_id: string | null;
+  /** Set by the insert from the status of the entry. */
+  state: 'draft' | 'active' | 'void';
+  disposal_date: string | null;
+  disposal_kind: 'sold' | 'scrapped' | 'withdrawn' | null;
+  disposal_proceeds: number | null;
+  carried_over_on: string | null;
+  carried_over_value: number | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
 }
 
 export interface ImportRunTable {
@@ -490,6 +523,7 @@ export interface Database {
   receipt: ReceiptTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
+  fixed_asset: FixedAssetTable;
   import_run: ImportRunTable;
   import_draft: ImportDraftTable;
   import_decision: ImportDecisionTable;

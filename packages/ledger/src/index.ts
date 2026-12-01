@@ -1,3 +1,4 @@
+export * from './assets.js';
 export * from './balance.js';
 export * from './bank-account.js';
 export * from './booking.js';
@@ -12,6 +13,7 @@ export * from './memory.js';
 export * from './opening.js';
 export * from './posting.js';
 export * from './repository.js';
+export * from './system-account.js';
 export * from './tax-profile.js';
 export * from './report-lines.js';
 export * from './vat-return-figures.js';

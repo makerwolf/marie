@@ -211,7 +211,7 @@ export type ChartAccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'ex
  * names the template account that plays each role. Minimal set for cash-basis
  * accounting with VAT treated net (docs/spikes/0011-at-chart-tax-codes-notes.md).
  */
-export type SystemRole = 'bank' | 'cash' | 'vat_payable' | 'vat_input' | 'private' | 'suspense' | 'opening_balance';
+export type SystemRole = 'bank' | 'cash' | 'vat_payable' | 'vat_input' | 'private' | 'suspense' | 'opening_balance' | 'fixed_assets';
 
 /** A line of an official form, e.g. `{ formKey: 'AT:E1a', lineKey: '9230' }`. */
 export interface ReportLineRef {
@@ -542,6 +542,49 @@ export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */
 export type InvoiceLabelTable = Readonly<Record<InvoiceLabelKey, string>>;
 
+/**
+ * What the asset register needs from a country (ADR-0028). A module without it offers no capitalising: the core answers
+ * `assets_not_supported`.
+ */
+export interface AssetClassRule {
+  /** Stable key, prefixed with the country code, e.g. `AT:asset.computer`. */
+  readonly key: string;
+  readonly labels: LocalizedText;
+  /** A useful life in whole years the person is offered. A suggestion, not a statement of the law unless `source` says so. */
+  readonly proposedLifeYears: number;
+  /** The shortest useful life the law allows for the class, enforced by the core; absent when there is none. */
+  readonly minLifeYears?: number;
+  /** Source of `minLifeYears`; required with it. */
+  readonly source?: SourceRef;
+}
+
+/** The last day of the year up to which an asset put into service gets the full yearly amount in its first year. */
+export interface HalfYearRule {
+  readonly fullYearUpToMonth: number;
+  readonly fullYearUpToDay: number;
+  readonly source: SourceRef;
+}
+
+export interface CapitaliseSuggestion {
+  /** `capitalise`: above the low-value limit, the asset must be capitalised. `choice`: up to it, either way. */
+  readonly suggestion: 'capitalise' | 'choice';
+  readonly limit: MinorUnits;
+  /** What the limit is compared with: net when the input tax of the line is deductible, gross otherwise. */
+  readonly basis: 'net' | 'gross';
+}
+
+export interface AssetRules {
+  /** Largest cost of an asset that may be deducted at once, minor units of the base currency. */
+  readonly lowValueLimit: MinorUnits;
+  readonly lowValueSource: SourceRef;
+  /** Template key of the expense category a low-value asset is booked on (the core refuses it above the limit). */
+  readonly lowValueCategoryKey: string;
+  readonly classes: readonly AssetClassRule[];
+  readonly halfYear: HalfYearRule;
+  /** `cost` is the cost of the line (net plus any input tax that is not deductible); `deductible` says whether its input tax is. */
+  suggestCapitalise(cost: MinorUnits, deductible: boolean): CapitaliseSuggestion;
+}
+
 export type RecordType = 'journal' | 'receipt' | 'issued_invoice' | 'bank_statement';
 
 export interface CountryModule {
@@ -637,6 +680,9 @@ export interface CountryModule {
     /** Which template account plays each system role. */
     systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>>;
   };
+
+  /** The asset register rules; absent in a module that does not support capitalising (ADR-0028). */
+  readonly assets?: AssetRules;
 
   readonly retention: {
     /** The last day on which the record must still be kept. */
@@ -813,6 +859,31 @@ export function isIsoDate(value: string): value is IsoDate {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function checkAssets(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
+  const rules = module.assets;
+  if (rules === undefined) return;
+  if (!Number.isInteger(rules.lowValueLimit) || rules.lowValueLimit < 0) fail('assets', 'the low-value limit must be a non-negative integer');
+  if (!rules.lowValueSource.citation || !rules.lowValueSource.url) fail('assets', 'the low-value limit has no source');
+  if (!rules.lowValueCategoryKey.startsWith(prefix)) fail('assets', `low-value category key "${rules.lowValueCategoryKey}" lacks the "${prefix}" prefix`);
+  const { fullYearUpToMonth: month, fullYearUpToDay: day } = rules.halfYear;
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) fail('assets', 'the half-year rule names no valid day');
+  if (rules.classes.length === 0) fail('assets', 'the module has no asset classes');
+  const seen = new Set<string>();
+  const required = module.meta.locales[0];
+  for (const assetClass of rules.classes) {
+    if (!assetClass.key.startsWith(prefix)) fail('assets', `asset class key "${assetClass.key}" lacks the "${prefix}" prefix`);
+    if (seen.has(assetClass.key)) fail('assets', `asset class "${assetClass.key}" is offered twice`);
+    seen.add(assetClass.key);
+    if (required !== undefined && (assetClass.labels[required] ?? '').trim() === '') fail('assets', `asset class "${assetClass.key}" has no label for ${required}`);
+    if (!Number.isInteger(assetClass.proposedLifeYears) || assetClass.proposedLifeYears < 1) fail('assets', `asset class "${assetClass.key}": the proposed life must be a whole number of years`);
+    if (assetClass.minLifeYears !== undefined) {
+      if (!Number.isInteger(assetClass.minLifeYears) || assetClass.minLifeYears < 1) fail('assets', `asset class "${assetClass.key}": the minimum life must be a whole number of years`);
+      else if (assetClass.proposedLifeYears < assetClass.minLifeYears) fail('assets', `asset class "${assetClass.key}": the proposal is below the minimum`);
+      if (assetClass.source === undefined) fail('assets', `asset class "${assetClass.key}" has a minimum life without a source`);
+    }
+  }
+}
+
 /**
  * Checks a module against the structural rules of the interface and runs its
  * own fixtures. Returns the failures; an empty list means the module conforms.
@@ -862,6 +933,8 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
     for (const scheme of module.taxProfile.schemes()) checkChart(module, scheme.key, meta.knowledgeFrom, fail);
     for (const on of [meta.knowledgeFrom, meta.knowledgeUntil]) checkForms(module, on, prefix, fail);
   }
+
+  if (module.assets !== undefined) checkAssets(module, prefix, fail);
 
   const fixtures = module.conformance.fixtures();
   if (fixtures.length === 0) fail('conformance', 'the module ships no fixtures');

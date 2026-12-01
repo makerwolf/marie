@@ -32,7 +32,22 @@ import {
   sha256Hex,
 } from '@marie/files';
 import { OutsideKnowledgeError } from '@marie/country-api';
-import { IMPORT_STORE, LEDGER_STORE, entryOutput, findFxRate, normalizeRate, organizationOf, planBooking, type BookingLine, type BookingPlan } from '@marie/ledger';
+import {
+  ASSET_STORE,
+  IMPORT_STORE,
+  LEDGER_STORE,
+  LedgerError,
+  assetRulesOf,
+  checkAssetChoice,
+  ensureSystemAccount,
+  entryOutput,
+  findFxRate,
+  normalizeRate,
+  organizationOf,
+  planBooking,
+  type BookingLine,
+  type BookingPlan,
+} from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
 import { evalBlock } from './derive-amounts.js';
@@ -86,6 +101,18 @@ const fileOutput = z.object({
   createdAt: z.string(),
 });
 
+const assetChoice = z.object({
+  designation: z.string().min(1).max(200),
+  /** Key of an asset class of the country module (asset.classes). */
+  assetClass: z.string().min(1).max(100),
+  /** The day the asset is put into service; its year starts the depreciation (half-year rule). */
+  inServiceDate: isoDate,
+  /** Useful life in whole years; not below the minimum of the class. */
+  usefulLifeYears: z.int().min(1).max(100),
+  /** Address of the supplier for the register, if the person wants it there; the receipt has no address field. */
+  supplierAddress: z.string().min(1).max(300).nullable().optional(),
+});
+
 const lineOutput = z.object({
   position: z.int(),
   description: z.string(),
@@ -94,6 +121,8 @@ const lineOutput = z.object({
   net: minorUnits,
   tax: minorUnits,
   rateBpSnapshot: z.int().nullable(),
+  /** Set: the line is capitalised as an asset when the receipt is booked (ADR-0028). */
+  asset: assetChoice.nullable(),
 });
 
 const entryRefOutput = z.object({
@@ -161,6 +190,12 @@ const lineInput = z.object({
   net: minorUnits,
   /** Tax as shown on the document; 0 where there is none. Under reverse charge the document shows none. */
   tax: minorUnits.default(0),
+  /**
+   * Capitalise the line as an asset instead of booking it as an expense (ADR-0028): its cost (net plus input tax that is not deductible) goes to
+   * the account "Anlagevermögen" when the receipt is booked, and the asset register gets an entry that follows the booking. The category may then
+   * be left out. Not for a credit note. Refused above the low-value limit when it is not set and the category is "low-value assets".
+   */
+  asset: assetChoice.nullable().default(null),
 });
 
 function repository(context: HandlerContext): ReceiptRepository {
@@ -238,6 +273,30 @@ export interface ReceiptBookingPlan {
 }
 
 /**
+ * A line that is not capitalised may not sit on the low-value category above the limit of the country (ADR-0028). The cost the limit
+ * is compared with is what the booking puts on the category: net where the input tax is deductible, gross otherwise.
+ */
+async function assertLowValueWithinLimit(context: HandlerContext, countries: CountryRegistry, receipt: ReceiptDetail, plan: BookingPlan): Promise<void> {
+  const organization = await organizationOf(context);
+  const rules = countries.get(organization.country).assets;
+  if (rules === undefined) return;
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  receipt.lines.forEach((line, index) => {
+    if (line.asset !== null) return;
+    const account = accounts.find((candidate) => candidate.id === line.accountId);
+    if (account?.templateKey !== rules.lowValueCategoryKey) return;
+    const cost = Math.abs(plan.result.lines[index]?.amount ?? 0);
+    const suggestion = rules.suggestCapitalise(cost, plan.result.categories[index]?.inputTaxDeductible ?? true);
+    if (suggestion.suggestion === 'capitalise') {
+      throw new LedgerError(
+        'capitalise_required',
+        `Line ${line.position}: the cost ${cost} is above the low-value limit ${suggestion.limit} (${suggestion.basis}, ${rules.lowValueSource.citation}); capitalise the line as an asset or choose another category.`,
+      );
+    }
+  });
+}
+
+/**
  * The first half of `receipt.book`: checks that the receipt can be booked and works out the entry (posting policy, nothing stored).
  * Commands that book a receipt for a reason of their own (a bank transaction) look at the plan before they store it.
  */
@@ -272,11 +331,19 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
   const description = (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
   const lines: BookingLine[] = receipt.lines.map((line) => ({
-    accountId: line.accountId as string,
+    accountId: line.accountId ?? undefined,
     taxCodeKey: line.taxCodeKey as string,
     net: sign * line.net,
     tax: sign * line.tax,
+    ...(line.asset !== null && { capitalise: true }),
   }));
+  const capitalised = receipt.lines.some((line) => line.asset !== null);
+  if (capitalised) {
+    // The country must support it, a credit note cannot be capitalised, and an organization whose chart predates the account gets it now.
+    await assetRulesOf(context, countries);
+    if (receipt.kind === 'credit_note') throw new LedgerError('asset_on_credit_note', 'A credit note cannot be capitalised.');
+    await ensureSystemAccount(context, countries, 'fixed_assets', input.paymentDate, 'asset_account_missing');
+  }
 
   let fx: ReceiptFxSnapshot | undefined;
   if (foreign && input.baseAmount !== undefined) {
@@ -309,6 +376,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     },
     input.bankAccountId,
   );
+  await assertLowValueWithinLimit(context, countries, receipt, plan);
   return { receipt, plan, input, fx };
 }
 
@@ -327,6 +395,23 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
     receipt.lines.map((_line, index) => plan.result.lines[index]?.tax?.rateBp ?? 0),
   );
   await repo.linkEntry(receipt.id, entryId, planned.fx);
+  // A capitalised line becomes an asset that follows the entry (draft, active when posted, void when discarded or reversed).
+  for (const [index, line] of receipt.lines.entries()) {
+    if (line.asset === null) continue;
+    await context.tx.get(ASSET_STORE).create({
+      designation: line.asset.designation,
+      assetClass: line.asset.assetClass,
+      supplierName: receipt.supplierName,
+      supplierAddress: line.asset.supplierAddress ?? null,
+      acquisitionDate: input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? input.paymentDate,
+      inServiceDate: line.asset.inServiceDate,
+      cost: plan.result.lines[index]?.amount ?? 0,
+      usefulLifeYears: line.asset.usefulLifeYears,
+      receiptId: receipt.id,
+      receiptLine: line.position,
+      journalEntryId: entryId,
+    });
+  }
 
   // Retention runs from the end of the year of the record: the later of the dates this receipt relates to.
   const dates = [input.paymentDate, receipt.issueDate, receipt.serviceDateTo].filter((date): date is string => date !== null);
@@ -523,6 +608,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
 
         if (lines !== undefined) {
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          if (lines.some((line) => line.asset !== null)) {
+            const kindNow = fields.kind ?? receipt.kind;
+            const rules = await assetRulesOf(context, countries);
+            lines.forEach((line, index) => {
+              if (line.asset === null) return;
+              if (kindNow === 'credit_note') throw new LedgerError('asset_on_credit_note', `Line ${index + 1}: a credit note cannot be capitalised.`);
+              checkAssetChoice(rules, line.asset, `Line ${index + 1}`);
+            });
+          }
           lines.forEach((line, index) => {
             if (line.accountId === null) return;
             const account = accounts.find((candidate) => candidate.id === line.accountId);
@@ -535,7 +629,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const patch: ReceiptPatch = fields;
         if (Object.values(patch).some((value) => value !== undefined)) await repo.updateHeader(receiptId, patch);
         if (lines !== undefined) {
-          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }));
+          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset }));
           await repo.replaceLines(receiptId, newLines);
         }
         // Data changed: whatever review there was no longer covers it.

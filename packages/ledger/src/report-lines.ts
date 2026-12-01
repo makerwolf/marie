@@ -184,7 +184,8 @@ export function aggregateReportLines(input: AggregationInput): Aggregation {
     let selected: readonly TaxReportLine[];
     if (record.accountKind === 'income') {
       selected = lines.filter((line) => line.side === 'output');
-    } else if (record.accountKind === 'expense') {
+    } else if (record.accountKind === 'expense' || record.accountKind === 'asset') {
+      // An asset account carries tax fields only on a capitalised purchase (ADR-0028): it counts for the return as an expense does.
       const decision = deductible(record, code, input);
       if (decision.issue !== undefined) issues.push(decision.issue);
       selected = lines.filter((line) => (line.side === 'input' && decision.value) || (line.side === 'output' && isReverse(code)));

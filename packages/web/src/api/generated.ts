@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1a42df0437f90816";
+export const GENERATED_COMMANDS_VERSION = "bba9d50c1d1d4b77";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -126,6 +126,108 @@ export interface CommandTypes {
     output: {
       id: string;
       revokedAt: string;
+    };
+  };
+  /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
+  "asset.classes": {
+    input: Record<string, unknown>;
+    output: {
+      lowValueLimit: number;
+      lowValueCitation: string;
+      lowValueCategoryKey: string;
+      halfYear: {
+        fullYearUpToMonth: number;
+        fullYearUpToDay: number;
+        citation: string;
+      };
+      classes: {
+        key: string;
+        labels: {
+          [key: string]: string;
+        };
+        proposedLifeYears: number;
+        minLifeYears: number | null;
+        citation: string | null;
+      }[];
+    };
+  };
+  /** One asset with its whole straight-line plan: for every year the amount and the remaining value at the end of it (planned, not posted before slice 2 of ADR-0028). */
+  "asset.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      designation: string;
+      assetClass: string;
+      supplierName: string | null;
+      supplierAddress: string | null;
+      acquisitionDate: string;
+      inServiceDate: string;
+      cost: number;
+      usefulLifeYears: number;
+      method: "straight_line";
+      receiptId: string | null;
+      receiptLine: number | null;
+      journalEntryId: string | null;
+      state: "draft" | "active" | "void";
+      disposal: {
+        date: string;
+        kind: "sold" | "scrapped" | "withdrawn";
+        proceeds: number;
+      } | null;
+      carriedOver: {
+        on: string;
+        value: number;
+      } | null;
+      plan: {
+        year: number;
+        amount: number;
+        remainingValue: number;
+      }[];
+    };
+  };
+  /** The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan (the depreciation is not posted yet), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules. */
+  "asset.list": {
+    input: {
+      year: number;
+      includeDrafts?: boolean;
+      includeVoid?: boolean;
+    };
+    output: {
+      year: number;
+      assets: {
+        id: string;
+        designation: string;
+        assetClass: string;
+        supplierName: string | null;
+        supplierAddress: string | null;
+        acquisitionDate: string;
+        inServiceDate: string;
+        cost: number;
+        usefulLifeYears: number;
+        method: "straight_line";
+        receiptId: string | null;
+        receiptLine: number | null;
+        journalEntryId: string | null;
+        state: "draft" | "active" | "void";
+        disposal: {
+          date: string;
+          kind: "sold" | "scrapped" | "withdrawn";
+          proceeds: number;
+        } | null;
+        carriedOver: {
+          on: string;
+          value: number;
+        } | null;
+        depreciation: number;
+        remainingValue: number;
+      }[];
+      totals: {
+        cost: number;
+        depreciation: number;
+        remainingValue: number;
+      };
     };
   };
   /** Walk the audit hash chain of the organization and report the first broken link, if any. */
@@ -7345,6 +7447,13 @@ export interface CommandTypes {
           net: number;
           tax: number;
           rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
         }[];
         entries: {
           id: string;
@@ -7465,6 +7574,13 @@ export interface CommandTypes {
           net: number;
           tax: number;
           rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
         }[];
         entries: {
           id: string;
@@ -7609,6 +7725,13 @@ export interface CommandTypes {
         net: number;
         tax: number;
         rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       entries: {
         id: string;
@@ -7714,6 +7837,13 @@ export interface CommandTypes {
         taxCodeKey?: string | null;
         net: number;
         tax?: number;
+        asset?: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       relatesTo: string;
       leaveInReview?: boolean;
@@ -7851,6 +7981,13 @@ export interface CommandTypes {
         net: number;
         tax: number;
         rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       entries: {
         id: string;
@@ -7931,6 +8068,13 @@ export interface CommandTypes {
         net: number;
         tax: number;
         rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       entries: {
         id: string;
@@ -8010,6 +8154,13 @@ export interface CommandTypes {
         net: number;
         tax: number;
         rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       entries: {
         id: string;
@@ -8054,6 +8205,13 @@ export interface CommandTypes {
         taxCodeKey?: string | null;
         net: number;
         tax?: number;
+        asset?: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
     };
     output: {
@@ -8114,6 +8272,13 @@ export interface CommandTypes {
         net: number;
         tax: number;
         rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
       }[];
       entries: {
         id: string;
@@ -8848,6 +9013,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "agent.list_activity": { scope: "agents:read", risk: "read", inverse: null },
   "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },
   "agent.revoke_grant": { scope: "agents:write", risk: "irreversible", inverse: null },
+  "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
+  "asset.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "asset.list": { scope: "ledger:read", risk: "read", inverse: null },
   "audit.verify": { scope: "audit:read", risk: "read", inverse: null },
   "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },

@@ -116,6 +116,8 @@ const systemAccountSpecs: readonly SystemSpec[] = [
   { role: 'suspense', kind: 'asset', de: 'Zu klärende Buchungen' },
   // Counter account of the opening entries (ADR-0027): equity, no E 1a line, no tax code, hidden.
   { role: 'opening_balance', kind: 'equity', de: 'Eröffnungssalden' },
+  // Cost of capitalised purchases (ADR-0028): asset kind, no E 1a line, no tax code, hidden. Depreciation moves it to `depreciation`.
+  { role: 'fixed_assets', kind: 'asset', de: 'Anlagevermögen' },
 ];
 
 const systemKey = (role: SystemRole): string => `AT:sys.${role}`;
