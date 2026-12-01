@@ -197,6 +197,18 @@ filtered by `ufw`; use the Proxmox firewall.
 Never run `docker compose down --volumes` on an installation: it deletes the
 data.
 
+### The import folder
+
+The import from another system in the web app (ADR-0024) reads a sealed export
+from the folder named in `MARIE_IMPORT_DIR`: one directory per export, as
+`scripts/sevdesk-export.mjs` writes it, with its `manifest.json`. The server
+only reads there; a person puts the export in by hand. The export holds the
+whole account of the old system: keep the folder owner-only, outside the
+repository, and in the backup of the machine. Without the variable the import
+commands are refused. `deploy/compose.yaml` does not mount such a folder yet:
+a Docker installation needs a volume and the variable added to the `marie`
+service first.
+
 ### Restore on a new machine
 
 1. Install as above, but instead of `deploy/setup.sh` put your saved

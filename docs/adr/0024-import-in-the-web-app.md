@@ -184,6 +184,16 @@ decisions for the command line. Rules as built and known limits:
 [spike notes 0017](../spikes/0017-import-sevdesk-notes.md), "Documents that
 fall out".
 
+Step 2 is built up to the commands (2026-12-01): `import_draft.*` in
+`packages/server` (source and seal, years, the three mappings as forms with
+the targets a row may take, the preview, the list of documents that fall out
+with paging and groups, decisions for single documents and whole groups) and
+the route of the original file, on the draft storage of step 2a. The export
+folder is `MARIE_IMPORT_DIR`. A run, the gate "every document decided", the
+command line on the draft and the screens are not built, and the file route
+does not write the file access log. Details: spike notes 0017, "Server (step
+2b)".
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

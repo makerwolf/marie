@@ -19,6 +19,8 @@ export interface ServeConfig {
   readonly agentGrantSeconds: number;
   /** Mails are written here as `.eml` files and not sent (tests, e2e). */
   readonly mailCaptureDirectory: string | undefined;
+  /** The folder the exports of another system are put in for the import (ADR-0024); without it the import in the web app is off. */
+  readonly importDirectory: string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -65,6 +67,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     agentRegistrationToken: env['MARIE_AGENT_DCR_TOKEN'] === '' ? undefined : env['MARIE_AGENT_DCR_TOKEN'],
     agentGrantSeconds: Math.floor(number(env, 'MARIE_AGENT_GRANT_DAYS', 90, 1, 365) * 86_400),
     mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
+    importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

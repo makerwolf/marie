@@ -6,7 +6,7 @@
  * cross-site rule, then routing, then authentication where the route needs it, then the body (bounded), then the work.
  * An unauthenticated caller never makes the server read a large body.
  */
-import { CommandExecutor, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
+import { CommandExecutor, DomainError, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
 import { FileError, base64Length, decodeBase64, readFileContent } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
@@ -15,6 +15,8 @@ import { sniffMimeType } from '@marie/files';
 import { MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { IMPORT_DRAFT_STORE } from '@marie/ledger';
+import type { ImportDraftService } from '../import-draft-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
 import { HttpError, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
@@ -53,6 +55,8 @@ export interface ApiOptions {
   readonly trustedProxies?: number | undefined;
   /** Must be the limit the receipt commands were registered with. Default 20 MB. */
   readonly maxFileBytes: number;
+  /** The plan service of the import draft; absent: the route of the original files of the import answers 404. */
+  readonly importDrafts?: ImportDraftService | undefined;
   /** How an agent connects (MCP address, authorization server, client id); read per request, because the port is known late. */
   readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
   readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
@@ -470,6 +474,56 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     res.end(Buffer.from(content.bytes));
+  });
+
+  // The original file of a document of the export that falls out of the import (ADR-0024, section 4). The document must be on the list of the
+  // current plan: nothing else of the export is reachable this way. Not part of the file access log (see docs/spikes/0017, "Server (step 2b)").
+  route('GET', '/api/import/sevdesk/files/(voucher|invoice)/([^/]{1,200})', async (req, res, info) => {
+    const signed = await authenticate(req);
+    if (!signed.scopes.has('import:read')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    const importer = options.importDrafts;
+    if (importer === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
+    const kind = info.segments[5] as 'voucher' | 'invoice';
+    let sourceId: string;
+    try {
+      sourceId = decodeURIComponent(info.segments[6] as string);
+    } catch {
+      throw new HttpError(404, 'file_not_found', 'No such file.');
+    }
+    const context = commandContext(signed);
+    let found: { readonly exportName: string } | undefined;
+    try {
+      found = await unitOfWork.run(context, async (scope) => {
+        const store = scope.tx.get(IMPORT_DRAFT_STORE);
+        const draft = await store.find('sevdesk');
+        if (draft === undefined || importer.blockerOf(draft) !== null) return undefined;
+        const built = await importer.planFor(context.organizationId, draft, await store.listDecisions(draft.id));
+        const listed = built.plan.exceptions.some((exception) => exception.sourceKind === kind && exception.sourceId === sourceId && exception.hasFile);
+        return listed ? { exportName: draft.exportName as string } : undefined;
+      });
+    } catch (error) {
+      if (error instanceof DomainError) throw new HttpError(404, 'file_not_found', 'No such file.');
+      return internalError(res, 'GET /api/import/sevdesk/files', error);
+    }
+    if (found === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
+    let file;
+    try {
+      file = await importer.readSourceFile(found.exportName, kind, sourceId);
+    } catch (error) {
+      return internalError(res, 'GET /api/import/sevdesk/files', error);
+    }
+    if (file === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
+    const inline = INLINE_TYPES.has(file.mimeType);
+    res.writeHead(200, {
+      'Content-Type': file.mimeType,
+      'Content-Length': file.bytes.length,
+      'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', file.name),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(file.bytes));
   });
 
   // The company logo: stored by `organization_logo.store` (the command checks type, size and colour model), shown from the Company page.

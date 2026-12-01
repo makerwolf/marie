@@ -57,6 +57,7 @@ const app = await startWebServer({
   trustedProxies: settings.trustedProxies,
   maxFileBytes: settings.maxFileBytes,
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
+  ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
     grantTtlSeconds: settings.agentGrantSeconds,
@@ -71,6 +72,7 @@ const app = await startWebServer({
 
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
 console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
+console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
 if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);

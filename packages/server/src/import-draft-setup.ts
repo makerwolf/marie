@@ -1,0 +1,116 @@
+/**
+ * Shared setup of the tests of the import draft: a folder of synthetic exports, an in-memory draft store, and an executor over the real
+ * command registry. The data is invented (packages/import-sevdesk/src/testing.ts).
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CommandExecutor, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
+import { IMPORT_DRAFT_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { createCommandRegistry } from './commands.js';
+import { ImportDraftService } from './import-draft-service.js';
+
+export const ORG = '00000000-0000-7000-8000-000000000001';
+export const TODAY = '2026-11-29';
+
+/** The draft store in memory, with the semantics of the database one: a version for every change, a decision replaced by its key. */
+export class InMemoryImportDraftRepository implements ImportDraftRepository {
+  #draft: ImportDraft | undefined;
+  readonly #decisions = new Map<string, StoredImportDecision>();
+
+  async find(): Promise<ImportDraft | undefined> {
+    return this.#draft;
+  }
+
+  async save(sourceSystem: string, patch: ImportDraftPatch): Promise<ImportDraft> {
+    const base: ImportDraft = this.#draft ?? {
+      id: randomUUID(),
+      sourceSystem,
+      exportName: null,
+      manifestSha256: null,
+      cutoverDate: null,
+      closedThroughYear: null,
+      closedThroughChosen: false,
+      assumeBaseCurrency: false,
+      bankMapping: null,
+      accountMapping: null,
+      invoiceMapping: null,
+      version: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    const next = { ...base } as { -readonly [K in keyof ImportDraft]: ImportDraft[K] };
+    for (const [key, value] of Object.entries(patch)) if (value !== undefined) (next as Record<string, unknown>)[key] = value;
+    next.version = base.version + 1;
+    this.#draft = next;
+    return next;
+  }
+
+  async listDecisions(): Promise<readonly StoredImportDecision[]> {
+    return [...this.#decisions.values()].sort((a, b) => (`${a.sourceKind}:${a.sourceId}` < `${b.sourceKind}:${b.sourceId}` ? -1 : 1));
+  }
+
+  async putDecisions(_draftId: string, decisions: readonly NewImportDecision[]): Promise<void> {
+    for (const decision of decisions) this.#decisions.set(`${decision.sourceKind}:${decision.sourceId}`, { ...decision, decidedBy: { type: 'user', id: 'tester' }, decidedAt: new Date().toISOString() });
+    if (this.#draft !== undefined) this.#draft = { ...this.#draft, version: this.#draft.version + 1 };
+  }
+
+  async removeDecisions(_draftId: string, keys: readonly ImportDecisionKey[]): Promise<void> {
+    for (const key of keys) this.#decisions.delete(`${key.sourceKind}:${key.sourceId}`);
+    if (this.#draft !== undefined) this.#draft = { ...this.#draft, version: this.#draft.version + 1 };
+  }
+}
+
+export interface ImportDraftEnv {
+  readonly work: string;
+  readonly root: string;
+  readonly service: ImportDraftService;
+  readonly repository: InMemoryImportDraftRepository;
+  readonly audit: InMemoryAuditLog;
+  readonly executor: CommandExecutor;
+  readonly registry: ReturnType<typeof createCommandRegistry>['registry'];
+  run(name: string, input?: unknown, actor?: Actor): Promise<Record<string, any>>;
+  /** The result of the executor as it is (a refusal is not thrown). */
+  attempt(name: string, input?: unknown, actor?: Actor): ReturnType<CommandExecutor['execute']>;
+  dispose(): Promise<void>;
+}
+
+/** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
+export async function importDraftEnv(options: { readonly configured?: boolean } = {}): Promise<ImportDraftEnv> {
+  const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
+  const root = join(work, 'imports');
+  await mkdir(root, { recursive: true });
+  await writeExport(join(root, 'open-year'), openYearExport());
+  await writeExport(join(root, 'plain'), syntheticExport());
+  await writeExport(join(root, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
+  const service = new ImportDraftService({ root, today: () => TODAY });
+  const { registry } = createCommandRegistry(options.configured === false ? {} : { importDraft: service });
+  const repository = new InMemoryImportDraftRepository();
+  const audit = new InMemoryAuditLog();
+  const pending = new InMemoryPendingActionStore();
+  const unit: UnitOfWork = {
+    run: (_context, work) => work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository]]), newId: () => randomUUID(), actAs: () => undefined }),
+  };
+  const executor = new CommandExecutor({ registry, unitOfWork: unit });
+  const scopes = new Set(registry.list().map((command) => command.scope));
+  const user: Actor = { type: 'user', id: 'tester', scopes };
+  const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
+  const attempt = (name: string, input: unknown = {}, actor: Actor = user) => executor.execute(name, input, context(actor));
+  return {
+    work,
+    root,
+    service,
+    repository,
+    audit,
+    executor,
+    registry,
+    attempt,
+    run: async (name, input = {}, actor = user) => {
+      const result = await attempt(name, input, actor);
+      if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+      return result.output as Record<string, any>;
+    },
+    dispose: () => rm(work, { recursive: true, force: true }),
+  };
+}

@@ -15,6 +15,7 @@ import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createCommandRegistry } from '../commands.js';
+import { ImportDraftService } from '../import-draft-service.js';
 import { createMail } from '../mail.js';
 import { createAgentLogin } from './agent-login.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
@@ -59,6 +60,8 @@ export interface WebServerOptions {
   readonly maxFileBytes?: number;
   /** Where mails are written as `.eml` files instead of being sent (tests, e2e; MARIE_MAIL_CAPTURE_DIR). */
   readonly mailCaptureDirectory?: string;
+  /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
+  readonly importDirectory?: string;
   readonly auth?: Partial<AuthConfig>;
   readonly agents?: AgentOptions;
   readonly clock?: () => Date;
@@ -97,7 +100,8 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const schemaProblem = describeSchemaCheck(await checkSchemaVersion(options.db));
   if (schemaProblem !== undefined) throw new Error(schemaProblem);
 
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }) });
+  const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore]]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   const auth = new AuthService({
@@ -129,6 +133,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,
+    importDrafts,
     agentConnection: () => connection,
     onCommandError: (report) => log(formatCommandError(report)),
     log,

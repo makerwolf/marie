@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "db3258df05941c72";
+export const GENERATED_COMMANDS_VERSION = "99bff151cccd107f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3282,6 +3282,416 @@ export interface CommandTypes {
       };
       manifestSha256: string | null;
       closedThroughYear: number | null;
+    };
+  };
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt" or "not_an_expense", category, taxCodeKey), whether the row is decided, and the targets it may take: only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  "import_draft.account_mapping": {
+    input: Record<string, unknown>;
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      until: string;
+      closedThroughYear: number | null;
+      openYears: {
+        year: number;
+        inside: boolean;
+      }[];
+      rows: {
+        row: {
+          accountId: string;
+          accountNumber: string | null;
+          accountName: string | null;
+          taxType: string;
+          taxSetId: string | null;
+          ratePercent: number;
+          positions: number;
+          firstDate: string;
+          lastDate: string;
+          target: "receipt" | "not_an_expense";
+          category: string | null;
+          taxCodeKey: string | null;
+        };
+        state: "undecided" | "decided" | "invalid";
+        problems: string[];
+        categories: {
+          key: string;
+          label: string | null;
+        }[];
+        taxCodes: {
+          key: string;
+          ratePercent: number | null;
+          reverseCharge: boolean;
+          label: string | null;
+        }[];
+      }[];
+    };
+  };
+  /** The bank mapping of the import draft as a form: every check account of the export (name, IBAN, type, number and dates of its transactions before the cut-over date), what the template proposes (bank account name and IBAN, seam date) merged with what is saved, and the state of the saved mapping with its problem codes and counts. Needs the export and the years. Send the `mapping` back to `import_draft.set_bank_mapping` after changes. Read-only. */
+  "import_draft.bank_mapping": {
+    input: Record<string, unknown>;
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      mapping: {
+        version: 1;
+        until: string;
+        checkAccounts: {
+          id: string;
+          name: string | null;
+          iban: string | null;
+          type: string | null;
+          transactionsBeforeUntil: number;
+          firstTransaction: string | null;
+          lastTransaction: string | null;
+          target: ("bank_account" | "cash" | "none") | null;
+          bankAccount: {
+            name: string | null;
+            iban: string | null;
+          };
+          seamDate: string | null;
+        }[];
+      };
+    };
+  };
+  /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. */
+  "import_draft.decide": {
+    input: {
+      decisions?: {
+        sourceKind: "voucher" | "invoice";
+        sourceId: string;
+        reason: string;
+        choice: "leave_out" | "as_receipt_for_review";
+      }[];
+      reason?: string;
+      choice?: "leave_out";
+    };
+    output: {
+      decided: {
+        sourceKind: "voucher" | "invoice";
+        sourceId: string;
+        reason: string;
+        choice: "leave_out" | "as_receipt_for_review";
+      }[];
+      undecided: number;
+    };
+  };
+  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. Read-only. */
+  "import_draft.get": {
+    input: {
+      checkSeal?: boolean;
+    };
+    output: {
+      configured: boolean;
+      draft: {
+        id: string;
+        version: number;
+        updatedAt: string;
+      } | null;
+      source: {
+        exportName: string | null;
+        manifestSha256: string | null;
+        seal: "unchecked" | "ok" | "missing" | "mismatch";
+        sealProblems: {
+          code: string;
+          count: number;
+        }[];
+      };
+      scope: {
+        cutoverDate: string | null;
+        closedThroughYear: number | null;
+        closedThroughChosen: boolean;
+        assumeBaseCurrency: boolean;
+      };
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      mappings: {
+        bank: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+        account: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+        invoice: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+      };
+      undecided: number | null;
+      decisions: {
+        stored: number;
+        stale: number | null;
+        unknown: number | null;
+      };
+    };
+  };
+  /** The invoice mapping of the import draft as a form: every combination (tax type, tax set, small-settlement flag, rate) that the issued invoices of open years use, with what is saved for it (category, taxCodeKey), whether the row is decided, and the targets it may take: only the income categories valid on both dates and the output tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_invoice_mapping`. Read-only. */
+  "import_draft.invoice_mapping": {
+    input: Record<string, unknown>;
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      until: string;
+      closedThroughYear: number | null;
+      openYears: {
+        year: number;
+        inside: boolean;
+      }[];
+      rows: {
+        row: {
+          taxType: string;
+          taxSetId: string | null;
+          smallSettlement: boolean;
+          ratePercent: number;
+          positions: number;
+          firstDate: string;
+          lastDate: string;
+          category: string | null;
+          taxCodeKey: string | null;
+        };
+        state: "undecided" | "decided" | "invalid";
+        problems: string[];
+        categories: {
+          key: string;
+          label: string | null;
+        }[];
+        taxCodes: {
+          key: string;
+          ratePercent: number | null;
+          reverseCharge: boolean;
+          label: string | null;
+        }[];
+      }[];
+    };
+  };
+  /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
+  "import_draft.list_exceptions": {
+    input: {
+      reason?: string;
+      decided?: boolean;
+      sourceKind?: "voucher" | "invoice";
+      after?: string;
+      limit?: number;
+    };
+    output: {
+      total: number;
+      items: {
+        sourceKind: "voucher" | "invoice";
+        sourceId: string;
+        reason: string;
+        year: number | null;
+        date: string | null;
+        number: string | null;
+        contactName: string | null;
+        gross: number | null;
+        direction: ("expense" | "income") | null;
+        hasFile: boolean;
+        choices: ("leave_out" | "as_receipt_for_review")[];
+        decision: ("leave_out" | "as_receipt_for_review") | null;
+      }[];
+      next: string | null;
+      groups: {
+        reason: string;
+        total: number;
+        undecided: number;
+        choices: ("leave_out" | "as_receipt_for_review")[];
+      }[];
+    };
+  };
+  /** The directories in the import folder of the server that look like an export (they have the resource files or a manifest), with whether each has a manifest. Nothing is hashed here. Refused without MARIE_IMPORT_DIR. Read-only. */
+  "import_draft.list_sources": {
+    input: Record<string, unknown>;
+    output: {
+      sources: {
+        name: string;
+        hasManifest: boolean;
+      }[];
+    };
+  };
+  /** The dry-run report of the import draft: what a run would import (counts of accounts, receipts, entries, years, bank, open years), the problems by reason code and record kind, the state of the mappings, how many documents that fall out are undecided, and how many stored decisions no longer count (stale: the reason changed or the choice is not offered) or name no document. Counts and codes only. Needs the export and the years. Read-only. */
+  "import_draft.preview": {
+    input: Record<string, unknown>;
+    output: {
+      report: {
+        sourceSystem: string;
+        mode: "dry_run" | "applied";
+        cutover: string;
+        closedThroughYear: number | null;
+        rowsRead: {
+          [key: string]: number;
+        };
+        missingResources: string[];
+        blockingResources: string[];
+        planned: {
+          [key: string]: unknown;
+        };
+        problems: {
+          reason: string;
+          kind: string;
+          count: number;
+        }[];
+      };
+      seal: "ok" | "missing";
+      mappings: {
+        bank: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+        account: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+        invoice: {
+          state: "missing" | "incomplete" | "ok" | "unchecked";
+          problems: {
+            code: string;
+            count: number;
+          }[];
+          rows: number | null;
+        };
+      };
+      undecided: number;
+      decisions: {
+        stored: number;
+        stale: number;
+        unknown: number;
+      };
+    };
+  };
+  /** Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with target, category, taxCodeKey). It is stored even when it is not complete (a person fills it in over time); the answer says its state and the problem codes with counts. Names of booking accounts are not copied to the audit log. */
+  "import_draft.set_account_mapping": {
+    input: {
+      mapping: {
+        [key: string]: unknown;
+      };
+    };
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      rows: number | null;
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      version: number;
+    };
+  };
+  /** Save the bank mapping of the import draft: the same JSON as the file of the command line (version 1, until, checkAccounts with id, target "bank_account" / "cash" / "none" / null, bankAccount {name, iban}, seamDate). It is stored even when it is not complete; the answer says its state (ok or incomplete) and the problem codes with counts, checked against the export. Names and IBANs of the mapping are not copied to the audit log. */
+  "import_draft.set_bank_mapping": {
+    input: {
+      mapping: {
+        [key: string]: unknown;
+      };
+    };
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      rows: number | null;
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      version: number;
+    };
+  };
+  /** Save the invoice mapping (issued invoices of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with category, taxCodeKey). It is stored even when it is not complete; the answer says its state and the problem codes with counts. */
+  "import_draft.set_invoice_mapping": {
+    input: {
+      mapping: {
+        [key: string]: unknown;
+      };
+    };
+    output: {
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      rows: number | null;
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      version: number;
+    };
+  };
+  /** Set the cut-over date (records dated on or after it stay in the old system), the last year to import as CLOSED (a year imported as closed can never be opened again; null: none is closed, and that is a choice too), and whether a document without a currency is taken as the base currency. The same checks as the command line: a calendar date, a year from 2000 whose 31 December lies before the cut-over date. */
+  "import_draft.set_scope": {
+    input: {
+      cutoverDate: string;
+      closedThroughYear: number | null;
+      assumeBaseCurrency: boolean;
+    };
+    output: {
+      cutoverDate: string;
+      closedThroughYear: number | null;
+      assumeBaseCurrency: boolean;
+      version: number;
+    };
+  };
+  /** Choose the export of the import draft by the name of its directory in the import folder (a name, never a path). The seal is checked first: files that do not match the manifest are refused; an export without a manifest is accepted and reported as seal missing. The name and the hash of the manifest are stored. A new export makes the mappings and decisions of the old one count only where they still fit. */
+  "import_draft.set_source": {
+    input: {
+      exportName: string;
+    };
+    output: {
+      exportName: string;
+      seal: "ok" | "missing";
+      manifestSha256: string | null;
+      version: number;
+    };
+  };
+  /** Take back decisions about documents that fall out of the import: the documents are undecided again. A document without a decision is skipped. The answer lists the ones that were taken back. */
+  "import_draft.undecide": {
+    input: {
+      keys: {
+        sourceKind: "voucher" | "invoice";
+        sourceId: string;
+      }[];
+    };
+    output: {
+      removed: {
+        sourceKind: "voucher" | "invoice";
+        sourceId: string;
+      }[];
     };
   };
   /** Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. */
@@ -7900,6 +8310,20 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.decide": { scope: "import:write", risk: "draft", inverse: "import_draft.undecide" },
+  "import_draft.get": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.invoice_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.list_exceptions": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.list_sources": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.preview": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.set_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
+  "import_draft.set_bank_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_bank_mapping" },
+  "import_draft.set_invoice_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_invoice_mapping" },
+  "import_draft.set_scope": { scope: "import:write", risk: "draft", inverse: "import_draft.set_scope" },
+  "import_draft.set_source": { scope: "import:write", risk: "draft", inverse: "import_draft.set_source" },
+  "import_draft.undecide": { scope: "import:write", risk: "draft", inverse: "import_draft.decide" },
   "invoice.advance_candidates": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.cancel": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.draft.create": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },

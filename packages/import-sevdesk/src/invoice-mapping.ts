@@ -299,6 +299,37 @@ export interface ParseInvoiceMappingOptions {
   readonly closedThroughYear: number | null;
 }
 
+/** The problems of one decided row that are about its target: the person can answer them again. */
+export type InvoiceMappingRowProblem = Extract<InvoiceMappingProblemCode, 'invoice_mapping_category_unknown' | 'invoice_mapping_tax_code_invalid' | 'invoice_mapping_tax_code_rate_mismatch'>;
+
+/** The category and the tax code of a combination, checked against the country on the dates the combination is used on. Codes only. */
+export function invoiceMappingRowProblems(combination: InvoiceCombination, category: string, taxCodeKey: string, country: OpenYearCountry): InvoiceMappingRowProblem[] {
+  const problems: InvoiceMappingRowProblem[] = [];
+  const dates = [combination.firstDate, combination.lastDate];
+  const categoriesAt = (date: string): ReadonlySet<string> => {
+    try {
+      return new Set(country.incomeCategories(date).map((category) => category.key));
+    } catch {
+      return new Set();
+    }
+  };
+  const codeAt = (date: string): OpenYearTaxCode | undefined => {
+    try {
+      return country.taxCodes(date).find((code) => code.key === taxCodeKey);
+    } catch {
+      return undefined;
+    }
+  };
+  if (!dates.every((date) => categoriesAt(date).has(category))) problems.push('invoice_mapping_category_unknown');
+  const codes = dates.map(codeAt);
+  if (codes.some((code) => code === undefined || code.direction === 'input')) {
+    problems.push('invoice_mapping_tax_code_invalid');
+  } else if (codes.some((code) => !taxCodeFits(code as OpenYearTaxCode, { rateBp: combination.rateBp, taxZero: combination.taxAllZero }))) {
+    problems.push('invoice_mapping_tax_code_rate_mismatch');
+  }
+  return problems;
+}
+
 /**
  * Checks a mapping file against the combinations in use and the country. Returns the targets, or throws `InvoiceMappingError`
  * with every problem found (codes and counts). Nothing of the file is in the error.
@@ -323,27 +354,6 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
   const known = new Map(combinations.map((combination) => [invoiceCombinationKey(combination.taxType, combination.taxSetId, combination.smallSettlement, combination.rateBp), combination]));
   const seen = new Set<string>();
   const targets = new Map<string, { category: string; taxCodeKey: string }>();
-  const categoriesOn = new Map<string, ReadonlySet<string>>();
-  const categoriesAt = (date: string): ReadonlySet<string> => {
-    let set = categoriesOn.get(date);
-    if (set === undefined) {
-      try {
-        set = new Set(country.incomeCategories(date).map((category) => category.key));
-      } catch {
-        set = new Set();
-      }
-      categoriesOn.set(date, set);
-    }
-    return set;
-  };
-  const codeAt = (date: string, key: string): OpenYearTaxCode | undefined => {
-    try {
-      return country.taxCodes(date).find((code) => code.key === key);
-    } catch {
-      return undefined;
-    }
-  };
-
   for (const entry of raw['combinations'] as unknown[]) {
     if (!isRow(entry)) {
       problem('invoice_mapping_unreadable');
@@ -387,14 +397,7 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
       problem('invoice_mapping_undecided');
       continue;
     }
-    const dates = [combination.firstDate, combination.lastDate];
-    if (!dates.every((date) => categoriesAt(date).has(category))) problem('invoice_mapping_category_unknown');
-    const codes = dates.map((date) => codeAt(date, taxCodeKey));
-    if (codes.some((code) => code === undefined || code.direction === 'input')) {
-      problem('invoice_mapping_tax_code_invalid');
-    } else if (codes.some((code) => !taxCodeFits(code as OpenYearTaxCode, { rateBp: combination.rateBp, taxZero: combination.taxAllZero }))) {
-      problem('invoice_mapping_tax_code_rate_mismatch');
-    }
+    for (const code of invoiceMappingRowProblems(combination, category, taxCodeKey, country)) problem(code);
     targets.set(key, { category, taxCodeKey });
   }
   // a combination in use that the file does not list at all is undecided, too
