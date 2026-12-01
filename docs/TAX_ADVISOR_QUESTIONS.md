@@ -1640,8 +1640,7 @@ and the first lines of EStR Rz 1378, 1657, 3701 and UStR Rz 59, 475.
 
 ## 17. Foreign currency
 
-Asked for [ADR-0026](adr/0026-foreign-currency.md) (proposed, nothing
-built). Checked on 2026-12-01 with the Austrian tax skill: the main session
+Asked for [ADR-0026](adr/0026-foreign-currency.md). Checked on 2026-12-01 with the Austrian tax skill: the main session
 read § 20 Abs 6, § 11 Abs 1 Z 3 lit f and § 19 Abs 2 Z 1 lit b UStG verbatim
 in the RIS, and UStR Rz 696, 1517, 2731 and EStR Rz 671, 2184, 2187 in the
 full text (UStR version of 10 December 2025, EStR version of 21 April 2026).

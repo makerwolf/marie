@@ -1,8 +1,8 @@
 # ADR-0026: Documents in a foreign currency: two Euro amounts, one for VAT and one for the money that moved
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
-- Decided by: open (drafted by the main session for the project owner)
+- Decided by: project owner (drafted by the main session)
 
 Nothing here was reviewed by a tax advisor.
 
