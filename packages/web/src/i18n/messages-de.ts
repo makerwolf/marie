@@ -354,6 +354,7 @@ export const de = {
   'error.domain.filing_wrong_status': 'Das ist in diesem Stand der Meldung nicht möglich.',
   'error.domain.import_conflict': 'Der Import stößt auf Daten, die schon anders vorhanden sind.',
   'error.domain.unknown_import_run': 'Diesen Importlauf gibt es nicht.',
+  'error.domain.unknown_import_draft': 'Diesen Importentwurf gibt es nicht.',
   'error.domain.unknown_receipt': 'Diesen Beleg gibt es nicht.',
   'error.domain.frozen': 'Der Beleg ist gebucht und kann nicht mehr geändert werden.',
   'error.domain.wrong_status': 'Das ist im aktuellen Zustand des Belegs nicht möglich.',

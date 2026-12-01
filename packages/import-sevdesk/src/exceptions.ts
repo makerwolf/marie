@@ -40,8 +40,12 @@ export interface ImportDecision {
 /** Reasons for which a voucher may come in as a receipt for review: the hold is about the payment (ADR-0024, section 5). */
 export const REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['open_receipt_part_payments', 'open_receipt_payment_unresolved']);
 
-export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode): readonly DecisionChoice[] {
-  return sourceKind === 'voucher' && REVIEW_REASONS.has(reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
+/**
+ * What a person may choose. `as_receipt_for_review` is offered only where it can work: after an account mapping is applied, for a voucher
+ * held for its payment whose lines all have a target in that mapping (`receiptPossible`). Before a mapping, and by default, it is not.
+ */
+export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode, receiptPossible = false): readonly DecisionChoice[] {
+  return receiptPossible && sourceKind === 'voucher' && REVIEW_REASONS.has(reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
 }
 
 export const exceptionKey = (sourceKind: 'voucher' | 'invoice', sourceId: string): string => `${sourceKind}:${sourceId}`;
@@ -61,14 +65,17 @@ export function sortExceptions(list: readonly PlanException[]): PlanException[] 
 
 /**
  * A mapping looked at the candidates of an open year: `null` for a document that is planned now (it leaves the list), a reason for
- * one that is not (it gets the specific one). A document that has no entry is not added: it is imported (or out of scope).
+ * one that is not (it gets the specific one). `receiptPossible`: the keys of the vouchers that can come in as a receipt for review. A document that has no entry is not added: it is imported (or out of scope).
  */
-export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>): PlanException[] {
+export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>, receiptPossible: ReadonlySet<string> = new Set()): PlanException[] {
   const refined: PlanException[] = [];
   for (const exception of list) {
     const outcome = outcomes.get(exceptionKey(exception.sourceKind, exception.sourceId));
     if (outcome === undefined) refined.push(exception);
-    else if (outcome !== null) refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome), decision: null });
+    else if (outcome !== null) {
+      const key = exceptionKey(exception.sourceKind, exception.sourceId);
+      refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome, receiptPossible.has(key)), decision: null });
+    }
   }
   return sortExceptions(refined);
 }

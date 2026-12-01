@@ -695,7 +695,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines ' +
         '(category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like ' +
-        'any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed. Nothing is booked. ' +
+        'any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview ' +
+        'it stays in needs_review in every case, for a person to look at). Nothing is booked. ' +
         'It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. ' +
         'Retention as for receipt.import.',
       input: z.object({
@@ -717,6 +718,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         lines: z.array(lineInput).max(100),
         /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
         relatesTo: isoDate,
+        /** True: the receipt stays in needs_review even when it passes the checks (a person decided it comes in for review). */
+        leaveInReview: z.boolean().default(false),
         file: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(maxFileBytes)) }).optional(),
       }),
       output: z.object({
@@ -784,14 +787,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         // The ordinary check of receipt.mark_ready, no other: a receipt that does not pass stays in review for a person.
         const organization = await organizationOf(context);
         const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
-        if (errors.length === 0) {
+        const makeReady = errors.length === 0 && !input.leaveInReview;
+        if (makeReady) {
           await repo.setStatus(receipt.id, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
         }
         const fileStored = file !== undefined && !fileShared;
         return {
           id: receipt.id,
           created: true,
-          status: errors.length === 0 ? ('ready' as const) : ('needs_review' as const),
+          status: makeReady ? ('ready' as const) : ('needs_review' as const),
           problems: [...new Set(errors.map((check) => check.code))],
           fileStored,
           fileShared,

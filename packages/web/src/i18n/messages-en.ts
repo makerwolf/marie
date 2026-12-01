@@ -353,6 +353,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.filing_wrong_status': 'That is not possible in the current state of the filing.',
   'error.domain.import_conflict': 'The import meets data that already exists differently.',
   'error.domain.unknown_import_run': 'There is no such import run.',
+  'error.domain.unknown_import_draft': 'There is no such import draft.',
   'error.domain.unknown_receipt': 'There is no such receipt.',
   'error.domain.frozen': 'The receipt is booked and can no longer be changed.',
   'error.domain.wrong_status': 'That is not possible in the current state of the receipt.',
