@@ -47,6 +47,7 @@ export function DocumentViewer({
   mimeType,
   fileName,
   url,
+  bytes: given,
   version = 0,
   defaultFit = 'height',
 }: {
@@ -55,6 +56,8 @@ export function DocumentViewer({
   fileName: string;
   /** Where the bytes come from, when not the stored file `fileId` (the preview of an invoice draft). */
   url?: string;
+  /** The bytes, already fetched by the caller (a file that is no stored file of MARIE, such as one of an import export): nothing is fetched here, and the download saves them as they are. */
+  bytes?: ArrayBuffer;
   /** Changes when the bytes behind `url` changed: the document is fetched again, the page and the zoom stay. */
   version?: number;
   /** How a new document is fitted first: the receipt review fits the height, the invoice preview the width. */
@@ -91,6 +94,11 @@ export function DocumentViewer({
 
   // The bytes: asked for once per file (and version), dropped with the viewer.
   useEffect(() => {
+    if (given !== undefined) {
+      setRenderError(undefined);
+      setSource({ status: 'ready', bytes: given });
+      return;
+    }
     const controller = new AbortController();
     setRenderError(undefined);
     setSource((current) => (current.status === 'ready' && url !== undefined ? current : { status: 'loading' }));
@@ -101,7 +109,7 @@ export function DocumentViewer({
       },
     );
     return () => controller.abort();
-  }, [fileId, url, version]);
+  }, [fileId, url, version, given]);
 
   // A PDF document, or a blob URL for an image.
   useEffect(() => {
@@ -261,7 +269,7 @@ export function DocumentViewer({
   // The download button asks the server for the file again as a download (`?download=1`): that is what the file access log records
   // as the file leaving MARIE, apart from the views of this viewer. The preview of a draft (`url`) is no stored file: saved as is.
   const download = (): void => {
-    if (url !== undefined) {
+    if (url !== undefined || given !== undefined) {
       downloadBlob(fileName, new Blob([source.bytes], { type: mimeType }));
       return;
     }

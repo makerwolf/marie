@@ -520,7 +520,7 @@ Otherwise it answers `{ started: true }` at once. The job starts only after the 
 
 ### Screens (step 3b)
 
-`BankStep`, `AccountsStep`, `InvoicesStep` in `packages/web/src/features/import/` are real forms now; `ExceptionsStep` is the only wrapper around `ComingStep` left. Accounts and invoices share `CombinationsForm.tsx`; `MappingParts.tsx` has the gate ("which step comes first" when the plan is not ready), the state of the saved mapping with problem codes and counts, and the save bar. No server command was changed.
+`BankStep`, `AccountsStep`, `InvoicesStep` in `packages/web/src/features/import/` are real forms now; (`ExceptionsStep` followed in step 3c.) Accounts and invoices share `CombinationsForm.tsx`; `MappingParts.tsx` has the gate ("which step comes first" when the plan is not ready), the state of the saved mapping with problem codes and counts, and the save bar. No server command was changed.
 
 - Each screen reads its form (`*_mapping`), starts from what the server returns (saved value, or the proposal for the bank block) and sends the whole form with the `set_*_mapping` command. The server stores an incomplete mapping, so saving with open rows works; the answer is shown through the refreshed state (`useRefreshImport`). A refusal of the command shows through the normal error translation and the form keeps the input.
 - No default: category and tax code are empty until the person chooses; the lists hold only what the row offers (`categories`, `taxCodes`). The bank target starts as "not decided". A saved value that the check no longer offers stays visible, marked "saved, not offered", and the row says why in words (row problem code).
@@ -536,3 +536,24 @@ Otherwise it answers `{ started: true }` at once. The job starts only after the 
 - The bank block shows no per-block problem (the server gives problem codes for the mapping as a whole only), so a problem like a duplicate IBAN appears in the list of saved problems, not beside the account.
 - The e2e export has no issued invoice in an open year, so the browser test of the invoice screen only checks the empty state; the filled form is covered by the component test (`import-mappings.test.tsx`).
 - Opening the page of another step does not warn about unsaved input; switching steps discards it.
+
+### Screens (step 3c)
+
+`ExceptionsStep.tsx` and `ExceptionParts.tsx` in `packages/web/src/features/import/` replace the placeholder; `ComingStep` and its texts (`import.later.*`) are gone. No server command was changed.
+
+- One section per reason (`groups` of `import_draft.list_exceptions`, which an overview call with `limit: 1` returns): the sentence for the code (`reasonText`, an unknown code shows raw) with the raw code beside it, total, number undecided, and the choices the group offers with what each means (words of ADR-0024, section 5; no tax statement). A group that offers only `leave_out` says that MARIE has no other path.
+- A button "leave out all open documents" appears only if the group offers `leave_out` and has undecided documents; it opens a `Dialog` that names the reason and the number and sends `{ reason, choice: 'leave_out' }` after the confirmation.
+- A group opens on demand and then loads its documents with `useInfiniteQuery` (50 per page, `next` as `after`, "load more"). Each document shows date, number, contact, gross (signed), direction, kind and decision; the choices are buttons from the document's own `choices` (the pressed one is the decision; another one changes it), "take back" calls `undecide` with the key. After each command `useRefreshImport` refetches the overview, the pages that are open and the draft (step navigation, run step). The old pages stay on screen until the new ones arrive, so the scroll position and the open groups stay; open groups and filters are state of the page, not of the address.
+- Filters (all / open / decided; both kinds / voucher / issued invoice) go to the server per open group. The summary says how many documents, how many undecided, that a real run needs every one decided, and links to the run step when none is left.
+- Original file: `GET /api/import/sevdesk/files/<kind>/<id>` through `fetchBytes` (`no-store`), shown below the row with the receipts' `DocumentViewer`. The viewer got one optional prop, `bytes`, for bytes the caller already holds (a blob URL would be refused by `connect-src 'self'`); without it nothing changed for receipts. The bytes live only in the component and are dropped when the row is closed; no object URL is made for PDFs, the viewer's own image blob URL is revoked by it.
+- Without `import:write` there are no buttons for decisions, only the originals. Without a plan the gate of `MappingParts.tsx` says which step comes first and nothing is asked of the server. Names and amounts appear on this screen only: not in the address (the search param holds the step), not in `console`, not in test names.
+- Tests: `import-exceptions.test.tsx` (invented values) and the browser test `e2e/import.spec.ts`, which decides every document of the synthetic export on this screen (one single decision with take back, `as_receipt_for_review` once, one original opened, the rest by group) and starts the run without a decision from outside.
+
+**Known limits.**
+- The list has no currency. The amount of a document with the reason `currency_foreign` or `currency_missing` is shown as a number with a note that it is in the currency of the old system; every other amount is shown in euro, which holds because the plan imports no other currency.
+- The decision filter and the kind filter apply to all open groups at once; the group counts at the top of a section ignore them (as the server's `groups` do).
+- A page cursor that names a document which is no longer on the list (the export or the draft changed under an open screen) makes the refetch of that group fail with `import_cursor_invalid`; the error is shown and closing and reopening the group starts again.
+- Opening an original is a plain `GET`; as noted under "Server (step 2b)" it is not in the file access log.
+- One original is opened per row at a time; on a phone the viewer sits below the row (no dialog), 70 % of the window high.
+- The original of an XML file (an e-invoice) is not displayed; the viewer offers the download.
+- Several documents cannot be selected for one decision; a whole reason is the only bulk path (ADR-0024, section 5).

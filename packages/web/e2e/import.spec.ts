@@ -4,8 +4,9 @@
  * export whose files changed, the years without a default, the counts per year, the dry-run report and the run page with its
  * confirmation. The export is invented data from `@marie/import-sevdesk/testing`. Its own server and database.
  *
- * Step 3b adds the three mapping screens (bank accounts, booking accounts, issued invoices), filled in the browser. The documents that
- * fall out still have no screen of their own: the run at the end decides them with the command.
+ * Step 3b adds the three mapping screens (bank accounts, booking accounts, issued invoices), filled in the browser. Step 3c adds the
+ * screen for the documents that fall out: decided in the browser (one single decision, one take back, a choice that brings a receipt in
+ * if the export offers it, an original file opened, the rest by group), so the run starts without a decision from outside.
  */
 import { appendFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -119,16 +120,6 @@ test('report: the dry run says what would come over, with reasons in plain words
   await capture('93-import-report');
 });
 
-test('the exceptions step says that its screen comes next, and the address keeps the step', async () => {
-  await page.goto('/settings/import?step=exceptions');
-  await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
-  await expect(page.getByText('Diese Maske kommt als Nächstes')).toBeVisible();
-  await expect(page.getByText(/Kommandozeile/u)).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
-  await capture('94-import-later-step');
-});
-
 /** One row or block of a mapping screen: the first offered category and tax code, as a person would click them. */
 async function chooseFirstOffers(block: ReturnType<Page['locator']>): Promise<void> {
   for (const name of ['Kategorie', 'Steuercode']) {
@@ -214,17 +205,76 @@ test('issued invoices: category and output tax code per combination, then the ma
   await capture('94d-import-invoices');
 });
 
+test('exceptions: single decision, take back, a receipt for review if offered, an original file, and the rest by group; then the way to the run is open', async () => {
+  await page.goto('/settings/import?step=exceptions');
+  await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
+  const summary = page.getByTestId('import-exceptions-summary');
+  await expect(summary).toContainText('ohne Entscheidung');
+  await expect(page.getByTestId('import-step-exceptions')).toContainText('offen');
+  const overview = await owner.command<{ groups: { reason: string; total: number; undecided: number; choices: string[] }[] }>('import_draft.list_exceptions', { limit: 1 });
+  expect(overview.groups.length).toBeGreaterThan(0);
+  await capture('94e-import-exceptions');
+
+  // One single decision and its take back, in the first group.
+  const first = overview.groups[0]!;
+  const firstGroup = page.getByTestId(`import-exception-group-${first.reason}`);
+  await firstGroup.getByRole('button', { name: 'Belege zeigen' }).click();
+  const row = firstGroup.locator('li[data-decision]').first();
+  await expect(row).toHaveAttribute('data-decision', 'none');
+  await row.getByRole('button', { name: 'Auslassen' }).click();
+  await expect(row).toHaveAttribute('data-decision', 'leave_out');
+  await expect(row.getByTestId('import-exception-decision')).toHaveText('Wird ausgelassen');
+  await expect(firstGroup).toHaveAttribute('data-open', 'true');
+  await row.getByRole('button', { name: 'Zurücknehmen' }).click();
+  await expect(row).toHaveAttribute('data-decision', 'none');
+
+  // A choice that brings a receipt in, where the export offers it after the account mapping.
+  const offering = overview.groups.find((group) => group.choices.includes('as_receipt_for_review'));
+  if (offering !== undefined) {
+    const group = page.getByTestId(`import-exception-group-${offering.reason}`);
+    if ((await group.getAttribute('data-open')) !== 'true') await group.getByRole('button', { name: 'Belege zeigen' }).click();
+    const targetId = await group.locator('li[data-decision]').filter({ has: page.getByRole('button', { name: 'Als Beleg zur Prüfung' }) }).first().getAttribute('data-testid');
+    const target = page.getByTestId(targetId!);
+    await target.getByRole('button', { name: 'Als Beleg zur Prüfung' }).click();
+    await expect(target).toHaveAttribute('data-decision', 'as_receipt_for_review');
+    await expect(target.getByTestId('import-exception-decision')).toHaveText('Kommt als Beleg zur Prüfung');
+  }
+
+  // An original file of the export, beside its row.
+  const fileRowId = await page.locator('li[data-decision]').filter({ has: page.getByRole('button', { name: 'Original zeigen' }) }).first().getAttribute('data-testid');
+  const withFile = page.getByTestId(fileRowId!);
+  await withFile.getByRole('button', { name: 'Original zeigen' }).click();
+  await expect(withFile.getByTestId('import-exception-original')).toBeVisible();
+  await expect(withFile.getByTestId('import-exception-original').getByRole('region')).toBeVisible();
+  await capture('94f-import-exceptions-original');
+  await withFile.getByRole('button', { name: 'Original ausblenden' }).click();
+  await expect(withFile.getByTestId('import-exception-original')).toHaveCount(0);
+
+  // The rest by group, each after a question.
+  for (const group of overview.groups) {
+    const section = page.getByTestId(`import-exception-group-${group.reason}`);
+    const leaveAll = section.getByTestId('import-exceptions-leave-all');
+    if ((await leaveAll.count()) === 0) continue;
+    await leaveAll.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(group.reason);
+    await dialog.getByTestId('import-exceptions-leave-confirm').click();
+    await expect(dialog).toBeHidden();
+    await expect(section.getByTestId('import-exception-group-undecided')).toHaveText('alle entschieden');
+  }
+  await expect(summary.getByRole('link', { name: 'Weiter zum Start des Imports' })).toBeVisible();
+  await expect(page.getByTestId('import-step-exceptions')).toContainText('Alles entschieden');
+  await capture('94g-import-exceptions-done');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(summary).toBeVisible();
+  await capture('94h-import-exceptions-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
 test('run: the start waits for the last closed year to be typed, then the run goes through and its result is shown', async () => {
   await page.goto('/settings/import?step=run');
   const form = page.getByTestId('import-run-form');
   const start = form.getByTestId('import-start');
-  // The documents that fall out are undecided, and the screen for them comes next: the start waits for them.
-  await expect(form.getByText(/nicht übernommen werden?, fehlt noch eine Entscheidung|nicht übernommen wird, fehlt noch eine Entscheidung/u)).toBeVisible();
-  await expect(start).toBeDisabled();
-  // Until that screen exists, the decision is made with the command (all of them left out), as an agent or the command line would.
-  const listed = await owner.command<{ groups: { reason: string }[] }>('import_draft.list_exceptions', { limit: 1 });
-  for (const group of listed.groups) await owner.command('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
-  await page.reload();
   await expect(form.getByText('Nichts hält den Start auf.')).toBeVisible();
   await expect(start).toBeDisabled();
   await form.getByRole('textbox', { name: 'Letztes abgeschlossenes Jahr zur Bestätigung' }).fill('2024');

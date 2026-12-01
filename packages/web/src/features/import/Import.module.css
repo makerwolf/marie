@@ -204,3 +204,32 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+
+/* The documents that fall out (step 3c): one card per document, the original file below it. */
+.exItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.exHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.exHead strong {
+  overflow-wrap: anywhere;
+}
+
+.original {
+  height: min(70vh, 40rem);
+  min-height: 18rem;
+}

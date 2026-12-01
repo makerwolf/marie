@@ -211,8 +211,13 @@ issued invoices) read their form with `import_draft.bank_mapping`,
 `account_mapping` and `invoice_mapping` and save the whole form with the
 `set_*_mapping` commands, which store an incomplete mapping too. The screens
 make no tax decision: no default for category or tax code, only what the
-server offers per row. The step for the documents that fall out is the only
-placeholder left. Details and limits: spike notes 0017, "Screens (step 3b)".
+server offers per row. Details and limits: spike notes 0017, "Screens (step 3b)".
+
+Step 3c is built, so step 3 is complete: the screen for the documents that
+fall out (grouped by reason, a decision per document or for a whole group
+after a question, take back, the original file beside the row, filters, a
+way to the run step when nothing is undecided). No server command was
+changed. Details and limits: spike notes 0017, "Screens (step 3c)".
 
 ## Alternatives considered
 

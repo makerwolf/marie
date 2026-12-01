@@ -63,7 +63,7 @@ function StepBody({ step, draft, canWrite }: { step: ImportStep; draft: Draft; c
     case 'report':
       return <ReportStep draft={draft} />;
     case 'exceptions':
-      return <ExceptionsStep draft={draft} />;
+      return <ExceptionsStep draft={draft} canWrite={canWrite} />;
     case 'run':
       return <RunStep draft={draft} canWrite={canWrite} />;
   }

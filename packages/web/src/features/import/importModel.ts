@@ -6,9 +6,6 @@ export const IMPORT_STEPS = ['source', 'scope', 'bank', 'accounts', 'invoices', 
 export type ImportStep = (typeof IMPORT_STEPS)[number];
 export const isImportStep = (value: unknown): value is ImportStep => typeof value === 'string' && (IMPORT_STEPS as readonly string[]).includes(value);
 
-/** The steps whose screen is not built yet. Each becomes a component file of its own. */
-export type LaterStep = 'bank' | 'accounts' | 'invoices' | 'exceptions';
-
 export type Draft = CommandOutput<'import_draft.get'>;
 export type Preview = CommandOutput<'import_draft.preview'>;
 export type RunStatus = CommandOutput<'import_draft.run_status'>;
