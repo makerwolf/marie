@@ -29,6 +29,7 @@ import {
   type OpenInvoiceHold,
   type OpenInvoiceLine,
 } from './open-invoices.js';
+import { proposeSeriesAll, type SeriesProposals } from './number-series.js';
 import { settlementGroupsOf, type RawLink } from './settlements.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
@@ -430,6 +431,10 @@ export interface ImportPlan {
   readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
   /** The same for the cancellation invoices (type `SR`) of the export; with an invoice mapping the planned ones are counted in, too. */
   readonly cancellationNumberFormats: readonly InvoiceNumberFormat[];
+  /** Every number format of the cancellation invoices (type `SR`) is also a format of the other invoices: the old system numbered its cancellation documents in the invoice series. */
+  readonly cancellationsShareInvoiceSeries: boolean;
+  /** What the number series of the old system propose for the series of MARIE (invoices, estimates), from the export alone. The run applies them in step 5 of the invoices. */
+  readonly numberSeries: SeriesProposals;
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
   /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
@@ -1470,6 +1475,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     });
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const cancellationNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) === 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
+  const otherNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) !== 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
+  const otherFormats = summarizeNumbers(otherNumbers);
+  const cancellationFormats = summarizeNumbers(cancellationNumbers);
+  const cancellationsShareInvoiceSeries = cancellationFormats.length > 0 && cancellationFormats.every((format) => otherFormats.some((other) => other.prefix === format.prefix && other.suffix === format.suffix));
+  const numberSeries = proposeSeriesAll(data.rows.sequences, summarizeNumbers(allNumbers));
+  // A record of the old system that cannot be taken over is said before anything is written (a missing record is no finding: the export may lack the file).
+  for (const proposal of [numberSeries.invoice, numberSeries.estimate]) if (proposal.status === 'none' && proposal.reason !== 'sequence_missing') problems.add('open_invoice_sequence_not_taken_over', 'invoice');
 
   // the transactions that several links of opposite sign explain (ADR-0025, section 5): an open year, a check account of the export
   const settlementGroups = settlementGroupsOf(
@@ -1499,6 +1511,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     contacts: contactPlan.contacts,
     invoiceNumberFormats: summarizeNumbers(allNumbers),
     cancellationNumberFormats: summarizeNumbers(cancellationNumbers),
+    cancellationsShareInvoiceSeries,
+    numberSeries,
     invoiceMapping: false,
     openInvoices: [],
     openInvoiceYearPlans: [],

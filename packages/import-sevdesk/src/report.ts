@@ -1,8 +1,10 @@
 /**
  * What a run says about itself. Only reason codes, record kinds, field and resource names, counts and year labels:
- * never a name, an amount, an IBAN, a document number, a description, a file name or an id of the source. The shapes
+ * never a name, an amount, an IBAN, a document number, a description, a file name or an id of the source (the one exception: the pattern
+ * and an invented example of the next number of a number series that is taken over). The shapes
  * below leave no room for them, and a test runs a fixture full of distinctive values and looks for any of them.
  */
+import { sampleOf, type SeriesProposal } from './number-series.js';
 import { REASONS, type ProblemCount } from './reasons.js';
 import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
 
@@ -75,11 +77,17 @@ export interface AppliedOpenInvoiceYear {
 
 /**
  * What became of the number series of MARIE: `moved` (forward, past the highest old number), `already_beyond` (its next number is beyond the old
- * ones, or the old ones lie in an earlier year), `format_differs` (the series has not the format of any old number: the person sets it),
+ * ones, or the old ones lie in an earlier year), `taken_over` (the series had given out no number: it was set to the pattern and the next number of the old system),
+ * `shared_with_invoices` (cancellation series only: the old system numbered its cancellation documents in the invoice series; MARIE's own series was left as it is), `format_differs` (the series has not the format of any old number: the person sets it),
  * `not_moved` (it has the format but could not be moved: the person sets it), `none` (the old numbers have no counter), `not_run` (the check
  * before the invoices failed).
  */
-export type SequenceOutcome = 'moved' | 'already_beyond' | 'format_differs' | 'not_moved' | 'none' | 'not_run';
+export type SequenceOutcome = 'moved' | 'taken_over' | 'already_beyond' | 'format_differs' | 'shared_with_invoices' | 'not_moved' | 'none' | 'not_run';
+
+/** What the run will do with a series of the old system: the pattern, the restart rule, the next value and an example number (dated in the year of the cut-over), or why nothing is taken over. */
+export type PlannedSeries =
+  | { readonly status: 'proposal'; readonly pattern: string; readonly reset: 'never'; readonly nextValue: number; readonly example: string }
+  | { readonly status: 'none'; readonly reason: string };
 
 export interface AppliedOpenInvoices {
   /** The check before the invoices failed (a category, a tax code or a number): nothing of this part was applied; the rest of the run is as usual. */
@@ -88,6 +96,8 @@ export interface AppliedOpenInvoices {
   readonly sequence: SequenceOutcome;
   /** The same for the cancellation number series of MARIE, with the cancellation number formats of the old system. */
   readonly cancellationSequence: SequenceOutcome;
+  /** The estimate number series: `taken_over`, `already_beyond` (the pattern is in place), `not_moved` (the command refused), `none` (no proposal, or the series has given out numbers), `not_run`. */
+  readonly estimateSequence: SequenceOutcome;
 }
 
 /** What the run did for the settlements of one open year (ADR-0025, section 5). Counts only. */
@@ -166,6 +176,8 @@ export interface ImportReport {
     readonly settlements?: readonly { readonly year: number; readonly planned: number; readonly partNotPlanned: number; readonly datesDiffer: number }[];
     /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
     readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
+    /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
+    readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
@@ -194,6 +206,12 @@ function mergeProblems(...lists: ReadonlyArray<readonly ProblemCount[]>): Proble
   return [...merged.values()].sort((a, b) => (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 }
 
+function plannedSeries(plan: ImportPlan, proposal: SeriesProposal): PlannedSeries {
+  if (proposal.status === 'none') return { status: 'none', reason: proposal.reason };
+  // the example is dated in the year of the cut-over, the year MARIE's next document is dated in
+  return { status: 'proposal', pattern: proposal.pattern, reset: proposal.reset, nextValue: proposal.nextValue, example: sampleOf(proposal.pattern, proposal.nextValue, Number(plan.cutover.slice(0, 4))) };
+}
+
 /** `extraProblems`: findings that do not come from the plan (the manifest check), merged into the report's problems. */
 export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary, extraProblems: readonly ProblemCount[] = []): ImportReport {
   const count = (kind: string): number => plan.accounts.filter((account) => account.ref.kind === kind).length;
@@ -215,6 +233,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       years: plan.years,
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
+      ...(plan.invoiceMapping && { numberSeries: { invoice: plannedSeries(plan, plan.numberSeries.invoice), estimate: plannedSeries(plan, plan.numberSeries.estimate) } }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(plan.bankMapping && {
@@ -272,6 +291,10 @@ export function formatReport(report: ImportReport): string {
         `    ${year.year}: ${year.unpaid + year.partlyPaid + year.paid + year.cancelled} invoices planned (${year.unpaid} unpaid, ${year.partlyPaid} partly paid, ${year.paid} paid, ${year.cancelled} cancelled; ${year.advance} advance invoices among them), ${year.contacts} contacts; not planned: ${left.length === 0 ? 'none' : left.join(', ')}`,
       );
     }
+    if (planned.numberSeries !== undefined) {
+      const describe = (series: PlannedSeries): string => (series.status === 'proposal' ? `set to ${series.pattern} (restart: ${series.reset}), next number ${series.example}` : `not taken over (${series.reason})`);
+      lines.push(`    number series of the old system, if the series of MARIE has given out no number yet${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}: invoices ${describe(planned.numberSeries.invoice)}; estimates ${describe(planned.numberSeries.estimate)}`);
+    }
     if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
   }
   if (planned.settlements !== undefined) {
@@ -320,7 +343,7 @@ export function formatReport(report: ImportReport): string {
             `; cancelled pairs: ${year.cancellations.created} created, ${year.cancellations.existing} already there, ${year.cancellationsWithoutFile} cancellations without a file; ${year.paymentsBooked} payments booked, ${year.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
         );
       }
-      lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}`);
+      lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}; estimate number series: ${invoices.estimateSequence}`);
     }
     if (applied.settlements !== undefined) {
       lines.push('  settlements:');

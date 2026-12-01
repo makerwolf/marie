@@ -24,6 +24,8 @@ export const RESOURCE_FILES = {
   contactAddresses: 'contactAddresses.json',
   communicationWays: 'communicationWays.json',
   units: 'undocumented_Unity.json',
+  // the number series of the old system (spike notes 0017, "Number series taken over"); not essential
+  sequences: 'undocumented_SevSequence.json',
 } as const;
 export type ResourceName = keyof typeof RESOURCE_FILES;
 export const RESOURCE_NAMES = Object.keys(RESOURCE_FILES) as ResourceName[];

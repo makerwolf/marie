@@ -1540,3 +1540,152 @@ describe('settlements: one bank transaction explained by links of opposite sign 
     for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'RE-2026', 'Corge', 'Zzyzx', 'sevdesk:50']) expect(everything, secret).not.toContain(secret);
   });
 });
+
+describe('taking over the number series of the old system', () => {
+  const OLD = 'RE-%YYYY-%NUMBER';
+  const withSequences = (format: string, next: string, extra?: (b: Parameters<NonNullable<Parameters<typeof exportOf>[0]>>[0]) => void): SyntheticExport =>
+    exportOf((b) => {
+      b.sequence('Invoice', 'RE', format, next);
+      extra?.(b);
+    });
+  const listed = async (env: Env, scope: string) => ((await call(env, 'number_sequence.list'))['sequences'] as Array<Record<string, any>>).find((entry) => entry['scope'] === scope);
+  const refuseSet = (scope: string) => (name: string, input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> =>
+    name === 'number_sequence.set' && (input as { scope: string }).scope === scope ? Promise.resolve({ status: 'rejected', code: 'number_sequence_invalid', reason: 'refused for the test' } as unknown as ExecutionResult) : run();
+
+  it('sets a series that has given out no number to the pattern and the next number of the old system, and says so before and after', async () => {
+    const env = await setup();
+    const exported = withSequences(OLD, '3');
+    const plan = planOf(exported);
+    expect(plan.numberSeries.invoice).toEqual({ status: 'proposal', pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 301 });
+    const dry = formatReport(buildReport(plan, 'dry_run'));
+    expect(dry).toContain('invoices set to RE-{YYYY}-{seq:4} (restart: never), next number RE-2026-0301; estimates not taken over (sequence_missing)');
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.sequence).toBe('taken_over');
+    expect(applied.openInvoices?.estimateSequence).toBe('none');
+    expect(await listed(env, 'invoice')).toMatchObject({ pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 301, example: 'RE-2026-0301' });
+    expect(problemsOf(applied, 'open_invoice_sequence_taken_over', 'invoice')).toBe(1);
+    expect(problemsOf(applied, 'open_invoice_sequence_format_differs')).toBe(0);
+    expect(formatReport(buildReport(plan, 'applied', applied))).toContain('number series: taken_over;');
+  });
+
+  it('keeps a larger next number of the old system', async () => {
+    const env = await setup();
+    const exported = withSequences(OLD, '500');
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(await listed(env, 'invoice')).toMatchObject({ nextValue: 500 });
+  });
+
+  it('changes nothing in a second run: it finds the pattern in place', async () => {
+    const env = await setup();
+    const exported = withSequences(OLD, '3');
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const before = await listed(env, 'invoice');
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(second.openInvoices?.sequence).toBe('already_beyond');
+    expect(problemsOf(second, 'open_invoice_sequence_taken_over')).toBe(0);
+    expect(await listed(env, 'invoice')).toEqual(before);
+  });
+
+  it('leaves the old logic alone when MARIE has given out numbers in the series already', async () => {
+    const env = await setup({ sequence: { pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1, lastYear: 2026 } });
+    const exported = withSequences(OLD, '3');
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.openInvoices?.sequence).toBe('moved');
+    expect(problemsOf(applied, 'open_invoice_sequence_taken_over')).toBe(0);
+    expect(await listed(env, 'invoice')).toMatchObject({ pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 11 });
+  });
+
+  it('takes nothing over when a format has a token that MARIE does not know: today\'s logic runs and the report says why', async () => {
+    const env = await setup();
+    const exported = withSequences('RE-%YYYY-%MONTH-%NUMBER', '3');
+    const plan = planOf(exported);
+    expect(plan.numberSeries.invoice).toEqual({ status: 'none', reason: 'sequence_format_unknown' });
+    expect(formatReport(buildReport(plan, 'dry_run'))).toContain('invoices not taken over (sequence_format_unknown)');
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.sequence).toBe('format_differs');
+    expect(plan.problems.find((problem) => problem.reason === 'open_invoice_sequence_not_taken_over')).toMatchObject({ kind: 'invoice', count: 1 });
+    expect(await listed(env, 'invoice')).toBeUndefined();
+  });
+
+  it('is counted as not moved when the command refuses (the country limits)', async () => {
+    const env = await setup();
+    const exported = withSequences(OLD, '3');
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: refuseSet('invoice') }));
+    expect(applied.openInvoices?.sequence).toBe('not_moved');
+    expect(problemsOf(applied, 'rejected:number_sequence_invalid', 'invoice')).toBe(1);
+    expect(problemsOf(applied, 'open_invoice_sequence_not_moved', 'invoice')).toBe(1);
+    expect(problemsOf(applied, 'open_invoice_sequence_taken_over')).toBe(0);
+    expect(await listed(env, 'invoice')).toBeUndefined();
+  });
+
+  it('does nothing when the export has no such record', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    expect(plan.numberSeries).toEqual({ invoice: { status: 'none', reason: 'sequence_missing' }, estimate: { status: 'none', reason: 'sequence_missing' } });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.sequence).toBe('format_differs');
+    expect(applied.openInvoices?.estimateSequence).toBe('none');
+    expect(problemsOf(applied, 'open_invoice_sequence_not_taken_over')).toBe(0);
+  });
+
+  describe('estimates', () => {
+    const estimates = () => withSequences(OLD, '3', (b) => b.sequence('Order', 'AN', 'AN-%YY-%NUMBER', '0007'));
+
+    it('takes the series over with the width of the digits of the next number', async () => {
+      const env = await setup();
+      const exported = estimates();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.openInvoices?.estimateSequence).toBe('taken_over');
+      expect(await listed(env, 'estimate')).toMatchObject({ pattern: 'AN-{YY}-{seq:4}', reset: 'never', nextValue: 7, example: 'AN-26-0007' });
+      expect(problemsOf(applied, 'open_invoice_sequence_taken_over', 'invoice')).toBe(2);
+      const second = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(second.openInvoices?.estimateSequence).toBe('already_beyond');
+      expect(await listed(env, 'estimate')).toMatchObject({ pattern: 'AN-{YY}-{seq:4}', nextValue: 7 });
+    });
+
+    it('leaves a series alone that has given out numbers, and says nothing', async () => {
+      const env = await setup();
+      await call(env, 'number_sequence.set', { scope: 'estimate', pattern: 'AN-{YYYY}-{seq:3}', reset: 'yearly', nextValue: 4 });
+      const stored = (await env.invoicing.documents.sequences()).find((sequence) => sequence.scope === 'estimate');
+      (stored as { lastYear: number | null }).lastYear = 2026;
+      const exported = estimates();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.openInvoices?.estimateSequence).toBe('none');
+      expect(await listed(env, 'estimate')).toMatchObject({ pattern: 'AN-{YYYY}-{seq:3}', nextValue: 4 });
+    });
+
+    it('is counted as not moved when the command refuses', async () => {
+      const env = await setup();
+      const exported = estimates();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: refuseSet('estimate') }));
+      expect(applied.openInvoices?.estimateSequence).toBe('not_moved');
+      expect(problemsOf(applied, 'open_invoice_sequence_not_moved', 'invoice')).toBe(1);
+      expect(await listed(env, 'estimate')).toBeUndefined();
+    });
+  });
+
+  describe('the cancellation series when the old system numbered cancellations among the invoices', () => {
+    const shared = () =>
+      exportOf((b) => {
+        b.invoice({ id: 8011, date: '2026-06-01', status: '200', number: 'RE-2026-0011', positions: [ONE] });
+        b.invoice({ id: 8012, date: '2026-06-02', status: '200', type: 'SR', number: 'RE-2026-0012', origin: 8011, positions: [{ rate: 20, net: -10000 }] });
+      });
+
+    it('does not flag the format and leaves the cancellation series of MARIE as it is', async () => {
+      const env = await setup({ cancellationSequence: { pattern: 'XX-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
+      const exported = shared();
+      const plan = planOf(exported);
+      expect(plan.cancellationsShareInvoiceSeries).toBe(true);
+      const applied = await applyPlan(plan, portsOf(env, exported));
+      expect(applied.openInvoices?.cancellationSequence).toBe('shared_with_invoices');
+      expect(problemsOf(applied, 'open_invoice_sequence_format_differs', 'invoice')).toBe(1);
+      expect(await listed(env, 'cancellation')).toMatchObject({ pattern: 'XX-{YYYY}-{seq:4}', nextValue: 1 });
+    });
+
+    it('is not shared when the cancellation numbers have a format of their own', async () => {
+      const plan = planOf(pairExport());
+      expect(plan.cancellationsShareInvoiceSeries).toBe(false);
+    });
+  });
+});
