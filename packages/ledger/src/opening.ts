@@ -7,16 +7,19 @@
  * reversal and a new entry in one transaction (ADR-0010).
  *
  * VAT carried over (ADR-0027, section 3): `opening.set_vat_carry_over` puts what a return filed in the old system left open on
- * `vat_payable` against `opening_balance`, one entry per period filed elsewhere (`source_id` = the filing), dated on the carry-over
- * date. It has no tax code either, so no VAT return and no period lock sees it.
+ * `vat_payable` against `opening_balance`, one entry per period of the old time (`source_id` = the row of `vat_carry_over` that names
+ * the calendar month or quarter), dated on the carry-over date. The period is not a filing: the country module has no return form
+ * for the old years, so nothing links it to `vat_return.record_external`. It has no tax code either, so no VAT return and no period lock sees it.
  *
- * Scopes: `bank:read`, `bank:write`; `opening.set_vat_carry_over` needs `filings:write` (it belongs to a filing, like
- * `vat_return.record_external` and `vat_return.withdraw_external`, not to a bank account).
+ * Scopes: `bank:read`, `bank:write`; `opening.set_vat_carry_over` needs `filings:write` (it belongs to the VAT, like
+ * the filing commands, not to a bank account).
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { returnPeriodDates } from '@marie/country-api';
 import { z } from 'zod';
 import { entryOutput } from './commands.js';
 import { FILING_STORE, type Filing } from './filing-repository.js';
+import { periodInput } from './vat-return-figures.js';
 import { IMPORT_STORE } from './imports.js';
 import {
   BANK_ACCOUNT_STORE,
@@ -213,9 +216,43 @@ const targetOutput = z.object({
 
 const VAT_PAYABLE_ROLE = 'vat_payable';
 
-/** The opening entry that carries the VAT of a period filed elsewhere, if one is in force. */
-export async function vatCarryOverEntryOf(context: HandlerContext, filingId: string): Promise<JournalEntrySummary | undefined> {
-  return (await currentOpeningEntries(context.tx.get(LEDGER_STORE))).get(filingId);
+/** A period of the old time whose VAT is carried over (ADR-0027, section 3). A row is kept for good; the amount is its opening entry. */
+export interface VatCarryOverPeriod {
+  readonly id: string;
+  readonly kind: 'month' | 'quarter';
+  /** Both inclusive. */
+  readonly from: string;
+  readonly to: string;
+}
+
+/** Transaction-scoped repository of the carry-over periods of the organization of the unit of work. */
+export interface VatCarryOverRepository {
+  /** All periods, oldest first. */
+  list(): Promise<readonly VatCarryOverPeriod[]>;
+  /** The period of this kind starting on this day, if it has a row. */
+  find(kind: 'month' | 'quarter', from: string): Promise<VatCarryOverPeriod | undefined>;
+  create(period: Omit<VatCarryOverPeriod, 'id'>): Promise<VatCarryOverPeriod>;
+}
+
+export const VAT_CARRY_OVER_STORE = storeKey<VatCarryOverRepository>('vatCarryOver');
+
+/** Repository over an array, for fast tests. */
+export class InMemoryVatCarryOverRepository implements VatCarryOverRepository {
+  readonly #periods: VatCarryOverPeriod[] = [];
+
+  async list(): Promise<readonly VatCarryOverPeriod[]> {
+    return [...this.#periods].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  }
+
+  async find(kind: 'month' | 'quarter', from: string): Promise<VatCarryOverPeriod | undefined> {
+    return this.#periods.find((period) => period.kind === kind && period.from === from);
+  }
+
+  async create(period: Omit<VatCarryOverPeriod, 'id'>): Promise<VatCarryOverPeriod> {
+    const created = { id: crypto.randomUUID(), ...period };
+    this.#periods.push(created);
+    return created;
+  }
 }
 
 async function vatPayableAccount(ledger: LedgerRepository): Promise<Account> {
@@ -239,17 +276,16 @@ async function externalPeriodsBefore(context: HandlerContext, carryOver: string)
 }
 
 const vatPeriodOutput = z.object({
-  filingId: id,
   period: z.object({ kind: z.enum(['month', 'quarter']), from: isoDate, to: isoDate }),
-  /** What the person wrote when recording the period as filed elsewhere. */
-  note: z.string().nullable(),
   /** The amount carried over, as in the filed return: positive = owed to the tax office, negative = a credit; null when none is in force. */
   openingAmount: z.int().nullable(),
   entryId: id.nullable(),
+  /** The record of this period as filed in another system (vat_return.record_external), if there is one that stands. */
+  filedElsewhere: z.object({ filingId: id, note: z.string().nullable() }).nullable(),
 });
 
 const setVatCarryOverInput = z.object({
-  filingId: id.describe('The record of a period filed in another system (vat_return.record_external); not withdrawn, ending before the carry-over date.'),
+  period: periodInput.describe('The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date.'),
   amount: z.int().describe('Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over.'),
 });
 
@@ -260,6 +296,8 @@ const setVatCarryOverOutput = z.object({
   entry: entryOutput.nullable(),
   reversedEntryId: id.nullable(),
 });
+
+const overlaps = (a: { readonly from: string; readonly to: string }, b: { readonly from: string; readonly to: string }): boolean => a.from <= b.to && b.from <= a.to;
 
 const setBalanceInput = z.discriminatedUnion('target', [
   z.object({
@@ -367,13 +405,13 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'opening.set_vat_carry_over',
       description:
-        'Carry over what a VAT return filed in the old system left open (ADR-0027, section 3): for a period recorded with vat_return.record_external, the amount of the filed return, ' +
-        'positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. ' +
+        'Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, ' +
+        'positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. ' +
         'It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". ' +
         'No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. ' +
         'Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. ' +
-        'Refused when the record is not a period filed elsewhere or was withdrawn (filing_wrong_status), when the organization has no carry-over date (carry_over_date_missing), ' +
-        'when the period does not end before the carry-over date (period_not_before_carry_over), and when the year of the carry-over date is closed (period_closed).',
+        'Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), ' +
+        'when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed).',
       input: setVatCarryOverInput,
       output: setVatCarryOverOutput,
       scope: 'filings:write',
@@ -381,42 +419,48 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       inverse: 'opening.set_vat_carry_over',
       handler: async (input, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
+        const periods = context.tx.get(VAT_CARRY_OVER_STORE);
         const organization = await organizationOf(context);
-        const filing = await context.tx.get(FILING_STORE).get(input.filingId);
-        if (filing === undefined) throw new LedgerError('not_found', `There is no filing ${input.filingId}. Record the period filed elsewhere with vat_return.record_external first.`);
-        if (filing.origin !== 'external') {
-          throw new LedgerError('filing_wrong_status', 'This filing was computed by MARIE. Only a period filed in another system carries an amount over.');
-        }
-        if (filing.status !== 'submitted') {
-          throw new LedgerError('filing_wrong_status', `The record of this period is ${filing.status === 'discarded' ? 'withdrawn' : filing.status}; only a record that still stands can carry an amount over.`);
-        }
         const carryOver = await carryOverDateOf(context);
         if (carryOver === null) {
           throw new LedgerError('carry_over_date_missing', 'The organization has no carry-over date: it comes from a completed import run. Without an import there is nothing to carry over.');
         }
-        if (filing.periodEnd >= carryOver) {
-          throw new LedgerError('period_not_before_carry_over', `The period ${filing.periodStart} to ${filing.periodEnd} does not end before the carry-over date ${carryOver}: MARIE keeps its books from that day, so only earlier periods are carried over.`);
+        const dates = returnPeriodDates(input.period);
+        const wanted = { kind: input.period.kind, from: dates.from, to: dates.to };
+        if (dates.to >= carryOver) {
+          throw new LedgerError('period_not_before_carry_over', `The period ${dates.from} to ${dates.to} does not end before the carry-over date ${carryOver}: MARIE keeps its books from that day, so only earlier periods are carried over.`);
         }
         const payable = await vatPayableAccount(ledger);
-        const current = await vatCarryOverEntryOf(context, filing.id);
+        const entries = await currentOpeningEntries(ledger);
+        const existing = await periods.find(wanted.kind, wanted.from);
+        const current = existing === undefined ? undefined : entries.get(existing.id);
         // VAT owed is a credit on `vat_payable` (negative); the amount of the return is positive when owed.
         const currentAmount = current === undefined ? 0 : -(await openingAmountOn(ledger, current, payable.id));
-        const unchanged = current === undefined ? input.amount === 0 : current.entryDate === carryOver && currentAmount === input.amount;
+        const filed = (await externalPeriodsBefore(context, carryOver)).find((filing) => filing.periodKind === wanted.kind && filing.periodStart === wanted.from);
         const view = (entry: { readonly id: string } | undefined, amount: number | null) => ({
-          filingId: filing.id,
-          period: { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd },
-          note: filing.note,
+          period: wanted,
           openingAmount: entry === undefined ? null : amount,
           entryId: entry?.id ?? null,
+          filedElsewhere: filed === undefined ? null : { filingId: filed.id, note: filed.note },
         });
+        const unchanged = current === undefined ? input.amount === 0 : current.entryDate === carryOver && currentAmount === input.amount;
         if (unchanged) return { period: view(current, currentAmount), changed: false, entry: null, reversedEntryId: null };
 
+        if (input.amount !== 0) {
+          for (const other of await periods.list()) {
+            if (other.kind === wanted.kind || !overlaps(other, wanted)) continue;
+            if (entries.has(other.id)) {
+              throw new LedgerError('vat_carry_over_overlap', `The ${other.kind} ${other.from} to ${other.to} has VAT carried over and overlaps ${wanted.from} to ${wanted.to}. Set that one to 0 first, so no day is counted twice.`);
+            }
+          }
+        }
+        const row = existing ?? (await periods.create(wanted));
         const { posted, reversedEntryId } = await replaceOpeningEntry(context, countries, {
           current,
-          sourceId: filing.id,
+          sourceId: row.id,
           date: carryOver,
-          description: `VAT carried over ${filing.periodStart} to ${filing.periodEnd}`,
-          reversalDescription: `Reversal: VAT carried over ${filing.periodStart} to ${filing.periodEnd}`,
+          description: `VAT carried over ${wanted.from} to ${wanted.to}`,
+          reversalDescription: `Reversal: VAT carried over ${wanted.from} to ${wanted.to}`,
           accountId: payable.id,
           amount: -input.amount,
           currency: organization.baseCurrency,
@@ -432,7 +476,7 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       description:
         'The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), ' +
         'and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. ' +
-        'vatPeriods: every period filed elsewhere (not withdrawn) that ends before the carry-over date, with its note, the VAT carried over in force (positive = owed, or null) and its entry; empty without a carry-over date. Read only.',
+        'vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed, or null), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only.',
       input: z.object({}),
       output: z.object({ carryOverDate: isoDate.nullable(), currency: z.string(), cash: targetOutput.nullable(), bankAccounts: z.array(targetOutput), vatPeriods: z.array(vatPeriodOutput) }),
       scope: 'bank:read',
@@ -463,14 +507,22 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         const vatPeriods = [];
         if (carryOver !== null) {
           const payableId = (await ledger.listAccounts({ activeOnly: false })).find((account) => account.systemRole === VAT_PAYABLE_ROLE)?.id;
-          for (const filing of await externalPeriodsBefore(context, carryOver)) {
-            const entry = currentByTarget.get(filing.id);
+          const rows = await context.tx.get(VAT_CARRY_OVER_STORE).list();
+          const filings = await externalPeriodsBefore(context, carryOver);
+          const key = (kind: string, from: string) => `${kind}:${from}`;
+          const periods = new Map<string, { kind: 'month' | 'quarter'; from: string; to: string; rowId: string | null; filing: Filing | null }>();
+          for (const filing of filings) periods.set(key(filing.periodKind, filing.periodStart), { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd, rowId: null, filing });
+          for (const row of rows) {
+            const known = periods.get(key(row.kind, row.from));
+            periods.set(key(row.kind, row.from), { kind: row.kind, from: row.from, to: row.to, rowId: row.id, filing: known?.filing ?? null });
+          }
+          for (const found of [...periods.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.kind < b.kind ? -1 : 1))) {
+            const entry = found.rowId === null ? undefined : currentByTarget.get(found.rowId);
             vatPeriods.push({
-              filingId: filing.id,
-              period: { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd },
-              note: filing.note,
+              period: { kind: found.kind, from: found.from, to: found.to },
               openingAmount: entry === undefined || payableId === undefined ? null : -(await openingAmountOn(ledger, entry, payableId)),
               entryId: entry?.id ?? null,
+              filedElsewhere: found.filing === null ? null : { filingId: found.filing.id, note: found.filing.note },
             });
           }
         }

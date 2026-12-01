@@ -31,8 +31,7 @@ export type VatReturnErrorCode =
   | 'invalid_input'
   | 'imported_year'
   | 'filed_elsewhere'
-  | 'correction_of_external_not_supported'
-  | 'vat_carry_over_in_force';
+  | 'correction_of_external_not_supported';
 
 /** The return cannot be computed or exported; the message says why. */
 export class VatReturnError extends DomainError<VatReturnErrorCode> {

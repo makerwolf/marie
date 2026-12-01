@@ -1,7 +1,7 @@
 /**
- * The VAT of the old time on PostgreSQL (ADR-0027, section 3, slice 2): `opening.set_vat_carry_over`, the withdrawal of a record
- * that has one, the `vatPeriods` of `opening.overview`, and that the opening line never enters a VAT return of the period that
- * contains the carry-over date.
+ * The VAT of the old time on PostgreSQL (ADR-0027, section 3, slice 2): `opening.set_vat_carry_over` keyed by the period itself
+ * (no filing record, no return form), the `vatPeriods` of `opening.overview`, and that the opening line never enters a VAT return
+ * of the period that contains the carry-over date.
  */
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
@@ -39,15 +39,16 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
   };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const month = (year: number, m: number) => ({ kind: 'month', year, month: m });
+  const quarter = (year: number, q: number) => ({ kind: 'quarter', year, quarter: q });
 
   /** An organization whose import ran up to 31 March 2026 with the years closed: the carry-over date is the cut-over date, 2026-04-01 (the module of Austria has a VAT return form from 2026 only) (`closedThroughYear` 2026). */
-  async function newOrg(name: string, options: { imported?: boolean } = {}): Promise<Org> {
+  async function newOrg(name: string, options: { imported?: boolean; cutover?: string; closedThrough?: number } = {}): Promise<Org> {
     const created = await createOrganization(t.db, { name, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${name}@example.test`, ownerName: name });
     const org = { id: created.organizationId, user: created.ownerUserId };
     await run(org, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
     await run(org, 'tax_profile.set', { validFrom: '2020-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
     if (options.imported !== false) {
-      const started = await run(org, 'import.start_run', { sourceSystem: 'sevdesk', cutoverDate: '2026-04-01', closedThroughYear: 2026 });
+      const started = await run(org, 'import.start_run', { sourceSystem: 'sevdesk', cutoverDate: options.cutover ?? '2026-04-01', closedThroughYear: options.closedThrough ?? 2026 });
       await run(org, 'import.finish_run', { id: started['id'], status: 'completed', counts: {} });
     }
     return org;
@@ -80,24 +81,24 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
 
   it('sets the amount owed: one entry of source type opening on the carry-over date, vat_payable credited against opening_balance, no tax code', async () => {
     const org = await newOrg('set');
-    const dec = await filedElsewhere(org, 2026, 3);
-    const set = await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 123_45 });
-    expect(set).toMatchObject({ changed: true, reversedEntryId: null, period: { filingId: dec, openingAmount: 123_45, period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, note: 'sevdesk' } });
+    const set = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 123_45 });
+    expect(set).toMatchObject({ changed: true, reversedEntryId: null, period: { openingAmount: 123_45, period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, filedElsewhere: null } });
     expect(set['entry']).toMatchObject({ sourceType: 'opening', status: 'posted', entryDate: '2026-04-01' });
     expect(await roleLines(set['entry'].id)).toEqual([
       { system_role: 'vat_payable', amount: -123_45, tax_code: null },
       { system_role: 'opening_balance', amount: 123_45, tax_code: null },
     ]);
-    expect(await rows(`SELECT source_type, source_id FROM journal_entry WHERE id = $1`, [set['entry'].id])).toEqual([{ source_type: 'opening', source_id: dec }]);
+    const [row] = await rows(`SELECT id, period_kind, period_start::text AS s, period_end::text AS e FROM vat_carry_over WHERE organization_id = $1`, [org.id]);
+    expect(row).toMatchObject({ period_kind: 'month', s: '2026-03-01', e: '2026-03-31' });
+    expect(await rows(`SELECT source_type, source_id FROM journal_entry WHERE id = $1`, [set['entry'].id])).toEqual([{ source_type: 'opening', source_id: row.id }]);
     expect((await overview(org))['vatPeriods']).toEqual([
-      { filingId: dec, period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, note: 'sevdesk', openingAmount: 123_45, entryId: set['entry'].id },
+      { period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, openingAmount: 123_45, entryId: set['entry'].id, filedElsewhere: null },
     ]);
   });
 
   it('a credit is a debit on vat_payable', async () => {
     const org = await newOrg('credit');
-    const nov = await filedElsewhere(org, 2026, 2);
-    const set = await run(org, 'opening.set_vat_carry_over', { filingId: nov, amount: -50_00 });
+    const set = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 2), amount: -50_00 });
     expect(await roleLines(set['entry'].id)).toEqual([
       { system_role: 'vat_payable', amount: 50_00, tax_code: null },
       { system_role: 'opening_balance', amount: -50_00, tax_code: null },
@@ -107,55 +108,90 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
 
   it('a change reverses the entry in force and posts a new one; the same amount changes nothing; 0 removes it', async () => {
     const org = await newOrg('change');
-    const dec = await filedElsewhere(org, 2026, 3);
-    const first = await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 100_00 });
-    expect(await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 100_00 })).toMatchObject({ changed: false, entry: null, reversedEntryId: null, period: { openingAmount: 100_00, entryId: first['entry'].id } });
-    const second = await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 80_00 });
+    const first = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 100_00 });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 100_00 })).toMatchObject({ changed: false, entry: null, reversedEntryId: null, period: { openingAmount: 100_00, entryId: first['entry'].id } });
+    const second = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 80_00 });
     expect(second).toMatchObject({ changed: true, reversedEntryId: first['entry'].id, period: { openingAmount: 80_00 } });
     expect(await rows(`SELECT id, reverses_entry_id, status FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening' ORDER BY sequence_no`, [org.id])).toEqual([
       { id: first['entry'].id, reverses_entry_id: null, status: 'posted' },
       { id: expect.any(String), reverses_entry_id: first['entry'].id, status: 'posted' },
       { id: second['entry'].id, reverses_entry_id: null, status: 'posted' },
     ]);
-    const removed = await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 0 });
+    const removed = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 0 });
     expect(removed).toMatchObject({ changed: true, entry: null, reversedEntryId: second['entry'].id, period: { openingAmount: null, entryId: null } });
-    expect(await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 0 })).toMatchObject({ changed: false });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 0 })).toMatchObject({ changed: false });
     expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [org.id])).toEqual([{ n: 4 }]);
+    // The period row stays; the period is still listed, without an amount.
+    expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
     expect((await overview(org))['vatPeriods'][0]).toMatchObject({ openingAmount: null, entryId: null });
+    // Setting 0 for a period that never had one creates nothing.
+    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 0 });
+    expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
   });
 
-  it('is refused for a filing of MARIE, an unknown or a withdrawn record, without a carry-over date, and for a period that does not end before it', async () => {
+  it('carries over 2025-Q4 and 2025-12 with a carry-over date of 2026-01-01, without any record of a filing', async () => {
+    const org = await newOrg('year_end', { cutover: '2026-01-01', closedThrough: 2025 });
+    expect((await overview(org))['carryOverDate']).toBe('2026-01-01');
+    const q4 = await run(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 900_00 });
+    expect(q4['entry']).toMatchObject({ sourceType: 'opening', entryDate: '2026-01-01' });
+    expect(q4['period']).toMatchObject({ period: { kind: 'quarter', from: '2025-10-01', to: '2025-12-31' }, openingAmount: 900_00 });
+    // The month inside the quarter is refused while the quarter has an amount; allowed once the quarter is at 0.
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 300_00 })).toMatchObject({ code: 'vat_carry_over_overlap' });
+    await run(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 0 });
+    const dec = await run(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 300_00 });
+    expect(dec['period']).toMatchObject({ period: { kind: 'month', from: '2025-12-01', to: '2025-12-31' }, openingAmount: 300_00 });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 900_00 })).toMatchObject({ code: 'vat_carry_over_overlap' });
+    // A month of another quarter does not overlap.
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2025, 9), amount: 10_00 })).toMatchObject({ changed: true });
+    // Removing the month frees the quarter again; setting 0 is never refused for an overlap.
+    await run(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 0 });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 900_00 })).toMatchObject({ changed: true });
+    expect((await overview(org))['vatPeriods']).toEqual([
+      { period: { kind: 'month', from: '2025-09-01', to: '2025-09-30' }, openingAmount: 10_00, entryId: expect.any(String), filedElsewhere: null },
+      { period: { kind: 'quarter', from: '2025-10-01', to: '2025-12-31' }, openingAmount: 900_00, entryId: expect.any(String), filedElsewhere: null },
+      { period: { kind: 'month', from: '2025-12-01', to: '2025-12-31' }, openingAmount: null, entryId: null, filedElsewhere: null },
+    ]);
+  });
+
+  it('lists a period filed elsewhere with its record, with or without a carry-over, oldest first', async () => {
+    const org = await newOrg('listed');
+    const feb = await filedElsewhere(org, 2026, 2);
+    const mar = await filedElsewhere(org, 2026, 3);
+    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 5_00 });
+    expect((await overview(org))['vatPeriods']).toEqual([
+      { period: { kind: 'month', from: '2026-02-01', to: '2026-02-28' }, openingAmount: null, entryId: null, filedElsewhere: { filingId: feb, note: 'sevdesk' } },
+      { period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, openingAmount: 5_00, entryId: expect.any(String), filedElsewhere: { filingId: mar, note: 'sevdesk' } },
+    ]);
+    // A record can be withdrawn whatever the carry-over says; the period with an amount stays listed, the other one goes.
+    await run(org, 'vat_return.withdraw_external', { filingId: mar, reason: 'wrong' });
+    await run(org, 'vat_return.withdraw_external', { filingId: feb, reason: 'wrong' });
+    expect((await overview(org))['vatPeriods']).toEqual([{ period: { kind: 'month', from: '2026-03-01', to: '2026-03-31' }, openingAmount: 5_00, entryId: expect.any(String), filedElsewhere: null }]);
+  });
+
+  it('is refused without a carry-over date and for a period that does not end before it', async () => {
     const org = await newOrg('refusals');
-    const dec = await filedElsewhere(org, 2026, 3);
-    // A period that contains the carry-over date.
-    const jan = await filedElsewhere(org, 2026, 4);
-    expect(await refused(org, 'opening.set_vat_carry_over', { filingId: jan, amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
-    // A filing computed by MARIE.
-    const prepared = await run(org, 'vat_return.prepare', { period: month(2026, 5) });
-    expect(await refused(org, 'opening.set_vat_carry_over', { filingId: prepared['id'], amount: 1 })).toMatchObject({ code: 'filing_wrong_status' });
-    expect(await refused(org, 'opening.set_vat_carry_over', { filingId: '0199c0de-0000-7000-8000-000000000000', amount: 1 })).toMatchObject({ code: 'not_found' });
-    // Withdrawn.
-    const nov = await filedElsewhere(org, 2026, 2);
-    await run(org, 'vat_return.withdraw_external', { filingId: nov, reason: 'wrong period' });
-    expect(await refused(org, 'opening.set_vat_carry_over', { filingId: nov, amount: 1 })).toMatchObject({ code: 'filing_wrong_status' });
-    expect((await overview(org))['vatPeriods'].map((period: { filingId: string }) => period.filingId)).toEqual([dec]);
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2026, 4), amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: quarter(2026, 2), amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2027, 1), amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    // Q1 2026 ends on 31 March: before 2026-04-01.
+    expect(await run(org, 'opening.set_vat_carry_over', { period: quarter(2026, 1), amount: 1 })).toMatchObject({ changed: true });
+    // A carry-over date of 2026-01-01: nothing of 2026 can be carried over.
+    const jan = await newOrg('refusals_jan', { cutover: '2026-01-01', closedThrough: 2025 });
+    expect(await refused(jan, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    expect(await refused(jan, 'opening.set_vat_carry_over', { period: quarter(2026, 1), amount: 1 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [jan.id])).toEqual([{ n: 0 }]);
 
     // No import, no carry-over date: nothing is offered and nothing can be set.
     const bare = await newOrg('bare', { imported: false });
-    const old = await filedElsewhere(bare, 2026, 3);
-    expect(await refused(bare, 'opening.set_vat_carry_over', { filingId: old, amount: 1 })).toMatchObject({ code: 'carry_over_date_missing' });
+    expect(await refused(bare, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 1 })).toMatchObject({ code: 'carry_over_date_missing' });
     expect(await overview(bare)).toMatchObject({ carryOverDate: null, vatPeriods: [] });
     expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [bare.id])).toEqual([{ n: 0 }]);
   });
 
-  it('keeps the record from being withdrawn while a carry-over is in force, and lets it go once the amount is 0', async () => {
-    const org = await newOrg('withdraw');
-    const dec = await filedElsewhere(org, 2026, 3);
-    await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 10_00 });
-    expect(await refused(org, 'vat_return.withdraw_external', { filingId: dec, reason: 'wrong' })).toMatchObject({ code: 'vat_carry_over_in_force' });
-    await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 0 });
-    expect(await run(org, 'vat_return.withdraw_external', { filingId: dec, reason: 'wrong' })).toMatchObject({ status: 'discarded' });
-    expect((await overview(org))['vatPeriods']).toEqual([]);
+  it('keeps a carry-over period row for good', async () => {
+    const org = await newOrg('kept');
+    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 1_00 });
+    await expect(t.admin.query(`DELETE FROM vat_carry_over WHERE organization_id = $1`, [org.id])).rejects.toThrow(/vat_carry_over_kept/);
   });
 
   it('never shows in a VAT return of the period that contains the carry-over date, and does not move its estimate', async () => {
@@ -169,9 +205,8 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
     const periodBefore = await april();
     expect(before['lines'].some((line: { amount: number }) => line.amount !== 0)).toBe(true);
 
-    const dec = await filedElsewhere(org, 2026, 3);
-    await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 777_00 });
-    await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 888_00 });
+    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 777_00 });
+    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 888_00 });
 
     expect(await run(org, 'vat_return.compute', { period: month(2026, 4) })).toEqual(before);
     expect(await april()).toEqual(periodBefore);
@@ -183,7 +218,7 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
     expect(await rows(`SELECT count(*)::int AS n FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id WHERE e.organization_id = $1 AND e.source_type = 'opening' AND l.tax_code IS NOT NULL`, [org.id])).toEqual([{ n: 0 }]);
     // A filed April does not block the carry-over (the entry has no tax line).
     await run(org, 'vat_return.mark_submitted', { filingId: prepared['id'], submittedOn: '2026-05-15' });
-    expect(await run(org, 'opening.set_vat_carry_over', { filingId: dec, amount: 999_00 })).toMatchObject({ changed: true });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 999_00 })).toMatchObject({ changed: true });
     expect(await accountOf(org, 'vat_payable')).toEqual(expect.any(String));
   });
 });

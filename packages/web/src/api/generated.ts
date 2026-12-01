@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f932c7ffe87cd3c9";
+export const GENERATED_COMMANDS_VERSION = "1a42df0437f90816";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6925,7 +6925,7 @@ export interface CommandTypes {
       example: string | null;
     };
   };
-  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. vatPeriods: every period filed elsewhere (not withdrawn) that ends before the carry-over date, with its note, the VAT carried over in force (positive = owed, or null) and its entry; empty without a carry-over date. Read only. */
+  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed, or null), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only. */
   "opening.overview": {
     input: Record<string, unknown>;
     output: {
@@ -6954,15 +6954,17 @@ export interface CommandTypes {
         ledgerBalance: number;
       }[];
       vatPeriods: {
-        filingId: string;
         period: {
           kind: "month" | "quarter";
           from: string;
           to: string;
         };
-        note: string | null;
         openingAmount: number | null;
         entryId: string | null;
+        filedElsewhere: {
+          filingId: string;
+          note: string | null;
+        } | null;
       }[];
     };
   };
@@ -7022,25 +7024,35 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Carry over what a VAT return filed in the old system left open (ADR-0027, section 3): for a period recorded with vat_return.record_external, the amount of the filed return, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the record is not a period filed elsewhere or was withdrawn (filing_wrong_status), when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), and when the year of the carry-over date is closed (period_closed). */
+  /** Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). */
   "opening.set_vat_carry_over": {
     input: {
-      /** The record of a period filed in another system (vat_return.record_external); not withdrawn, ending before the carry-over date. */
-      filingId: string;
+      /** The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date. */
+      period: {
+        kind: "month";
+        year: number;
+        month: number;
+      } | {
+        kind: "quarter";
+        year: number;
+        quarter: number;
+      };
       /** Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over. */
       amount: number;
     };
     output: {
       period: {
-        filingId: string;
         period: {
           kind: "month" | "quarter";
           from: string;
           to: string;
         };
-        note: string | null;
         openingAmount: number | null;
         entryId: string | null;
+        filedElsewhere: {
+          filingId: string;
+          note: string | null;
+        } | null;
       };
       changed: boolean;
       entry: {
@@ -8786,7 +8798,7 @@ export interface CommandTypes {
       withdrawnReason: string | null;
     };
   };
-  /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Refused while a VAT carry-over for the period is in force (vat_carry_over_in_force): set it to 0 with opening.set_vat_carry_over first. Irreversible: needs a human when called by an agent. */
+  /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Irreversible: needs a human when called by an agent. */
   "vat_return.withdraw_external": {
     input: {
       filingId: string;

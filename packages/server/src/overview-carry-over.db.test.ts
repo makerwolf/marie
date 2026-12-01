@@ -66,12 +66,12 @@ describe.skipIf(!databaseTestsEnabled)('overview.get after a VAT carry-over on P
     await vatEntry(org, -300_00, '2026-02-10', 'import');
     expect((await run(org, 'overview.get', {}))['vat']['position']).toBe(0);
 
-    const march = (await run(org, 'vat_return.record_external', { period: { kind: 'month', year: 2026, month: 3 }, submittedOn: '2026-04-15' }))['id'];
-    await run(org, 'opening.set_vat_carry_over', { filingId: march, amount: 150_00 });
+    const march = { kind: 'month', year: 2026, month: 3 };
+    await run(org, 'opening.set_vat_carry_over', { period: march, amount: 150_00 });
     expect((await run(org, 'overview.get', {}))['vat']['position']).toBe(150_00);
 
     // A change of the amount moves the position by the difference; the reversal nets out.
-    await run(org, 'opening.set_vat_carry_over', { filingId: march, amount: 140_00 });
+    await run(org, 'opening.set_vat_carry_over', { period: march, amount: 140_00 });
     expect((await run(org, 'overview.get', {}))['vat']['position']).toBe(140_00);
 
     // The payment in the new year: the plain line on VAT payable that a bank booking of kind tax_office makes.

@@ -459,5 +459,5 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.opening_account_missing': 'The "Opening balances" account or the cash box is missing from the chart of accounts. Install the chart of accounts first.',
   'error.domain.carry_over_date_missing': 'There is no carry-over date: it comes from a completed import. Without an import there is nothing to carry over.',
   'error.domain.period_not_before_carry_over': 'Only a period that ends before the carry-over date can be carried over.',
-  'error.domain.vat_carry_over_in_force': 'A VAT carry-over is set for this period. Set it to 0 first, then withdraw the record.',
+  'error.domain.vat_carry_over_overlap': 'A month and a quarter that overlap cannot both have VAT carried over. Set the other period to 0 first.',
 };

@@ -271,6 +271,17 @@ export interface ReceiptTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface VatCarryOverTable {
+  id: Generated<string>;
+  organization_id: string;
+  period_kind: 'month' | 'quarter';
+  period_start: string;
+  period_end: string;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
 export interface FxRateTable {
   id: Generated<string>;
   organization_id: string;
@@ -466,6 +477,7 @@ export interface Database {
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;
   fx_rate: FxRateTable;
+  vat_carry_over: VatCarryOverTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

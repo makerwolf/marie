@@ -206,7 +206,8 @@ export type LedgerErrorCode =
   | 'opening_date_conflict'
   | 'opening_account_missing'
   | 'carry_over_date_missing'
-  | 'period_not_before_carry_over';
+  | 'period_not_before_carry_over'
+  | 'vat_carry_over_overlap';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {
