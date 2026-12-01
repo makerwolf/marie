@@ -206,6 +206,14 @@ fall out) are in the navigation with their state and a short page that says
 the screen comes next. Details and limits: spike notes 0017, "Screens (step
 3a)".
 
+Step 3b is built: the three mapping screens (bank accounts, booking accounts,
+issued invoices) read their form with `import_draft.bank_mapping`,
+`account_mapping` and `invoice_mapping` and save the whole form with the
+`set_*_mapping` commands, which store an incomplete mapping too. The screens
+make no tax decision: no default for category or tax code, only what the
+server offers per row. The step for the documents that fall out is the only
+placeholder left. Details and limits: spike notes 0017, "Screens (step 3b)".
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

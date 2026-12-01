@@ -106,13 +106,11 @@ describe('import: the steps', () => {
     expect(view.history.location.search).toContain('step=scope');
   });
 
-  it('opens at the step named in the address and says that the four mapping and decision screens come next', async () => {
-    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ mappings: { bank: MAPPING('incomplete', { rows: 2, problems: [{ code: 'bank_mapping_undecided', count: 1 }] }), account: MAPPING('ok'), invoice: MAPPING() } })) }));
-    renderApp('/settings/import?step=bank');
+  it('opens at the step named in the address and says that the screen for the exceptions comes next', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 2 })) }));
+    renderApp('/settings/import?step=exceptions');
     expect(await screen.findByText('Diese Maske kommt als Nächstes')).toBeInTheDocument();
     expect(screen.getByText(/Kommandozeile/u)).toBeInTheDocument();
-    expect(screen.getByText('2 Zeilen zu entscheiden')).toBeInTheDocument();
-    expect(screen.getByText('bank_mapping_undecided')).toBeInTheDocument();
   });
 
   it('explains MARIE_IMPORT_DIR when the server has no import folder', async () => {

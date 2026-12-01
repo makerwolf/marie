@@ -122,6 +122,83 @@
   overflow-wrap: anywhere;
 }
 
+/* The three mapping screens (step 3b): one block per account or combination; blocks stack on a phone and sit in two columns on a wide screen. */
+.blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.block[data-state='invalid'] {
+  border-color: var(--danger);
+}
+
+@media (min-width: 52rem) {
+  .block {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.blockHead h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tag {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.tag-invalid {
+  border-color: var(--danger);
+  font-weight: 600;
+}
+
+.tag-decided {
+  background: var(--accent-soft);
+}
+
+.problems {
+  font-weight: 600;
+}
+
 .code {
   font-family: var(--font-mono, monospace);
   font-size: var(--text-sm);

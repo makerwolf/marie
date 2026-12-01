@@ -23,6 +23,17 @@ export function useRunStatus(enabled = true, pollUntil = 0) {
   });
 }
 
+/** The three mapping forms: the rows with only the targets the check accepts. They need a plan (export and years). */
+export function useBankMapping(enabled: boolean) {
+  return useCommandQuery('import_draft.bank_mapping', {}, { staleTime: 0, enabled });
+}
+export function useAccountMapping(enabled: boolean) {
+  return useCommandQuery('import_draft.account_mapping', {}, { staleTime: 0, enabled });
+}
+export function useInvoiceMapping(enabled: boolean) {
+  return useCommandQuery('import_draft.invoice_mapping', {}, { staleTime: 0, enabled });
+}
+
 /** After any change of the draft or the run: every answer of the import commands may be different now. */
 export function useRefreshImport() {
   const client = useQueryClient();

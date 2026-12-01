@@ -4,8 +4,8 @@
  * export whose files changed, the years without a default, the counts per year, the dry-run report and the run page with its
  * confirmation. The export is invented data from `@marie/import-sevdesk/testing`. Its own server and database.
  *
- * Not covered here: the three mappings and the documents that fall out (their screens come next, and a run with an account mapping
- * needs them). The run at the end goes without mappings, so it imports the closed years and what needs no mapping.
+ * Step 3b adds the three mapping screens (bank accounts, booking accounts, issued invoices), filled in the browser. The documents that
+ * fall out still have no screen of their own: the run at the end decides them with the command.
  */
 import { appendFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -119,14 +119,99 @@ test('report: the dry run says what would come over, with reasons in plain words
   await capture('93-import-report');
 });
 
-test('the four steps that come next say so, and the address keeps the step', async () => {
-  await page.goto('/settings/import?step=accounts');
-  await expect(page.getByRole('heading', { name: 'Buchungskonten', level: 2 })).toBeVisible();
+test('the exceptions step says that its screen comes next, and the address keeps the step', async () => {
+  await page.goto('/settings/import?step=exceptions');
+  await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
   await expect(page.getByText('Diese Maske kommt als Nächstes')).toBeVisible();
   await expect(page.getByText(/Kommandozeile/u)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Buchungskonten', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
   await capture('94-import-later-step');
+});
+
+/** One row or block of a mapping screen: the first offered category and tax code, as a person would click them. */
+async function chooseFirstOffers(block: ReturnType<Page['locator']>): Promise<void> {
+  for (const name of ['Kategorie', 'Steuercode']) {
+    await block.getByRole('combobox', { name }).click();
+    await block.getByRole('listbox', { name }).getByRole('option').first().click();
+  }
+}
+
+test('bank accounts: nothing is chosen at first; the person decides every account and the mapping becomes complete', async () => {
+  await page.goto('/settings/import?step=bank');
+  await expect(page.getByRole('heading', { name: 'Bankkonten', level: 2 })).toBeVisible();
+  await expect(page.getByTestId('import-mapping-state')).toContainText('Nicht gespeichert');
+  const form = page.getByTestId('import-bank-form');
+  const selects = form.getByRole('combobox', { name: 'Zuordnung' });
+  const count = await selects.count();
+  expect(count).toBeGreaterThan(0);
+  for (let index = 0; index < count; index += 1) await expect(selects.nth(index)).toHaveValue('');
+  await expect(form.getByRole('textbox', { name: 'Nahtdatum' })).toHaveCount(0);
+
+  // The accounts with transactions become bank accounts (the proposal of the server stays as it is), the others are left out.
+  const read = await owner.command<{ mapping: { checkAccounts: { transactionsBeforeUntil: number }[] } }>('import_draft.bank_mapping', {});
+  for (let index = 0; index < count; index += 1) {
+    await selects.nth(index).selectOption(read.mapping.checkAccounts[index]!.transactionsBeforeUntil > 0 ? 'bank_account' : 'none');
+  }
+  await expect(page.getByTestId('import-mapping-dirty')).toBeVisible();
+  await capture('94a-import-bank');
+  await form.getByTestId('import-mapping-save').click();
+  await expect(form.getByText('Die Zuordnung ist gespeichert.')).toBeVisible();
+  await expect(page.getByTestId('import-mapping-dirty')).toHaveCount(0);
+  await expect(page.getByTestId('import-step-bank')).toContainText('Vollständig');
+});
+
+test('booking accounts: the offers come from the check, the filter hides decided rows, and the mapping becomes complete', async () => {
+  await page.getByTestId('import-step-accounts').click();
+  await expect(page.getByRole('heading', { name: 'Buchungskonten', level: 2 })).toBeVisible();
+  const form = page.getByTestId('import-account-form');
+  const rows = form.locator('section[data-state]');
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(0);
+  await expect(form.getByRole('combobox', { name: 'Kategorie' }).first()).toHaveValue('');
+  await expect(form.getByText('Offen').first()).toBeVisible();
+
+  // Saving an incomplete mapping is possible: decide the first row only.
+  await chooseFirstOffers(rows.first());
+  await form.getByTestId('import-mapping-save').click();
+  await expect(form.getByText('Die Zuordnung ist gespeichert.')).toBeVisible();
+  await expect(page.getByTestId('import-step-accounts')).toContainText(count > 1 ? 'Unvollständig' : 'Vollständig');
+
+  if (count > 1) {
+    await form.getByRole('checkbox', { name: /Nur offene Zeilen zeigen/u }).check();
+    await expect(form.locator('section[data-state]')).toHaveCount(count - 1);
+    await form.getByRole('checkbox', { name: /Nur offene Zeilen zeigen/u }).uncheck();
+    for (let index = 1; index < count; index += 1) await chooseFirstOffers(form.locator('section[data-state]').nth(index));
+    await form.getByTestId('import-mapping-save').click();
+    await expect(form.getByText('Die Zuordnung ist gespeichert.')).toBeVisible();
+  }
+  await expect(page.getByTestId('import-step-accounts')).toContainText('Vollständig');
+  await capture('94b-import-accounts');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(form.locator('section[data-state]').first()).toBeVisible();
+  await capture('94c-import-accounts-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test('issued invoices: category and output tax code per combination, then the mapping is complete', async () => {
+  await page.getByTestId('import-step-invoices').click();
+  await expect(page.getByRole('heading', { name: 'Ausgangsrechnungen', level: 2 })).toBeVisible();
+  const form = page.getByTestId('import-invoice-form');
+  const read = await owner.command<{ rows: unknown[] }>('import_draft.invoice_mapping', {});
+  const rows = form.locator('section[data-state]');
+  if (read.rows.length === 0) {
+    // The synthetic export has no issued invoice in an open year: the screen says that nothing is to be mapped.
+    await expect(form.getByText('Die Ausgangsrechnungen offener Jahre brauchen keine Zuordnung.')).toBeVisible();
+    await expect(rows).toHaveCount(0);
+  } else {
+    await expect(rows).toHaveCount(read.rows.length);
+    for (let index = 0; index < read.rows.length; index += 1) await chooseFirstOffers(rows.nth(index));
+    await form.getByTestId('import-mapping-save').click();
+    await expect(form.getByText('Die Zuordnung ist gespeichert.')).toBeVisible();
+    await expect(page.getByTestId('import-step-invoices')).toContainText('Vollständig');
+  }
+  await capture('94d-import-invoices');
 });
 
 test('run: the start waits for the last closed year to be typed, then the run goes through and its result is shown', async () => {

@@ -1,7 +1,64 @@
+import { useCommandMutation } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { CombinationsForm, type CombinationRow } from './CombinationsForm';
 import type { Draft } from './importModel';
-import { ComingStep } from './ComingStep';
+import { useInvoiceMapping, useRefreshImport } from './importQueries';
+import { PlanGate } from './MappingParts';
 
-/** Issued invoices of open years (ADR-0024, section 6). The screen comes later; this is its place. */
-export function InvoicesStep({ draft }: { draft: Draft }) {
-  return <ComingStep step="invoices" draft={draft} description="import.later.invoices" mapping="invoice" />;
+/** Issued invoices of open years: one row per combination of tax type, tax set and rate; category and output tax code (ADR-0024, section 6). */
+export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
+  const { t, date, number } = useI18n();
+  const refresh = useRefreshImport();
+  const read = useInvoiceMapping(draft.plan.state === 'ready');
+  const save = useCommandMutation('import_draft.set_invoice_mapping', { onSuccess: () => refresh() });
+  const mutation = { mutate: (mapping: Record<string, unknown>) => save.mutate({ mapping }), isPending: save.isPending, isSuccess: save.isSuccess, error: save.error };
+
+  const rows: CombinationRow[] =
+    read.data?.rows.map((entry) => {
+      const row = entry.row;
+      return {
+        id: [row.taxType, row.taxSetId ?? '', row.smallSettlement, row.ratePercent].join('|'),
+        title: t('import.invoices.rowTitle', { taxType: row.taxType, rate: number(row.ratePercent) }),
+        facts: [
+          { label: t('import.mapping.taxType'), value: row.taxType },
+          { label: t('import.mapping.rate'), value: `${number(row.ratePercent)} %` },
+          { label: t('import.invoices.smallSettlement'), value: row.smallSettlement ? t('common.yes') : t('common.no') },
+          { label: t('import.mapping.positions'), value: number(row.positions) },
+          { label: t('import.mapping.dates'), value: `${date(row.firstDate)} – ${date(row.lastDate)}` },
+        ],
+        payload: { ...row },
+        hasTarget: false,
+        target: 'receipt',
+        category: row.category,
+        taxCodeKey: row.taxCodeKey,
+        state: entry.state,
+        problems: entry.problems,
+        categories: entry.categories,
+        taxCodes: entry.taxCodes,
+      };
+    }) ?? [];
+
+  return (
+    <div className="stack">
+      <p className="muted">{t('import.invoices.lead')}</p>
+      <PlanGate draft={draft}>
+        {read.isError && <ErrorNotice error={read.error} />}
+        {read.data === undefined && !read.isError && (
+          <p role="status" className="muted">
+            {t('common.loading')}
+          </p>
+        )}
+        {read.data !== undefined && (
+          <CombinationsForm
+            key={JSON.stringify(read.data.rows.map((entry) => [entry.row.category, entry.row.taxCodeKey, entry.state]))}
+            kind="invoice"
+            data={{ state: read.data.state, problems: read.data.problems, savedRows: draft.mappings.invoice.rows, until: read.data.until, closedThroughYear: read.data.closedThroughYear, rows }}
+            canWrite={canWrite}
+            mutation={mutation}
+          />
+        )}
+      </PlanGate>
+    </div>
+  );
 }
