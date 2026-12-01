@@ -5,7 +5,7 @@
  * the commands refuse it (`wrong_direction`, `amount_exceeds_remaining`).
  *
  *  - `settlementGroupsOf` reads the export alone (no mapping): the transactions that look like a settlement, by the rules of
- *    0017 (rule 73).
+ *    0017 (rule 101).
  *  - `planSettlements` sets them against the planned receipts and invoices of open years, once the mappings are applied. Pure and
  *    idempotent: it starts from `plan.settlementGroups` every time, so it may run after each mapping and after the decisions.
  *

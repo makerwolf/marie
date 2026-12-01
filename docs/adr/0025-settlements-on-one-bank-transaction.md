@@ -154,7 +154,26 @@ A later run applies the settlements that an earlier run left unbooked.
 
 ## Status of implementation
 
-Nothing is built.
+Built 2026-12-01, in two parts:
+
+- **Command.** `bank_transaction.settle` (`packages/bank/src/matching.ts`)
+  and migration 0032. Beyond section 3 the migration changes the two guards
+  that link a payment and a receipt to an entry: they required the entry to
+  be made from that very document, and now also accept a draft entry of
+  source `manual` that has a line carrying the document. The parts of a
+  settlement must plan the same entry date (`settlement_dates_differ`).
+- **Import.** The plan finds settlements and the run applies each with one
+  call ([notes](../spikes/0017-import-sevdesk-notes.md), rules 101 to 108).
+  Beyond section 5: a settlement whose payment links are dated on several
+  days is not applied (`open_settlement_dates_differ`).
+
+Not built: a screen; a link to a settlement entry shows one of its documents
+as its origin; in the import, a part payment inside a settlement and a part
+without a document.
+
+Run once against the first user's export, in a later run over an
+installation where an earlier run had left the documents unbooked: the
+settlements whose documents were all planned were applied, none was refused.
 
 ## Alternatives considered
 
