@@ -149,6 +149,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   check before writing that a tax profile covers every open year: bookings
   fail one by one with `no_tax_profile`, and `tax_profile.set` cannot start a
   period before an existing one.
+- Import draft, country of contacts: every address of the old system
+  carries a country reference id, only the table behind it is missing
+  (`contact_country_unresolved`). Let the person map each id that occurs
+  (shown with its number of contacts) to a country in the import draft, and
+  on the command line; do not guess from the postal code, whose format and
+  the id disagree for some contacts.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
