@@ -1,6 +1,6 @@
 # MARIE – Questions for the tax advisor
 
-Date: 2026-11-26, research added 2026-11-29. Status: consolidated from the
+Date: 2026-11-26, research added 2026-11-29, second check 2026-12-01. Status: consolidated from the
 project's notes; nothing in this document is an answer, and nothing in it is
 tax or legal advice.
 
@@ -17,7 +17,7 @@ now cite the new sources); the last column is what stays for the advisor:
 
 | Question | MARIE assumed | The sources say | Fixed 2026-11-29 | Still open for the advisor |
 |---|---|---|---|---|
-| Q-19, Q-37 | a credit note or correction of a filed period belongs to the original period | changes of the consideration go into the period in which the change occurs (§ 16 Abs 1 Z 2 UStG; UStR Rz 2386); only real errors go into the original period | [ADR-0021](adr/0021-tax-period-of-corrections.md): a booking with negative lines (received credit note, refund) takes the date of the change as tax point; `journal.reverse` corrects an error and keeps the original tax point (the lock applies). New `invoice.record_refund`: a refund to a customer falls into the period of the refund; a fully refunded invoice can be cancelled | which date is "the change" (credit note, refund, set-off); a credit note against an unpaid invoice; the filing route for errors after the due date; a negative reverse-charge total in a period (reported as an error) |
+| Q-19, Q-37 | a credit note or correction of a filed period belongs to the original period | changes of the consideration go into the period in which the change occurs (§ 16 Abs 1 last sentence UStG; UStR Rz 2386); only real errors go into the original period | [ADR-0021](adr/0021-tax-period-of-corrections.md): a booking with negative lines (received credit note, refund) takes the date of the change as tax point; `journal.reverse` corrects an error and keeps the original tax point (the lock applies). New `invoice.record_refund`: a refund to a customer falls into the period of the refund; a fully refunded invoice can be cancelled | which date is "the change" (credit note, refund, set-off); a credit note against an unpaid invoice; the filing route for errors after the due date; a negative reverse-charge total in a period (reported as an error) |
 | Q-09 | tax point of an intra-community acquisition = payment date; credit notes an error | invoice date, at the latest the 15th of the following month (Art. 19 Abs 2 Z 1 BMR); credit notes "analog" (BMF note) | earlier of invoice date and the 15th of the month after the acquisition, a missing date flagged; a negative acquisition base reported as 0, its tax in 090, a negative 065 in 067, with a warning | the "analog" treatment (the BMF note has no example); which date is the acquisition |
 | Q-04 | input tax at the payment date | at the later of invoice and payment (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818, 1819) | input tax at the later of invoice date and payment date; without an invoice date the payment date, flagged; reverse charge unchanged (no payment needed, Rz 1875) | the 2 000 000 EUR and Überrechnung exceptions are not modelled; what counts as the payment day (Q-38, Q-49) |
 | Q-31 | vehicle costs: input tax not deductible | deductible for vehicles with 0 g CO2 per km (§ 12 Abs 2 Z 2a UStG) | new category `vehicle_costs_zero_emission` (standard rate, deductible); `vehicle_costs` is for vehicles with CO2 emissions; the non-deductible code names Z 2a as the exception | further conditions and cost limits of Z 2a; the E 1a line |
@@ -25,8 +25,43 @@ now cite the new sources); the last column is what stays for the advisor:
 
 The research also settles two tensions: Q-06 (reverse-charge input tax
 needs no payment, UStR Rz 1875) and Q-32 (the low-value limit is net when
-input tax is deductible, EStR Rz 740). Not researched: Q-44 to Q-46, which
+input tax is deductible, EStR Rz 737 and 740). Not researched: Q-44 to Q-46, which
 concern the old system's data.
+
+### Second check of 2026-12-01
+
+The questions were read again against the full text of the guidelines
+(UStR 2000 idF 10.12.2025, EStR 2000 idF 21.04.2026, as published by Findok)
+and, for a sample, the law at RIS. Each question that changed carries a line
+"Second check 2026-12-01". Research agents read the text; the main session
+re-read UStR Rz 640r, 1389, 1523, 1525, 1528, 1533, 1925 to 1927, 1985, 2386,
+2687, 2759, 4186, EStR Rz 737, 740, 1026, 4628 to 4632 and § 16 Abs 1 UStG.
+Anything else from an agent says so. Nothing here is an answer of a tax
+advisor.
+
+- **Wrong citations, corrected.** The period of a change of the consideration
+  is the last sentence of § 16 Abs 1 UStG, not "Z 2" (Q-19, Q-37).
+  Non-deductible input tax as part of the cost is EStR Rz 737, not Rz 740
+  (Q-31, Q-32). The EU small-business scheme is Art. 6a UStG, not § 6a
+  (Q-42). The passage of the UStR that Q-08 relies on describes the law
+  until 31.12.2024.
+- **Answered by the guidelines, a confirmation is enough.** Q-04 (later of
+  invoice and payment), Q-10 (no U 30 line: UStR Rz 2687), Q-12 (ZM), Q-29,
+  Q-30 (a) to (c) (input tax on business meals is all or nothing: UStR
+  Rz 1925), Q-32, most of Q-52.
+- **Narrower.** Q-02 (the UGB, not § 125 BAO), Q-06 (new: prepayment to a
+  foreign supplier), Q-11, Q-19 (only: an error found after the due date),
+  Q-22 (Rz 2751 against Rz 2759), Q-37 (only: set-off), Q-49, Q-50.
+- **Where MARIE does less than the sources say.** Q-31: a zero-emission car
+  gives the full deduction up to 40 000 Euro, the deduction with self-supply
+  up to 80 000 Euro and none above (UStR Rz 1985); the category knows no
+  limit. Q-30: the template has no default tax code for business meals
+  although the guidelines give the rule. Q-48: copies of an invoice must be
+  marked as duplicates (UStR Rz 1528; Q-57).
+- **New questions.** Q-53 to Q-58 in section 16: topics of the first user
+  that no question covered.
+- **Unchanged.** Q-07, Q-13, Q-15, Q-18, Q-20, Q-23, Q-25, Q-27, Q-28, Q-35,
+  and Q-44 to Q-46 (data of the old system).
 
 ## 1. What this document is
 
@@ -98,6 +133,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
 | 14 | Points settled by testing, not by the advisor | |
 | 15 | Encoded rules awaiting review | |
+| 16 | Questions added on 2026-12-01 | Q-53 to Q-58 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -121,6 +157,12 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 1 and section 3 (T1);
   `docs/REQUIREMENTS_AT.md` 2.5, 3.1, 12 item 1, 13.
 - **Research 2026-11-29.** Confirms. EStR Rz 5417: photographer "idR Gewerbebetrieb, in Ausnahmefällen künstlerische Tätigkeit"; UStR Rz 1386 ties the 13 % rate to § 22 Z 1 lit a EStG. Whether the owner's work is artistic is a case-by-case question (EStR Rz 5237, 5238) [L]. Documents supplied by the owner: VwGH 89/13/0038 and 88/13/0063: a photographer can be an artist when the artistic part outweighs the craft part, judged by the design as in painting or architecture; personal style and skill alone do not suffice; evidence: expert opinions, works, exhibitions. A question of fact for the owner. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms. New: UStR Rz 1389 allows the reduced
+  rate for granting rights under copyright law only for rights in artistic
+  works granted by the artist; Rz 640r treats usage rights granted to a
+  business as a catalogue service with the place of supply under § 3a Abs 6
+  UStG. The UStR have no rule for photographs. The rate for usage rights of a
+  non-artist is the new Q-53 [G].
 - **Priority.** A
 
 ### Q-02 Bookkeeping thresholds for independent professionals
@@ -136,6 +178,13 @@ The first user is the project owner, a sole proprietor in Austria:
   applicability to § 22 EStG income is [?].
 - **Where from.** `docs/REQUIREMENTS_AT.md` 2.1, 12 item 12.
 - **Research 2026-11-29.** Partly. § 189 Abs 4 UGB and EStR Rz 430g/430h exempt freie Berufe from the 700 000 Euro rule; § 125 BAO reaches only agriculture and forestry and non-profit business activities. "Freie Berufe" in the UGB is not the same as § 22 Z 1 EStG, photographers are not named, and two turnover definitions exist (Rz 430l) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** The question is put on the wrong rule. § 125
+  Abs 1 BAO names only agriculture and forestry and the wirtschaftlicher
+  Geschäftsbetrieb; with commercial income (MARIE's own assumption, Q-01) the
+  rule is § 189 UGB, and the exemption of freie Berufe (EStR Rz 430g, 430h)
+  would not apply. Ask first whether the first user is a Freiberufler in the
+  sense of the UGB, then which turnover counts (Rz 430l) [G]; § 189 UGB itself
+  was not re-read.
 - **Priority.** C
 
 ### Q-03 Goods-received book
@@ -149,6 +198,8 @@ The first user is the project owner, a sole proprietor in Austria:
   classification (Q-01) [?].
 - **Where from.** `docs/REQUIREMENTS_AT.md` 2.7, 12 item 1, 0a ("Goods: none").
 - **Research 2026-11-29.** Confirms for a profile without goods: § 127 BAO covers commercial businesses only, § 128 only goods bought for resale or processing. Open edge: prints or albums handed to customers [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms; depends on Q-01 (§ 127 BAO:
+  "Gewerbliche Unternehmer"). The edge case of prints and albums stays.
 - **Priority.** C
 
 ## 4. VAT timing and rates
@@ -174,6 +225,12 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/REQUIREMENTS_AT.md` 3.3; `docs/spikes/0012-cash-basis-posting-notes.md`
   sections 3 and 7; `docs/spikes/0014-uva-report-notes.md` Q1 (first half).
 - **Research 2026-11-29.** Partly. Output tax at the payment month is confirmed. Input tax needs the invoice **and** the payment (§ 12 Abs 1 Z 1 lit a, checked at RIS; UStR Rz 1818, 1819): it belongs to the later of the two, not to the payment date alone. Exceptions: previous-year turnover over 2 000 000 Euro, utilities, Überrechnung under § 215 Abs 4 BAO (Rz 1819a); instalments give a pro-rata deduction [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms the rule "later of invoice and
+  payment": UStR Rz 1818 ("in dem beide Voraussetzungen erfüllt sind"), Rz
+  1819 (payment as a further condition for supplies after 31.12.2012;
+  instalments pro rata, with an example), Rz 1819a (Überrechnung). The part
+  "in every case" is answered by the guidelines; what stays for the advisor is
+  whether he sees a trap, and the exceptions MARIE does not model [G].
 - **Priority.** A
 
 ### Q-05 Which date decides the rate, at a change of rates
@@ -203,6 +260,11 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/spikes/0014-uva-report-notes.md` Q6. (Open point 1 of spike 0012 is
   superseded by its own section 7.)
 - **Research 2026-11-29.** Confirms the main line: the rate follows the supply date (§ 28 Abs 69 UStG; UStR Rz 1476 for advance payments). (a) the buyer's side, (b) periods spanning the change and (c) the warning have no source [L]/[?]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 1476 is now read: it covers the
+  supplier's advance payments only (taxed at the rate at receipt, corrected in
+  the first period after the change, or the future rate shown from the start).
+  Nothing on the buyer's side (a), on periods spanning the change (b) or on
+  the warning (c); these stay open [G].
 - **Priority.** B
 
 ## 5. Reverse charge and EU transactions
@@ -240,6 +302,14 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/spikes/0014-uva-report-notes.md` Q1 (second half);
   `docs/REQUIREMENTS_AT.md` 3.3, 3.4.
 - **Research 2026-11-29.** Confirms (a) to (c): tax at the end of the month of the supply (§ 19 Abs 2 Z 1 lit b; U 1a note 19); deduction in the same period "unabhängig vom Zeitpunkt der Bezahlung" (UStR Rz 1875; no proper invoice needed, Rz 1876); same for EU and third countries. This resolves the tension with section 3.3: the payment condition is in Z 1 lit a only. Open: payment before the month of the supply [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms (UStR Rz 1875, 1876). Citation: the
+  tax point rests on § 19 Abs 2 Z 1 lit a UStG (the shift to the invoice date
+  is excluded for § 19 Abs 1 zweiter Satz) together with lit b; the question
+  names lit b alone. New sub-question (d): the sentence of lit a on
+  consideration received before the supply has no exception for § 19 Abs 1
+  zweiter Satz, so a foreign supplier paid before the month of the supply may
+  move the tax to the month of payment; UStR Rz 2602h and 2602j speak of
+  construction services only [G]/[?].
 - **Priority.** A
 
 ### Q-07 Reverse-charge purchases in the profit calculation (net and gross method)
@@ -279,6 +349,12 @@ The first user is the project owner, a sole proprietor in Austria:
   Q3; `docs/spikes/0011-at-chart-tax-codes-notes.md` section 2 item 4 and
   section 7; `docs/REQUIREMENTS_AT.md` 3.2, 13.
 - **Research 2026-11-29.** Confirms "owed, not deducted" (§ 12 Abs 3, Art. 12 BMR; WKO [S]). That the tax becomes part of the cost is not stated anywhere. Side finding: E 2 2025 still says 35 000 Euro for Kleinunternehmer, § 6 Abs 1 Z 27 says 55 000 [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation: the passage of UStR section 6.1.27
+  the question relies on (Rz 1002) stands under "Bis 31.12.2024". For the
+  current law a research agent names the overview in Rz 2807 (a
+  Kleinunternehmer pays and files when a tax liability passes to him); not
+  re-read by the main session. That the tax becomes part of the cost still has
+  no source [G]/[?].
 - **Priority.** B
 
 ### Q-09 Tax point and lines of intra-community acquisitions
@@ -301,6 +377,9 @@ The first user is the project owner, a sole proprietor in Austria:
   point 3 and section 6 Q2; `docs/spikes/0014-uva-report-notes.md` Q5 and
   "Limits".
 - **Research 2026-11-29.** **Contradicts.** The tax on an acquisition arises "mit Ausstellung der Rechnung, spätestens jedoch am 15. Tag des dem Erwerb folgenden Kalendermonates" (Art. 19 Abs 2 Z 1 BMR, RIS 10004929), not at payment. Credit notes on acquisitions are reported "analog" to domestic ones (BMF note "Entgeltsänderungen in der Umsatzsteuervoranmeldung"), so refusing them is not required [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Art. 19 Abs 2 Z 1 BMR confirmed again at RIS.
+  The UStR say nothing on credit notes for acquisitions; the "analog"
+  treatment stays the question [L]/[?].
 - **Priority.** B
 
 ### Q-10 Services invoiced to EU business customers: UVA lines and invoice contents
@@ -322,6 +401,12 @@ The first user is the project owner, a sole proprietor in Austria:
   services"); `docs/spikes/0011-at-chart-tax-codes-notes.md` F7, F8 and
   section 6; `docs/REQUIREMENTS_AT.md` 3.5, 6.1.
 - **Research 2026-11-29.** Confirms: no U 30 line (U 1a note 3); invoice with the recipient's VAT ID and a reference to the recipient's liability, without VAT (§ 11 Abs 1a). The 15th-day deadline is in § 11 Abs 1 Z 2, not in Abs 1a. The wording of the note is not prescribed [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** The sub-point "no line" is answered by the
+  guidelines: UStR Rz 2687 says such services are "weder in die
+  Umsatzsteuervoranmeldung (U 30) noch in die Umsatzsteuerjahreserklärung (U
+  1) aufzunehmen, sondern nur in der ZM" (also Rz 4166). Rz 1501a confirms the
+  15th-day deadline for a recipient in another member state. What stays: the
+  wording of the note [G].
 - **Priority.** A
 
 ### Q-11 Customers outside the EU
@@ -337,6 +422,13 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 7
   ("Third-country customers").
 - **Research 2026-11-29.** Partly. § 3a Abs 6 has no EU restriction; no U 30 line and no ZM. The duties of § 11 Abs 1a name other member states only, so the invoice note for non-EU customers stays open [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Partly answered. UStR Rz 1501a: for a service
+  to a business in a third country the invoice duty of § 11 UStG applies, the
+  15th-day deadline does not. § 11 Abs 1a speaks of the rest of the Community
+  only, so the note on the recipient's liability is not required by its
+  wording. No text on U 30 lines for third-country services. The question can
+  be put as a confirmation: no line, no ZM, no 15th-day deadline, ordinary
+  invoice contents; is a note advisable? [G]
 - **Priority.** C
 
 ### Q-12 Recapitulative statement (Zusammenfassende Meldung): scope, periods, deadlines
@@ -359,6 +451,12 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/spikes/0011-at-chart-tax-codes-notes.md` section 7 ("Recapitulative
   statement").
 - **Research 2026-11-29.** Confirms and fills in: Art. 21 Abs 3 BMR (not § 21 UStG) covers services with recipient liability under Art. 196 of the Directive; the period follows the UVA period (month or quarter), deadline end of the following month; UStR Rz 4193 [L]/[W]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms from the full text: UStR Rz 4186
+  (deadline end of the following month; period follows the UVA period; periods
+  may not be combined), Rz 4193 (period of performance), Rz 4154 (scope), Rz
+  4155 (no empty statement unless asked for). Art. 21 BMR was found at RIS
+  (Gesetzesnummer 10004929, Artikel 21). The question needs a confirmation
+  only [G]/[L].
 - **Priority.** C
 
 ### Q-13 EN 16931 VAT category for outgoing invoices
@@ -397,6 +495,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` section 6
   ("Exports and intra-community supplies", "Import VAT").
 - **Research 2026-11-29.** Conditions exist as listed (§ 7 UStG, Art. 7 BMR, § 12 Abs 1 Z 2); § 7 and § 12 Abs 1 Z 2 read only in summary. Priority C stands [L]/[W]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Art. 7 Abs 1 BMR (RIS, read by a research
+  agent) also makes the filed ZM a condition of the exemption; the list in the
+  question lacks it [L].
 - **Priority.** C
 
 ## 6. UVA lines, periods, corrections
@@ -442,6 +543,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0004-finanzonline-uva-notes.md` "Inferred" and
   section 1; `packages/country-at/src/uva/lines.ts` (type `tax` is inferred).
 - **Research 2026-11-29.** Partly. Tax versus base lines confirmed by the XSD, the form layout and a BMF example. No rounding rule was found [L]/[?]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Rounding: the only text found is UStR Rz 1516,
+  on invoices (no special rules in tax law; the tax must be computed exactly);
+  read by a research agent. Nothing on the UVA [G]/[?].
 - **Priority.** A
 
 ### Q-17 Amount payable (line 095) and the correction lines
@@ -462,6 +566,9 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/spikes/0014-uva-report-notes.md` "What the estimate is", Q4 and open
   points.
 - **Research 2026-11-29.** Partly. The formula follows § 20 Abs 1, 2 and § 21 Abs 1 UStG; 062 reduces the deductible input tax (U 1a note 32). The sign of 063 and 067 is only inferable from one BMF example; rounding open [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation: the deduction of input tax is in § 20
+  Abs 2 Z 1 UStG, not in Abs 1 (research agent, RIS). Signs and rounding stay
+  open [L].
 - **Priority.** B
 
 ### Q-18 Negative base on a rate line
@@ -510,7 +617,17 @@ The first user is the project owner, a sole proprietor in Austria:
   with the lock. The question is unchanged.
 - **Where from.** `docs/spikes/0014-uva-report-notes.md` Q3 and "Limits";
   `docs/spikes/0015-filings-notes.md` Q1.
-- **Research 2026-11-29.** **Contradicts.** Credit notes and other changes of the consideration are corrected "für den Veranlagungszeitraum ..., in dem die Änderung des Entgeltes eingetreten ist" (§ 16 Abs 1 Z 2 UStG, checked at RIS), in the UVA of the period of the change; an omitted correction cannot be made up later (UStR Rz 2386); U 30a and the BMF note say the same "ohne Unterscheidung zwischen laufendem oder vorangegangenem Voranmeldungszeitraum". Only real errors are corrected in the original period. Open: the route for errors found after the due date [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** **Contradicts.** Credit notes and other changes of the consideration are corrected "für den Veranlagungszeitraum ..., in dem die Änderung des Entgeltes eingetreten ist" (§ 16 Abs 1 last sentence UStG, checked at RIS), in the UVA of the period of the change; an omitted correction cannot be made up later (UStR Rz 2386); U 30a and the BMF note say the same "ohne Unterscheidung zwischen laufendem oder vorangegangenem Voranmeldungszeitraum". Only real errors are corrected in the original period. Open: the route for errors found after the due date [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation corrected: the period rule is the
+  closing sentence of § 16 Abs 1 UStG ("Die Berichtigungen sind für den
+  Veranlagungszeitraum vorzunehmen, in dem die Änderung des Entgeltes
+  eingetreten ist", re-read at RIS on 2026-12-01); Z 1 and Z 2 name the
+  supplier and the recipient. UStR Rz 2386 confirmed in the full text; Rz 2382
+  lists what a change is (non-payment alone is none). New for errors: under §
+  21 Abs 1 UStG a corrected UVA counts as a UVA only when filed by the due
+  date; after that § 21 Abs 3 lets the tax office assess. The UStR do not say
+  how the taxpayer corrects after the due date; the question narrows to that
+  [L]/[G].
 - **Priority.** A
 
 ### Q-20 What identifies a submitted UVA; how a correction is marked
@@ -544,6 +661,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0015-filings-notes.md` Q3;
   `docs/REQUIREMENTS_AT.md` 4.1.
 - **Research 2026-11-29.** Confirms: the period kind is fixed per year; the monthly option applies "für den ganzen Veranlagungszeitraum" (§ 21 Abs 2 UStG; UStR Rz 2776). Late use of the option is open [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 2776: a taxpayer who need not file can
+  use the monthly option by paying on time for the first month. Otherwise as
+  before [G].
 - **Priority.** B
 
 ### Q-22 Return with all lines at zero (Nullmeldung)
@@ -558,6 +678,12 @@ The first user is the project owner, a sole proprietor in Austria:
   rule below 55 000 Euro previous-year turnover when payment is made on time).
 - **Where from.** `docs/spikes/0015-filings-notes.md` Q4; `docs/REQUIREMENTS_AT.md` 4.2.
 - **Research 2026-11-29.** Partly. Line 000 at zero is accepted. UStR Rz 2759 and U 30a: no UVA is required when nothing is payable or refundable (the 55 000 Euro rule of BGBl. II 206/1998). Whether a zero return is mandatory above that limit is open [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Narrower. UStR Rz 2751: above the limit the
+  duty to file exists. Rz 2759: "Keine Verpflichtung zur Erstellung einer UVA
+  besteht, wenn sich ... weder eine Vorauszahlung noch ein Überschuss ergibt."
+  Rz 2759 speaks of preparing, Rz 2751 of filing; § 21 Abs 1 UStG has the
+  exception in the sentence on the internal statement. Ask: does Rz 2759 free
+  the first user from filing for a period with outgoing EU services only? [G]
 - **Priority.** B
 
 ### Q-23 Which entries belong to a filed period's lock
@@ -585,6 +711,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U1 and
   section 7 ("Whether line 9040 covers revenue from foreign (EU) customers").
 - **Research 2026-11-29.** Open. E 2 note 18.2 says "im Inland erzielte" revenue; note 23.3 makes 9090 the residual line. No source confirms 9040 for foreign customers [L]. Documents supplied by the owner: The forms E 1a and E 1a-K 2025 do not limit 9040 to domestic revenue ("Waren-/Leistungserlöse ... EKR 40-44"), and 9090 is for other revenue such as financial income; the form text points to 9040. "Im Inland erzielte" appears only in E 2. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Weak support only: EStR Rz 4139f (flat-rate
+  profit) counts foreign turnover as business income (research agent). Nothing
+  on the line [G].
 - **Priority.** B
 
 ### Q-25 Software subscriptions and licence fees: line 9230 or 9190; wording of 9190 and 9210
@@ -614,6 +743,9 @@ The first user is the project owner, a sole proprietor in Austria:
   § 4 Abs 6 EStG (Q-29).
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U4.
 - **Research 2026-11-29.** Confirms 9180 for rent and leasing (note 37, Betriebskosten excluded); equipment and studios are not named [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** EStR Rz 1387: rent covers movable and immovable
+  assets and leasing (for the prepayment rule; research agent). The line is
+  not named [G].
 - **Priority.** B
 
 ### Q-27 Year-end amounts without a category (public-transport pass, home-workplace flat amounts)
@@ -668,6 +800,14 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/REQUIREMENTS_AT.md` 2.2, 12 item 4;
   `docs/spikes/0011-at-chart-tax-codes-notes.md` section 5 (`rent_leasing`).
 - **Research 2026-11-29.** Partly. (a) "kurze Zeit" is 15 days (EStR Rz 4631, conditions in Rz 4630, 4632). (b) Prepayments: § 4 Abs 6 and § 19 Abs 3 EStG, EStR Rz 1381 to 1396 [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** (a) confirmed in the full text: 15 days (EStR
+  Rz 4631); the payments must occur at least three times at about equal
+  intervals and be due at the beginning or end of the year they belong to (Rz
+  4630); a payment at its due date in the other year is not covered (Rz 4632).
+  (b) answered: § 4 Abs 6 EStG is the rule for the profit calculation, § 19
+  Abs 3 concerns Werbungskosten only (Rz 4628); spreading starts only when the
+  prepayment reaches beyond the current and the following year (Rz 1396,
+  research agent). The question needs a confirmation only [G].
 - **Priority.** B
 
 ## 8. Deductibility and fixed assets
@@ -695,6 +835,15 @@ The first user is the project owner, a sole proprietor in Austria:
   section 7; `docs/REQUIREMENTS_AT.md` 5.2 ("partly deductible expenses"),
   12 item 11.
 - **Research 2026-11-29.** Partly. 50 % cap and proof of the advertising purpose confirmed (§ 20 Abs 1 Z 3 EStG; EStR Rz 4808 ff). UStR Rz 1925 to 1927 tie the input tax to the advertising purpose. "Full input tax at half deductibility" has only secondary support [L]/[S]. Documents supplied by the owner: Form E 1a: 9200 "Werbe- und Repräsentationsaufwendungen" and 9280 "Korrekturen ... Kennzahl 9200" confirm booked amount plus correction; nothing on input tax. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Answers (a) to (c) from the guidelines. UStR Rz
+  1925: for the input tax the law as at 1.1.1995 counts, under which the cost
+  was either deductible in full (advertising purpose, business reason far
+  outweighing) or excluded in full; the proof follows EStR Rz 4823 (for each
+  expense; research agent). Rz 1926: no deduction when the exclusion is
+  certain at the purchase; Rz 1927: full deduction when the purpose is open,
+  then self-supply. So with proof: full input tax and half the expense;
+  without proof: none of either. "Full input tax at half deductibility" is
+  therefore primary, not secondary. Open: (d), and the default for MARIE [G].
 - **Priority.** B
 
 ### Q-31 Non-deductible input tax: passenger cars and presentation in E 1a
@@ -719,7 +868,17 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6 Q5
   and section 5 point 4; `docs/spikes/0011-at-chart-tax-codes-notes.md` F2,
   F3, F13, section 7, section 10; `docs/REQUIREMENTS_AT.md` 2.4 ("cars").
-- **Research 2026-11-29.** Partly, **one contradiction.** lit a and lit b as read. § 12 Abs 2 Z 2a UStG (checked at RIS): vehicles with 0 g CO2 per km "berechtigen nach den allgemeinen Vorschriften des § 12 zum Vorsteuerabzug" (UStR Rz 1984, 1985), so the default "not deductible" is wrong for electric cars. Non-deductible input tax is part of the cost (EStR Rz 740) [L]. Documents supplied by the owner: BGBl. II 466/2004 § 1: cars are appropriate up to 40 000 Euro "inklusive Umsatzsteuer und Normverbrauchsabgabe" (income tax only, no link to § 12 Abs 2 Z 2a UStG); E 1a corrections for cars are 9240, 9260, 9270. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly, **one contradiction.** lit a and lit b as read. § 12 Abs 2 Z 2a UStG (checked at RIS): vehicles with 0 g CO2 per km "berechtigen nach den allgemeinen Vorschriften des § 12 zum Vorsteuerabzug" (UStR Rz 1984, 1985), so the default "not deductible" is wrong for electric cars. Non-deductible input tax is part of the cost (EStR Rz 737) [L]. Documents supplied by the owner: BGBl. II 466/2004 § 1: cars are appropriate up to 40 000 Euro "inklusive Umsatzsteuer und Normverbrauchsabgabe" (income tax only, no link to § 12 Abs 2 Z 2a UStG); E 1a corrections for cars are 9240, 9260, 9270. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation corrected: non-deductible input tax as
+  part of the cost is EStR Rz 737, not Rz 740. New, UStR Rz 1985: a
+  zero-emission car up to 40 000 Euro gives the full deduction; above 40 000
+  and up to 80 000 Euro the deduction with self-supply on the excess (§ 1 Abs
+  1 Z 2 lit a UStG, Rz 59); above 80 000 Euro no deduction (VwGH 19.5.2020, Ra
+  2018/13/0091). From a research agent, not re-read: Rz 1984 (hybrids do not
+  qualify; zero-emission motorcycles do), EStR Rz 4771 (the 40 000 Euro are
+  net where input tax is deducted). MARIE's category
+  `vehicle_costs_zero_emission` knows none of these limits. Leasing stays open
+  [G].
 - **Priority.** B
 
 ### Q-32 Low-value assets: limit net or gross
@@ -736,7 +895,9 @@ The first user is the project owner, a sole proprietor in Austria:
   taxpayers without input-tax deduction [?].
 - **Where from.** `docs/REQUIREMENTS_AT.md` 2.4, 12 item 5;
   `docs/spikes/0011-at-chart-tax-codes-notes.md` F14, section 7.
-- **Research 2026-11-29.** Confirms. EStR Rz 740: deductible input tax is not part of the cost, so the 1 000 Euro limit is net for a taxpayer with deduction and gross otherwise; choice per asset (Rz 3897) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Confirms. EStR Rz 737, 740: deductible input tax is not part of the cost, so the 1 000 Euro limit is net for a taxpayer with deduction and gross otherwise; choice per asset (Rz 3897) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation: the answer follows from EStR Rz 737
+  and Rz 740 together. A confirmation is enough [G].
 - **Priority.** B
 
 ## 9. Retention, integrity, scanned originals, cash
@@ -763,6 +924,9 @@ The first user is the project owner, a sole proprietor in Austria:
   "Retention"; `docs/spikes/0017-import-sevdesk-notes.md` section 11 Q2;
   `docs/REQUIREMENTS_AT.md` 7.2.
 - **Research 2026-11-29.** Confirms seven years from the end of the calendar year, longer while proceedings are pending (§ 132 Abs 1 BAO); 22 years only for property (§ 18 Abs 10 UStG). Which year a receipt "relates to" is not defined; MARIE's latest-date choice is on the safe side [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 1569 also names 12 years for some
+  property cases (research agent). Whether pending proceedings need a block on
+  deletion is not in the law [G].
 - **Priority.** B
 
 ### Q-34 Storing scanned or received documents as the original
@@ -790,6 +954,9 @@ The first user is the project owner, a sole proprietor in Austria:
   `docs/REQUIREMENTS_AT.md` 7.3, 12 item 8, 13 (Rz 1566);
   `docs/spikes/0016-receipts-files-notes.md` Q2.
 - **Research 2026-11-29.** Partly. § 132 Abs 2 BAO and UStR Rz 1566, 1570 match the three routes MARIE names; paper need not be kept for invoices stored that way. Nothing official on non-invoice receipts, self-hosting or replacing scans [L]/[?]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 1570, last paragraph: for a converted
+  format it must be beyond doubt from the stored data that the content was not
+  changed; this is the rule for a derived file (research agent) [G].
 - **Priority.** B
 
 ### Q-35 Integrity of the records (§ 131 BAO) with immutable entries, audit log and self-hosting
@@ -834,6 +1001,10 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T4);
   `docs/REQUIREMENTS_AT.md` 8, 12 item 9, 0a.
 - **Research 2026-11-29.** Partly, **needs an update.** Limits 15 000 / 7 500 Euro and "card on site counts as cash" confirmed. The cited decree BMF-AV Nr. 2/2026 is superseded (Erlass 175/2026); its section 3.1.3.3 says invoicing programs that record cash sales must meet § 131b BAO, so "MARIE is not a cash register" is no safe harbour by itself [L]. Documents supplied by the owner: BMF page on electronic receipts: from 1.10.2026 § 132a BAO allows receipts by e-mail, app or screen, for cash payments recorded in a cash register. Registrierkassen handbook (Stand 7.1.2021): a cash register is any system that records single cash receipts. Nothing on invoicing software or card payments; the caution stands. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** To check before it is quoted: by its wording §
+  132a Abs 1 BAO (version from 1.10.2026) does not limit the electronic
+  receipt to payments recorded in a cash register, other than the research
+  line says (research agent, RIS through a summarising tool) [?].
 - **Priority.** B
 
 ## 10. Booking incoming receipts
@@ -855,7 +1026,11 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Relies on.** Nothing; no legal fact is encoded.
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q3 and "Booking
   details"; `docs/spikes/0012-cash-basis-posting-notes.md` section 5 point 11.
-- **Research 2026-11-29.** Partly. The correction belongs to the period in which the change occurs (§ 16 Abs 1 Z 2; UStR Rz 2386), not to the supply date. If the invoice was not yet paid, no input tax was deducted, so nothing needs correcting (inferred) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Partly. The correction belongs to the period in which the change occurs (§ 16 Abs 1 last sentence; UStR Rz 2386), not to the supply date. If the invoice was not yet paid, no input tax was deducted, so nothing needs correcting (inferred) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation corrected as in Q-19 (closing sentence
+  of § 16 Abs 1). UStR Rz 1819 supports the inference on unpaid invoices: only
+  what was paid gave a deduction. A credit note set off against another
+  invoice has no source; the question narrows to that [G].
 - **Priority.** B
 
 ### Q-38 Payment date of a receipt paid by card or in cash
@@ -870,6 +1045,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Relies on.** § 19 Abs 1, 2 EStG [L]; § 19 Abs 2 Z 1 lit b UStG [V].
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q4.
 - **Research 2026-11-29.** Income tax: a card payment flows out at "die Abbuchung vom Konto des Zahlers" (EStR Rz 4624, VwGH 26.3.2025), a card receipt is received at the credit (Rz 4617); not the document date. VAT side open [L]. Documents supplied by the owner: VwGH 26.3.2025, Ro 2021/13/0003 (full text): a credit-card payment flows out at the debit of the giro account, not at the card payment. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** EStR Rz 4624 and 4617 concern credit cards;
+  debit cards are not named. The UStR have no text on when a card payment
+  counts as paid (Rz 2495 to 2505 are vacant; research agent) [G]/[?].
 - **Priority.** B
 
 ### Q-39 One entry per receipt or one per tax rate
@@ -902,6 +1080,10 @@ The first user is the project owner, a sole proprietor in Austria:
   this question **[?]**.
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
 - **Research 2026-11-29.** Open. EStR Rz 4625 accepts the value date for outflows; nothing for inflows or for VAT [L]/[?]. Documents supplied by the owner: The same VwGH decision speaks of the "Abbuchung" without separating booking date and value date; still open. [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Narrower. Outflows: EStR Rz 4625 tolerates the
+  value date; inflows: Rz 4603 and 4617 point to the credit on the account;
+  VAT: no text in the UStR (research agent). Ask: may the booking date be
+  taken throughout? [G]/[?]
 - **Priority.** A
 
 ### Q-50 Bank fees deducted from an incoming payment
@@ -924,6 +1106,10 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`,
   `docs/adr/0025-settlements-on-one-bank-transaction.md`.
 - **Research 2026-11-29.** Partly, inferred: UStR Rz 644 says the consideration is not reduced by the supplier's own costs, which points to the full amount with the fee as an expense. No source covers fees withheld from a payment [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Set-off, income tax: EStR Rz 1026: "Bei einer
+  Aufrechnung fließt der Forderungsbetrag im Zeitpunkt des Wirksamwerdens zu."
+  The VAT side of a set-off and fees withheld by a bank have no source; the
+  inference from UStR Rz 644 is weak [G]/[?].
 - **Priority.** B
 
 ### Q-51 Booking payments to and refunds from the tax office
@@ -944,6 +1130,9 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Source MARIE relies on.** None checked **[?]**.
 - **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
 - **Research 2026-11-29.** Partly. (a) Net method: VAT payments and refunds are neither income nor expense (§ 4 Abs 3 EStG; EStR Rz 759); gross method: they are. (b) Income tax is not deductible (§ 20 Abs 1 Z 6 EStG; EStR Rz 4847 ff); prepayments are not named. The split of one transfer follows the stated purpose (§ 214 Abs 4 BAO). (c) A credit is set off against due debts (§ 215 Abs 1 BAO) [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Addition to (c): § 215 Abs 4 BAO (transfer or
+  set-off on request) and § 239 BAO (refund) belong next to § 215 Abs 1
+  (research agent, RIS) [L].
 - **Priority.** A
 
 ## 11. Invoices
@@ -963,6 +1152,8 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T5);
   `docs/REQUIREMENTS_AT.md` 6.4, 12 item 7, 13.
 - **Research 2026-11-29.** Confirms several series, separate sequences and a free start (UStR Rz 1548 to 1552). Gaps are still not addressed [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 1548 to 1552 read in the full text;
+  nothing on gaps [G].
 - **Priority.** C
 
 ### Q-48 Correcting an invoice after it was created: reopening instead of cancelling
@@ -989,6 +1180,12 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where it comes from.** `docs/adr/0019-reopening-issued-invoices.md`;
   REQUIREMENTS_AT 6.5.
 - **Research 2026-11-29.** Partly. The frame is § 131 Abs 1 Z 6 BAO, § 11 Abs 12 and § 19 Abs 3 UStG (liability arises when the invoice is handed over) and UStR Rz 1533. No source says whether a corrected version may keep its number; no wording is prescribed [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** UStR Rz 1533 read in the full text: a
+  correction is made either with a reference to the original invoice or as a
+  corrected invoice to the original one; the issuer must prove that it reached
+  the recipient; a second invoice without the reference can create a liability
+  under § 11 Abs 14 UStG. Whether the number may stay is not addressed. New:
+  Rz 1528 on duplicates, see Q-57 [G].
 - **Priority.** A
 
 ### Q-52 Advance invoices and the final invoice
@@ -1013,9 +1210,19 @@ The first user is the project owner, a sole proprietor in Austria:
   with a warning when nothing was paid; a rate change is refused.
 - **Source MARIE relies on.** § 11 Abs 1 Z 4 and Abs 12 UStG, § 19 Abs 2
   Z 1 lit a and b UStG **[L]** (read at RIS on 2026-11-30); UStR 2000
-  Rz 1521 to 1527 read on a secondary page only, not at the source **[?]**.
+  Rz 1521 to 1527, 1476 **[G]** (read in the full text on 2026-12-01).
 - **Where it comes from.** `docs/adr/0023-advance-and-final-invoices.md`;
   REQUIREMENTS_AT 6.6.
+- **Second check 2026-12-01.** UStR Rz 1521 to 1527 read at the source. (a),
+  (b): Rz 1523: when less is received than the advance invoice states, the tax
+  arises only on what was received; "Einer Berichtigung der Rechnung bedarf es
+  in diesem Falle nicht." Nothing received at all is not named. (c): Rz 1525:
+  the final invoice deducts the part payments received and their tax when
+  advance invoices with tax were issued; each one or one sum. Rz 1526
+  (research agent): without the deduction the tax is owed under § 11 Abs 12
+  until corrected. (d): no source. (e): Rz 1476 describes the correction at a
+  rate change, so refusing it is a limit of MARIE, not law. Rz 1734 (research
+  agent): the liability under § 11 Abs 12 for supplies to final consumers [G].
 - **Priority.** B (A before the feature is built)
 
 ## 12. Kleinunternehmer
@@ -1039,6 +1246,8 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/OPEN_QUESTIONS.md` section 3 (T2);
   `docs/REQUIREMENTS_AT.md` 3.2, 12 item 2, 13.
 - **Research 2026-11-29.** Confirms all four points (§ 6 Abs 1 Z 27 UStG; UStR Rz 995, 996). Additions: some exempt supplies and auxiliary transactions do not count; whether supplies with place abroad count is unclear [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Confirms (UStR Rz 994 to 996). Rz 1000 concerns
+  businesses of other member states in Austria and is cited for that only [G].
 - **Priority.** B
 
 ### Q-42 EU-wide small-business scheme
@@ -1051,7 +1260,10 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Relies on.** § 6 Abs 1 Z 27 UStG [L] (the scheme exists); the procedure
   [?].
 - **Where from.** `docs/REQUIREMENTS_AT.md` 3.2.
-- **Research 2026-11-29.** Fills the gap: prior notification in FinanzOnline (§ 6a UStG), an "-EX" number and quarterly reports (RIS; USP [W]). Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Research 2026-11-29.** Fills the gap: prior notification in FinanzOnline (Art. 6a UStG), an "-EX" number and quarterly reports (RIS; USP [W]). Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** Citation corrected: Art. 6a UStG 1994
+  (Binnenmarktregelung), not § 6a. The procedure is in UStR Rz 3972 to 3979
+  (research agent); the article itself was not read at RIS [G]/[?].
 - **Priority.** C
 
 ## 13. Migration from sevdesk and imported years
@@ -1072,6 +1284,9 @@ The first user is the project owner, a sole proprietor in Austria:
   consequences; `docs/REQUIREMENTS_AT.md` 11;
   `docs/spikes/0017-import-sevdesk-notes.md` section 11 Q1.
 - **Research 2026-11-29.** No source allows the reconstruction to replace the old export; keeping both is the cautious choice. Open [?]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** An argument, not a source: § 132 Abs 2 BAO asks
+  for a reproduction with the same content, which a reconstruction by payment
+  is not; this supports keeping the export (research agent) [?].
 - **Priority.** B
 
 ### Q-44 Is the reconstruction by payment the split of tax that sevdesk reported?
@@ -1130,6 +1345,10 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Where from.** `docs/adr/0017-rules-by-date-and-imported-years.md` points 5
   to 7; `docs/spikes/0017-import-sevdesk-notes.md` sections 6, 9a and 10.
 - **Research 2026-11-29.** Partly. § 7 Abs 3 EStG requires an asset register with cost, date, useful life and remaining value, which supports an explicit carry-over. Open items and the last VAT period have no source beyond § 19 EStG [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
+- **Second check 2026-12-01.** EStR Rz 744: the VAT paid to the tax office is
+  an expense when paid under the gross method; under the net method see Q-51.
+  Open items: taxed at receipt (§ 19 Abs 2 Z 1 lit b UStG); research agent
+  [G].
 - **Priority.** C
 
 ## 14. Points settled by testing, not by the advisor
@@ -1325,3 +1544,95 @@ Line 095 is not in the XSD; FinanzOnline computes it (Q-17).
 | BMF validation rules (sum of bases = 000 + 001 - 021 - exempt lines; 066 only with 057 and not higher, likewise 082/048, 087/044, 089/032; 065 and 071 only with 070; 070 >= 071; 020 only with `VST`; 124/125 only from 07/2026; period limits) | BMF "Prüfungen Umsatzsteuervoranmeldung ab 7/2026", Stand 24.04.2026 | - |
 | Only periods from 2026-07 can be exported; the period end must be before the current month (applied literally, inferred) | XSD "ab 07/2026"; BMF rules | Section 14 |
 | XML: ASCII only, declared ISO-8859-1; quarter = first to last month (inferred); one return per file | XSD and sample XML | Section 14 |
+
+## 16. Questions added on 2026-12-01
+
+Topics of the first user's profile that no question above covers. The
+sources were found by a research agent in the full text of the guidelines;
+the main session re-read the paragraphs named in "Second check" at the top
+and the first lines of EStR Rz 1378, 1657, 3701 and UStR Rz 59, 475.
+
+### Q-53 Usage rights on photographs and films: rate and place of supply
+
+- **Question.** For a photographer with commercial income who is not an
+  artist: is the fee for granting usage rights on photographs or films
+  taxed at 20 % like the photographic service, also when it is invoiced as a
+  separate item? Is the place of supply for both the recipient's seat
+  (§ 3a Abs 6 UStG) when the customer is a business abroad?
+- **Why it matters.** The first user invoices services and usage rights;
+  MARIE's default tax code is 20 % for both, and the code for EU business
+  customers is used for both.
+- **MARIE assumes.** 20 % and § 3a Abs 6 for both.
+- **Relies on.** UStR Rz 1386, 1389 [G] (reduced rate only for rights in
+  artistic works granted by the artist); Rz 640r [G] (usage rights to a
+  business: place of supply under § 3a Abs 6); § 10 Abs 3 Z 4 UStG [V]. No
+  text names photographs.
+- **Where from.** Second check 2026-12-01; follows Q-01.
+- **Priority.** A
+
+### Q-54 Gewinnfreibetrag in E 1a
+
+- **Question.** How are the basic allowance and the investment-based
+  allowance (§ 10 EStG) claimed in E 1a, and may software compute the basic
+  allowance by itself? Does the immediate write-off of a low-value asset
+  exclude it from the investment-based allowance?
+- **Why it matters.** The E 1a report of MARIE ends before the allowance;
+  the profit it shows is not the taxable one.
+- **MARIE assumes.** Nothing; not encoded.
+- **Relies on.** EStR Rz 3701 [G] (no investment needed for profits up to
+  33 000 Euro), Rz 3898 [G] (research agent); § 10 EStG not read at RIS [?].
+- **Where from.** Second check 2026-12-01.
+- **Priority.** C
+
+### Q-55 The proprietor's own business trips
+
+- **Question.** Which amounts may the proprietor deduct for his own
+  business trips (daily allowances, overnight stays, mileage allowance for
+  a private car), and how is the input tax on them computed (§ 13 UStG)?
+  What must a record of a trip contain?
+- **Why it matters.** The category `travel` (E 1a 9160) takes booked costs
+  only; flat amounts have no receipt and no input-tax rule in MARIE.
+- **MARIE assumes.** Nothing; flat amounts are not encoded.
+- **Relies on.** EStR Rz 1378 [G] (LStR 2002 Rz 278 to 318 apply to trips of
+  the self-employed); § 4 Abs 5 EStG, § 13 UStG and the LStR not read [?].
+- **Where from.** Second check 2026-12-01.
+- **Priority.** B
+
+### Q-56 Private use of business assets and private shares of costs
+
+- **Question.** How are the private share of the telephone and the private
+  use of business assets (camera, drone, car) to be shown: as a reduced
+  expense, as a withdrawal, and in the UVA as self-supply (§ 3a Abs 1a,
+  § 1 Abs 1 Z 2 lit a UStG)? In which U 30 and E 1a lines?
+- **Why it matters.** MARIE has no private share on a category and feeds
+  no line for self-supply (U 30 line 001 exists in the table only).
+- **MARIE assumes.** Nothing; not encoded.
+- **Relies on.** UStR Rz 59, 475 [G]; EStR Rz 1657 [G] (telephone costs are
+  deductible to the extent of business use).
+- **Where from.** Second check 2026-12-01; Q-31 for the car.
+- **Priority.** B
+
+### Q-57 Copies of an invoice
+
+- **Question.** MARIE lets an issued invoice be downloaded and sent again.
+  Must every further copy be marked as a duplicate so that no tax is owed a
+  second time, also for the same file sent twice by e-mail?
+- **Why it matters.** Download and resend exist and are logged; whether the
+  copy is marked was not checked for this document.
+- **MARIE assumes.** The same file is the same invoice.
+- **Relies on.** UStR Rz 1528 [G]: a copy must be marked clearly as
+  "Duplikat" or "Zweitschrift" so that no liability arises from showing the
+  tax again; § 11 Abs 14 UStG.
+- **Where from.** Second check 2026-12-01; follows Q-48.
+- **Priority.** B
+
+### Q-58 Flat-rate profit (Basispauschalierung) as an alternative
+
+- **Question.** May the first user use the flat-rate profit calculation of
+  § 17 EStG, and what would software have to keep for it (which expenses
+  stay deductible next to the flat rate)?
+- **Why it matters.** Not built; decides whether E 1a needs a second mode.
+- **MARIE assumes.** Nothing.
+- **Relies on.** EStR Rz 4100 ff [G] (research agent; limits not re-read).
+- **Where from.** Second check 2026-12-01.
+- **Priority.** C
