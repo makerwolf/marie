@@ -11,7 +11,7 @@
  * remainder (`takePayment`, shared with the sevdesk import), so the payments of an invoice add up to its lines exactly.
  */
 import { defineCommand, takePayment, type Amounts, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine } from '@marie/ledger';
+import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine, type BookingPlan } from '@marie/ledger';
 import { z } from 'zod';
 import { lineDeductions } from './deductions.js';
 import { requireDocument, toDocumentOutput } from './engine.js';
@@ -85,12 +85,20 @@ export interface RecordPaymentInput {
   readonly rateByPaymentDate?: boolean | undefined;
 }
 
+/** A payment worked out but not stored: what `invoice.record_payment` would make of its input. */
+export interface InvoicePaymentPlan {
+  readonly document: DocumentDetail;
+  readonly input: RecordPaymentInput;
+  readonly plan: BookingPlan;
+  readonly allocation: PaymentAllocationLine[];
+}
+
 /**
- * The logic of `invoice.record_payment`: checks the invoice, splits the amount over its lines, plans the booking, refuses a
- * submitted VAT period, stores the draft entry and the payment. Shared with commands that record a payment from elsewhere
- * (a bank transaction).
+ * The first half of `invoice.record_payment`: checks the invoice, splits the amount over its lines and plans the booking (posting policy,
+ * nothing stored, no check of the VAT period). Commands that book a payment for a reason of their own (a settlement on a bank transaction)
+ * look at the plan before they store it.
  */
-export async function recordInvoicePayment(context: HandlerContext, countries: CountryRegistry, input: RecordPaymentInput) {
+export async function planInvoicePayment(context: HandlerContext, countries: CountryRegistry, input: RecordPaymentInput): Promise<InvoicePaymentPlan> {
   const document = await requireDocument(context, input.id, { forUpdate: true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Payments are recorded on invoices.');
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'Issue the invoice first; a draft cannot be paid.');
@@ -148,18 +156,19 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
     },
     input.bankAccountId,
   );
-  await assertPaymentPeriodOpen(context, countries, plan.result.lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate])));
+  return { document, input, plan, allocation };
+}
 
-  const entry = await context.tx.get(LEDGER_STORE).createDraft({
-    entryDate: plan.result.entryDate,
-    description: plan.result.description,
-    sourceType: 'document',
-    sourceId: document.id,
-    lines: plan.result.lines.map((line) => ({ ...line, documentId: document.id })),
-  });
+/** The tax points of a plan: the dates its VAT period is checked for. */
+export const taxPointsOf = (lines: ReadonlyArray<{ readonly tax?: { readonly pointDate?: string | undefined } | undefined }>): string[] =>
+  lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate]));
+
+/** The second half: stores the payment row of a planned payment, pointing at the draft entry that holds its lines (the lines carry the document id). */
+export async function storeInvoicePayment(context: HandlerContext, planned: InvoicePaymentPlan, entryId: string) {
+  const { document, input, plan, allocation } = planned;
   const payment = await context.tx.get(DOCUMENT_STORE).addPayment({
     documentId: document.id,
-    journalEntryId: entry.id,
+    journalEntryId: entryId,
     paymentDate: input.paymentDate,
     amount: input.amount,
     role: input.account,
@@ -169,9 +178,27 @@ export async function recordInvoicePayment(context: HandlerContext, countries: C
   return {
     document: await toDocumentOutput(context, await requireDocument(context, document.id)),
     payment: paymentOutput.parse(payment),
-    entry: entryOutput.parse(entry),
     warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })),
   };
+}
+
+/**
+ * The logic of `invoice.record_payment`: plans the payment, refuses a submitted VAT period, stores the draft entry and the payment. Shared with
+ * commands that record a payment from elsewhere (a bank transaction).
+ */
+export async function recordInvoicePayment(context: HandlerContext, countries: CountryRegistry, input: RecordPaymentInput) {
+  const planned = await planInvoicePayment(context, countries, input);
+  const { document, plan } = planned;
+  await assertPaymentPeriodOpen(context, countries, taxPointsOf(plan.result.lines));
+  const entry = await context.tx.get(LEDGER_STORE).createDraft({
+    entryDate: plan.result.entryDate,
+    description: plan.result.description,
+    sourceType: 'document',
+    sourceId: document.id,
+    lines: plan.result.lines.map((line) => ({ ...line, documentId: document.id })),
+  });
+  const stored = await storeInvoicePayment(context, planned, entry.id);
+  return { ...stored, entry: entryOutput.parse(entry) };
 }
 
 export interface RecordRefundInput {

@@ -11,9 +11,9 @@
  * frees the transaction again; `unmatch` removes only the link and leaves the entry.
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { CONTACT_STORE, DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, recordInvoicePayment, recordInvoiceRefund } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
 import { LEDGER_STORE, entryOutput, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
-import { RECEIPT_STORE, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
+import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { BankError } from './repository.js';
 import { deriveState } from './state.js';
@@ -136,6 +136,106 @@ function assertActive(account: BankAccount): void {
   if (!account.active) throw new BankError('bank_account_inactive', `The bank account "${account.name}" is deactivated. Activate it again with bank_account.update.`);
 }
 
+type BookingSpec = z.output<typeof bookingSpecSchema>;
+
+/** A movement worked out but not stored: the lines of its entry. */
+interface PlannedMovement {
+  readonly entryDate: string;
+  readonly description: string;
+  readonly lines: JournalLine[];
+  readonly warnings: Array<{ code: string; lineIndex: number; message: string }>;
+}
+
+/**
+ * The planning of a movement without a document (`bank_transaction.book`, and a part of a settlement): what a booking of the given kind
+ * makes of `amount` (signed like the transaction: a debit is negative) on the bank account of the transaction, on the payment date.
+ * Nothing is stored. `counterAccountId` names the other side of a transfer to another transaction; the other kinds find theirs.
+ */
+async function planMovement(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  subject: { readonly transaction: BankTransactionRecord; readonly bankAccount: BankAccount },
+  booking: BookingSpec,
+  amount: number,
+  paymentDate: string,
+  counterAccountId?: string,
+  inSettlement = false,
+): Promise<PlannedMovement> {
+  const { transaction, bankAccount } = subject;
+  const currency = bankAccount.currency;
+  const description = booking.description ?? describe(transaction);
+
+  if (booking.kind === 'category') {
+    const lines: BookingLine[] = booking.lines;
+    const plan = await planBooking(
+      context,
+      countries,
+      {
+        kind: amount < 0 ? 'expense_paid' : 'income_received',
+        paymentDate,
+        supplyDate: booking.supplyDate,
+        invoiceDate: booking.invoiceDate,
+        paymentRole: 'bank',
+        currency,
+        description,
+        lines,
+      },
+      bankAccount.id,
+    );
+    const moved = sumOn(plan.result.lines, bankAccount.ledgerAccountId);
+    if (moved !== amount) {
+      throw new BankError(
+        'amount_mismatch',
+        `The lines come to ${formatMinor(moved, currency)} on the bank account, but ${formatMinor(amount, transaction.currency)} ${inSettlement ? 'is the amount of this part' : 'of the transaction is left'}: ` +
+          'the gross amount of the lines (net plus tax, for a purchase with reverse charge the net amount) must equal it, with the sign of the amount.',
+      );
+    }
+    return { entryDate: plan.result.entryDate, description: plan.result.description, lines: [...plan.result.lines], warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })) };
+  }
+
+  if (booking.kind === 'tax_office') {
+    const absolute = Math.abs(amount);
+    const vat = booking.vatAmount ?? absolute;
+    if (vat > absolute) {
+      throw new BankError(
+        'amount_mismatch',
+        `The VAT part of ${formatMinor(vat, transaction.currency)} is more than the ${formatMinor(absolute, transaction.currency)} ${inSettlement ? 'of this part' : 'that is left of the transaction'}; it must be between 0 and that amount.`,
+      );
+    }
+    const sign = amount < 0 ? -1 : 1;
+    const lines: JournalLine[] = [{ accountId: bankAccount.ledgerAccountId, amount, currency }];
+    if (vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'vat_payable'), amount: -sign * vat, currency });
+    if (absolute - vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'private'), amount: -sign * (absolute - vat), currency });
+    return { entryDate: paymentDate, description, lines, warnings: [] };
+  }
+
+  // The plain entries: the bank account against another money account, no tax lines.
+  let counter = counterAccountId;
+  if (counter === undefined) {
+    if (booking.kind === 'private') {
+      counter = await mustHaveSystemAccount(context, 'private');
+    } else if (booking.to === 'cash') {
+      counter = await mustHaveSystemAccount(context, 'cash');
+    } else if ('bankAccountId' in booking.to) {
+      if (booking.to.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'A transfer goes to another bank account, not to the one of the transaction.');
+      const target = await requireBankAccount(context, booking.to.bankAccountId);
+      assertActive(target);
+      counter = target.ledgerAccountId;
+    } else {
+      throw new BankError('transfer_invalid', 'A transfer to another transaction takes both transactions in full; it is not part of a settlement.');
+    }
+  }
+  return {
+    entryDate: paymentDate,
+    description,
+    lines: [
+      { accountId: bankAccount.ledgerAccountId, amount, currency },
+      { accountId: counter, amount: -amount, currency },
+    ],
+    warnings: [],
+  };
+}
+
 const matchTarget = z.union([
   z.object({ invoiceId: id, refund: z.literal(true), amount: positive.optional().describe('Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice).') }).strict(),
   z.object({
@@ -156,7 +256,7 @@ const transferTarget = z.union([
   z.literal('cash'),
 ]);
 
-const bookingSpec = z.discriminatedUnion('kind', [
+const bookingSpecSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('category'),
     lines: z
@@ -175,6 +275,23 @@ const bookingSpec = z.discriminatedUnion('kind', [
     vatAmount: z.int().min(0).optional().describe('The part of the transaction that is VAT, positive, in minor units; default: all that is left of the transaction.'),
     description: z.string().min(1).max(500).optional(),
   }),
+]);
+
+const settlePart = z.union([
+  z
+    .object({
+      invoiceId: id,
+      amount: positive.optional().describe('Minor units, as received; default: what is open on the invoice.'),
+      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for an invoice imported from another system.'),
+    })
+    .strict(),
+  z.object({ receiptId: id, rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt imported from another system.') }).strict(),
+  z
+    .object({
+      booking: bookingSpecSchema,
+      amount: z.int().refine((value) => value !== 0, 'The amount of a movement is not 0.').describe('Minor units, signed like a bank transaction: money out (a fee, an expense) is negative, money in positive. Its own direction, whatever the direction of the transaction.'),
+    })
+    .strict(),
 ]);
 
 export function registerBankMatchingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -320,7 +437,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Under the net method the VAT part is neither income nor expense (sources in docs/spikes/0030-tax-advisor-research-notes.md); under the gross method this is not yet reflected in any profit report. One transfer that covers other taxes as well goes to the private account in the rest. Not reviewed by a tax advisor (Q-51). ' +
         'The default description is the counterparty name and the remittance, shortened. A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write. ' +
         'Undo with journal.draft.discard or journal.reverse. ' + THIRD_PARTY,
-      input: z.object({ id, booking: bookingSpec, paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
+      input: z.object({ id, booking: bookingSpecSchema, paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
       output: z.object({
         transaction: transactionOutput,
         entry: entryOutput,
@@ -340,97 +457,118 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         assertActive(bankAccount);
         const ledger = context.tx.get(LEDGER_STORE);
 
-        if (booking.kind === 'category') {
-          const lines: BookingLine[] = booking.lines;
-          const plan = await planBooking(
-            context,
-            countries,
-            {
-              kind: transaction.amount < 0 ? 'expense_paid' : 'income_received',
-              paymentDate,
-              supplyDate: booking.supplyDate,
-              invoiceDate: booking.invoiceDate,
-              paymentRole: 'bank',
-              currency: bankAccount.currency,
-              description: booking.description ?? describe(transaction),
-              lines,
-            },
-            bankAccount.id,
+        if (booking.kind !== 'transfer' || typeof booking.to !== 'object' || !('transactionId' in booking.to)) {
+          const planned = await planMovement(context, countries, open, booking, remaining, paymentDate);
+          await periodOpen(context, countries, planned.entryDate, planned.lines);
+          const entry: JournalEntry = await ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
+          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: planned.warnings };
+        }
+
+        // A transfer to another transaction: both are linked to the one entry.
+        const other = await openTransactionOf(context, booking.to.transactionId);
+        if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
+        if (other.remaining !== -remaining) {
+          throw new BankError(
+            'transfer_invalid',
+            `The other transaction has ${formatMinor(other.remaining, other.transaction.currency)} still open, which is not the opposite of the ${formatMinor(remaining, transaction.currency)} of this one.`,
           );
-          const moved = sumOn(plan.result.lines, bankAccount.ledgerAccountId);
-          if (moved !== remaining) {
-            throw new BankError(
-              'amount_mismatch',
-              `The lines come to ${formatMinor(moved, bankAccount.currency)} on the bank account, but ${formatMinor(remaining, transaction.currency)} of the transaction is left: ` +
-                'the gross amount of the lines (net plus tax, for a purchase with reverse charge the net amount) must equal it, with the sign of the transaction.',
-            );
-          }
-          await periodOpen(context, countries, plan.result.entryDate, plan.result.lines);
-          const entry = await ledger.createDraft({ entryDate: plan.result.entryDate, description: plan.result.description, sourceType: 'manual', lines: plan.result.lines });
-          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })) };
         }
-
-        if (booking.kind === 'tax_office') {
-          const absolute = Math.abs(remaining);
-          const vat = booking.vatAmount ?? absolute;
-          if (vat > absolute) {
-            throw new BankError(
-              'amount_mismatch',
-              `The VAT part of ${formatMinor(vat, transaction.currency)} is more than the ${formatMinor(absolute, transaction.currency)} that is left of the transaction; it must be between 0 and that amount.`,
-            );
-          }
-          const currency = bankAccount.currency;
-          const sign = remaining < 0 ? -1 : 1;
-          const lines: JournalLine[] = [{ accountId: bankAccount.ledgerAccountId, amount: remaining, currency }];
-          if (vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'vat_payable'), amount: -sign * vat, currency });
-          if (absolute - vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'private'), amount: -sign * (absolute - vat), currency });
-          await periodOpen(context, countries, paymentDate, lines);
-          const entry: JournalEntry = await ledger.createDraft({ entryDate: paymentDate, description: booking.description ?? describe(transaction), sourceType: 'manual', lines });
-          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: [] };
+        if (other.transaction.amount !== other.remaining) {
+          throw new BankError('transfer_invalid', 'The other transaction is partly linked already; a transfer takes both transactions in full.');
         }
-
-        // The plain entries: the bank account against another money account, no tax lines.
-        let counterAccountId: string;
-        let other: OpenTransaction | undefined;
-        if (booking.kind === 'private') {
-          counterAccountId = await mustHaveSystemAccount(context, 'private');
-        } else if (booking.to === 'cash') {
-          counterAccountId = await mustHaveSystemAccount(context, 'cash');
-        } else if ('bankAccountId' in booking.to) {
-          if (booking.to.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'A transfer goes to another bank account, not to the one of the transaction.');
-          const target = await requireBankAccount(context, booking.to.bankAccountId);
-          assertActive(target);
-          counterAccountId = target.ledgerAccountId;
-        } else {
-          other = await openTransactionOf(context, booking.to.transactionId);
-          if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
-          if (other.remaining !== -remaining) {
-            throw new BankError(
-              'transfer_invalid',
-              `The other transaction has ${formatMinor(other.remaining, other.transaction.currency)} still open, which is not the opposite of the ${formatMinor(remaining, transaction.currency)} of this one.`,
-            );
-          }
-          if (other.transaction.amount !== other.remaining) {
-            throw new BankError('transfer_invalid', 'The other transaction is partly linked already; a transfer takes both transactions in full.');
-          }
-          assertActive(other.bankAccount);
-          counterAccountId = other.bankAccount.ledgerAccountId;
-        }
-        const currency = bankAccount.currency;
-        const lines: JournalLine[] = [
-          { accountId: bankAccount.ledgerAccountId, amount: remaining, currency },
-          { accountId: counterAccountId, amount: -remaining, currency },
-        ];
-        await periodOpen(context, countries, paymentDate, lines);
-        const description = booking.description ?? describe(transaction);
-        const entry: JournalEntry = await ledger.createDraft({ entryDate: paymentDate, description, sourceType: 'manual', lines });
+        assertActive(other.bankAccount);
+        const planned = await planMovement(context, countries, open, booking, remaining, paymentDate, other.bankAccount.ledgerAccountId);
+        await periodOpen(context, countries, planned.entryDate, planned.lines);
+        const entry: JournalEntry = await ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
         await repo(context).insertMatch({ transactionId: transaction.id, entryId: entry.id, amount: remaining });
-        let otherView: z.output<typeof transactionOutput> | null = null;
-        if (other !== undefined) {
-          await repo(context).insertMatch({ transactionId: other.transaction.id, entryId: entry.id, amount: other.remaining });
-          otherView = await viewOf(context, other.transaction);
+        await repo(context).insertMatch({ transactionId: other.transaction.id, entryId: entry.id, amount: other.remaining });
+        return { transaction: await viewOf(context, transaction), entry: entryOutput.parse(entry), otherTransaction: await viewOf(context, other.transaction), warnings: [] };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.settle',
+      description:
+        'Explain one bank transaction by several parts, which may go in both directions, as ONE draft journal entry linked by ONE link (ADR-0025): ' +
+        'an invoice paid in full while the payer kept back a fee, an invoice set off against an expense receipt, several invoices paid in one sum, a fee deducted without a document. ' +
+        'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId} a ready, unbooked receipt, booked whole, as receipt.book; ' +
+        '{booking, amount} a movement without a document, shaped like the booking of bank_transaction.book (category, private, transfer to cash or to a bank account, tax_office), with its own signed amount (money out is negative). ' +
+        'Each part is booked as if it had been paid alone on the payment date on the bank account of the transaction (gross, with its tax); only the bank account shows the difference. ' +
+        'What all parts move on the bank account together must have the direction of the transaction and must not exceed what is left of it; a single part may go the other way. A document appears once. ' +
+        'The payment date defaults to the booking date of the transaction. A tax point or entry date in a submitted VAT period is refused. ' +
+        'The entry is a DRAFT: post it with journal.post (every payment and receipt of it follows), discard it with journal.draft.discard or reverse it with journal.reverse (every part is undone together). ' +
+        'Needs ledger:write and receipts:write beside bank:write. ' + THIRD_PARTY,
+      input: z.object({ id, parts: z.array(settlePart).min(2).max(100), paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
+      output: z.object({ transaction: transactionOutput, entry: entryOutput, warnings: warningOutput }),
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => {
+        requireScopes(context, ['ledger:write', 'receipts:write'], 'settling a transaction against invoices, receipts and bookings');
+        const open = await openTransactionOf(context, input.id);
+        const { transaction, bankAccount } = open;
+        const paymentDate = input.paymentDate ?? transaction.bookingDate;
+        assertActive(bankAccount);
+
+        const seen = new Set<string>();
+        for (const part of input.parts) {
+          const key = 'invoiceId' in part ? part.invoiceId : 'receiptId' in part ? part.receiptId : undefined;
+          if (key === undefined) continue;
+          if (seen.has(key)) throw new BankError('duplicate_document', `The document ${key} is named twice; a document appears once in a settlement.`);
+          seen.add(key);
         }
-        return { transaction: await viewOf(context, transaction), entry: entryOutput.parse(entry), otherTransaction: otherView, warnings: [] };
+
+        // Plan every part on its own, as it is planned alone; nothing is stored before all parts and the sum are checked.
+        type Planned =
+          | { readonly kind: 'invoice'; readonly planned: Awaited<ReturnType<typeof planInvoicePayment>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
+          | { readonly kind: 'receipt'; readonly planned: Awaited<ReturnType<typeof planReceiptBooking>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
+          | { readonly kind: 'movement'; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] };
+        const plans: Planned[] = [];
+        let entryDate: string | undefined;
+        const noteDate = (date: string): void => {
+          if (entryDate !== undefined && entryDate !== date) throw new BankError('settlement_dates_differ', `The parts of a settlement are booked on one day; one part would be booked on ${date}, another on ${entryDate}.`);
+          entryDate = date;
+        };
+        for (const part of input.parts) {
+          if ('invoiceId' in part) {
+            const document = await context.tx.get(DOCUMENT_STORE).get(part.invoiceId);
+            if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${part.invoiceId}. List them with invoice.list.`);
+            const amount = part.amount ?? openAmountOf(document);
+            if (amount <= 0) throw new BankError('amount_mismatch', `Nothing is open on the invoice ${document.number ?? part.invoiceId}; give an amount or take it out of the settlement.`);
+            const planned = await planInvoicePayment(context, countries, { id: part.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+            noteDate(planned.plan.result.entryDate);
+            plans.push({ kind: 'invoice', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] });
+          } else if ('receiptId' in part) {
+            const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+            noteDate(planned.plan.result.entryDate);
+            plans.push({ kind: 'receipt', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] });
+          } else {
+            const movement = await planMovement(context, countries, open, part.booking, part.amount, paymentDate, undefined, true);
+            noteDate(movement.entryDate);
+            plans.push({ kind: 'movement', lines: movement.lines, warnings: movement.warnings });
+          }
+        }
+
+        const lines = plans.flatMap((plan) => plan.lines);
+        const moved = sumOn(lines, bankAccount.ledgerAccountId);
+        assertFits(moved, open, 'This settlement');
+        await periodOpen(context, countries, entryDate as string, lines);
+        const entry = await context.tx.get(LEDGER_STORE).createDraft({ entryDate: entryDate as string, description: describe(transaction), sourceType: 'manual', lines });
+
+        // The documents of the parts now point at the one entry; the lines already carry their ids.
+        for (const plan of plans) {
+          if (plan.kind === 'invoice') await storeInvoicePayment(context, plan.planned, entry.id);
+          else if (plan.kind === 'receipt') await attachReceiptBooking(context, countries, plan.planned, entry.id);
+        }
+        let offset = 0;
+        const warnings: Array<{ code: string; lineIndex: number; message: string }> = [];
+        for (const plan of plans) {
+          warnings.push(...plan.warnings.map((warning) => ({ ...warning, lineIndex: warning.lineIndex + offset })));
+          offset += plan.lines.length;
+        }
+        return { transaction: await linkAndShow(context, transaction, entry.id, moved), entry: entryOutput.parse(entry), warnings };
       },
     }),
   );
