@@ -35,6 +35,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0024](0024-import-in-the-web-app.md) | The import from another system in the web app, with a screen for the documents that fall out | Accepted |
 | [0025](0025-settlements-on-one-bank-transaction.md) | A settlement: one bank transaction for several documents, set off against each other, in one entry | Accepted |
 | [0026](0026-foreign-currency.md) | Documents in a foreign currency: two Euro amounts, one for VAT and one for the money that moved | Accepted |
+| [0027](0027-carry-over-into-the-first-marie-year.md) | The carry-over into the first year MARIE keeps: opening entries, the VAT of the old time, assets taken over | Proposed |
 
 ## Template
 
