@@ -18,6 +18,7 @@
  */
 import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, ReceiptHeader } from './plan.js';
+import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
 export const ACCOUNT_MAPPING_VERSION = 1;
@@ -635,7 +636,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     const reason = outcomes.get(key);
     if (reason !== undefined && reason !== null && REVIEW_REASONS.has(reason) && canBePlannedByDecision(withMapping, candidate, country)) reviewable.add(key);
   }
-  return { ...withMapping, exceptions: refineExceptions(plan.exceptions, outcomes, reviewable) };
+  return planSettlements({ ...withMapping, exceptions: refineExceptions(plan.exceptions, outcomes, reviewable) });
 }
 
 /**

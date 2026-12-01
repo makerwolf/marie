@@ -18,8 +18,9 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
-import { Refused, applyOpenReceipts } from './runner-open.js';
-import { applyOpenInvoices } from './runner-invoices.js';
+import { Refused, beginOpenReceipts } from './runner-open.js';
+import { beginOpenInvoices } from './runner-invoices.js';
+import { applySettlements } from './runner-settlements.js';
 import type { AppliedBank, AppliedSummary } from './report.js';
 import type { OpenYearCountry } from './account-mapping.js';
 
@@ -418,7 +419,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     log(`contacts: ${counts.contacts.created} created, ${counts.contacts.existing} already there`);
 
     // the receipts of open years: ordinary receipts, after the closed part, which they do not change
-    const open = await applyOpenReceipts(
+    const openReceiptsStage = await beginOpenReceipts(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
       {
@@ -434,11 +435,20 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
 
     // the issued invoices of open years: issued with their original PDF, paid the ordinary way, after the receipts
     const bankAccountOf = new Map([...bankOf].map(([checkAccountId, target]) => [checkAccountId, target.bankAccountId]));
-    const openInvoices = await applyOpenInvoices(
+    const openInvoicesStage = await beginOpenInvoices(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
       { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
     );
+
+    // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
+    const settlements = await applySettlements(
+      plan,
+      { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
+      { problems, bankAccountOf, receiptIds: await refsOf('voucher'), invoiceIds: await refsOf('invoice'), log },
+    );
+    const open = await openReceiptsStage.finish();
+    const openInvoices = await openInvoicesStage.finish();
 
     const summary: AppliedSummary = {
       status: 'completed',
@@ -453,6 +463,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
       ...(open !== undefined && { open }),
       ...(openInvoices !== undefined && { openInvoices }),
+      ...(settlements !== undefined && { settlements }),
       problems: problems.list(),
     };
     await call('import.finish_run', { id: runId, status: 'completed', counts: { ...summaryCounts(summary), ...options.runCounts } });
@@ -485,6 +496,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.bank !== undefined && { bank: summary.bank }),
     ...(summary.open !== undefined && { open: summary.open }),
     ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
+    ...(summary.settlements !== undefined && { settlements: summary.settlements }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

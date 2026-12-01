@@ -55,7 +55,9 @@ import { applyInvoiceMapping, buildInvoiceMappingTemplate, invoiceCombinations, 
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
-import { BANK_IBAN, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
+import { planSettlements } from './settlements.js';
+import { BANK_IBAN, FIXTURE_SECRETS, addSettlements, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
+import { samplePdf } from '@marie/files/testing';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
 const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-29', reviewedByTaxAdvisor: false };
@@ -1293,5 +1295,248 @@ describe('an invoice dated before the range of the country, paid in an open year
     expect(ordinary).toMatchObject({ status: 'rejected' });
     const byPayment = await call(env, 'invoice.record_payment', { id: made['id'], paymentDate: '2026-06-20', amount: 12000, account: 'bank', rateByPaymentDate: true });
     expect(byPayment['entry']).toMatchObject({ status: 'draft', entryDate: '2026-06-20' });
+  });
+});
+
+describe('settlements: one bank transaction explained by links of opposite sign (ADR-0025, section 5)', () => {
+  const settled = () => exportOf(addSettlements);
+  const receiptsOf = async (env: Env) => {
+    const listed = (await call(env, 'receipt.list', { limit: 200 }))['receipts'] as Array<Record<string, any>>;
+    return Promise.all(listed.map(async (receipt) => call(env, 'receipt.get', { id: receipt['id'] })));
+  };
+  const receiptNumbered = (receipts: ReadonlyArray<Record<string, any>>, number: string): Record<string, any> => receipts.find((receipt) => receipt['documentNumber'] === number) as Record<string, any>;
+  const transactionOf = async (env: Env, key: string): Promise<Record<string, any>> => {
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    return transactions.find((transaction) => transaction['bankReference'] === key) as Record<string, any>;
+  };
+  /** Counts the commands that are run, and refuses `settle` when `refuseSettle` is set. */
+  const spy = (options: { refuseSettle?: boolean } = {}) => {
+    const names: string[] = [];
+    const matched: string[] = [];
+    return {
+      names,
+      matched,
+      wrap: (name: string, input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+        names.push(name);
+        if (name === 'bank_transaction.match') matched.push(String((input as { id: string }).id));
+        if (name === 'bank_transaction.settle' && options.refuseSettle === true) return Promise.resolve({ status: 'rejected', code: 'wrong_direction', reason: 'refused for the test' } as unknown as ExecutionResult);
+        return run();
+      },
+    };
+  };
+
+  it('plans the settlement of the export, marks the payments of its documents, and flags the one that cannot be applied', () => {
+    const plan = planOf(settled());
+    expect(plan.settlements.map((settlement) => [settlement.transactionId, settlement.year, settlement.status, settlement.paymentDate, settlement.amount])).toEqual([
+      ['501', 2026, 'planned', '2026-08-12', 2400],
+      ['502', 2026, 'part_not_planned', null, 8400],
+    ]);
+    expect(plan.settlements[0]?.parts.map((part) => [part.kind, part.sourceId, part.amount, part.planned])).toEqual([['invoice', '8101', 12000, true], ['receipt', '7101', 9600, true]]);
+    expect(plan.settlements[1]?.parts.map((part) => [part.kind, part.sourceId, part.planned])).toEqual([['invoice', '8102', true], ['receipt', '7103', true], ['receipt', '7102', false]]);
+    const marked = [
+      ...plan.openReceipts.flatMap((receipt) => receipt.payments.map((payment) => `r${receipt.sourceId}:${payment.settlement}`)),
+      ...plan.openInvoices.flatMap((invoice) => invoice.payments.map((payment) => `i${invoice.sourceId}:${payment.settlement}`)),
+    ].filter((entry) => !entry.endsWith(':undefined'));
+    expect(marked.sort()).toEqual(['i8101:501', 'i8102:502', 'r7101:501', 'r7103:502']);
+    // the planned payments that stay unbooked are counted
+    expect(plan.problems.filter((problem) => problem.reason === 'open_settlement_part_not_planned')).toEqual([{ reason: 'open_settlement_part_not_planned', kind: 'payment', count: 2 }]);
+    expect(plan.problems.filter((problem) => problem.reason === 'open_settlement_dates_differ')).toEqual([]);
+    // planning it again changes nothing
+    expect(planSettlements(plan)).toEqual(plan);
+  });
+
+  it('is no settlement when the links have one sign, do not add up, or the transaction is in a closed year; and none without a bank mapping', () => {
+    const plan = planOf(
+      exportOf((b) => {
+        addSettlements(b);
+        // one sign: two vouchers on one transaction that is as large as both
+        b.transaction(511, 201, '2026-09-01', { amount: -19200 });
+        b.voucher({ id: 7111, date: '2026-08-30', positions: [{ account: 101, rate: 20, net: 8000 }], file: samplePdf('s7111') });
+        b.voucher({ id: 7112, date: '2026-08-30', positions: [{ account: 101, rate: 20, net: 8000 }], file: samplePdf('s7112') });
+        b.link({ object: 'Voucher', documentId: 7111, transaction: 511, amount: 9600, date: '2026-09-01' });
+        b.link({ object: 'Voucher', documentId: 7112, transaction: 511, amount: 9600, date: '2026-09-01' });
+        // opposite signs that do not add up to the transaction
+        b.transaction(512, 201, '2026-09-02', { amount: 2500 });
+        b.invoice({ id: 8111, date: '2026-08-01', number: 'RE-2026-0111', positions: [{ rate: 20, net: 10000 }] });
+        b.voucher({ id: 7113, date: '2026-08-30', positions: [{ account: 101, rate: 20, net: 8000 }], file: samplePdf('s7113') });
+        b.link({ object: 'Invoice', documentId: 8111, transaction: 512, amount: 12000, date: '2026-09-02' });
+        b.link({ object: 'Voucher', documentId: 7113, transaction: 512, amount: 9600, date: '2026-09-02' });
+        // a closed year
+        b.transaction(513, 201, '2025-09-02', { amount: 2400 });
+        b.invoice({ id: 8112, date: '2025-08-01', number: 'RE-2025-0112', positions: [{ rate: 20, net: 10000 }] });
+        b.voucher({ id: 7114, date: '2025-08-30', positions: [{ account: 101, rate: 20, net: 8000 }], file: samplePdf('s7114') });
+        b.link({ object: 'Invoice', documentId: 8112, transaction: 513, amount: 12000, date: '2025-09-02' });
+        b.link({ object: 'Voucher', documentId: 7114, transaction: 513, amount: 9600, date: '2025-09-02' });
+      }),
+    );
+    expect(plan.settlementGroups.map((group) => group.transactionId)).toEqual(['501', '502']);
+    expect(plan.settlements.map((settlement) => settlement.transactionId)).toEqual(['501', '502']);
+    // the payments that are not part of a settlement are planned as before, unmarked
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7113')?.payments[0]?.settlement).toBeUndefined();
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7111')?.payments[0]?.settlement).toBeUndefined();
+    // without a bank mapping the group is seen, but nothing is a settlement
+    const exported = settled();
+    const bare = buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29', contactChecks: toyContactChecks });
+    expect(bare.settlementGroups.map((group) => group.transactionId)).toEqual(['501', '502']);
+    expect(bare.settlements).toEqual([]);
+  });
+
+  it('applies the settlement with one bank_transaction.settle, never one payment at a time, and leaves the one that cannot be applied alone', async () => {
+    const env = await setup();
+    const exported = settled();
+    const commands = spy();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: commands.wrap }));
+    expect(applied.status).toBe('completed');
+    expect(commands.names.filter((name) => name === 'bank_transaction.settle')).toHaveLength(1);
+    const t502 = await transactionOf(env, 'sevdesk:502');
+    expect(commands.matched).not.toContain((await transactionOf(env, 'sevdesk:501'))['id']);
+    expect(commands.matched).not.toContain(t502['id']);
+    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
+
+    const invoices = await invoicesOf(env);
+    const receipts = await receiptsOf(env);
+    const invoice = byNumber(invoices, 'RE-2026-0101');
+    expect(invoice).toMatchObject({ status: 'paid', paidAmount: 12000, openAmount: 0 });
+    expect(invoice['payments']).toEqual([expect.objectContaining({ paymentDate: '2026-08-12', amount: 12000, state: 'posted' })]);
+    const receipt = receiptNumbered(receipts, 'RN-7101');
+    expect(receipt).toMatchObject({ status: 'booked' });
+    // one entry for both, posted, dated the payment date; the bank account moves the difference
+    expect(receipt['journalEntryId']).toBe(invoice['payments'][0].journalEntryId);
+    const entry = await call(env, 'journal.get', { id: receipt['journalEntryId'] });
+    expect(entry).toMatchObject({ status: 'posted', entryDate: '2026-08-12' });
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    expect(entry['lines'].filter((line: any) => line.accountId === bank['ledgerAccountId']).reduce((sum: number, line: any) => sum + line.amount, 0)).toBe(2400);
+    expect(await transactionOf(env, 'sevdesk:501')).toMatchObject({ state: 'matched', links: [expect.objectContaining({ amount: 2400, entryStatus: 'posted' })] });
+
+    // the other one: nothing is booked, not even the documents that are planned; they stay as far as they got
+    expect(t502['state']).toBe('open');
+    expect(t502['links']).toEqual([]);
+    expect(byNumber(invoices, 'RE-2026-0102')).toMatchObject({ status: 'issued', payments: [] });
+    expect(receiptNumbered(receipts, 'RN-7103')).toMatchObject({ status: 'ready', journalEntryId: null, entries: [] });
+    expect(problemsOf(applied, 'open_receipt_not_booked', 'receipt')).toBeGreaterThanOrEqual(1);
+    expect(problemsOf(applied, 'open_invoice_payment_not_booked', 'payment')).toBeGreaterThanOrEqual(1);
+    // what the open part says it did is what the documents are
+    expect(applied.open?.years[0]?.booked).toBe(receipts.filter((one) => one['status'] === 'booked').length);
+  });
+
+  it('counts the settlement as already there in a second run and writes nothing', async () => {
+    const env = await setup();
+    const exported = settled();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const before = await snapshot(env);
+    const entriesBefore = ((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length;
+    const commands = spy();
+    const second = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: commands.wrap }));
+    expect(second.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 1, skipped: 0, refused: {} }] });
+    expect(commands.names).not.toContain('bank_transaction.settle');
+    expect(await snapshot(env)).toEqual(before);
+    expect(((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length).toBe(entriesBefore);
+  });
+
+  it('applies it in a later run when the first could not (documents there, receipt ready, invoice unpaid): the end state is that of one clean run', async () => {
+    const clean = await setup();
+    const exported = settled();
+    await applyPlan(planOf(exported), portsOf(clean, exported));
+    const expected = await snapshot(clean);
+
+    const env = await setup();
+    const first = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: spy({ refuseSettle: true }).wrap }));
+    expect(first.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 0, refused: { 'rejected:wrong_direction': 1 } }] });
+    expect(problemsOf(first, 'rejected:wrong_direction', 'payment')).toBe(1);
+    expect(receiptNumbered(await receiptsOf(env), 'RN-7101')).toMatchObject({ status: 'ready', entries: [] });
+    expect(byNumber(await invoicesOf(env), 'RE-2026-0101')).toMatchObject({ status: 'issued', payments: [] });
+    expect((await transactionOf(env, 'sevdesk:501'))['state']).toBe('open');
+
+    const later = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(later.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
+    expect(await snapshot(env)).toEqual(expected);
+  });
+
+  it('posts the draft entry of an earlier run that was interrupted after the settlement was made', async () => {
+    const clean = await setup();
+    const exported = settled();
+    await applyPlan(planOf(exported), portsOf(clean, exported));
+    const expected = await snapshot(clean);
+
+    const env = await setup();
+    let afterSettle = false;
+    const interrupt = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+      if (name === 'journal.post' && afterSettle) return Promise.reject(new Error('interrupted'));
+      if (name === 'bank_transaction.settle') afterSettle = true;
+      return run();
+    };
+    await expect(applyPlan(planOf(exported), portsOf(env, exported, { wrap: interrupt }))).rejects.toThrow('interrupted');
+    expect(byNumber(await invoicesOf(env), 'RE-2026-0101')['payments']).toEqual([expect.objectContaining({ state: 'draft' })]);
+    const commands = spy();
+    const resumed = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: commands.wrap }));
+    expect(commands.names).not.toContain('bank_transaction.settle');
+    expect(resumed.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
+    expect(await snapshot(env)).toEqual(expected);
+  });
+
+  describe('is skipped and counted, not forced, when a document was dealt with some other way meanwhile', () => {
+    it('a receipt that was booked', async () => {
+      const env = await setup({ cashAccount: true });
+      const exported = settled();
+      await applyPlan(planOf(exported), portsOf(env, exported, { wrap: spy({ refuseSettle: true }).wrap }));
+      const receipt = receiptNumbered(await receiptsOf(env), 'RN-7101');
+      await call(env, 'receipt.book', { id: receipt['id'], paymentDate: '2026-08-12', paymentAccount: 'cash' });
+      const commands = spy();
+      const later = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: commands.wrap }));
+      expect(commands.names).not.toContain('bank_transaction.settle');
+      expect(later.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 1, refused: {} }] });
+      expect(byNumber(await invoicesOf(env), 'RE-2026-0101')).toMatchObject({ status: 'issued', payments: [] });
+    });
+
+    it('an invoice that was paid', async () => {
+      const env = await setup({ cashAccount: true });
+      const exported = settled();
+      await applyPlan(planOf(exported), portsOf(env, exported, { wrap: spy({ refuseSettle: true }).wrap }));
+      const invoice = byNumber(await invoicesOf(env), 'RE-2026-0101');
+      const recorded = await call(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-08-13', amount: 12000, account: 'cash' });
+      await call(env, 'journal.post', { id: recorded['entry'].id });
+      const commands = spy();
+      const later = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: commands.wrap }));
+      expect(commands.names).not.toContain('bank_transaction.settle');
+      expect(later.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 1, refused: {} }] });
+      expect(receiptNumbered(await receiptsOf(env), 'RN-7101')).toMatchObject({ status: 'ready', entries: [] });
+    });
+  });
+
+  it('discards the draft and does not apply the settlement when the entry would move another amount on the bank account', async () => {
+    const env = await setup();
+    const exported = settled();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, {
+      wrap: async (name, _input, run) => {
+        const result = await run();
+        if (name !== 'bank_transaction.settle' || result.status !== 'executed') return result;
+        const output = structuredClone(result.output) as { entry: { lines: Array<{ amount: number }> } };
+        output.entry.lines = output.entry.lines.map((line) => (line.amount === 12000 ? { ...line, amount: 12100 } : line));
+        return { ...result, output } as ExecutionResult;
+      },
+    }));
+    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 1, refused: {} }] });
+    expect(problemsOf(applied, 'open_settlement_amount_differs', 'payment')).toBe(1);
+    expect(byNumber(await invoicesOf(env), 'RE-2026-0101')).toMatchObject({ status: 'issued', payments: [] });
+    expect(receiptNumbered(await receiptsOf(env), 'RN-7101')).toMatchObject({ status: 'ready', entries: [] });
+    expect((await transactionOf(env, 'sevdesk:501'))['state']).toBe('open');
+  });
+
+  it('is said in the dry run and in the applied report with counts and codes only', async () => {
+    const env = await setup();
+    const exported = settled();
+    const plan = planOf(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    const dry = formatReport(buildReport(plan, 'dry_run'));
+    const real = formatReport(buildReport(plan, 'applied', applied));
+    expect(dry).toContain('settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
+    expect(dry).toContain('2026: 1 planned, 1 not applied because a document is not planned, 0 not applied because the payments are dated on several days');
+    expect(real).toContain('2026: 1 applied, 0 already there, 0 skipped; refused: none');
+    expect(real).toContain('open_settlement_part_not_planned [flagged] payment: 2');
+    const [run] = (await call(env, 'import.list_runs', {}))['runs'];
+    expect(run.counts.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
+    const everything = [dry, real, JSON.stringify(buildReport(plan, 'applied', applied)), JSON.stringify(run.counts)].join('\n');
+    for (const secret of [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'RE-2026', 'Corge', 'Zzyzx', 'sevdesk:50']) expect(everything, secret).not.toContain(secret);
   });
 });
