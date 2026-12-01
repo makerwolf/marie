@@ -215,7 +215,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   while booking a receipt in a foreign currency.
 - Opening balances (ADR-0027, slice 1): no entry in the command palette;
   `opening.set_balance` has no version check (a second person's change is
-  overwritten); not tried with a real import and statement yet.
+  overwritten); not tried with a real import and statement yet. VAT of the
+  old time (slice 2): no e2e test with a carry-over date (the harness cannot
+  make a completed import run); the overview shows no hint when a period
+  before the carry-over date has no amount.
 
 ## Waiting for the owner
 

@@ -171,7 +171,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   codes. Open: the real run, carry-over into the first MARIE year (assets, last
   VAT period; decided in
   [ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md); opening balances of
-  bank accounts and the cash box built 2026-12-01, with a page in the settings)
+  bank accounts and the cash box, and the VAT of the old time by period, built
+  2026-12-01 with a page in the settings; open: the asset register and assets
+  taken over)
 - **Decided 2026-11-29:** years come in closed or open by the person's
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
