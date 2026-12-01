@@ -106,7 +106,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   runs: they pressed Enter in a combobox before its options had loaded, and
   the combobox dropped the typed text. Since 2026-12-01 Enter chooses only an
   option that is shown (the list says "Wird geladen …" meanwhile), and a test
-  waits for the option before Enter, as a person would.
+  waits for the option before Enter, as a person would. The receipts test
+  also waits for its row in the list before it tabs there (2026-12-02).
 - Database tests timed out on a busy machine because every DROP DATABASE
   waits for an immediate checkpoint of the whole cluster. The test databases
   of a vitest run are now dropped once at its end
@@ -160,9 +161,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `deploy/marie backup` although a document that is left out exists in the
   sealed export only; where a person finds the token in the old system is
   not documented.
-- `e2e/receipts.spec.ts` "keyboard only: from the list to a booked receipt"
-  failed once in a full run (tabbing before the list was there) and passed
-  three times alone.
 - Tests under load (after the fix of 2026-12-01): the timeout of the test
   "is deleted only while its invoice is a draft" in
   `packages/db/src/estimates.db.test.ts` was not reproduced (at most 0.6 s
@@ -229,7 +227,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - `e2e/advance-final.spec.ts` "keyboard only: the kind by arrow keys ..."
   failed in one full run and in one of four runs of the spec (2026-12-02,
   branch `feat/asset-register`, which touches no invoice code); it passed
-  on `main`. Same pattern as the receipts keyboard test.
+  on `main`. Not looked into yet; possibly tabbing before an element is
+  rendered, as in the receipts test (fixed by waiting for the row).
 
 ## Waiting for the owner
 
