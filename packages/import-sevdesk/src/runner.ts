@@ -39,6 +39,8 @@ export interface RunnerOptions {
   readonly log?: (line: string) => void;
   /** SHA-256 of the manifest that sealed the export; recorded on the run. Omitted for an unsealed export. */
   readonly manifestSha256?: string | undefined;
+  /** Counts the caller adds to what is recorded on the run (for example how many decisions of each choice the plan carried). Counts only, never values of the source. */
+  readonly runCounts?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export class RunnerError extends Error {
@@ -453,14 +455,14 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(openInvoices !== undefined && { openInvoices }),
       problems: problems.list(),
     };
-    await call('import.finish_run', { id: runId, status: 'completed', counts: summaryCounts(summary) });
+    await call('import.finish_run', { id: runId, status: 'completed', counts: { ...summaryCounts(summary), ...options.runCounts } });
     return summary;
   } catch (error) {
     // best effort: the run is recorded as failed; a second run continues where this one stopped
     await call('import.finish_run', {
       id: runId,
       status: 'failed',
-      counts: { ...counts, filesStored, accountsArchived: archived, yearsClosed, problems: summaryProblems(problems) },
+      counts: { ...counts, filesStored, accountsArchived: archived, yearsClosed, problems: summaryProblems(problems), ...options.runCounts },
     }).catch(() => undefined);
     throw error;
   }

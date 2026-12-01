@@ -6,11 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CommandExecutor, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
 import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
-import { IMPORT_DRAFT_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { createCommandRegistry } from './commands.js';
 import { ImportDraftService } from './import-draft-service.js';
+import { ImportRunJob, type ImportRunJobOptions } from './import-run-job.js';
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
 export const TODAY = '2026-11-29';
@@ -66,6 +67,9 @@ export interface ImportDraftEnv {
   readonly work: string;
   readonly root: string;
   readonly service: ImportDraftService;
+  readonly job: ImportRunJob;
+  /** True while the unit of work of a command is open (between the start of its work and the commit). */
+  readonly transaction: { open: boolean };
   readonly repository: InMemoryImportDraftRepository;
   readonly audit: InMemoryAuditLog;
   readonly executor: CommandExecutor;
@@ -77,7 +81,7 @@ export interface ImportDraftEnv {
 }
 
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
-export async function importDraftEnv(options: { readonly configured?: boolean } = {}): Promise<ImportDraftEnv> {
+export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
   await mkdir(root, { recursive: true });
@@ -85,15 +89,33 @@ export async function importDraftEnv(options: { readonly configured?: boolean } 
   await writeExport(join(root, 'plain'), syntheticExport());
   await writeExport(join(root, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
   const service = new ImportDraftService({ root, today: () => TODAY });
-  const { registry } = createCommandRegistry(options.configured === false ? {} : { importDraft: service });
+  const job = new ImportRunJob({ importDraft: service, ...(options.apply !== undefined && { apply: options.apply }), ...(options.log !== undefined && { log: options.log }) });
+  const { registry } = createCommandRegistry(options.configured === false ? {} : { importDraft: service, importRun: job });
   const repository = new InMemoryImportDraftRepository();
   const audit = new InMemoryAuditLog();
   const pending = new InMemoryPendingActionStore();
+  const transaction = { open: false };
+  const imports = new InMemoryImportRepository();
   const unit: UnitOfWork = {
-    run: (_context, work) => work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository]]), newId: () => randomUUID(), actAs: () => undefined }),
+    run: async (_context, work) => {
+      const hooks = new CommitHookList();
+      transaction.open = true;
+      let result: Awaited<ReturnType<typeof work>>;
+      try {
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
+      } catch (error) {
+        transaction.open = false;
+        hooks.rolledBack();
+        throw error;
+      }
+      transaction.open = false;
+      hooks.committed();
+      return result;
+    },
   };
   const executor = new CommandExecutor({ registry, unitOfWork: unit });
   const scopes = new Set(registry.list().map((command) => command.scope));
+  job.attach(executor, scopes);
   const user: Actor = { type: 'user', id: 'tester', scopes };
   const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
   const attempt = (name: string, input: unknown = {}, actor: Actor = user) => executor.execute(name, input, context(actor));
@@ -101,6 +123,8 @@ export async function importDraftEnv(options: { readonly configured?: boolean } 
     work,
     root,
     service,
+    job,
+    transaction,
     repository,
     audit,
     executor,

@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { createCommandRegistry } from '../commands.js';
 import { ImportDraftService } from '../import-draft-service.js';
+import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
 import { createAgentLogin } from './agent-login.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
@@ -101,9 +102,11 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   if (schemaProblem !== undefined) throw new Error(schemaProblem);
 
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }) });
+  const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore]]);
   const executor = new CommandExecutor({ registry, unitOfWork });
+  importRun?.attach(executor, registry.list().map((command) => command.scope));
   const auth = new AuthService({
     db: options.db,
     countries,

@@ -50,7 +50,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice mapping on PostgreSQL', () =
     let out = '';
     let err = '';
     const code = await runImportCli(
-      ['--export-dir', dir, '--until', FROM, '--closed-through', '2025', '--bank-mapping', bankMappingFile, ...extra, '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user],
+      ['--export-dir', dir, '--until', FROM, '--closed-through', '2025', '--bank-mapping', bankMappingFile, ...extra, '--leave-out-undecided', '--database-url', t.appUrl, '--file-dir', join(work, 'files'), '--organization-id', org.id, '--user-id', org.user],
       { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-29' },
     );
     return { code, out, err };
