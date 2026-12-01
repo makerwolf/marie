@@ -269,24 +269,21 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   return { receipt, plan, input };
 }
 
-/** The second half of `receipt.book`: stores the draft entry, links it to the receipt and extends the retention. */
-export async function storeReceiptBooking(context: HandlerContext, countries: CountryRegistry, planned: ReceiptBookingPlan) {
+/**
+ * What follows once the entry that holds the lines of a planned booking is stored: the rates, the link of the receipt to the entry and
+ * the retention. The entry is the receipt's own (`storeReceiptBooking`) or one that several documents share (a settlement on a bank
+ * transaction); its lines must carry the id of the receipt.
+ */
+export async function attachReceiptBooking(context: HandlerContext, countries: CountryRegistry, planned: ReceiptBookingPlan, entryId: string) {
   const { receipt, plan, input } = planned;
   const repo = repository(context);
   const organization = await organizationOf(context);
-  const entry = await context.tx.get(LEDGER_STORE).createDraft({
-    entryDate: plan.result.entryDate,
-    description: plan.result.description,
-    sourceType: 'receipt',
-    sourceId: receipt.id,
-    lines: plan.result.lines.map((line) => ({ ...line, receiptId: receipt.id })),
-  });
   // The category lines come first and in the order of the receipt's lines.
   await repo.snapshotRates(
     receipt.id,
     receipt.lines.map((_line, index) => plan.result.lines[index]?.tax?.rateBp ?? 0),
   );
-  await repo.linkEntry(receipt.id, entry.id);
+  await repo.linkEntry(receipt.id, entryId);
 
   // Retention runs from the end of the year of the record: the later of the dates this receipt relates to.
   const dates = [input.paymentDate, receipt.issueDate, receipt.serviceDateTo].filter((date): date is string => date !== null);
@@ -295,9 +292,21 @@ export async function storeReceiptBooking(context: HandlerContext, countries: Co
 
   return {
     receipt: await toDetailOutput(context, await requireReceipt(context, receipt.id)),
-    entry: entryOutput.parse(entry),
     warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })),
   };
+}
+
+/** The second half of `receipt.book`: stores the draft entry, links it to the receipt and extends the retention. */
+export async function storeReceiptBooking(context: HandlerContext, countries: CountryRegistry, planned: ReceiptBookingPlan) {
+  const { receipt, plan } = planned;
+  const entry = await context.tx.get(LEDGER_STORE).createDraft({
+    entryDate: plan.result.entryDate,
+    description: plan.result.description,
+    sourceType: 'receipt',
+    sourceId: receipt.id,
+    lines: plan.result.lines.map((line) => ({ ...line, receiptId: receipt.id })),
+  });
+  return { ...(await attachReceiptBooking(context, countries, planned, entry.id)), entry: entryOutput.parse(entry) };
 }
 
 /** The logic of `receipt.book`: a draft entry for a ready receipt that was paid. Shared with the commands that book it for a bank transaction. */
