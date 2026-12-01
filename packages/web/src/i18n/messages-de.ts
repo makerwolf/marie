@@ -17,6 +17,7 @@ import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
 import { companyDe } from './messages-company-de';
+import { assetsDe } from './messages-assets-de';
 
 export const de = {
   ...receiptsDe,
@@ -31,6 +32,7 @@ export const de = {
   ...advanceDe,
   ...importDe,
   ...companyDe,
+  ...assetsDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
@@ -49,6 +51,7 @@ export const de = {
   'nav.receipts': 'Belege',
   'nav.approvals': 'Freigaben',
   'nav.journal': 'Journal',
+  'nav.assets': 'Anlagen',
   'nav.vat': 'Umsatzsteuer',
   'nav.settings': 'Einstellungen',
   'shell.skip': 'Zum Inhalt springen',

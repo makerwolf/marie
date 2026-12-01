@@ -4,6 +4,7 @@ import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { AssetFields, type AssetRules } from './AssetFields';
 import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -30,6 +31,14 @@ export interface AmountBlockProps {
   /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`, `override`): from saving, from the server's checks. */
   readonly errors: Readonly<Record<string, string>>;
   readonly warnings: Readonly<Record<string, string>>;
+  /** The asset choice per line (ADR-0028): the rules of the country, and what the choice needs from the receipt. Absent: no such control. */
+  readonly assets?: {
+    readonly rules: AssetRules;
+    readonly baseCurrency: string;
+    readonly creditNote: boolean;
+    /** The date put into service that a new asset starts with (the date of the receipt, as typed). */
+    readonly defaultInServiceDate: string;
+  } | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
 }
@@ -125,6 +134,7 @@ export function AmountBlock(props: AmountBlockProps) {
             onRate={(bp) => chooseRate(index, bp)}
             onRemove={() => props.onLines(lines.filter((_line, position) => position !== index))}
             currency={props.currency}
+            assets={props.assets}
           />
         ))}
       </ol>
@@ -241,6 +251,7 @@ function LineEditor({
   onRate,
   onRemove,
   currency,
+  assets,
 }: {
   index: number;
   line: LineForm;
@@ -261,6 +272,7 @@ function LineEditor({
   onRate: (bp: number) => void;
   onRemove: () => void;
   currency: string;
+  assets: AmountBlockProps['assets'];
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -405,6 +417,22 @@ function LineEditor({
             </button>
           ))}
         </div>
+      )}
+
+      {assets !== undefined && (!assets.creditNote || line.asset !== null) && (
+        <AssetFields
+          index={index}
+          line={line}
+          rules={assets.rules}
+          result={result}
+          sameCurrency={currency === assets.baseCurrency}
+          baseCurrency={assets.baseCurrency}
+          creditNote={assets.creditNote}
+          defaultInServiceDate={assets.defaultInServiceDate}
+          disabled={disabled}
+          error={error}
+          onChange={onChange}
+        />
       )}
 
       <p className={styles['result']} aria-live="polite" data-testid="line-result">

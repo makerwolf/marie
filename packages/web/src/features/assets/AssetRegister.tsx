@@ -1,0 +1,177 @@
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useId } from 'react';
+import type { CommandOutput } from '../../api/client';
+import { useCommandQuery, useSession } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { PageHeader } from '../../ui/PageHeader';
+import { useAssetClassName } from './assetModel';
+import styles from './Assets.module.css';
+
+export type RegisterAsset = CommandOutput<'asset.list'>['assets'][number];
+
+/** The years offered: the current one and the five before, and the year asked for if it lies outside. */
+export function yearChoices(selected: number, thisYear: number): number[] {
+  const years = Array.from({ length: 7 }, (_, index) => thisYear + 1 - index);
+  if (!years.includes(selected)) years.push(selected);
+  return years.sort((a, b) => b - a);
+}
+
+/** Name and address of the supplier as the register needs them: the name, and below it the address when there is one. */
+export function Supplier({ name, address }: { name: string | null; address: string | null }) {
+  if (name === null && address === null) return <span className="muted">–</span>;
+  return (
+    <div className={styles['supplier']}>
+      {name !== null && <span>{name}</span>}
+      {address !== null && <span className="muted">{address}</span>}
+    </div>
+  );
+}
+
+/** A draft or a void asset is marked; an active one needs no mark. */
+export function StateMark({ state }: { state: RegisterAsset['state'] }) {
+  const { t } = useI18n();
+  if (state === 'active') return null;
+  return <span className={`status ${state === 'void' ? 'status-r-rejected' : 'status-r-needs_review'}`}>{t(`assets.state.${state}`)}</span>;
+}
+
+/**
+ * The asset register of a year (ADR-0028, § 7 Abs 3 EStG): every asset with its acquisition, cost, supplier, useful life, the
+ * depreciation of the year and the remaining value at its end. The depreciation is the plan, not posted yet: it is marked so.
+ */
+export function AssetRegister({ year }: { year: number }) {
+  const i18n = useI18n();
+  const { t, money, date } = i18n;
+  const navigate = useNavigate();
+  const yearId = useId();
+  const { baseCurrency } = useSession().organization;
+  const className = useAssetClassName();
+  const list = useCommandQuery('asset.list', { year, includeDrafts: true }, { staleTime: 0 });
+  const go = (next: number): void => void navigate({ to: '/assets', search: { year: next } });
+  const years = yearChoices(year, new Date().getFullYear());
+  const assets = list.data?.assets ?? [];
+  const caption = t('assets.table.caption', { year: String(year) });
+
+  return (
+    <>
+      <PageHeader title={t('assets.title')} lead={t('assets.lead')} />
+      <div className={styles['toolbar']}>
+        <div className="cluster">
+          <button type="button" className="btn btn-sm" onClick={() => go(year - 1)} aria-label={t('assets.year.prev')}>
+            ‹
+          </button>
+          <div className="field">
+            <label htmlFor={yearId} className="visually-hidden">
+              {t('assets.year')}
+            </label>
+            <select id={yearId} className="select" value={year} onChange={(event) => go(Number(event.target.value))}>
+              {years.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => go(year + 1)} aria-label={t('assets.year.next')}>
+            ›
+          </button>
+        </div>
+      </div>
+      {list.isError && <ErrorNotice error={list.error} />}
+      {list.isPending && (
+        <p role="status" className="muted">
+          {t('common.loading')}
+        </p>
+      )}
+      {list.data !== undefined && (
+        <div className="stack">
+          <p className="hint" data-testid="assets-planned-note">
+            {t('assets.note.planned')}
+          </p>
+          {assets.length === 0 ? (
+            <p className="muted" data-testid="assets-empty">
+              {t('assets.empty', { year: String(year) })}
+            </p>
+          ) : (
+            <div className="table-wrap" role="region" tabIndex={0} aria-label={caption}>
+              <table className={styles['table']}>
+                <caption className="visually-hidden">{caption}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('assets.col.designation')}</th>
+                    <th scope="col">{t('assets.col.class')}</th>
+                    <th scope="col">{t('assets.col.acquired')}</th>
+                    <th scope="col">{t('assets.col.inService')}</th>
+                    <th scope="col">{t('assets.col.supplier')}</th>
+                    <th scope="col" className="num">
+                      {t('assets.col.cost')}
+                    </th>
+                    <th scope="col" className="num">
+                      {t('assets.col.life')}
+                    </th>
+                    <th scope="col" className="num">
+                      {t('assets.col.depreciation', { year: String(year) })}
+                    </th>
+                    <th scope="col" className="num">
+                      {t('assets.col.remaining', { year: String(year) })}
+                    </th>
+                    <th scope="col">{t('assets.col.links')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assets.map((asset) => (
+                    <tr key={asset.id} data-testid="asset-row">
+                      <th scope="row">
+                        <div className={styles['name']}>
+                          <Link to="/assets/$assetId" params={{ assetId: asset.id }}>
+                            {asset.designation}
+                          </Link>
+                          <StateMark state={asset.state} />
+                        </div>
+                      </th>
+                      <td>{className(asset.assetClass)}</td>
+                      <td>{date(asset.acquisitionDate)}</td>
+                      <td>{date(asset.inServiceDate)}</td>
+                      <td>
+                        <Supplier name={asset.supplierName} address={asset.supplierAddress} />
+                      </td>
+                      <td className="num">{money(asset.cost, baseCurrency)}</td>
+                      <td className="num">{t('assets.life.years', { years: asset.usefulLifeYears })}</td>
+                      <td className="num">
+                        {money(asset.depreciation, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+                      </td>
+                      <td className="num">{money(asset.remainingValue, baseCurrency)}</td>
+                      <td>
+                        <div className={styles['links']}>
+                          {asset.receiptId !== null && (
+                            <Link to="/receipts/$receiptId" params={{ receiptId: asset.receiptId }} className="btn btn-sm" aria-label={t('assets.receipt.openLabel', { designation: asset.designation })}>
+                              {t('assets.receipt.open')}
+                            </Link>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className={styles['sum']} data-testid="asset-totals">
+                    <th scope="row" colSpan={5}>
+                      {t('assets.totals')}
+                    </th>
+                    <td className="num">{money(list.data.totals.cost, baseCurrency)}</td>
+                    <td />
+                    <td className="num">
+                      {money(list.data.totals.depreciation, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+                    </td>
+                    <td className="num">{money(list.data.totals.remainingValue, baseCurrency)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

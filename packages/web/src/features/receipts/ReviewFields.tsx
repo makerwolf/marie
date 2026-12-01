@@ -111,6 +111,10 @@ export function ReviewFields({
   });
   const pending = debounced !== deriveText || derive.isFetching;
 
+  // The asset rules of the country: without them (a country with no asset rules answers with a refusal) no line offers the choice.
+  const assetClasses = useQuery({ ...commandQuery('asset.classes', {}, 10 * 60_000), retry: false });
+  const assetRules = assetClasses.data;
+
   const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === 'expense').map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })), [accountsQuery.data]);
 
@@ -138,6 +142,7 @@ export function ReviewFields({
       const built = toUpdateInput(receipt.id, form, derive.data, {
         currency,
         accountName: (id) => accounts.find((account) => account.id === id)?.name,
+        ...(assetRules !== undefined && { assetClasses: assetRules.classes }),
       });
       if ('problems' in built) {
         const translated: FieldErrors = {};
@@ -254,6 +259,11 @@ export function ReviewFields({
           currency={currency}
           disabled={readOnly}
           showMissing={showMissing}
+          assets={
+            assetRules === undefined
+              ? undefined
+              : { rules: assetRules, baseCurrency: session.organization.baseCurrency, creditNote: header.kind === 'credit_note', defaultInServiceDate: header.issueDate }
+          }
           errors={errors}
           warnings={warnings}
         />

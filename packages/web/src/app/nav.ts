@@ -10,8 +10,8 @@ import type { IconName } from '../ui/Icon';
 export type NavGroup = 'work' | 'records' | 'system';
 
 export interface NavItem {
-  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'journal' | 'vat' | 'contacts' | 'agents' | 'settings';
-  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/journal' | '/vat' | '/contacts' | '/agents' | '/settings';
+  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'journal' | 'assets' | 'vat' | 'contacts' | 'agents' | 'settings';
+  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/journal' | '/assets' | '/vat' | '/contacts' | '/agents' | '/settings';
   readonly label: MessageKey;
   readonly icon: IconName;
   readonly group: NavGroup;
@@ -31,6 +31,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
   { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', hiddenFor: ['accountant_readonly'] },
   { id: 'journal', to: '/journal', label: 'nav.journal', icon: 'journal', group: 'records', chord: 'j' },
+  { id: 'assets', to: '/assets', label: 'nav.assets', icon: 'assets', group: 'records', chord: 'n', scope: 'ledger:read' },
   { id: 'vat', to: '/vat', label: 'nav.vat', icon: 'vat', group: 'records', chord: 'v' },
   { id: 'contacts', to: '/contacts', label: 'nav.contacts', icon: 'contacts', group: 'records', chord: 'k' },
   { id: 'agents', to: '/agents', label: 'nav.agents', icon: 'agents', group: 'system', chord: 'c', hiddenFor: ['accountant_readonly'] },

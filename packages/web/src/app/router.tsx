@@ -20,6 +20,8 @@ import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type 
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
+import { AssetDetail } from '../features/assets/AssetDetail';
+import { AssetRegister } from '../features/assets/AssetRegister';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
@@ -371,6 +373,23 @@ const journalEntryRoute = createRoute({
     return <JournalDetail entryId={entryId} />;
   },
 });
+const assetsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'assets',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  component: function AssetsRoute() {
+    const { year } = assetsRoute.useSearch();
+    return <AssetRegister year={year ?? new Date().getFullYear()} />;
+  },
+});
+const assetRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'assets/$assetId',
+  component: function AssetRoute() {
+    const { assetId } = assetRoute.useParams();
+    return <AssetDetail assetId={assetId} />;
+  },
+});
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings', component: SettingsPage });
 const accessLogRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/access-log', component: AccessLogPage });
 
@@ -378,7 +397,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

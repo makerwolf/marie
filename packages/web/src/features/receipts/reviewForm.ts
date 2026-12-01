@@ -13,6 +13,18 @@ export type DeriveInput = CommandInput<'receipt.derive_amounts'>;
 export type UpdateInput = CommandInput<'receipt.update'>;
 export type Kind = ReceiptDetail['kind'];
 
+/** The asset choice of a line as typed (ADR-0028): on when the line is capitalised instead of booked as an expense. */
+export interface AssetForm {
+  readonly designation: string;
+  /** The key of an asset class of the country module; null until one is chosen. */
+  readonly assetClass: string | null;
+  /** The date put into service as typed. */
+  readonly inServiceDate: string;
+  /** The useful life in whole years as typed. */
+  readonly life: string;
+  readonly supplierAddress: string;
+}
+
 export interface LineForm {
   /** Identity of the row for React; not sent. */
   readonly key: string;
@@ -27,6 +39,8 @@ export interface LineForm {
   readonly rateTyped: boolean;
   readonly tax: string;
   readonly taxTyped: boolean;
+  /** Null: an ordinary expense line. */
+  readonly asset: AssetForm | null;
 }
 
 export interface HeaderForm {
@@ -57,7 +71,7 @@ let counter = 0;
 export const newKey = (): string => `line-${(counter += 1)}`;
 
 export function emptyLine(overrides: Partial<LineForm> = {}): LineForm {
-  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, ...overrides };
+  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, ...overrides };
 }
 
 /** Number formatting for the texts the form shows back (the locale's way of writing an amount). */
@@ -80,6 +94,16 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       mode: 'gross',
       tax: format.amount(line.tax),
       taxTyped: true,
+      asset:
+        line.asset === null
+          ? null
+          : {
+              designation: line.asset.designation,
+              assetClass: line.asset.assetClass,
+              inServiceDate: isoToInput(line.asset.inServiceDate),
+              life: String(line.asset.usefulLifeYears),
+              supplierAddress: line.asset.supplierAddress ?? '',
+            },
     }),
   );
   const sums = receipt.lines.reduce((total, line) => ({ net: total.net + line.net, tax: total.tax + line.tax }), { net: 0, tax: 0 });
@@ -140,7 +164,12 @@ export function toUpdateInput(
   receiptId: string,
   form: ReviewForm,
   derived: Derived | undefined,
-  options: { currency: string; accountName: (id: string) => string | undefined },
+  options: {
+    currency: string;
+    accountName: (id: string) => string | undefined;
+    /** The classes of the country module, for the minimum life of a class; without them the server alone checks it. */
+    assetClasses?: readonly { key: string; minLifeYears: number | null }[];
+  },
 ): { input: UpdateInput } | { problems: FieldErrors } {
   const problems: FieldErrors = {};
   const date = (field: string, text: string): string | null | undefined => {
@@ -166,13 +195,24 @@ export function toUpdateInput(
       problems[`line.${index}.amount`] = result.errors.amount ?? result.errors.rate ?? result.errors.tax ?? 'amounts.error.incomplete';
       return;
     }
-    lines.push({
-      description: line.description.trim() !== '' ? line.description.trim() : ((line.accountId === null ? undefined : options.accountName(line.accountId)) ?? ''),
-      accountId: line.accountId,
-      taxCodeKey: line.taxCodeKey,
-      net: result.net,
-      tax: result.tax,
-    });
+    const description = line.description.trim() !== '' ? line.description.trim() : ((line.accountId === null ? undefined : options.accountName(line.accountId)) ?? '');
+    let asset: NonNullable<UpdateInput['lines']>[number]['asset'] = null;
+    if (line.asset !== null) {
+      const choice = line.asset;
+      const inService = date(`line.${index}.asset.inServiceDate`, choice.inServiceDate);
+      if (choice.inServiceDate.trim() === '') problems[`line.${index}.asset.inServiceDate`] = 'asset.error.date';
+      const life = Number(choice.life.trim());
+      const minimum = options.assetClasses?.find((candidate) => candidate.key === choice.assetClass)?.minLifeYears ?? null;
+      if (choice.assetClass === null) problems[`line.${index}.asset.assetClass`] = 'asset.error.class';
+      if (!/^\d+$/u.test(choice.life.trim()) || life < 1 || life > 100) problems[`line.${index}.asset.life`] = 'asset.error.life';
+      else if (minimum !== null && life < minimum) problems[`line.${index}.asset.life`] = 'asset.error.lifeTooShort';
+      const designation = choice.designation.trim() !== '' ? choice.designation.trim() : description;
+      if (designation === '') problems[`line.${index}.asset.designation`] = 'asset.error.designation';
+      if (inService !== undefined && inService !== null && choice.assetClass !== null) {
+        asset = { designation, assetClass: choice.assetClass, inServiceDate: inService, usefulLifeYears: life, supplierAddress: orNull(choice.supplierAddress) };
+      }
+    }
+    lines.push({ description: description !== '' ? description : (line.asset?.designation.trim() ?? ''), accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: result.net, tax: result.tax, asset });
   });
   if (derived !== undefined && Object.keys(derived.overrideErrors).length > 0) problems['override'] = 'amounts.error.override';
   if (Object.keys(problems).length > 0) return { problems };
@@ -205,6 +245,8 @@ const PATHS = ['supplierName', 'supplierVatId', 'documentNumber', 'issueDate', '
 export function fieldOfValidationError(error: ApiError): { field: string; message: string } | undefined {
   if (error.reason !== 'invalid_input') return undefined;
   const text = error.message;
+  const asset = /lines\.(\d+)\.asset\.(designation|assetClass|inServiceDate|usefulLifeYears)/u.exec(text);
+  if (asset !== null) return { field: `line.${asset[1]}.asset.${asset[2] === 'usefulLifeYears' ? 'life' : asset[2]}`, message: text };
   const line = /lines\.(\d+)\.(accountId|taxCodeKey|net|tax|description)/u.exec(text);
   if (line !== null) {
     const column = line[2] === 'accountId' ? 'account' : line[2] === 'taxCodeKey' ? 'taxCode' : 'amount';

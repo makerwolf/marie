@@ -1,0 +1,169 @@
+/**
+ * The asset register in a real browser (ADR-0028, slice 1): a receipt line above the low-value limit is capitalised in the
+ * review (with the keyboard), the receipt is booked, and the asset is in the register with its planned depreciation, its
+ * plan and a link back to the receipt. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf } from './files.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let receiptId = '';
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 120): Promise<void> => {
+  for (let step = 0; step < limit; step += 1) {
+    await target.keyboard.press('Tab');
+    const name = await target.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (element === null || element === document.body) return '';
+      const labelled = element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '';
+      return labelled.replace(/\s+/gu, ' ').trim();
+    });
+    if (matches(name)) return;
+  }
+  throw new Error('The keyboard never reached the element.');
+};
+
+const noOverflow = (target: Page): Promise<boolean> => target.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test('a line above the limit is capitalised in the review, with the hint, the proposed life and the minimum of a car', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', {
+    fileName: 'kamera.pdf',
+    contentBase64: makePdf(['Foto Handel GmbH', 'Rechnung K-77 vom 15.03.2026', 'Kamera Z8', 'Summe 3.600,00 EUR inkl. 20 % USt']).toString('base64'),
+  });
+  receiptId = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id: receiptId,
+    kind: 'invoice',
+    supplierName: 'Foto Handel GmbH',
+    documentNumber: 'K-77',
+    issueDate: '2026-03-15',
+    currency: 'EUR',
+    netTotal: 3000_00,
+    taxTotal: 600_00,
+    grossTotal: 3600_00,
+    lines: [{ description: 'Kamera Z8', accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: 3000_00, tax: 600_00 }],
+  });
+
+  await page.goto(`/receipts/${receiptId}`);
+  const line = page.getByTestId('amount-line').first();
+  // Above the limit: said so, before anything is chosen.
+  await expect(line.getByTestId('asset-limit')).toContainText(/Über 1\.000,00\s€: muss als Anlage aktiviert werden\./u);
+  await expect(line.getByLabel('Anlagenklasse')).toHaveCount(0);
+
+  // The keyboard reaches the switch and turns it on with Space.
+  await line.getByLabel('Betrag laut Beleg').focus();
+  await tabsTo(page, (name) => name === 'Als Anlage aktivieren');
+  await page.keyboard.press('Space');
+  await expect(line.getByLabel('Bezeichnung')).toHaveValue('Kamera Z8');
+  await expect(line.getByLabel('In Betrieb genommen am')).toHaveValue('15.03.2026');
+
+  // A class fills the proposed life; the car says why it may not be shorter and the form refuses a shorter one.
+  await line.getByLabel('Anlagenklasse').selectOption({ label: 'Pkw und Kombi' });
+  await expect(line.getByLabel('Nutzungsdauer in Jahren')).toHaveValue('8');
+  await expect(line.getByText(/Mindestens 8 Jahre/u)).toBeVisible();
+  await line.getByLabel('Nutzungsdauer in Jahren').fill('6');
+  await page.keyboard.press('Control+s');
+  await expect(line.getByText('Die Nutzungsdauer ist kürzer als das Minimum dieser Klasse.')).toBeVisible();
+
+  await line.getByLabel('Anlagenklasse').selectOption({ label: 'Kamera und Objektive' });
+  await expect(line.getByLabel('Nutzungsdauer in Jahren')).toHaveValue('5');
+  await line.getByLabel('Anschrift des Lieferanten').fill('Hauptstraße 1, 1010 Wien');
+  await captureScreen(page, '40-review-asset');
+
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('amount-line').first().getByRole('checkbox', { name: 'Als Anlage aktivieren' })).toBeChecked();
+  await expect(page.getByTestId('amount-line').first().getByLabel('Nutzungsdauer in Jahren')).toHaveValue('5');
+  await expect(page.getByTestId('amount-line').first().getByLabel('Anschrift des Lieferanten')).toHaveValue('Hauptstraße 1, 1010 Wien');
+});
+
+test('the receipt is booked and the asset is in the register with its planned depreciation', async () => {
+  await page.getByTestId('mark-ready').click();
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
+  await dialog.getByRole('radio', { name: /Bank/u }).check();
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByTestId('post-entry')).toBeVisible();
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+
+  // The navigation leads to the register, next to the journal.
+  await page.goto('/journal');
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Anlagen' }).click();
+  await expect(page).toHaveURL(/\/assets$/u);
+  await page.goto('/assets?year=2026');
+  await expect(page.getByRole('heading', { level: 1, name: 'Anlageverzeichnis' })).toBeVisible();
+  const row = page.getByTestId('asset-row').filter({ hasText: 'Kamera Z8' });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Kamera und Objektive');
+  await expect(row).toContainText('Foto Handel GmbH');
+  await expect(row).toContainText('Hauptstraße 1, 1010 Wien');
+  await expect(row).toContainText('15.03.2026');
+  await expect(row).toContainText(/3\.000,00\s€/u);
+  await expect(row).toContainText('5 Jahre');
+  // 3 000 / 5 = 600 for the full first year (put into service before 30 June); 2 400 are left at the end of it.
+  await expect(row).toContainText(/600,00\s€\s+geplant/u);
+  await expect(row).toContainText(/2\.400,00\s€/u);
+  const totals = page.getByTestId('asset-totals');
+  await expect(totals).toContainText(/3\.000,00\s€/u);
+  await expect(totals).toContainText(/600,00\s€/u);
+  await expect(page.getByTestId('assets-planned-note')).toContainText('Jahresende gebucht');
+  await captureScreen(page, '41-asset-register');
+
+  // The receipt link leads back to the booked receipt.
+  await row.getByRole('link', { name: /Beleg zu Kamera Z8/u }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Foto Handel GmbH');
+  await expect(page.locator('.status-r-booked')).toBeVisible();
+});
+
+test('the detail shows the plan for every year, and the pages fit a phone', async () => {
+  await page.goto('/assets?year=2026');
+  await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kamera Z8' })).toBeVisible();
+  const plan = page.getByTestId('asset-plan');
+  await expect(plan.getByRole('row')).toHaveCount(6);
+  await expect(plan.getByRole('row').nth(1)).toContainText('2026');
+  await expect(plan.getByRole('row').nth(1)).toContainText(/600,00\s€/u);
+  await expect(plan.getByRole('row').nth(5)).toContainText('2030');
+  await expect(plan.getByRole('row').nth(5)).toContainText(/0,00\s€/u);
+  await captureScreen(page, '42-asset-detail');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/assets?year=2026');
+  await expect(page.getByTestId('asset-row')).toHaveCount(1);
+  expect(await noOverflow(page)).toBe(true);
+  await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();
+  await expect(page.getByTestId('asset-plan')).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  await page.goto(`/receipts/${receiptId}`);
+  await expect(page.getByTestId('review-form')).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+});

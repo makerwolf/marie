@@ -1,0 +1,134 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const CLASSES = {
+  lowValueLimit: 100_000,
+  lowValueCitation: '§ 13 EStG',
+  lowValueCategoryKey: 'AT:ea.low_value_assets',
+  halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' },
+  classes: [
+    { key: 'AT:asset.camera', labels: { 'de-AT': 'Kamera und Objektive', en: 'Camera and lenses' }, proposedLifeYears: 5, minLifeYears: null, citation: null },
+    { key: 'AT:asset.passenger_car', labels: { 'de-AT': 'Pkw und Kombi', en: 'Passenger car' }, proposedLifeYears: 8, minLifeYears: 8, citation: '§ 8 Abs 6 Z 1 EStG' },
+  ],
+};
+
+const ASSET = (extra: Record<string, unknown> = {}) => ({
+  id: 'as-1', designation: 'Kamera Z8', assetClass: 'AT:asset.camera', supplierName: 'Foto Handel GmbH', supplierAddress: 'Hauptstraße 1, 1010 Wien',
+  acquisitionDate: '2026-03-15', inServiceDate: '2026-03-20', cost: 300_000, usefulLifeYears: 5, method: 'straight_line', receiptId: 'r-1', receiptLine: 1, journalEntryId: 'e-1',
+  state: 'active', disposal: null, carriedOver: null, depreciation: 60_000, remainingValue: 240_000, ...extra,
+});
+
+const LIST = {
+  year: 2026,
+  assets: [
+    ASSET(),
+    ASSET({ id: 'as-2', designation: 'Objektiv', supplierName: null, supplierAddress: null, acquisitionDate: '2026-09-01', inServiceDate: '2026-09-02', cost: 150_000, depreciation: 15_000, remainingValue: 135_000, receiptId: null, state: 'draft' }),
+  ],
+  totals: { cost: 450_000, depreciation: 75_000, remainingValue: 375_000 },
+};
+
+function routes(overrides: Record<string, Handler> = {}) {
+  return signedInRoutes({
+    'POST /api/commands/asset.classes': () => ok(CLASSES),
+    'POST /api/commands/asset.list': () => ok(LIST),
+    ...overrides,
+  });
+}
+
+describe('the asset register', () => {
+  it('is in the main navigation, next to the journal, for people who may read the ledger', async () => {
+    mockApi(routes());
+    renderApp('/assets?year=2026');
+    const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
+    const names = within(nav).getAllByRole('link').map((link) => link.textContent);
+    expect(names.indexOf('Anlagen')).toBe(names.indexOf('Journal') + 1);
+    expect(await screen.findByRole('heading', { name: 'Anlageverzeichnis', level: 1 })).toBeInTheDocument();
+  });
+
+  it('is left out of the navigation without the scope', async () => {
+    mockApi(routes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['receipts:read'] })) }));
+    renderApp('/receipts');
+    const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
+    expect(within(nav).queryByRole('link', { name: 'Anlagen' })).not.toBeInTheDocument();
+  });
+
+  it('lists the assets of the year with the planned depreciation, the remaining value, the supplier and a link to the receipt, and a totals row', async () => {
+    const api = mockApi(routes());
+    renderApp('/assets?year=2026');
+    const table = await screen.findByRole('table', { name: 'Anlagen im Jahr 2026' });
+    expect(api.callsTo('POST /api/commands/asset.list')[0]?.body).toMatchObject({ year: 2026 });
+    const rows = within(table).getAllByTestId('asset-row');
+    expect(rows).toHaveLength(2);
+    const first = within(rows[0] as HTMLElement);
+    expect(first.getByRole('link', { name: 'Kamera Z8' })).toHaveAttribute('href', '/assets/as-1');
+    expect(first.getByText('Kamera und Objektive')).toBeInTheDocument();
+    expect(first.getByText('15.03.2026')).toBeInTheDocument();
+    expect(first.getByText('20.03.2026')).toBeInTheDocument();
+    expect(first.getByText('Foto Handel GmbH')).toBeInTheDocument();
+    expect(first.getByText('Hauptstraße 1, 1010 Wien')).toBeInTheDocument();
+    expect(first.getByText(/^3\.000,00\s€/u)).toBeInTheDocument();
+    expect(first.getByText('5 Jahre')).toBeInTheDocument();
+    expect(first.getByText(/^600,00\s€/u)).toBeInTheDocument();
+    expect(first.getByText('geplant')).toBeInTheDocument();
+    expect(first.getByText(/^2\.400,00\s€/u)).toBeInTheDocument();
+    expect(first.getByRole('link', { name: 'Beleg zu Kamera Z8 öffnen' })).toHaveAttribute('href', '/receipts/r-1');
+    const second = within(rows[1] as HTMLElement);
+    expect(second.getByText('Entwurf')).toBeInTheDocument();
+    expect(second.queryByRole('link', { name: /Beleg zu/u })).not.toBeInTheDocument();
+    const totals = within(screen.getByTestId('asset-totals'));
+    expect(totals.getByText('Summe')).toBeInTheDocument();
+    expect(totals.getByText(/^4\.500,00\s€/u)).toBeInTheDocument();
+    expect(totals.getByText(/^750,00\s€/u)).toBeInTheDocument();
+    expect(totals.getByText(/^3\.750,00\s€/u)).toBeInTheDocument();
+    expect(screen.getByTestId('assets-planned-note')).toHaveTextContent(/geplant.*Jahresende gebucht/u);
+  });
+
+  it('asks for another year with the year selector and the arrows', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ 'POST /api/commands/asset.list': (call) => ok({ year: call.body.year, assets: [], totals: { cost: 0, depreciation: 0, remainingValue: 0 } }) }));
+    renderApp('/assets?year=2026');
+    expect(await screen.findByTestId('assets-empty')).toHaveTextContent('Für 2026 gibt es keine Anlagen.');
+    await user.click(screen.getByRole('button', { name: 'Vorjahr' }));
+    expect(await screen.findByText('Für 2025 gibt es keine Anlagen.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/asset.list').map((call) => call.body.year)).toEqual([2026, 2025]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Jahr' }), '2024');
+    expect(await screen.findByText('Für 2024 gibt es keine Anlagen.')).toBeInTheDocument();
+  });
+
+  it('says so when the country has no asset rules', async () => {
+    mockApi(routes({ 'POST /api/commands/asset.list': () => fail(422, 'domain_error', 'The country module has no asset rules.', { code: 'assets_not_supported' }) }));
+    renderApp('/assets?year=2026');
+    expect(await screen.findByText(/keine Anlagenverwaltung hinterlegt/u)).toBeInTheDocument();
+  });
+});
+
+describe('one asset', () => {
+  const DETAIL = { ...ASSET(), plan: [
+    { year: 2026, amount: 60_000, remainingValue: 240_000 },
+    { year: 2027, amount: 60_000, remainingValue: 180_000 },
+    { year: 2028, amount: 60_000, remainingValue: 120_000 },
+    { year: 2029, amount: 60_000, remainingValue: 60_000 },
+    { year: 2030, amount: 60_000, remainingValue: 0 },
+  ] };
+
+  it('shows its facts and the plan for every year, marked as planned, with a link to the receipt', async () => {
+    mockApi(routes({ 'POST /api/commands/asset.get': () => ok(DETAIL) }));
+    renderApp('/assets/as-1');
+    expect(await screen.findByRole('heading', { name: 'Kamera Z8', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Zum Anlageverzeichnis' })).toHaveAttribute('href', '/assets');
+    expect(screen.getByRole('link', { name: 'Beleg, Zeile 1' })).toHaveAttribute('href', '/receipts/r-1');
+    const plan = screen.getByTestId('asset-plan');
+    const rows = within(plan).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(5);
+    expect(within(rows[0] as HTMLElement).getByText('2026')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText(/^600,00\s€/u)).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('geplant')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText(/^2\.400,00\s€/u)).toBeInTheDocument();
+    expect(within(rows[4] as HTMLElement).getByText(/^0,00\s€/u)).toBeInTheDocument();
+  });
+});
