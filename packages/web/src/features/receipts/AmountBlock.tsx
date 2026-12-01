@@ -21,6 +21,8 @@ export interface AmountBlockProps {
   /** The lines changed and the answer is not here yet. */
   readonly pending: boolean;
   readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null }[];
+  /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
+  readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
   readonly currency: string;
   readonly disabled: boolean;
@@ -110,6 +112,7 @@ export function AmountBlock(props: AmountBlockProps) {
             pending={pending}
             disabled={disabled}
             accountOptions={accountOptions}
+            accountsLoading={props.accountsLoading ?? false}
             taxCodes={taxCodes}
             rates={rates}
             showMissing={props.showMissing}
@@ -225,6 +228,7 @@ function LineEditor({
   pending,
   disabled,
   accountOptions,
+  accountsLoading,
   taxCodes,
   rates,
   showMissing,
@@ -244,6 +248,7 @@ function LineEditor({
   pending: boolean;
   disabled: boolean;
   accountOptions: readonly ComboOption[];
+  accountsLoading: boolean;
   taxCodes: readonly TaxCodeInfo[];
   rates: readonly number[];
   showMissing: boolean;
@@ -291,6 +296,7 @@ function LineEditor({
         <Combobox
           label={t('amounts.category')}
           options={accountOptions}
+          loading={accountsLoading}
           value={line.accountId}
           onChange={onAccount}
           disabled={disabled}

@@ -249,6 +249,7 @@ export function ReviewFields({
           derived={derive.data}
           pending={pending}
           accounts={accounts}
+          accountsLoading={accountsQuery.isPending}
           taxCodes={taxCodes}
           currency={currency}
           disabled={readOnly}

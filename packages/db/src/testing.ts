@@ -6,6 +6,12 @@
  * its own database, runs the migrations as the owner role, connects as the
  * application role, and drops the database afterwards, so files can run in
  * parallel and leave nothing behind.
+ *
+ * Under vitest the databases are dropped once at the end of the run, not by each
+ * file (`test-run.ts`): every DROP DATABASE makes PostgreSQL wait for an immediate
+ * checkpoint of the whole cluster, and some fifty of them during the run queued up
+ * for seconds and slowed every other file (hook and test timeouts on a busy
+ * machine, 2026-12-01). Elsewhere (the end-to-end harness) `drop()` drops at once.
  */
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -33,6 +39,24 @@ if (!databaseTestsEnabled) {
 const ROLE_PASSWORD = decodeURIComponent(new URL(testDatabaseUrl === '' ? 'postgres://x:x@x/x' : testDatabaseUrl).password);
 const ROLE_LOCK = 7_340_011_221n;
 
+/** Prefix of every test database. With a run id (set by the vitest global setup) the run's own databases share it. */
+export const TEST_DATABASE_PREFIX = 'marie_t_';
+const RUN_ID_PATTERN = /^[0-9a-f]{8}$/u;
+
+declare module 'vitest' {
+  export interface ProvidedContext {
+    marieTestRun: string;
+  }
+}
+
+/** The run id the vitest global setup provides, or null outside such a run (the end-to-end harness). */
+async function testRunId(): Promise<string | null> {
+  if (process.env['VITEST'] === undefined) return null;
+  const { inject } = await import('vitest');
+  const run = inject('marieTestRun') ?? '';
+  return RUN_ID_PATTERN.test(run) ? run : null;
+}
+
 export interface TestDatabase {
   readonly name: string;
   /** Superuser connection to this database: bypasses row-level security; used to seed and to tamper. */
@@ -56,7 +80,8 @@ function withUser(url: string, user: string, password: string, database: string)
 }
 
 export async function createTestDatabase(options: { migrations?: boolean } = {}): Promise<TestDatabase> {
-  const name = `marie_t_${randomBytes(6).toString('hex')}`;
+  const run = await testRunId();
+  const name = `${TEST_DATABASE_PREFIX}${run === null ? '' : `${run}_`}${randomBytes(6).toString('hex')}`;
   const server = new pg.Client({ connectionString: testDatabaseUrl });
   await server.connect();
   try {
@@ -95,6 +120,8 @@ export async function createTestDatabase(options: { migrations?: boolean } = {})
     },
     async drop() {
       await Promise.all([app.end(), admin.end(), ...extraPools.map((pool) => pool.end())]);
+      // In a vitest run the global teardown drops it with the others, after the last test.
+      if (run !== null) return;
       const cleanup = new pg.Client({ connectionString: testDatabaseUrl });
       await cleanup.connect();
       try {

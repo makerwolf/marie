@@ -330,6 +330,8 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await page.keyboard.type('0204');
   await tabsTo(page, (name) => name.startsWith('Kategorie'));
   await page.keyboard.type(expenseName.slice(0, 4));
+  // Enter chooses only an option that is shown (the accounts may still be loading).
+  await expect(page.getByRole('listbox', { name: 'Kategorie' }).getByRole('option').first()).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await tabsTo(page, (name) => name.startsWith('Betrag laut Beleg'));

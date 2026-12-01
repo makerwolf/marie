@@ -759,6 +759,8 @@ test('keyboard only: from the navigation to a new invoice, a line, a move of the
   await expect(combo).toBeVisible();
   await tabsTo(page, (name) => name.startsWith('Kunde'));
   await page.keyboard.type('Huber');
+  // Enter chooses only an option that is shown: on a busy machine the customers arrive after the typing.
+  await expect(page.getByRole('option', { name: /^Huber Einzelunternehmen/u })).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Rechnung bearbeiten' })).toBeVisible();

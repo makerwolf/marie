@@ -102,9 +102,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - After a taller editor head, an accessibility check failed because a row sat
   under the sticky header; `captureScreen` in
   `packages/web/e2e/fixtures.ts` takes a `settle` callback for that.
-- The "keyboard only" e2e tests (receipts, invoices) fail now and then in a
-  full run and pass when repeated (seen 2026-12-01, two of three full runs,
-  a different test each time). Repeat the spec before looking for a cause.
+- The "keyboard only" e2e tests (receipts, invoices) failed in busy full
+  runs: they pressed Enter in a combobox before its options had loaded, and
+  the combobox dropped the typed text. Since 2026-12-01 Enter chooses only an
+  option that is shown (the list says "Wird geladen …" meanwhile), and a test
+  waits for the option before Enter, as a person would.
+- Database tests timed out on a busy machine because every DROP DATABASE
+  waits for an immediate checkpoint of the whole cluster. The test databases
+  of a vitest run are now dropped once at its end
+  (`packages/db/src/test-run.ts`); a run stopped by hand leaves its
+  `marie_t_<run>_*` databases behind.
 
 ## After moving the repository to another folder
 
@@ -148,10 +155,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   step drops unsaved input without a warning; the tax type of a mapping row
   is shown raw; the list of documents that fall out carries no currency;
   none of the screens was used with a real export yet.
-- Tests under load: `e2e/invoices.spec.ts` "keyboard only" (Enter before the
-  customer options are there) and a hook timeout in
-  `packages/db/src/estimates.db.test.ts` failed in full runs on a busy
-  machine and passed when repeated.
+- Tests under load (after the fix of 2026-12-01): the timeout of the test
+  "is deleted only while its invoice is a draft" in
+  `packages/db/src/estimates.db.test.ts` was not reproduced (at most 0.6 s
+  next to two full runs and twelve busy CPU processes); in that setting the
+  test "changes nothing when it runs again" of
+  `packages/server/src/import-sevdesk.invoices.db.test.ts` (about 1 s alone)
+  hit the 5 s limit once at a load average of 27.
 - Settlements (ADR-0025; command and import built): no screen; a link to a
   settlement entry shows one of its documents only; the import applies no
   settlement with a part payment, with a fee without a document, with
