@@ -18,11 +18,16 @@
   to the entry and cleared by the same triggers that clear the link (discard of the draft, reversal of the posted entry); a
   trigger freezes it while linked.
 - Rates (`packages/ledger/src/fx-rates.ts`): commands `fx_rate.set`, `fx_rate.list`; lookup "last rate on or before the day,
-  at most 7 days back, manual before ecb on the same day"; a port `FxRateSource`; when nothing is stored and a source is
+  at most 7 days back, manual before ecb on the same day"; a port `FxRateSource`; when the day itself is not stored and a source is
   configured (and quotes against the organization's base currency), the window is fetched and stored as `ecb`. The server wires
   `EcbFxRateSource` (`packages/server/src/ecb-rates.ts`) unless `MARIE_FX_FETCH=off`.
 - Bank: `bank_transaction.match` with a foreign receipt takes the amount of the link as what was paid; suggestions list a
   foreign receipt in step 2 only (number found), with its currency.
+- Web: the review page has a field for the currency; the booking dialog asks a foreign receipt for the amount paid in the
+  base currency (and, closed by default, a rate for the VAT side; it opens on `fx_rate_missing`); the draft preview and the
+  booked receipt show the conversion (document total, rate with day and source, amount paid, the rate that follows from it,
+  one sentence on why the two differ); a journal line shows its amount on the document; the bank screen lists a foreign
+  receipt with its own currency and matches what is left of the transaction.
 
 ## Rules
 
@@ -51,5 +56,8 @@
 - A partly paid foreign receipt is booked whole with the amount of one link; paying it in several transactions is not
   supported (as for receipts in the base currency).
 - ECB rates carry up to 6 decimals in the files read; `numeric(20,8)` and the 8-decimal strings hold more.
+- Web: no screen for the stored rates (`fx_rate.list`, `fx_rate.set` are commands only); the amount field assumes a base
+  currency with two decimals; matching a foreign receipt on the bank screen was tested in jsdom, not in the browser.
+- Not tested: a real fetch from the ECB inside a booking; the full-history file for days older than about 80 days.
 - Open questions Q-59 and Q-60 of the ADR (may the bank amount serve for VAT, the amount for the profit calculation) are the
   project's reading and unanswered.

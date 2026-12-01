@@ -373,6 +373,72 @@ test('unsaved changes are not lost silently', async () => {
   await expect(page).toHaveURL(/\/journal$/u);
 });
 
+// The e2e server has no exchange-rate source wired (the harness does what `MARIE_FX_FETCH=off` does in `pnpm server`): nothing
+// is fetched, the rate is typed.
+test('foreign currency: a USD receipt with reverse charge is booked with the paid Euro amount and a rate typed by hand', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: 'usd-abo.pdf', contentBase64: makePdf(['Cloud Tools Inc.', 'Invoice INV-4711', 'Total 100.00 USD']).toString('base64') });
+  const id = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id,
+    kind: 'invoice',
+    supplierName: 'Cloud Tools Inc.',
+    documentNumber: 'INV-4711',
+    issueDate: '2026-03-10',
+    currency: 'EUR',
+    netTotal: 100_00,
+    taxTotal: 0,
+    grossTotal: 100_00,
+    lines: [{ description: 'Subscription', accountId: expenseId, taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 100_00, tax: 0 }],
+  });
+
+  // The currency is set on the review page: the amounts follow it, and it is saved with the receipt.
+  await page.goto(`/receipts/${id}`);
+  await page.getByLabel('Währung').fill('usd');
+  await expect(page.getByTestId('total-gross')).toContainText(/100,00\s\$/u);
+  await page.getByTestId('mark-ready').click();
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('book-foreign')).toContainText('Europäischen Zentralbank');
+  await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
+  await expect(dialog.getByTestId('book-fx-bank-hint')).toBeVisible();
+
+  // The paid amount is required.
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByText('Bitte geben Sie den bezahlten Betrag ein.')).toBeVisible();
+  await dialog.getByLabel('Bezahlter Betrag in EUR').fill('92,50');
+  await dialog.getByText('Kurs für die Umsatzsteuer selbst eingeben').click();
+  await dialog.getByLabel('Kurs (USD für 1 EUR)').fill('1,0800');
+  await captureScreen(page, '31-book-foreign-form', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+
+  // The preview shows both: the document in its currency with the rate, and what was paid.
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  const block = dialog.getByTestId('fx-block');
+  await expect(block.getByTestId('fx-document')).toContainText(/100,00\s\$/u);
+  await expect(block.getByTestId('fx-vat-rate')).toContainText('1 EUR = 1,0800 USD');
+  await expect(block.getByTestId('fx-vat-rate')).toContainText('von Hand eingegeben');
+  await expect(block.getByTestId('fx-paid')).toContainText(/92,50\s€/u);
+  await expect(block.getByTestId('fx-implied-rate')).toContainText('1 EUR = 1,08108108 USD');
+  await expect(dialog.getByTestId('line-original').first()).toContainText(/100,00\s\$/u);
+  await captureScreen(page, '32-book-foreign-preview', { fullPage: false });
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+
+  // The booked receipt keeps the conversion.
+  await expect(page.locator('.status-r-booked')).toBeVisible();
+  const fx = page.getByTestId('fx-block');
+  await expect(fx.getByTestId('fx-paid')).toContainText(/92,50\s€/u);
+  await expect(fx.getByTestId('fx-vat-rate')).toContainText('von Hand eingegeben');
+  await expect(fx).toContainText('Darum weichen die beiden Beträge in EUR voneinander ab');
+  await expectAccessible(page, 'booked foreign-currency receipt');
+  await captureScreen(page, '33-review-foreign-booked');
+});
+
 test('phone: the review has two tabs, document and fields', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/receipts');

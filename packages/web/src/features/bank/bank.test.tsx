@@ -391,6 +391,28 @@ describe('matching', () => {
     expect(within(screen.getByTestId('tx-links')).getByRole('link', { name: 'Rechnung RE-2026-0001' })).toHaveAttribute('href', '/invoices/inv-1');
   });
 
+  it('shows a receipt in a foreign currency in its own currency and matches it whole', async () => {
+    const FOREIGN = { kind: 'receipt', id: 'r-usd', number: 'INV-77', name: 'Acme Inc', openAmount: 10_850, currency: 'USD', date: '2026-03-01', step: 2, reasons: [{ code: 'number_in_remittance', number: 'INV-77' }] };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ amount: -10_000, openAmount: -10_000 }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -10_000, suggestions: [FOREIGN] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.match': () => ok({ transaction: transaction({ state: 'drafted', matchedAmount: -10_000, openAmount: 0 }), entry: ENTRY, warnings: [] }),
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const suggestions = await screen.findByTestId('suggestions');
+    expect(within(suggestions).getByText(/Offen: .*108,50/u)).toHaveTextContent('$');
+    expect(within(suggestions).getByTestId('suggestion-foreign')).toHaveTextContent('Beleg in USD');
+    await user.click(within(suggestions).getByRole('button', { name: 'Beleg INV-77 zuordnen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { receiptId: 'r-usd' } });
+  });
+
   it('sends a typed part amount with an invoice, refuses a wrong one, and sends nothing extra when the field is empty', async () => {
     const api = mockApi(
       bankRoutes({

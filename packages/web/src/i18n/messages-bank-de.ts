@@ -252,6 +252,7 @@ export const bankDe = {
   'bankSuggest.kind.receipt': 'Beleg',
   'bankSuggest.noNumber': 'ohne Nummer',
   'bankSuggest.open': 'Offen: {amount}',
+  'bankSuggest.foreign': 'Beleg in {currency}: Zugeordnet wird, was von der Bankbewegung noch offen ist (in {base}). Daraus ergibt sich der Kurs.',
   'bankSuggest.reasons': 'Gründe',
   'bankPart.label': 'Teilzahlung (optional)',
   'bankPart.hint': 'Nur für Rechnungen. Leer lassen, um den kleineren Betrag aus dem Rest dieser Transaktion und dem offenen Betrag der Rechnung zuzuordnen. Ein Beleg wird immer ganz gebucht.',

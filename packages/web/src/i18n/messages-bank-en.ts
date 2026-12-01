@@ -254,6 +254,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankSuggest.kind.receipt': 'Receipt',
   'bankSuggest.noNumber': 'no number',
   'bankSuggest.open': 'Open: {amount}',
+  'bankSuggest.foreign': 'Receipt in {currency}: what is left of the transaction (in {base}) is matched. The rate follows from it.',
   'bankSuggest.reasons': 'Reasons',
   'bankPart.label': 'Part payment (optional)',
   'bankPart.hint': 'For an invoice only. Leave it empty to assign the smaller of what is left of this transaction and what is open on the invoice. A receipt is always booked whole.',
