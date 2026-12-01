@@ -3,7 +3,7 @@ import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
-import { registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
@@ -42,6 +42,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerLedgerCommands(registry);
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
+  registerOpeningCommands(registry, countries);
   registerBankStatementCommands(registry, countries, options);
   registerBankMatchingCommands(registry, countries);
   registerBankImportCommands(registry);

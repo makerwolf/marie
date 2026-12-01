@@ -211,7 +211,7 @@ export type ChartAccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'ex
  * names the template account that plays each role. Minimal set for cash-basis
  * accounting with VAT treated net (docs/spikes/0011-at-chart-tax-codes-notes.md).
  */
-export type SystemRole = 'bank' | 'cash' | 'vat_payable' | 'vat_input' | 'private' | 'suspense';
+export type SystemRole = 'bank' | 'cash' | 'vat_payable' | 'vat_input' | 'private' | 'suspense' | 'opening_balance';
 
 /** A line of an official form, e.g. `{ formKey: 'AT:E1a', lineKey: '9230' }`. */
 export interface ReportLineRef {

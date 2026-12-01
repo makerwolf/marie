@@ -114,6 +114,8 @@ const systemAccountSpecs: readonly SystemSpec[] = [
   { role: 'vat_input', kind: 'asset', de: 'Vorsteuer' },
   { role: 'private', kind: 'equity', de: 'Privatentnahmen und Privateinlagen' },
   { role: 'suspense', kind: 'asset', de: 'Zu klärende Buchungen' },
+  // Counter account of the opening entries (ADR-0027): equity, no E 1a line, no tax code, hidden.
+  { role: 'opening_balance', kind: 'equity', de: 'Eröffnungssalden' },
 ];
 
 const systemKey = (role: SystemRole): string => `AT:sys.${role}`;

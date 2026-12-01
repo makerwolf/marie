@@ -150,6 +150,9 @@ export interface EntryFilter {
    * previous page and the position is the stable pair (entry date, id).
    */
   readonly order?: 'oldest' | 'newest' | 'date';
+  /** Only entries of this source type, and of this source record (`sourceId`). */
+  readonly sourceType?: EntrySourceType;
+  readonly sourceId?: string;
 }
 
 /** What posted entries moved on one account in one currency: the signed sum of the lines (debit positive). */
@@ -197,7 +200,11 @@ export type LedgerErrorCode =
   | 'duplicate_iban'
   | 'no_bank_ledger_account'
   | 'fx_rate_missing'
-  | 'fx_rate_invalid';
+  | 'fx_rate_invalid'
+  | 'opening_date_required'
+  | 'opening_date_invalid'
+  | 'opening_date_conflict'
+  | 'opening_account_missing';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {
@@ -228,6 +235,8 @@ export interface LedgerRepository {
    * left out is open). A reversal is a posted entry of its own and nets the original out. Accounts without a line are absent.
    */
   accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /** Entry date of the earliest posted entry of this source type, or null. */
+  earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null>;
   /** How many entries have this status (one count query). */
   countEntries(status: EntryStatus): Promise<number>;
   /**
