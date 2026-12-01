@@ -1,6 +1,6 @@
 # ADR-0027: The carry-over into the first year MARIE keeps: opening entries, the VAT of the old time, assets taken over
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 - Decided by: project owner (drafted by the main session)
 
