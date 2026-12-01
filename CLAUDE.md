@@ -135,6 +135,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - An existing organization gets new template defaults only when
   `chart.install_country_template` runs again; nothing runs it by itself.
 - Receipt review: the part amount for receipts (a receipt is booked whole).
+- Import draft (ADR-0024): reading the original file of a document that
+  falls out is not in the file access log (the log knows stored files only);
+  `deploy/compose.yaml` does not mount `MARIE_IMPORT_DIR`; the state of a
+  run lives in the server's memory; `import.bank_account` writes the name
+  and IBAN of the account into the audit log as its input.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
