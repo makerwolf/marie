@@ -140,6 +140,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `deploy/compose.yaml` does not mount `MARIE_IMPORT_DIR`; the state of a
   run lives in the server's memory; `import.bank_account` writes the name
   and IBAN of the account into the audit log as its input.
+- sevdesk import, found in the first real run (development database): a bank
+  transaction on which the old system set an expense off against an invoice
+  or a revenue voucher (money received is the difference) cannot be matched:
+  the invoice payment is refused with `amount_exceeds_remaining`, the
+  receipt with `wrong_direction`; both stay unbooked (larger than a bundled
+  item, related to "one transaction for several invoices"). The run does not
+  check before writing that a tax profile covers every open year: bookings
+  fail one by one with `no_tax_profile`, and `tax_profile.set` cannot start a
+  period before an existing one.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
