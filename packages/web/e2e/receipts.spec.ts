@@ -387,14 +387,16 @@ test('foreign currency: a USD receipt with reverse charge is booked with the pai
     supplierName: 'Cloud Tools Inc.',
     documentNumber: 'INV-4711',
     issueDate: '2026-03-10',
-    currency: 'USD',
+    currency: 'EUR',
     netTotal: 100_00,
     taxTotal: 0,
     grossTotal: 100_00,
     lines: [{ description: 'Subscription', accountId: expenseId, taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 100_00, tax: 0 }],
   });
 
+  // The currency is set on the review page: the amounts follow it, and it is saved with the receipt.
   await page.goto(`/receipts/${id}`);
+  await page.getByLabel('Währung').fill('usd');
   await expect(page.getByTestId('total-gross')).toContainText(/100,00\s\$/u);
   await page.getByTestId('mark-ready').click();
   await expect(page.locator('.status-r-ready')).toBeVisible();

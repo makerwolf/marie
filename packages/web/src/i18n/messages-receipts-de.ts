@@ -103,6 +103,9 @@ export const receiptsDe = {
   'review.supplier': 'Lieferant',
   'review.supplierVatId': 'UID-Nummer des Lieferanten',
   'review.documentNumber': 'Belegnummer',
+  'review.currency': 'Währung',
+  'review.currency.hint': 'Die Währung des Belegs als Kürzel, zum Beispiel EUR oder USD.',
+  'review.currency.error': 'Das ist kein Währungskürzel. Schreiben Sie drei Buchstaben, zum Beispiel USD.',
   'review.issueDate': 'Belegdatum',
   'review.serviceFrom': 'Leistungszeitraum von',
   'review.serviceTo': 'Leistungszeitraum bis',
@@ -282,5 +285,5 @@ export const receiptsDe = {
   'error.domain.fx_rate_missing': 'Für den Tag der Leistung wurde kein Referenzkurs gefunden. Geben Sie den Kurs für die Umsatzsteuer von Hand ein.',
   'error.domain.fx_rate_invalid': 'Der Kurs ist nicht gültig. Er muss größer als null sein und höchstens 8 Nachkommastellen haben.',
   'error.domain.foreign_currency_tax_on_document': 'Ein Beleg in Fremdwährung, der Umsatzsteuer ausweist, lässt sich noch nicht buchen.',
-  'error.domain.not_supported_yet': 'Das ist noch nicht möglich: Ein Beleg in Fremdwährung lässt sich noch nicht über eine Ausgleichsbuchung verbuchen. Verwenden Sie die Zuordnung zur Bankbewegung oder buchen Sie den Beleg direkt.',
+  'error.domain.not_supported_yet': 'Das ist noch nicht möglich.',
 } as const satisfies Record<string, string>;

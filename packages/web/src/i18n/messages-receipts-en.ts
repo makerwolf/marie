@@ -100,6 +100,9 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.supplier': 'Supplier',
   'review.supplierVatId': 'Supplier VAT ID',
   'review.documentNumber': 'Document number',
+  'review.currency': 'Currency',
+  'review.currency.hint': 'The currency of the document as a code, for example EUR or USD.',
+  'review.currency.error': 'This is not a currency code. Write three letters, for example USD.',
   'review.issueDate': 'Issue date',
   'review.serviceFrom': 'Service period from',
   'review.serviceTo': 'Service period to',
@@ -271,5 +274,5 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'error.domain.fx_rate_missing': 'No reference rate was found for the day of the supply. Enter the VAT rate by hand.',
   'error.domain.fx_rate_invalid': 'The rate is not valid. It must be more than zero and have at most 8 decimals.',
   'error.domain.foreign_currency_tax_on_document': 'A receipt in a foreign currency that shows VAT cannot be booked yet.',
-  'error.domain.not_supported_yet': 'This is not possible yet: a receipt in a foreign currency cannot be settled through a clearing booking. Match it to the bank transaction or book it directly.',
+  'error.domain.not_supported_yet': 'This is not possible yet.',
 };

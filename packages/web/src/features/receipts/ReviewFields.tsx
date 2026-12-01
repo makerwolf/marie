@@ -73,7 +73,12 @@ export function ReviewFields({
   const client = useQueryClient();
   const session = useSession();
   // The amounts are in the currency of the document (a foreign one is kept when the receipt is saved), else in the base currency.
-  const currency = receipt.currency ?? session.organization.baseCurrency;
+  const storedCurrency = receipt.currency ?? session.organization.baseCurrency;
+  // The person can change it (a document in a foreign currency, ADR-0026); an incomplete code keeps the stored one until it is three letters.
+  const [currencyText, setCurrencyText] = useState(storedCurrency);
+  const typedCurrency = currencyText.trim().toUpperCase();
+  const currencyValid = /^[A-Z]{3}$/.test(typedCurrency);
+  const currency = currencyValid ? typedCurrency : storedCurrency;
   const today = todayIso();
   const frozen = frozenReason(receipt);
   const rejected = receipt.status === 'rejected';
@@ -82,7 +87,7 @@ export function ReviewFields({
 
   const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), percentBp: (bp) => i18n.percentBp(bp) }));
   const [baseline, setBaseline] = useState(() => signature(form));
-  const dirty = signature(form) !== baseline;
+  const dirty = signature(form) !== baseline || currency !== storedCurrency;
   const [showMissing, setShowMissing] = useState(false);
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
   const [saved, setSaved] = useState(false);
@@ -224,6 +229,7 @@ export function ReviewFields({
           <TextField label={t('review.supplier')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
           <TextField label={t('review.supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
           <TextField label={t('review.documentNumber')} value={header.documentNumber} onChange={(event) => setHeader({ documentNumber: event.target.value })} error={fieldError('documentNumber')} hint={fieldWarning('documentNumber')} autoComplete="off" name="documentNumber" />
+          <TextField label={t('review.currency')} value={currencyText} onChange={(event) => setCurrencyText(event.target.value)} error={currencyValid ? undefined : t('review.currency.error')} hint={t('review.currency.hint')} autoComplete="off" spellCheck={false} maxLength={3} name="currency" />
           <DateField label={t('review.issueDate')} text={header.issueDate} onTextChange={(text) => setHeader({ issueDate: text })} error={fieldError('issueDate')} readOnly={readOnly} name="issueDate" />
           <div className={styles['pair']}>
             <DateField label={t('review.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setHeader({ serviceFrom: text })} error={fieldError('serviceFrom')} readOnly={readOnly} hint={t('review.service.hint')} name="serviceFrom" />
