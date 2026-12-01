@@ -33,6 +33,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0022](0022-open-years-from-another-system.md) | Years from another system come in closed or open; bank data and a sealed export come with them | Accepted |
 | [0023](0023-advance-and-final-invoices.md) | Advance invoices and final invoices | Accepted |
 | [0024](0024-import-in-the-web-app.md) | The import from another system in the web app, with a screen for the documents that fall out | Accepted |
+| [0025](0025-settlements-on-one-bank-transaction.md) | A settlement: one bank transaction for several documents, set off against each other, in one entry | Proposed |
 
 ## Template
 

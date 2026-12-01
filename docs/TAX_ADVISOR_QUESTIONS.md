@@ -911,13 +911,18 @@ The first user is the project owner, a sole proprietor in Austria:
   right to book the full invoice amount as received, with the fee as an
   expense in the same entry, so that the VAT owed follows the full invoice
   amount? Or is the invoice only partly paid, with VAT owed on what arrived?
+  The same question for a set-off: the customer keeps back a claim of their
+  own (an invoice of theirs to the business) and pays the difference. Is the
+  invoice received in full and the expense paid in full on that day, each
+  with its VAT, on a cash basis?
 - **Why it matters.** Matching a bank transaction to an invoice needs one
   rule for this case (ADR-0020).
 - **What MARIE currently assumes.** Nothing is built yet. Until it is, the
   amount that arrived is a part payment and the rest stays open. Intended:
   full amount received, fee as an expense without VAT, one entry.
 - **Source MARIE relies on.** None checked **[?]**.
-- **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`.
+- **Where it comes from.** `docs/adr/0020-bank-statements-and-matching.md`,
+  `docs/adr/0025-settlements-on-one-bank-transaction.md`.
 - **Research 2026-11-29.** Partly, inferred: UStR Rz 644 says the consideration is not reduced by the supplier's own costs, which points to the full amount with the fee as an expense. No source covers fees withheld from a payment [L]. Details: `docs/spikes/0030-tax-advisor-research-notes.md`.
 - **Priority.** B
 
