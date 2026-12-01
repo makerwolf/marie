@@ -1,0 +1,191 @@
+# ADR-0028: The asset register: capitalised purchases, straight-line depreciation by year, low-value assets, disposal
+
+- Status: Accepted
+- Date: 2026-12-01
+- Decided by: project owner (drafted by the main session)
+
+Nothing here was reviewed by a tax advisor.
+
+## Context
+
+Today every purchase is an expense in the period it is paid. The category
+`depreciation` (E 1a line 9130) exists in the Austrian chart, but nothing
+posts to it; `low_value_assets` (also 9130) is booked like any other
+expense. [DATA_MODEL.md](../DATA_MODEL.md) designs a `fixed_asset` record
+and `source_type = 'fixed_asset'` on entries; neither has a table or a
+command. The first user is a photographer: cameras, lenses and computers
+above the low-value limit are bought every few years.
+
+[ADR-0027](0027-carry-over-into-the-first-marie-year.md) section 4 leaves
+the register itself to this decision and only fixes what an asset taken
+over from the old system carries.
+
+### What the sources say
+
+Markers as in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) section 0. The
+statute quotes were read at the RIS on 2026-12-01 by a fetch agent for the
+main session, in the version in force on that day (§ 7 and § 8 in the
+version of BGBl. I 96/2020, § 13 in the version of BGBl. I 10/2022). The
+guideline paragraphs come from the research of Q-32 and Q-47
+([notes](../spikes/0030-tax-advisor-research-notes.md)) and were not
+re-read.
+
+1. **Straight-line.** § 7 Abs 1 EStG [L]: the cost is spread evenly over
+   the usual useful life ("gleichmäßig verteilt auf die betriebsgewöhnliche
+   Nutzungsdauer").
+2. **Half-year rule.** § 7 Abs 2 EStG [L]: used more than six months in the
+   year → the full yearly amount, otherwise half. The paragraph does not
+   speak of the year an asset leaves the business `[uncertain]`.
+3. **Declining balance.** § 7 Abs 1a EStG [L]: at most 30 % of the
+   remaining value, not for used assets and some other groups. Not in this
+   decision.
+4. **The register.** § 7 Abs 3 EStG [L]: a taxpayer under § 4 Abs 3 keeps
+   a register of the depreciable fixed assets with acquisition date, cost,
+   name and address of the supplier, expected useful life, yearly
+   depreciation and remaining value.
+5. **Cars.** § 8 Abs 6 Z 1 EStG [L]: passenger cars and combination cars at
+   least eight years (a used car: eight years in total); a higher
+   depreciation only when the car leaves the business. The appropriate-cost
+   limit of 40 000 Euro (BGBl. II 466/2004, Q-31) is not in this decision.
+6. **Low-value assets.** § 13 EStG [L]: cost up to 1 000 Euro per asset may
+   be deducted at once, under § 4 Abs 3 in the year it is paid. EStR Rz 737
+   and 740 [G]: deductible input tax is not part of the cost, so the limit
+   is net with input-tax deduction and gross without; the choice is per
+   asset (Rz 3897) [G] (Q-32).
+7. **E 1a.** Line 9130 depreciation including low-value assets; 9134
+   declining-balance; 9210 book value of disposed assets; 9060 income from
+   fixed assets [L] (REQUIREMENTS_AT.md section 10).
+
+## Decision
+
+### 1. The record
+
+A `fixed_asset` per asset: designation, supplier (contact; name and address
+come from it), acquisition date, date put into service, cost in the base
+currency, useful life in whole years, method (`straight_line` only for
+now), the receipt line it came from, its asset account, and on disposal the
+date, the kind (sold, scrapped, withdrawn) and the proceeds. A taken-over
+asset (ADR-0027) also carries the carry-over date and the remaining value on
+it. Cost and life are fixed once a depreciation of the asset is posted; a
+mistake is corrected by reversing (section 4) and editing.
+
+### 2. Capitalising a purchase
+
+- A receipt line can be booked as an asset instead of an expense. Its cost
+  is the net amount plus any input tax that is not deductible (EStR Rz 737);
+  the deductible input tax goes the ordinary way. The cost is posted to an
+  asset account (new hidden system account `fixed_assets`, kind `asset`),
+  not to an expense, so the payment does not change profit.
+- The country module suggests: above the low-value limit, capitalise; up to
+  it, the choice between low-value asset (expense on `low_value_assets` when
+  paid) and capitalising. Net or gross by the input-tax position of the line
+  (source 6). The person decides; MARIE records the choice.
+- The country module gives a proposed useful life per asset class (a short
+  list: computer, camera and lenses, furniture, car, other) and the
+  minimum of eight years for cars (source 5), which it enforces.
+- One receipt line is one asset. Several assets on one receipt are several
+  lines.
+
+### 3. Depreciation
+
+- Yearly amount: cost divided by the useful life, in cents. First year: full
+  when put into service on or before 30 June, otherwise half (source 2; a
+  calendar year as the business year). The last year takes what remains,
+  so the sum equals the cost.
+- A taken-over asset: its remaining value over its remaining life from the
+  carry-over date, by the same rules.
+- Posting: one command per year, `asset.post_depreciation`, posts one entry
+  per asset dated 31 December, `source_type = 'fixed_asset'`, on the
+  category `depreciation` against the asset account. It runs again without
+  harm (an asset with its entry for the year is skipped) and is refused for
+  a closed year. It is the person's step before closing the year; the
+  overview reminds of it from December.
+- Until it is posted, the profit report and the overview show the planned
+  depreciation of the year as one separate line marked "geplant", so the
+  profit so far is not too high.
+- Changing an asset whose depreciation is posted for an open year reverses
+  that entry; the next run posts the new amount.
+
+### 4. Disposal
+
+- `asset.dispose` records the date, the kind and the proceeds. The
+  depreciation of the disposal year follows the half-year rule as well
+  (more than six months used → full, otherwise half) `[uncertain]`: § 7
+  Abs 2 does not say it, it is Q-62 below. The remaining value after that is
+  posted on the expense category of E 1a line 9210 (new category
+  `asset_book_value_disposed`).
+- Proceeds of a sale are income: an issued invoice, or a bank movement,
+  booked on a new income category for line 9060. A withdrawal into private
+  use at its going value is Q-56 and not part of this decision.
+
+### 5. Reports
+
+- The register: every asset with the fields of § 7 Abs 3, the depreciation
+  of the year and the remaining value at the end of it, for a year chosen;
+  as a page and as a PDF and CSV export.
+- The E 1a figures take 9130 and 9210 from the posted entries.
+
+### 6. Country-neutral core
+
+The record, the posting and the register live in the ledger package. The
+low-value limit, the half-year rule, the useful-life proposals and minimums
+and the report lines come from the country module (ADR-0008); a country
+without them offers no capitalising.
+
+### 7. In slices
+
+1. Record, `fixed_assets` account, capitalising from a receipt line, the
+   register page (no depreciation yet).
+2. Depreciation: plan, `asset.post_depreciation`, planned line in profit
+   and overview.
+3. Disposal and the 9210 and 9060 categories.
+4. Assets taken over (ADR-0027 section 4) and the proposals from the import
+   draft.
+
+### 8. Not part of this decision
+
+Declining-balance depreciation, the investment allowance (§ 11 EStG) and the
+investment-based tax-free profit allowance, buildings, own production
+(Herstellungskosten), write-downs to a lower value, private use of an asset
+(Q-56), the car cost limit (Q-31), a business year other than the calendar
+year, double-entry asset accounting.
+
+## Consequences
+
+- A purchase above the limit no longer lowers profit in the year it is
+  paid; the depreciation does, spread over its life. Profit so far changes
+  for anyone who books such a purchase.
+- MARIE keeps the register that § 7 Abs 3 EStG requires.
+- A person has one more step at the end of a year. Forgetting it is caught
+  before closing: closing a year is refused while an asset of it has no
+  posted depreciation.
+- The import of open years can apply asset positions instead of letting
+  them fall out (ADR-0027 section 4), from slice 4.
+
+## Open
+
+- Q-62 (new): the half-year rule in the year an asset leaves the business;
+  whether a car may be depreciated faster on disposal beyond the remaining
+  value (§ 8 Abs 6 Z 1).
+- Q-32: confirmation of net or gross and the choice per asset.
+- Whether the payment date or the date put into service starts the
+  depreciation when an asset is paid in one year and used from the next.
+  MARIE starts from the date put into service.
+- The useful-life proposals per asset class need a source (the EStR give
+  ranges, not a table); until then they are suggestions the person
+  confirms.
+
+## Alternatives considered
+
+- **Depreciation posted monthly.** The law counts by year and by half
+  year; monthly entries would suggest a precision that is not there and
+  make many entries. One per asset and year is what the return needs.
+- **Depreciation computed on the fly, never posted.** Reports would always
+  be current, but the journal would not show it, the audit log would not
+  record it, and a closed year could change when the rules change. Posting
+  it fixes it like every other figure; the planned line covers the time
+  before.
+- **Capitalising as a later reclassification.** Booking the purchase as an
+  expense and moving it later would change a profit already looked at and
+  maybe a period already reported. The choice is made when the receipt is
+  booked.
