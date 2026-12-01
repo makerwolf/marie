@@ -144,7 +144,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   transaction on which the old system set an expense off against an invoice
   or a revenue voucher (money received is the difference) cannot be matched:
   the invoice payment is refused with `amount_exceeds_remaining`, the
-  receipt with `wrong_direction`; both stay unbooked (ADR-0025, proposed,
+  receipt with `wrong_direction`; both stay unbooked (ADR-0025, accepted,
   nothing built). The run does not
   check before writing that a tax profile covers every open year: bookings
   fail one by one with `no_tax_profile`, and `tax_profile.set` cannot start a
