@@ -255,8 +255,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   template; tax codes with resolver suggestions
 - Reverse charge on purchased foreign services
 - Asset register with straight-line depreciation and low-value assets
-  (decided in [ADR-0028](adr/0028-asset-register.md); slice 1 server side
-  built 2026-12-02: capitalising a receipt line, the register as a query)
+  (decided in [ADR-0028](adr/0028-asset-register.md); slice 1 built
+  2026-12-02: capitalising a receipt line in the review, the register page
+  `/assets` with planned depreciation; open: posting depreciation, disposal,
+  assets taken over)
 - Private share and partly deductible expenses
 - Reversal instead of edit; period closing and locks
 - Not yet: flat-rate schemes, goods-received book, declining-balance
