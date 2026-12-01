@@ -97,7 +97,9 @@ export async function findFxRate(context: HandlerContext, currency: string, day:
   const store = context.tx.get(FX_RATE_STORE);
   const notBefore = daysBefore(day, MAX_RATE_AGE_DAYS);
   let found = await store.latest(currency, notBefore, day);
-  if (found === undefined) {
+  // A stored rate of an earlier day is not enough to skip the source: the day itself may have a rate that was never fetched
+  // (an older rate got stored for another booking). The source is asked unless the day itself is stored.
+  if (found === undefined || found.date < day) {
     const source = sourceOf(context);
     if (source !== undefined && (source.baseCurrency === undefined || source.baseCurrency === (await organizationOf(context)).baseCurrency)) {
       const fetched = await source.ratesFor(currency, notBefore, day);

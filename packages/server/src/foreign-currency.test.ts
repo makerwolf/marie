@@ -136,11 +136,20 @@ describe('receipts in a foreign currency (in memory, Austrian module)', () => {
       await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-05-01', rate: '1.2' });
       remote = [{ date: '2026-05-01', rate: '1.1000' }];
       await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-04-30', rate: '1.3' });
-      const id = await usdReceipt();
+      const id = await usdReceipt({ issueDate: '2026-05-01' });
       const booked = await book(id);
       expect(fetched).toEqual([]);
       expect(booked['receipt']).toMatchObject({ fx: { vatRate: '1.20000000', vatRateDate: '2026-05-01', vatRateSource: 'manual' } });
       expect(booked['entry'].lines[0].tax.baseAmount).toBe(83_33); // 100.00 / 1.2
+    });
+
+    it('a stored rate of an earlier day does not hide the rate of the day itself: the source is asked', async () => {
+      await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-04-28', rate: '1.3' });
+      remote = [{ date: '2026-05-01', rate: '1.1000' }];
+      const id = await usdReceipt({ issueDate: '2026-05-01' });
+      const booked = await book(id);
+      expect(fetched).toHaveLength(1);
+      expect(booked['receipt']).toMatchObject({ fx: { vatRate: '1.10000000', vatRateDate: '2026-05-01', vatRateSource: 'ecb' } });
     });
 
     it('a rate at most 7 days old is used, an older one is not: fx_rate_missing names currency and day', async () => {
