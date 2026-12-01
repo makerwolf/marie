@@ -1,8 +1,8 @@
 # ADR-0025: A settlement: one bank transaction for several documents, set off against each other, in one entry
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
-- Decided by: project owner chose the variant (drafted by the main session); not accepted yet, see "Open", point 1
+- Decided by: project owner (drafted by the main session)
 
 Nothing here was reviewed by a tax advisor.
 
@@ -140,9 +140,8 @@ A later run applies the settlements that an earlier run left unbooked.
 
 ## Open
 
-1. **Acceptance.** The owner chose this variant before it was known that
-   two uniqueness rules stand in its way (section 3). They can be lifted;
-   the owner has to say whether the decision stands with that cost.
+1. Settled 2026-12-01: the owner accepted the decision knowing that two
+   uniqueness rules have to be lifted for it (section 3).
 2. Q-50 (deducted fee) now carries the set-off as well. Until it is
    answered, section 4 is an assumption.
 3. Whether a settlement may leave part of the transaction uncovered, or must
