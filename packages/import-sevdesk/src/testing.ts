@@ -289,6 +289,12 @@ export class ExportBuilder {
     return this;
   }
 
+  /** A number series of the old system (`undocumented_SevSequence`): the object it numbers, its type, its format and the next counter, all text. */
+  sequence(forObject: string, type: string, format: string, nextSequence: string): this {
+    this.resources.sequences.push({ id: String(90000 + this.resources.sequences.length), objectName: 'SevSequence', forObject, type, format, nextSequence, futureField: 1 });
+    return this;
+  }
+
   /** A unit of the export (`code`: UN/ECE recommendation 20). */
   unit(id: number, code: string): this {
     this.resources.units.push({ id: String(id), objectName: 'Unity', name: 'Zzyzx Einheit', uneceTradeUnitCode: code });

@@ -184,11 +184,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (shown with its number of contacts) to a country in the import draft, and
   on the command line; do not guess from the postal code, whose format and
   the id disagree for some contacts.
-- sevdesk import, number series: take over the number series of the old
-  system (format and next number, for invoices and cancellation documents).
-  Today the run only moves a series of MARIE that already has the old
-  format; otherwise it reports `format_differs` and the person sets the
-  series by hand before the first new invoice.
+- sevdesk import, number series (taken over since 2026-12-01 for invoices
+  and estimates, while MARIE's series has given out no number): only in a
+  run that has invoices of open years; the counter width of estimates comes
+  from the digits of the old next number; the restart rule is assumed
+  `never`; the country limits are tested through a mocked refusal only; no
+  choice in the import draft to keep MARIE's own series.
 - From the second check of the tax questions (2026-12-01,
   docs/TAX_ADVISOR_QUESTIONS.md): `vehicle_costs_zero_emission` knows no
   cost limit (full input tax up to 40 000 Euro, self-supply up to 80 000,

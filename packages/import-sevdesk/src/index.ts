@@ -19,6 +19,7 @@ export * from './export-reader.js';
 export * from './fetch-export.js';
 export * from './invoice-mapping.js';
 export * from './manifest.js';
+export * from './number-series.js';
 export * from './open-invoices.js';
 export * from './plan.js';
 export * from './reasons.js';

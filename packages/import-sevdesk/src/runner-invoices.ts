@@ -27,6 +27,7 @@
 import { encodeBase64 } from '@marie/files';
 import { taxCodeFits } from './account-mapping.js';
 import { parseInvoiceNumber, type InvoiceNumberFormat } from './open-invoices.js';
+import { sampleOf, type SeriesProposal } from './number-series.js';
 import type { ImportPlan, PlannedCancellation, PlannedOpenInvoice } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedOpenInvoiceYear, AppliedOpenInvoices, SequenceOutcome } from './report.js';
@@ -194,7 +195,7 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
   if (resolved.stop || badCodes > 0 || collisions > 0) {
     problems.add('open_invoice_part_not_applied', 'year', yearsOf.length);
     context.log('open invoices: not applied (a category, a tax code or a number cannot be used)');
-    return { finish: async () => ({ stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run', cancellationSequence: 'not_run' }) };
+    return { finish: async () => ({ stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run', cancellationSequence: 'not_run', estimateSequence: 'not_run' }) };
   }
 
   const perYear = new Map<number, YearState>();
@@ -319,8 +320,9 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
     // 5. the number series of MARIE
     const sequence = await continueNumberSeries('invoice', plan.invoiceNumberFormats, plan, ports, context);
     const cancellationSequence = await continueNumberSeries('cancellation', plan.cancellationNumberFormats, plan, ports, context);
-    context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.cancellations.created} cancellations created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}; cancellation series: ${cancellationSequence}`);
-    return { stopped: false, years, sequence, cancellationSequence };
+    const estimateSequence = await takeOverEstimateSeries(plan.numberSeries.estimate, ports, context);
+    context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.cancellations.created} cancellations created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}; cancellation series: ${cancellationSequence}; estimate series: ${estimateSequence}`);
+    return { stopped: false, years, sequence, cancellationSequence, estimateSequence };
     },
   };
 }
@@ -476,19 +478,56 @@ async function bookPayments(
   }
 }
 
-/** The pattern of a number series as the sample it prints: `{YYYY}`, `{YY}` and `{seq:N}` are the only tokens. The package knows no country. */
-function sampleOf(pattern: string, counter: number, year: number): string {
-  return pattern.replace(/\{(YYYY|YY|seq:[1-9])\}/g, (_whole, token: string) => {
-    if (token === 'YYYY') return String(year).padStart(4, '0');
-    if (token === 'YY') return String(year % 100).padStart(2, '0');
-    return String(counter).padStart(Number(token.slice(4)), '0');
-  });
+interface StoredSequence {
+  readonly scope: string;
+  readonly pattern: string;
+  readonly reset: 'never' | 'yearly';
+  readonly nextValue: number;
+  readonly lastYear: number | null;
+}
+
+const storedSequence = (listed: Record<string, unknown>, scope: string): StoredSequence | undefined => (listed['sequences'] as StoredSequence[]).find((sequence) => sequence.scope === scope);
+
+/**
+ * Step 5a: a series of MARIE that has given out no number yet (not listed, or no year of a last number) is set to the pattern and the next
+ * value of the old system's series. `undefined`: nothing to do here (no proposal, or the series has given out numbers: the caller goes on as
+ * before). `in_place`: the series has that pattern and a next value at or beyond the proposal already (a second run).
+ */
+async function takeOverSeries(
+  scope: 'invoice' | 'estimate',
+  proposal: SeriesProposal,
+  stored: StoredSequence | undefined,
+  ports: OpenPartPorts,
+  context: OpenInvoicesContext,
+): Promise<'taken_over' | 'not_moved' | 'in_place' | undefined> {
+  if (proposal.status !== 'proposal') return undefined;
+  if (stored !== undefined && stored.lastYear !== null) return undefined;
+  if (stored !== undefined && stored.pattern === proposal.pattern && stored.reset === proposal.reset && stored.nextValue >= proposal.nextValue) return 'in_place';
+  try {
+    await ports.call('number_sequence.set', { scope, pattern: proposal.pattern, reset: proposal.reset, nextValue: proposal.nextValue });
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    context.problems.add(rejectedReason(error.code), 'invoice');
+    context.problems.add('open_invoice_sequence_not_moved', 'invoice');
+    return 'not_moved';
+  }
+  context.problems.add('open_invoice_sequence_taken_over', 'invoice');
+  return 'taken_over';
+}
+
+/** Step 5, scope `estimate`: only the take-over; without a proposal or after numbers were given out nothing is done and nothing is flagged. */
+async function takeOverEstimateSeries(proposal: SeriesProposal, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<SequenceOutcome> {
+  if (proposal.status !== 'proposal') return 'none';
+  const outcome = await takeOverSeries('estimate', proposal, storedSequence(await ports.call('number_sequence.list', {}), 'estimate'), ports, context);
+  return outcome === undefined ? 'none' : outcome === 'in_place' ? 'already_beyond' : outcome;
 }
 
 /**
- * Step 5: MARIE's next invoice (or cancellation) number must not collide with the old ones. If the series has the format of one old number format and its
- * next number is not beyond the highest old number, it is moved forward with `number_sequence.set` (same pattern and restart rule); in
- * every other case nothing is changed and a flagged reason says so. Never backwards.
+ * Step 5: MARIE's next invoice (or cancellation) number must not collide with the old ones. A series that has given out no number yet is set to the
+ * old system's pattern and next number when the export has them (`takeOverSeries`). Otherwise, if the series has the format of one old number format
+ * and its next number is not beyond the highest old number, it is moved forward with `number_sequence.set` (same pattern and restart rule); in
+ * every other case nothing is changed and a flagged reason says so. Never backwards. The cancellation series is left alone when the old system
+ * numbered its cancellation documents in the invoice series.
  */
 async function continueNumberSeries(
   scope: 'invoice' | 'cancellation',
@@ -498,9 +537,16 @@ async function continueNumberSeries(
   context: OpenInvoicesContext,
 ): Promise<SequenceOutcome> {
   const { problems } = context;
-  if (formats.length === 0) return 'none';
+  if (scope === 'cancellation' && plan.cancellationsShareInvoiceSeries) return 'shared_with_invoices';
+  const proposal = scope === 'invoice' ? plan.numberSeries.invoice : undefined;
+  if (formats.length === 0 && proposal?.status !== 'proposal') return 'none';
   const listed = await ports.call('number_sequence.list', {});
-  const found = (listed['sequences'] as Array<{ scope: string; pattern: string; reset: 'never' | 'yearly'; nextValue: number; lastYear: number | null }>).find((sequence) => sequence.scope === scope);
+  const found = storedSequence(listed, scope);
+  if (proposal !== undefined) {
+    const taken = await takeOverSeries('invoice', proposal, found, ports, context);
+    if (taken === 'taken_over' || taken === 'not_moved') return taken;
+  }
+  if (formats.length === 0) return 'none';
   const defaults = (listed['defaults'] as Record<string, { pattern: string; reset: 'never' | 'yearly' }>)[scope] as { pattern: string; reset: 'never' | 'yearly' };
   // a series that does not exist yet starts with the default of MARIE at 1
   const sequence = found ?? { pattern: defaults.pattern, reset: defaults.reset, nextValue: 1, lastYear: null };
