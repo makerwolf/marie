@@ -155,6 +155,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (shown with its number of contacts) to a country in the import draft, and
   on the command line; do not guess from the postal code, whose format and
   the id disagree for some contacts.
+- sevdesk import, number series: take over the number series of the old
+  system (format and next number, for invoices and cancellation documents).
+  Today the run only moves a series of MARIE that already has the old
+  format; otherwise it reports `format_differs` and the person sets the
+  series by hand before the first new invoice.
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
