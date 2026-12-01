@@ -213,6 +213,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   filed figures (owner), the logo placement by eye, a real bank statement
   file (camt.053 or CSV) through the import, a real fetch of the ECB rates
   while booking a receipt in a foreign currency.
+- Opening balances (ADR-0027, slice 1): no entry in the command palette;
+  `opening.set_balance` has no version check (a second person's change is
+  overwritten); not tried with a real import and statement yet.
 
 ## Waiting for the owner
 
