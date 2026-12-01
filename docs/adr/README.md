@@ -36,6 +36,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0025](0025-settlements-on-one-bank-transaction.md) | A settlement: one bank transaction for several documents, set off against each other, in one entry | Accepted |
 | [0026](0026-foreign-currency.md) | Documents in a foreign currency: two Euro amounts, one for VAT and one for the money that moved | Accepted |
 | [0027](0027-carry-over-into-the-first-marie-year.md) | The carry-over into the first year MARIE keeps: opening entries, the VAT of the old time, assets taken over | Accepted |
+| [0028](0028-asset-register.md) | The asset register: capitalised purchases, straight-line depreciation by year, low-value assets, disposal | Proposed |
 
 ## Template
 

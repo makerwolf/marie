@@ -135,6 +135,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 15 | Encoded rules awaiting review | |
 | 16 | Questions added on 2026-12-01 | Q-53 to Q-58 |
 | 17 | Foreign currency | Q-59 to Q-61 |
+| 18 | Asset register | Q-62 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -1721,3 +1722,24 @@ full text (UStR version of 10 December 2025, EStR version of 21 April 2026).
   for the invoice and the return.
 - **Where from.** ADR-0026.
 - **Priority.** C
+
+## 18. Asset register
+
+### Q-62 Depreciation in the year an asset leaves the business
+
+- **Question.** (a) Does the half-year rule of § 7 Abs 2 EStG also apply in
+  the year an asset is sold, scrapped or withdrawn (used more than six
+  months of that year → full yearly amount, otherwise half), with the
+  remaining value then an expense (E 1a line 9210)? (b) For a car, what does
+  "Eine höhere Absetzung ist nur bei Ausscheiden des Fahrzeuges zulässig"
+  (§ 8 Abs 6 Z 1) allow beyond that? (c) When an asset is paid in one year
+  and put into service in the next, does depreciation start with the
+  service date?
+- **Why it matters.** ADR-0028 section 4 and section 3 post depreciation
+  and the book value of disposed assets by these rules.
+- **MARIE assumes.** (a) yes; (b) nothing beyond the remaining value as an
+  expense; (c) the service date.
+- **Relies on.** § 7 Abs 2 EStG [L] (read at RIS 2026-12-01; silent on the
+  year of disposal), § 8 Abs 6 Z 1 EStG [L]; for (a) and (c) [?].
+- **Where from.** ADR-0028.
+- **Priority.** B
