@@ -262,7 +262,8 @@ payment confirmation, contract.
 | `structured_format` | e.g. `zugferd`, `xrechnung`, `ebinterface`, or null |
 | `contact_id` | supplier |
 | `document_number`, `issue_date`, `service_date_from/to`, `due_date` | |
-| `currency`, `net_total`, `tax_total`, `gross_total` | |
+| `currency`, `net_total`, `tax_total`, `gross_total` | the document's own currency and amounts |
+| `fx_vat_rate`, `fx_vat_rate_date`, `fx_vat_rate_source`, `fx_paid_base_amount` | booking snapshot of a document in a foreign currency ([ADR-0026](adr/0026-foreign-currency.md)): rate for the tax base (units of the currency for 1 unit of the base currency), the day it is of, `ecb` or `manual`, and the base-currency amount that moved for the whole document. Set with the link to the entry, cleared with it; frozen while linked |
 | `payment_hints` | IBAN, reference, "already paid by card" |
 | `checks[]` | results of plausibility checks (sums, rates, VAT ID, mandatory fields) |
 | `accepted_extraction_run_id` | which run the accepted values came from |
@@ -273,6 +274,15 @@ The booking-relevant split of a receipt: `description`, `net`, `tax_code`,
 `tax_rate_snapshot`, `tax`, `gross`, `account_id`, `fixed_asset_id?`,
 `private_share_percent?`. Many receipts have one line; a supermarket receipt
 with two tax rates has two.
+
+### fx_rate
+Exchange rates per organization, currency and day (ADR-0026): `currency`,
+`rate_date`, `source` (`ecb` fetched, `manual` entered), `rate` (numeric(20,8):
+units of the currency for 1 unit of the base currency). Unique per currency,
+day and source; a row is never deleted; a manual rate of a day is replaced by
+setting it again. A booking copies the rate it used and never follows a later
+change. The lookup takes the last rate on or before a day, at most 7 days
+back, a manual one before a fetched one.
 
 ### extraction_run, extraction_field
 See [AI.md](AI.md). A run records `provider`, `model`, `pipeline_version`,
@@ -352,7 +362,8 @@ transactions.
 | Field | Notes |
 |---|---|
 | `account_id` | |
-| `amount` | signed: positive = debit, negative = credit; lines of an entry sum to zero |
+| `amount` | signed: positive = debit, negative = credit; lines of an entry sum to zero. Always in the base currency (a `currency` column holds it) |
+| `original_amount`, `original_currency` | both or none: a category line made from a document in a foreign currency keeps the line net in that currency, signed as the tax base (ADR-0026) |
 | `tax_code`, `tax_rate_snapshot` | on income/expense lines |
 | `tax_base_amount`, `tax_amount` | |
 | `tax_point_date` | the date deciding the VAT period; set by the country module |
