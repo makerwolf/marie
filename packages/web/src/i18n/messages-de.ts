@@ -452,4 +452,8 @@ export const de = {
   'error.domain.duplicate_iban': 'Ein anderes Bankkonto hat diese IBAN schon.',
   'error.domain.invalid_iban': 'Diese IBAN ist nicht gültig. Prüfen Sie die Ziffern.',
   'error.domain.no_bank_ledger_account': 'Im Kontenplan fehlt das Konto „Bank“. Installieren Sie zuerst den Kontenplan.',
+  'error.domain.opening_date_required': 'Es gibt keinen Import und damit kein Übernahmedatum. Geben Sie den ersten Tag des Jahres an, ab dem MARIE die Bücher führt.',
+  'error.domain.opening_date_invalid': 'Ein Eröffnungssaldo gehört auf einen 1. Jänner.',
+  'error.domain.opening_date_conflict': 'Das Übernahmedatum ergibt sich aus dem Import. Die Kassa beginnt an diesem Tag.',
+  'error.domain.opening_account_missing': 'Das Konto „Eröffnungssalden“ oder die Kassa fehlt im Kontenplan. Installieren Sie zuerst den Kontenplan.',
 } as const satisfies Record<string, string>;

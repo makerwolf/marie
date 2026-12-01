@@ -9,6 +9,7 @@ export * from './fx-rates.js';
 export * from './import-draft.js';
 export * from './imports.js';
 export * from './memory.js';
+export * from './opening.js';
 export * from './posting.js';
 export * from './repository.js';
 export * from './tax-profile.js';

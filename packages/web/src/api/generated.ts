@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "2354a090c44b63dc";
+export const GENERATED_COMMANDS_VERSION = "382e097074f8ce3b";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6925,6 +6925,92 @@ export interface CommandTypes {
       example: string | null;
     };
   };
+  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. Read only. */
+  "opening.overview": {
+    input: Record<string, unknown>;
+    output: {
+      carryOverDate: string | null;
+      currency: string;
+      cash: {
+        kind: "bank_account" | "cash";
+        bankAccountId: string | null;
+        name: string;
+        active: boolean;
+        openingAmount: number | null;
+        entryId: string | null;
+        entryDate: string | null;
+        date: string | null;
+        ledgerBalance: number;
+      } | null;
+      bankAccounts: {
+        kind: "bank_account" | "cash";
+        bankAccountId: string | null;
+        name: string;
+        active: boolean;
+        openingAmount: number | null;
+        entryId: string | null;
+        entryDate: string | null;
+        date: string | null;
+        ledgerBalance: number;
+      }[];
+    };
+  };
+  /** Set what a bank account or the cash box held on the first day MARIE keeps its books (ADR-0027): the balance of the statement or the cash count, in the base currency (may be 0 or negative). It posts one entry of source type opening between the account and the hidden account "opening_balance" (equity); it touches no income or expense and no tax line, so no profit figure, report line or VAT return changes. Target bank_account (bankAccountId): the entry is dated on the start date of the bank account. Target cash: dated on the carry-over date (derived from the import, see opening.overview); without an import give date, which must be a 1 January. Setting it again reverses the entry in force and posts a new one in one step; the same amount on the same date changes nothing; amount 0 only removes the opening entry. Refused when the year of the date is closed (period_closed). */
+  "opening.set_balance": {
+    input: {
+      target: "bank_account";
+      bankAccountId: string;
+      amount: number;
+    } | {
+      target: "cash";
+      amount: number;
+      date?: string;
+    };
+    output: {
+      target: {
+        kind: "bank_account" | "cash";
+        bankAccountId: string | null;
+        name: string;
+        active: boolean;
+        openingAmount: number | null;
+        entryId: string | null;
+        entryDate: string | null;
+        date: string | null;
+        ledgerBalance: number;
+      };
+      changed: boolean;
+      entry: {
+        id: string;
+        entryDate: string;
+        description: string;
+        sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        postedAt: string | null;
+        reversesEntryId: string | null;
+        lines: {
+          accountId: string;
+          amount: number;
+          currency: string;
+          tax?: {
+            code: string;
+            rateBp: number;
+            baseAmount: number;
+            amount: number;
+            pointDate?: string;
+          };
+          contactId?: string;
+          receiptId?: string;
+          documentId?: string;
+          original?: {
+            amount: number;
+            currency: string;
+          };
+        }[];
+      } | null;
+      reversedEntryId: string | null;
+    };
+  };
   /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
   "organization_logo.store": {
     input: {
@@ -8798,6 +8884,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "opening.overview": { scope: "bank:read", risk: "read", inverse: null },
+  "opening.set_balance": { scope: "bank:write", risk: "book", inverse: "opening.set_balance" },
   "organization_logo.store": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },

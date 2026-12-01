@@ -5,6 +5,7 @@ import {
   type AccountMovement,
   type DebitTotal,
   type EntryFilter,
+  type EntrySourceType,
   type EntryStatus,
   type FiscalYear,
   type JournalEntry,
@@ -267,6 +268,16 @@ export class PgLedgerRepository implements LedgerRepository {
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: Number(row.balance) }));
   }
 
+  async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
+    const row = await this.#db
+      .selectFrom('journal_entry')
+      .select((eb) => eb.fn.min('entry_date').as('earliest'))
+      .where('status', '=', 'posted')
+      .where('source_type', '=', sourceType)
+      .executeTakeFirst();
+    return row?.earliest ?? null;
+  }
+
   async countEntries(status: EntryStatus): Promise<number> {
     const row = await this.#db.selectFrom('journal_entry').select(sql<string>`count(*)`.as('n')).where('status', '=', status).executeTakeFirstOrThrow();
     return Number(row.n);
@@ -348,6 +359,8 @@ export class PgLedgerRepository implements LedgerRepository {
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.from !== undefined) query = query.where('entry_date', '>=', filter.from);
     if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
+    if (filter.sourceType !== undefined) query = query.where('source_type', '=', filter.sourceType);
+    if (filter.sourceId !== undefined) query = query.where('source_id', '=', filter.sourceId);
     if (filter.afterId !== undefined) {
       query = byDate
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)

@@ -95,6 +95,7 @@ describe('country module AT: chart template and form lines', () => {
       vat_input: 'AT:sys.vat_input',
       private: 'AT:sys.private',
       suspense: 'AT:sys.suspense',
+      opening_balance: 'AT:sys.opening_balance',
     });
     expect(() => austria.chart.template('AT:flat_rate', on)).toThrow(RangeError);
     expect(() => austria.chart.systemAccounts('AT:flat_rate')).toThrow(RangeError);

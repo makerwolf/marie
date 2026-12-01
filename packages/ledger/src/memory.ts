@@ -19,6 +19,7 @@ import {
   type SeamConflicts,
   type Account,
   type AccountMovement,
+  type EntrySourceType,
   type EntryStatus,
   type NewAccount,
   type DebitTotal,
@@ -207,7 +208,9 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         (entry) =>
           (filter.status === undefined || entry.status === filter.status) &&
           (filter.from === undefined || entry.entryDate >= filter.from) &&
-          (filter.to === undefined || entry.entryDate <= filter.to),
+          (filter.to === undefined || entry.entryDate <= filter.to) &&
+          (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
+          (filter.sourceId === undefined || entry.sourceId === filter.sourceId),
       )
       .slice(0, filter.limit)
       .map(({ lines: _lines, ...summary }) => summary);
@@ -225,6 +228,11 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       }
     }
     return [...sums.values()];
+  }
+
+  async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
+    const dates = this.#entries.filter((entry) => entry.status === 'posted' && entry.sourceType === sourceType).map((entry) => entry.entryDate);
+    return dates.length === 0 ? null : dates.reduce((a, b) => (a < b ? a : b));
   }
 
   async countEntries(status: EntryStatus): Promise<number> {
