@@ -169,7 +169,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   with their original files, entries reconstructed per payment, imported
   years closed and excluded from filings; dry run with a report of reason
   codes. Open: the real run, carry-over into the first MARIE year (assets, last
-  VAT period)
+  VAT period, bank opening balances; decided in
+  [ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md))
 - **Decided 2026-11-29:** years come in closed or open by the person's
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
