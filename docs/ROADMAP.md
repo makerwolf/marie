@@ -211,7 +211,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   a token a person types in (`import_draft.fetch_export`, `fetch_status`,
   `cancel_fetch`; [notes](spikes/0035-import-fetch-notes.md)), the import folder
   is a volume of the deployment. **Step 4b built 2026-12-01:** the screen for
-  it in the source step; open: a real fetch and a real run on real data. Order: the screens after the first real run from the command line, so
+  it in the source step; open: a real fetch and a real run on real data. **Company data built 2026-12-01:** the company page can take the company record of the
+  old system (from the chosen export or fetched with a token) as a proposal for "Meine Firma", looked at field by field and saved by the person
+  ([notes](spikes/0035-import-fetch-notes.md), "Company data"). Order: the screens after the first real run from the command line, so
   that they follow what that run shows.
 
 ### R – Receipts

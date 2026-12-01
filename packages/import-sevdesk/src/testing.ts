@@ -64,7 +64,37 @@ export interface SyntheticExport {
   readonly resources: Record<ResourceName, unknown[]>;
   /** File name under `files/` to bytes. */
   readonly files: Map<string, Uint8Array>;
+  /** The record of `/SevClient` (company data of the account); `writeExport` writes `undocumented_SevClient.json` when it is set. */
+  sevClient?: Record<string, unknown>;
 }
+
+/**
+ * The company record of an invented account, with the field names of the old system (all values text or null, a reference is
+ * `{id, objectName}`). Every value carries a marker (`Zzyzx`) so a test can see where it ended up.
+ */
+export const SYNTHETIC_SEV_CLIENT: Readonly<Record<string, unknown>> = {
+  id: '99001',
+  objectName: 'SevClient',
+  name: 'Zzyzx Beispiel Werkstatt',
+  addressStreet: 'Zzyzxgasse 12/3',
+  addressZip: '9999',
+  addressCity: 'Zzyzxdorf',
+  addressCountry: { id: '1', objectName: 'StaticCountry' },
+  vatNumber: 'ATU00000000',
+  taxNumber: '00 000/0000',
+  contactEmail: 'office@zzyzx.example',
+  contactPhone: '+43 000 0000000',
+  website: 'https://zzyzx.example',
+  bankIban: 'AT00 0000 0000 0000 0000',
+  bankBic: 'ZZYZXATXX',
+  bankAccountHolder: 'Zzyzx Kontoinhaber',
+  companyRegister: 'FN 000000 z',
+  invoiceTimeToPay: '14',
+  printPdfFooter: 'Zzyzx Fusszeile: Danke für Ihren Auftrag.',
+  smallSettlement: '0',
+  addressLine2: null,
+  logo: 'Zzyzx-logo.png',
+};
 
 const cents = (value: number): string => `${value < 0 ? '-' : ''}${Math.floor(Math.abs(value) / 100)}.${String(Math.abs(value) % 100).padStart(2, '0')}`;
 const ref = (id: number | string, objectName: string): { id: string; objectName: string } => ({ id: String(id), objectName });
@@ -517,6 +547,7 @@ export async function writeExport(directory: string, exported: SyntheticExport):
     const rows = exported.resources[name as ResourceName];
     await writeFile(join(directory, file), JSON.stringify({ total: rows.length, objects: rows }));
   }
+  if (exported.sevClient !== undefined) await writeFile(join(directory, 'undocumented_SevClient.json'), JSON.stringify({ total: 1, objects: [exported.sevClient] }));
   for (const [name, bytes] of exported.files) await writeFile(join(directory, 'files', name), bytes);
   await writeManifestFor(directory);
 }
@@ -632,6 +663,8 @@ export interface FakeSevdeskOptions {
   readonly exported?: SyntheticExport;
   /** The token the fake accepts; any other answers 401. */
   readonly token: string;
+  /** The company record `/SevClient` answers with: default `exported.sevClient`, else `SYNTHETIC_SEV_CLIENT`; `null`: the endpoint answers 404. */
+  readonly sevClient?: Record<string, unknown> | null;
   /** Answers before the default routing; `undefined` falls through. */
   readonly override?: (url: URL, request: FakeRequest, count: number) => Response | undefined | Promise<Response | undefined>;
 }
@@ -695,6 +728,10 @@ export function fakeSevdeskFetch(options: FakeSevdeskOptions): { readonly fetch:
     const pdf = /^\/(Invoice|Order|CreditNote)\/(\d+)\/getPdf$/.exec(path);
     if (pdf?.[2] !== undefined) return json({ objects: { filename: 'x.pdf', mimetype: 'application/pdf', base64encoded: true, content: Buffer.from(`%PDF-1.4 fake Zzyzx ${pdf[2]}`).toString('base64') } });
     if (/^\/Invoice\/\d+\/getIsPartiallyPaid$/.test(path)) return json({ objects: false });
+    if (path === '/SevClient') {
+      const record = options.sevClient === undefined ? (exported.sevClient ?? SYNTHETIC_SEV_CLIENT) : options.sevClient;
+      return record === null ? json({ error: 'not found' }, 404) : json({ total: '1', objects: [record] });
+    }
     const resource = FAKE_ENDPOINTS[path];
     if (resource === undefined && !FAKE_DOCUMENTED_EMPTY.has(path)) return json({ error: 'not found' }, 404);
     let rows: unknown[] = resource === undefined ? [] : exported.resources[resource];

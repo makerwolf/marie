@@ -236,6 +236,12 @@ disabled start on a page that is neither HTTPS nor local. No server command
 was changed. Details and limits: spike notes 0035, "Screen (step 4b)". Open: a
 real fetch against the real service.
 
+Company data is built (2026-12-01): `import_draft.company_proposal` and
+`import_draft.fetch_company_proposal` give a proposal for the company profile
+from the company record of the old system, which a person looks at on the
+company page and saves by hand; the country and the VAT scheme are never
+taken. Spike notes 0035, "Company data".
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

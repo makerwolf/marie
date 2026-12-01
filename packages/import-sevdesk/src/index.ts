@@ -9,6 +9,8 @@ export * from './account-mapping.js';
 export * from './account-mapping-fill.js';
 export * from './allocate.js';
 export * from './bank-mapping.js';
+export * from './company.js';
+export * from './company-fetch.js';
 export * from './contacts.js';
 export * from './decimal.js';
 export * from './decisions.js';

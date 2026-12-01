@@ -145,3 +145,63 @@ Known limits of the screen:
 - The check for HTTPS looks at the address the browser shows; behind a proxy that terminates TLS but serves the page under another scheme, it
   is the scheme the person sees that counts.
 - Not seen with the real service; whether the labels fit the real progress names was checked against the names in the code only.
+
+## Company data (a proposal for "Meine Firma")
+
+A fresh installation has an empty company profile. The old system holds the master data of the company in the one record of the undocumented
+endpoint `/SevClient` (the fetch already stores it as `undocumented_SevClient.json`). MARIE reads it as a **proposal**; it never changes the
+profile by itself. Saving stays `organization_profile.set`, pressed by a person after looking.
+
+**Rules as built.**
+
+- *The mapping* is pure: `companyProposal` in `packages/import-sevdesk/src/company.ts`. Every value is trimmed; empty or null is "not in the old
+  record"; a value longer than the profile field allows, a non-string, or one with control characters is not taken. Taken: `name`, `addressStreet`,
+  `addressZip`, `addressCity`, `vatNumber`, `taxNumber`, `contactEmail`, `contactPhone`, `website`, `companyRegister`, `bankIban` (all whitespace
+  removed; 15 to 34 characters), `bankBic` (8 to 11), `invoiceTimeToPay` (only a whole number 0 to 365), `printPdfFooter` (only plain text: no `<`
+  or `>`, no entity such as `&amp;`, at most 500 characters). Identifiers are text; nothing is validated or decided (the hints of the identifier
+  check appear after saving, as for any edit).
+- *Not taken, by rule:* `addressCountry` (an id reference to a table the export does not have; never guessed from the postal code),
+  `smallSettlement` (the VAT scheme is a tax treatment; a person sets it in the tax profile), `bankAccountHolder`, `addressLine2`, the logo, the
+  default income account, number series, colours and print options. The country and the small-business flag are always listed as not taken,
+  so the screen can tell the person to set them.
+- *What comes back:* `{ proposal, notTaken: [{ field, code }] }`, codes only, never a value: `country_reference_unresolved`,
+  `tax_treatment_not_taken`, `not_taken_by_rule`, `not_in_old_record`, `value_too_long`, `wrong_shape`, `not_a_number`, `not_plain_text`; a record of
+  another shape (none, several, not an object) gives an empty proposal with one code (`record_missing`, `record_ambiguous`, `record_unreadable`) on
+  the field `record`. It never throws.
+- *Two sources, one shape.* `import_draft.company_proposal` (`import:read`, risk `read`) reads the file from the export chosen in the import
+  draft, through the import draft service: the same containment as the plan (the export directory must lie inside the import folder, the file
+  is read from inside its real path only, a plain file of at most 1 MB) and the same seal rules (a seal that does not hold is
+  `import_seal_mismatch`, a manifest that is not the chosen one `import_source_changed`; an export without a manifest is read as elsewhere). It
+  answers `available: false` with a code when no export is chosen, the import is off, or the export has no such file (an export fetched before
+  this endpoint was in it). `import_draft.fetch_company_proposal { token }` (`import:write`) fetches one `GET /SevClient` for an installation
+  that has no export yet; it works without `MARIE_IMPORT_DIR` and writes nothing to disk.
+- *The network rules are the export's.* The request primitive was taken out of `fetch-export.ts` as `sevdeskGet` (fixed host, `GET` only,
+  `redirect: 'error'`, the token only in the `Authorization` header, an error of `fetch` never passed on but turned into a code, 429 and 5xx
+  handling); the export and the single record use the same code. The single record is tried once (no waiting for a rate limit: the
+  person tries again) and is aborted after 15 s (`import_fetch_network`).
+- *Risk class of `fetch_company_proposal`: `draft`, its own inverse.* It changes no books and writes nothing, so `read` would be the honest
+  class, but a `read` command is not in the audit chain, and a call that sends a secret to an outside host must be audited ("a token was
+  given": `auditInput` is `{ tokenGiven: true }`). Same reasoning as `fetch_export`: a PERSON only (the handler refuses any other actor with
+  `import_fetch_needs_person`, and `preview` refuses first, so no input is ever held as a pending action); the token pattern is the same; it is
+  in no log, error or status. The audit event holds the output, which is the proposal (the company's own master data, which the audit log
+  also holds when `organization_profile.set` is called).
+- *Screen* (`CompanyFromOldSystem.tsx`, in the company page, shown with `import:read` and `invoices:write`; the token path also needs
+  `import:write`): a button for the chosen export, the token field (the shared `TokenForm`, extracted from `FetchExport`: password field, HTTPS
+  rule, cleared on submit, never in a URL, storage, query key or console), then a table (field, "Meine Firma" now, old system, a box). Boxes are
+  ticked only where the form field is empty; equal values say "gleich" and have no box. Below the table, one sentence per code, the country
+  and the small-business flag with their own text and a link. "Take over into the form" fills the form fields and marks them until the form is
+  saved; nothing is sent. On the first set-up page nothing was added, and the overview has no natural place for a hint (it has no empty state
+  about the company), so the way in is the company page only.
+
+**Known limits.**
+
+- The endpoint is undocumented, and its field names were read from one account only; a field the real record names differently is silently
+  "not in the old record". Nothing here was run against the real service.
+- `fetch_company_proposal` runs in the transaction of its command (the registry has no pattern to do the request before it): it holds a
+  database connection for the time of one request, at most 15 s. A person calls it rarely.
+- The proposal is compared with what the form holds now, so a field the person already edited is shown as it is; an unsaved edit counts as
+  "has a value".
+- The country is not proposed at all (a person sets it); the postal code is not used to guess it.
+- The footer's HTML check is a rule of thumb (`<`, `>` or an entity), not a parser.
+- Whether the old record's `printPdfFooter` or `invoiceTimeToPay` mean what the profile fields mean was not checked against the real
+  account.

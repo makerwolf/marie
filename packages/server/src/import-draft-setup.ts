@@ -84,7 +84,7 @@ export interface ImportDraftEnv {
 }
 
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
-export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'> } = {}): Promise<ImportDraftEnv> {
+export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
   await mkdir(root, { recursive: true });
@@ -94,7 +94,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   const service = new ImportDraftService({ root, today: () => TODAY });
   const job = new ImportRunJob({ importDraft: service, ...(options.apply !== undefined && { apply: options.apply }), ...(options.log !== undefined && { log: options.log }) });
   const fetchJob = new ImportFetchJob({ importDraft: service, clock: () => new Date('2026-11-29T10:15:00Z'), delayMs: 0, sleep: async () => undefined, ...(options.log !== undefined && { log: options.log }), ...options.fetching });
-  const { registry } = createCommandRegistry(options.configured === false ? {} : { importDraft: service, importRun: job, importFetch: fetchJob });
+  const { registry } = createCommandRegistry({ ...(options.fetching?.fetch !== undefined && { companyFetch: { fetch: options.fetching.fetch, ...(options.companyTimeoutMs !== undefined && { timeoutMs: options.companyTimeoutMs }) } }), ...(options.configured === false ? {} : { importDraft: service, importRun: job, importFetch: fetchJob }) });
   const repository = new InMemoryImportDraftRepository();
   const audit = new InMemoryAuditLog();
   const pending = new InMemoryPendingActionStore();

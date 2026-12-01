@@ -72,6 +72,7 @@ describe('the fetch of the export from the web app', () => {
       'import_draft.fetch_export': ['import:write', 'draft', 'import_draft.cancel_fetch'],
       'import_draft.fetch_status': ['import:read', 'read', null],
       'import_draft.cancel_fetch': ['import:write', 'draft', 'import_draft.fetch_export'],
+      'import_draft.fetch_company_proposal': ['import:write', 'draft', 'import_draft.fetch_company_proposal'],
     });
     expect(env.registry.problems()).toEqual([]);
   });

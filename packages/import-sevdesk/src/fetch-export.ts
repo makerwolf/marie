@@ -226,6 +226,81 @@ const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
+export interface SevdeskGetOptions {
+  /** The token of the account. Sent only as the `Authorization` header. */
+  readonly token: string;
+  /** The network. The module never uses the global one by itself. */
+  readonly fetch: typeof fetch;
+  readonly signal?: AbortSignal;
+  /** Wait before every request (milliseconds). */
+  readonly delayMs: number;
+  /** Waits `ms` and throws `FetchExportError('import_fetch_cancelled')` when the run was cancelled meanwhile. */
+  readonly wait: (ms: number) => Promise<void>;
+  /** Tries per request when the old system answers 429 (default 6). With 1 a 429 is `import_fetch_rate_limited` at once. */
+  readonly attempts?: number;
+  /** Before each request is sent. */
+  readonly onRequest?: () => void;
+  /** After each answer (any status). */
+  readonly onResponse?: (response: Response) => void;
+  readonly log?: (line: string) => void;
+}
+
+/**
+ * The one way this module talks to the old system, for the export and for a single record alike: `GET` against the fixed host with
+ * `redirect: 'error'`; the token only in the `Authorization` header; an error of `fetch` never passed on but made a code. A 429 waits
+ * (`Retry-After` or a doubling pause) and tries again, a 5xx is tried twice more; a 401 is `import_fetch_unauthorized`. Returns the status and
+ * the body parsed as JSON (undefined when it is not).
+ */
+export async function sevdeskGet(o: SevdeskGetOptions, path: string, params: Record<string, unknown> = {}): Promise<{ status: number; json: Json }> {
+  const url = new URL(SEVDESK_API_BASE + path);
+  for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
+  if (url.host !== new URL(SEVDESK_API_BASE).host) throw new FetchExportError('import_fetch_unexpected_response');
+  const attempts = o.attempts ?? RATE_LIMIT_ATTEMPTS;
+  let backoff = FIRST_BACKOFF_MS;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await o.wait(o.delayMs);
+    o.onRequest?.();
+    let res: Response;
+    let buf: Buffer;
+    try {
+      res = await o.fetch(url.toString(), {
+        method: 'GET',
+        redirect: 'error',
+        headers: { Authorization: o.token, Accept: 'application/json', 'User-Agent': 'MARIE read-only migration export' },
+        ...(o.signal !== undefined && { signal: o.signal }),
+      });
+      o.onResponse?.(res);
+      if (res.status === 429) {
+        const retryAfter = Number(res.headers.get('retry-after'));
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff;
+        o.log?.(`  429 on ${path}; backing off ${Math.round(waitMs / 1000)}s (attempt ${attempt + 1})`);
+        await o.wait(waitMs);
+        backoff *= 2;
+        continue;
+      }
+      if (res.status >= 500 && attempt < 2 && attempt < attempts - 1) {
+        await o.wait(3000 * (attempt + 1));
+        continue;
+      }
+      buf = Buffer.from(await res.arrayBuffer());
+    } catch (error) {
+      // the text of this error may hold the request: it is not passed on
+      if (error instanceof FetchExportError) throw error;
+      if (o.signal?.aborted === true) throw new FetchExportError('import_fetch_cancelled');
+      throw new FetchExportError('import_fetch_network');
+    }
+    if (res.status === 401) throw new FetchExportError('import_fetch_unauthorized');
+    let json: Json;
+    try {
+      json = JSON.parse(buf.toString('utf8'));
+    } catch {
+      json = undefined;
+    }
+    return { status: res.status, json };
+  }
+  throw new FetchExportError('import_fetch_rate_limited');
+}
+
 /** A relative path of a file below the directory: the paths this module writes are fixed patterns, never taken from a response. */
 async function listFiles(dir: string, prefix = ''): Promise<string[]> {
   const out: string[] = [];
@@ -300,55 +375,25 @@ class Run {
     this.#checkCancelled();
   }
 
-  /** The only network primitive: `GET` against the fixed host. Returns the status and the body parsed as JSON (undefined when it is not). */
-  async #get(path: string, params: Record<string, unknown> = {}): Promise<{ status: number; json: Json }> {
-    const url = new URL(SEVDESK_API_BASE + path);
-    for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
-    if (url.host !== new URL(SEVDESK_API_BASE).host) throw new FetchExportError('import_fetch_unexpected_response');
-    let backoff = FIRST_BACKOFF_MS;
-    for (let attempt = 0; attempt < RATE_LIMIT_ATTEMPTS; attempt += 1) {
-      await this.#sleep(this.#delay);
-      this.#requestCount += 1;
-      let res: Response;
-      let buf: Buffer;
-      try {
-        res = await this.#o.fetch(url.toString(), {
-          method: 'GET',
-          redirect: 'error',
-          headers: { Authorization: this.#o.token, Accept: 'application/json', 'User-Agent': 'MARIE read-only migration export' },
-          ...(this.#o.signal !== undefined && { signal: this.#o.signal }),
-        });
-        for (const [key, value] of res.headers) if (/ratelimit|retry-after|^x-rate/i.test(key)) this.#rateHeaders[key] = value;
-        this.#requestLog.push(res.status);
-        if (res.status === 429) {
-          const retryAfter = Number(res.headers.get('retry-after'));
-          const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff;
-          this.#log(`  429 on ${path}; backing off ${Math.round(wait / 1000)}s (attempt ${attempt + 1})`);
-          await this.#sleep(wait);
-          backoff *= 2;
-          continue;
-        }
-        if (res.status >= 500 && attempt < 2) {
-          await this.#sleep(3000 * (attempt + 1));
-          continue;
-        }
-        buf = Buffer.from(await res.arrayBuffer());
-      } catch (error) {
-        // the text of this error may hold the request: it is not passed on
-        if (error instanceof FetchExportError) throw error;
-        if (this.#o.signal?.aborted === true) throw new FetchExportError('import_fetch_cancelled');
-        throw new FetchExportError('import_fetch_network');
-      }
-      if (res.status === 401) throw new FetchExportError('import_fetch_unauthorized');
-      let json: Json;
-      try {
-        json = JSON.parse(buf.toString('utf8'));
-      } catch {
-        json = undefined;
-      }
-      return { status: res.status, json };
-    }
-    throw new FetchExportError('import_fetch_rate_limited');
+  /** The only network primitive of the run: `sevdeskGet` with what the run keeps (the count, the rate-limit headers, the status counts). */
+  #get(path: string, params: Record<string, unknown> = {}): Promise<{ status: number; json: Json }> {
+    return sevdeskGet(
+      {
+        token: this.#o.token,
+        fetch: this.#o.fetch,
+        delayMs: this.#delay,
+        wait: (ms) => this.#sleep(ms),
+        onRequest: () => void (this.#requestCount += 1),
+        onResponse: (res) => {
+          for (const [key, value] of res.headers) if (/ratelimit|retry-after|^x-rate/i.test(key)) this.#rateHeaders[key] = value;
+          this.#requestLog.push(res.status);
+        },
+        log: (line) => this.#log(line),
+        ...(this.#o.signal !== undefined && { signal: this.#o.signal }),
+      },
+      path,
+      params,
+    );
   }
 
   /** Writes bytes under the output directory and records them (the hash of exactly the bytes written). */

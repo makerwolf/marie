@@ -14,6 +14,9 @@ import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext 
 import {
   accountMappingTemplateRow,
   buildReport,
+  companyProposal,
+  fetchCompanyRecord,
+  FetchExportError,
   categoriesFor,
   inspectAccountMapping,
   invoiceCombinationKey,
@@ -156,7 +159,35 @@ function undecidedOf(plan: { readonly exceptions: readonly PlanException[] }): n
 
 // ---- the commands -------------------------------------------------------------------------------------------------------------------
 
-export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob, fetchJob?: ImportFetchJob): void {
+/** What the fetch of the company record needs from outside: for tests only (the host itself is fixed in the fetch module). */
+export interface CompanyFetchOptions {
+  readonly fetch?: typeof fetch;
+  readonly timeoutMs?: number;
+}
+
+const companyFieldSchemas = {
+  legalName: z.string().optional(),
+  addressLine1: z.string().optional(),
+  postalCode: z.string().optional(),
+  city: z.string().optional(),
+  vatId: z.string().optional(),
+  taxNumber: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  web: z.string().optional(),
+  iban: z.string().optional(),
+  bic: z.string().optional(),
+  companyRegisterNumber: z.string().optional(),
+  defaultPaymentDays: z.int().optional(),
+  invoiceFooterText: z.string().optional(),
+};
+/** The proposal for the company profile and what was not taken (codes only). Neither command changes the profile. */
+const companyProposalSchema = z.object({
+  proposal: z.object(companyFieldSchemas),
+  notTaken: z.array(z.object({ field: z.string(), code: z.string() })),
+});
+
+export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob, fetchJob?: ImportFetchJob, companyFetch: CompanyFetchOptions = {}): void {
   // -- get --------------------------------------------------------------------------------------------------------------------------
   registry.register(
     defineCommand({
@@ -829,6 +860,64 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         if (!fetching.isRunning(organizationId)) throw new ImportDraftError('import_fetch_not_running', 'No fetch of this organization is working.');
         context.tx.get(COMMIT_HOOKS).add(() => void fetching.cancel(organizationId), () => undefined);
         return { cancelling: true as const };
+      },
+    }),
+  );
+
+  // -- the company data of the old system (a proposal for the company profile) -----------------------------------------------------------
+  registry.register(
+    defineCommand({
+      name: 'import_draft.company_proposal',
+      description:
+        'A proposal for the company profile ("Meine Firma") from the company record of the export chosen in the import draft (the file of the old system\'s `/SevClient`): the fields it can fill (name, address, VAT and tax number, contact, IBAN and BIC, register number, days to pay, plain-text footer) ' +
+        'and, per field it did not take, a code (never a value): the country and the small-business flag are never taken, a value that is empty, too long or of another shape is not. The seal of the export is checked as for the plan (a mismatch is refused). ' +
+        '`available` is false with a code when no export is chosen (`import_source_missing`), the import is off (`import_not_configured`) or the export has no company record (`company_record_missing`). It changes nothing: saving is `organization_profile.set`, by a person, after looking. Read-only.',
+      input: z.object({}),
+      output: companyProposalSchema.extend({ available: z.boolean(), code: z.string().nullable(), exportName: z.string().nullable() }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const none = (code: string, exportName: string | null) => ({ available: false, code, exportName, proposal: {}, notTaken: [] });
+        if (importer === undefined) return none('import_not_configured', null);
+        const { draft } = await readDraft(context);
+        if (draft === undefined || draft.exportName === null) return none('import_source_missing', null);
+        const record = await importer.readCompanyRecord(draft);
+        if (record === undefined) return none('company_record_missing', draft.exportName);
+        return { available: true, code: null, exportName: draft.exportName, ...companyProposal(record) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_company_proposal',
+      description:
+        'The same proposal for the company profile, fetched from the old system (sevdesk) with an API token the person types in: one GET of the company record, with the network rules of the export fetch ' +
+        '(fixed host, GET only, no redirect, the token only in the Authorization header). Nothing is written to disk or stored, and it works without the import folder. ' +
+        'A PERSON calls it: an agent is refused, because a token must not pass through a model. It answers when the request is over (at most 15 seconds); a failure is a code (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response). ' +
+        'It changes nothing in the books or in the profile: saving is `organization_profile.set`, by a person, after looking.',
+      input: z.object({ token: z.string().regex(/^[\x21-\x7e]{8,200}$/, 'The token is 8 to 200 visible characters without spaces.') }),
+      output: companyProposalSchema,
+      scope: 'import:write',
+      // It changes no books and writes nothing. It is `draft` (not `read`) only so that the call reaches the audit log, as "a token was given", and because it
+      // sends a secret to one fixed host. An agent is refused by the handler and by `preview`, so no input is ever held for confirmation. It is its own inverse: there is nothing to undo.
+      risk: 'draft',
+      inverse: 'import_draft.fetch_company_proposal',
+      auditInput: () => ({ tokenGiven: true }),
+      preview: () => {
+        throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
+      },
+      handler: async (input, context) => {
+        if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
+        // One request inside the transaction of this command (there is no pattern here to leave it): the timeout bounds how long the connection is held.
+        let record: unknown;
+        try {
+          record = await fetchCompanyRecord({ token: input.token, fetch: companyFetch.fetch ?? globalThis.fetch, ...(companyFetch.timeoutMs !== undefined && { timeoutMs: companyFetch.timeoutMs }) });
+        } catch (error) {
+          if (error instanceof FetchExportError) throw new ImportDraftError(error.code, error.message);
+          throw new ImportDraftError('import_fetch_network', 'The old system could not be reached.');
+        }
+        return companyProposal(record);
       },
     }),
   );

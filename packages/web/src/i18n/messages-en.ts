@@ -10,6 +10,7 @@ import { bankEn } from './messages-bank-en';
 import { overviewEn } from './messages-overview-en';
 import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
+import { companyEn } from './messages-company-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -26,6 +27,7 @@ export const en: Record<keyof typeof de, string> = {
   ...reopenEn,
   ...advanceEn,
   ...importEn,
+  ...companyEn,
   ...mailEn,
   // --- common
   'common.close': 'Close',

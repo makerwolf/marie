@@ -15,6 +15,7 @@ import { bankDe } from './messages-bank-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
+import { companyDe } from './messages-company-de';
 
 export const de = {
   ...receiptsDe,
@@ -27,6 +28,7 @@ export const de = {
   ...reopenDe,
   ...advanceDe,
   ...importDe,
+  ...companyDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
