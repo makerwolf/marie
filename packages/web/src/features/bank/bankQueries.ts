@@ -11,7 +11,7 @@ export function useBankAccounts() {
 }
 
 /** What a booking at the bank changes elsewhere: the other lists that show the same facts. */
-const AFFECTED = ['bank_', 'invoice.', 'receipt.', 'journal.', 'vat_return.'];
+const AFFECTED = ['bank_', 'opening.','invoice.', 'receipt.', 'journal.', 'vat_return.'];
 
 /** Asks again for every cached read that a bank booking, a posting or a discard can have changed. */
 export function useRefreshBank(): () => Promise<void> {

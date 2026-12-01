@@ -351,6 +351,26 @@ function BankAccountsLink() {
   );
 }
 
+/** "Eröffnungssalden": the balances of the bank accounts and the cash box on the first day MARIE keeps. */
+function OpeningBalancesLink() {
+  const { t } = useI18n();
+  const canRead = useCan('bank:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-opening-balances">
+      <h2 id="settings-opening-balances" className="h3">
+        {t('opening.title')}
+      </h2>
+      <p className="muted">{t('opening.settingsLead')}</p>
+      <p>
+        <Link to="/settings/opening-balances" className="btn" data-testid="opening-balances-link">
+          {t('opening.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Import aus dem alten System": for the people who may read it (it shows names and amounts of the old books). */
 function ImportLink() {
   const { t } = useI18n();
@@ -397,6 +417,7 @@ export function SettingsPage() {
         <CompanyLink />
         <MailLink />
         <BankAccountsLink />
+        <OpeningBalancesLink />
         <ImportLink />
         <AccessLogLink />
         <ProfileSection />

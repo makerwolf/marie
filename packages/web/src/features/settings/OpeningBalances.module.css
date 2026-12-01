@@ -1,0 +1,38 @@
+/* Settings: opening balances of bank accounts and the cash box. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.target {
+  max-width: 44rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts small {
+  display: block;
+}
+
+.edit {
+  border-top: 1px solid var(--border, currentColor);
+  padding-top: var(--space-3);
+}

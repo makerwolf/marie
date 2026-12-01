@@ -211,4 +211,6 @@ code, so a filed VAT period does not block them; a closed year does.
 Section 2 changed in one point: the export carries no account balance, so
 there is no balance from the imported data to show beside the typed amount;
 `opening.overview` shows the ledger balance of today instead, to compare
-with a statement. The screen is not built.
+with a statement.
+
+Slice 1, screen (2026-12-01): `/settings/opening-balances` ("Eröffnungssalden"), linked from the settings overview: carry-over date or the note that there is no import, per bank account and for the cash box the date, the opening amount and the ledger balance today; edit with an amount (clearing or 0 removes it) and, for the cash box without a carry-over date, a 1 January. Inactive bank accounts are shown, not editable. The command palette has no entry for it yet.
