@@ -104,6 +104,16 @@ function toLine(row: LineRow): ReceiptLineRecord {
     net: row.net,
     tax: row.tax,
     rateBpSnapshot: row.rate_bp_snapshot,
+    asset:
+      row.asset_designation === null || row.asset_class === null || row.asset_in_service_date === null || row.asset_life_years === null
+        ? null
+        : {
+            designation: row.asset_designation,
+            assetClass: row.asset_class,
+            inServiceDate: row.asset_in_service_date,
+            usefulLifeYears: row.asset_life_years,
+            ...(row.asset_supplier_address !== null && { supplierAddress: row.asset_supplier_address }),
+          },
   };
 }
 
@@ -337,6 +347,11 @@ export class PgReceiptRepository implements ReceiptRepository {
             tax_code: line.taxCodeKey,
             net: line.net,
             tax: line.tax,
+            asset_designation: line.asset?.designation ?? null,
+            asset_class: line.asset?.assetClass ?? null,
+            asset_in_service_date: line.asset?.inServiceDate ?? null,
+            asset_life_years: line.asset?.usefulLifeYears ?? null,
+            asset_supplier_address: line.asset?.supplierAddress ?? null,
           })),
         )
         .execute();

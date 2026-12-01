@@ -96,6 +96,7 @@ describe('country module AT: chart template and form lines', () => {
       private: 'AT:sys.private',
       suspense: 'AT:sys.suspense',
       opening_balance: 'AT:sys.opening_balance',
+      fixed_assets: 'AT:sys.fixed_assets',
     });
     expect(() => austria.chart.template('AT:flat_rate', on)).toThrow(RangeError);
     expect(() => austria.chart.systemAccounts('AT:flat_rate')).toThrow(RangeError);
@@ -131,5 +132,38 @@ describe('country module AT: chart template and form lines', () => {
       if ((code.reportLines ?? []).length > 0) expect(code.reportLinesSource?.url).toMatch(/^https:\/\//);
       expect(code.source.reviewedByTaxAdvisor).toBe(false);
     }
+  });
+
+  describe('asset rules (ADR-0028)', () => {
+    const rules = austria.assets;
+
+    it('has the low-value limit of § 13 EStG and the low-value category of the chart', () => {
+      expect(rules?.lowValueLimit).toBe(100_000);
+      expect(rules?.lowValueSource.citation).toContain('§ 13 EStG');
+      expect(austria.chart.template('AT:standard', '2026-03-15').some((account) => account.key === rules?.lowValueCategoryKey)).toBe(true);
+    });
+
+    it('suggests capitalising above the limit and a choice up to it, net or gross by the input tax', () => {
+      expect(rules?.suggestCapitalise(100_000, true)).toEqual({ suggestion: 'choice', limit: 100_000, basis: 'net' });
+      expect(rules?.suggestCapitalise(100_001, true)).toEqual({ suggestion: 'capitalise', limit: 100_000, basis: 'net' });
+      expect(rules?.suggestCapitalise(100_000, false)).toEqual({ suggestion: 'choice', limit: 100_000, basis: 'gross' });
+      expect(rules?.suggestCapitalise(120_000, false).suggestion).toBe('capitalise');
+    });
+
+    it('proposes lives per class, with a statutory minimum for the passenger car only', () => {
+      const lives = Object.fromEntries((rules?.classes ?? []).map((assetClass) => [assetClass.key, [assetClass.proposedLifeYears, assetClass.minLifeYears ?? null]]));
+      expect(lives).toEqual({
+        'AT:asset.computer': [3, null],
+        'AT:asset.camera': [5, null],
+        'AT:asset.furniture': [10, null],
+        'AT:asset.passenger_car': [8, 8],
+        'AT:asset.other': [5, null],
+      });
+      expect(rules?.classes.find((assetClass) => assetClass.key === 'AT:asset.passenger_car')?.source?.citation).toBe('§ 8 Abs 6 Z 1 EStG');
+    });
+
+    it('lets a person put an asset into service on 30 June and still get the full first year', () => {
+      expect(rules?.halfYear).toMatchObject({ fullYearUpToMonth: 6, fullYearUpToDay: 30 });
+    });
   });
 });

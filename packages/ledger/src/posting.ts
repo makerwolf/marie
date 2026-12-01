@@ -52,12 +52,18 @@ export type BookingKind = 'expense_paid' | 'income_received';
 /** One line of the document as it stands on it. */
 export interface BookingLine {
   /** The category (an expense or income account). */
-  readonly accountId: string;
+  readonly accountId: string | undefined;
   readonly taxCodeKey: string;
   /** Net amount, minor units. */
   readonly net: number;
   /** Tax amount as shown on the document; 0 where the code has no tax. Ignored for reverse charge, where the document shows none. */
   readonly tax: number;
+  /**
+   * A purchase that is capitalised (ADR-0028): the cost (net plus any input tax that is not deductible) is posted to the system
+   * account `fixed_assets` instead of the category, which then need not be given; the tax fields stay on the line, so the VAT
+   * return sees it as before. Paid expenses only.
+   */
+  readonly capitalise?: boolean | undefined;
 }
 
 export interface BookingEvent {
@@ -112,6 +118,8 @@ export interface PostingResult {
   readonly entryDate: string;
   readonly description: string;
   readonly lines: readonly JournalLine[];
+  /** One per booking line, in order (they are also the first lines of `lines`): whether its input tax was deductible. */
+  readonly categories: ReadonlyArray<{ readonly inputTaxDeductible: boolean }>;
   readonly warnings: readonly PostingWarning[];
 }
 
@@ -200,6 +208,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
 
   const warnings: PostingWarning[] = [];
   const categoryLines: JournalLine[] = [];
+  const categories: Array<{ inputTaxDeductible: boolean }> = [];
   let inputVat = 0;
   let owedVat = 0;
   let paid = 0;
@@ -212,9 +221,10 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (line.tax !== 0 && Math.sign(line.tax) !== Math.sign(line.net)) {
       throw new PostingError('inconsistent_signs', `${at}: net and tax must have the same sign.`);
     }
-    const account = context.accounts.find((candidate) => candidate.id === line.accountId);
+    if (line.capitalise === true && !expense) throw new PostingError('wrong_category_kind', `${at}: only a purchase can be capitalised.`);
+    const account = line.capitalise === true ? role('fixed_assets') : context.accounts.find((candidate) => candidate.id === line.accountId);
     if (account === undefined) throw new PostingError('unknown_account', `${at}: no account ${line.accountId}.`);
-    if (account.kind !== (expense ? 'expense' : 'income')) {
+    if (line.capitalise !== true && account.kind !== (expense ? 'expense' : 'income')) {
       throw new PostingError('wrong_category_kind', `${at}: account ${account.key} is ${account.kind}, expected ${expense ? 'expense' : 'income'}.`);
     }
     const code = context.taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
@@ -286,6 +296,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       tax: { code: code.key, rateBp: code.rate, baseAmount: vatBase, amount: tax, pointDate: point.date },
       ...(foreign && { original: { amount: line.net, currency: event.currency } }),
     });
+    categories.push({ inputTaxDeductible: deductible });
     if (expense) {
       if (deductible) inputVat += tax;
       if (reverse) owedVat += tax;
@@ -305,5 +316,5 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   push(paymentAccount(event).id, expense ? -paid : paid);
 
   if (!balancedPerCurrency(lines)) throw new Error('Posting policy produced an unbalanced entry; this is a bug.');
-  return { entryDate: event.paymentDate, description: event.description, lines, warnings };
+  return { entryDate: event.paymentDate, description: event.description, lines, categories, warnings };
 }

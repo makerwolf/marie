@@ -1,3 +1,4 @@
+export * from './asset-repository.js';
 export * from './agent-grant-repository.js';
 export * from './audit-log.js';
 export * from './auth-store.js';

@@ -320,6 +320,8 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await page.keyboard.press('g');
   await page.keyboard.press('r');
   await expect(page).toHaveURL(/\/receipts/u);
+  // A person tabs once the list is there; tabbing earlier walks past the row before it is rendered.
+  await expect(page.getByRole('link', { name: /tastatur\.pdf/u })).toBeVisible();
   await tabsTo(page, (name) => /tastatur\.pdf/u.test(name));
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('review-form')).toBeVisible();

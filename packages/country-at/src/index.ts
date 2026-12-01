@@ -33,6 +33,7 @@ import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.
 import { dueDateOf } from './due-dates.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
+import { assetRules } from './assets.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
 
 export { E1A } from './chart.js';
@@ -1001,6 +1002,8 @@ export const austria: CountryModule = {
     rateDate,
     resolve: resolveTax,
   },
+
+  assets: assetRules,
 
   invoiceRules,
 

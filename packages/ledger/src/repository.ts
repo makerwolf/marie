@@ -207,7 +207,14 @@ export type LedgerErrorCode =
   | 'opening_account_missing'
   | 'carry_over_date_missing'
   | 'period_not_before_carry_over'
-  | 'vat_carry_over_overlap';
+  | 'vat_carry_over_overlap'
+  | 'assets_not_supported'
+  | 'unknown_asset_class'
+  | 'asset_life_too_short'
+  | 'asset_on_credit_note'
+  | 'capitalise_required'
+  | 'asset_account_missing'
+  | 'asset_not_found';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

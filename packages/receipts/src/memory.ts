@@ -195,7 +195,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         fx: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };

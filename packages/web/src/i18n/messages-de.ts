@@ -461,4 +461,11 @@ export const de = {
   'error.domain.carry_over_date_missing': 'Es gibt kein Übernahmedatum: Es ergibt sich aus einem abgeschlossenen Import. Ohne Import gibt es nichts zu übertragen.',
   'error.domain.period_not_before_carry_over': 'Nur ein Zeitraum, der vor dem Übernahmedatum endet, kann übertragen werden.',
   'error.domain.vat_carry_over_overlap': 'Ein Monat und ein Quartal, die sich überschneiden, können nicht beide einen Umsatzsteuer-Übertrag haben. Setzen Sie den anderen Zeitraum zuerst auf 0.',
+  'error.domain.assets_not_supported': 'Für dieses Land ist keine Anlagenverwaltung hinterlegt: Einkäufe können nicht aktiviert werden.',
+  'error.domain.unknown_asset_class': 'Diese Anlagenklasse gibt es nicht. Wählen Sie eine der angebotenen Klassen.',
+  'error.domain.asset_life_too_short': 'Die Nutzungsdauer ist kürzer als das Minimum dieser Anlagenklasse (bei einem Pkw mindestens acht Jahre, § 8 Abs 6 EStG).',
+  'error.domain.asset_on_credit_note': 'Eine Gutschrift kann nicht als Anlage aktiviert werden.',
+  'error.domain.capitalise_required': 'Die Kosten liegen über der Grenze für geringwertige Wirtschaftsgüter (1.000 Euro, netto bei abziehbarer Vorsteuer, sonst brutto). Aktivieren Sie die Zeile als Anlage oder wählen Sie eine andere Kategorie.',
+  'error.domain.asset_account_missing': 'Das Konto „Anlagevermögen“ fehlt im Kontenplan und konnte nicht angelegt werden. Installieren Sie den Kontenplan neu.',
+  'error.domain.asset_not_found': 'Diese Anlage gibt es nicht.',
 } as const satisfies Record<string, string>;

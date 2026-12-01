@@ -460,4 +460,11 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.carry_over_date_missing': 'There is no carry-over date: it comes from a completed import. Without an import there is nothing to carry over.',
   'error.domain.period_not_before_carry_over': 'Only a period that ends before the carry-over date can be carried over.',
   'error.domain.vat_carry_over_overlap': 'A month and a quarter that overlap cannot both have VAT carried over. Set the other period to 0 first.',
+  'error.domain.assets_not_supported': 'This country has no asset rules: purchases cannot be capitalised.',
+  'error.domain.unknown_asset_class': 'This asset class does not exist. Choose one of the classes offered.',
+  'error.domain.asset_life_too_short': 'The useful life is shorter than the minimum of this asset class (a passenger car: at least eight years, § 8 Abs 6 EStG).',
+  'error.domain.asset_on_credit_note': 'A credit note cannot be capitalised as an asset.',
+  'error.domain.capitalise_required': 'The cost is above the limit for low-value assets (1,000 Euro, net where the input tax is deductible, gross otherwise). Capitalise the line as an asset or choose another category.',
+  'error.domain.asset_account_missing': 'The account "Fixed assets" is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
+  'error.domain.asset_not_found': 'This asset does not exist.',
 };
