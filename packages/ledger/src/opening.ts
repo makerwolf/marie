@@ -31,6 +31,7 @@ import {
   type JournalEntrySummary,
   type LedgerRepository,
 } from './repository.js';
+import { ensureSystemAccount } from './system-account.js';
 import { organizationOf } from './tax-profile.js';
 
 const id = z.uuid();
@@ -82,24 +83,7 @@ export async function carryOverDateOf(context: HandlerContext): Promise<string |
  * which then finds it), the first time it is needed.
  */
 async function openingAccount(context: HandlerContext, countries: CountryRegistry, on: string): Promise<Account> {
-  const ledger = context.tx.get(LEDGER_STORE);
-  const accounts = await ledger.listAccounts({ activeOnly: false });
-  const found = accounts.find((account) => account.systemRole === OPENING_ROLE);
-  if (found !== undefined) return found;
-  const organization = await organizationOf(context);
-  const profiles = context.tx.get(TAX_PROFILE_STORE);
-  const profile = (await profiles.at(on)) ?? (await profiles.list()).at(-1);
-  if (profile === undefined) throw new LedgerError('tax_profile_missing', 'The organization has no tax profile yet; the chart of accounts comes from it. Set the tax profile first.');
-  const module = countries.get(organization.country);
-  const spec = module.chart.template(profile.vatScheme, on).find((account) => account.systemRole === OPENING_ROLE);
-  if (spec === undefined) throw new LedgerError('opening_account_missing', `The chart template of the country module has no account with the system role "${OPENING_ROLE}".`);
-  const locale = module.meta.locales.find((candidate) => spec.labels[candidate] !== undefined) ?? Object.keys(spec.labels)[0];
-  const name = locale === undefined ? undefined : spec.labels[locale];
-  if (name === undefined) throw new LedgerError('opening_account_missing', 'The template account for the opening balances has no label.');
-  if (accounts.some((account) => account.templateKey === spec.key)) {
-    throw new LedgerError('opening_account_missing', `The account "${spec.key}" is installed but does not have the system role "${OPENING_ROLE}".`);
-  }
-  return ledger.createAccount({ key: spec.key.toLowerCase(), name, kind: 'equity', templateKey: spec.key, systemRole: OPENING_ROLE, visibleInSimpleMode: false });
+  return ensureSystemAccount(context, countries, OPENING_ROLE, on, 'opening_account_missing');
 }
 
 /** A target of an opening entry: a bank account or the cash box. */

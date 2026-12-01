@@ -4,6 +4,7 @@
  * them for fast tests. Amounts are integer minor units.
  */
 import { DomainError, storeKey } from '@marie/core';
+import type { AssetChoice } from '@marie/ledger';
 
 export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected', 'imported'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
@@ -53,6 +54,8 @@ export interface ReceiptLineRecord {
   readonly tax: number;
   /** The rate the booking applied, in basis points; null until the receipt is booked. */
   readonly rateBpSnapshot: number | null;
+  /** Set: the cost of the line is capitalised as an asset when the receipt is booked (ADR-0028) instead of going to its category. */
+  readonly asset: AssetChoice | null;
 }
 
 /** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
@@ -143,6 +146,7 @@ export interface NewReceiptLine {
   readonly taxCodeKey: string | null;
   readonly net: number;
   readonly tax: number;
+  readonly asset: AssetChoice | null;
 }
 
 export interface NewFileRecord {

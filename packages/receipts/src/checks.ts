@@ -35,7 +35,8 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
 
   for (const line of receipt.lines) {
-    if (line.accountId === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
+    // A capitalised line goes to the asset account, not to a category.
+    if (line.accountId === null && line.asset === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
     if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
     if (foreign && line.tax !== 0) {
@@ -47,6 +48,9 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     }
     if (line.tax !== 0 && Math.sign(line.tax) !== Math.sign(line.net)) {
       error('line_sign_mismatch', `Line ${line.position}: net and tax must have the same sign.`, line.position);
+    }
+    if (receipt.kind === 'credit_note' && line.asset !== null) {
+      error('asset_on_credit_note', `Line ${line.position}: a credit note cannot be capitalised.`, line.position);
     }
     if (receipt.kind === 'credit_note' && (line.net < 0 || line.tax < 0)) {
       error('credit_note_negative', `Line ${line.position}: enter the amounts of a credit note as the positive amounts credited; booking reverses them.`, line.position);

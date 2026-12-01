@@ -160,9 +160,19 @@ describe('aggregateReportLines', () => {
   });
 
   it('reports lines without a tax point and lines on accounts that are neither income nor expense', () => {
-    const result = run([record('income', 'TT:std', 100_00, 20_00, { taxPointDate: null }), record('income', 'TT:std', 100_00, 20_00, { accountKind: 'asset', accountKey: 'asset.x' })]);
+    const result = run([record('income', 'TT:std', 100_00, 20_00, { taxPointDate: null }), record('income', 'TT:std', 100_00, 20_00, { accountKind: 'equity', accountKey: 'equity.x' })]);
     expect(result.lines).toEqual([]);
     expect(result.issues.map((i) => i.code)).toEqual(['tax_point_missing', 'unsupported_account_kind']);
+  });
+});
+
+describe('a capitalised purchase (ADR-0028)', () => {
+  it('counts for the return like an expense when its cost sits on an asset account', () => {
+    const asExpense = run([record('expense', 'TT:std', 100_00, 20_00)]);
+    const capitalised = run([record('expense', 'TT:std', 100_00, 20_00, { accountKind: 'asset', accountKey: 'at:sys.fixed_assets' })]);
+    expect(capitalised.issues).toEqual([]);
+    expect(capitalised.lines.map((line) => [line.lineKey, line.amount])).toEqual(asExpense.lines.map((line) => [line.lineKey, line.amount]));
+    expect(capitalised.lines.length).toBeGreaterThan(0);
   });
 });
 
