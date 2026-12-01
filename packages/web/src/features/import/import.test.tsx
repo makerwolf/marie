@@ -106,11 +106,11 @@ describe('import: the steps', () => {
     expect(view.history.location.search).toContain('step=scope');
   });
 
-  it('opens at the step named in the address and says that the screen for the exceptions comes next', async () => {
-    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 2 })) }));
+  it('opens at the step named in the address', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 2 })), 'POST /api/commands/import_draft.list_exceptions': () => ok({ total: 0, items: [], next: null, groups: [] }) }));
     renderApp('/settings/import?step=exceptions');
-    expect(await screen.findByText('Diese Maske kommt als Nächstes')).toBeInTheDocument();
-    expect(screen.getByText(/Kommandozeile/u)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText('Kein Beleg fällt aus dem Import heraus. Es gibt nichts zu entscheiden.')).toBeInTheDocument();
   });
 
   it('explains MARIE_IMPORT_DIR when the server has no import folder', async () => {

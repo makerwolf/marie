@@ -205,9 +205,11 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   `--leave-out-undecided` on the command line. Screens built (step 3a,
   `/settings/import`): source and seal, years, report, run; step 3b: the
   three mapping screens (bank accounts, booking accounts, issued invoices);
-  open: the documents that fall out. Order: the
-  screens after the first real run from the command line, so that they
-  follow what that run shows.
+  step 3c: the documents that fall out (grouped by reason, decided one by
+  one or as a group, original file beside the row). All screens of step 3
+  are built; open: the fetch with a token (step 4) and a real run on real
+  data. Order: the screens after the first real run from the command line, so
+  that they follow what that run shows.
 
 ### R – Receipts
 - **Started 2026-11-26:** write-once file store (local disk, typed by
