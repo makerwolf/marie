@@ -229,6 +229,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   branch `feat/asset-register`, which touches no invoice code); it passed
   on `main`. Not looked into yet; possibly tabbing before an element is
   rendered, as in the receipts test (fixed by waiting for the row).
+- Asset register screens (ADR-0028, slice 1): no PDF/CSV export of the
+  register (ADR-0028 section 5); an asset cannot be edited after booking;
+  the low-value hint in the review uses net and gross of the line, not the
+  cost with non-deductible input tax (the server decides at booking);
+  amounts in the base currency only.
+- `packages/demo/src/flow.test.ts` "refuses an expired token" (token
+  lifetime 1 s, waits 2.1 s) failed once in a full `pnpm check` under load
+  (2026-12-02) and passed twice alone.
 
 ## Waiting for the owner
 
