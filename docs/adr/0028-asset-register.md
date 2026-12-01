@@ -204,3 +204,5 @@ on `low_value_assets` above the limit (`capitalise_required`); the pure
 (scope `ledger:read`). The VAT return counts the input tax of a capitalised
 line as before. Not yet: screens, posting of depreciation, disposal, assets
 taken over.
+
+Slice 1, screens (2026-12-02): on the receipt review each line has the switch "Als Anlage aktivieren" (designation, class with its proposed life, date put into service, useful life with the minimum of the class, supplier address; the category may stay empty), with a hint from the low-value limit that is correct whatever the input-tax position (above it net: must be capitalised; within it gross: free choice; in between: depends on the deductibility, which the server decides at booking); the register page `/assets` ("Anlageverzeichnis", navigation entry next to the journal, scope `ledger:read`) shows the year with the planned depreciation marked "geplant", the remaining value, totals and a link to the receipt; `/assets/:id` shows the plan per year.

@@ -10,8 +10,8 @@ const RECEIPT = {
   issueDate: '2026-03-15', serviceDateFrom: null, serviceDateTo: '2026-03-10', dueDate: null, currency: 'EUR', netTotal: 1500, taxTotal: 250, grossTotal: 1750,
   paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '', createdBy: { type: 'user', id: 'u' }, journalEntryId: null, files: [],
   lines: [
-    { position: 1, description: 'Papier', accountId: 'a-1', taxCodeKey: 'AT:vat.standard', net: 1000, tax: 200, rateBpSnapshot: null },
-    { position: 2, description: 'Kaffee', accountId: 'a-2', taxCodeKey: 'AT:vat.reduced_10', net: 500, tax: 50, rateBpSnapshot: null },
+    { position: 1, description: 'Papier', accountId: 'a-1', taxCodeKey: 'AT:vat.standard', net: 1000, tax: 200, rateBpSnapshot: null, asset: null },
+    { position: 2, description: 'Kaffee', accountId: 'a-2', taxCodeKey: 'AT:vat.reduced_10', net: 500, tax: 50, rateBpSnapshot: null, asset: null },
   ],
   entries: [], checks: [],
 } as unknown as ReceiptDetail;
@@ -121,5 +121,49 @@ describe('errors by field', () => {
       { code: 'something_new', severity: 'warning', message: 'x' },
     ]);
     expect(Object.keys(grouped).sort()).toEqual(['amounts', 'general', 'issueDate', 'line.0.amount', 'line.1.account']);
+  });
+
+  describe('the asset choice of a line', () => {
+    const withAsset = (asset: unknown) => ({ ...RECEIPT, lines: [{ ...RECEIPT.lines[0], accountId: null, asset }] }) as unknown as ReceiptDetail;
+    const STORED = { designation: 'Kamera Z8', assetClass: 'AT:asset.camera', inServiceDate: '2026-03-20', usefulLifeYears: 5, supplierAddress: 'Hauptstraße 1, 1010 Wien' };
+    const answer = derived({ lines: [derived().lines[0] as Derived['lines'][number]], sums: { net: 1000, tax: 200, gross: 1200 }, totals: { net: 1000, tax: 200, gross: 1200 } });
+    const options = { currency: 'EUR', accountName: () => undefined, assetClasses: [{ key: 'AT:asset.camera', minLifeYears: null }, { key: 'AT:asset.passenger_car', minLifeYears: 8 }] };
+
+    it('is read from the stored line and sent back as it was', () => {
+      const form = formFromReceipt(withAsset(STORED), format);
+      expect(form.lines[0]?.asset).toEqual({ designation: 'Kamera Z8', assetClass: 'AT:asset.camera', inServiceDate: '20.03.2026', life: '5', supplierAddress: 'Hauptstraße 1, 1010 Wien' });
+      const built = toUpdateInput('r-1', form, answer, options);
+      expect('input' in built && built.input.lines?.[0]).toMatchObject({ accountId: null, asset: STORED });
+    });
+
+    it('is null on a line that is an expense, and the address is null when empty', () => {
+      const plain = toUpdateInput('r-1', formFromReceipt(RECEIPT, format), derived(), options);
+      expect('input' in plain && plain.input.lines?.map((line) => line.asset)).toEqual([null, null]);
+      const form = formFromReceipt(withAsset({ ...STORED, supplierAddress: null }), format);
+      const built = toUpdateInput('r-1', form, answer, options);
+      expect('input' in built && built.input.lines?.[0]?.asset).toMatchObject({ supplierAddress: null });
+    });
+
+    it('stops saving, by field, without a class, a date or a life, and below the minimum of the class', () => {
+      const base = formFromReceipt(withAsset(STORED), format);
+      const blank = { ...base, lines: [{ ...base.lines[0]!, asset: { designation: 'X', assetClass: null, inServiceDate: '', life: '0', supplierAddress: '' } }] };
+      const built = toUpdateInput('r-1', blank, answer, options);
+      expect('problems' in built && built.problems).toEqual({ 'line.0.asset.assetClass': 'asset.error.class', 'line.0.asset.inServiceDate': 'asset.error.date', 'line.0.asset.life': 'asset.error.life' });
+      const car = { ...base, lines: [{ ...base.lines[0]!, asset: { designation: 'X', assetClass: 'AT:asset.passenger_car', inServiceDate: '01.03.2026', life: '6', supplierAddress: '' } }] };
+      const refused = toUpdateInput('r-1', car, answer, options);
+      expect('problems' in refused && refused.problems).toEqual({ 'line.0.asset.life': 'asset.error.lifeTooShort' });
+    });
+
+    it('takes the designation from the line when it was left empty', () => {
+      const base = formFromReceipt(withAsset(STORED), format);
+      const empty = { ...base, lines: [{ ...base.lines[0]!, asset: { ...base.lines[0]!.asset!, designation: ' ' } }] };
+      const built = toUpdateInput('r-1', empty, answer, options);
+      expect('input' in built && built.input.lines?.[0]?.asset).toMatchObject({ designation: 'Papier' });
+    });
+
+    it('names the field of a refusal of the server', () => {
+      expect(fieldOfValidationError(error('lines.0.asset.usefulLifeYears: Too small'))).toMatchObject({ field: 'line.0.asset.life' });
+      expect(fieldOfValidationError(error('lines.1.asset.inServiceDate: Invalid ISO date'))).toMatchObject({ field: 'line.1.asset.inServiceDate' });
+    });
   });
 });
