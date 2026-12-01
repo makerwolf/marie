@@ -5,11 +5,15 @@
  * Time is a variable the test moves: sessions, throttling and TOTP all read the server's clock.
  */
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { request } from 'node:http';
 import { austria } from '@marie/country-at';
 import { createOrganization } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
+import { openYearExport, writeExport } from '@marie/import-sevdesk/testing';
 import { sampleCmykJpeg, sampleImagePng, samplePdf, samplePng, sampleXml } from '@marie/files/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnknownUserError, resetCredentials } from './admin.js';
@@ -851,7 +855,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organization.role).toBe('accountant_readonly');
-      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'invoices:read', 'ledger:read', 'receipts:read']);
+      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
       expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual(['agent.revoke_grant']);
@@ -1141,6 +1145,82 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await readonly.get(`/api/organization/logo/${fileId}`)).status).toBe(200);
       // another organization cannot name the file in its own profile either
       expect((await other.post('/api/commands/organization_profile.set', { ...profile, logoFileId: fileId })).json().error.code).toBe('file_not_found');
+    });
+  });
+
+  describe('the original files of the import (ADR-0024)', () => {
+    let work: string;
+    let importApp: WebServer;
+    let client: Client;
+    const exportedPdf = samplePdf('o7001');
+
+    beforeAll(async () => {
+      work = await mkdtemp(join(tmpdir(), 'marie-import-api-'));
+      const exported = openYearExport();
+      exported.files.set('voucher-5555.pdf', samplePdf('orphan')); // a file for a document that is not in the export at all
+      exported.files.set('voucher-7002.txt', Buffer.from('not a document')); // another type under a voucher name is never served
+      exported.files.delete('voucher-7002.pdf');
+      await writeExport(join(work, 'open-year'), exported);
+      importApp = await startWebServer({ secrets: KEY, db: t.db, fileStore: files, port: 0, trustedProxies: 1, maxFileBytes: MAX_FILE, clock: () => now, importDirectory: work, auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600 }, log: () => undefined });
+      client = newClient(importApp);
+      expect((await signIn(client, owner)).status).toBe(200);
+    });
+    afterAll(async () => {
+      await importApp?.stop();
+      await rm(work, { recursive: true, force: true });
+    });
+
+    const file = (kind: string, id: string, who: Client = client) => who.get(`/api/import/sevdesk/files/${kind}/${id}`);
+
+    it('needs a signed-in person, and answers 404 while there is no draft, no plan or no import folder', async () => {
+      expect((await newClient(importApp).get('/api/import/sevdesk/files/voucher/7001')).status).toBe(401);
+      expect((await file('voucher', '7001')).status).toBe(404); // no draft yet
+      expect((await client.post('/api/commands/import_draft.set_source', { exportName: 'open-year' })).status).toBe(200);
+      expect((await file('voucher', '7001')).status).toBe(404); // no years yet
+      expect((await client.post('/api/commands/import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false })).status).toBe(200);
+      // the server without an import folder: the commands say so, the route knows nothing
+      const plain = await signedIn(owner);
+      expect((await plain.get('/api/import/sevdesk/files/voucher/7001')).status).toBe(404);
+      const refused = await plain.post('/api/commands/import_draft.list_sources');
+      expect([refused.status, refused.json().error.code]).toEqual([422, 'import_not_configured']);
+      expect((await plain.post('/api/commands/import_draft.get')).json()).toMatchObject({ configured: false });
+    });
+
+    it('serves the file of a document that is on the list, with the headers of the file route', async () => {
+      const reply = await file('voucher', '7001');
+      expect(reply.status).toBe(200);
+      expect(reply.body.equals(Buffer.from(exportedPdf))).toBe(true);
+      expect(reply.headers).toMatchObject({
+        'content-type': 'application/pdf',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox; frame-ancestors 'self'; base-uri 'none'",
+        'x-frame-options': 'SAMEORIGIN',
+        'cache-control': 'private, no-store',
+      });
+      expect(String(reply.headers['content-disposition'])).toMatch(/^inline; filename="voucher-7001\.pdf"/u);
+    });
+
+    it('answers 404 for a document that is not on the list, one without a usable file, another kind and an id that is no document', async () => {
+      expect((await file('voucher', '5555')).status).toBe(404); // a file the export holds, for a document that is not on the list
+      expect((await file('voucher', '7015')).status).toBe(404); // on the list, no file in the export
+      expect((await file('voucher', '7002')).status).toBe(404); // on the list, but the file is not a document
+      expect((await file('invoice', '7001')).status).toBe(404); // the other kind
+      expect((await file('voucher', '99999')).status).toBe(404);
+      expect((await file('voucher', '..%2Fmanifest')).status).toBe(404);
+      expect((await file('contract', '7001')).status).toBe(404); // not a route of this API
+      expect((await file('voucher', '5555')).json().error.reason).toBe('file_not_found');
+    });
+
+    it('serves nothing to another organization, whose draft is its own', async () => {
+      const other = newClient(importApp);
+      expect((await signIn(other, ownerB)).status).toBe(200);
+      expect((await file('voucher', '7001', other)).status).toBe(404);
+    });
+
+    it('does not write the file access log (the export files are not stored files of MARIE)', async () => {
+      const before = (await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n as number;
+      expect((await file('voucher', '7001')).status).toBe(200);
+      expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n).toBe(before);
     });
   });
 

@@ -85,9 +85,13 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Voranmeldungen vorbereiten', text: 'Umsatzsteuervoranmeldungen als Entwurf berechnen und verwerfen. „Als eingereicht markieren“ und Korrekturen warten auf Ihre Freigabe.' },
     en: { title: 'Prepare VAT returns', text: 'Compute and discard VAT return drafts. Marking a return as submitted and starting a correction wait for your approval.' },
   },
+  'import:read': {
+    'de-AT': { title: 'Import aus einem Altsystem ansehen', text: 'Den Importentwurf lesen: gewählter Export, Zuordnungen, Vorschau und die Belege, die beim Import ausscheiden, samt Namen und Beträgen. Es wird nichts verändert.' },
+    en: { title: 'View the import from a previous system', text: 'Read the import draft: the export chosen, the mappings, the preview and the documents that fall out of the import, with names and amounts. Nothing is changed.' },
+  },
   'import:write': {
-    'de-AT': { title: 'Daten aus einem anderen System übernehmen', text: 'Konten, Buchungen und Belege aus einem Altsystem importieren. Jeder Importschritt wartet auf Ihre Freigabe.' },
-    en: { title: 'Import data from another system', text: 'Import accounts, entries and receipts from a previous system. Each import step waits for your approval.' },
+    'de-AT': { title: 'Daten aus einem anderen System übernehmen', text: 'Konten, Buchungen und Belege aus einem Altsystem importieren. Den Importentwurf ändern (Export, Jahre, Zuordnungen, Entscheidungen) ist ein Entwurf; jeder Importschritt selbst wartet auf Ihre Freigabe.' },
+    en: { title: 'Import data from another system', text: 'Import accounts, entries and receipts from a previous system. Changing the import draft (export, years, mappings, decisions) only prepares; each import step itself waits for your approval.' },
   },
   'audit:read': {
     'de-AT': { title: 'Prüfprotokoll kontrollieren', text: 'Prüfen, ob das Änderungsprotokoll lückenlos und unverändert ist.' },

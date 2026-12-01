@@ -4,6 +4,8 @@ import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerBankAccountCommands, registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerImportDraftCommands } from './import-draft-commands.js';
+import type { ImportDraftService } from './import-draft-service.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
@@ -15,6 +17,8 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly renderer?: InvoiceRenderer;
   /** The mail transport and the sealer of the mail password; without it sending fails clearly (tools that only read, imports). */
   readonly mail?: MailCommandOptions;
+  /** The plan service of the import draft (needs the import folder, MARIE_IMPORT_DIR); without it the commands of the import draft are refused, except the one that reads the draft. */
+  readonly importDraft?: ImportDraftService;
 }
 
 /**
@@ -38,6 +42,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerReceiptCommands(registry, countries, options);
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry);
+  registerImportDraftCommands(registry, options.importDraft);
   registerOverviewCommands(registry, countries);
   registerAgentCommands(registry);
   const problems = registry.problems();

@@ -67,13 +67,13 @@ const safe = <T>(read: () => readonly T[]): readonly T[] => {
 };
 
 /** The expense categories valid on both dates. */
-function categoriesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearCategory[] {
+export function categoriesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearCategory[] {
   const last = new Set(safe(() => country.expenseCategories(combination.lastDate)).map((category) => category.key));
   return safe(() => country.expenseCategories(combination.firstDate)).filter((category) => last.has(category.key));
 }
 
 /** The tax codes that would pass the check: valid for input tax on both dates, and fitting the rate and the tax of the source. */
-function taxCodesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearTaxCode[] {
+export function taxCodesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearTaxCode[] {
   const last = new Map(safe(() => country.taxCodes(combination.lastDate)).map((code) => [code.key, code]));
   const source = { rateBp: combination.rateBp, taxZero: combination.taxAllZero };
   return safe(() => country.taxCodes(combination.firstDate)).filter((code) => {
