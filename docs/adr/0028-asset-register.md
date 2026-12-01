@@ -1,6 +1,6 @@
 # ADR-0028: The asset register: capitalised purchases, straight-line depreciation by year, low-value assets, disposal
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 - Decided by: project owner (drafted by the main session)
 
