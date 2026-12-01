@@ -92,8 +92,9 @@ const readSequence = (row: unknown): OldSequence => {
 /**
  * The proposal for one scope. `formats`: the number formats of the issued old numbers that belong to the scope (the invoices for `invoice`;
  * `null` for a scope whose numbers the export does not have: the digits of `nextSequence` give the width and the next value is `nextSequence`).
+ * `year`: the year MARIE's next document is dated in (the year of the cut-over day).
  */
-export function proposeSeries(rows: readonly unknown[], scope: SeriesScope, formats: readonly InvoiceNumberFormat[] | null): SeriesProposal {
+export function proposeSeries(rows: readonly unknown[], scope: SeriesScope, formats: readonly InvoiceNumberFormat[] | null, year: number): SeriesProposal {
   const source = SERIES_SOURCES[scope];
   const records = rows.map(readSequence).filter((row) => row.forObject === source.forObject && row.type === source.type);
   if (records.length === 0) return { status: 'none', reason: 'sequence_missing' };
@@ -106,22 +107,26 @@ export function proposeSeries(rows: readonly unknown[], scope: SeriesScope, form
   const next = Number(digits);
   if (!Number.isSafeInteger(next) || next < 1) return { status: 'none', reason: 'sequence_next_unreadable' };
 
-  // The issued numbers that fit the format, the year being any year: the counter does not restart by itself.
+  // The issued numbers that fit the format, the year being any year (for the width of the counter).
   const fitting = (formats ?? []).flatMap((format) => {
     const before = converted.before.exec(format.prefix);
     if (before === null || !converted.after.test(format.suffix)) return [];
-    return [{ format, year: before[1] === undefined ? 0 : Number(before[1]) }];
+    return [{ format, year: before[1] === undefined ? null : Number(before[1]) }];
   });
-  const newest = fitting.reduce<(typeof fitting)[number] | undefined>((best, candidate) => (best === undefined || candidate.year > best.year ? candidate : best), undefined);
+  const yearDigits = converted.template.includes('{YYYY}') ? 4 : 2;
+  const newest = fitting.reduce<(typeof fitting)[number] | undefined>((best, candidate) => (best === undefined || (candidate.year ?? 0) > (best.year ?? 0) ? candidate : best), undefined);
   const width = newest === undefined ? digits.length : newest.format.width;
   if (width > 9) return { status: 'none', reason: 'sequence_counter_too_wide' };
-  const highest = fitting.reduce((most, candidate) => Math.max(most, candidate.format.highestAllCounter), 0);
+  // The next value is the old system's own counter. The issued numbers only guard against a collision, and a number with a year in it can
+  // only collide with the numbers of the same year: a counter that the person set back at the turn of a year is taken as it is.
+  const collides = (candidate: (typeof fitting)[number]): boolean => candidate.year === null || candidate.year === (yearDigits === 2 ? year % 100 : year);
+  const highest = fitting.filter(collides).reduce((most, candidate) => Math.max(most, candidate.format.highestAllCounter), 0);
   return { status: 'proposal', pattern: withWidth(converted.template, width), reset: 'never', nextValue: Math.max(next, highest + 1) };
 }
 
 /** The proposals for the scopes `invoice` (counter width from the old invoice numbers) and `estimate` (the digits of `nextSequence`). */
-export function proposeSeriesAll(rows: readonly unknown[], invoiceFormats: readonly InvoiceNumberFormat[]): SeriesProposals {
-  return { invoice: proposeSeries(rows, 'invoice', invoiceFormats), estimate: proposeSeries(rows, 'estimate', null) };
+export function proposeSeriesAll(rows: readonly unknown[], invoiceFormats: readonly InvoiceNumberFormat[], year: number): SeriesProposals {
+  return { invoice: proposeSeries(rows, 'invoice', invoiceFormats, year), estimate: proposeSeries(rows, 'estimate', null, year) };
 }
 
 /** The pattern of a number series as the sample it prints: `{YYYY}`, `{YY}` and `{seq:N}` are the only tokens. The package knows no country. */

@@ -1556,13 +1556,13 @@ describe('taking over the number series of the old system', () => {
     const env = await setup();
     const exported = withSequences(OLD, '3');
     const plan = planOf(exported);
-    expect(plan.numberSeries.invoice).toEqual({ status: 'proposal', pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 301 });
+    expect(plan.numberSeries.invoice).toEqual({ status: 'proposal', pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 11 });
     const dry = formatReport(buildReport(plan, 'dry_run'));
-    expect(dry).toContain('invoices set to RE-{YYYY}-{seq:4} (restart: never), next number RE-2026-0301; estimates not taken over (sequence_missing)');
+    expect(dry).toContain('invoices set to RE-{YYYY}-{seq:4} (restart: never), next number RE-2026-0011; estimates not taken over (sequence_missing)');
     const applied = await applyPlan(plan, portsOf(env, exported));
     expect(applied.openInvoices?.sequence).toBe('taken_over');
     expect(applied.openInvoices?.estimateSequence).toBe('none');
-    expect(await listed(env, 'invoice')).toMatchObject({ pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 301, example: 'RE-2026-0301' });
+    expect(await listed(env, 'invoice')).toMatchObject({ pattern: 'RE-{YYYY}-{seq:4}', reset: 'never', nextValue: 11, example: 'RE-2026-0011' });
     expect(problemsOf(applied, 'open_invoice_sequence_taken_over', 'invoice')).toBe(1);
     expect(problemsOf(applied, 'open_invoice_sequence_format_differs')).toBe(0);
     expect(formatReport(buildReport(plan, 'applied', applied))).toContain('number series: taken_over;');

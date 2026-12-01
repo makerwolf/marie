@@ -1479,7 +1479,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const otherFormats = summarizeNumbers(otherNumbers);
   const cancellationFormats = summarizeNumbers(cancellationNumbers);
   const cancellationsShareInvoiceSeries = cancellationFormats.length > 0 && cancellationFormats.every((format) => otherFormats.some((other) => other.prefix === format.prefix && other.suffix === format.suffix));
-  const numberSeries = proposeSeriesAll(data.rows.sequences, summarizeNumbers(allNumbers));
+  const numberSeries = proposeSeriesAll(data.rows.sequences, summarizeNumbers(allNumbers), Number(cutover.slice(0, 4)));
   // A record of the old system that cannot be taken over is said before anything is written (a missing record is no finding: the export may lack the file).
   for (const proposal of [numberSeries.invoice, numberSeries.estimate]) if (proposal.status === 'none' && proposal.reason !== 'sequence_missing') problems.add('open_invoice_sequence_not_taken_over', 'invoice');
 

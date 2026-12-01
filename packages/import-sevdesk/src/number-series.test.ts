@@ -21,35 +21,40 @@ describe('proposeSeries', () => {
   const formats = summarizeNumbers(['RE-25-0007', 'RE-25-0031', 'RE-26-0002', 'RE-26-0040', 'ST-26-0001']);
 
   it('takes the width from the newest numbers that fit, with the year as a wildcard, and continues after the highest counter', () => {
-    expect(proposeSeries([invoiceRecord('RE-%YY-%NUMBER', '12')], 'invoice', formats)).toEqual({ status: 'proposal', pattern: 'RE-{YY}-{seq:4}', reset: 'never', nextValue: 41 });
+    expect(proposeSeries([invoiceRecord('RE-%YY-%NUMBER', '12')], 'invoice', formats, 2026)).toEqual({ status: 'proposal', pattern: 'RE-{YY}-{seq:4}', reset: 'never', nextValue: 41 });
+  });
+
+  it('guards against the numbers of the same year only: a counter set back at the turn of the year is taken as it is', () => {
+    expect(proposeSeries([invoiceRecord('RE-%YY-%NUMBER', '1')], 'invoice', formats, 2027)).toMatchObject({ pattern: 'RE-{YY}-{seq:4}', nextValue: 1 });
+    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '1')], 'invoice', summarizeNumbers(['RE-0007', 'RE-0031']), 2027)).toMatchObject({ nextValue: 32 });
   });
 
   it('keeps the next value of the old system when it is larger', () => {
-    expect(proposeSeries([invoiceRecord('RE-%YY-%NUMBER', '100')], 'invoice', formats)).toMatchObject({ nextValue: 100 });
+    expect(proposeSeries([invoiceRecord('RE-%YY-%NUMBER', '100')], 'invoice', formats, 2026)).toMatchObject({ nextValue: 100 });
   });
 
   it('takes the digits of the next value as the width when no old number fits', () => {
-    expect(proposeSeries([invoiceRecord('XX-%NUMBER', '0042')], 'invoice', formats)).toEqual({ status: 'proposal', pattern: 'XX-{seq:4}', reset: 'never', nextValue: 42 });
-    expect(proposeSeries([invoiceRecord('%NUMBER', '7')], 'invoice', [])).toEqual({ status: 'proposal', pattern: '{seq:1}', reset: 'never', nextValue: 7 });
+    expect(proposeSeries([invoiceRecord('XX-%NUMBER', '0042')], 'invoice', formats, 2026)).toEqual({ status: 'proposal', pattern: 'XX-{seq:4}', reset: 'never', nextValue: 42 });
+    expect(proposeSeries([invoiceRecord('%NUMBER', '7')], 'invoice', [], 2026)).toEqual({ status: 'proposal', pattern: '{seq:1}', reset: 'never', nextValue: 7 });
   });
 
   it('proposes the estimate series from the digits of the next value', () => {
-    expect(proposeSeries([record('Order', 'AN', 'AN-%YYYY-%NUMBER', '0005')], 'estimate', null)).toEqual({ status: 'proposal', pattern: 'AN-{YYYY}-{seq:4}', reset: 'never', nextValue: 5 });
+    expect(proposeSeries([record('Order', 'AN', 'AN-%YYYY-%NUMBER', '0005')], 'estimate', null, 2026)).toEqual({ status: 'proposal', pattern: 'AN-{YYYY}-{seq:4}', reset: 'never', nextValue: 5 });
   });
 
   it('gives a reason when there is no proposal', () => {
-    expect(proposeSeries([], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_missing' });
-    expect(proposeSeries([record('Order', 'AN', 'AN-%NUMBER', '1')], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_missing' });
-    expect(proposeSeries([invoiceRecord('RE-%YY-%MONTH-%NUMBER', '1')], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_format_unknown' });
-    expect(proposeSeries([invoiceRecord('RE-%NUMBER', 'x1')], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_next_unreadable' });
-    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '0')], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_next_unreadable' });
-    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '1234567890')], 'invoice', [])).toEqual({ status: 'none', reason: 'sequence_counter_too_wide' });
-    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '1'), invoiceRecord('RE-%YY-%NUMBER', '1')], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_ambiguous' });
-    expect(proposeSeries([{ forObject: 5, type: null }], 'invoice', formats)).toEqual({ status: 'none', reason: 'sequence_missing' });
+    expect(proposeSeries([], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_missing' });
+    expect(proposeSeries([record('Order', 'AN', 'AN-%NUMBER', '1')], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_missing' });
+    expect(proposeSeries([invoiceRecord('RE-%YY-%MONTH-%NUMBER', '1')], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_format_unknown' });
+    expect(proposeSeries([invoiceRecord('RE-%NUMBER', 'x1')], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_next_unreadable' });
+    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '0')], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_next_unreadable' });
+    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '1234567890')], 'invoice', [], 2026)).toEqual({ status: 'none', reason: 'sequence_counter_too_wide' });
+    expect(proposeSeries([invoiceRecord('RE-%NUMBER', '1'), invoiceRecord('RE-%YY-%NUMBER', '1')], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_ambiguous' });
+    expect(proposeSeries([{ forObject: 5, type: null }], 'invoice', formats, 2026)).toEqual({ status: 'none', reason: 'sequence_missing' });
   });
 
   it('proposes both scopes', () => {
-    const all = proposeSeriesAll([invoiceRecord('RE-%NUMBER', '1')], []);
+    const all = proposeSeriesAll([invoiceRecord('RE-%NUMBER', '1')], [], 2026);
     expect(all.invoice.status).toBe('proposal');
     expect(all.estimate).toEqual({ status: 'none', reason: 'sequence_missing' });
   });
