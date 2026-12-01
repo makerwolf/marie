@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "6e264048e2dcd122";
+export const GENERATED_COMMANDS_VERSION = "8b11892ea0494e53";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3220,6 +3220,21 @@ export interface CommandTypes {
         status: "open" | "closed";
         imported: boolean;
       }[];
+    };
+  };
+  /** Look up the rate a booking would use for a currency on a day, without storing anything: the last rate on or before the day, at most 7 days back, a manual one before a fetched one; when the day itself is not stored the configured source is asked. Returns null when there is none. */
+  "fx_rate.find": {
+    input: {
+      currency: string;
+      date: string;
+    };
+    output: {
+      rate: {
+        currency: string;
+        date: string;
+        source: "ecb" | "manual";
+        rate: string;
+      } | null;
     };
   };
   /** List the stored exchange rates (fetched and manual), newest day first. Filter by currency and by the days from and to. */
@@ -8623,6 +8638,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "fx_rate.find": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.set": { scope: "ledger:write", risk: "draft", inverse: "fx_rate.set" },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },

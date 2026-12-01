@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import { useSession } from '../../api/hooks';
@@ -12,6 +12,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/JournalDetail';
+import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
 import type { ReceiptDetail } from './receiptModel';
@@ -72,6 +73,10 @@ export function BookDialog({
   const paidProblem = !foreign ? undefined : paid.ok ? (paid.minor <= 0 ? 'positive' : undefined) : paid.code === 'empty' ? 'required' : paid.code === 'ambiguous' ? 'ambiguous' : 'invalid';
   const rate = parseRateText(rateText);
   const rateProblem = rateText.trim() === '' || rate.ok ? undefined : rate.code === 'zero' ? 'zero' : 'invalid';
+  // The day the server takes the rate of (the same rule as `receipt.book`): the supply date, the payment date when the supply lies after it.
+  const supplyDay = supply.ok ? supply.iso : (receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
+  const vatRateDay = !payment.ok ? undefined : supplyDay !== undefined && supplyDay <= payment.iso ? supplyDay : payment.iso;
+  const openRateField = useCallback(() => setRateOpen(true), []);
   const formValid = payment.ok && (!foreign || (paidProblem === undefined && rateProblem === undefined));
 
   // Where the dialog starts is decided when it opens, not when the receipt changes under it (booking and posting change it).
@@ -226,6 +231,7 @@ export function BookDialog({
                 <Alert kind="info" live={false} title={t('book.fx.title', { currency: receipt.currency })}>
                   <span>{t('book.fx.explain', { base: baseCurrency, currency: receipt.currency })}</span>
                 </Alert>
+                <VatRateLine receipt={receipt} baseCurrency={baseCurrency} day={vatRateDay} manualRate={rate.ok ? rate.rate : undefined} onMissing={openRateField} />
                 <div className="field">
                   <label htmlFor="book-paid-base">{t('book.fx.paid', { base: baseCurrency })}</label>
                   <input
@@ -243,6 +249,7 @@ export function BookDialog({
                   <div id="book-paid-base-hint" className="hint">
                     {t('book.fx.paid.hint', { base: baseCurrency })}
                   </div>
+                  <PaidSuggestion receipt={receipt} baseCurrency={baseCurrency} day={payment.ok ? payment.iso : undefined} onTake={setPaidText} />
                   {account === 'bank' && (
                     <div className="hint" data-testid="book-fx-bank-hint">
                       {t('book.fx.bankHint')} <Link to="/bank" onClick={onClose}>{t('book.fx.bankLink')}</Link>

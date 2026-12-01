@@ -396,6 +396,10 @@ test('foreign currency: a USD receipt with reverse charge is booked with the pai
     lines: [{ description: 'Subscription', accountId: expenseId, taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 100_00, tax: 0 }],
   });
 
+  // Rates stored beforehand (the e2e server fetches none): the supply day and the payment day.
+  await owner.command('fx_rate.set', { currency: 'USD', date: '2026-03-10', rate: '1.1' });
+  await owner.command('fx_rate.set', { currency: 'USD', date: '2026-03-20', rate: '1.0850' });
+
   // The currency is set on the review page: the amounts follow it, and it is saved with the receipt.
   await page.goto(`/receipts/${id}`);
   await page.getByLabel('Währung').fill('usd');
@@ -408,12 +412,29 @@ test('foreign currency: a USD receipt with reverse charge is booked with the pai
   await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
   await expect(dialog.getByTestId('book-fx-bank-hint')).toBeVisible();
 
+  // The rate of the supply day (10.3.) with the tax base that follows, and a suggestion for the paid amount from the payment day (20.3.).
+  const vatLine = dialog.getByTestId('book-fx-vat-line');
+  await expect(vatLine).toContainText('1 EUR = 1,1000 USD');
+  await expect(vatLine).toContainText('von Hand eingegeben');
+  await expect(dialog.getByTestId('book-fx-tax-base')).toContainText(/90,91\s€/u);
+  const suggestion = dialog.getByTestId('book-fx-suggestion');
+  await expect(suggestion).toContainText('Nach dem von Hand eingegebenen Kurs vom 20.03.2026 wären das');
+  await expect(suggestion).toContainText(/92,17\s€/u);
+  await expect(suggestion).toContainText('Kontoauszug');
+  await expect(dialog.getByLabel('Bezahlter Betrag in EUR')).toHaveValue('');
+  await suggestion.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(dialog.getByLabel('Bezahlter Betrag in EUR')).toHaveValue('92,17');
+  await dialog.getByLabel('Bezahlter Betrag in EUR').fill('');
+
   // The paid amount is required.
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByText('Bitte geben Sie den bezahlten Betrag ein.')).toBeVisible();
   await dialog.getByLabel('Bezahlter Betrag in EUR').fill('92,50');
+  await expectAccessible(page, 'booking dialog with the rate line and the suggestion');
   await dialog.getByText('Kurs für die Umsatzsteuer selbst eingeben').click();
   await dialog.getByLabel('Kurs (USD für 1 EUR)').fill('1,0800');
+  await expect(vatLine).toContainText('1 EUR = 1,0800 USD');
+  await expect(dialog.getByTestId('book-fx-tax-base')).toContainText(/92,59\s€/u);
   await captureScreen(page, '31-book-foreign-form', { fullPage: false });
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
 

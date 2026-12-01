@@ -28,6 +28,8 @@
   booked receipt show the conversion (document total, rate with day and source, amount paid, the rate that follows from it,
   one sentence on why the two differ); a journal line shows its amount on the document; the bank screen lists a foreign
   receipt with its own currency and matches what is left of the transaction.
+- Command `fx_rate.find` (`ledger:read`): the rate a booking would use for a currency and day, by the same rule as the lookup of `receipt.book` (one function, `lookupFxRate`), but storing nothing and answering `null` instead of `fx_rate_missing`; the base currency is refused (`fx_rate_invalid`).
+- Web: in the booking dialog a foreign receipt shows the rate line for the VAT (source, day, `1 EUR = 1,0894 USD`, the tax base that follows, a rate typed by hand replaces it; no rate: said plainly and the field for a rate opens) and a suggestion for the amount paid from the rate of the payment day, taken over only by a click, with the note that the statement counts (`BookFxRates.tsx`, `convertToBase` in `fxModel.ts`).
 
 ## Rules
 
