@@ -140,13 +140,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `deploy/compose.yaml` does not mount `MARIE_IMPORT_DIR`; the state of a
   run lives in the server's memory; `import.bank_account` writes the name
   and IBAN of the account into the audit log as its input.
-- sevdesk import, found in the first real run (development database): a bank
-  transaction on which the old system set an expense off against an invoice
-  or a revenue voucher (money received is the difference) cannot be matched:
-  the invoice payment is refused with `amount_exceeds_remaining`, the
-  receipt with `wrong_direction`; both stay unbooked (ADR-0025, accepted,
-  nothing built). The run does not
-  check before writing that a tax profile covers every open year: bookings
+- Settlements (ADR-0025; command and import built): no screen; a link to a
+  settlement entry shows one of its documents only; the import applies no
+  settlement with a part payment, with a fee without a document, with
+  payment links on several days or with a revenue voucher (revenue vouchers
+  of open years are not imported).
+- sevdesk import: the run does not check before writing that a tax profile covers every open year: bookings
   fail one by one with `no_tax_profile`, and `tax_profile.set` cannot start a
   period before an existing one.
 - Import draft, country of contacts: every address of the old system
