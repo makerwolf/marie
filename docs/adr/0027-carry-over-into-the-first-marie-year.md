@@ -198,3 +198,17 @@ A hard cut with open items is left until someone needs it.
 - **Recompute the depreciation of the old years in MARIE.** That would
   change figures of filed years. MARIE starts from the filed remaining
   value instead.
+
+## Status of implementation
+
+Slice 1, server side (2026-12-01): the hidden system account
+`opening_balance` (in the template; created on first use for an
+organization whose chart predates it), the carry-over date derived from the
+newest completed import run, the commands `opening.set_balance` (bank
+account or cash box; a change reverses the entry in force on its own date
+and posts a new one) and `opening.overview`. Opening entries carry no tax
+code, so a filed VAT period does not block them; a closed year does.
+Section 2 changed in one point: the export carries no account balance, so
+there is no balance from the imported data to show beside the typed amount;
+`opening.overview` shows the ledger balance of today instead, to compare
+with a statement. The screen is not built.
