@@ -51,6 +51,7 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
         derived={derived}
         pending={pending}
         accounts={accounts}
+        accountsLoading={accountsQuery.isPending}
         taxCodes={taxCodes}
         currency={transaction.currency}
         disabled={false}

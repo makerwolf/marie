@@ -11,6 +11,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'date.error.impossible': 'That day does not exist.',
   'date.error.range': 'The date must be between {from} and {until}.',
   'combobox.empty': 'Nothing found.',
+  'combobox.loading': 'Loading …',
   'combobox.count': '{count, plural, one {# match} other {# matches}}',
 
   'receipts.lead': 'Receipts that have come in, newest first. Upload new ones, or drag files onto this page.',

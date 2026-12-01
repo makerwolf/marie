@@ -25,7 +25,9 @@ export function filterOptions(options: readonly ComboOption[], query: string): r
 /**
  * A searchable choice (the category of a line). The ARIA combobox with a listbox: type to narrow, arrow keys move, Enter
  * chooses, Escape closes, an empty field clears the choice. Tab leaves the field without choosing what was only highlighted:
- * what is shown in the field is always what is stored.
+ * what is shown in the field is always what is stored. Enter chooses only an option that is shown: while the options are
+ * still loading, or when nothing matches, it keeps the typed text and the open list, so a fast typist loses nothing and
+ * chooses once the options are there.
  */
 export function Combobox({
   label,
@@ -37,6 +39,7 @@ export function Combobox({
   disabled = false,
   placeholder,
   describedBy,
+  loading = false,
 }: {
   label: string;
   options: readonly ComboOption[];
@@ -47,6 +50,8 @@ export function Combobox({
   disabled?: boolean;
   placeholder?: string;
   describedBy?: string;
+  /** The options are still being fetched: the list says so, and nothing can be chosen yet. */
+  loading?: boolean;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -58,6 +63,8 @@ export function Combobox({
   const [active, setActive] = useState(0);
   const results = useMemo(() => (query === undefined ? options : filterOptions(options, query)), [options, query]);
   const shown = query ?? selected?.label ?? '';
+  // The highlighted option, kept inside the results: they change while the person types and when the options arrive.
+  const current = results.length === 0 ? -1 : Math.min(active, results.length - 1);
 
   useEffect(() => setActive(0), [query]);
 
@@ -71,13 +78,13 @@ export function Combobox({
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (!open) setOpen(true);
-      else setActive((index) => Math.min(index + 1, results.length - 1));
+      else setActive(Math.min(current + 1, Math.max(results.length - 1, 0)));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
+      setActive(Math.max(current - 1, 0));
     } else if (event.key === 'Enter' && open) {
       event.preventDefault();
-      choose(results[active]);
+      if (current >= 0) choose(results[current]);
     } else if (event.key === 'Escape' && open) {
       // Closes the list only; the page's own Escape handling must not see it.
       event.preventDefault();
@@ -87,7 +94,7 @@ export function Combobox({
     }
   };
 
-  const activeId = open && results[active] !== undefined ? `${id}-option-${active}` : undefined;
+  const activeId = open && current >= 0 ? `${id}-option-${current}` : undefined;
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -131,7 +138,7 @@ export function Combobox({
                 id={`${id}-option-${index}`}
                 role="option"
                 aria-selected={option.value === value}
-                data-active={index === active}
+                data-active={index === current}
                 className={styles['option']}
                 onMouseMove={() => setActive(index)}
                 onClick={() => choose(option)}
@@ -142,14 +149,14 @@ export function Combobox({
             ))}
             {results.length === 0 && (
               <li role="presentation" className={styles['empty']}>
-                {t('combobox.empty')}
+                {loading ? t('combobox.loading') : t('combobox.empty')}
               </li>
             )}
           </ul>
         )}
       </div>
       <div className="visually-hidden" role="status">
-        {open ? (results.length === 0 ? t('combobox.empty') : t('combobox.count', { count: results.length })) : ''}
+        {open ? (results.length === 0 ? (loading ? t('combobox.loading') : t('combobox.empty')) : t('combobox.count', { count: results.length })) : ''}
       </div>
       {hint !== undefined && (
         <div className="hint" id={`${id}-hint`}>

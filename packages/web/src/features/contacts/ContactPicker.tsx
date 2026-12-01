@@ -44,7 +44,7 @@ export function ContactPicker({
   const options = useMemo(() => contactOptions(customers.data?.contacts ?? [], current), [customers.data, current]);
   return (
     <div className="stack-sm">
-      <Combobox label={t('invoice.customer')} options={options} value={value} onChange={(next) => next !== null && onChange(next)} error={error} disabled={disabled} placeholder={t('invoice.customer.placeholder')} />
+      <Combobox label={t('invoice.customer')} options={options} value={value} onChange={(next) => next !== null && onChange(next)} error={error} disabled={disabled} placeholder={t('invoice.customer.placeholder')} loading={customers.isPending} />
       {canCreate && !disabled && (
         <div>
           <button type="button" className="btn btn-sm" onClick={() => setOpen(true)} data-testid="new-contact">

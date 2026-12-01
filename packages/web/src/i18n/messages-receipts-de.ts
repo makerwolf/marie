@@ -10,6 +10,7 @@ export const receiptsDe = {
   'date.error.impossible': 'Diesen Tag gibt es nicht.',
   'date.error.range': 'Das Datum muss zwischen {from} und {until} liegen.',
   'combobox.empty': 'Nichts gefunden.',
+  'combobox.loading': 'Wird geladen …',
   'combobox.count': '{count, plural, one {# Treffer} other {# Treffer}}',
 
   // --- inbox
