@@ -21,8 +21,10 @@ export * from './plan.js';
 export * from './reasons.js';
 export * from './report.js';
 export * from './runner.js';
+export * from './settlements.js';
 export { applyOpenReceipts } from './runner-open.js';
 export { applyOpenInvoices } from './runner-invoices.js';
+export { applySettlements } from './runner-settlements.js';
 export * from './totals.js';
 
 export interface PlanFromDirectoryOptions extends PlanOptions {

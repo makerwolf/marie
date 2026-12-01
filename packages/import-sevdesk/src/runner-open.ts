@@ -130,9 +130,22 @@ async function resolveCategories(receipts: readonly PlannedOpenReceipt[], ports:
   return { accountOf, stop: missing + archived + notExpense > 0 };
 }
 
+/** The two steps of an open part: what is written (the documents and their payments) comes first, what the documents are now (the tally) after the settlements. */
+export interface OpenStage<T> {
+  finish(): Promise<T>;
+}
+
 export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, context: OpenPartContext): Promise<AppliedOpen | undefined> {
+  return (await beginOpenReceipts(plan, ports, context)).finish();
+}
+
+/**
+ * The receipts are made and the paid ones booked, one by one; the payments that belong to a settlement (ADR-0025) are left for
+ * `applySettlements`. `finish` says what the receipts are now.
+ */
+export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, context: OpenPartContext): Promise<OpenStage<AppliedOpen | undefined>> {
   const receipts = plan.openReceipts;
-  if (receipts.length === 0) return undefined;
+  if (receipts.length === 0) return { finish: async () => undefined };
   const { problems } = context;
   const yearsOf = [...new Set(receipts.map((receipt) => receipt.planYear))].sort((a, b) => a - b);
 
@@ -143,7 +156,7 @@ export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
   if (resolved.stop || badCodes > 0) {
     problems.add('open_part_not_applied', 'year', yearsOf.length);
     context.log('open years: not applied (a category or a tax code cannot be used)');
-    return { stopped: true, years: yearsOf.map((year) => ({ year, receipts: freshCounts(), ready: 0, inReview: 0, booked: 0, other: 0, refused: {} })) };
+    return { finish: async () => ({ stopped: true, years: yearsOf.map((year) => ({ year, receipts: freshCounts(), ready: 0, inReview: 0, booked: 0, other: 0, refused: {} })) }) };
   }
 
   const perYear = new Map<number, { receipts: { created: number; existing: number }; refused: Record<string, number>; planned: Array<{ id: string; receipt: PlannedOpenReceipt }> }>();
@@ -214,28 +227,33 @@ export async function applyOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
       }
     }
     year.planned.push({ id, receipt });
-    if (receipt.state === 'paid') await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
+    // a payment of a settlement is booked together with the others of its transaction, never alone (ADR-0025)
+    if (receipt.state === 'paid' && receipt.payments[0]?.settlement === undefined) await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
   }
 
-  // what the receipts are now (a person may have changed some since an earlier run)
-  const years: AppliedOpenYear[] = [];
-  for (const [yearNumber, year] of perYear) {
-    const tally = { ready: 0, inReview: 0, booked: 0, other: 0 };
-    for (const { id, receipt } of year.planned) {
-      const detail = (await ports.call('receipt.get', { id })) as { status: string };
-      if (detail.status === 'booked') tally.booked += 1;
-      else if (detail.status === 'ready') {
-        tally.ready += 1;
-        if (receipt.state === 'paid') problems.add('open_receipt_not_booked', 'receipt');
-      } else if (detail.status === 'needs_review') {
-        tally.inReview += 1;
-        if (!receipt.byDecision) problems.add('open_receipt_needs_review', 'receipt');
-      } else tally.other += 1;
-    }
-    years.push({ year: yearNumber, receipts: year.receipts, ...tally, refused: year.refused });
-  }
-  context.log(`open years: ${years.map((year) => `${year.year}: ${year.receipts.created} receipts created, ${year.booked} booked`).join('; ')}`);
-  return { stopped: false, years };
+  return {
+    finish: async () => {
+      // what the receipts are now (a person may have changed some since an earlier run)
+      const years: AppliedOpenYear[] = [];
+      for (const [yearNumber, year] of perYear) {
+        const tally = { ready: 0, inReview: 0, booked: 0, other: 0 };
+        for (const { id, receipt } of year.planned) {
+          const detail = (await ports.call('receipt.get', { id })) as { status: string };
+          if (detail.status === 'booked') tally.booked += 1;
+          else if (detail.status === 'ready') {
+            tally.ready += 1;
+            if (receipt.state === 'paid') problems.add('open_receipt_not_booked', 'receipt');
+          } else if (detail.status === 'needs_review') {
+            tally.inReview += 1;
+            if (!receipt.byDecision) problems.add('open_receipt_needs_review', 'receipt');
+          } else tally.other += 1;
+        }
+        years.push({ year: yearNumber, receipts: year.receipts, ...tally, refused: year.refused });
+      }
+      context.log(`open years: ${years.map((year) => `${year.year}: ${year.receipts.created} receipts created, ${year.booked} booked`).join('; ')}`);
+      return { stopped: false, years };
+    },
+  };
 }
 
 /**

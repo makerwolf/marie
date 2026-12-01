@@ -29,6 +29,7 @@ import {
   type OpenInvoiceHold,
   type OpenInvoiceLine,
 } from './open-invoices.js';
+import { settlementGroupsOf, type RawLink } from './settlements.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -118,6 +119,11 @@ export interface PlannedOpenPayment {
   /** The bank transaction of the payment link and its check account; both `null` for a payment without a usable link. */
   readonly transactionId: string | null;
   readonly checkAccountId: string | null;
+  /**
+   * The id of the bank transaction when it is a settlement (`planSettlements`, ADR-0025, section 5): the payment is booked, together with the
+   * others of that transaction, by one `bank_transaction.settle`, never alone. Absent otherwise.
+   */
+  readonly settlement?: string;
 }
 
 /**
@@ -293,6 +299,57 @@ export interface OpenYearPlan {
   readonly notPlanned: Readonly<Record<string, number>>;
 }
 
+/** A payment link of a settlement, as the export says it: signed from the bank's point of view, minor units, never 0. */
+export interface SettlementGroupLink {
+  readonly documentKind: 'voucher' | 'invoice';
+  readonly documentId: string;
+  readonly amount: number;
+}
+
+/**
+ * A bank transaction of an open year that carries several payment links, at least one against its direction, which add up to its amount
+ * exactly (ADR-0025, section 5). Read from the export alone (`settlementGroupsOf`); whether it is applied depends on the mappings
+ * (`planSettlements`).
+ */
+export interface SettlementGroup {
+  readonly transactionId: string;
+  readonly checkAccountId: string;
+  readonly year: number;
+  /** The amount of the transaction, signed, minor units. */
+  readonly amount: number;
+  readonly links: readonly SettlementGroupLink[];
+}
+
+export interface PlannedSettlementPart {
+  readonly kind: 'receipt' | 'invoice';
+  /** The id of the voucher or the invoice in the export. */
+  readonly sourceId: string;
+  /** What the link pays, minor units, positive. */
+  readonly amount: number;
+  /** The document is planned with exactly this payment. */
+  readonly planned: boolean;
+  /** The document is dated before the range of the country: the settlement asks for the booking by payment date. */
+  readonly rateFromSource: boolean;
+}
+
+/**
+ * A settlement of an open year (a transaction on a check account that is mapped to a bank account). `planned`: every document is planned with
+ * its payment and all payments have one date: the run applies it with one `bank_transaction.settle`. `part_not_planned`: a document of it
+ * is not planned with that payment (or appears twice), `dates_differ`: the payments are dated on several days. Of those two nothing is
+ * applied, and the planned payments of its documents stay unbooked.
+ */
+export interface PlannedSettlement {
+  readonly year: number;
+  readonly transactionId: string;
+  readonly checkAccountId: string;
+  /** The amount of the transaction, signed, minor units. */
+  readonly amount: number;
+  /** The one day of the payments; `null` unless `status` is `planned`. */
+  readonly paymentDate: string | null;
+  readonly parts: readonly PlannedSettlementPart[];
+  readonly status: 'planned' | 'part_not_planned' | 'dates_differ';
+}
+
 /** A check account the person mapped to a bank account of MARIE (see `bank-mapping.ts`). */
 export interface PlannedBankAccount {
   /** The id of the check account in the export; also the source id of the external reference. */
@@ -378,6 +435,10 @@ export interface ImportPlan {
   /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
   readonly openInvoices: readonly PlannedOpenInvoice[];
   readonly openInvoiceYearPlans: readonly OpenInvoiceYearPlan[];
+  /** The transactions of open years that look like a settlement (ADR-0025, section 5), read from the export alone. Input of `planSettlements`. */
+  readonly settlementGroups: readonly SettlementGroup[];
+  /** The settlements of open years on check accounts mapped to a bank account, with the planned receipts and invoices set against them (empty until the mappings are applied). The runner applies those with status `planned` after the invoices. */
+  readonly settlements: readonly PlannedSettlement[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
   readonly closeYears: readonly number[];
@@ -692,14 +753,24 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const id = row === null ? null : idOf(row['id']);
     if (row !== null && id !== null) checkAccounts.set(id, { name: cleanText(row['name']) });
   }
-  const transactions = new Map<string, { checkAccountId: string | null; valueDate: unknown }>();
+  const transactions = new Map<string, { checkAccountId: string | null; valueDate: unknown; amount: number | null; date: string | null }>();
   for (const raw of data.rows.checkAccountTransactions) {
     const row = asRow(raw);
     const id = row === null ? null : idOf(row['id']);
-    if (row !== null && id !== null) transactions.set(id, { checkAccountId: idOf(row['checkAccount']), valueDate: row['valueDate'] ?? row['entryDate'] });
+    if (row !== null && id !== null) {
+      const value = row['valueDate'];
+      transactions.set(id, {
+        checkAccountId: idOf(row['checkAccount']),
+        valueDate: row['valueDate'] ?? row['entryDate'],
+        amount: parseMinorUnits(row['amount']),
+        date: calendarDate(value !== undefined && value !== null && value !== '' ? value : row['entryDate']),
+      });
+    }
   }
 
   const linksByDocument = new Map<string, Link[]>();
+  /** Every link that points at a voucher or an invoice and at a transaction, for the settlements. */
+  const rawLinks: RawLink[] = [];
   const linkKeys = new Set<string>();
   let linksRead = 0;
   for (const raw of data.rows.transactionLog) {
@@ -722,6 +793,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     // What the status after the link means is not known (the notes list it as a question): both are imported, the difference is shown.
     if (link.toStatus === '200') problems.add('payment_link_status_200', 'payment');
     else if (link.toStatus !== '400') problems.add('payment_link_status_other', 'payment');
+    if (link.transactionId !== null) rawLinks.push({ transactionId: link.transactionId, documentKind: link.documentKind, documentId: link.documentId, amount: parseMinorUnits(link.amount) });
     const key = `${link.documentKind}:${link.documentId}`;
     linksByDocument.set(key, [...(linksByDocument.get(key) ?? []), link]);
   }
@@ -1399,6 +1471,14 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const cancellationNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) === 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
 
+  // the transactions that several links of opposite sign explain (ADR-0025, section 5): an open year, a check account of the export
+  const settlementGroups = settlementGroupsOf(
+    rawLinks,
+    new Map([...transactions].map(([id, transaction]) => [id, { checkAccountId: transaction.checkAccountId, date: transaction.date, amount: transaction.amount }])),
+    (date) => date < cutover && !beforeBoundary(date),
+    (id) => checkAccounts.has(id),
+  );
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -1422,6 +1502,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     invoiceMapping: false,
     openInvoices: [],
     openInvoiceYearPlans: [],
+    settlementGroups,
+    settlements: [],
     entries,
     closeYears,
     years: [...years.entries()]

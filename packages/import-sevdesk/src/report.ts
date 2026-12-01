@@ -90,6 +90,23 @@ export interface AppliedOpenInvoices {
   readonly cancellationSequence: SequenceOutcome;
 }
 
+/** What the run did for the settlements of one open year (ADR-0025, section 5). Counts only. */
+export interface AppliedSettlementYear {
+  readonly year: number;
+  /** Applied with one `bank_transaction.settle` and posted (or posted after an earlier run made the entry). */
+  readonly applied: number;
+  /** Posted by an earlier run already: nothing was written. */
+  readonly existing: number;
+  /** Not applied and not forced: a document was booked or paid some other way, a person changed one, a document or the stored transaction is missing, or the entry would move another amount. */
+  readonly skipped: number;
+  /** Refusals of commands for settlements of this year, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
+export interface AppliedSettlements {
+  readonly years: readonly AppliedSettlementYear[];
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -106,6 +123,8 @@ export interface AppliedSummary {
   readonly open?: AppliedOpen;
   /** Only with an invoice mapping that planned invoices of open years. */
   readonly openInvoices?: AppliedOpenInvoices;
+  /** Only when the plan has settlements that can be applied. */
+  readonly settlements?: AppliedSettlements;
   readonly problems: readonly ProblemCount[];
 }
 
@@ -140,11 +159,29 @@ export interface ImportReport {
      * are left for later, by flagged reason. Planned only: the run does not apply them yet (nothing is written, in a dry run or a real run).
      */
     readonly openInvoiceYearPlans?: readonly OpenInvoiceYearPlan[];
+    /**
+     * Only when the plan has settlements (ADR-0025): per open year, how many are planned for one `bank_transaction.settle`, and how many are not
+     * applied because a part is not planned or the payments are dated on several days. Planned only in a dry run.
+     */
+    readonly settlements?: readonly { readonly year: number; readonly planned: number; readonly partNotPlanned: number; readonly datesDiffer: number }[];
     /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
     readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
+}
+
+function settlementYears(plan: ImportPlan): NonNullable<ImportReport['planned']['settlements']> {
+  const years = [...new Set(plan.settlements.map((settlement) => settlement.year))].sort((a, b) => a - b);
+  return years.map((year) => {
+    const own = plan.settlements.filter((settlement) => settlement.year === year);
+    return {
+      year,
+      planned: own.filter((settlement) => settlement.status === 'planned').length,
+      partNotPlanned: own.filter((settlement) => settlement.status === 'part_not_planned').length,
+      datesDiffer: own.filter((settlement) => settlement.status === 'dates_differ').length,
+    };
+  });
 }
 
 function mergeProblems(...lists: ReadonlyArray<readonly ProblemCount[]>): ProblemCount[] {
@@ -179,6 +216,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       yearsToClose: plan.closeYears,
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
+      ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(plan.bankMapping && {
         bank: {
           accounts: plan.bankAccounts.length,
@@ -236,6 +274,10 @@ export function formatReport(report: ImportReport): string {
     }
     if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
   }
+  if (planned.settlements !== undefined) {
+    lines.push(report.mode === 'applied' ? '  settlements (several payment links of opposite sign on one bank transaction):' : '  settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
+    for (const year of planned.settlements) lines.push(`    ${year.year}: ${year.planned} planned, ${year.partNotPlanned} not applied because a document is not planned, ${year.datesDiffer} not applied because the payments are dated on several days`);
+  }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   if (planned.bank?.cash !== undefined) lines.push(`  cash box: ${planned.bank.cash.accounts} check accounts (${planned.bank.cash.entries} entries move the cash account)`);
   lines.push('  A year imported as closed can never be opened again.');
@@ -279,6 +321,13 @@ export function formatReport(report: ImportReport): string {
         );
       }
       lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}`);
+    }
+    if (applied.settlements !== undefined) {
+      lines.push('  settlements:');
+      for (const year of applied.settlements.years) {
+        const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
+        lines.push(`    ${year.year}: ${year.applied} applied, ${year.existing} already there, ${year.skipped} skipped; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`);
+      }
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }

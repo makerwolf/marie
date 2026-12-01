@@ -5,6 +5,7 @@
 import { canBePlannedByDecision, combinationKey, type OpenYearCountry } from './account-mapping.js';
 import { exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, PlannedOpenReceipt } from './plan.js';
+import { planSettlements } from './settlements.js';
 import { Problems } from './reasons.js';
 
 export interface AppliedDecisions {
@@ -120,7 +121,7 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
   }
   const openReceipts = plan.openCandidates.map((candidate) => byId.get(candidate.sourceId)).filter((receipt): receipt is PlannedOpenReceipt => receipt !== undefined);
   return {
-    plan: { ...plan, exceptions, openReceipts, openYearPlans: plan.openYearPlans.map((year) => years.get(year.year) ?? year), problems: problems.list() },
+    plan: planSettlements({ ...plan, exceptions, openReceipts, openYearPlans: plan.openYearPlans.map((year) => years.get(year.year) ?? year), problems: problems.list() }),
     stale,
     unknown,
   };

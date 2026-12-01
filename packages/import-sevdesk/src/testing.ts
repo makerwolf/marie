@@ -490,6 +490,27 @@ export function openYearExport(extend?: (builder: ExportBuilder) => void): Synth
   return b.build();
 }
 
+/**
+ * Two settlements for an open-year export (ADR-0025, section 5; the bank account 201 and the contact 33 are the caller's).
+ * The first can be applied: transaction 501 (2026-08-12, +24.00) carries the payment of the invoice 8101 in full (+120.00) and of the expense
+ * voucher 7101 in full (-96.00). The second cannot: transaction 502 (2026-08-20, +84.00) carries the invoice 8102 (+120.00), the expense voucher
+ * 7103 (-96.00) and a revenue voucher 7102 (+60.00), which the import does not plan yet.
+ */
+export function addSettlements(b: ExportBuilder): void {
+  const pdf = (salt: string) => samplePdf(salt);
+  b.transaction(501, 201, '2026-08-12', { amount: 2400 }).transaction(502, 201, '2026-08-20', { amount: 8400 });
+  b.voucher({ id: 7101, date: '2026-08-05', positions: [{ account: 101, rate: 20, net: 8000 }], file: pdf('s7101') });
+  b.invoice({ id: 8101, date: '2026-08-01', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000 }] });
+  b.link({ object: 'Invoice', documentId: 8101, transaction: 501, amount: 12000, date: '2026-08-12' });
+  b.link({ object: 'Voucher', documentId: 7101, transaction: 501, amount: 9600, date: '2026-08-12' });
+  b.voucher({ id: 7103, date: '2026-08-06', positions: [{ account: 101, rate: 20, net: 8000 }], file: pdf('s7103') });
+  b.voucher({ id: 7102, date: '2026-08-07', direction: 'D', positions: [{ account: 102, rate: 20, net: 5000 }], file: pdf('s7102') });
+  b.invoice({ id: 8102, date: '2026-08-02', number: 'RE-2026-0102', positions: [{ rate: 20, net: 10000 }] });
+  b.link({ object: 'Invoice', documentId: 8102, transaction: 502, amount: 12000, date: '2026-08-20' });
+  b.link({ object: 'Voucher', documentId: 7103, transaction: 502, amount: 9600, date: '2026-08-20' });
+  b.link({ object: 'Voucher', documentId: 7102, transaction: 502, amount: 6000, date: '2026-08-20' });
+}
+
 export async function writeExport(directory: string, exported: SyntheticExport): Promise<void> {
   await mkdir(join(directory, 'files'), { recursive: true });
   for (const [name, file] of Object.entries(RESOURCE_FILES)) {

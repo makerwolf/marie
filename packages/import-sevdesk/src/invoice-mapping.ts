@@ -22,6 +22,7 @@ import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentD
 import { exceptionKey, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
+import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
 export const INVOICE_MAPPING_VERSION = 1;
@@ -548,7 +549,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       contacts: counts.contacts.size,
       notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
     }));
-  return {
+  return planSettlements({
     ...plan,
     invoiceMapping: true,
     exceptions: refineExceptions(plan.exceptions, outcomes),
@@ -557,5 +558,5 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     invoiceNumberFormats: formats,
     cancellationNumberFormats: cancellationFormats,
     problems: problems.list(),
-  };
+  });
 }

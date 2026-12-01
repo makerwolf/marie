@@ -30,7 +30,7 @@ import { parseInvoiceNumber, type InvoiceNumberFormat } from './open-invoices.js
 import type { ImportPlan, PlannedCancellation, PlannedOpenInvoice } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedOpenInvoiceYear, AppliedOpenInvoices, SequenceOutcome } from './report.js';
-import { Refused, type OpenPartPorts } from './runner-open.js';
+import { Refused, type OpenPartPorts, type OpenStage } from './runner-open.js';
 
 type Output = Record<string, any>;
 
@@ -172,9 +172,17 @@ interface YearState {
 }
 
 export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<AppliedOpenInvoices | undefined> {
+  return (await beginOpenInvoices(plan, ports, context)).finish();
+}
+
+/**
+ * The invoices are made and their payments booked one by one; the payments that belong to a settlement (ADR-0025) are left for
+ * `applySettlements`. `finish` says what the invoices are now and continues the number series.
+ */
+export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<OpenStage<AppliedOpenInvoices | undefined>> {
   const invoices = plan.openInvoices;
   const { problems } = context;
-  if (invoices.length === 0) return undefined;
+  if (invoices.length === 0) return { finish: async () => undefined };
   const yearsOf = [...new Set(invoices.map((invoice) => invoice.planYear))].sort((a, b) => a - b);
 
   // 1. nothing is written before the categories, the tax codes and the numbers are known to be usable
@@ -186,7 +194,7 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
   if (resolved.stop || badCodes > 0 || collisions > 0) {
     problems.add('open_invoice_part_not_applied', 'year', yearsOf.length);
     context.log('open invoices: not applied (a category, a tax code or a number cannot be used)');
-    return { stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run', cancellationSequence: 'not_run' };
+    return { finish: async () => ({ stopped: true, years: yearsOf.map((year) => emptyYear(year)), sequence: 'not_run', cancellationSequence: 'not_run' }) };
   }
 
   const perYear = new Map<number, YearState>();
@@ -272,45 +280,49 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
     await bookPayments(invoice, id, context, ports, bankLedgerOf, (code) => refuse(invoice.planYear, code));
   }
 
-  // what the invoices are now (a person may have changed some since an earlier run)
-  const years: AppliedOpenInvoiceYear[] = [];
-  for (const [yearNumber, year] of perYear) {
-    const tally = { unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, other: 0, paymentsBooked: 0 };
-    let cancellationsWithoutFile = 0;
-    for (const { id, invoice, cancellationId } of year.planned) {
-      const detail = (await ports.call('invoice.get', { id }))['document'] as { status: string; pdfFileId: string | null; payments: Array<{ paymentDate: string; amount: number; state: string }> };
-      if (detail.status === 'issued') tally.unpaid += 1;
-      else if (detail.status === 'partly_paid') tally.partlyPaid += 1;
-      else if (detail.status === 'paid') tally.paid += 1;
-      else if (detail.status === 'cancelled' && invoice.cancellation !== null) tally.cancelled += 1;
-      else tally.other += 1;
-      if (detail.pdfFileId === null) {
-        year.withoutFile += 1;
-        problems.add('open_invoice_without_file', 'invoice');
-      }
-      if (cancellationId !== null) {
-        const cancellation = (await ports.call('invoice.get', { id: cancellationId }))['document'] as { pdfFileId: string | null };
-        if (cancellation.pdfFileId === null) {
-          cancellationsWithoutFile += 1;
-          problems.add('open_invoice_cancellation_without_file', 'invoice');
+  return {
+    finish: async () => {
+    // what the invoices are now (a person may have changed some since an earlier run)
+    const years: AppliedOpenInvoiceYear[] = [];
+    for (const [yearNumber, year] of perYear) {
+      const tally = { unpaid: 0, partlyPaid: 0, paid: 0, cancelled: 0, other: 0, paymentsBooked: 0 };
+      let cancellationsWithoutFile = 0;
+      for (const { id, invoice, cancellationId } of year.planned) {
+        const detail = (await ports.call('invoice.get', { id }))['document'] as { status: string; pdfFileId: string | null; payments: Array<{ paymentDate: string; amount: number; state: string }> };
+        if (detail.status === 'issued') tally.unpaid += 1;
+        else if (detail.status === 'partly_paid') tally.partlyPaid += 1;
+        else if (detail.status === 'paid') tally.paid += 1;
+        else if (detail.status === 'cancelled' && invoice.cancellation !== null) tally.cancelled += 1;
+        else tally.other += 1;
+        if (detail.pdfFileId === null) {
+          year.withoutFile += 1;
+          problems.add('open_invoice_without_file', 'invoice');
+        }
+        if (cancellationId !== null) {
+          const cancellation = (await ports.call('invoice.get', { id: cancellationId }))['document'] as { pdfFileId: string | null };
+          if (cancellation.pdfFileId === null) {
+            cancellationsWithoutFile += 1;
+            problems.add('open_invoice_cancellation_without_file', 'invoice');
+          }
+        }
+        const pool = detail.payments.filter((payment) => payment.amount > 0);
+        for (const payment of invoice.payments) {
+          const index = pool.findIndex((candidate) => candidate.paymentDate === payment.date && candidate.amount === payment.amount);
+          const found = index < 0 ? undefined : pool.splice(index, 1)[0];
+          if (found?.state === 'posted') tally.paymentsBooked += 1;
+          else problems.add('open_invoice_payment_not_booked', 'payment');
         }
       }
-      const pool = detail.payments.filter((payment) => payment.amount > 0);
-      for (const payment of invoice.payments) {
-        const index = pool.findIndex((candidate) => candidate.paymentDate === payment.date && candidate.amount === payment.amount);
-        const found = index < 0 ? undefined : pool.splice(index, 1)[0];
-        if (found?.state === 'posted') tally.paymentsBooked += 1;
-        else problems.add('open_invoice_payment_not_booked', 'payment');
-      }
+      years.push({ year: yearNumber, invoices: year.invoices, cancellations: year.cancellations, ...tally, withoutFile: year.withoutFile, cancellationsWithoutFile, refused: year.refused });
     }
-    years.push({ year: yearNumber, invoices: year.invoices, cancellations: year.cancellations, ...tally, withoutFile: year.withoutFile, cancellationsWithoutFile, refused: year.refused });
-  }
 
-  // 5. the number series of MARIE
-  const sequence = await continueNumberSeries('invoice', plan.invoiceNumberFormats, plan, ports, context);
-  const cancellationSequence = await continueNumberSeries('cancellation', plan.cancellationNumberFormats, plan, ports, context);
-  context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.cancellations.created} cancellations created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}; cancellation series: ${cancellationSequence}`);
-  return { stopped: false, years, sequence, cancellationSequence };
+    // 5. the number series of MARIE
+    const sequence = await continueNumberSeries('invoice', plan.invoiceNumberFormats, plan, ports, context);
+    const cancellationSequence = await continueNumberSeries('cancellation', plan.cancellationNumberFormats, plan, ports, context);
+    context.log(`open invoices: ${years.map((year) => `${year.year}: ${year.invoices.created} created, ${year.cancellations.created} cancellations created, ${year.paymentsBooked} payments booked`).join('; ')}; number series: ${sequence}; cancellation series: ${cancellationSequence}`);
+    return { stopped: false, years, sequence, cancellationSequence };
+    },
+  };
 }
 
 /**
@@ -390,6 +402,8 @@ async function bookPayments(
   };
 
   for (const payment of invoice.payments) {
+    // a payment of a settlement is booked together with the others of its transaction, never alone (ADR-0025)
+    if (payment.settlement !== undefined) continue;
     const index = pool.findIndex((candidate) => candidate.paymentDate === payment.date && candidate.amount === payment.amount);
     if (index >= 0) {
       const found = pool.splice(index, 1)[0] as { journalEntryId: string; state: string };
