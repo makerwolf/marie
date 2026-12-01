@@ -13,7 +13,7 @@
 import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { DOCUMENT_STORE } from '@marie/invoicing';
-import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
+import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
 
@@ -27,9 +27,9 @@ const overviewOutput = z.object({
   /** From 1 January of the year to `on`, posted entries only, net of VAT, before the corrections of the tax return. */
   profit: z.object({ income: minor, expenses: minor, result: minor, from: isoDate, to: isoDate }),
   vat: z.object({
-    /** What the organization owes the tax office by the posted entries of all time; negative: a credit. */
+    /** What the organization owes the tax office by the posted entries from the carry-over date on (all of them without one); negative: a credit. */
     position: minor,
-    /** The running period and the three before it that are not submitted (nor filed in another system), oldest first. Empty without a filing frequency. */
+    /** The running period and the three before it that are not submitted (nor filed in another system), oldest first; periods that end before the carry-over date are left out. Empty without a filing frequency. */
     periods: z.array(
       z.object({
         period: periodStateOutput.shape.period,
@@ -80,7 +80,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
       description:
         'The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, ' +
         'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), ' +
-        'what the organization owes the tax office (from the posted VAT accounts; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
+        'what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
         '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
         'open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only.',
       input: z.object({ on: isoDate.optional() }),
@@ -112,8 +112,10 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
         // The position at the tax office: the credit balance of the VAT payable account less the debit balance of input VAT.
         const payableId = accounts.find((account) => account.systemRole === 'vat_payable')?.id;
         const inputId = accounts.find((account) => account.systemRole === 'vat_input')?.id;
+        // From the carry-over date on (ADR-0027): the imported years count no more, the opening lines of the periods filed elsewhere do.
+        const carryOver = await carryOverDateOf(context);
         let position = 0;
-        for (const movement of await ledger.accountMovements({})) {
+        for (const movement of await ledger.accountMovements(carryOver === null ? {} : { from: carryOver })) {
           if (movement.currency !== currency) continue;
           if (movement.accountId === payableId || movement.accountId === inputId) position -= movement.balance;
         }
@@ -124,6 +126,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           const module = countries.get(organization.country);
           for (const period of vatReturnPeriodsAround(frequency === 'monthly' ? 'month' : 'quarter', on)) {
             const state = await vatPeriodState(period, context, countries, module);
+            if (carryOver !== null && state.to < carryOver) continue;
             if (state.state === 'submitted' || state.state === 'external' || state.state === 'unavailable') continue;
             periods.push({
               period: state.period,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, COMMIT_HOOKS, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
+import { AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
@@ -13,6 +13,7 @@ import { PgBankStatementRepository } from './bank-statement-repository.js';
 import { PgFileAccessLog } from './file-access-log.js';
 import { PgFilingRepository } from './filing-repository.js';
 import { PgFxRateRepository } from './fx-rate-repository.js';
+import { PgVatCarryOverRepository } from './vat-carry-over-repository.js';
 import { PgImportDraftRepository } from './import-draft-repository.js';
 import { PgImportRepository } from './import-repository.js';
 import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
@@ -73,6 +74,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [LEDGER_STORE, new PgLedgerRepository(trx, context.organizationId)],
           [FILING_STORE, new PgFilingRepository(trx, context.organizationId)],
           [FX_RATE_STORE, new PgFxRateRepository(trx, context.organizationId)],
+          [VAT_CARRY_OVER_STORE, new PgVatCarryOverRepository(trx, context.organizationId)],
           [RECEIPT_STORE, new PgReceiptRepository(trx, context.organizationId)],
           [IMPORT_STORE, new PgImportRepository(trx, context.organizationId)],
           [IMPORT_DRAFT_STORE, new PgImportDraftRepository(trx, context.organizationId)],

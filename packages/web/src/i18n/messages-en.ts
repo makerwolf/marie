@@ -457,4 +457,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.opening_date_invalid': 'An opening balance belongs on a 1 January.',
   'error.domain.opening_date_conflict': 'The carry-over date comes from the import. The cash box starts on that day.',
   'error.domain.opening_account_missing': 'The "Opening balances" account or the cash box is missing from the chart of accounts. Install the chart of accounts first.',
+  'error.domain.carry_over_date_missing': 'There is no carry-over date: it comes from a completed import. Without an import there is nothing to carry over.',
+  'error.domain.period_not_before_carry_over': 'Only a period that ends before the carry-over date can be carried over.',
+  'error.domain.vat_carry_over_overlap': 'A month and a quarter that overlap cannot both have VAT carried over. Set the other period to 0 first.',
 };
