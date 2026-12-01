@@ -45,6 +45,17 @@ function TaxCell({ line, entryDate, nameOf }: { line: Line; entryDate: string; n
   );
 }
 
+/** The amount in the currency of the document, for a line that was converted (ADR-0026): a secondary detail below the booked figure. */
+function OriginalAmount({ line }: { line: Line }) {
+  const { t, money } = useI18n();
+  if (line.original === undefined) return null;
+  return (
+    <div className="muted" data-testid="line-original">
+      {t('journal.line.original', { amount: money(Math.abs(line.original.amount), line.original.currency) })}
+    </div>
+  );
+}
+
 /**
  * The lines of an entry: accounts and tax codes by name (their keys are in the tooltip and in the technical details of the
  * entry page, for support), debit and credit, tax. The receipt column appears only when the lines belong to different receipts;
@@ -89,8 +100,14 @@ export function EntryLines({ entry }: { entry: Entry }) {
                 <th scope="row">
                   {account === undefined ? <span className="muted">{accounts.isPending ? t('common.loading') : t('journal.account.unknown')}</span> : <span title={account.key}>{account.name}</span>}
                 </th>
-                <td className="num">{line.amount > 0 ? money(line.amount, line.currency) : ''}</td>
-                <td className="num">{line.amount < 0 ? money(-line.amount, line.currency) : ''}</td>
+                <td className="num">
+                  {line.amount > 0 ? money(line.amount, line.currency) : ''}
+                  {line.amount > 0 && <OriginalAmount line={line} />}
+                </td>
+                <td className="num">
+                  {line.amount < 0 ? money(-line.amount, line.currency) : ''}
+                  {line.amount < 0 && <OriginalAmount line={line} />}
+                </td>
                 <td>
                   <TaxCell line={line} entryDate={entry.entryDate} nameOf={nameOf} />
                 </td>

@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
-import { commandQuery, useCan } from '../../api/hooks';
+import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { BookDialog } from './BookDialog';
+import { FxBlock } from './FxBlock';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
@@ -44,6 +45,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
   const canFiles = useCan('files:read');
+  const session = useSession();
   const receipt = useQuery({ ...commandQuery('receipt.get', { id: receiptId }, 0), refetchOnMount: 'always' });
   const next = useQuery({ queryKey: ['command', 'receipt.list', 'next', receiptId], queryFn: () => findNext(receiptId), staleTime: 0 });
   const [dirty, setDirty] = useState(false);
@@ -205,6 +207,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               )}
             </Alert>
           )}
+          {data.fx !== null && <FxBlock receipt={data} baseCurrency={session.organization.baseCurrency} />}
           {data.status === 'rejected' && (
             <Alert kind="warn" title={t('review.rejected.title')}>
               <span>{data.rejectedReason}</span>

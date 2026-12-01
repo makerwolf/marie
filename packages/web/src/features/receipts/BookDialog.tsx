@@ -2,13 +2,18 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
+import { ApiError } from '../../api/errors';
+import { useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { parseMoneyText } from '../../lib/moneyInput';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { todayIso } from '../../i18n/format';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/JournalDetail';
+import { FxBlock } from './FxBlock';
+import { parseRateText } from './fxModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Entry = CommandOutput<'journal.get'>;
@@ -47,6 +52,13 @@ export function BookDialog({
   const [entry, setEntry] = useState<Entry | undefined>(undefined);
   const [warnings, setWarnings] = useState<readonly Warning[]>([]);
   const today = todayIso();
+  const baseCurrency = useSession().organization.baseCurrency;
+  // A receipt in another currency than the books: the person says what was paid in the base currency; the server converts the VAT base.
+  const foreign = receipt.currency !== null && receipt.currency !== baseCurrency;
+  const [paidText, setPaidText] = useState('');
+  const [rateText, setRateText] = useState('');
+  const [rateOpen, setRateOpen] = useState(false);
+  const [triedForm, setTriedForm] = useState(false);
 
   // Payment date. Decision: the day printed on a till receipt (it was paid at the till, on that day) and on a document marked as
   // already paid; otherwise today (the person books it when he pays or has paid it, and corrects the day if it was another).
@@ -56,6 +68,11 @@ export function BookDialog({
   const [supplyText, setSupplyText] = useState(isoToInput(receipt.serviceDateTo ?? receipt.issueDate ?? today));
   const payment = parseDateText(paymentText);
   const supply = parseDateText(supplyText);
+  const paid = parseMoneyText(paidText);
+  const paidProblem = !foreign ? undefined : paid.ok ? (paid.minor <= 0 ? 'positive' : undefined) : paid.code === 'empty' ? 'required' : paid.code === 'ambiguous' ? 'ambiguous' : 'invalid';
+  const rate = parseRateText(rateText);
+  const rateProblem = rateText.trim() === '' || rate.ok ? undefined : rate.code === 'zero' ? 'zero' : 'invalid';
+  const formValid = payment.ok && (!foreign || (paidProblem === undefined && rateProblem === undefined));
 
   // Where the dialog starts is decided when it opens, not when the receipt changes under it (booking and posting change it).
   const draftAtOpen = useRef(existingDraft);
@@ -83,7 +100,13 @@ export function BookDialog({
         paymentDate: payment.ok ? payment.iso : today,
         paymentAccount: account,
         ...(supply.ok && { supplyDate: supply.iso }),
+        ...(foreign && paid.ok && { baseAmount: paid.minor }),
+        ...(foreign && rate.ok && { vatRate: rate.rate }),
       }),
+    onError: (error) => {
+      // No stored or fetched rate for the supply day: the field for the rate is the way on.
+      if (error instanceof ApiError && error.code === 'fx_rate_missing') setRateOpen(true);
+    },
     onSuccess: async (result) => {
       setEntry(result.entry);
       setWarnings(result.warnings);
@@ -125,7 +148,8 @@ export function BookDialog({
 
   const submitForm = (event: React.FormEvent): void => {
     event.preventDefault();
-    if (payment.ok) book.mutate();
+    setTriedForm(true);
+    if (formValid) book.mutate();
   };
 
   const warningText = (warning: Warning): string => {
@@ -197,6 +221,61 @@ export function BookDialog({
               </div>
             </fieldset>
             <DateField label={t('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={t('book.supplyDate.hint')} />
+            {foreign && receipt.currency !== null && (
+              <div className="stack" data-testid="book-foreign">
+                <Alert kind="info" live={false} title={t('book.fx.title', { currency: receipt.currency })}>
+                  <span>{t('book.fx.explain', { base: baseCurrency, currency: receipt.currency })}</span>
+                </Alert>
+                <div className="field">
+                  <label htmlFor="book-paid-base">{t('book.fx.paid', { base: baseCurrency })}</label>
+                  <input
+                    id="book-paid-base"
+                    className="input"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={paidText}
+                    onChange={(event) => setPaidText(event.target.value)}
+                    aria-required="true"
+                    aria-invalid={triedForm && paidProblem !== undefined ? true : undefined}
+                    aria-describedby="book-paid-base-hint"
+                    style={{ maxWidth: '12rem' }}
+                  />
+                  <div id="book-paid-base-hint" className="hint">
+                    {t('book.fx.paid.hint', { base: baseCurrency })}
+                  </div>
+                  {account === 'bank' && (
+                    <div className="hint" data-testid="book-fx-bank-hint">
+                      {t('book.fx.bankHint')} <Link to="/bank" onClick={onClose}>{t('book.fx.bankLink')}</Link>
+                    </div>
+                  )}
+                  {(triedForm || paidProblem === 'ambiguous' || paidProblem === 'invalid') && paidProblem !== undefined && <div className="field-error">{t(`book.fx.paid.error.${paidProblem}`)}</div>}
+                </div>
+                <details
+                  open={rateOpen}
+                  onToggle={(event) => setRateOpen(event.currentTarget.open)}
+                >
+                  <summary>{t('book.fx.rate.summary')}</summary>
+                  <div className="field">
+                    <label htmlFor="book-vat-rate">{t('book.fx.rate', { base: baseCurrency, currency: receipt.currency })}</label>
+                    <input
+                      id="book-vat-rate"
+                      className="input"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={rateText}
+                      onChange={(event) => setRateText(event.target.value)}
+                      aria-invalid={rateProblem === undefined ? undefined : true}
+                      aria-describedby="book-vat-rate-hint"
+                      style={{ maxWidth: '12rem' }}
+                    />
+                    <div id="book-vat-rate-hint" className="hint">
+                      {t('book.fx.rate.hint', { base: baseCurrency, currency: receipt.currency })}
+                    </div>
+                    {rateProblem !== undefined && <div className="field-error">{t(`book.fx.rate.error.${rateProblem}`)}</div>}
+                  </div>
+                </details>
+              </div>
+            )}
             <p className="hint">{t('book.draftNote')}</p>
           </form>
         )}
@@ -218,6 +297,7 @@ export function BookDialog({
             <p>
               <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(`journal.source.${entry.sourceType}`)}
             </p>
+            {foreign && <FxBlock receipt={receipt} baseCurrency={baseCurrency} />}
             <EntryLines entry={entry} />
             {post.error !== null && (
               <div className="stack-sm">

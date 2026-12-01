@@ -72,7 +72,8 @@ export function ReviewFields({
   const { t } = i18n;
   const client = useQueryClient();
   const session = useSession();
-  const currency = session.organization.baseCurrency;
+  // The amounts are in the currency of the document (a foreign one is kept when the receipt is saved), else in the base currency.
+  const currency = receipt.currency ?? session.organization.baseCurrency;
   const today = todayIso();
   const frozen = frozenReason(receipt);
   const rejected = receipt.status === 'rejected';

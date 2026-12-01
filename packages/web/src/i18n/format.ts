@@ -17,7 +17,7 @@ const dateTag: Record<Locale, string> = { 'de-AT': 'de-AT', en: 'en-GB' };
 const NBSP = ' ';
 
 const digitCache = new Map<string, number>();
-function fractionDigits(currency: string): number {
+export function fractionDigits(currency: string): number {
   let digits = digitCache.get(currency);
   if (digits === undefined) {
     try {

@@ -122,9 +122,14 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                   {suggestion.name !== null && <span>{suggestion.name}</span>}
                 </p>
                 <p className="muted">
-                  {t('bankSuggest.open', { amount: money(suggestion.openAmount, transaction.currency) })}
+                  {t('bankSuggest.open', { amount: money(suggestion.openAmount, suggestion.currency) })}
                   {suggestion.date !== null && ` · ${date(suggestion.date)}`}
                 </p>
+                {suggestion.currency !== transaction.currency && (
+                  <p className="hint" data-testid="suggestion-foreign">
+                    {t('bankSuggest.foreign', { currency: suggestion.currency, base: transaction.currency })}
+                  </p>
+                )}
                 <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
                   {reasonsOf(suggestion).map((reason, index) => (
                     <li key={`${reason.code}-${index}`}>{reasonText(i18n, reason, transaction.currency)}</li>
@@ -219,6 +224,11 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
                       {row.amount !== null && t('bankSuggest.open', { amount: money(row.amount, row.currency) })}
                       {row.date !== null && ` · ${date(row.date)}`}
                     </p>
+                    {row.kind === 'receipt' && row.currency !== transaction.currency && (
+                      <p className="hint" data-testid="find-foreign">
+                        {t('bankSuggest.foreign', { currency: row.currency, base: transaction.currency })}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <button type="button" className="btn btn-sm" disabled={!allowed || match.isPending || (row.kind === 'invoice' && part.problem !== undefined)} aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${row.kind}`), name: row.number ?? row.name ?? '' })} onClick={() => match.mutate(targetWith(row.kind, row.id, part.amount))}>

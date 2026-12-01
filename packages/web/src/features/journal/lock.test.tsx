@@ -75,7 +75,7 @@ describe('the lock on the entry page and on the receipt page', () => {
   it('adds one line to each entry of a booked receipt', async () => {
     const receipt = {
       id: 'r-1', status: 'booked', origin: 'capture', kind: 'invoice', supplierName: 'Hofer', supplierVatId: null, documentNumber: '42', issueDate: '2026-03-15', serviceDateFrom: null, serviceDateTo: null, dueDate: null,
-      currency: 'EUR', netTotal: 10_000, taxTotal: 2000, grossTotal: 12_000, paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '', createdBy: { type: 'user', id: 'u' }, journalEntryId: 'e-1', lines: [], checks: [], warnings: [],
+      currency: 'EUR', netTotal: 10_000, taxTotal: 2000, grossTotal: 12_000, paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '', createdBy: { type: 'user', id: 'u' }, journalEntryId: 'e-1', fx: null, lines: [], checks: [], warnings: [],
       files: [{ id: 'f-1', originalName: 'rechnung.pdf', mimeType: 'application/pdf', size: 100, source: 'upload', receivedAt: '2026-03-15T08:00:00Z' }],
       entries: [{ id: 'e-1', entryDate: '2026-03-15', description: 'Büromaterial März', status: 'posted', sequenceNo: 1, reversesEntryId: null }],
     };
