@@ -16,6 +16,7 @@
  * category is in the template, that the tax code is one the country lists as valid for input tax on the dates it is used on,
  * and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
+import { exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, ReceiptHeader } from './plan.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
@@ -554,6 +555,8 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     if (!inside.has(year)) problems.add('open_year_outside_knowledge', 'year');
   }
   const receipts: PlannedOpenReceipt[] = [];
+  /** What became of every candidate, for the list of the documents that fall out (ADR-0024): planned (`null`) or the specific reason. */
+  const outcomes = new Map<string, ReasonCode | null>();
 
   for (const candidate of plan.openCandidates) {
     const year = years.get(candidate.planYear) as { unpaid: number; paid: number; notPlanned: Map<string, number> };
@@ -585,6 +588,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
         country,
       );
     }
+    outcomes.set(exceptionKey('voucher', candidate.sourceId), reason);
     if (reason !== null) {
       year.notPlanned.set(reason, (year.notPlanned.get(reason) ?? 0) + 1);
       if (!reasonOfYear) problems.add(reason, 'voucher');
@@ -612,7 +616,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, ...(before && { rateFromSource: true }) });
+    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, byDecision: false, ...(before && { rateFromSource: true }) });
     if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
@@ -623,7 +627,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
   const openYearPlans: OpenYearPlan[] = [...years.entries()]
     .sort(([a], [b]) => a - b)
     .map(([year, counts]) => ({ year, insideKnowledge: inside.has(year), unpaid: counts.unpaid, paid: counts.paid, notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) }));
-  return { ...plan, accountMapping: true, openReceipts: receipts, openYearPlans, problems: problems.list() };
+  return { ...plan, accountMapping: true, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, exceptions: refineExceptions(plan.exceptions, outcomes), problems: problems.list() };
 }
 
 /** The booking accounts that need a decision, as a count: what the console may say about the template. */

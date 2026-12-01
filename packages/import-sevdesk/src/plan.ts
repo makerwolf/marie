@@ -14,6 +14,7 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
+import { exceptionKey, choicesFor, sortExceptions, type PlanException } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import {
   addressBlockOf,
@@ -202,6 +203,11 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
    * `open_document_before_knowledge`. Absent otherwise.
    */
   readonly rateFromSource?: boolean;
+  /**
+   * A person decided that this voucher comes in for review (`as_receipt_for_review`, ADR-0024): no payments are imported for it, it is made
+   * as a receipt and left in review, not booked. Flagged `open_receipt_by_decision`. `false` for every receipt that a mapping planned.
+   */
+  readonly byDecision: boolean;
 }
 
 /**
@@ -356,6 +362,8 @@ export interface ImportPlan {
   readonly accountMapping: boolean;
   /** The planned receipts of open years (empty without an account mapping). The runner applies them after the closed part. */
   readonly openReceipts: readonly PlannedOpenReceipt[];
+  /** The receipt targets of the applied account mapping by combination key (empty without one): what a decision `as_receipt_for_review` plans a voucher with. */
+  readonly accountTargets: Readonly<Record<string, { readonly category: string; readonly taxCodeKey: string }>>;
   readonly openYearPlans: readonly OpenYearPlan[];
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
@@ -377,6 +385,12 @@ export interface ImportPlan {
   readonly problems: readonly ProblemCount[];
   /** Skipped or unpaid records with year and amount where known (for the reconciliation totals). */
   readonly excluded: readonly ExcludedItem[];
+  /**
+   * Every voucher and issued invoice that is not imported, one entry each, with its most specific reason (ADR-0024, section 4); not those out of
+   * scope by the cut-over date (`document_after_cutover`), and not those that are imported and only flagged. The mappings refine it,
+   * `applyDecisions` sets the decisions. Holds names and amounts: never printed, never in the report.
+   */
+  readonly exceptions: readonly PlanException[];
   /** Documents without a currency were taken as the base currency. */
   readonly assumedBaseCurrency: boolean;
   /** Resources that were not in the export; essential ones make a run that applies the plan refuse to start. */
@@ -630,6 +644,31 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const exclude = (reason: ReasonCode, kind: RecordKind, date: string | null, amount: number | null): void => {
     problems.add(reason, kind);
     excluded.push({ reason, kind, year: date === null ? null : Number(date.slice(0, 4)), amount: amount === null ? null : Math.abs(amount) });
+  };
+
+  /** The documents that are not imported, by `<kind>:<id>` (ADR-0024); the mappings refine the reasons of the candidates among them. */
+  const documentExceptions = new Map<string, PlanException>();
+  const except = (kind: 'voucher' | 'invoice', id: string, row: Row, reason: ReasonCode, contactName: string | null, positions?: readonly ParsedPosition[]): void => {
+    if (reason === 'document_after_cutover') return;
+    const date = calendarDate(row[kind === 'voucher' ? 'voucherDate' : 'invoiceDate']);
+    const exported = kind === 'voucher' ? data.voucherFiles.has(id) : data.invoiceFiles.has(id);
+    const check = fileChecks.get(kind === 'voucher' ? id : `invoice:${id}`);
+    const header = parseMinorUnits(row['sumGross']);
+    const direction = kind === 'invoice' ? 'income' : scalarText(row['creditDebit']) === 'C' ? 'expense' : scalarText(row['creditDebit']) === 'D' ? 'income' : null;
+    documentExceptions.set(exceptionKey(kind, id), {
+      sourceKind: kind,
+      sourceId: id,
+      reason,
+      year: date === null ? null : Number(date.slice(0, 4)),
+      date,
+      number: clip(cleanText(row[kind === 'voucher' ? 'description' : 'invoiceNumber']), 100),
+      contactName: clip(contactName, 300),
+      gross: header ?? (positions === undefined ? null : sumAmounts(positions.map((position) => position.amounts)).gross),
+      direction,
+      hasFile: exported && check !== undefined && check.ok && (kind === 'voucher' || check.mimeType === 'application/pdf'),
+      choices: choicesFor(kind, reason),
+      decision: null,
+    });
   };
 
   for (const resource of data.missing) problems.add('resource_missing', 'resource');
@@ -1104,10 +1143,12 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     });
     if ('skip' in prepared) {
       exclude(prepared.skip, 'voucher', calendarDate(row['voucherDate']), null);
+      except('voucher', id, row, prepared.skip, cleanText(row['supplierName']));
       continue;
     }
     if (direction !== 'C' && direction !== 'D') {
       exclude('document_direction_unknown', 'voucher', prepared.date, null);
+      except('voucher', id, row, 'document_direction_unknown', cleanText(row['supplierName']), prepared.positions);
       continue;
     }
     const supplierName = cleanText(row['supplierName']);
@@ -1132,6 +1173,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const reason = notImportedReason(issueDate);
       const total = sumAmounts(prepared.positions.map((position) => position.amounts)).gross;
       exclude(reason, 'voucher', prepared.date, total);
+      except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
       // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
       if (direction === 'C' && reason !== 'document_after_cutover') {
@@ -1211,6 +1253,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const unitOf = unitResolver(data.rows.units);
   const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays }, problems, options.contactChecks);
   const contactOf = contactPlan.find;
+  const contactNameOf = (invoice: Row): string | null => {
+    const contactId = idOf(invoice['contact']);
+    return contactId === null ? null : (contactOf(contactId)?.name ?? null);
+  };
   const rawInvoiceCandidates: Array<Omit<OpenInvoiceCandidate, 'fileName' | 'fileProblem'>> = [];
   for (const id of invoiceIds) {
     const row = invoices.get(id) as Row;
@@ -1219,6 +1265,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const prepared = prepare('invoice', row, invoicePositions.get(id), (_position, rateBp) => `invoice:${taxType}:${rateBp}`);
     if ('skip' in prepared) {
       exclude(prepared.skip, 'invoice', calendarDate(row['invoiceDate']), null);
+      except('invoice', id, row, prepared.skip, contactNameOf(row));
       continue;
     }
     const number = cleanText(row['invoiceNumber']);
@@ -1289,6 +1336,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(prepared.date))) {
       const reason = notImportedReason(prepared.date);
       exclude(reason, 'invoice', prepared.date, invoiceTotal.gross);
+      except('invoice', id, row, reason, contactNameOf(row), prepared.positions);
       keepPaymentFindings(payments.local, prepared.date >= cutover);
       if (reason !== 'document_after_cutover') keepAsCandidate(false);
       continue;
@@ -1365,6 +1413,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openCandidates,
     accountMapping: false,
     openReceipts: [],
+    accountTargets: {},
     openYearPlans: [],
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
@@ -1389,6 +1438,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       }),
     problems: problems.list(),
     excluded,
+    exceptions: sortExceptions([...documentExceptions.values()]),
     assumedBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,
     missingResources: [...data.missing, ...data.unreadable],
     blockingResources,

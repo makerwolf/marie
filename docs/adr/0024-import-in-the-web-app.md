@@ -84,6 +84,8 @@ who has to decide what happens to a document has to see the document.
   for it.
 - A document that is imported and only flagged is not on this list. Its
   flag is shown on the record after the run.
+- A document dated on or after the cut-over date is not on the list either:
+  the person put it out of scope with that date.
 - The list is served to a signed-in person of the organization and to
   nothing else. The rule of `reasons.ts` stands for everything else: the
   console, the report, the log and `import_run.counts` hold codes, kinds,
@@ -170,6 +172,17 @@ MARIE's own ([ADR-0018](0018-web-app-first-slice.md)).
   before the next run.
 - What the list shows for a run on real data has not been seen; the reasons
   were built against one export.
+
+## Status of implementation
+
+Step 1 of section 7 is built (2026-12-01): `ImportPlan.exceptions`, the
+choices, `applyDecisions` and `undecidedExceptions` in
+`@marie/import-sevdesk`, and the runner leaves a receipt by decision in
+review. Nothing reads it yet. The rule that a real run needs every document
+decided is not enforced: it comes with the server step, together with
+decisions for the command line. Rules as built and known limits:
+[spike notes 0017](../spikes/0017-import-sevdesk-notes.md), "Documents that
+fall out".
 
 ## Alternatives considered
 

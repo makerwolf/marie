@@ -47,10 +47,12 @@ import {
 } from '@marie/ledger';
 import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
 import { accountCombinations, applyAccountMapping, parseAccountMapping, buildAccountMappingTemplate, type OpenYearCountry } from './account-mapping.js';
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
+import { applyDecisions } from './decisions.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
@@ -582,6 +584,43 @@ describe('a run with the plan for open years', () => {
     // a person fixes it and books it the ordinary way
     await call(env, 'receipt.update', { id: review['id'], lines: [{ description: 'x', accountId: review['lines'][0].accountId, taxCodeKey: 'XX:std', net: 10000, tax: 2000 }] });
     expect(await call(env, 'receipt.mark_ready', { id: review['id'] })).toMatchObject({ status: 'ready' });
+  });
+
+  it('makes the receipt of a decision as an ordinary receipt that stays in review, not booked, with no payment imported', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      // a voucher with two payments and a file: held for its payments; it comes in by a decision
+      b.transaction(360, 201, '2026-07-07', { amount: -6000 }).transaction(361, 201, '2026-07-08', { amount: -6000 });
+      b.voucher({ id: 7060, date: '2026-07-03', positions: [{ account: 101, rate: 20, net: 10000 }], file: samplePdf('o7060') });
+      b.link({ object: 'Voucher', documentId: 7060, transaction: 360, amount: 6000, date: '2026-07-07' });
+      b.link({ object: 'Voucher', documentId: 7060, transaction: 361, amount: 6000, date: '2026-07-08' });
+    });
+    const planned = planOf(exported);
+    expect(planned.exceptions.find((exception) => exception.sourceId === '7060')).toMatchObject({ reason: 'open_receipt_part_payments', hasFile: true });
+    const decided = applyDecisions(planned, [{ sourceKind: 'voucher', sourceId: '7060', reason: 'open_receipt_part_payments', choice: 'as_receipt_for_review' }], portOf());
+    expect(decided).toMatchObject({ stale: 0, unknown: 0 });
+    const plan = decided.plan;
+    const withoutDecision = await setup();
+    const reference = await applyPlan(planned, portsOf(withoutDecision, exported));
+
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    const receipt = byNumber(await receiptsOf(env), 'RN-7060');
+    // an ordinary receipt of origin import with its file and lines; it would pass the checks of a ready receipt, and is in review all the same
+    expect(receipt).toMatchObject({ status: 'needs_review', origin: 'import', journalEntryId: null, entries: [], grossTotal: 12000 });
+    expect(receipt['files']).toHaveLength(1);
+    expect(receipt['checks'].filter((check: any) => check.severity === 'error')).toEqual([]);
+    // the counts add up: one more receipt than without the decision, in review, none booked for it, and no flag for the checks
+    const [before, after] = [reference.open?.years[0], applied.open?.years[0]];
+    expect(after?.receipts.created).toBe((before?.receipts.created ?? 0) + 1);
+    expect(after).toMatchObject({ inReview: (before?.inReview ?? 0) + 1, booked: before?.booked, ready: before?.ready });
+    expect(problemsOf(applied, 'open_receipt_needs_review', 'receipt')).toBe(problemsOf(reference, 'open_receipt_needs_review', 'receipt'));
+    expect(problemsOf(plan, 'open_receipt_by_decision', 'voucher')).toBe(1);
+    // a person completes it and books it with the ordinary commands
+    expect(await call(env, 'receipt.mark_ready', { id: receipt['id'] })).toMatchObject({ status: 'ready' });
+    // a second run changes nothing
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.open?.years[0]?.receipts).toMatchObject({ created: 0 });
+    expect(byNumber(await receiptsOf(env), 'RN-7060')['status']).toBe('ready');
   });
 
   it('books a receipt with a reverse-charge code: the document shows no tax and the booking computes it', async () => {
