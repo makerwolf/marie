@@ -15,7 +15,7 @@ export interface ReceiptCheck {
 }
 
 export interface CheckContext {
-  /** Currency of the organization; the only one the booking supports for now. */
+  /** Currency of the organization. A document in another currency can be booked when its lines show no tax (ADR-0026). */
   readonly baseCurrency: string;
 }
 
@@ -30,15 +30,21 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   if (receipt.issueDate === null) error('missing_issue_date', 'The issue date of the document is missing.');
   if (receipt.currency === null) {
     error('missing_currency', 'The currency is missing.');
-  } else if (receipt.currency !== context.baseCurrency) {
-    error('unsupported_currency', `The document is in ${receipt.currency}; only ${context.baseCurrency} (the currency of the organization) can be booked for now.`);
   }
+  const foreign = receipt.currency !== null && receipt.currency !== context.baseCurrency;
   if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
 
   for (const line of receipt.lines) {
     if (line.accountId === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
     if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
+    if (foreign && line.tax !== 0) {
+      error(
+        'foreign_currency_tax_on_document',
+        `Line ${line.position}: a document in ${receipt.currency} that shows tax cannot be booked yet; only documents without tax on them can (reverse charge, intra-community, tax-free).`,
+        line.position,
+      );
+    }
     if (line.tax !== 0 && Math.sign(line.tax) !== Math.sign(line.net)) {
       error('line_sign_mismatch', `Line ${line.position}: net and tax must have the same sign.`, line.position);
     }

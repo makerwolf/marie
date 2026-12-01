@@ -71,6 +71,7 @@ function toLine(row: LineRow): JournalLine {
           ...(row.tax_point_date !== null && { pointDate: row.tax_point_date }),
         },
       }),
+    ...(row.original_amount !== null && row.original_currency !== null && { original: { amount: row.original_amount, currency: row.original_currency.trim() } }),
     ...(row.contact_id !== null && { contactId: row.contact_id }),
     ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
     ...(row.document_id !== null && { documentId: row.document_id }),
@@ -78,11 +79,12 @@ function toLine(row: LineRow): JournalLine {
 }
 
 function mirror(line: JournalLine): JournalLine {
-  const { tax, ...rest } = line;
+  const { tax, original, ...rest } = line;
   return {
     ...rest,
     amount: -line.amount,
     ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
+    ...(original !== undefined && { original: { ...original, amount: -original.amount } }),
   };
 }
 
@@ -221,6 +223,8 @@ export class PgLedgerRepository implements LedgerRepository {
             tax_base_amount: line.tax?.baseAmount ?? null,
             tax_amount: line.tax?.amount ?? null,
             tax_point_date: line.tax?.pointDate ?? null,
+            original_amount: line.original?.amount ?? null,
+            original_currency: line.original?.currency ?? null,
             contact_id: line.contactId ?? null,
             receipt_id: line.receiptId ?? null,
             document_id: line.documentId ?? null,

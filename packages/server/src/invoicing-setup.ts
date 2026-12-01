@@ -18,7 +18,10 @@ import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
   InMemoryBankAccountRepository,
+  FX_RATE_SOURCE,
+  FX_RATE_STORE,
   InMemoryFilingRepository,
+  InMemoryFxRateRepository,
   InMemoryLedgerRepository,
   InMemoryOrganizationRepository,
   InMemoryTaxProfileRepository,
@@ -26,10 +29,12 @@ import {
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
   registerBankAccountCommands,
+  registerFxRateCommands,
   registerLedgerCommands,
   registerTaxProfileCommands,
   registerBookingCommands,
   type Account,
+  type FxRateSource,
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer } from './commands.js';
@@ -43,7 +48,7 @@ export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
 
-export function setup(options: { failRender?: boolean; failMail?: string } = {}) {
+export function setup(options: { failRender?: boolean; failMail?: string; fxSource?: FxRateSource } = {}) {
   const ledger = new InMemoryLedgerRepository();
   const filings = new InMemoryFilingRepository();
   const files = new InMemoryFileStore();
@@ -95,6 +100,8 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
     [BANK_ACCOUNT_STORE, banks],
     [BANK_STATEMENT_STORE, statements],
     [RECEIPT_STORE, receipts],
+    [FX_RATE_STORE, new InMemoryFxRateRepository()],
+    ...(options.fxSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxSource] as const]),
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
     [ORGANIZATION_PROFILE_STORE, stores.profiles],
     [CONTACT_STORE, stores.contacts],
@@ -125,6 +132,7 @@ export function setup(options: { failRender?: boolean; failMail?: string } = {})
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
+  registerFxRateCommands(registry);
   registerReceiptCommands(registry, countries);
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);

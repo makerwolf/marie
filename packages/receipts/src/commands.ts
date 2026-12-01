@@ -32,7 +32,7 @@ import {
   sha256Hex,
 } from '@marie/files';
 import { OutsideKnowledgeError } from '@marie/country-api';
-import { IMPORT_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine, type BookingPlan } from '@marie/ledger';
+import { IMPORT_STORE, LEDGER_STORE, entryOutput, findFxRate, normalizeRate, organizationOf, planBooking, type BookingLine, type BookingPlan } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
 import { evalBlock } from './derive-amounts.js';
@@ -48,6 +48,7 @@ import {
   type NewFileRecord,
   type NewReceiptLine,
   type ReceiptDetail,
+  type ReceiptFxSnapshot,
   type ReceiptPatch,
   type ReceiptRecord,
   type ReceiptRepository,
@@ -130,6 +131,13 @@ const receiptOutput = z.object({
   createdBy: actorOutput,
   /** The entry `receipt.book` made: a draft while the receipt is `ready`, posted once it is `booked`. */
   journalEntryId: id.nullable(),
+  /**
+   * How a receipt in a foreign currency was converted when it was booked (ADR-0026), while the booking stands: `vatRate` (units of the
+   * receipt's currency for 1 unit of the base currency) converted the tax base, it is the rate of `vatRateDate` from `vatRateSource`,
+   * and `paidBase` is the amount of the base currency that moved for the whole document. Null for a receipt in the base currency and
+   * for a receipt without a booking.
+   */
+  fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual']), paidBase: z.int() }).nullable(),
 });
 
 const receiptDetailOutput = receiptOutput.extend({
@@ -208,6 +216,16 @@ export interface BookReceiptInput {
    * knows, whose rate is the one the other system booked): any other receipt is refused. Not together with `supplyDate`.
    */
   readonly rateByPaymentDate?: boolean | undefined;
+  /**
+   * A receipt in a foreign currency only (ADR-0026): the amount of the base currency that moved for the whole document, positive minor
+   * units. Required for it, refused for a receipt in the base currency.
+   */
+  readonly baseAmount?: number | undefined;
+  /**
+   * A receipt in a foreign currency only: the rate for the tax base (units of the receipt's currency for 1 unit of the base currency, up
+   * to 8 decimals), instead of the rate looked up for the day of the supply. It is stored with the source `manual`.
+   */
+  readonly vatRate?: string | undefined;
 }
 
 /** A booking worked out but not stored: what `receipt.book` would make of a ready receipt. */
@@ -215,6 +233,8 @@ export interface ReceiptBookingPlan {
   readonly receipt: ReceiptDetail;
   readonly plan: BookingPlan;
   readonly input: BookReceiptInput;
+  /** The conversion of a foreign-currency receipt, stored with the link to the entry. */
+  readonly fx?: ReceiptFxSnapshot | undefined;
 }
 
 /**
@@ -233,6 +253,14 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
   if (errors.length > 0) throw new ReceiptError('not_ready', `The receipt cannot be booked: ${errors.map((check) => check.message).join(' ')}`);
 
+  const foreign = receipt.currency !== organization.baseCurrency;
+  if (foreign) {
+    if (input.baseAmount === undefined) {
+      throw new ReceiptError('invalid_input', `The receipt is in ${receipt.currency}: give baseAmount, the amount in ${organization.baseCurrency} that was paid for the whole document.`);
+    }
+  } else if (input.baseAmount !== undefined || input.vatRate !== undefined) {
+    throw new ReceiptError('invalid_input', `baseAmount and vatRate are for a receipt in a foreign currency; this one is in ${organization.baseCurrency}.`);
+  }
   const sign = receipt.kind === 'credit_note' ? -1 : 1;
   if (input.rateByPaymentDate === true) {
     if (receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'rateByPaymentDate is for a receipt that was imported from another system; the rate of any other receipt follows the date of its supply.');
@@ -250,6 +278,20 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     tax: sign * line.tax,
   }));
 
+  let fx: ReceiptFxSnapshot | undefined;
+  if (foreign && input.baseAmount !== undefined) {
+    // The day of the supply decides the rate; a supply after the payment (a prepayment) cannot be looked up before it is made: the payment day.
+    const day = supplyDate !== undefined && supplyDate <= input.paymentDate ? supplyDate : input.paymentDate;
+    if (input.vatRate !== undefined) {
+      const vatRate = normalizeRate(input.vatRate);
+      if (vatRate === undefined) throw new ReceiptError('invalid_input', `"${input.vatRate}" is not a rate: give a number greater than zero with at most 8 decimals, such as 1.0850.`);
+      fx = { vatRate, vatRateDate: day, vatRateSource: 'manual', paidBase: input.baseAmount };
+    } else {
+      const found = await findFxRate(context, receipt.currency as string, day);
+      fx = { vatRate: found.rate, vatRateDate: found.date, vatRateSource: found.source, paidBase: input.baseAmount };
+    }
+  }
+
   const plan = await planBooking(
     context,
     countries,
@@ -263,10 +305,11 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
       currency: receipt.currency as string,
       description,
       lines,
+      ...(fx !== undefined && { fx: { vatRate: fx.vatRate, paidBase: fx.paidBase } }),
     },
     input.bankAccountId,
   );
-  return { receipt, plan, input };
+  return { receipt, plan, input, fx };
 }
 
 /**
@@ -283,7 +326,7 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
     receipt.id,
     receipt.lines.map((_line, index) => plan.result.lines[index]?.tax?.rateBp ?? 0),
   );
-  await repo.linkEntry(receipt.id, entryId);
+  await repo.linkEntry(receipt.id, entryId, planned.fx);
 
   // Retention runs from the end of the year of the record: the later of the dates this receipt relates to.
   const dates = [input.paymentDate, receipt.issueDate, receipt.serviceDateTo].filter((date): date is string => date !== null);
@@ -574,7 +617,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) ' +
         'whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready ' +
-        'if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used.',
+        'if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. ' +
+        'A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; ' +
+        'the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount.',
       input: z.object({
         id,
         /** The day the money moved; the entry date. */
@@ -583,6 +628,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         bankAccountId: id.optional().describe('Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank.'),
         supplyDate: isoDate.optional(),
         rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate.'),
+        baseAmount: z.int().positive().optional().describe('A receipt in a foreign currency only, and then required: the amount of the base currency that was paid for the whole document, positive minor units. Refused for a receipt in the base currency.'),
+        vatRate: z.string().max(30).optional().describe('A receipt in a foreign currency only: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals, such as 1.0850) instead of the stored or fetched rate of the supply day. Kept with the source manual.'),
       }),
       output: z.object({
         receipt: receiptDetailOutput,

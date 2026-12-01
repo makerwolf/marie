@@ -10,6 +10,7 @@ import {
   type ReceiptDetail,
   type ReceiptEntryRef,
   type ReceiptFilter,
+  type ReceiptFxSnapshot,
   type ReceiptPatch,
   type ReceiptRecord,
   type ReceiptRepository,
@@ -54,6 +55,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const entry = await this.#ledger.getEntry(record.journalEntryId);
     if (entry === undefined) {
       record.journalEntryId = null; // the draft was discarded
+      record.fx = null;
       return;
     }
     if (entry.status !== 'posted') return;
@@ -62,6 +64,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (reversed) {
       record.status = 'ready';
       record.journalEntryId = null;
+      record.fx = null;
     } else {
       record.status = 'booked';
     }
@@ -144,6 +147,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: new Date().toISOString(),
         createdBy: this.actor,
         journalEntryId: null,
+        fx: null,
       },
       fileIds: [file.id],
       lines: [],
@@ -188,6 +192,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: new Date().toISOString(),
         createdBy: this.actor,
         journalEntryId: null,
+        fx: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
       lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp })),
@@ -258,11 +263,12 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     stored.lines = stored.lines.map((line, index) => ({ ...line, rateBpSnapshot: rates[index] ?? null }));
   }
 
-  async linkEntry(id: string, entryId: string): Promise<void> {
+  async linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void> {
     const stored = this.#require(await this.#find(id), id);
     this.#assertNotFrozen(stored);
     if (stored.record.status !== 'ready') throw new ReceiptError('wrong_status', 'Only a ready receipt can be linked to an entry.');
     stored.record.journalEntryId = entryId;
+    stored.record.fx = fx ?? null;
   }
 
   async getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined> {

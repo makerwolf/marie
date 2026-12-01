@@ -21,6 +21,8 @@ export interface ServeConfig {
   readonly mailCaptureDirectory: string | undefined;
   /** The folder the exports of another system are put in for the import (ADR-0024); without it the import in the web app is off. */
   readonly importDirectory: string | undefined;
+  /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
+  readonly fxFetch: boolean;
 }
 
 export class ConfigError extends Error {
@@ -68,6 +70,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     agentGrantSeconds: Math.floor(number(env, 'MARIE_AGENT_GRANT_DAYS', 90, 1, 365) * 86_400),
     mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
+    fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

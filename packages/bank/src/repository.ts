@@ -40,7 +40,8 @@ export type BankErrorCode =
   | 'missing_system_account'
   | 'seam_needed'
   | 'transaction_seam'
-  | 'statement_option_mismatch';
+  | 'statement_option_mismatch'
+  | 'not_supported_yet';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {

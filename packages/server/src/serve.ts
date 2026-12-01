@@ -13,6 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import { createDatabase, createPool } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
+import { EcbFxRateSource } from './ecb-rates.js';
 import { ConfigError, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
@@ -58,6 +59,7 @@ const app = await startWebServer({
   maxFileBytes: settings.maxFileBytes,
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
+  ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ log: (line) => console.warn(line) }) }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
     grantTtlSeconds: settings.agentGrantSeconds,
@@ -75,6 +77,7 @@ console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app
 console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
 if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);
+console.log(settings.fxFetch ? 'Exchange rates: fetched from the ECB reference rates when needed (MARIE_FX_FETCH=off switches this off)' : 'Exchange rates: fetching is off (MARIE_FX_FETCH=off); enter them with fx_rate.set');
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);
 if (settings.publicOrigin === undefined && settings.host !== '127.0.0.1' && settings.host !== '::1') {
   console.warn('WARNING: MARIE_PUBLIC_ORIGIN is not set although the server listens beyond loopback. Without TLS, session cookies and passwords travel in the clear.');

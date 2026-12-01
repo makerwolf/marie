@@ -44,6 +44,8 @@ const suggestionOutput = z.object({
   name: z.string().nullable(),
   /** Positive: what is open on the invoice, or what the receipt would move on the bank account. */
   openAmount: minor,
+  /** The currency of `openAmount`: the currency of the transaction, or, for a receipt in a foreign currency (found by its number only), its own. */
+  currency: z.string(),
   /** Invoice: due date, else issue date. Receipt: issue date. */
   date: isoDate.nullable(),
   /** 1 (number found, amount equal) to 5 (amount equal); lower comes first. */
@@ -94,6 +96,12 @@ async function openTransactionOf(context: HandlerContext, transactionId: string)
     throw new BankError('transaction_covered', 'The links of this transaction cover its whole amount already. Remove one with bank_transaction.unmatch, or discard or reverse its entry, to match it again.');
   }
   return { transaction, bankAccount: await requireBankAccount(context, transaction.bankAccountId), remaining: derived.openAmount };
+}
+
+/** Whether the receipt is in a currency other than the one of the bank account (an unknown receipt is not: planning it says so). */
+async function isForeignReceipt(context: HandlerContext, receiptId: string, currency: string): Promise<boolean> {
+  const receipt = await context.tx.get(RECEIPT_STORE).get(receiptId);
+  return receipt !== undefined && receipt.currency !== null && receipt.currency !== currency;
 }
 
 const sumOn = (lines: readonly JournalLine[], accountId: string): number => lines.filter((line) => line.accountId === accountId).reduce((sum, line) => sum + line.amount, 0);
@@ -246,6 +254,7 @@ const matchTarget = z.union([
   z.object({
     receiptId: id,
     rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt.'),
+    amount: positive.optional().describe('Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole.'),
   }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
@@ -304,6 +313,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
         '{invoiceId, refund: true, amount?}: money paid back to the customer of a paid or partly paid invoice (a debit only), as invoice.record_refund on the bank account of the transaction, with the refund date as the tax point; the amount defaults to what is left of the transaction. ' +
         '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense needs a debit, a credit note a credit, and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
+        'A receipt in a foreign currency (one that shows no tax) is paid from the bank account in its currency: amount (default: what is left of the transaction) is what this link paid for the whole document, and the tax base is converted with the rate of the supply day. ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
         'Undo the booking with journal.draft.discard (a draft) or journal.reverse (posted), not with bank_transaction.unmatch, which removes only the link. ' +
@@ -356,7 +366,26 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         }
 
         if ('receiptId' in target) {
-          const planned = await planReceiptBooking(context, countries, { id: target.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+          // A receipt in a foreign currency is paid in the currency of the bank account: this link's amount is what was paid for it (ADR-0026).
+          const foreign = await isForeignReceipt(context, target.receiptId, bankAccount.currency);
+          if (!foreign && target.amount !== undefined) {
+            throw new BankError('amount_mismatch', 'A receipt in the currency of the bank account is booked whole; leave out the amount.');
+          }
+          const baseAmount = foreign ? (target.amount ?? Math.abs(remaining)) : undefined;
+          if (baseAmount !== undefined && baseAmount > Math.abs(remaining)) {
+            throw new BankError(
+              'amount_exceeds_remaining',
+              `The amount ${formatMinor(baseAmount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
+            );
+          }
+          const planned = await planReceiptBooking(context, countries, {
+            id: target.receiptId,
+            paymentDate,
+            paymentAccount: 'bank',
+            bankAccountId: bankAccount.id,
+            ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }),
+            ...(baseAmount !== undefined && { baseAmount }),
+          });
           const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
           assertFits(moved, open, 'Booking this receipt');
           await periodOpen(context, countries, planned.plan.result.entryDate, planned.plan.result.lines);
@@ -541,6 +570,9 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             noteDate(planned.plan.result.entryDate);
             plans.push({ kind: 'invoice', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] });
           } else if ('receiptId' in part) {
+            if (await isForeignReceipt(context, part.receiptId, bankAccount.currency)) {
+              throw new BankError('not_supported_yet', 'A receipt in a foreign currency cannot be part of a settlement yet; match it to the transaction on its own with bank_transaction.match.');
+            }
             const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
             noteDate(planned.plan.result.entryDate);
             plans.push({ kind: 'receipt', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] });
@@ -579,6 +611,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       description:
         'Candidates for the part of a bank transaction that no link covers yet, in the direction of the transaction: issued invoices with an open amount for a credit; ' +
         'receipts that are ready and not booked for a debit (expenses) or a credit (credit notes). Fixed rules, no model; nothing is matched. ' +
+        'A receipt in a foreign currency is found only by its number (step 2): its amount is not compared, and the suggestion carries its currency. ' +
         'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
         'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
@@ -637,7 +670,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
           for (const receipt of batch) {
             if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0) continue;
-            if ((receipt.kind === 'credit_note') !== credit || receipt.currency !== transaction.currency) continue;
+            if ((receipt.kind === 'credit_note') !== credit || receipt.currency === null) continue;
+            const foreign = receipt.currency !== transaction.currency;
             const hints = receipt.paymentHints;
             candidates.push({
               kind: 'receipt',
@@ -645,6 +679,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
               number: receipt.documentNumber,
               name: receipt.supplierName,
               openAmount: receipt.grossTotal,
+              ...(foreign && { foreign: true, currency: receipt.currency }),
               date: receipt.issueDate,
               numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
               ibans: hints.iban === undefined ? [] : [hints.iban.replace(/\s+/g, '').toUpperCase()],
@@ -674,6 +709,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             number: candidate.number,
             name: candidate.name,
             openAmount: candidate.openAmount,
+            currency: candidate.currency ?? transaction.currency,
             date: candidate.date,
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
