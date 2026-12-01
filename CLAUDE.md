@@ -175,10 +175,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   input tax is all or nothing (Q-30); whether a downloaded or resent
   invoice is marked as a duplicate (Q-57); a prepayment to a foreign
   supplier before the month of the supply (Q-06 d).
+- Foreign currency (ADR-0026, first slice built): a receipt that shows
+  Austrian tax; the monthly rate of the ministry as a setting; a screen for
+  the stored rates; a foreign receipt in a settlement, in several payments
+  and in the sevdesk import (`currency_foreign` still skips); matching by
+  amount on the bank screen (found by its number only).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
-  file (camt.053 or CSV) through the import.
+  file (camt.053 or CSV) through the import, a real fetch of the ECB rates
+  while booking a receipt in a foreign currency.
 
 ## Waiting for the owner
 

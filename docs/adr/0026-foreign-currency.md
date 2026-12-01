@@ -184,6 +184,23 @@ booked, in Euro, if the old system exported Euro amounts; not looked at).
 6. What the export of the old system holds for a foreign-currency document
    (a rate, a Euro amount) was not looked at.
 
+## Status of implementation
+
+Built 2026-12-01: the first slice for receipts that show no tax on the
+document (reverse charge, intra-community, no tax), server and web
+([notes](../spikes/0034-foreign-currency-receipts-notes.md)).
+
+Beyond the decision: when the supply lies after the payment, the rate of the
+payment day is used (the consideration is paid before the supply; § 20 Abs 6
+first sentence, read for the recipient, `[inferred]`).
+
+Not built: a receipt in a foreign currency that shows Austrian tax
+(section 3); the monthly rate of the ministry and the setting for the method
+(section 3); the stored source `bank` for the rate derived from the payment
+(only the amount paid is stored); a screen for the rates; a foreign receipt
+in a settlement, in several payments, and in the import from another system;
+the second slice (section 6).
+
 ## Alternatives considered
 
 - **One rate per document, at the document date** (as the old system does).
