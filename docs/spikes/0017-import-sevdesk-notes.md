@@ -517,3 +517,22 @@ Otherwise it answers `{ started: true }` at once. The job starts only after the 
 - A run from the web needs every document that falls out decided; until the screen for them exists a person (or the e2e test) decides with the command `import_draft.decide`.
 - e2e (`e2e/import.spec.ts`): the harness takes `importDirectory`; the spec writes sealed synthetic exports (`@marie/import-sevdesk/testing`, `writeExport`) into a temp folder, one tampered and one without manifest. It also drives a real run without mappings, after leaving out all groups with the command.
 
+
+### Screens (step 3b)
+
+`BankStep`, `AccountsStep`, `InvoicesStep` in `packages/web/src/features/import/` are real forms now; `ExceptionsStep` is the only wrapper around `ComingStep` left. Accounts and invoices share `CombinationsForm.tsx`; `MappingParts.tsx` has the gate ("which step comes first" when the plan is not ready), the state of the saved mapping with problem codes and counts, and the save bar. No server command was changed.
+
+- Each screen reads its form (`*_mapping`), starts from what the server returns (saved value, or the proposal for the bank block) and sends the whole form with the `set_*_mapping` command. The server stores an incomplete mapping, so saving with open rows works; the answer is shown through the refreshed state (`useRefreshImport`). A refusal of the command shows through the normal error translation and the form keeps the input.
+- No default: category and tax code are empty until the person chooses; the lists hold only what the row offers (`categories`, `taxCodes`). The bank target starts as "not decided". A saved value that the check no longer offers stays visible, marked "saved, not offered", and the row says why in words (row problem code).
+- Seam date, in one sentence (ADR-0022, section 5): transactions of the old system are imported up to that day, later ones are not; rows of a bank file on or before it are skipped; it lies before the cut-over date and not after the last transaction of the old system.
+- The rows are blocks (a list of sections with a heading, facts and controls), not a table: on a phone a table with two comboboxes per row does not fit, and a block per combination is reachable by keyboard in reading order. Text of problem codes: `import.reason.<code>` (all codes of the three mapping modules have a German and English sentence; an unknown one shows raw).
+- Unsaved changes: the app has no leave-warning pattern, so the screen only shows "Unsaved changes" beside the save button. The form is rebuilt from the server when what the server holds changes (after a save).
+
+**Known limits.**
+- The filter "only open rows" follows the saved state of a row, not what is typed, so a row does not vanish while it is decided; after saving, decided rows drop out.
+- The form is sent whole, so a change by someone else between reading and saving is overwritten (there is no version check in the set commands).
+- A row marked "not an expense" sends no category and tax code (the server refuses a conflict); switching back to "expense" shows the old choice again only until the form is saved.
+- Row facts show the raw tax type of the old system (`default`, `custom`, ...); there is no translated name for them. The invoice flag `smallSettlement` is labelled "small-business flag (no tax shown)", which is the wording of rule 41, not verified against the old system's own term.
+- The bank block shows no per-block problem (the server gives problem codes for the mapping as a whole only), so a problem like a duplicate IBAN appears in the list of saved problems, not beside the account.
+- The e2e export has no issued invoice in an open year, so the browser test of the invoice screen only checks the empty state; the filled form is covered by the component test (`import-mappings.test.tsx`).
+- Opening the page of another step does not warn about unsaved input; switching steps discards it.

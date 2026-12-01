@@ -55,11 +55,11 @@ function StepBody({ step, draft, canWrite }: { step: ImportStep; draft: Draft; c
     case 'scope':
       return <ScopeStep draft={draft} canWrite={canWrite} />;
     case 'bank':
-      return <BankStep draft={draft} />;
+      return <BankStep draft={draft} canWrite={canWrite} />;
     case 'accounts':
-      return <AccountsStep draft={draft} />;
+      return <AccountsStep draft={draft} canWrite={canWrite} />;
     case 'invoices':
-      return <InvoicesStep draft={draft} />;
+      return <InvoicesStep draft={draft} canWrite={canWrite} />;
     case 'report':
       return <ReportStep draft={draft} />;
     case 'exceptions':
