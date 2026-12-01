@@ -26,13 +26,14 @@ income tax ask for the Euro amount at different moments.
 
 ### What the sources say
 
-Markers as in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) section 0. The law
-texts were read on 2026-12-01 by a fetch agent in the RIS, which returned
-parts verbatim and parts as a paraphrase; the main session did not read the
-pages itself, so they are [L], not [V].
+Markers as in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) section 0. The
+three paragraphs of the UStG were read verbatim in the RIS by the main
+session on 2026-12-01; § 19 EStG by a fetch agent only. The guideline
+paragraphs were read by the main session in the full text (UStR version of
+10 December 2025, EStR version of 21 April 2026).
 
 1. **Which rate for VAT.** § 20 Abs 6 UStG 1994 (version in force since
-   2021-07-01) [L] gives three ways to convert values in another currency:
+   2021-07-01) [V] gives three ways to convert values in another currency:
    - the average rate that the Federal Minister of Finance sets for the
      period;
    - instead, the last rate published by the European Central Bank;
@@ -42,12 +43,12 @@ pages itself, so they are [L], not [V].
    UStR 2000 Rz 2731 [G] (read by the main session): the average rates are
    published monthly as customs value rates; the ECB rate may be used since
    2013.
-2. **Which moment for VAT.** The same paragraph [L] and Rz 2731 [G]: the
+2. **Which moment for VAT.** The same paragraph [V] and Rz 2731 [G]: the
    period in which the supply is carried out; or, when the consideration is
    received before the supply, and under cash-basis VAT (§ 17), the period in
    which it is received.
 3. **Tax owed by the recipient.** § 19 Abs 2 Z 1 lit b UStG 1994 (version in
-   force since 2025-12-24) [L]: also under cash-basis VAT, the tax debt for a
+   force since 2025-12-24) [V]: also under cash-basis VAT, the tax debt for a
    consideration not yet received arises at the end of the month of the
    supply; the shift by one month for a late invoice does not apply to
    services of a business abroad (§ 19 Abs 1 second sentence). So for the
@@ -56,22 +57,27 @@ pages itself, so they are [L], not [V].
    consideration, and the project reads rule 2 the same way for the
    recipient.
 4. **The invoice.** § 11 Abs 1 Z 3 lit f UStG 1994 (version in force since
-   2025-12-24) [L]: an invoice in another currency also states the tax amount
+   2025-12-24) [V]: an invoice in another currency also states the tax amount
    in Euro, converted by a method of § 20 Abs 6. If the Euro amount is not
    fixed when the invoice is issued, the invoice states traceably which
    method is used. The input tax follows the Euro amount stated, or the one
-   the stated method gives (paraphrase of the agent, sentence not quoted).
+   the stated method gives. UStR 2000 Rz 1517 [G]: if the invoice has neither,
+   the recipient may deduct from the lowest Euro amount the methods give,
+   without a corrected invoice.
 5. **Income tax, cash basis.** § 19 Abs 1 and 2 EStG 1988 [L]: income counts
    in the year it flows in, expenses in the year they are paid. EStR 2000
    Rz 671 (version of 21 April 2026, read by the main session, an
    interpretation aid): rate gains on business in a foreign currency show at
    the payment as a higher income or a lower expense. No rule was found that
    names a rate for the cash-basis calculation; the amount is what moved
-   `[inferred]`.
+   `[inferred]`. EStR Rz 2184 and 2187, written for the balance sheet: a
+   price paid in cash is the foreign amount at the rate of the day of the
+   payment; bank fees for getting the currency are not part of the
+   acquisition cost.
 
-Not found, not looked for: a rule on fees for the conversion charged by a
-bank or card issuer; a ruling on whether the Euro amount on a card statement
-is a "rate of the day" in the sense of point 1.
+Not found: of which day the "rate of the day" of point 1 is, and whether a
+margin inside a bank's rate harms it; a rate for the cash-basis calculation.
+Not looked for: rulings of the courts.
 
 ## Decision
 
@@ -105,8 +111,9 @@ profit calculation.
   - incoming, tax owed by the recipient: the day of the supply (for a
     period, its last day);
   - incoming, with Austrian VAT shown: no conversion; the Euro tax amount on
-    the invoice is entered and is the input tax. Without it the receipt
-    cannot be marked ready;
+    the invoice is entered and is the input tax. Without it the person
+    enters the lowest amount the methods give (UStR Rz 1517) and the receipt
+    carries a warning;
   - issued, cash-basis VAT: the day the consideration is received.
 - A rate is fixed with the posting and never recalculated.
 
@@ -164,7 +171,9 @@ booked, in Euro, if the old system exported Euro amounts; not looked at).
 ## Open
 
 1. Q-59: may the Euro amount of the bank transaction serve for VAT as well
-   (rate of the day)? It would make the two amounts one in most cases.
+   (rate of the day)? It would make the two amounts one in most cases. The
+   check of 2026-12-01 found the wording to cover a charge on the day of the
+   supply; another day and the bank's margin stay open.
 2. Q-60: the amount for the profit calculation, and a conversion fee inside
    the bank's rate.
 3. Q-61: issued invoices under cash-basis VAT.
