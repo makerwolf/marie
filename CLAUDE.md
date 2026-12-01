@@ -140,6 +140,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `deploy/compose.yaml` does not mount `MARIE_IMPORT_DIR`; the state of a
   run lives in the server's memory; `import.bank_account` writes the name
   and IBAN of the account into the audit log as its input.
+- Import screens (ADR-0024, step 3): the set commands of the mappings have
+  no version check (a second person's change is overwritten); switching the
+  step drops unsaved input without a warning; the tax type of a mapping row
+  is shown raw; the list of documents that fall out carries no currency;
+  none of the screens was used with a real export yet.
+- Tests under load: `e2e/invoices.spec.ts` "keyboard only" (Enter before the
+  customer options are there) and a hook timeout in
+  `packages/db/src/estimates.db.test.ts` failed in full runs on a busy
+  machine and passed when repeated.
 - Settlements (ADR-0025; command and import built): no screen; a link to a
   settlement entry shows one of its documents only; the import applies no
   settlement with a part payment, with a fee without a document, with
