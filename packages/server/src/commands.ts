@@ -6,6 +6,7 @@ import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOption
 import { registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
+import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
@@ -22,6 +23,8 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly importDraft?: ImportDraftService;
   /** The job that runs the import from the draft (the server process owns it); without it `import_draft.start_run` is refused. */
   readonly importRun?: ImportRunJob;
+  /** The job that fetches an export from the old system with a token; without it `import_draft.fetch_export` is refused. */
+  readonly importFetch?: ImportFetchJob;
 }
 
 /**
@@ -46,7 +49,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerReceiptCommands(registry, countries, options);
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry);
-  registerImportDraftCommands(registry, options.importDraft, options.importRun);
+  registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch);
   registerOverviewCommands(registry, countries);
   registerAgentCommands(registry);
   const problems = registry.problems();

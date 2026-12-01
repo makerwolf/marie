@@ -60,10 +60,13 @@ services:
       MARIE_AGENT_GRANT_DAYS: ${MARIE_AGENT_GRANT_DAYS:-}
       MARIE_AGENT_DCR: ${MARIE_AGENT_DCR:-}
       MARIE_AGENT_DCR_TOKEN: ${MARIE_AGENT_DCR_TOKEN:-}
+      # The folder of the import from another system (ADR-0024): exports of the old account, in plain files. Not part of `deploy/marie backup`.
+      MARIE_IMPORT_DIR: /data/import
     ports:
       - "${MARIE_LISTEN_ADDRESS:-127.0.0.1}:${MARIE_HTTP_PORT:-3950}:3940"
     volumes:
       - files:/data/files
+      - import:/data/import
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -89,5 +92,6 @@ services:
 volumes:
   db:
   files:
+  import:
   caddy-data:
   caddy-config:

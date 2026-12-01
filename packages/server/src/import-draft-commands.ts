@@ -32,6 +32,7 @@ import {
 } from '@marie/import-sevdesk';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, type ImportDraft, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { z } from 'zod';
+import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, validateScope, type DraftPlan, type ImportDraftService, type MappingStatus } from './import-draft-service.js';
 
@@ -155,7 +156,7 @@ function undecidedOf(plan: { readonly exceptions: readonly PlanException[] }): n
 
 // ---- the commands -------------------------------------------------------------------------------------------------------------------
 
-export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob): void {
+export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob, fetchJob?: ImportFetchJob): void {
   // -- get --------------------------------------------------------------------------------------------------------------------------
   registry.register(
     defineCommand({
@@ -736,6 +737,98 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         if (newest === undefined) return { state: 'idle' as const, origin: 'none' as const, startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run };
         const state = newest.status === 'running' ? ('unknown_after_restart' as const) : newest.status === 'completed' ? ('finished' as const) : ('failed' as const);
         return { state, origin: 'database' as const, startedAt: newest.startedAt, finishedAt: newest.finishedAt, progress: [], report: null, failure: null, run };
+      },
+    }),
+  );
+
+  // -- the fetch of the export (ADR-0024, step 4a) ------------------------------------------------------------------------------------
+  const fetchStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'cancelled']);
+  const needFetchJob = (): ImportFetchJob => {
+    if (fetchJob === undefined || importer === undefined) throw new ImportDraftError('import_not_configured', 'The import is not set up on this server (MARIE_IMPORT_DIR).');
+    return fetchJob;
+  };
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_export',
+      description:
+        'Fetch the export from the old system (sevdesk) with an API token the person types in, into the import folder of the server. The server sends the token only as the Authorization header of GET requests to the old system, ' +
+        'holds it in memory for the time of the fetch and stores it nowhere (not in the audit log, not in a file). A PERSON starts it: an agent is refused, because a token must not pass through a model. ' +
+        'It answers at once; ask `import_draft.fetch_status` for the progress. The export gets a new directory name (sevdesk-YYYY-MM-DD-HHMM) and is sealed with a manifest; nothing is overwritten. It does not choose the export for the draft: choose it in the source step, where the seal is checked. ' +
+        'Refused without the import folder, while a fetch or an import run of this organization works, and when the server cannot write to the import folder.',
+      input: z.object({ token: z.string().regex(/^[\x21-\x7e]{8,200}$/, 'The token is 8 to 200 visible characters without spaces.') }),
+      output: z.object({ started: z.literal(true) }),
+      scope: 'import:write',
+      // It changes no books. It writes files into the import folder (like an upload: `draft`) and it sends a secret to one fixed host, but only on the
+      // person's own call and never as a pending action: an agent is refused by the handler and by `preview`, so no input is ever held for confirmation.
+      risk: 'draft',
+      inverse: 'import_draft.cancel_fetch',
+      auditInput: () => ({ tokenGiven: true }),
+      preview: () => {
+        throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not start the fetch.');
+      },
+      handler: async (input, context) => {
+        const fetching = needFetchJob();
+        if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not start the fetch.');
+        const organizationId = context.organizationId;
+        if (job?.isRunning(organizationId) === true) throw new ImportDraftError('import_fetch_busy', 'An import run of this organization is working. Wait for it to finish.');
+        await fetching.checkWritable();
+        const previous = fetching.status(organizationId);
+        if (!fetching.reserve(organizationId)) throw new ImportDraftError('import_fetch_busy', 'A fetch of this organization is working. Wait for it to finish.');
+        const box: TokenBox = { token: input.token };
+        // the work starts when the transaction of this command is over, not inside it
+        context.tx.get(COMMIT_HOOKS).add(
+          () => void fetching.launch(organizationId, box),
+          () => {
+            box.token = '';
+            fetching.release(organizationId, previous);
+          },
+        );
+        return { started: true as const };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_status',
+      description:
+        'The state of the fetch of the export of this organization: idle, running, finished, failed or cancelled; when it started and finished; the progress (the fixed name of the resource being fetched, how many resources and files are done; no names and no amounts of the account); ' +
+        'the code of a failure (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response, import_fetch_disk) and, for a finished fetch, the name of the export in the import folder. ' +
+        'The state is in the memory of the server process: after a restart it is idle. Read-only.',
+      input: z.object({}),
+      output: z.object({
+        state: fetchStateSchema,
+        startedAt: z.string().nullable(),
+        finishedAt: z.string().nullable(),
+        progress: z.object({ resource: z.string().nullable(), resourcesDone: z.int(), resourcesTotal: z.int(), filesDone: z.int(), filesTotal: z.int().nullable() }).nullable(),
+        failureCode: z.string().nullable(),
+        exportName: z.string().nullable(),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: (_input, context) => {
+        const status = needFetchJob().status(context.organizationId);
+        return { ...status, progress: status.progress === null ? null : { ...status.progress } };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.cancel_fetch',
+      description: 'Cancel the fetch of the export that is working: the request in flight is aborted and what was written is removed. Refused when no fetch works. The state becomes cancelled.',
+      input: z.object({}),
+      output: z.object({ cancelling: z.literal(true) }),
+      scope: 'import:write',
+      risk: 'draft',
+      inverse: 'import_draft.fetch_export',
+      handler: (_input, context) => {
+        const fetching = needFetchJob();
+        const organizationId = context.organizationId;
+        if (!fetching.isRunning(organizationId)) throw new ImportDraftError('import_fetch_not_running', 'No fetch of this organization is working.');
+        context.tx.get(COMMIT_HOOKS).add(() => void fetching.cancel(organizationId), () => undefined);
+        return { cancelling: true as const };
       },
     }),
   );

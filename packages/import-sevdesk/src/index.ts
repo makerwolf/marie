@@ -14,6 +14,7 @@ export * from './decimal.js';
 export * from './decisions.js';
 export * from './exceptions.js';
 export * from './export-reader.js';
+export * from './fetch-export.js';
 export * from './invoice-mapping.js';
 export * from './manifest.js';
 export * from './open-invoices.js';

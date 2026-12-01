@@ -42,6 +42,9 @@ describe('the commands of the import draft', () => {
       'import_draft.undecide': ['import:write', 'draft', 'import_draft.decide'],
       'import_draft.start_run': ['import:write', 'irreversible', null],
       'import_draft.run_status': ['import:read', 'read', null],
+      'import_draft.fetch_export': ['import:write', 'draft', 'import_draft.cancel_fetch'],
+      'import_draft.fetch_status': ['import:read', 'read', null],
+      'import_draft.cancel_fetch': ['import:write', 'draft', 'import_draft.fetch_export'],
     });
   });
 

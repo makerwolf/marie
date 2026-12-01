@@ -17,7 +17,9 @@ tested and what was not is listed in
 | `marie` | web app, API, MCP endpoint; port 3950 on this host only (inside: 3940) |
 | `caddy` | HTTPS, only when set up with `--domain` |
 
-The data lives in two Docker volumes, `marie-app_db` and `marie-app_files`.
+The data lives in two Docker volumes, `marie-app_db` and `marie-app_files`. A
+third one, `marie-app_import`, holds the exports of another system for the
+import (see "The import folder"); it is not data of MARIE.
 The server connects as the application role only; the owner role of the
 database is known to `migrate` and to the password reset.
 
@@ -199,15 +201,39 @@ data.
 
 ### The import folder
 
-The import from another system in the web app (ADR-0024) reads a sealed export
-from the folder named in `MARIE_IMPORT_DIR`: one directory per export, as
-`scripts/sevdesk-export.mjs` writes it, with its `manifest.json`. The server
-only reads there; a person puts the export in by hand. The export holds the
-whole account of the old system: keep the folder owner-only, outside the
-repository, and in the backup of the machine. Without the variable the import
-commands are refused. `deploy/compose.yaml` does not mount such a folder yet:
-a Docker installation needs a volume and the variable added to the `marie`
-service first.
+The import from another system in the web app (ADR-0024) works on exports in
+the folder named in `MARIE_IMPORT_DIR`: one directory per export, as
+`scripts/sevdesk-export.mjs` writes it, with its `manifest.json`. In a Docker
+installation the folder is the volume `marie-app_import`, mounted at
+`/data/import` (`deploy/compose.yaml` sets `MARIE_IMPORT_DIR` there; the image
+makes the folder owner-only). Two ways put an export in:
+
+- **By hand**: copy a sealed export directory into the folder.
+- **From the web app**: a person types the API token of the old system in, and
+  the server fetches the export itself into a new directory named
+  `sevdesk-YYYY-MM-DD-HHMM` (spike notes 0035). The token is used for that
+  fetch only and is stored nowhere. Type it only when you reach MARIE over
+  HTTPS (`--domain`) or on the machine itself: over plain HTTP on a network it
+  travels in the clear. The server connects to `my.sevdesk.de` only, with GET
+  only; the address is fixed in the program and is not a setting.
+
+The export holds the **whole account of the old system in plain files** (every
+contact, document and bank transaction, and the files of the receipts). Delete
+it from the folder when the import is done and checked; the hash of its
+manifest stays in the import run and the audit log. Without the variable the
+import commands are refused. A fetch writes into a directory whose name starts
+with a dot first and renames it when it is complete; a directory with such a
+name that is left after a crash is removed when the server starts.
+
+**Backup:** `deploy/marie backup` archives the database and the volume
+`marie-app_files` only; the import folder is **not** in the archive. That is
+deliberate: an export can be fetched again. A backup of the whole machine (a
+Proxmox backup job) does include the Docker volumes and so the exports; then
+treat that backup like the data it holds. In a development setup, the folder is
+whatever `MARIE_IMPORT_DIR` in `.env` names.
+
+An installation made before this volume existed gets it empty at the next
+`deploy/marie up` or `update`; nothing is lost.
 
 ### Restore on a new machine
 

@@ -21,7 +21,7 @@ COPY --from=build /manifests ./
 RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf /pnpm/store /root/.cache
 # Compiled output of every workspace package, the SQL migrations and the web build.
 COPY --from=build /out/ ./
-RUN mkdir -p /data/files && chown -R node:node /data && chmod 700 /data/files
+RUN mkdir -p /data/files /data/import && chown -R node:node /data && chmod 700 /data/files /data/import
 ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_WEB_DIR=/app/packages/web/dist
 USER node
 EXPOSE 3940

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8b11892ea0494e53";
+export const GENERATED_COMMANDS_VERSION = "303555a2af4c3ece";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3558,6 +3558,13 @@ export interface CommandTypes {
       };
     };
   };
+  /** Cancel the fetch of the export that is working: the request in flight is aborted and what was written is removed. Refused when no fetch works. The state becomes cancelled. */
+  "import_draft.cancel_fetch": {
+    input: Record<string, unknown>;
+    output: {
+      cancelling: true;
+    };
+  };
   /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. */
   "import_draft.decide": {
     input: {
@@ -3578,6 +3585,33 @@ export interface CommandTypes {
         choice: "leave_out" | "as_receipt_for_review";
       }[];
       undecided: number;
+    };
+  };
+  /** Fetch the export from the old system (sevdesk) with an API token the person types in, into the import folder of the server. The server sends the token only as the Authorization header of GET requests to the old system, holds it in memory for the time of the fetch and stores it nowhere (not in the audit log, not in a file). A PERSON starts it: an agent is refused, because a token must not pass through a model. It answers at once; ask `import_draft.fetch_status` for the progress. The export gets a new directory name (sevdesk-YYYY-MM-DD-HHMM) and is sealed with a manifest; nothing is overwritten. It does not choose the export for the draft: choose it in the source step, where the seal is checked. Refused without the import folder, while a fetch or an import run of this organization works, and when the server cannot write to the import folder. */
+  "import_draft.fetch_export": {
+    input: {
+      token: string;
+    };
+    output: {
+      started: true;
+    };
+  };
+  /** The state of the fetch of the export of this organization: idle, running, finished, failed or cancelled; when it started and finished; the progress (the fixed name of the resource being fetched, how many resources and files are done; no names and no amounts of the account); the code of a failure (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response, import_fetch_disk) and, for a finished fetch, the name of the export in the import folder. The state is in the memory of the server process: after a restart it is idle. Read-only. */
+  "import_draft.fetch_status": {
+    input: Record<string, unknown>;
+    output: {
+      state: "idle" | "running" | "finished" | "failed" | "cancelled";
+      startedAt: string | null;
+      finishedAt: string | null;
+      progress: {
+        resource: string | null;
+        resourcesDone: number;
+        resourcesTotal: number;
+        filesDone: number;
+        filesTotal: number | null;
+      } | null;
+      failureCode: string | null;
+      exportName: string | null;
     };
   };
   /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. Read-only. */
@@ -8653,7 +8687,10 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
   "import_draft.decide": { scope: "import:write", risk: "draft", inverse: "import_draft.undecide" },
+  "import_draft.fetch_export": { scope: "import:write", risk: "draft", inverse: "import_draft.cancel_fetch" },
+  "import_draft.fetch_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.get": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.invoice_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.list_exceptions": { scope: "import:read", risk: "read", inverse: null },

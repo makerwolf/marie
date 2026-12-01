@@ -219,6 +219,16 @@ after a question, take back, the original file beside the row, filters, a
 way to the run step when nothing is undecided). No server command was
 changed. Details and limits: spike notes 0017, "Screens (step 3c)".
 
+Step 4a is built: the server side of the fetch with a token (2026-12-01),
+without a screen. `import_draft.fetch_export` (a person only; the token is
+replaced in the audit log and never held as a pending action),
+`fetch_status` and `cancel_fetch`; the job writes a new sealed directory into
+`MARIE_IMPORT_DIR` and does not choose it for the draft. The fetching and the
+sealing of `scripts/sevdesk-export.mjs` are one module in
+`@marie/import-sevdesk`, which the script now calls. `deploy/compose.yaml`
+mounts the import folder as a volume. Rules, what the token can reach and
+limits: spike notes 0035. Open: the screen (step 4b) and a real fetch.
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the
