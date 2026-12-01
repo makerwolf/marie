@@ -1641,8 +1641,11 @@ and the first lines of EStR Rz 1378, 1657, 3701 and UStR Rz 59, 475.
 ## 17. Foreign currency
 
 Asked for [ADR-0026](adr/0026-foreign-currency.md) (proposed, nothing
-built). The law texts were read by a fetch agent in the RIS on 2026-12-01;
-UStR Rz 2731 and EStR Rz 671 by the main session.
+built). Checked on 2026-12-01 with the Austrian tax skill: the main session
+read § 20 Abs 6, § 11 Abs 1 Z 3 lit f and § 19 Abs 2 Z 1 lit b UStG verbatim
+in the RIS, and UStR Rz 696, 1517, 2731 and EStR Rz 671, 2184, 2187 in the
+full text (UStR version of 10 December 2025, EStR version of 21 April 2026).
+§ 19 EStG was read by a fetch agent only.
 
 ### Q-59 The amount on the bank statement as the rate of the day for VAT
 
@@ -1655,9 +1658,19 @@ UStR Rz 2731 and EStR Rz 671 by the main session.
 - **Why it matters.** Decides whether a document has one Euro amount or two.
 - **MARIE assumes.** Nothing built. ADR-0026 proposes the last ECB rate at
   the day of the supply for VAT.
-- **Relies on.** § 20 Abs 6 UStG [L]; UStR 2000 Rz 2731 [G]; § 19 Abs 2 Z 1
-  lit b UStG [L]. That the moment for the recipient is the supply is
+- **Relies on.** § 20 Abs 6 UStG [V]; UStR 2000 Rz 2731 [G]; § 19 Abs 2 Z 1
+  lit b UStG [V]. That the moment for the recipient is the supply is
   `[inferred]`.
+- **Check 2026-12-01.** Partly. The rate of the day is a right with one
+  condition: the single amounts are proven by bank notices or rate slips
+  (§ 20 Abs 6 third sentence [V]). The statute does not say of which day;
+  the period stays that of the first sentence (supply, or receipt)
+  `[inferred]`. So a card charge on the day of the supply is covered by the
+  wording; a charge in another month is not answered by it. Nothing found on
+  a margin inside the bank's rate: UStR Rz 2731 [G] treats the average rates
+  and the ECB rate only and does not mention the rate of the day. The
+  question stays, narrowed to: payment on another day than the supply, and
+  the margin.
 - **Where from.** ADR-0026.
 - **Priority.** C
 
@@ -1673,6 +1686,17 @@ UStR Rz 2731 and EStR Rz 671 by the main session.
 - **Relies on.** § 19 Abs 1 and 2 EStG [L]; EStR 2000 Rz 671 (version of
   21 April 2026, exact wording, an interpretation aid). No rule naming a
   rate was found `[inferred]`.
+- **Check 2026-12-01.** Partly, by analogy. EStR Rz 671 is the only
+  paragraph on foreign currency in the part on the cash basis; it gives no
+  rate. For acquisition cost, EStR Rz 2184 (written for the balance sheet):
+  with advance and cash payments the price is the foreign amount actually
+  paid, at the rate of the day of the payment; getting the currency is a
+  transaction of its own. EStR Rz 2187: costs of getting the currency (bank
+  fees) are not part of the acquisition cost. Both support the proposal;
+  that they carry over to a current expense under the cash basis is
+  `[inferred]`. The margin inside a rate is not treated. For an asset the
+  split matters (the fee is not capitalised); for a current expense only the
+  category differs.
 - **Where from.** ADR-0026.
 - **Priority.** C
 
@@ -1685,6 +1709,16 @@ UStR Rz 2731 and EStR Rz 671 by the main session.
 - **Why it matters.** Mandatory invoice content; the second slice of
   ADR-0026 waits for it.
 - **MARIE assumes.** Nothing built.
-- **Relies on.** § 11 Abs 1 Z 3 lit f UStG [L]; § 20 Abs 6 UStG [L].
+- **Relies on.** § 11 Abs 1 Z 3 lit f UStG [V]; § 20 Abs 6 UStG [V].
+- **Check 2026-12-01.** Partly. The law asks for the method to be stated
+  traceably and gives no wording (§ 11 Abs 1 Z 3 lit f third sentence [V]).
+  Under cash-basis VAT the rate is that of the period of the receipt (§ 20
+  Abs 6 first sentence [V]); the Euro amount that arrives is the rate of the
+  day only with a bank notice (third sentence), as in Q-59. UStR Rz 1517
+  [G]: if the invoice has neither the Euro amount nor the method, the
+  recipient may still deduct, from the lowest Euro amount the methods give;
+  no correction of the invoice is needed. So a missing statement costs the
+  customer part of the deduction at most. Open: the wording, and one method
+  for the invoice and the return.
 - **Where from.** ADR-0026.
 - **Priority.** C
