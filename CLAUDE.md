@@ -102,6 +102,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - After a taller editor head, an accessibility check failed because a row sat
   under the sticky header; `captureScreen` in
   `packages/web/e2e/fixtures.ts` takes a `settle` callback for that.
+- The "keyboard only" e2e tests (receipts, invoices) fail now and then in a
+  full run and pass when repeated (seen 2026-12-01, two of three full runs,
+  a different test each time). Repeat the spec before looking for a cause.
 
 ## After moving the repository to another folder
 
