@@ -219,6 +219,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); the overview shows no hint when a period
   before the carry-over date has no amount.
+- Asset register (ADR-0028, slice 1, server side): no in-memory asset
+  store, so the memory server and memory-based tests cannot capitalise; no
+  test of a capitalised receipt in a foreign currency; the low-value limit
+  is a constant, not dated, and the Austrian knowledge range is not checked
+  for it; the supplier address comes only from the asset choice (a receipt
+  has no address); the write-once guard of `fixed_asset` must be relaxed
+  for depreciation and disposal (slices 2 and 3).
+- `e2e/advance-final.spec.ts` "keyboard only: the kind by arrow keys ..."
+  failed in one full run and in one of four runs of the spec (2026-12-02,
+  branch `feat/asset-register`, which touches no invoice code); it passed
+  on `main`. Same pattern as the receipts keyboard test.
 
 ## Waiting for the owner
 

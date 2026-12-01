@@ -189,3 +189,18 @@ year, double-entry asset accounting.
   expense and moving it later would change a profit already looked at and
   maybe a period already reported. The choice is made when the receipt is
   booked.
+
+## Status of implementation
+
+Slice 1, server side (2026-12-02): optional asset rules in the country
+interface (Austria: low-value limit 1 000 Euro, five classes with proposed
+lives that have no source, passenger car minimum 8 years, the half-year rule
+as data); hidden system account `fixed_assets`; table `fixed_asset`
+(migration 0035) whose state follows its entry (draft, active, void); the
+asset choice on a receipt line through `receipt.update`; every receipt
+booking path posts such a line's cost on `fixed_assets` and refuses a line
+on `low_value_assets` above the limit (`capitalise_required`); the pure
+`depreciationPlan`; the queries `asset.list`, `asset.get`, `asset.classes`
+(scope `ledger:read`). The VAT return counts the input tax of a capitalised
+line as before. Not yet: screens, posting of depreciation, disposal, assets
+taken over.
