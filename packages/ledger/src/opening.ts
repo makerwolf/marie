@@ -6,11 +6,17 @@
  * The entry points to its source record (`source_id`): the bank account, or the ledger account of the cash box. A change is a
  * reversal and a new entry in one transaction (ADR-0010).
  *
- * Scopes: `bank:read`, `bank:write`.
+ * VAT carried over (ADR-0027, section 3): `opening.set_vat_carry_over` puts what a return filed in the old system left open on
+ * `vat_payable` against `opening_balance`, one entry per period filed elsewhere (`source_id` = the filing), dated on the carry-over
+ * date. It has no tax code either, so no VAT return and no period lock sees it.
+ *
+ * Scopes: `bank:read`, `bank:write`; `opening.set_vat_carry_over` needs `filings:write` (it belongs to a filing, like
+ * `vat_return.record_external` and `vat_return.withdraw_external`, not to a bank account).
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { entryOutput } from './commands.js';
+import { FILING_STORE, type Filing } from './filing-repository.js';
 import { IMPORT_STORE } from './imports.js';
 import {
   BANK_ACCOUNT_STORE,
@@ -128,10 +134,55 @@ async function currentOpeningEntries(ledger: LedgerRepository): Promise<Readonly
   return current;
 }
 
-/** The amount the opening entry put on the account of the target. */
-async function openingAmount(ledger: LedgerRepository, entry: JournalEntrySummary, target: Target): Promise<number> {
+/** The amount the opening entry put on a ledger account (signed: debit positive). */
+async function openingAmountOn(ledger: LedgerRepository, entry: JournalEntrySummary, accountId: string): Promise<number> {
   const full = await ledger.getEntry(entry.id);
-  return full?.lines.filter((line) => line.accountId === target.ledgerAccountId).reduce((sum, line) => sum + line.amount, 0) ?? 0;
+  return full?.lines.filter((line) => line.accountId === accountId).reduce((sum, line) => sum + line.amount, 0) ?? 0;
+}
+
+const openingAmount = (ledger: LedgerRepository, entry: JournalEntrySummary, target: Target): Promise<number> => openingAmountOn(ledger, entry, target.ledgerAccountId);
+
+/**
+ * The change of an opening entry, the same for every kind of opening entry: the entry in force is reversed and a new one is
+ * posted (none for amount 0), in the one transaction of the command. `amount` is what lands on `accountId` (signed, debit
+ * positive); `opening_balance` takes the other side.
+ */
+async function replaceOpeningEntry(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  change: {
+    readonly current: JournalEntrySummary | undefined;
+    readonly sourceId: string;
+    readonly date: string;
+    readonly description: string;
+    readonly reversalDescription: string;
+    readonly accountId: string;
+    readonly amount: number;
+    readonly currency: string;
+  },
+): Promise<{ posted: JournalEntry | undefined; reversedEntryId: string | null }> {
+  const ledger = context.tx.get(LEDGER_STORE);
+  let reversedEntryId: string | null = null;
+  if (change.current !== undefined) {
+    reversedEntryId = change.current.id;
+    await ledger.reverseEntry(change.current.id, { description: change.reversalDescription });
+  }
+  let posted: JournalEntry | undefined;
+  if (change.amount !== 0) {
+    const counter = await openingAccount(context, countries, change.date);
+    const draft = await ledger.createDraft({
+      entryDate: change.date,
+      description: change.description,
+      sourceType: 'opening',
+      sourceId: change.sourceId,
+      lines: [
+        { accountId: change.accountId, amount: change.amount, currency: change.currency },
+        { accountId: counter.id, amount: -change.amount, currency: change.currency },
+      ],
+    });
+    posted = await ledger.postEntry(draft.id);
+  }
+  return { posted, reversedEntryId };
 }
 
 function today(context: HandlerContext): string {
@@ -158,6 +209,56 @@ const targetOutput = z.object({
   date: isoDate.nullable(),
   /** The balance of the ledger account of this target by all posted entries up to today, to compare with a statement or a cash count. */
   ledgerBalance: z.int(),
+});
+
+const VAT_PAYABLE_ROLE = 'vat_payable';
+
+/** The opening entry that carries the VAT of a period filed elsewhere, if one is in force. */
+export async function vatCarryOverEntryOf(context: HandlerContext, filingId: string): Promise<JournalEntrySummary | undefined> {
+  return (await currentOpeningEntries(context.tx.get(LEDGER_STORE))).get(filingId);
+}
+
+async function vatPayableAccount(ledger: LedgerRepository): Promise<Account> {
+  const account = (await ledger.listAccounts({ activeOnly: false })).find((candidate) => candidate.systemRole === VAT_PAYABLE_ROLE);
+  if (account === undefined) throw new LedgerError('opening_account_missing', `The chart has no account with the system role "${VAT_PAYABLE_ROLE}" yet. Install the chart of accounts first.`);
+  return account;
+}
+
+/** Periods filed elsewhere (record in force, not withdrawn) that end before the carry-over date, oldest first. */
+async function externalPeriodsBefore(context: HandlerContext, carryOver: string): Promise<readonly Filing[]> {
+  const repository = context.tx.get(FILING_STORE);
+  const found: Filing[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    const page = await repository.list({ status: 'submitted', limit: 200, ...(afterId !== undefined && { afterId }) });
+    found.push(...page);
+    if (page.length < 200) break;
+    afterId = page.at(-1)?.id;
+  }
+  return found.filter((filing) => filing.origin === 'external' && filing.periodEnd < carryOver).sort((a, b) => (a.periodStart < b.periodStart ? -1 : a.periodStart > b.periodStart ? 1 : 0));
+}
+
+const vatPeriodOutput = z.object({
+  filingId: id,
+  period: z.object({ kind: z.enum(['month', 'quarter']), from: isoDate, to: isoDate }),
+  /** What the person wrote when recording the period as filed elsewhere. */
+  note: z.string().nullable(),
+  /** The amount carried over, as in the filed return: positive = owed to the tax office, negative = a credit; null when none is in force. */
+  openingAmount: z.int().nullable(),
+  entryId: id.nullable(),
+});
+
+const setVatCarryOverInput = z.object({
+  filingId: id.describe('The record of a period filed in another system (vat_return.record_external); not withdrawn, ending before the carry-over date.'),
+  amount: z.int().describe('Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over.'),
+});
+
+const setVatCarryOverOutput = z.object({
+  period: vatPeriodOutput,
+  /** False when nothing was booked: the amount in force is the same already (or there was nothing to remove). */
+  changed: z.boolean(),
+  entry: entryOutput.nullable(),
+  reversedEntryId: id.nullable(),
 });
 
 const setBalanceInput = z.discriminatedUnion('target', [
@@ -247,27 +348,80 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         if (unchanged) return { target: await view(current, currentAmount), changed: false, entry: null, reversedEntryId: null };
 
         // The reversal and the new entry belong to one transaction: the unit of work of the command.
-        let reversedEntryId: string | null = null;
-        if (current !== undefined) {
-          reversedEntryId = current.id;
-          await ledger.reverseEntry(current.id, { description: `Reversal: opening balance ${target.name}` });
-        }
-        let posted: JournalEntry | undefined;
-        if (input.amount !== 0) {
-          const counter = await openingAccount(context, countries, date);
-          const draft = await ledger.createDraft({
-            entryDate: date,
-            description: `Opening balance ${target.name}`,
-            sourceType: 'opening',
-            sourceId: target.sourceId,
-            lines: [
-              { accountId: target.ledgerAccountId, amount: input.amount, currency: organization.baseCurrency },
-              { accountId: counter.id, amount: -input.amount, currency: organization.baseCurrency },
-            ],
-          });
-          posted = await ledger.postEntry(draft.id);
-        }
+        const { posted, reversedEntryId } = await replaceOpeningEntry(context, countries, {
+          current,
+          sourceId: target.sourceId,
+          date,
+          description: `Opening balance ${target.name}`,
+          reversalDescription: `Reversal: opening balance ${target.name}`,
+          accountId: target.ledgerAccountId,
+          amount: input.amount,
+          currency: organization.baseCurrency,
+        });
         return { target: await view(posted, input.amount), changed: true, entry: posted === undefined ? null : entryOutput.parse(posted), reversedEntryId };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'opening.set_vat_carry_over',
+      description:
+        'Carry over what a VAT return filed in the old system left open (ADR-0027, section 3): for a period recorded with vat_return.record_external, the amount of the filed return, ' +
+        'positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. ' +
+        'It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". ' +
+        'No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. ' +
+        'Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. ' +
+        'Refused when the record is not a period filed elsewhere or was withdrawn (filing_wrong_status), when the organization has no carry-over date (carry_over_date_missing), ' +
+        'when the period does not end before the carry-over date (period_not_before_carry_over), and when the year of the carry-over date is closed (period_closed).',
+      input: setVatCarryOverInput,
+      output: setVatCarryOverOutput,
+      scope: 'filings:write',
+      risk: 'book',
+      inverse: 'opening.set_vat_carry_over',
+      handler: async (input, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        const organization = await organizationOf(context);
+        const filing = await context.tx.get(FILING_STORE).get(input.filingId);
+        if (filing === undefined) throw new LedgerError('not_found', `There is no filing ${input.filingId}. Record the period filed elsewhere with vat_return.record_external first.`);
+        if (filing.origin !== 'external') {
+          throw new LedgerError('filing_wrong_status', 'This filing was computed by MARIE. Only a period filed in another system carries an amount over.');
+        }
+        if (filing.status !== 'submitted') {
+          throw new LedgerError('filing_wrong_status', `The record of this period is ${filing.status === 'discarded' ? 'withdrawn' : filing.status}; only a record that still stands can carry an amount over.`);
+        }
+        const carryOver = await carryOverDateOf(context);
+        if (carryOver === null) {
+          throw new LedgerError('carry_over_date_missing', 'The organization has no carry-over date: it comes from a completed import run. Without an import there is nothing to carry over.');
+        }
+        if (filing.periodEnd >= carryOver) {
+          throw new LedgerError('period_not_before_carry_over', `The period ${filing.periodStart} to ${filing.periodEnd} does not end before the carry-over date ${carryOver}: MARIE keeps its books from that day, so only earlier periods are carried over.`);
+        }
+        const payable = await vatPayableAccount(ledger);
+        const current = await vatCarryOverEntryOf(context, filing.id);
+        // VAT owed is a credit on `vat_payable` (negative); the amount of the return is positive when owed.
+        const currentAmount = current === undefined ? 0 : -(await openingAmountOn(ledger, current, payable.id));
+        const unchanged = current === undefined ? input.amount === 0 : current.entryDate === carryOver && currentAmount === input.amount;
+        const view = (entry: { readonly id: string } | undefined, amount: number | null) => ({
+          filingId: filing.id,
+          period: { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd },
+          note: filing.note,
+          openingAmount: entry === undefined ? null : amount,
+          entryId: entry?.id ?? null,
+        });
+        if (unchanged) return { period: view(current, currentAmount), changed: false, entry: null, reversedEntryId: null };
+
+        const { posted, reversedEntryId } = await replaceOpeningEntry(context, countries, {
+          current,
+          sourceId: filing.id,
+          date: carryOver,
+          description: `VAT carried over ${filing.periodStart} to ${filing.periodEnd}`,
+          reversalDescription: `Reversal: VAT carried over ${filing.periodStart} to ${filing.periodEnd}`,
+          accountId: payable.id,
+          amount: -input.amount,
+          currency: organization.baseCurrency,
+        });
+        return { period: view(posted, input.amount), changed: true, entry: posted === undefined ? null : entryOutput.parse(posted), reversedEntryId };
       },
     }),
   );
@@ -277,9 +431,10 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       name: 'opening.overview',
       description:
         'The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), ' +
-        'and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. Read only.',
+        'and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. ' +
+        'vatPeriods: every period filed elsewhere (not withdrawn) that ends before the carry-over date, with its note, the VAT carried over in force (positive = owed, or null) and its entry; empty without a carry-over date. Read only.',
       input: z.object({}),
-      output: z.object({ carryOverDate: isoDate.nullable(), currency: z.string(), cash: targetOutput.nullable(), bankAccounts: z.array(targetOutput) }),
+      output: z.object({ carryOverDate: isoDate.nullable(), currency: z.string(), cash: targetOutput.nullable(), bankAccounts: z.array(targetOutput), vatPeriods: z.array(vatPeriodOutput) }),
       scope: 'bank:read',
       risk: 'read',
       handler: async (_input, context) => {
@@ -305,8 +460,23 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         };
         const cash = await cashTarget(context);
         const bankAccounts = await context.tx.get(BANK_ACCOUNT_STORE).list();
+        const vatPeriods = [];
+        if (carryOver !== null) {
+          const payableId = (await ledger.listAccounts({ activeOnly: false })).find((account) => account.systemRole === VAT_PAYABLE_ROLE)?.id;
+          for (const filing of await externalPeriodsBefore(context, carryOver)) {
+            const entry = currentByTarget.get(filing.id);
+            vatPeriods.push({
+              filingId: filing.id,
+              period: { kind: filing.periodKind, from: filing.periodStart, to: filing.periodEnd },
+              note: filing.note,
+              openingAmount: entry === undefined || payableId === undefined ? null : -(await openingAmountOn(ledger, entry, payableId)),
+              entryId: entry?.id ?? null,
+            });
+          }
+        }
         return {
           carryOverDate: carryOver,
+          vatPeriods,
           currency: organization.baseCurrency,
           cash: cash === undefined ? null : await describe(cash, carryOver),
           bankAccounts: await Promise.all(

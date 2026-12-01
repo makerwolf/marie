@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "382e097074f8ce3b";
+export const GENERATED_COMMANDS_VERSION = "f932c7ffe87cd3c9";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6925,7 +6925,7 @@ export interface CommandTypes {
       example: string | null;
     };
   };
-  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. Read only. */
+  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. vatPeriods: every period filed elsewhere (not withdrawn) that ends before the carry-over date, with its note, the VAT carried over in force (positive = owed, or null) and its entry; empty without a carry-over date. Read only. */
   "opening.overview": {
     input: Record<string, unknown>;
     output: {
@@ -6953,6 +6953,17 @@ export interface CommandTypes {
         date: string | null;
         ledgerBalance: number;
       }[];
+      vatPeriods: {
+        filingId: string;
+        period: {
+          kind: "month" | "quarter";
+          from: string;
+          to: string;
+        };
+        note: string | null;
+        openingAmount: number | null;
+        entryId: string | null;
+      }[];
     };
   };
   /** Set what a bank account or the cash box held on the first day MARIE keeps its books (ADR-0027): the balance of the statement or the cash count, in the base currency (may be 0 or negative). It posts one entry of source type opening between the account and the hidden account "opening_balance" (equity); it touches no income or expense and no tax line, so no profit figure, report line or VAT return changes. Target bank_account (bankAccountId): the entry is dated on the start date of the bank account. Target cash: dated on the carry-over date (derived from the import, see opening.overview); without an import give date, which must be a 1 January. Setting it again reverses the entry in force and posts a new one in one step; the same amount on the same date changes nothing; amount 0 only removes the opening entry. Refused when the year of the date is closed (period_closed). */
@@ -6977,6 +6988,59 @@ export interface CommandTypes {
         entryDate: string | null;
         date: string | null;
         ledgerBalance: number;
+      };
+      changed: boolean;
+      entry: {
+        id: string;
+        entryDate: string;
+        description: string;
+        sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        postedAt: string | null;
+        reversesEntryId: string | null;
+        lines: {
+          accountId: string;
+          amount: number;
+          currency: string;
+          tax?: {
+            code: string;
+            rateBp: number;
+            baseAmount: number;
+            amount: number;
+            pointDate?: string;
+          };
+          contactId?: string;
+          receiptId?: string;
+          documentId?: string;
+          original?: {
+            amount: number;
+            currency: string;
+          };
+        }[];
+      } | null;
+      reversedEntryId: string | null;
+    };
+  };
+  /** Carry over what a VAT return filed in the old system left open (ADR-0027, section 3): for a period recorded with vat_return.record_external, the amount of the filed return, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the record is not a period filed elsewhere or was withdrawn (filing_wrong_status), when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), and when the year of the carry-over date is closed (period_closed). */
+  "opening.set_vat_carry_over": {
+    input: {
+      /** The record of a period filed in another system (vat_return.record_external); not withdrawn, ending before the carry-over date. */
+      filingId: string;
+      /** Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over. */
+      amount: number;
+    };
+    output: {
+      period: {
+        filingId: string;
+        period: {
+          kind: "month" | "quarter";
+          from: string;
+          to: string;
+        };
+        note: string | null;
+        openingAmount: number | null;
+        entryId: string | null;
       };
       changed: boolean;
       entry: {
@@ -7144,7 +7208,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), what the organization owes the tax office (from the posted VAT accounts; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only. */
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only. */
   "overview.get": {
     input: {
       on?: string;
@@ -8722,7 +8786,7 @@ export interface CommandTypes {
       withdrawnReason: string | null;
     };
   };
-  /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Irreversible: needs a human when called by an agent. */
+  /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Refused while a VAT carry-over for the period is in force (vat_carry_over_in_force): set it to 0 with opening.set_vat_carry_over first. Irreversible: needs a human when called by an agent. */
   "vat_return.withdraw_external": {
     input: {
       filingId: string;
@@ -8886,6 +8950,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "opening.overview": { scope: "bank:read", risk: "read", inverse: null },
   "opening.set_balance": { scope: "bank:write", risk: "book", inverse: "opening.set_balance" },
+  "opening.set_vat_carry_over": { scope: "filings:write", risk: "book", inverse: "opening.set_vat_carry_over" },
   "organization_logo.store": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },

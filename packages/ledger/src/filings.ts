@@ -27,6 +27,7 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import type { ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
+import { vatCarryOverEntryOf } from './opening.js';
 import { organizationOf } from './tax-profile.js';
 import {
   FILING_STORE,
@@ -300,6 +301,13 @@ function assertWithdrawable(filing: FilingDetail | undefined, filingId: string):
   if (filing.status !== 'submitted') throw new VatReturnError('filing_wrong_status', `The record is ${filing.status}; only a record that still stands can be withdrawn.`);
 }
 
+/** A VAT carry-over (ADR-0027) points to the record; withdrawing the record would leave it standing without a period. */
+async function assertNoVatCarryOver(filingId: string, context: HandlerContext): Promise<void> {
+  if ((await vatCarryOverEntryOf(context, filingId)) !== undefined) {
+    throw new VatReturnError('vat_carry_over_in_force', 'A VAT carry-over for this period is in force (opening.set_vat_carry_over). Set it to 0 first, then withdraw the record.');
+  }
+}
+
 export function registerFilingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -499,7 +507,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
       description:
         'Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; ' +
         'afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with ' +
-        'vat_return.start_correction). Irreversible: needs a human when called by an agent.',
+        'vat_return.start_correction). Refused while a VAT carry-over for the period is in force (vat_carry_over_in_force): set it to 0 with opening.set_vat_carry_over first. Irreversible: needs a human when called by an agent.',
       input: z.object({ filingId: id, reason: z.string().min(1).max(2000).describe('Why the record is withdrawn.') }),
       output: filingOutput,
       scope: 'filings:write',
@@ -509,11 +517,13 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
         await repository.lockLedger();
         const filing = await repository.get(filingId, { forUpdate: true });
         assertWithdrawable(filing, filingId);
+        await assertNoVatCarryOver(filingId, context);
         return toFilingOutput(await repository.withdrawExternal(filingId, reason));
       },
       preview: async ({ filingId, reason }, context) => {
         const filing = await filings(context).get(filingId);
         assertWithdrawable(filing, filingId);
+        await assertNoVatCarryOver(filingId, context);
         return { wouldWithdraw: toFilingOutput(filing), reason, unlocksPeriod: { from: filing.periodStart, to: filing.periodEnd } };
       },
     }),
