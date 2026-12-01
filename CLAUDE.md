@@ -178,6 +178,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   input tax is all or nothing (Q-30); whether a downloaded or resent
   invoice is marked as a duplicate (Q-57); a prepayment to a foreign
   supplier before the month of the supply (Q-06 d).
+- Reverse charge at a reduced rate: `AT:vat.reverse_charge.foreign_service`
+  has 20 % fixed; § 19 Abs 1 UStG names no rate, so the rate of § 10
+  applies (10 % e.g. electronic publications, Abs 2 Z 9; 13 % e.g. an
+  artist granting rights to their own work, Abs 3 Z 4, UStR Rz 1389).
+  Add codes at 10 % and 13 % (lines 057/066 as today). Read at RIS and
+  in UStR idF 10.12.2025 on 2026-12-01; not reviewed by a tax advisor.
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in a settlement, in several payments
