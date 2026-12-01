@@ -11,7 +11,7 @@
 import { appendFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openYearExport, writeExport } from '@marie/import-sevdesk/testing';
+import { fakeSevdeskFetch, openYearExport, writeExport } from '@marie/import-sevdesk/testing';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
@@ -26,6 +26,11 @@ let requests: string[] = [];
 let folder = '';
 let owner: Owner;
 
+/** An invented token: the fake of the old system accepts exactly this one and answers 401 to anything else. */
+const FETCH_TOKEN = 'invented-e2e-token-0123456789abcdef';
+const WRONG_TOKEN = 'invented-wrong-token-fedcba9876543210';
+const fakeOldSystem = fakeSevdeskFetch({ token: FETCH_TOKEN });
+
 /** The page back at its top: after a click that scrolled, the sticky bars would cover the first lines (and a covered link fails the target-size check). */
 const capture = (name: string): Promise<void> => captureScreen(page, name, { settle: () => page.evaluate(() => window.scrollTo(0, 0)) });
 
@@ -38,7 +43,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await writeExport(join(folder, 'export-unsealed'), openYearExport());
   await rm(join(folder, 'export-unsealed', 'manifest.json'));
 
-  harness = await startHarness({ importDirectory: folder });
+  harness = await startHarness({ importDirectory: folder, importFetchTesting: { fetch: fakeOldSystem.fetch, delayMs: 0, sleep: async () => undefined } });
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
@@ -84,6 +89,60 @@ test('source: an export whose files changed is refused, one without a manifest i
   await expect(page.getByTestId('import-seal')).toContainText('Das Siegel stimmt');
   await expect(page.getByTestId('import-step-source')).toContainText('Gewählt: export-sealed');
   await capture('91-import-source-chosen');
+});
+
+test('source: the export is fetched from the old system with a token, which is nowhere but in the one request; a refused token says so', async () => {
+  await page.goto('/settings/import');
+  const section = page.getByTestId('import-fetch');
+  await expect(section.getByRole('heading', { name: 'Export aus dem alten System abholen' })).toBeVisible();
+  const token = section.getByLabel('Token des alten Systems');
+  await expect(token).toHaveAttribute('type', 'password');
+  await expect(section.getByRole('button', { name: 'Abruf starten' })).toBeDisabled();
+  await capture('90a-import-fetch');
+
+  // A token the old system refuses (the fake answers 401): the fetch fails with the sentence for the code, the field is empty.
+  await token.fill(WRONG_TOKEN);
+  await section.getByRole('button', { name: 'Abruf starten' }).click();
+  await expect(section.getByTestId('import-fetch-failed')).toContainText('Das alte System hat den Token nicht angenommen.', { timeout: 30_000 });
+  await expect(token).toHaveValue('');
+  await capture('90b-import-fetch-refused');
+
+  // The right token: the fetch runs to its end and the new export is in the list.
+  const listBefore = await page.getByRole('group', { name: 'Exporte im Importordner' }).getByRole('radio').count();
+  await token.fill(FETCH_TOKEN);
+  await section.getByRole('button', { name: 'Abruf starten' }).click();
+  await expect(token).toHaveValue('');
+  await expect(section.getByTestId('import-fetch-finished')).toContainText('liegt im Importordner', { timeout: 60_000 });
+  const list = page.getByRole('group', { name: 'Exporte im Importordner' });
+  await expect(list.getByRole('radio')).toHaveCount(listBefore + 1);
+  await capture('90c-import-fetch-finished');
+
+  const fetched = list.getByRole('radio', { name: /sevdesk-/u });
+  await fetched.check();
+  await page.getByRole('button', { name: 'Diesen Export wählen' }).click();
+  await expect(page.getByText(/Der Export sevdesk-.* ist gewählt\./u)).toBeVisible();
+  await expect(page.getByTestId('import-seal')).toContainText('Das Siegel stimmt');
+
+  // Back to the export the other tests go on with.
+  await list.getByRole('radio', { name: /export-sealed/u }).check();
+  await page.getByRole('button', { name: 'Diesen Export wählen' }).click();
+  await expect(page.getByText('Der Export export-sealed ist gewählt.')).toBeVisible();
+
+  // The token string is in no address and in no storage of the browser.
+  for (const secret of [FETCH_TOKEN, WRONG_TOKEN]) {
+    expect(page.url()).not.toContain(secret);
+    const state = JSON.stringify(await context.storageState());
+    expect(state).not.toContain(secret);
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(secret);
+    expect(await page.content()).not.toContain(secret);
+  }
+  // Only GET requests went to the old system (the fake saw nothing else), each with the token in the header.
+  expect(fakeOldSystem.requests.every((request) => request.method === 'GET')).toBe(true);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(section.getByRole('heading', { name: 'Export aus dem alten System abholen' })).toBeVisible();
+  await capture('90d-import-fetch-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test('years: no default for the closed year, then the counts per year of the saved choice', async () => {

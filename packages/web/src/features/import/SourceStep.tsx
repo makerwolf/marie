@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useCommandMutation, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { FetchExport } from './FetchExport';
 import { useImportDraft, useRefreshImport } from './importQueries';
 import type { Draft } from './importModel';
 import styles from './Import.module.css';
@@ -87,6 +88,7 @@ export function SourceStep({ draft, canWrite }: { draft: Draft; canWrite: boolea
         </button>
       </div>
       <SealResult seal={seal} problems={problems} />
+      <FetchExport canWrite={canWrite} />
     </div>
   );
 }

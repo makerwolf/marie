@@ -1,7 +1,7 @@
 # Notes: fetching the export with a token (ADR-0024, step 4a)
 
 2026-12-01. Decision: [ADR-0024](../adr/0024-import-in-the-web-app.md), section 3 ("Later: the server fetches the export"); the seal:
-[ADR-0022](../adr/0022-open-years-from-another-system.md), section 6. Server side only: there is no screen yet (step 4b). Nothing here
+[ADR-0022](../adr/0022-open-years-from-another-system.md), section 6. Part 1 is the server side (step 4a); the screen (step 4b) is described at the end. Nothing here
 was reviewed by a tax advisor, and nothing was tested against the real service: every test uses a fake `fetch`.
 
 ## Built
@@ -109,3 +109,39 @@ As far as the documentation goes (spike [0005](0005-sevdesk-export-notes.md), se
   audit event, pending action, status, console line, server log line or error, an agent refused, busy, not configured, not writable, cancel,
   failure, the finished export listed and accepted by `set_source` with seal `ok`, the cleanup of partials.
 - The fake of the old system (`fakeSevdeskFetch`) is in `@marie/import-sevdesk/testing`; it answers from the synthetic export (invented data).
+
+## Screen (step 4b)
+
+Built in the source step (`packages/web/src/features/import/FetchExport.tsx`), below the list of exports and the seal. No server command was
+changed; nothing was missing.
+
+- **Text.** What happens (GET only, sealed export into the import folder), what the token is (the API token of an administrator, whole account,
+  not limited to reading: from the section "What the token can reach" above), that nothing is said about where the old system shows it
+  (neither 0005 nor these notes document that: the screen sends the person to the help of the old system), that it is not stored and goes only
+  into the `Authorization` header, that the fetch can take "long" (no number: none was measured), and the advice for a new token afterwards.
+  German (Austria) and English in `messages-import-de.ts` / `-en.ts`.
+- **Token handling.** `type="password"`, `autocomplete="off"`, `spellCheck={false}`. The state is emptied before the command is sent (also when it
+  is refused) and the value is trimmed. The command goes through the mutation hook with `gcTime: 0` and a `reset()` afterwards, so the mutation
+  cache does not keep the variable; the hook neither logs nor persists variables. The token is in no URL, query key, query data, storage or
+  `console` call. While the request is in flight it exists in the mutation's variables and in the request body, nowhere else.
+- **Flow.** `fetch_export`, then `fetch_status` every two seconds while `running` (and for 15 seconds after a start, because the job begins
+  after the commit); progress with a readable name of the resource (fixed names of the server; an unknown name is shown as its code), resources
+  and files done of total, cancel; end states `finished` (name of the export, the list is refreshed), `failed` (sentence for the code through
+  `error.domain.<code>`), `cancelled`. Refusals of the start use the existing error translation. Without `import:write` only an explanation.
+- **HTTPS.** A page that is not `https:` and whose host is not `localhost`, `127.0.0.1` or `[::1]` shows a warning; field and button stay
+  disabled.
+- **Tests.** `import-fetch.test.tsx` (field attributes, empty after submit and after a refusal, token in no cache or storage, progress, cancel,
+  end states, read-only, warning, English) and the e2e spec `import.spec.ts` with the fake old system (`importFetchTesting` in the harness): a
+  refused token, a finished fetch, the fetched export chosen with seal `ok`, token not in the address or storage, accessibility, 360 px.
+
+Known limits of the screen:
+
+- The status is the server's, in memory: after a server restart it says "idle", and a `finished` state stays on the screen until the next fetch
+  (also on a later visit; the export name is shown, the export itself is in the list).
+- The progress counts resources and files, not bytes or time; there is no estimate of the remaining time. `filesTotal` is unknown until the
+  files start.
+- The token field is a normal browser field: a password manager or a browser extension may still read or offer to save it (`autocomplete="off"`
+  is a request, not a guarantee). A person who types a token on a shared machine must clear the browser themselves.
+- The check for HTTPS looks at the address the browser shows; behind a proxy that terminates TLS but serves the page under another scheme, it
+  is the scheme the person sees that counts.
+- Not seen with the real service; whether the labels fit the real progress names was checked against the names in the code only.

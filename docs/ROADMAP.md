@@ -210,8 +210,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   are built. **Step 4a built 2026-12-01:** the server fetches the export with
   a token a person types in (`import_draft.fetch_export`, `fetch_status`,
   `cancel_fetch`; [notes](spikes/0035-import-fetch-notes.md)), the import folder
-  is a volume of the deployment; open: its screen (step 4b) and a real run on
-  real data. Order: the screens after the first real run from the command line, so
+  is a volume of the deployment. **Step 4b built 2026-12-01:** the screen for
+  it in the source step; open: a real fetch and a real run on real data. Order: the screens after the first real run from the command line, so
   that they follow what that run shows.
 
 ### R – Receipts

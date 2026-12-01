@@ -7,7 +7,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
-import { SecretBox, startWebServer, type WebServer } from '@marie/server';
+import { SecretBox, startWebServer, type WebServer, type WebServerOptions } from '@marie/server';
 
 export const WEB_DIST = fileURLToPath(new URL('../dist', import.meta.url));
 
@@ -24,7 +24,7 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string } = {}): Promise<Harness> {
+export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting'] } = {}): Promise<Harness> {
   const database: TestDatabase = await createTestDatabase();
   let offsetMs = 0;
   const clock = (): Date => new Date(Date.now() + offsetMs);
@@ -40,6 +40,7 @@ export async function startHarness(options: { mailCaptureDirectory?: string; imp
       maxFileBytes: 1024 * 1024,
       ...(options.mailCaptureDirectory !== undefined && { mailCaptureDirectory: options.mailCaptureDirectory }),
       ...(options.importDirectory !== undefined && { importDirectory: options.importDirectory }),
+      ...(options.importFetchTesting !== undefined && { importFetchTesting: options.importFetchTesting }),
       clock,
       // Fast hashing parameters: the real ones (64 MiB) are checked by the server's own tests.
       auth: { passwordParameters: { memory: 256, passes: 1, parallelism: 1 } },
