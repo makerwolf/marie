@@ -17,6 +17,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { createCommandRegistry } from '../commands.js';
 import { ImportDraftService } from '../import-draft-service.js';
+import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
 import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
 import { createAgentLogin } from './agent-login.js';
@@ -64,6 +65,8 @@ export interface WebServerOptions {
   readonly mailCaptureDirectory?: string;
   /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
   readonly importDirectory?: string;
+  /** For tests only: the network and the waiting of the fetch of an export (the host itself is fixed in the fetch module). */
+  readonly importFetchTesting?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>;
   /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
   readonly fxRateSource?: FxRateSource;
   readonly auth?: Partial<AuthConfig>;
@@ -106,10 +109,16 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
 
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }) });
+  const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor, registry.list().map((command) => command.scope));
+  // partial directories of a fetch that a dead process left (nothing is fetching yet, so every one of them is dead)
+  importFetch?.cleanupPartials().then(
+    (removed) => removed > 0 && log(`[import] removed ${removed} partial fetch director${removed === 1 ? 'y' : 'ies'} left by an earlier process`),
+    () => log('[import] could not look for partial fetches in the import folder'),
+  );
   const auth = new AuthService({
     db: options.db,
     countries,

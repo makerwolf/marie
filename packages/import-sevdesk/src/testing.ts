@@ -616,3 +616,96 @@ export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1
   for (const [invoiceId, name] of data.invoiceFiles) checks.set(`invoice:${invoiceId}`, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
   return checks;
 }
+
+/** What a request to the fake old system looked like (never the token itself: only whether the header was the expected one). */
+export interface FakeRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly redirect: string | undefined;
+  readonly authorized: boolean;
+  /** The names of the request headers, lower case. */
+  readonly headerNames: readonly string[];
+  readonly hasBody: boolean;
+}
+
+export interface FakeSevdeskOptions {
+  readonly exported?: SyntheticExport;
+  /** The token the fake accepts; any other answers 401. */
+  readonly token: string;
+  /** Answers before the default routing; `undefined` falls through. */
+  readonly override?: (url: URL, request: FakeRequest, count: number) => Response | undefined | Promise<Response | undefined>;
+}
+
+const FAKE_ENDPOINTS: Readonly<Record<string, ResourceName>> = {
+  '/Voucher': 'vouchers',
+  '/VoucherPos': 'voucherPositions',
+  '/Invoice': 'invoices',
+  '/InvoicePos': 'invoicePositions',
+  '/CheckAccount': 'checkAccounts',
+  '/CheckAccountTransaction': 'checkAccountTransactions',
+  '/CheckAccountTransactionLog': 'transactionLog',
+  '/AccountingType': 'accountingTypes',
+  '/Contact': 'contacts',
+  '/ContactAddress': 'contactAddresses',
+  '/CommunicationWay': 'communicationWays',
+  '/Unity': 'units',
+};
+const FAKE_DOCUMENTED_EMPTY = new Set(['/CommunicationWayKey', '/AccountingContact', '/ContactCustomField', '/ContactCustomFieldSetting', '/Part', '/Order', '/CreditNote', '/PrivateTransactionRule', '/Tag', '/TagRelation', '/OrderPos', '/CreditNotePos', '/ReceiptGuidance/forAllAccounts']);
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+/**
+ * A fake of the API of the old system over a synthetic export, for tests of the fetch: it answers `GET` with pages (`limit`, `offset`),
+ * the voucher documents from the files of the export, generated PDFs for invoices, and 404 for the endpoints the export has no resource
+ * for. It records every request. No network is used.
+ */
+export function fakeSevdeskFetch(options: FakeSevdeskOptions): { readonly fetch: typeof fetch; readonly requests: FakeRequest[] } {
+  const exported = options.exported ?? syntheticExport();
+  const requests: FakeRequest[] = [];
+  const base = 'https://my.sevdesk.de/api/v1';
+  const fake = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const headers = new Headers(init?.headers);
+    const request: FakeRequest = {
+      url: href,
+      method: init?.method ?? 'GET',
+      redirect: init?.redirect,
+      authorized: headers.get('authorization') === options.token,
+      headerNames: [...headers.keys()],
+      hasBody: init?.body !== undefined && init.body !== null,
+    };
+    requests.push(request);
+    if (!href.startsWith(`${base}/`)) return json({ error: 'not this host' }, 404);
+    const url = new URL(href);
+    const path = url.pathname.slice('/api/v1'.length);
+    init?.signal?.throwIfAborted();
+    const overridden = await options.override?.(url, request, requests.length);
+    init?.signal?.throwIfAborted();
+    if (overridden !== undefined) return overridden;
+    if (!request.authorized) return json({ error: { message: 'Unauthorized' } }, 401);
+    if (path === '/Tools/bookkeepingSystemVersion') return json({ objects: { version: '2.0' } });
+    if (path === '/Contact/Factory/getNextCustomerNumber') return json({ objects: '10001' });
+    const download = /^\/Document\/(\d+)\/download$/.exec(path);
+    if (download?.[1] !== undefined) {
+      const voucherId = String(Number(download[1]) - 900000);
+      const name = [...exported.files.keys()].find((file) => file.startsWith(`voucher-${voucherId}.`));
+      const bytes = name === undefined ? undefined : exported.files.get(name);
+      return json({ objects: bytes === undefined ? { filename: null, content: null } : { filename: 'f', mimetype: 'application/pdf', base64Encoded: true, content: Buffer.from(bytes).toString('base64') } });
+    }
+    const pdf = /^\/(Invoice|Order|CreditNote)\/(\d+)\/getPdf$/.exec(path);
+    if (pdf?.[2] !== undefined) return json({ objects: { filename: 'x.pdf', mimetype: 'application/pdf', base64encoded: true, content: Buffer.from(`%PDF-1.4 fake Zzyzx ${pdf[2]}`).toString('base64') } });
+    if (/^\/Invoice\/\d+\/getIsPartiallyPaid$/.test(path)) return json({ objects: false });
+    const resource = FAKE_ENDPOINTS[path];
+    if (resource === undefined && !FAKE_DOCUMENTED_EMPTY.has(path)) return json({ error: 'not found' }, 404);
+    let rows: unknown[] = resource === undefined ? [] : exported.resources[resource];
+    // a filtered list of positions: by the parent
+    for (const key of ['invoice', 'voucher', 'order', 'creditNote']) {
+      const parent = url.searchParams.get(`${key}[id]`);
+      if (parent !== null) rows = rows.filter((row) => (row as Record<string, { id?: unknown }>)[key]?.id === parent);
+    }
+    const limit = Number(url.searchParams.get('limit') ?? 1000);
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    return json({ total: String(rows.length), objects: rows.slice(offset, offset + limit) });
+  };
+  return { fetch: fake as typeof fetch, requests };
+}

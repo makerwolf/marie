@@ -147,9 +147,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Receipt review: the part amount for receipts (a receipt is booked whole).
 - Import draft (ADR-0024): reading the original file of a document that
   falls out is not in the file access log (the log knows stored files only);
-  `deploy/compose.yaml` does not mount `MARIE_IMPORT_DIR`; the state of a
-  run lives in the server's memory; `import.bank_account` writes the name
-  and IBAN of the account into the audit log as its input.
+  the state of a run lives in the server's memory; `import.bank_account`
+  writes the name and IBAN of the account into the audit log as its input.
 - Import screens (ADR-0024, step 3): the set commands of the mappings have
   no version check (a second person's change is overwritten); switching the
   step drops unsaved input without a warning; the tax type of a mapping row

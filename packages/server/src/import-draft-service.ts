@@ -74,7 +74,11 @@ export type ImportDraftErrorCode =
   | 'import_run_undecided'
   | 'import_run_closed_year_differs'
   | 'import_run_busy'
-  | 'import_run_needs_person';
+  | 'import_run_needs_person'
+  | 'import_fetch_needs_person'
+  | 'import_fetch_busy'
+  | 'import_fetch_not_running'
+  | 'import_fetch_disk';
 
 /** A refusal of an import draft command. The message holds no value of the export; the code says what is missing or wrong. */
 export class ImportDraftError extends DomainError<ImportDraftErrorCode> {
@@ -185,6 +189,11 @@ export class ImportDraftService {
 
   today(): string {
     return this.#options.today?.() ?? new Date().toISOString().slice(0, 10);
+  }
+
+  /** The real path of the import folder; refuses when it cannot be read. */
+  realRoot(): Promise<string> {
+    return this.#realRoot();
   }
 
   async #realRoot(): Promise<string> {
