@@ -79,6 +79,7 @@ function routes(overrides: Record<string, Handler> = {}, scopes = SCOPES) {
     'POST /api/commands/import_draft.list_sources': () => ok({ sources: [{ name: 'export-1', hasManifest: true }, { name: 'export-2', hasManifest: false }] }),
     'POST /api/commands/import_draft.preview': () => ok(PREVIEW()),
     'POST /api/commands/import_draft.run_status': () => ok(IDLE),
+    'POST /api/commands/import_draft.fetch_status': () => ok({ state: 'idle', startedAt: null, finishedAt: null, progress: null, failureCode: null, exportName: null }),
     ...overrides,
   });
 }

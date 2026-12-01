@@ -227,7 +227,14 @@ replaced in the audit log and never held as a pending action),
 sealing of `scripts/sevdesk-export.mjs` are one module in
 `@marie/import-sevdesk`, which the script now calls. `deploy/compose.yaml`
 mounts the import folder as a volume. Rules, what the token can reach and
-limits: spike notes 0035. Open: the screen (step 4b) and a real fetch.
+limits: spike notes 0035.
+
+Step 4b is built: the screen for it (2026-12-01), a section in the source
+step: explanation, token field (password, emptied on submit, never in a
+query key, cache or storage), progress, cancel, end states, a warning and a
+disabled start on a page that is neither HTTPS nor local. No server command
+was changed. Details and limits: spike notes 0035, "Screen (step 4b)". Open: a
+real fetch against the real service.
 
 ## Alternatives considered
 
