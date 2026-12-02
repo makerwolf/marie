@@ -496,3 +496,39 @@ describe('the plan cache', () => {
     }
   });
 });
+
+describe('the tax profile check before the run', () => {
+  /** The open-year export with a bank and an account mapping, so that the plan has paid receipts of 2026. */
+  async function prepared(env: ImportDraftEnv): Promise<void> {
+    await env.run('import_draft.set_source', { exportName: 'open-year' });
+    await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+    const bank = structuredClone((await env.run('import_draft.bank_mapping'))['mapping']);
+    bank.checkAccounts[0].target = 'bank_account';
+    bank.checkAccounts[1].target = 'cash';
+    await env.run('import_draft.set_bank_mapping', { mapping: bank });
+    const form = await env.run('import_draft.account_mapping');
+    const decided = form['rows'].map((entry: any) =>
+      entry['taxCodes'].length > 0 ? { ...entry['row'], target: 'receipt', category: entry['categories'][0].key, taxCodeKey: entry['taxCodes'][0].key } : { ...entry['row'], target: 'not_an_expense', category: null, taxCodeKey: null },
+    );
+    await env.run('import_draft.set_account_mapping', { mapping: { version: 1, until: form['until'], closedThrough: form['closedThroughYear'], combinations: decided } });
+    for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+  }
+
+  it('reports the uncovered year in the preview and refuses the run with one code; with a profile there is nothing to report', async () => {
+    const without = await importDraftEnv({ taxProfile: false });
+    const covered = await importDraftEnv();
+    try {
+      await prepared(without);
+      const preview = await without.run('import_draft.preview');
+      expect(preview['report']['blockingTaxYears']).toEqual([2026]);
+      expect(await reasonOf(without.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_tax_profile_missing');
+      expect((await without.run('import_draft.run_status'))['state']).toBe('idle');
+
+      await prepared(covered);
+      expect((await covered.run('import_draft.preview'))['report']['blockingTaxYears']).toEqual([]);
+    } finally {
+      await without.dispose();
+      await covered.dispose();
+    }
+  });
+});

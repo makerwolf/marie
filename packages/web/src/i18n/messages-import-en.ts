@@ -310,6 +310,8 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.run.blocker.mapping': 'The mapping "{name}" is {state}.',
   'import.run.blocker.undecided': '{count, plural, one {# document that is not imported still needs a decision.} other {# documents that are not imported still need a decision.}}',
   'import.run.blocker.blocking': 'Essential files of the export are missing.',
+  'import.run.blocker.taxYears': 'No tax profile applies to {years}; the import could not book there.',
+  'import.report.taxYears.blocking': 'Without a tax profile no import is possible for these years',
   'import.run.blocker.running': 'An import is already running.',
   'import.run.mapping.bank': 'Bank accounts',
   'import.run.mapping.account': 'Booking accounts',

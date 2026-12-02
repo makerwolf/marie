@@ -24,6 +24,9 @@ import {
   BankMappingError,
   InvoiceMappingError,
   PlanOptionsError,
+  RunnerError,
+  TAX_PROFILE_MISSING,
+  taxProfileGapsOf,
   applyDecisions,
   applyPlan,
   buildReport,
@@ -293,6 +296,29 @@ function describeError(error: unknown): string {
   return `${error.name}${typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` [${code}]` : ''}`;
 }
 
+/**
+ * The open years a run would book into that no tax profile covers, for the dry run. Only when a database and an organization are given
+ * (a dry run needs neither); a database that cannot be read says nothing here: the real run checks again before it writes.
+ */
+async function taxGapsForDryRun(plan: ImportPlan, options: CliOptions): Promise<number[]> {
+  if (options.databaseUrl === undefined || options.databaseUrl === '' || options.organizationId === '' || options.userId === '') return [];
+  const pool = createPool(options.databaseUrl, { max: 1, applicationName: 'marie-import-sevdesk' });
+  try {
+    const db = createDatabase(pool);
+    if (!(await organizationExists(db, options.organizationId))) return [];
+    const { registry } = createCommandRegistry({ maxFileBytes: 1 });
+    const executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(db, []) });
+    const actor: Actor = { type: 'user', id: options.userId, scopes: new Set(registry.list().map((command) => command.scope)) };
+    const result = await executor.execute('tax_profile.list', {}, { actor, channel: 'job', organizationId: options.organizationId, now: new Date() });
+    if (result.status !== 'executed') return [];
+    return taxProfileGapsOf(plan, (result.output as { periods: Array<{ validFrom: string; validTo: string | null }> }).periods);
+  } catch {
+    return [];
+  } finally {
+    await pool.end();
+  }
+}
+
 /** Exit code: 0 done, 1 failed or refused, 2 usage, 3 done but some records were refused or years left open. */
 export async function runImportCli(argv: readonly string[], deps: CliDeps): Promise<number> {
   let options: CliOptions;
@@ -543,12 +569,13 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   }
 
   if (options.dryRun) {
-    const report = buildReport(plan, 'dry_run', undefined, manifestProblems);
+    const taxYears = await taxGapsForDryRun(plan, options);
+    const report = buildReport(plan, 'dry_run', undefined, manifestProblems, taxYears);
     deps.out(formatReport(report));
     const undecided = undecidedByReason(plan);
     deps.out(`Undecided documents that fall out of the import: ${[...undecided.values()].reduce((sum, count) => sum + count, 0)}${formatByReason(undecided)}.\n`);
     await writeReport(report);
-    return plan.blockingResources.length > 0 ? 1 : 0;
+    return plan.blockingResources.length > 0 || taxYears.length > 0 ? 1 : 0;
   }
 
   if (plan.blockingResources.length > 0) {
@@ -619,6 +646,10 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     const refused = applied.problems.some((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'dependency_failed') || applied.open?.stopped === true || applied.openInvoices?.stopped === true;
     return refused || applied.yearsLeftOpen.length > 0 ? 3 : 0;
   } catch (error) {
+    if (error instanceof RunnerError && error.code === TAX_PROFILE_MISSING) {
+      deps.err(`Refusing to import: ${TAX_PROFILE_MISSING}: ${error.message} Nothing was written.\n`);
+      return 1;
+    }
     deps.err(`The import stopped (${describeError(error)}). Everything imported so far is kept; run the same command again to continue.\n`);
     return 1;
   } finally {

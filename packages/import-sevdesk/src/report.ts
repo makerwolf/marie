@@ -147,6 +147,8 @@ export interface ImportReport {
   readonly rowsRead: Readonly<Record<string, number>>;
   readonly missingResources: readonly string[];
   readonly blockingResources: readonly string[];
+  /** Open years the run books into that no tax profile covers (applying the plan is refused); needs the periods of the organization, else empty. */
+  readonly blockingTaxYears: readonly number[];
   readonly planned: {
     readonly accounts: { readonly booking: number; readonly check: number; readonly technical: number };
     readonly receipts: number;
@@ -213,7 +215,7 @@ function plannedSeries(plan: ImportPlan, proposal: SeriesProposal): PlannedSerie
 }
 
 /** `extraProblems`: findings that do not come from the plan (the manifest check), merged into the report's problems. */
-export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary, extraProblems: readonly ProblemCount[] = []): ImportReport {
+export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary, extraProblems: readonly ProblemCount[] = [], blockingTaxYears: readonly number[] = []): ImportReport {
   const count = (kind: string): number => plan.accounts.filter((account) => account.ref.kind === kind).length;
   return {
     sourceSystem: plan.sourceSystem,
@@ -223,6 +225,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
     rowsRead: plan.stats.rows,
     missingResources: plan.missingResources,
     blockingResources: plan.blockingResources,
+    blockingTaxYears,
     planned: {
       accounts: { booking: count('booking_account'), check: count('check_account'), technical: count('technical_account') },
       receipts: plan.receipts.length,
@@ -258,6 +261,7 @@ export function formatReport(report: ImportReport): string {
   for (const [resource, rows] of Object.entries(report.rowsRead)) lines.push(`  ${resource}: ${rows}`);
   if (report.missingResources.length > 0) lines.push(`Missing or unreadable resources: ${report.missingResources.join(', ')}`);
   if (report.blockingResources.length > 0) lines.push(`Essential resources missing (applying the plan is refused): ${report.blockingResources.join(', ')}`);
+  if (report.blockingTaxYears.length > 0) lines.push(`No tax profile covers the open year(s) ${report.blockingTaxYears.join(', ')} (applying the plan is refused).`);
   lines.push('');
   const planned = report.planned;
   lines.push('Plan:');
