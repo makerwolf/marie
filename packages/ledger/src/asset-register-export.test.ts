@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvField, csvText, groupedAmount, plainAmount, registerCsv, registerFileName, registerPdfDocument, valueAtStart, type RegisterData, type RegisterRow } from './asset-register-export.js';
+import { csvField, csvText, depreciationOf, groupedAmount, plainAmount, registerCsv, registerFileName, registerPdfDocument, valueAtStart, type RegisterData, type RegisterRow } from './asset-register-export.js';
 
 const row = (patch: Partial<RegisterRow> = {}): RegisterRow => ({
   designation: 'Laptop',
@@ -125,6 +125,20 @@ describe('valueAtStart', () => {
     expect(valueAtStart(row({ acquisitionDate: '2025-12-20', inServiceDate: '2026-01-10', depreciation: 40000, remainingValue: 80000 }), 2026)).toBe(120000);
     const takenOver = row({ acquisitionDate: '2024-03-01', inServiceDate: '2024-03-05', depreciation: 20000, remainingValue: 20000, carriedOver: { on: '2026-01-01', value: 40000 } });
     expect(valueAtStart(takenOver, 2026)).toBe(40000);
+  });
+});
+
+describe('depreciationOf', () => {
+  it('is the posted amount where an entry stands, in the row, the value at the start and the totals', () => {
+    // posted in full (400,00), then sold in the first half: the plan shows the half amount (200,00)
+    const sold = row({ acquisitionDate: '2024-03-01', inServiceDate: '2024-03-05', depreciation: 20000, posted: { amount: 40000 }, remainingValue: 0, disposal: { date: '2026-03-01', kind: 'sold', bookValue: 10000 } });
+    expect(depreciationOf(sold)).toBe(40000);
+    expect(depreciationOf(row())).toBe(20000);
+    expect(valueAtStart(sold, 2026)).toBe(50000);
+    const lines = registerCsv(data([sold]), { locale: 'de', className }).slice(1).trimEnd().split('\r\n');
+    expect(lines[1]).toContain(';500,00;400,00;gebucht;2026-03-01;verkauft;100,00;0,00');
+    expect(lines[2]?.split(';')[11]).toBe('400,00');
+    expect(registerPdfDocument(data([sold]), { locale: 'de', className, organizationName: '', createdAt: new Date('2026-12-02T10:00:00Z') }).rows[0]?.[9]).toBe('400,00\ngebucht');
   });
 });
 

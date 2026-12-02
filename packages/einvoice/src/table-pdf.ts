@@ -1,6 +1,6 @@
 /**
  * A plain table as a PDF: A4 landscape, a title and a subtitle, a header row that repeats on every page, rows that wrap long
- * text and never split across pages, a totals row, notes under the table and "page i of n" at the foot. Used by the asset register
+ * text and never split across pages (a row taller than a page is cut with an ellipsis), a totals row, notes under the table and "page i of n" at the foot. Used by the asset register
  * (ADR-0028 section 5). Cells are text already formatted by the caller; nothing here knows what they mean.
  *
  * Pure function of its input (the creation date is a parameter), same fonts as the invoice.
@@ -78,12 +78,13 @@ export function renderTablePdf(input: TablePdfInput): Promise<Uint8Array> {
     doc.font(font).fontSize(SIZE);
     return Math.max(SIZE + 2, ...cells.map((text, index) => (text === '' ? 0 : doc.heightOfString(text, { width: layout[index]?.inner ?? 10, lineGap: 1 })))) + 2 * CELL_PAD;
   };
-  const drawRow = (cells: readonly string[], y: number, font: 'regular' | 'bold', color = INK): void => {
+  /** `clip`: the height of a row that was cut to fit a page; its cells end with an ellipsis there. */
+  const drawRow = (cells: readonly string[], y: number, font: 'regular' | 'bold', color = INK, clip?: number): void => {
     doc.font(font).fontSize(SIZE).fillColor(color);
     cells.forEach((text, index) => {
       const column = layout[index];
       if (column === undefined || text === '') return;
-      doc.text(text, column.x + CELL_PAD, y + CELL_PAD, { width: column.inner, align: column.align, lineGap: 1 });
+      doc.text(text, column.x + CELL_PAD, y + CELL_PAD, { width: column.inner, align: column.align, lineGap: 1, ...(clip !== undefined && { height: clip - 2 * CELL_PAD, ellipsis: true }) });
     });
   };
   const rule = (y: number, color = RULE, width = 0.5): void => {
@@ -107,11 +108,14 @@ export function renderTablePdf(input: TablePdfInput): Promise<Uint8Array> {
     y += headerHeight + 1;
   };
   startPage(true);
+  // what a row may take at most: the body of the first page (the shortest one, under the title)
+  const maxRowHeight = BODY_BOTTOM - y;
 
   for (const row of input.rows) {
-    const height = heightOf(row, 'regular');
+    const full = heightOf(row, 'regular');
+    const height = Math.min(full, maxRowHeight);
     if (y + height > BODY_BOTTOM) startPage(false);
-    drawRow(row, y, 'regular');
+    drawRow(row, y, 'regular', INK, full > maxRowHeight ? height : undefined);
     y += height;
     rule(y);
   }

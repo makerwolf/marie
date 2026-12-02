@@ -152,6 +152,14 @@ export function registerFileName(year: number, format: 'pdf' | 'csv', locale: Re
 }
 
 /**
+ * The depreciation of the year as it stands: the posted amount where an entry is in force, else the planned one. The two differ where a
+ * year was posted in full and the asset was disposed of in its first half afterwards (the plan then shows the half amount).
+ */
+export function depreciationOf(row: RegisterRow): number {
+  return row.posted?.amount ?? row.depreciation;
+}
+
+/**
  * The value of the asset at the start of the year: what is left at its end, plus what was written off in the year and, in the year of its
  * disposal, the book value that went out. An asset bought in the year was not there at its start: 0. A taken-over asset has its
  * remaining value in the year of the carry-over (the formula gives it).
@@ -160,7 +168,7 @@ export function valueAtStart(row: RegisterRow, year: number): number {
   const firstYear = Math.min(Number(row.acquisitionDate.slice(0, 4)), Number(row.inServiceDate.slice(0, 4)));
   if (row.carriedOver === null && firstYear >= year) return 0;
   const disposedThisYear = row.disposal !== null && Number(row.disposal.date.slice(0, 4)) === year;
-  return row.remainingValue + row.depreciation + (disposedThisYear && row.disposal !== null ? row.disposal.bookValue : 0);
+  return row.remainingValue + depreciationOf(row) + (disposedThisYear && row.disposal !== null ? row.disposal.bookValue : 0);
 }
 
 /** The rows that count: a void asset is no part of the register (as in the totals of `asset.list`). */
@@ -173,7 +181,7 @@ function totalsOf(data: RegisterData): { cost: number; start: number; depreciati
   return {
     cost: data.totals.cost,
     start: rows.reduce((sum, row) => sum + valueAtStart(row, data.year), 0),
-    depreciation: data.totals.depreciation,
+    depreciation: rows.reduce((sum, row) => sum + depreciationOf(row), 0),
     remaining: data.totals.remainingValue,
     anyPlanned: rows.some((row) => row.depreciation > 0 && row.posted === null),
   };
@@ -215,7 +223,7 @@ export function registerCsv(data: RegisterData, input: { readonly locale: Regist
       row.carriedOver?.on ?? '',
       row.carriedOver === null ? '' : money(row.carriedOver.value),
       money(valueAtStart(row, data.year)),
-      money(row.depreciation),
+      money(depreciationOf(row)),
       row.depreciation === 0 && row.posted === null ? '' : row.posted === null ? t.planned : t.posted,
       row.disposal?.date ?? '',
       row.disposal === null ? '' : t[row.disposal.kind],
@@ -255,7 +263,7 @@ export function registerPdfDocument(
       String(row.usefulLifeYears),
       row.carriedOver === null ? '' : `${day(row.carriedOver.on)}\n${money(row.carriedOver.value)}`,
       money(valueAtStart(row, data.year)),
-      `${money(row.depreciation)}${status}`,
+      `${money(depreciationOf(row))}${status}`,
       row.disposal === null ? '' : `${day(row.disposal.date)}\n${t[row.disposal.kind]}\n${money(row.disposal.bookValue)}`,
       money(row.remainingValue),
     ];
