@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
+import { ApiError } from '../../api/errors';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -41,7 +42,7 @@ function outcomeOf(before: number | null, answer: CommandOutput<'opening.set_bal
   return before === null ? 'set' : 'changed';
 }
 
-function TargetForm({ target, carryOverDate, currency, onDone }: { target: Target; carryOverDate: string | null; currency: string; onDone: (result: Result) => void }) {
+function TargetForm({ target, carryOverDate, currency, onDone, onFailed }: { target: Target; carryOverDate: string | null; currency: string; onDone: (result: Result) => void; onFailed: (error: unknown) => void }) {
   const { t, locale } = useI18n();
   const refresh = useRefreshBank();
   const [amountText, setAmountText] = useState(target.openingAmount === null ? '' : minorToInput(target.openingAmount, locale));
@@ -55,11 +56,19 @@ function TargetForm({ target, carryOverDate, currency, onDone }: { target: Targe
   const save = useMutation({
     mutationFn: (minor: number) =>
       target.kind === 'cash'
-        ? callCommand('opening.set_balance', { target: 'cash', amount: minor, ...(needsDate && date.ok && { date: date.iso }) })
-        : callCommand('opening.set_balance', { target: 'bank_account', bankAccountId: target.bankAccountId as string, amount: minor }),
+        ? callCommand('opening.set_balance', { target: 'cash', amount: minor, expectedEntryId: target.entryId, ...(needsDate && date.ok && { date: date.iso }) })
+        : callCommand('opening.set_balance', { target: 'bank_account', bankAccountId: target.bankAccountId as string, amount: minor, expectedEntryId: target.entryId }),
     onSuccess: async (answer, minor) => {
       onDone({ name: target.name, outcome: outcomeOf(target.openingAmount, answer), amount: minor });
       await refresh();
+    },
+    // Someone else changed it meanwhile: read the overview again, so the form shows what stands now.
+    onError: async (error) => {
+      // The card is rebuilt by the reload, so the page holds the message.
+      if (error instanceof ApiError && error.code === 'opening_changed') {
+        onFailed(error);
+        await refresh();
+      }
     },
   });
 
@@ -93,7 +102,7 @@ function TargetForm({ target, carryOverDate, currency, onDone }: { target: Targe
   );
 }
 
-function TargetCard({ target, overview, canWrite, onDone }: { target: Target; overview: Overview; canWrite: boolean; onDone: (result: Result) => void }) {
+function TargetCard({ target, overview, canWrite, onDone, onFailed }: { target: Target; overview: Overview; canWrite: boolean; onDone: (result: Result) => void; onFailed: (error: unknown) => void }) {
   const { t, money, date } = useI18n();
   const editable = canWrite && target.active;
   return (
@@ -114,7 +123,7 @@ function TargetCard({ target, overview, canWrite, onDone }: { target: Target; ov
         </dd>
       </dl>
       {!target.active && <Alert kind="info">{t('opening.inactive')}</Alert>}
-      {editable && <TargetForm target={target} carryOverDate={overview.carryOverDate} currency={overview.currency} onDone={onDone} />}
+      {editable && <TargetForm target={target} carryOverDate={overview.carryOverDate} currency={overview.currency} onDone={onDone} onFailed={onFailed} />}
     </li>
   );
 }
@@ -329,6 +338,7 @@ export function OpeningBalancesPage() {
   const canWrite = useCan('bank:write');
   const overview = useCommandQuery('opening.overview', {}, { staleTime: 10_000 });
   const [result, setResult] = useState<Result | undefined>(undefined);
+  const [failure, setFailure] = useState<unknown>(null);
   const data = overview.data;
   const targets: readonly Target[] = data === undefined ? [] : [...(data.cash === null ? [] : [data.cash]), ...data.bankAccounts];
   return (
@@ -348,6 +358,7 @@ export function OpeningBalancesPage() {
           <>
             <p data-testid="opening-carry-over">{data.carryOverDate === null ? t('opening.noCarryOver') : t('opening.carryOver', { date: date(data.carryOverDate, 'long') })}</p>
             {!canWrite && <Alert kind="info">{t('opening.readOnly')}</Alert>}
+            {failure !== null && <ErrorNotice error={failure} />}
             {result !== undefined && (
               <Alert kind="ok" id="opening-result">
                 <span data-testid="opening-result">{t(`opening.result.${result.outcome}`, { name: result.name, amount: money(result.amount, data.currency) })}</span>
@@ -357,7 +368,16 @@ export function OpeningBalancesPage() {
             {targets.length > 0 && (
               <ul className={styles['list']} aria-label={t('opening.list')}>
                 {targets.map((target) => (
-                  <TargetCard key={`${target.kind}:${target.bankAccountId ?? 'cash'}:${target.openingAmount}:${target.entryDate}`} target={target} overview={data} canWrite={canWrite} onDone={setResult} />
+                  <TargetCard key={`${target.kind}:${target.bankAccountId ?? 'cash'}:${target.entryId}:${target.openingAmount}:${target.entryDate}`} target={target} overview={data} canWrite={canWrite}
+                    onDone={(done) => {
+                      setFailure(null);
+                      setResult(done);
+                    }}
+                    onFailed={(error) => {
+                      setResult(undefined);
+                      setFailure(error);
+                    }}
+                  />
                 ))}
               </ul>
             )}

@@ -458,6 +458,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.no_bank_ledger_account': 'The chart of accounts has no "Bank" account. Install the chart of accounts first.',
   'error.domain.opening_date_required': 'There is no import, so there is no carry-over date. Give the first day of the year MARIE keeps the books from.',
   'error.domain.opening_date_invalid': 'An opening balance belongs on a 1 January.',
+  'error.domain.opening_changed': 'The opening balance was changed by someone else in the meantime. The view has been reloaded; check the current value and save again.',
   'error.domain.opening_date_conflict': 'The carry-over date comes from the import. The cash box starts on that day.',
   'error.domain.opening_account_missing': 'The "Opening balances" account or the cash box is missing from the chart of accounts. Install the chart of accounts first.',
   'error.domain.carry_over_date_missing': 'There is no carry-over date: it comes from a completed import. Without an import there is nothing to carry over.',

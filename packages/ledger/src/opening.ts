@@ -283,16 +283,25 @@ const setVatCarryOverOutput = z.object({
 
 const overlaps = (a: { readonly from: string; readonly to: string }, b: { readonly from: string; readonly to: string }): boolean => a.from <= b.to && b.from <= a.to;
 
+/** The opening entry the person saw (`entryId` of `opening.overview`; null: none was in force). Stale: refused with `opening_changed`. Left out: not checked. */
+const expectedEntryId = z
+  .uuid()
+  .nullable()
+  .optional()
+  .describe('The entryId of this target as opening.overview showed it (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check.');
+
 const setBalanceInput = z.discriminatedUnion('target', [
   z.object({
     target: z.literal('bank_account'),
     bankAccountId: id,
     /** Signed minor units of the base currency: what the account held on its start date (may be 0 or negative). */
     amount: z.int(),
+    expectedEntryId: expectedEntryId,
   }),
   z.object({
     target: z.literal('cash'),
     amount: z.int(),
+    expectedEntryId: expectedEntryId,
     /** Only needed while the organization has no carry-over date (no import); must be a 1 January. With a carry-over date it must be that date or left out. */
     date: isoDate.optional(),
   }),
@@ -317,6 +326,7 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         'It posts one entry of source type opening between the account and the hidden account "opening_balance" (equity); it touches no income or expense and no tax line, so no profit figure, report line or VAT return changes. ' +
         'Target bank_account (bankAccountId): the entry is dated on the start date of the bank account. Target cash: dated on the carry-over date (derived from the import, see opening.overview); without an import give date, which must be a 1 January. ' +
         'Setting it again reverses the entry in force and posts a new one in one step; the same amount on the same date changes nothing; amount 0 only removes the opening entry. ' +
+        'Optional expectedEntryId (the entryId read from opening.overview, null for none): refused with opening_changed when another entry is in force now. ' +
         'Refused when the year of the date is closed (period_closed).',
       input: setBalanceInput,
       output: setBalanceOutput,
@@ -354,6 +364,9 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         }
 
         const current = (await currentOpeningEntries(ledger)).get(target.sourceId);
+        if (input.expectedEntryId !== undefined && input.expectedEntryId !== (current?.id ?? null)) {
+          throw new LedgerError('opening_changed', `The opening balance of "${target.name}" was changed by someone else since it was read. Read opening.overview again and decide anew.`);
+        }
         const currentAmount = current === undefined ? 0 : await openingAmount(ledger, current, target);
         const unchanged = current === undefined ? input.amount === 0 : current.entryDate === date && currentAmount === input.amount;
         const view = async (entry: { readonly id: string; readonly entryDate: string } | undefined, amount: number | null) => ({
