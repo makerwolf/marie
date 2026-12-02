@@ -335,9 +335,9 @@ export class PgBankStatementRepository implements BankStatementRepository {
           const text = filter.text.trim();
           conditions.push(
             eb.or([
-              eb('counterparty_name', 'ilike', likePattern(text)),
-              eb('remittance', 'ilike', likePattern(text)),
-              eb('counterparty_iban', 'ilike', likePattern(text.replace(/\s+/g, ''))),
+              sql<boolean>`unaccent(counterparty_name) ILIKE unaccent(${likePattern(text)})`,
+              sql<boolean>`unaccent(remittance) ILIKE unaccent(${likePattern(text)})`,
+              sql<boolean>`unaccent(counterparty_iban) ILIKE unaccent(${likePattern(text.replace(/\s+/g, ''))})`,
             ]),
           );
         }

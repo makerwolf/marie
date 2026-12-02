@@ -2,6 +2,7 @@
 import type { openingDe } from './messages-opening-de';
 
 export const openingEn: Record<keyof typeof openingDe, string> = {
+  'palette.action.openingBalances': 'Manage opening balances',
   'opening.title': 'Opening balances',
   'opening.open': 'Open opening balances',
   'opening.settingsLead': 'What your bank accounts and the cash box held on the first day MARIE keeps your books.',

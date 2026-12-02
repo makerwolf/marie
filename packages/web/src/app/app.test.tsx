@@ -287,6 +287,18 @@ describe('command palette and shortcuts', () => {
     expect(screen.getByRole('option', { name: /Hell oder dunkel/u })).toBeInTheDocument();
   });
 
+  it('the palette lists the opening balances and goes to their page', async () => {
+    mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
+    const user = userEvent.setup();
+    const { history } = renderApp('/journal');
+    await screen.findByRole('heading', { name: 'Journal', level: 1 });
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(await screen.findByRole('combobox', { name: 'Suchen oder Befehl eingeben' }), 'eroeffnung');
+    expect(screen.getByRole('option', { name: /Eröffnungssalden verwalten/u })).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(history.location.pathname).toBe('/settings/opening-balances'));
+  });
+
   it('g then a letter goes to an area; ? opens the help; typing in a field is left alone', async () => {
     mockApi(signedInRoutes({ 'GET /api/auth/sessions': () => ok({ sessions: [] }) }));
     const user = userEvent.setup();

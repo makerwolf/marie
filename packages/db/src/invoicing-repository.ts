@@ -356,7 +356,7 @@ export class PgContactRepository implements ContactRepository {
   }
 
   async list(filter: ContactFilter): Promise<readonly ContactRecord[]> {
-    const search = filter.search === undefined ? sql`` : sql`AND (name ILIKE ${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`} OR vat_id ILIKE ${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`})`;
+    const search = filter.search === undefined ? sql`` : sql`AND (unaccent(name) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}) OR unaccent(vat_id) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}))`;
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const customer = filter.isCustomer === undefined ? sql`` : sql`AND is_customer = ${filter.isCustomer}`;
     const supplier = filter.isSupplier === undefined ? sql`` : sql`AND is_supplier = ${filter.isSupplier}`;
@@ -605,7 +605,7 @@ const toEpisode = (row: EpisodeRow): ReopenEpisode => ({
 
 /** The actor with the person's name, when it is known. */
 const named = (actor: ActorRef, names: ReadonlyMap<string, string>): ActorRef => {
-  const name = actor.type === 'user' ? names.get(actor.id) : undefined;
+  const name = names.get(`${actor.type}:${actor.id}`);
   return name === undefined ? actor : { ...actor, name };
 };
 
@@ -766,10 +766,10 @@ export class PgDocumentRepository implements DocumentRepository {
       .filter((word) => word !== '')
       .map((word) => {
         const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
-        return sql`AND (d.number ILIKE ${pattern}
-          OR coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id)) ILIKE ${pattern}
-          OR d.buyer_address ILIKE ${pattern}
-          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND l.description ILIKE ${pattern}))`;
+        return sql`AND (unaccent(d.number) ILIKE unaccent(${pattern})
+          OR unaccent(coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id))) ILIKE unaccent(${pattern})
+          OR unaccent(d.buyer_address) ILIKE unaccent(${pattern})
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND unaccent(l.description) ILIKE unaccent(${pattern})))`;
       });
     const rows = (
       await sql<DocumentRow>`
@@ -931,12 +931,29 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
-  /** The display names of persons, for showing who did something (an agent has no person's name here). */
+  /**
+   * The names for showing who did something, keyed `type:id`: a person's display name, and for an agent (whose actor id is the
+   * OAuth client id) the client name of its grant in this organization (the newest grant, if the client has several).
+   */
   async #userNames(actors: readonly (ActorRef | null)[]): Promise<ReadonlyMap<string, string>> {
-    const ids = [...new Set(actors.filter((actor): actor is ActorRef => actor !== null && actor.type === 'user').map((actor) => actor.id))];
-    if (ids.length === 0) return new Map();
-    const rows = (await sql<{ id: string; display_name: string }>`SELECT id::text AS id, display_name FROM app_user WHERE id::text = ANY(${sql.val(ids)}::text[])`.execute(this.#db)).rows;
-    return new Map(rows.map((row) => [row.id, row.display_name]));
+    const present = actors.filter((actor): actor is ActorRef => actor !== null);
+    const names = new Map<string, string>();
+    const userIds = [...new Set(present.filter((actor) => actor.type === 'user').map((actor) => actor.id))];
+    if (userIds.length > 0) {
+      const rows = (await sql<{ id: string; display_name: string }>`SELECT id::text AS id, display_name FROM app_user WHERE id::text = ANY(${sql.val(userIds)}::text[])`.execute(this.#db)).rows;
+      for (const row of rows) names.set(`user:${row.id}`, row.display_name);
+    }
+    const clientIds = [...new Set(present.filter((actor) => actor.type === 'agent').map((actor) => actor.id))];
+    if (clientIds.length > 0) {
+      const rows = (
+        await sql<{ client_id: string; client_name: string }>`
+          SELECT DISTINCT ON (client_id) client_id, client_name FROM agent_grant
+          WHERE organization_id = ${this.#organizationId} AND client_id = ANY(${sql.val(clientIds)}::text[])
+          ORDER BY client_id, created_at DESC`.execute(this.#db)
+      ).rows;
+      for (const row of rows) names.set(`agent:${row.client_id}`, row.client_name);
+    }
+    return names;
   }
 
   async policyHistory(limit: number): Promise<readonly PolicyChange[]> {

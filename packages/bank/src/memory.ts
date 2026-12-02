@@ -27,6 +27,9 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
  * What the in-memory repository needs to know about journal entries, which live in another store. Tests wire the in-memory
  * ledger (and the invoice store) in here, the way the in-memory invoicing store is given `entryState`.
  */
+// Accent- and case-insensitive text for searches (the database side uses `unaccent`).
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 export interface BankLinkEnvironment {
   /** Where an entry stands in the journal; `gone` for a discarded draft. */
   entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'>;
@@ -212,8 +215,8 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   }
 
   async listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]> {
-    const text = filter.text?.trim().toLowerCase();
-    const ibanText = filter.text?.replace(/\s+/g, '').toLowerCase();
+    const text = filter.text === undefined ? undefined : fold(filter.text.trim());
+    const ibanText = filter.text === undefined ? undefined : fold(filter.text.replace(/\s+/g, ''));
     await this.#pruneGone();
     const states = new Map<string, TransactionState>();
     for (const t of this.#transactions) states.set(t.id, (await this.#derive(t, filter.startDates)).state);
@@ -226,9 +229,9 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
         if (text !== undefined && text !== '') {
           const hit =
-            (t.counterpartyName ?? '').toLowerCase().includes(text) ||
-            (t.remittance ?? '').toLowerCase().includes(text) ||
-            ((t.counterpartyIban ?? '').toLowerCase().includes(ibanText ?? text));
+            fold(t.counterpartyName ?? '').includes(text) ||
+            fold(t.remittance ?? '').includes(text) ||
+            (fold(t.counterpartyIban ?? '').includes(ibanText ?? text));
           if (!hit) return false;
         }
         return true;

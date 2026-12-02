@@ -158,6 +158,21 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       expect(await rows(`SELECT kind FROM file_access_log WHERE document_id = $1 AND kind <> 'view'`, [inv['id']])).toEqual([{ kind: 'download' }]);
     });
 
+    it('names the agent behind a revision by the client name of its grant, as it names a person', async () => {
+      const org = orgs.main;
+      await rows(`INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'agent-1', 'Claude Code', $2, '{}')`, [org.id, org.user]);
+      const draft = await run(org, 'invoice.draft.create', { contactId: await contactFor('main'), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      // An agent's issue waits for the person's approval, then runs as the agent.
+      const held = await executor.execute('invoice.issue', { id: draft['id'] }, ctx(org, undefined, agentOf(org.user)));
+      if (held.status !== 'confirmation_required') throw new Error(`not held: ${JSON.stringify(held)}`);
+      const approved = await executor.approve(held.pendingActionId, ctx(org));
+      if (approved.status !== 'executed') throw new Error(`not approved: ${JSON.stringify(approved)}`);
+      const revisions = (await run(org, 'invoice.get', { id: draft['id'] }))['revisions'];
+      expect(revisions[0]).toMatchObject({ issuedBy: { type: 'agent', id: 'agent-1', name: 'Claude Code' } });
+      const events = (await run(org, 'invoice.history', { id: draft['id'], limit: 10 }))['events'] as Array<Record<string, any>>;
+      expect(events.find((event) => event['command'] === 'invoice.issue')?.['actor']).toMatchObject({ type: 'agent', id: 'agent-1' });
+    });
+
     it('an agent reading the PDF counts as leaving, whatever it says', async () => {
       const org = orgs.main;
       const inv = await issued(org, await contactFor('main'));

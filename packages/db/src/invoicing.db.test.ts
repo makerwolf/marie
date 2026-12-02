@@ -151,6 +151,18 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
       expect(await names('_')).toEqual([]);
     });
 
+    it('searches ignore accents: "Muller" finds "Müller", "cafe" finds "Café"', async () => {
+      const org = orgs.main;
+      const mueller = await contact(org, { name: 'Müller Kaffeehaus GmbH', vatId: null });
+      await draft(org, mueller, { lines: [{ description: 'Café Lieferung', unitPrice: 10_00 }] });
+      const contactNames = async (search: string) => ((await run(org, 'contact.list', { search }))['contacts'] as Array<Record<string, any>>).map((c) => c['name']);
+      expect(await contactNames('Muller')).toEqual(['Müller Kaffeehaus GmbH']);
+      expect(await contactNames('müller')).toEqual(['Müller Kaffeehaus GmbH']);
+      const found = async (search: string) => ((await run(org, 'invoice.list', { search }))['documents'] as Array<Record<string, any>>).map((d) => d['contactId']);
+      expect(await found('cafe')).toEqual([mueller]);
+      expect(await found('CAFÉ muller')).toEqual([mueller]);
+    });
+
     it('an issued document, its lines and its snapshots never change; nothing issued is ever deleted', async () => {
       const org = orgs.main;
       const id = first['id'];

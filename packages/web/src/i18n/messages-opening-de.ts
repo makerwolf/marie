@@ -1,5 +1,6 @@
 /** Opening balances of bank accounts and the cash box (ADR-0027, slice 1): German (Austria), formal "Sie". */
 export const openingDe = {
+  'palette.action.openingBalances': 'Eröffnungssalden verwalten',
   'opening.title': 'Eröffnungssalden',
   'opening.open': 'Eröffnungssalden öffnen',
   'opening.settingsLead': 'Was auf Ihren Bankkonten und in der Kassa am ersten Tag war, ab dem MARIE Ihre Bücher führt.',
