@@ -188,7 +188,7 @@ describe('VAT of the old time in the settings', () => {
     await user.type(field, '-50,25');
     await user.click(within(december).getByRole('button', { name: /speichern/iu }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(1));
-    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[0]?.body).toEqual({ period: { kind: 'month', year: 2025, month: 12 }, amount: -5025 });
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[0]?.body).toEqual({ period: { kind: 'month', year: 2025, month: 12 }, amount: -5025, expectedEntryId: null });
     expect(await screen.findByTestId('opening-vat-result')).toHaveTextContent('Umsatzsteuer für Dezember 2025');
 
     // Add a quarter (default: the last quarter before the carry-over date).
@@ -203,7 +203,7 @@ describe('VAT of the old time in the settings', () => {
     await user.type(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u), '2000,00');
     await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(2));
-    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[1]?.body).toEqual({ period: { kind: 'quarter', year: 2025, quarter: 3 }, amount: 200_000 });
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[1]?.body).toEqual({ period: { kind: 'quarter', year: 2025, quarter: 3 }, amount: 200_000, expectedEntryId: null });
     expect(await screen.findByText(/Umsatzsteuer für 3\. Quartal 2025 übertragen/u)).toBeInTheDocument();
   });
 
@@ -219,6 +219,28 @@ describe('VAT of the old time in the settings', () => {
     await user.type(within(form).getByLabelText(/^Betrag der eingereichten Erklärung/u), '100');
     await user.click(within(form).getByRole('button', { name: 'Zeitraum hinzufügen' }));
     expect(await within(form).findByText(/Ein Monat und ein Quartal, die sich überschneiden/u)).toBeInTheDocument();
+  });
+
+  it('sends the entry it saw and reads the overview again when someone else changed the VAT meanwhile', async () => {
+    let rows = [vatRow({ openingAmount: 123_400, entryId: 'entry-1' })];
+    const api = mockApi(
+      routes(() => ({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: rows }), {
+        'POST /api/commands/opening.set_vat_carry_over': () => {
+          rows = [vatRow({ openingAmount: 99_900, entryId: 'entry-2' })];
+          return { status: 422, body: { error: { reason: 'domain_error', code: 'opening_changed', message: 'x' } } };
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/opening-balances');
+    const row = await screen.findByTestId('opening-vat-row');
+    const field = within(row).getByLabelText('Betrag der eingereichten Erklärung für Dezember 2025');
+    await user.clear(field);
+    await user.type(field, '10');
+    await user.click(within(row).getByRole('button', { name: /speichern/iu }));
+    expect(await screen.findByText(/von jemand anderem geändert/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[0]?.body).toMatchObject({ expectedEntryId: 'entry-1' });
+    await waitFor(() => expect(within(screen.getByTestId('opening-vat-row')).getByTestId('opening-vat-amount')).toHaveTextContent('999,00'));
   });
 
   it('is read-only without the scope to write filings', async () => {

@@ -129,6 +129,23 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
     expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
   });
 
+  it('refuses a stale expectedEntryId and accepts the current one', async () => {
+    const org = await newOrg('stale');
+    const set = (amount: number, expectedEntryId?: string | null) => ({ period: month(2026, 3), amount, ...(expectedEntryId !== undefined && { expectedEntryId }) });
+    // Nothing in force: null is current, an id is stale.
+    expect((await refused(org, 'opening.set_vat_carry_over', set(100_00, crypto.randomUUID())))['code']).toBe('opening_changed');
+    expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 0 }]);
+    const first = await run(org, 'opening.set_vat_carry_over', set(100_00, null));
+    expect(first).toMatchObject({ changed: true });
+    // The page still shows "none": stale now; nothing changed.
+    expect((await refused(org, 'opening.set_vat_carry_over', set(200_00, null)))['code']).toBe('opening_changed');
+    expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [org.id])).toEqual([{ n: 1 }]);
+    const second = await run(org, 'opening.set_vat_carry_over', set(200_00, first['entry'].id));
+    expect(second).toMatchObject({ changed: true, reversedEntryId: first['entry'].id });
+    // The entry the first caller saw is stale after the change.
+    expect((await refused(org, 'opening.set_vat_carry_over', set(300_00, first['entry'].id)))['code']).toBe('opening_changed');
+  });
+
   it('carries over 2025-Q4 and 2025-12 with a carry-over date of 2026-01-01, without any record of a filing', async () => {
     const org = await newOrg('year_end', { cutover: '2026-01-01', closedThrough: 2025 });
     expect((await overview(org))['carryOverDate']).toBe('2026-01-01');
