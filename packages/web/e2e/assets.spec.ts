@@ -134,7 +134,7 @@ test('the receipt is booked and the asset is in the register with its planned de
   const totals = page.getByTestId('asset-totals');
   await expect(totals).toContainText(/3\.000,00\s€/u);
   await expect(totals).toContainText(/600,00\s€/u);
-  await expect(page.getByTestId('assets-planned-note')).toContainText('Jahresende gebucht');
+  await expect(page.getByTestId('assets-planned-note')).toContainText('noch nicht gebucht');
   await captureScreen(page, '41-asset-register');
 
   // The receipt link leads back to the booked receipt.
@@ -166,4 +166,82 @@ test('the detail shows the plan for every year, and the pages fit a phone', asyn
   await expect(page.getByTestId('review-form')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+// The server's clock and the browser's are the real one. Posting 2026 is allowed from 1 December 2026 on, for every later day too.
+const postingReached = new Date() >= new Date(2026, 11, 1);
+const thisYear = new Date().getFullYear();
+
+test('before December of a year the register says when posting becomes possible and offers no button', async () => {
+  // The plan has an amount for 2027 and 2027 cannot have reached December before the end of 2027.
+  test.skip(new Date() >= new Date(2027, 11, 1), 'the year 2027 has reached December');
+  await page.goto('/assets?year=2027');
+  await expect(page.getByTestId('asset-row')).toHaveCount(1);
+  await expect(page.getByTestId('post-depreciation-later')).toContainText('Die AfA 2027 kann ab dem 1. Dezember 2027 gebucht werden.');
+  await expect(page.getByRole('button', { name: 'AfA 2027 buchen' })).toHaveCount(0);
+  await expect(page.getByTestId('asset-row')).toContainText(/geplant/u);
+});
+
+test('the overview shows the planned depreciation and a waiting item, the register posts it after a preview, and both change', async () => {
+  test.skip(!postingReached || thisYear !== 2026, 'needs the clock to be in December 2026');
+  await page.goto('/');
+  const planned = page.getByTestId('overview-planned-depreciation');
+  await expect(planned).toContainText('Geplante AfA (noch nicht gebucht)');
+  await expect(planned).toContainText(/600,00\s€/u);
+  await expect(page.getByTestId('overview-result-after-planned')).toBeVisible();
+  await captureScreen(page, '43-overview-planned-depreciation');
+  await page.getByRole('link', { name: 'AfA 2026 buchen' }).click();
+  await expect(page).toHaveURL(/\/assets\?year=2026$/u);
+
+  // The button, reached with the keyboard; the preview first, nothing is posted yet.
+  const button = page.getByRole('button', { name: 'AfA 2026 buchen' });
+  await expect(button).toBeVisible();
+  await expect(page.getByTestId('asset-row')).toHaveCount(1);
+  await tabsTo(page, (name) => name === 'AfA 2026 buchen');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'AfA 2026 buchen' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('post-depreciation-preview')).toContainText('Kamera Z8');
+  await expect(dialog.getByTestId('post-depreciation-total')).toContainText(/600,00\s€/u);
+  await expect(dialog).toContainText('31.12.2026');
+  await captureScreen(page, '44-post-depreciation-preview');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await dialog.getByTestId('confirm-post-depreciation').click();
+  const result = dialog.getByTestId('post-depreciation-result');
+  await expect(result).toContainText('1 Abschreibung gebucht');
+  await expect(result.getByRole('link', { name: 'Buchung öffnen' })).toBeVisible();
+  await captureScreen(page, '45-post-depreciation-result');
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+
+  // The register: posted, linked to the entry; the button is gone.
+  const row = page.getByTestId('asset-row').filter({ hasText: 'Kamera Z8' });
+  await expect(row.getByRole('link', { name: /Abschreibung von Kamera Z8 im Journal öffnen/u })).toHaveText('gebucht');
+  await expect(row).not.toContainText('geplant');
+  await expect(page.getByRole('button', { name: 'AfA 2026 buchen' })).toHaveCount(0);
+  await expect(page.getByTestId('post-depreciation-done')).toBeVisible();
+  await expect(page.getByTestId('asset-totals-posted')).toContainText(/600,00\s€/u);
+  await captureScreen(page, '46-asset-register-posted');
+  await row.getByRole('link', { name: /Abschreibung von Kamera Z8 im Journal öffnen/u }).click();
+  await expect(page).toHaveURL(/\/journal\/[0-9a-f-]{36}$/u);
+  await expect(page.getByText(/Depreciation 2026: Kamera Z8/u)).toBeVisible();
+
+  // The detail: the posted year is linked, the later years are planned.
+  await page.goto('/assets?year=2026');
+  await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();
+  const plan = page.getByTestId('asset-plan');
+  await expect(plan.getByRole('row').nth(1).getByRole('link', { name: 'gebucht: Abschreibung 2026 im Journal öffnen' })).toBeVisible();
+  await expect(plan.getByRole('row').nth(2)).toContainText('geplant');
+
+  // The overview: nothing is left to post. The planned line stays until 31 December (the entry is dated after today).
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 2, name: 'Jahr bisher' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'AfA 2026 buchen' })).toHaveCount(0);
+
+  // Posting again asks for nothing: no button, and the server would post nothing.
+  await page.goto('/assets?year=2026');
+  await expect(page.getByTestId('post-depreciation-done')).toBeVisible();
 });

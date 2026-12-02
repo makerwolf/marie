@@ -49,4 +49,8 @@ export const overviewDe = {
   'overview.year.result': 'Ergebnis',
   'overview.year.hint': 'Vor den Korrekturen der Steuererklärung, ohne Umsatzsteuer. Nur gebuchte Buchungen zählen.',
   'overview.year.link': 'Journal öffnen',
+  'overview.todo.depreciation': 'AfA {year} buchen',
+  'overview.year.planned': 'Geplante AfA (noch nicht gebucht)',
+  'overview.year.afterPlanned': 'Ergebnis nach geplanter AfA',
+  'overview.year.plannedHint': 'Die geplante Abschreibung der Anlagen steckt noch nicht in den Ausgaben. Sie wird gebucht, sobald Sie die AfA des Jahres buchen.',
 } as const;

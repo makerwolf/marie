@@ -1,11 +1,13 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { CommandOutput } from '../../api/client';
-import { useCommandQuery, useSession } from '../../api/hooks';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { useAssetClassName } from './assetModel';
+import { PostDepreciationDialog, assetsToPost } from './PostDepreciationDialog';
 import styles from './Assets.module.css';
 
 export type RegisterAsset = CommandOutput<'asset.list'>['assets'][number];
@@ -28,6 +30,27 @@ export function Supplier({ name, address }: { name: string | null; address: stri
   );
 }
 
+/** The depreciation of one year: the amount and, next to it, "gebucht" as a link to the entry, or "geplant". */
+export function DepreciationCell({ amount, posted, label }: { amount: number; posted: { entryId: string; amount: number } | null; label: string }) {
+  const { t, money } = useI18n();
+  const { baseCurrency } = useSession().organization;
+  if (posted === null) {
+    return (
+      <>
+        {money(amount, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {money(posted.amount, baseCurrency)}{' '}
+      <Link to="/journal/$entryId" params={{ entryId: posted.entryId }} className={styles['postedLink']} aria-label={label}>
+        {t('assets.posted')}
+      </Link>
+    </>
+  );
+}
+
 /** A draft or a void asset is marked; an active one needs no mark. */
 export function StateMark({ state }: { state: RegisterAsset['state'] }) {
   const { t } = useI18n();
@@ -37,7 +60,8 @@ export function StateMark({ state }: { state: RegisterAsset['state'] }) {
 
 /**
  * The asset register of a year (ADR-0028, § 7 Abs 3 EStG): every asset with its acquisition, cost, supplier, useful life, the
- * depreciation of the year and the remaining value at its end. The depreciation is the plan, not posted yet: it is marked so.
+ * depreciation of the year and the remaining value at its end. The depreciation is either posted (linked to its entry) or still planned: each is marked.
+ * From 1 December of the year, with the right to post, the depreciation of the year can be posted from here.
  */
 export function AssetRegister({ year }: { year: number }) {
   const i18n = useI18n();
@@ -51,6 +75,11 @@ export function AssetRegister({ year }: { year: number }) {
   const years = yearChoices(year, new Date().getFullYear());
   const assets = list.data?.assets ?? [];
   const caption = t('assets.table.caption', { year: String(year) });
+  const canPost = useCan('ledger:post');
+  const [posting, setPosting] = useState(false);
+  const open = assetsToPost(assets);
+  const reached = todayIso() >= `${year}-12-01`;
+  const anyPosted = assets.some((asset) => asset.posted !== null);
 
   return (
     <>
@@ -76,7 +105,23 @@ export function AssetRegister({ year }: { year: number }) {
             ›
           </button>
         </div>
+        {list.data !== undefined && canPost && open.length > 0 && reached && (
+          <button type="button" className="btn btn-primary" onClick={() => setPosting(true)} data-testid="post-depreciation">
+            {t('assets.post.button', { year: String(year) })}
+          </button>
+        )}
       </div>
+      {list.data !== undefined && canPost && open.length > 0 && !reached && (
+        <p className="hint" data-testid="post-depreciation-later">
+          {t('assets.post.later', { year: String(year) })}
+        </p>
+      )}
+      {list.data !== undefined && open.length === 0 && anyPosted && (
+        <p className="hint" data-testid="post-depreciation-done">
+          {t('assets.post.allDone', { year: String(year) })}
+        </p>
+      )}
+      {posting && <PostDepreciationDialog year={year} assets={open} onClose={() => setPosting(false)} />}
       {list.isError && <ErrorNotice error={list.error} />}
       {list.isPending && (
         <p role="status" className="muted">
@@ -138,7 +183,7 @@ export function AssetRegister({ year }: { year: number }) {
                       <td className="num">{money(asset.cost, baseCurrency)}</td>
                       <td className="num">{t('assets.life.years', { years: asset.usefulLifeYears })}</td>
                       <td className="num">
-                        {money(asset.depreciation, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+                        <DepreciationCell amount={asset.depreciation} posted={asset.posted} label={t('assets.posted.link', { designation: asset.designation })} />
                       </td>
                       <td className="num">{money(asset.remainingValue, baseCurrency)}</td>
                       <td>
@@ -162,6 +207,14 @@ export function AssetRegister({ year }: { year: number }) {
                     <td />
                     <td className="num">
                       {money(list.data.totals.depreciation, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+                      {list.data.totals.posted > 0 && (
+                        <>
+                          <br />
+                          <span className={styles['planned']} data-testid="asset-totals-posted">
+                            {t('assets.totals.posted', { amount: money(list.data.totals.posted, baseCurrency) })}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td className="num">{money(list.data.totals.remainingValue, baseCurrency)}</td>
                     <td />
