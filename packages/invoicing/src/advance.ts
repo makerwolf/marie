@@ -57,6 +57,18 @@ export async function loadAdvances(context: HandlerContext, ids: readonly string
 export interface PlanProblem {
   readonly code: 'deduction_rate_not_in_lines' | 'deduction_exceeds_lines' | 'advance_has_draft_payment' | 'final_needs_advance_invoice';
   readonly message: string;
+  /** What the message is about, for a screen that words it itself: the advance invoice (number, id), the rate in basis points, amounts in minor units. */
+  readonly params: PlanProblemParams;
+}
+
+export interface PlanProblemParams {
+  readonly advanceInvoiceId?: string;
+  readonly advanceNumber?: string | null;
+  readonly rateBp?: number;
+  readonly net?: number;
+  readonly tax?: number;
+  readonly netLeft?: number;
+  readonly taxLeft?: number;
 }
 
 /** The deductions a final invoice would freeze if it were issued now. */
@@ -79,17 +91,21 @@ export async function planFinal(context: HandlerContext, final: DocumentDetail):
 
 export function planDeductions(final: Pick<DocumentDetail, 'lines' | 'grossTotal'>, advances: readonly AdvanceInfo[]): AdvancePlan {
   const problems: PlanProblem[] = [];
-  if (advances.length === 0) problems.push({ code: 'final_needs_advance_invoice', message: 'A final invoice names at least one advance invoice.' });
+  if (advances.length === 0) problems.push({ code: 'final_needs_advance_invoice', message: 'A final invoice names at least one advance invoice.', params: {} });
   for (const advance of advances) {
     if (advance.hasDraftPayment) {
-      problems.push({ code: 'advance_has_draft_payment', message: `A payment of advance invoice ${advance.document.number ?? advance.document.id} is still a draft entry; post it (journal.post) or discard it (journal.draft.discard) first.` });
+      problems.push({ code: 'advance_has_draft_payment', message: `A payment of advance invoice ${advance.document.number ?? advance.document.id} is still a draft entry; post it (journal.post) or discard it (journal.draft.discard) first.`, params: { advanceInvoiceId: advance.document.id, advanceNumber: advance.document.number } });
     }
   }
   const inputs = advances.flatMap((advance) => advance.receivedByRate.map((row) => ({ advanceDocumentId: advance.document.id, ...row })));
   const spread = spreadDeductions(final.lines, inputs);
   for (const problem of spread.problems) {
     const advance = advances.find((candidate) => candidate.document.id === problem.advanceDocumentId);
-    problems.push({ code: problem.code, message: `Advance invoice ${advance?.document.number ?? problem.advanceDocumentId}: ${problem.message}` });
+    problems.push({
+      code: problem.code,
+      message: `Advance invoice ${advance?.document.number ?? problem.advanceDocumentId}: ${problem.message}`,
+      params: { advanceInvoiceId: problem.advanceDocumentId, advanceNumber: advance?.document.number ?? null, rateBp: problem.rateBp, ...problem.amounts },
+    });
   }
   const deductedNet = spread.rows.reduce((sum, row) => sum + row.net, 0);
   const deductedTax = spread.rows.reduce((sum, row) => sum + row.tax, 0);
