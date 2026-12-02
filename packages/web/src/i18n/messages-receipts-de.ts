@@ -105,6 +105,7 @@ export const receiptsDe = {
   'extraction.problem.breakdown_differs_from_totals': 'Die Summe der Steuerzeilen stimmt nicht mit den Gesamtbeträgen überein.',
   'extraction.problem.gross_differs': 'Netto plus Steuer ergibt nicht den Bruttobetrag der Datei.',
   'extraction.problem.buyer_not_organization': 'Die UID des Empfängers in der Datei weicht von Ihrer UID ab. Prüfen Sie, ob der Beleg für Sie bestimmt ist.',
+  'extraction.specification': 'Profil laut Datei (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'Die Zeilen wurden nicht übernommen. Erfassen Sie sie von Hand.',
 
   // --- note and marks of a model run (ADR-0030)

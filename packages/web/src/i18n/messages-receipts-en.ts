@@ -106,6 +106,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.problem.breakdown_differs_from_totals': 'The sum of the tax rows does not match the totals.',
   'extraction.problem.gross_differs': 'Net plus tax does not equal the gross amount of the file.',
   'extraction.problem.buyer_not_organization': 'The buyer VAT id in the file differs from your VAT id. Check that the document is meant for you.',
+  'extraction.specification': 'Profile named by the file (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'The lines were not taken over. Enter them by hand.',
 
   // --- note and marks of a model run (ADR-0030)

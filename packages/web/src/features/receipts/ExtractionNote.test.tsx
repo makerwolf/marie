@@ -43,6 +43,14 @@ describe('ExtractionNote', () => {
     expect(list.queryByText('raw one')).not.toBeInTheDocument();
   });
 
+  it('shows BT-24 for CII and UBL, not for ebInterface (its version is in the format name)', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={run} />);
+    expect(screen.getByTestId('extraction-specification')).toHaveTextContent('Profil laut Datei (BT-24): urn:cen.eu:en16931:2017');
+    unmount();
+    renderIn(<ExtractionNote extraction={{ ...run, syntax: 'ebinterface', specification: '6p1' }} />);
+    expect(screen.queryByTestId('extraction-specification')).not.toBeInTheDocument();
+  });
+
   it('says in both languages that the buyer VAT id differs', () => {
     const problems = [{ code: 'buyer_not_organization', message: 'raw' }];
     const { unmount } = renderIn(<ExtractionNote extraction={{ ...run, problems }} />);

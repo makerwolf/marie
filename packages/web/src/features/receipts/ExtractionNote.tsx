@@ -80,6 +80,9 @@ export function ExtractionNote({
   return (
     <Alert kind="info" title={t('extraction.title')} live={false}>
       <span data-testid="extraction-from">{t(extraction.container === 'pdf' ? 'extraction.from.pdf' : 'extraction.from.xml', { syntax })}</span>
+      {extraction.syntax !== 'ebinterface' && extraction.specification !== null && (
+        <span data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</span>
+      )}
       <ProblemList problems={extraction.problems} />
     </Alert>
   );
