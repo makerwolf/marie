@@ -605,7 +605,7 @@ const toEpisode = (row: EpisodeRow): ReopenEpisode => ({
 
 /** The actor with the person's name, when it is known. */
 const named = (actor: ActorRef, names: ReadonlyMap<string, string>): ActorRef => {
-  const name = actor.type === 'user' ? names.get(actor.id) : undefined;
+  const name = names.get(`${actor.type}:${actor.id}`);
   return name === undefined ? actor : { ...actor, name };
 };
 
@@ -931,12 +931,29 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
-  /** The display names of persons, for showing who did something (an agent has no person's name here). */
+  /**
+   * The names for showing who did something, keyed `type:id`: a person's display name, and for an agent (whose actor id is the
+   * OAuth client id) the client name of its grant in this organization (the newest grant, if the client has several).
+   */
   async #userNames(actors: readonly (ActorRef | null)[]): Promise<ReadonlyMap<string, string>> {
-    const ids = [...new Set(actors.filter((actor): actor is ActorRef => actor !== null && actor.type === 'user').map((actor) => actor.id))];
-    if (ids.length === 0) return new Map();
-    const rows = (await sql<{ id: string; display_name: string }>`SELECT id::text AS id, display_name FROM app_user WHERE id::text = ANY(${sql.val(ids)}::text[])`.execute(this.#db)).rows;
-    return new Map(rows.map((row) => [row.id, row.display_name]));
+    const present = actors.filter((actor): actor is ActorRef => actor !== null);
+    const names = new Map<string, string>();
+    const userIds = [...new Set(present.filter((actor) => actor.type === 'user').map((actor) => actor.id))];
+    if (userIds.length > 0) {
+      const rows = (await sql<{ id: string; display_name: string }>`SELECT id::text AS id, display_name FROM app_user WHERE id::text = ANY(${sql.val(userIds)}::text[])`.execute(this.#db)).rows;
+      for (const row of rows) names.set(`user:${row.id}`, row.display_name);
+    }
+    const clientIds = [...new Set(present.filter((actor) => actor.type === 'agent').map((actor) => actor.id))];
+    if (clientIds.length > 0) {
+      const rows = (
+        await sql<{ client_id: string; client_name: string }>`
+          SELECT DISTINCT ON (client_id) client_id, client_name FROM agent_grant
+          WHERE organization_id = ${this.#organizationId} AND client_id = ANY(${sql.val(clientIds)}::text[])
+          ORDER BY client_id, created_at DESC`.execute(this.#db)
+      ).rows;
+      for (const row of rows) names.set(`agent:${row.client_id}`, row.client_name);
+    }
+    return names;
   }
 
   async policyHistory(limit: number): Promise<readonly PolicyChange[]> {

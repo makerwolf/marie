@@ -156,6 +156,21 @@ describe('the revision list, who', () => {
   });
 });
 
+describe('the revision list, an agent', () => {
+  it('shows the client name of an agent, and "ein Agent" only without one', async () => {
+    const revisions = [
+      REVISION({ revision: 1, isCurrent: false, issuedBy: { type: 'agent', id: 'client-1', name: 'Claude Code' }, supersededAt: '2026-11-26T12:00:00.000Z', supersededBy: { type: 'agent', id: 'client-2' }, supersededByRevision: 2 }),
+      REVISION({ revision: 2, isCurrent: true, pdfFileId: 'file-2' }),
+    ];
+    mockApi(routes(DETAIL({ document: DOC({ revision: 2 }), revisions })));
+    renderApp('/invoices/inv-1');
+    const table = await screen.findByTestId('revisions');
+    const first = within(table).getByText('1', { selector: 'th' }).closest('tr') as HTMLElement;
+    expect(first).toHaveTextContent('Agent Claude Code');
+    expect(first).toHaveTextContent('ein Agent');
+  });
+});
+
 describe('the policy setting', () => {
   const policyRoutes = (current: string, history: unknown[] = []) =>
     signedInRoutes({
