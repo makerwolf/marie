@@ -30,6 +30,7 @@ export function parseSignedAmount(text: string): number | undefined {
 }
 
 type Outcome = 'set' | 'changed' | 'removed' | 'unchanged';
+type VatOutcome = Outcome | 'nothing';
 interface Result {
   readonly name: string;
   readonly outcome: Outcome;
@@ -130,7 +131,7 @@ function TargetCard({ target, overview, canWrite, onDone, onFailed }: { target: 
 
 interface VatResult {
   readonly period: string;
-  readonly outcome: Outcome;
+  readonly outcome: VatOutcome;
   readonly amount: number;
 }
 
@@ -143,9 +144,10 @@ export function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
   return { kind: period.kind, year, number: period.kind === 'month' ? month : Math.floor((month - 1) / 3) + 1 };
 }
 
-function vatOutcomeOf(before: number | null, answer: CommandOutput<'opening.set_vat_carry_over'>): Outcome {
+function vatOutcomeOf(before: number | null, answer: CommandOutput<'opening.set_vat_carry_over'>): VatOutcome {
   if (!answer.changed) return 'unchanged';
-  if (answer.period.openingAmount === null) return 'removed';
+  // 0 is a stated "nothing open": new when the period had no statement yet, a removal when there was an amount.
+  if (answer.period.openingAmount === 0) return before === null ? 'nothing' : 'removed';
   return before === null ? 'set' : 'changed';
 }
 
@@ -215,7 +217,7 @@ function VatPeriodCard({ period, currency, canWrite, onDone, onFailed }: { perio
       </div>
       <dl className={styles['facts']}>
         <dt>{t('opening.vat.amount.current')}</dt>
-        <dd data-testid="opening-vat-amount">{period.openingAmount === null ? t('opening.amount.none') : money(period.openingAmount, currency)}</dd>
+        <dd data-testid="opening-vat-amount">{period.openingAmount === null ? t('opening.amount.none') : period.openingAmount === 0 ? t('opening.vat.amount.nothing') : money(period.openingAmount, currency)}</dd>
       </dl>
       {canWrite && <VatPeriodForm key={`${period.entryId}:${period.openingAmount}`} period={period} label={label} currency={currency} onDone={onDone} onFailed={onFailed} />}
     </li>

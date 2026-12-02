@@ -82,8 +82,8 @@ function Row({ row, name }: { row: PeriodRow; name: string }) {
 const HINT_NAMES = 3;
 
 /**
- * Quiet hint: a period before the carry-over date that was filed in the old system (ADR-0027 section 3) and has no carried-over amount yet.
- * Uses `opening.overview`; a failed or pending request shows nothing. 0 and "none" cannot be told apart there, as the amount 0 is never stored.
+ * Quiet hint: a period before the carry-over date that was filed in the old system (ADR-0027 section 3) and has neither a carried-over amount nor "nothing open" yet.
+ * Uses `opening.overview`; a failed or pending request shows nothing. `openingAmount` null = nothing stated yet; 0 = stated as nothing open, so it is not missing.
  */
 function CarryOverHint() {
   const i18n = useI18n();

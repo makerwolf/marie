@@ -160,7 +160,7 @@ describe('VAT of the old time in the settings', () => {
         'POST /api/commands/opening.set_vat_carry_over': (call) => {
           const amount = call.body.amount as number;
           const from = call.body.period.kind === 'quarter' ? `${call.body.period.year}-${String((call.body.period.quarter - 1) * 3 + 1).padStart(2, '0')}-01` : `${call.body.period.year}-${String(call.body.period.month).padStart(2, '0')}-01`;
-          const row = vatRow({ period: { kind: call.body.period.kind, from, to: from }, openingAmount: amount === 0 ? null : amount });
+          const row = vatRow({ period: { kind: call.body.period.kind, from, to: from }, openingAmount: amount });
           rows = [...rows.filter((r) => r.period.from !== from || r.period.kind !== row.period.kind), row].filter((r) => r.openingAmount !== null || r.filedElsewhere !== null || r.period.kind === 'quarter');
           return ok({ period: row, changed: true, entry: null, reversedEntryId: null });
         },
@@ -205,6 +205,30 @@ describe('VAT of the old time in the settings', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(2));
     expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[1]?.body).toEqual({ period: { kind: 'quarter', year: 2025, quarter: 3 }, amount: 200_000, expectedEntryId: null });
     expect(await screen.findByText(/Umsatzsteuer für 3\. Quartal 2025 übertragen/u)).toBeInTheDocument();
+  });
+
+  it('lets a period without a statement be stated as nothing open, and shows it so', async () => {
+    let rows = [vatRow({ filedElsewhere: { filingId: 'f-1', note: null } }), vatRow({ period: { kind: 'month', from: '2025-11-01', to: '2025-11-30' }, openingAmount: 0 })];
+    const api = mockApi(
+      routes(() => ({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: rows }), {
+        'POST /api/commands/opening.set_vat_carry_over': () => {
+          rows = [vatRow({ openingAmount: 0, filedElsewhere: { filingId: 'f-1', note: null } }), rows[1] as Record<string, any>];
+          return ok({ period: rows[0], changed: true, entry: null, reversedEntryId: null });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/opening-balances');
+    const list = await screen.findAllByTestId('opening-vat-row');
+    expect(within(list[0] as HTMLElement).getByTestId('opening-vat-amount')).toHaveTextContent('nicht gesetzt');
+    expect(within(list[1] as HTMLElement).getByTestId('opening-vat-amount')).toHaveTextContent('nichts offen');
+    const field = within(list[0] as HTMLElement).getByLabelText('Betrag der eingereichten Erklärung für Dezember 2025');
+    await user.type(field, '0');
+    await user.click(within(list[0] as HTMLElement).getByRole('button', { name: /speichern/iu }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/opening.set_vat_carry_over')[0]?.body).toEqual({ period: { kind: 'month', year: 2025, month: 12 }, amount: 0, expectedEntryId: null });
+    expect(await screen.findByTestId('opening-vat-result')).toHaveTextContent('nichts offen');
+    await waitFor(() => expect(within(screen.getAllByTestId('opening-vat-row')[0] as HTMLElement).getByTestId('opening-vat-amount')).toHaveTextContent('nichts offen'));
   });
 
   it('names a refusal in German', async () => {

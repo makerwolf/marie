@@ -63,7 +63,7 @@ function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'accoun
 const OVERVIEW = (carryOverDate: string | null, vatPeriods: unknown[]) => ({ carryOverDate, currency: 'EUR', cash: null, bankAccounts: [], vatPeriods });
 const OLD = (month: number, openingAmount: number | null, filed = true) => ({
   period: { kind: 'month', from: `2025-${String(month).padStart(2, '0')}-01`, to: `2025-${String(month).padStart(2, '0')}-28` },
-  openingAmount, entryId: openingAmount === null ? null : `e-${month}`, filedElsewhere: filed ? { filingId: `f-${month}`, note: null } : null,
+  openingAmount, entryId: openingAmount === null || openingAmount === 0 ? null : `e-${month}`, filedElsewhere: filed ? { filingId: `f-${month}`, note: null } : null,
 });
 
 describe('VAT overview: carry-over hint', () => {
@@ -74,6 +74,14 @@ describe('VAT overview: carry-over hint', () => {
     expect(hint).toHaveTextContent(/November 2025/u);
     expect(hint).not.toHaveTextContent(/Dezember 2025/u);
     expect(within(hint).getByRole('link')).toHaveAttribute('href', '/settings/opening-balances');
+  });
+
+  it('is gone when the only filed-elsewhere period was stated as nothing open (0)', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW('2026-01-01', [OLD(12, 0)])) }));
+    renderApp('/vat?year=2026');
+    await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('vat-carry-over-hint')).not.toBeInTheDocument();
   });
 
   it('gives the number when many periods are missing', async () => {
