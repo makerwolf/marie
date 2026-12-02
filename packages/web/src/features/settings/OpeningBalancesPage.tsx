@@ -135,7 +135,7 @@ interface VatResult {
 }
 
 /** The period of a row as the VAT screens name it: the quarter is counted from the first day. */
-function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
+export function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
   const year = Number(period.from.slice(0, 4));
   const month = Number(period.from.slice(5, 7));
   return { kind: period.kind, year, number: period.kind === 'month' ? month : Math.floor((month - 1) / 3) + 1 };
