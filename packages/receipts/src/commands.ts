@@ -770,6 +770,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
               net: minorUnits,
               tax: minorUnits,
               rateBp: z.int().min(0).max(100_000).nullable(),
+              /** The old system marked the position as an asset: kept, so that asset.take_over_candidates can propose it. */
+              isAsset: z.boolean().optional(),
             }),
           )
           .max(200),
@@ -815,7 +817,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           taxTotal: input.taxTotal,
           grossTotal: input.grossTotal,
           paymentHints: input.paymentHints,
-          lines: input.lines,
+          lines: input.lines.map(({ isAsset, ...line }) => ({ ...line, importedAsset: isAsset === true })),
           ...(file !== undefined && { file }),
         });
         await imports.addReference({

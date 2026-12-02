@@ -66,6 +66,8 @@ export interface PlannedReceiptLine {
   readonly net: number;
   readonly tax: number;
   readonly rateBp: number;
+  /** The old system marked the position as an asset (`isAsset`); kept on the receipt line for the proposals of ADR-0028 slice 4. */
+  readonly asset: boolean;
 }
 
 export interface PlannedReceipt {
@@ -1299,6 +1301,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       net: position.amounts.net,
       tax: position.amounts.tax,
       rateBp: position.rateBp,
+      asset: position.asset,
     }));
     const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
     if (built.truncated) problems.add('field_truncated', 'voucher');

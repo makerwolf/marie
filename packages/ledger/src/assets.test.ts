@@ -1,7 +1,7 @@
 import type { AssetRules } from '@marie/country-api';
 import { describe, expect, it } from 'vitest';
 import { LedgerError } from './repository.js';
-import { assetPlan, checkAssetChoice, depreciationPlan, disposalYearDepreciation, fullFirstYear, planAt } from './assets.js';
+import { assetPlan, checkAssetChoice, computedRemainingValue, depreciationPlan, disposalYearDepreciation, fullFirstYear, planAt, planOf, remainingLifeYears, takenOverPlan, takenOverYearlyAmounts } from './assets.js';
 
 const halfYear = { fullYearUpToMonth: 6, fullYearUpToDay: 30 };
 const rules = { halfYear };
@@ -145,5 +145,54 @@ describe('checkAssetChoice', () => {
     expect(() => checkAssetChoice(asset, choice('XX:car', 7), 'Line 2')).toThrow(expect.objectContaining({ code: 'asset_life_too_short' }));
     expect(() => checkAssetChoice(asset, choice('XX:boat', 7), 'Line 2')).toThrow(expect.objectContaining({ code: 'unknown_asset_class' }));
     expect(() => checkAssetChoice(asset, choice('XX:car', 7), 'Line 2')).toThrow(LedgerError);
+  });
+});
+
+describe('takenOverPlan (ADR-0027 section 4, ADR-0028 slice 4)', () => {
+  const rows = (plan: ReadonlyArray<{ year: number; amount: number; remainingValue: number }>) => plan.map((year) => [year.year, year.amount, year.remainingValue]);
+
+  it('derives the remaining life from the own plan of the cost, from the carry-over year on, and spreads the value over it', () => {
+    const asset = { cost: 3_000_00, inServiceDate: '2024-03-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 1_800_00 } };
+    expect(remainingLifeYears(asset, rules)).toEqual([2026, 2027, 2028].map((year) => ({ year, halfYears: 2 })));
+    expect(rows(takenOverPlan(asset, rules))).toEqual([[2026, 600_00, 1_200_00], [2027, 600_00, 600_00], [2028, 600_00, 0]]);
+    expect(computedRemainingValue(asset, rules)).toBe(1_800_00);
+  });
+
+  it('counts the half years of an asset that started late: a half year gets half of a yearly amount, the last year takes the rest', () => {
+    // in service 1 September 2024: the own plan has half, four full years, half (2024 to 2029)
+    const asset = { cost: 3_000_00, inServiceDate: '2024-09-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 1_500_00 } };
+    expect(remainingLifeYears(asset, rules).map((year) => year.halfYears)).toEqual([2, 2, 2, 1]);
+    const plan = takenOverPlan(asset, rules);
+    expect(rows(plan)).toEqual([[2026, 428_57, 1_071_43], [2027, 428_57, 642_86], [2028, 428_57, 214_29], [2029, 214_29, 0]]);
+    expect(sum(plan)).toBe(1_500_00);
+    expect(computedRemainingValue(asset, rules)).toBe(3_000_00 - 300_00 - 600_00);
+  });
+
+  it('lets the typed remaining life override the derived one (full years, then a half year)', () => {
+    const asset = { cost: 3_000_00, inServiceDate: '2024-03-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 1_000_00, remainingLifeHalfYears: 5 } };
+    expect(rows(takenOverPlan(asset, rules))).toEqual([[2026, 400_00, 600_00], [2027, 400_00, 200_00], [2028, 200_00, 0]]);
+  });
+
+  it('has no plan for a remaining value of 0 (fully depreciated, still used) and none where nothing of the own plan is left and nothing was typed', () => {
+    const zero = { cost: 3_000_00, inServiceDate: '2024-03-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 0 } };
+    expect(takenOverPlan(zero, rules)).toEqual([]);
+    const over = { cost: 3_000_00, inServiceDate: '2016-03-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 500_00 } };
+    expect(remainingLifeYears(over, rules)).toEqual([]);
+    expect(takenOverPlan(over, rules)).toEqual([]);
+    expect(rows(takenOverPlan({ ...over, carriedOver: { ...over.carriedOver, remainingLifeHalfYears: 2 } }, rules))).toEqual([[2026, 500_00, 0]]);
+  });
+
+  it('starts nothing before the carry-over year and is what planOf and assetPlan return for a taken-over asset', () => {
+    const asset = { cost: 3_000_00, inServiceDate: '2024-03-01', usefulLifeYears: 5, carriedOver: { on: '2026-01-01', value: 1_800_00 } };
+    expect(planOf(asset, rules)[0]?.year).toBe(2026);
+    expect(planOf({ cost: asset.cost, inServiceDate: asset.inServiceDate, usefulLifeYears: 5 }, rules)[0]?.year).toBe(2024);
+    expect(planAt(planOf(asset, rules), 1_800_00, 2025).remainingValue).toBe(1_800_00);
+    expect(planAt(planOf(asset, rules), 1_800_00, 2030).remainingValue).toBe(0);
+    // disposed on 1 September 2027: the disposal year takes a full yearly amount of the remaining plan (from 1 July), nothing is left
+    const disposed = assetPlan({ ...asset, disposal: { date: '2027-09-01' } }, rules);
+    expect(rows(disposed)).toEqual([[2026, 600_00, 1_200_00], [2027, 600_00, 0]]);
+    expect(takenOverYearlyAmounts(asset, rules)).toEqual({ full: 600_00, half: 300_00 });
+    // disposed on 1 March 2027: half a yearly amount of the remaining plan
+    expect(rows(assetPlan({ ...asset, disposal: { date: '2027-03-01' } }, rules))).toEqual([[2026, 600_00, 1_200_00], [2027, 300_00, 0]]);
   });
 });

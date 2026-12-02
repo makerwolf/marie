@@ -227,7 +227,14 @@ export type LedgerErrorCode =
   | 'disposal_before_in_service'
   | 'disposal_proceeds_invalid'
   | 'depreciation_after_disposal'
-  | 'disposal_account_missing';
+  | 'disposal_account_missing'
+  | 'take_over_date_invalid'
+  | 'remaining_value_invalid'
+  | 'remaining_life_missing'
+  | 'asset_not_taken_over'
+  | 'candidate_not_found'
+  | 'candidate_taken_over'
+  | 'candidate_dismissed';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

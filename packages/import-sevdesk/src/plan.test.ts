@@ -446,6 +446,8 @@ describe('the rules one by one', () => {
     expect(plan.receipts).toHaveLength(1);
     expect(count(plan, 'voucher_recurring', 'voucher')).toBe(1);
     expect(count(plan, 'position_asset', 'position')).toBe(1);
+    // the flag stays on the receipt line, for the proposals of taken-over assets (ADR-0028 slice 4)
+    expect(plan.receipts[0]?.lines.map((line) => line.asset)).toEqual([true]);
   });
 
   it('leaves a voucher without a file when the file cannot be used, with the reason', () => {

@@ -1,7 +1,7 @@
 /**
- * The asset register (ADR-0028), slices 1 to 3: the record of a capitalised purchase, the pure depreciation plan, the register as a
- * query, `asset.post_depreciation` (one entry per asset and year) and the disposal (`asset.dispose`, `asset.undo_disposal`). Nothing is
- * taken over (slice 4); the record has the columns for it.
+ * The asset register (ADR-0028), slices 1 to 4: the record of a capitalised purchase, the pure depreciation plan, the register as a
+ * query, `asset.post_depreciation` (one entry per asset and year), the disposal (`asset.dispose`, `asset.undo_disposal`) and the assets
+ * taken over from the old system (`asset.take_over`, `asset.remove_taken_over`, the proposals of the import).
  *
  * A `fixed_asset` is made when a receipt line that carries an asset choice is booked (`receipt.book`, a bank match of the
  * receipt): it follows the entry that holds the cost, exactly as the receipt itself does. `draft` while that entry is a draft,
@@ -20,6 +20,7 @@ import type { AssetClassRule, AssetRules, HalfYearRule } from '@marie/country-ap
 import { z } from 'zod';
 import { LEDGER_STORE, LedgerError, type Account } from './repository.js';
 import { ensureSystemAccount, ensureTemplateCategory } from './system-account.js';
+import { carryOverDateOf } from './opening.js';
 import { organizationOf } from './tax-profile.js';
 
 export const ASSET_STATES = ['draft', 'active', 'void'] as const;
@@ -80,9 +81,52 @@ export interface FixedAsset {
   readonly state: AssetState;
   /** Slice 3: set by `asset.dispose`, cleared by `asset.undo_disposal`. */
   readonly disposal: AssetDisposal | null;
-  /** Slice 4: the carry-over date and the remaining value taken over on it. */
-  readonly carriedOver: { readonly on: string; readonly value: number } | null;
+  /** Slice 4: the carry-over date and the remaining value taken over on it (as filed), and the remaining life the person typed, in half years (null: derived). */
+  readonly carriedOver: { readonly on: string; readonly value: number; readonly remainingLifeHalfYears: number | null } | null;
+  /** Slice 4: the proposal of the import this asset was made from. */
+  readonly importCandidateKey: string | null;
   readonly createdAt: string;
+}
+
+/** An asset of the old system, entered with its remaining value on the carry-over date (ADR-0027 section 4). */
+export interface NewTakenOverAsset {
+  /** Made by the caller, so that the opening entry can point at the asset before it exists. */
+  readonly id: string;
+  readonly designation: string;
+  readonly assetClass: string;
+  readonly supplierName: string | null;
+  readonly supplierAddress: string | null;
+  readonly acquisitionDate: string;
+  readonly inServiceDate: string;
+  readonly cost: number;
+  readonly usefulLifeYears: number;
+  readonly receiptId: string | null;
+  readonly carriedOverOn: string;
+  readonly carriedOverValue: number;
+  readonly remainingLifeHalfYears: number | null;
+  readonly importCandidateKey: string | null;
+  /** The opening entry (a draft or posted); null when the remaining value is 0. */
+  readonly journalEntryId: string | null;
+}
+
+/** An asset position of a voucher the old system marked as an asset (ADR-0028 slice 4): a proposal for taking over. */
+export interface AssetCandidateRow {
+  readonly key: string;
+  readonly receiptId: string;
+  readonly position: number;
+  readonly description: string;
+  /** Net amount of the position as the old system booked it, in the currency of the receipt. */
+  readonly net: number;
+  readonly currency: string | null;
+  readonly date: string | null;
+  readonly supplierName: string | null;
+  readonly documentNumber: string | null;
+}
+
+/** The supplier of an asset by a contact of the organization. */
+export interface AssetSupplier {
+  readonly name: string;
+  readonly address: string | null;
 }
 
 export interface NewFixedAsset {
@@ -126,6 +170,18 @@ export interface AssetRepository {
   setDisposal(id: string, disposal: AssetDisposal): Promise<FixedAsset>;
   /** Clears the disposal (asset.undo_disposal). */
   clearDisposal(id: string): Promise<FixedAsset>;
+  /** Slice 4: makes an asset taken over from the old system; `active` where its remaining value is 0 (no entry), else the state follows the entry. */
+  createTakenOver(input: NewTakenOverAsset): Promise<FixedAsset>;
+  /** Slice 4: voids a taken-over asset without an entry (remaining value 0); one with an entry is voided by reversing the entry. */
+  voidWithoutEntry(id: string): Promise<FixedAsset>;
+  /** Slice 4: name and address of a contact, for the supplier of a taken-over asset. */
+  supplierOfContact(contactId: string): Promise<AssetSupplier | undefined>;
+  /** Slice 4: the positions the old system marked as assets, of the receipts imported as booked; oldest first. */
+  candidates(): Promise<readonly AssetCandidateRow[]>;
+  /** Slice 4: the keys of the proposals a person dismissed. */
+  dismissedCandidates(): Promise<ReadonlySet<string>>;
+  dismissCandidate(key: string): Promise<void>;
+  undismissCandidate(key: string): Promise<void>;
 }
 
 /** An empty register for tests that do not look at assets. */
@@ -147,6 +203,27 @@ export class InMemoryAssetRepository implements AssetRepository {
   }
   clearDisposal(): Promise<FixedAsset> {
     return Promise.reject(new Error('InMemoryAssetRepository does not dispose of assets.'));
+  }
+  createTakenOver(): Promise<FixedAsset> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not take over assets.'));
+  }
+  voidWithoutEntry(): Promise<FixedAsset> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not take over assets.'));
+  }
+  supplierOfContact(): Promise<AssetSupplier | undefined> {
+    return Promise.resolve(undefined);
+  }
+  candidates(): Promise<readonly AssetCandidateRow[]> {
+    return Promise.resolve([]);
+  }
+  dismissedCandidates(): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set());
+  }
+  dismissCandidate(): Promise<void> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not take over assets.'));
+  }
+  undismissCandidate(): Promise<void> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not take over assets.'));
   }
 }
 
@@ -206,6 +283,94 @@ export function depreciationPlan(asset: PlanInput, rules: { readonly halfYear: P
   return years;
 }
 
+type HalfYearData = { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> };
+
+/** What a taken-over asset adds to the plan input (ADR-0027 section 4, ADR-0028 slice 4). */
+export interface CarriedOverInput {
+  /** The carry-over date: nothing is depreciated before its year. */
+  readonly on: string;
+  /** The remaining value on that date as filed in the old system. */
+  readonly value: number;
+  /** The remaining life typed by the person, in half years; null or absent: MARIE derives it. */
+  readonly remainingLifeHalfYears?: number | null | undefined;
+}
+
+export type TakenOverPlanInput = PlanInput & { readonly carriedOver: CarriedOverInput };
+
+/** One year of the remaining life: how many half years it counts (2: a full year, 1: a half year). */
+export interface RemainingLifeYear {
+  readonly year: number;
+  readonly halfYears: number;
+}
+
+/**
+ * The years that MARIE's own plan of the original cost still has from the carry-over year on, each as a full year (2 half years) or a
+ * half year (1): with the half-year rule the first and the last year of a plan that starts late are half years. Pure.
+ */
+export function ownRemainingYears(asset: PlanInput, carryOverYear: number, rules: HalfYearData): readonly RemainingLifeYear[] {
+  const plan = depreciationPlan(asset, rules);
+  const full = fullFirstYear(asset.inServiceDate, rules.halfYear);
+  return plan
+    .map((row, index) => ({ year: row.year, halfYears: !full && (index === 0 || index === plan.length - 1) ? 1 : 2 }))
+    .filter((row) => row.year >= carryOverYear);
+}
+
+/**
+ * The remaining life of a taken-over asset as a list of years from the carry-over year on: the typed remaining life (full years, then
+ * a half year if the number of half years is odd), else the years MARIE's own plan of the original cost still has. Empty when there
+ * is none (the own plan ended before the carry-over year and nothing was typed). Pure.
+ */
+export function remainingLifeYears(asset: TakenOverPlanInput, rules: HalfYearData): readonly RemainingLifeYear[] {
+  const first = Number(asset.carriedOver.on.slice(0, 4));
+  const typed = asset.carriedOver.remainingLifeHalfYears;
+  if (typed === null || typed === undefined) return ownRemainingYears(asset, first, rules);
+  const years: RemainingLifeYear[] = [];
+  for (let left = typed, index = 0; left > 0; left -= 2, index += 1) years.push({ year: first + index, halfYears: Math.min(2, left) });
+  return years;
+}
+
+/** The remaining value MARIE's own plan of the original cost gives at the carry-over date (the end of the year before it): shown beside the typed one. Pure. */
+export function computedRemainingValue(asset: PlanInput & { readonly carriedOver: { readonly on: string } }, rules: HalfYearData): number {
+  return planAt(depreciationPlan(asset, rules), asset.cost, Number(asset.carriedOver.on.slice(0, 4)) - 1).remainingValue;
+}
+
+/**
+ * The plan of a taken-over asset, pure: nothing before the carry-over year; the remaining value is spread straight-line over the
+ * remaining life by its weights (a half year gets half of a yearly amount), in cents; the last year takes the rest. A remaining value of 0 has
+ * no plan.
+ */
+export function takenOverPlan(asset: TakenOverPlanInput, rules: HalfYearData): readonly DepreciationYear[] {
+  const value = asset.carriedOver.value;
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('The remaining value must be a non-negative integer in minor units.');
+  const years = remainingLifeYears(asset, rules);
+  const total = years.reduce((sum, year) => sum + year.halfYears, 0);
+  if (value === 0 || total === 0) return [];
+  const plan: DepreciationYear[] = [];
+  let remaining = value;
+  for (const [index, year] of years.entries()) {
+    const amount = index === years.length - 1 ? remaining : Math.min(roundDiv(value * year.halfYears, total), remaining);
+    remaining -= amount;
+    plan.push({ year: year.year, amount, remainingValue: remaining });
+  }
+  return plan;
+}
+
+/** The full and the half yearly amount of a taken-over asset (for the disposal year); 0 where it has no remaining life. */
+export function takenOverYearlyAmounts(asset: TakenOverPlanInput, rules: HalfYearData): { readonly full: number; readonly half: number } {
+  const total = remainingLifeYears(asset, rules).reduce((sum, year) => sum + year.halfYears, 0);
+  return total === 0 ? { full: 0, half: 0 } : { full: roundDiv(2 * asset.carriedOver.value, total), half: roundDiv(asset.carriedOver.value, total) };
+}
+
+/** The plan of an asset by its own rule: the plan of the cost, or, for a taken-over asset, the plan of the remaining value. */
+export function planOf(asset: PlanInput & { readonly carriedOver?: CarriedOverInput | null | undefined }, rules: HalfYearData): readonly DepreciationYear[] {
+  return asset.carriedOver === null || asset.carriedOver === undefined ? depreciationPlan(asset, rules) : takenOverPlan({ ...asset, carriedOver: asset.carriedOver }, rules);
+}
+
+/** What the asset is worth on the books before its plan starts: the cost, or the remaining value taken over. */
+export function startingValue(asset: { readonly cost: number; readonly carriedOver?: { readonly value: number } | null | undefined }): number {
+  return asset.carriedOver?.value ?? asset.cost;
+}
+
 /** The depreciation of one year and the remaining value at the end of it, from a plan; an asset not yet in use has its whole cost left. */
 export function planAt(plan: readonly DepreciationYear[], cost: number, year: number): { readonly depreciation: number; readonly remainingValue: number } {
   const row = plan.find((candidate) => candidate.year === year);
@@ -230,6 +395,8 @@ export function disposalYearDepreciation(
   disposalDate: string,
   remaining: number,
   rules: { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> },
+  /** The yearly amounts of a taken-over asset (`takenOverYearlyAmounts`); absent: from the cost and the useful life. */
+  amounts?: { readonly full: number; readonly half: number },
 ): number {
   if (disposalDate < asset.inServiceDate || remaining <= 0) return 0;
   const sameYear = asset.inServiceDate.slice(0, 4) === disposalDate.slice(0, 4);
@@ -242,7 +409,7 @@ export function disposalYearDepreciation(
   } else {
     full = !fullFirstYear(disposalDate, rules.halfYear);
   }
-  const amount = full ? roundDiv(asset.cost, asset.usefulLifeYears) : roundDiv(asset.cost, 2 * asset.usefulLifeYears);
+  const amount = amounts !== undefined ? (full ? amounts.full : amounts.half) : full ? roundDiv(asset.cost, asset.usefulLifeYears) : roundDiv(asset.cost, 2 * asset.usefulLifeYears);
   return Math.min(amount, remaining);
 }
 
@@ -251,15 +418,16 @@ export function disposalYearDepreciation(
  * whose amount is the depreciation of that year (`disposalYearDepreciation`, from what the plan leaves before it) and which leaves nothing.
  */
 export function assetPlan(
-  asset: PlanInput & { readonly disposal?: { readonly date: string } | null | undefined },
+  asset: PlanInput & { readonly disposal?: { readonly date: string } | null | undefined; readonly carriedOver?: CarriedOverInput | null | undefined },
   rules: { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> },
 ): readonly DepreciationYear[] {
-  const plan = depreciationPlan(asset, rules);
+  const plan = planOf(asset, rules);
   if (asset.disposal === null || asset.disposal === undefined) return plan;
   const year = Number(asset.disposal.date.slice(0, 4));
   const before = plan.filter((row) => row.year < year);
-  const remaining = before.at(-1)?.remainingValue ?? asset.cost;
-  return [...before, { year, amount: disposalYearDepreciation(asset, asset.disposal.date, remaining, rules), remainingValue: 0 }];
+  const remaining = before.at(-1)?.remainingValue ?? startingValue(asset);
+  const amounts = asset.carriedOver === null || asset.carriedOver === undefined ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
+  return [...before, { year, amount: disposalYearDepreciation(asset, asset.disposal.date, remaining, rules, amounts), remainingValue: 0 }];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -319,7 +487,7 @@ export async function depreciationDue(context: HandlerContext, rules: AssetRules
   for (const asset of assets) {
     // a disposed asset is depreciated by its disposal (the disposal year) and not at all after it
     if (asset.disposal !== null && yearOfDate(asset.disposal.date) <= year) continue;
-    const amount = depreciationPlan(asset, rules).find((row) => row.year === year)?.amount ?? 0;
+    const amount = planOf(asset, rules).find((row) => row.year === year)?.amount ?? 0;
     if (amount > 0) due.push({ asset, planned: amount, posted: postedIn(inForce, asset.id, year) });
   }
   return due;
@@ -408,6 +576,9 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   if (input.date < asset.inServiceDate) {
     throw new LedgerError('disposal_before_in_service', `The asset was put into service on ${asset.inServiceDate}; it cannot be disposed of on ${input.date}.`);
   }
+  if (asset.carriedOver !== null && input.date < asset.carriedOver.on) {
+    throw new LedgerError('disposal_before_in_service', `The asset was taken over on ${asset.carriedOver.on}; a disposal before that day belongs to the books of the old system, not on ${input.date}.`);
+  }
   const year = yearOfDate(input.date);
   await checkYearOpen(context, year);
   const own = (await repository.depreciationInForce()).filter((entry) => entry.assetId === asset.id);
@@ -417,13 +588,127 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   }
   // an earlier open year whose depreciation is not posted would be counted twice (in the book value and when it is posted later)
   const closedYears = new Set((await context.tx.get(LEDGER_STORE).listFiscalYears()).filter((entry) => entry.status === 'closed').map((entry) => entry.year));
-  const missing = depreciationPlan(asset, rules).filter((row) => row.year < year && row.amount > 0 && !closedYears.has(row.year) && postedIn(own, asset.id, row.year) === null);
+  const missing = planOf(asset, rules).filter((row) => row.year < year && row.amount > 0 && !closedYears.has(row.year) && postedIn(own, asset.id, row.year) === null);
   if (missing.length > 0) {
     throw new LedgerError('depreciation_missing', `The depreciation of ${missing.map((row) => row.year).join(', ')} is not posted for the asset "${asset.designation}"; post it first (asset.post_depreciation).`);
   }
-  const bookBefore = asset.cost - own.reduce((sum, entry) => sum + entry.amount, 0);
-  const depreciation = postedIn(own, asset.id, year) !== null ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules);
+  const bookBefore = startingValue(asset) - own.reduce((sum, entry) => sum + entry.amount, 0);
+  const amounts = asset.carriedOver === null ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
+  const depreciation = postedIn(own, asset.id, year) !== null ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);
   return { asset, year, depreciation, bookValue: Math.max(0, bookBefore - depreciation) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Assets taken over from the old system (ADR-0027 section 4)
+
+export interface TakeOverInput {
+  readonly designation: string;
+  readonly assetClass: string;
+  readonly supplierContactId?: string | undefined;
+  readonly supplierName?: string | undefined;
+  readonly supplierAddress?: string | undefined;
+  readonly acquisitionDate: string;
+  readonly inServiceDate: string;
+  readonly cost: number;
+  readonly usefulLifeYears: number;
+  readonly remainingValue: number;
+  readonly receiptId?: string | undefined;
+  readonly remainingLifeYears?: number | undefined;
+  readonly candidateKey?: string | undefined;
+}
+
+export interface TakeOverPlan {
+  readonly carryOverDate: string;
+  readonly remainingLifeHalfYears: number | null;
+  /** The remaining life the plan uses, in half years. */
+  readonly planHalfYears: number;
+  readonly computedValue: number;
+  readonly plan: readonly DepreciationYear[];
+  readonly supplier: { readonly name: string | null; readonly address: string | null };
+  readonly receiptId: string | null;
+}
+
+/** The state of a proposal of the import. */
+export type CandidateStatus = 'open' | 'taken_over' | 'dismissed';
+
+/** What a taking over would do, with every refusal of it; reads only. */
+export async function planTakeOver(context: HandlerContext, rules: AssetRules, input: TakeOverInput): Promise<TakeOverPlan> {
+  const carryOverDate = await carryOverDateOf(context);
+  if (carryOverDate === null) {
+    throw new LedgerError('carry_over_date_missing', 'There is no carry-over date yet (it comes from a completed import run); an asset of the old system cannot be taken over without one.');
+  }
+  checkAssetChoice(rules, { designation: input.designation, assetClass: input.assetClass, inServiceDate: input.inServiceDate, usefulLifeYears: input.usefulLifeYears }, 'asset.take_over');
+  if (input.inServiceDate >= carryOverDate || input.acquisitionDate >= carryOverDate) {
+    throw new LedgerError(
+      'take_over_date_invalid',
+      `The date of acquisition (${input.acquisitionDate}) and the date put into service (${input.inServiceDate}) must be before the carry-over date ${carryOverDate}; a later purchase is an ordinary receipt.`,
+    );
+  }
+  if (input.remainingValue < 0 || input.remainingValue > input.cost) {
+    throw new LedgerError('remaining_value_invalid', `The remaining value ${input.remainingValue} must be between 0 and the cost ${input.cost} (minor units).`);
+  }
+  await checkYearOpen(context, yearOfDate(carryOverDate));
+  const repository = context.tx.get(ASSET_STORE);
+  const remainingLifeHalfYears = input.remainingLifeYears === undefined ? null : Math.round(input.remainingLifeYears * 2);
+  const subject = { cost: input.cost, inServiceDate: input.inServiceDate, usefulLifeYears: input.usefulLifeYears, carriedOver: { on: carryOverDate, value: input.remainingValue, remainingLifeHalfYears } };
+  const planHalfYears = remainingLifeYears(subject, rules).reduce((sum, year) => sum + year.halfYears, 0);
+  if (input.remainingValue > 0 && planHalfYears === 0) {
+    throw new LedgerError(
+      'remaining_life_missing',
+      `MARIE's plan of the original cost has no year left from ${yearOfDate(carryOverDate)} on, so it cannot derive a remaining life for the remaining value ${input.remainingValue}; give the remaining life in years (remainingLifeYears).`,
+    );
+  }
+  let receiptId = input.receiptId ?? null;
+  if (input.candidateKey !== undefined) {
+    const candidate = (await repository.candidates()).find((row) => row.key === input.candidateKey);
+    if (candidate === undefined) throw new LedgerError('candidate_not_found', `No proposal "${input.candidateKey}" among the asset positions of the import.`);
+    if ((await repository.list({ states: ['draft', 'active'] })).some((asset) => asset.importCandidateKey === input.candidateKey)) {
+      throw new LedgerError('candidate_taken_over', `The proposal "${input.candidateKey}" was taken over already.`);
+    }
+    if ((await repository.dismissedCandidates()).has(input.candidateKey)) {
+      throw new LedgerError('candidate_dismissed', `The proposal "${input.candidateKey}" was dismissed; take the dismissal back (asset.undo_dismiss_candidate) first.`);
+    }
+    receiptId = receiptId ?? candidate.receiptId;
+  }
+  let supplier = { name: input.supplierName ?? null, address: input.supplierAddress ?? null };
+  if (input.supplierContactId !== undefined) {
+    const found = await repository.supplierOfContact(input.supplierContactId);
+    if (found === undefined) throw new LedgerError('not_found', `No contact ${input.supplierContactId}.`);
+    supplier = { name: found.name, address: input.supplierAddress ?? found.address };
+  }
+  return {
+    carryOverDate,
+    remainingLifeHalfYears,
+    planHalfYears,
+    computedValue: computedRemainingValue(subject, rules),
+    plan: takenOverPlan(subject, rules),
+    supplier,
+    receiptId,
+  };
+}
+
+/** The taken-over asset that `asset.remove_taken_over` may remove, or the refusal. */
+async function checkRemovable(context: HandlerContext, assetId: string): Promise<FixedAsset> {
+  const repository = context.tx.get(ASSET_STORE);
+  const asset = await repository.get(assetId);
+  if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
+  if (asset.carriedOver === null) throw new LedgerError('asset_not_taken_over', `The asset "${asset.designation}" was not taken over from another system; it is taken back by reversing its booking.`);
+  if (asset.state === 'void') throw new LedgerError('asset_not_active', `The asset "${asset.designation}" is void.`);
+  if (asset.disposal !== null) throw new LedgerError('asset_disposed', `The asset "${asset.designation}" was disposed of on ${asset.disposal.date}; take that back first (asset.undo_disposal).`);
+  if ((await repository.depreciationInForce()).some((entry) => entry.assetId === asset.id)) {
+    throw new LedgerError('asset_has_depreciation', `A depreciation of the asset "${asset.designation}" is posted; reverse it first.`);
+  }
+  await checkYearOpen(context, yearOfDate(asset.carriedOver.on));
+  return asset;
+}
+
+const candidateStatus = (key: string, taken: ReadonlyMap<string, string>, dismissed: ReadonlySet<string>): { status: CandidateStatus; assetId: string | null } =>
+  taken.has(key) ? { status: 'taken_over', assetId: taken.get(key) ?? null } : dismissed.has(key) ? { status: 'dismissed', assetId: null } : { status: 'open', assetId: null };
+
+/** The assets that stand for a proposal of the import (not void), by key. */
+async function takenOverKeys(context: HandlerContext): Promise<ReadonlyMap<string, string>> {
+  const assets = await context.tx.get(ASSET_STORE).list({ states: ['draft', 'active'] });
+  return new Map(assets.flatMap((asset) => (asset.importCandidateKey === null ? [] : ([[asset.importCandidateKey, asset.id]] as const))));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -458,7 +743,15 @@ const assetOutput = z.object({
       bookValueEntryId: id.nullable(),
     })
     .nullable(),
-  carriedOver: z.object({ on: isoDate, value: z.int() }).nullable(),
+  /**
+   * An asset taken over from the old system: the carry-over date, the remaining value as filed (`value`), the remaining value MARIE's
+   * own plan of the original cost would give on that date (`computedValue`, shown beside it), the remaining life the plan uses in
+   * years (`remainingLifeYears`, multiples of 0.5) and whether the person typed it (`remainingLifeTyped`) or MARIE derived it.
+   */
+  carriedOver: z
+    .object({ on: isoDate, value: z.int(), computedValue: z.int(), remainingLifeYears: z.number(), remainingLifeTyped: z.boolean() })
+    .nullable(),
+  importCandidateKey: z.string().nullable(),
 });
 
 /** The depreciation entry in force for a year: what stands on the books. */
@@ -475,9 +768,20 @@ const registerItem = assetOutput.extend({
 
 const yearOutput = z.object({ year: z.int(), amount: z.int(), remainingValue: z.int(), posted: postedOutput.nullable() });
 
-function toAssetOutput(asset: FixedAsset): z.input<typeof assetOutput> {
-  const { createdAt: _createdAt, ...rest } = asset;
-  return rest;
+function toAssetOutput(asset: FixedAsset, rules: AssetRules): z.input<typeof assetOutput> {
+  const { createdAt: _createdAt, carriedOver, ...rest } = asset;
+  if (carriedOver === null) return { ...rest, carriedOver: null };
+  const halfYears = remainingLifeYears({ ...asset, carriedOver }, rules).reduce((sum, year) => sum + year.halfYears, 0);
+  return {
+    ...rest,
+    carriedOver: {
+      on: carriedOver.on,
+      value: carriedOver.value,
+      computedValue: computedRemainingValue({ ...asset, carriedOver }, rules),
+      remainingLifeYears: halfYears / 2,
+      remainingLifeTyped: carriedOver.remainingLifeHalfYears !== null,
+    },
+  };
 }
 
 const calendarYear = z.int().min(1900).max(2200);
@@ -715,6 +1019,242 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
     }),
   );
 
+  const takeOverInput = z.object({
+    designation: z.string().min(1).max(200),
+    assetClass: z.string().min(1).max(100),
+    /** The supplier as a contact of the organization (name and address come from it). */
+    supplierContactId: id.optional(),
+    /** The supplier as text where there is no contact (the receipt of an import knows a name only); ignored where `supplierContactId` gives the name. */
+    supplierName: z.string().min(1).max(300).optional(),
+    supplierAddress: z.string().min(1).max(300).optional(),
+    acquisitionDate: isoDate,
+    inServiceDate: isoDate,
+    /** The original cost, minor units of the base currency. */
+    cost: z.int().min(1),
+    usefulLifeYears: z.int().min(1).max(100),
+    /** The remaining value on the carry-over date as filed in the old system; 0: fully depreciated and still used. */
+    remainingValue: z.int().min(0),
+    /** An imported receipt the asset came from. */
+    receiptId: id.optional(),
+    /** The remaining life in years, multiples of 0.5; absent: the years MARIE's own plan of the original cost still has from the carry-over year on. */
+    remainingLifeYears: z
+      .number()
+      .min(0.5)
+      .max(200)
+      .refine((years) => Number.isInteger(years * 2), 'Whole or half years.')
+      .optional(),
+    /** The key of the proposal this asset is made from (asset.take_over_candidates). */
+    candidateKey: z.string().min(1).max(300).optional(),
+  });
+  const planRow = z.object({ year: z.int(), amount: z.int(), remainingValue: z.int() });
+
+  registry.register(
+    defineCommand({
+      name: 'asset.take_over',
+      description:
+        'Take over an asset of the old system into the register (ADR-0027 section 4, ADR-0028 slice 4) with its remaining value on the carry-over date, as filed. ' +
+        'Posts one opening entry dated on the carry-over date (source type opening, source id the asset): debit `fixed_assets`, credit `opening_balance`, no tax code: it is no expense and changes no profit. ' +
+        'A remaining value of 0 posts nothing: the asset is listed as active (fully depreciated, still used). ' +
+        'Nothing is depreciated before the year of the carry-over; from it on the remaining value is spread straight-line over the remaining life, by the half-year rule of the country, in cents, the last year takes the rest. ' +
+        'The remaining life is, unless `remainingLifeYears` (multiple of 0.5) is given, the number of years (full or half) that the plan of the original cost (cost, in service date, useful life) still has from the carry-over year on. ' +
+        '`asset.list` and `asset.get` show the remaining value as filed beside the one MARIE\'s own plan of the cost gives at that date. Posting depreciation, disposal, closing a year and the overview treat it like any asset. ' +
+        'Refused: carry_over_date_missing, take_over_date_invalid (acquisition or in-service date not before the carry-over date), remaining_value_invalid (above the cost or negative), ' +
+        'unknown_asset_class, asset_life_too_short (the minimum of the class, a car 8 years), remaining_life_missing (value above 0, nothing left of the own plan and no remainingLifeYears), ' +
+        'period_closed (the year of the carry-over date), candidate_not_found / candidate_taken_over / candidate_dismissed (candidateKey), not_found (supplier contact). ' +
+        'Undo with asset.remove_taken_over. The preview shows the plan and the entry.',
+      input: takeOverInput,
+      output: z.object({
+        id,
+        carryOverDate: isoDate,
+        remainingValue: z.int(),
+        /** What MARIE's own plan of the original cost gives for that date. */
+        computedValue: z.int(),
+        remainingLifeYears: z.number(),
+        entryId: id.nullable(),
+        sequenceNo: z.int().nullable(),
+        plan: z.array(planRow),
+      }),
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'asset.remove_taken_over',
+      handler: async (input, context) => {
+        const rules = await assetRulesOf(context, countries);
+        const planned = await planTakeOver(context, rules, input);
+        const assetId = crypto.randomUUID();
+        let entryId: string | null = null;
+        let sequenceNo: number | null = null;
+        if (input.remainingValue > 0) {
+          const ledger = context.tx.get(LEDGER_STORE);
+          const organization = await organizationOf(context);
+          const assetAccount = await ensureSystemAccount(context, countries, 'fixed_assets', planned.carryOverDate, 'asset_account_missing');
+          const counter = await ensureSystemAccount(context, countries, 'opening_balance', planned.carryOverDate, 'opening_account_missing');
+          const draft = await ledger.createDraft({
+            entryDate: planned.carryOverDate,
+            description: `Opening balance: asset ${input.designation}`,
+            sourceType: 'opening',
+            sourceId: assetId,
+            lines: [
+              { accountId: assetAccount.id, amount: input.remainingValue, currency: organization.baseCurrency },
+              { accountId: counter.id, amount: -input.remainingValue, currency: organization.baseCurrency },
+            ],
+          });
+          const posted = await ledger.postEntry(draft.id);
+          entryId = posted.id;
+          sequenceNo = posted.sequenceNo ?? null;
+        }
+        await context.tx.get(ASSET_STORE).createTakenOver({
+          id: assetId,
+          designation: input.designation,
+          assetClass: input.assetClass,
+          supplierName: planned.supplier.name,
+          supplierAddress: planned.supplier.address,
+          acquisitionDate: input.acquisitionDate,
+          inServiceDate: input.inServiceDate,
+          cost: input.cost,
+          usefulLifeYears: input.usefulLifeYears,
+          receiptId: planned.receiptId,
+          carriedOverOn: planned.carryOverDate,
+          carriedOverValue: input.remainingValue,
+          remainingLifeHalfYears: planned.remainingLifeHalfYears,
+          importCandidateKey: input.candidateKey ?? null,
+          journalEntryId: entryId,
+        });
+        return {
+          id: assetId,
+          carryOverDate: planned.carryOverDate,
+          remainingValue: input.remainingValue,
+          computedValue: planned.computedValue,
+          remainingLifeYears: planned.planHalfYears / 2,
+          entryId,
+          sequenceNo,
+          plan: [...planned.plan],
+        };
+      },
+      // Read-only: the plan and the entry a taking over would make. Throws what it would refuse.
+      preview: async (input, context) => {
+        const rules = await assetRulesOf(context, countries);
+        const planned = await planTakeOver(context, rules, input);
+        return {
+          designation: input.designation,
+          carryOverDate: planned.carryOverDate,
+          remainingValue: input.remainingValue,
+          computedValue: planned.computedValue,
+          remainingLifeYears: planned.planHalfYears / 2,
+          entry: input.remainingValue > 0 ? { date: planned.carryOverDate, debit: 'fixed_assets', credit: 'opening_balance', amount: input.remainingValue } : null,
+          plan: [...planned.plan],
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.remove_taken_over',
+      description:
+        'Take back the taking over of an asset (asset.take_over) while the year of the carry-over date is open: reverses its opening entry and voids the asset (a remaining value of 0 has no entry, the asset is just voided). ' +
+        'Refused with asset_not_found, asset_not_taken_over (an asset of a receipt), asset_not_active, asset_has_depreciation (a depreciation entry of it is in force: reverse it first), ' +
+        'asset_disposed (it was disposed of: take that back first) and period_closed. The proposal it came from is open again.',
+      input: z.object({ id }),
+      output: z.object({ id, reversedEntryId: id.nullable() }),
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'asset.take_over',
+      handler: async ({ id: assetId }, context) => {
+        const repository = context.tx.get(ASSET_STORE);
+        const asset = await checkRemovable(context, assetId);
+        let reversedEntryId: string | null = null;
+        if (asset.journalEntryId === null) {
+          await repository.voidWithoutEntry(asset.id);
+        } else {
+          // the database voids the asset along with the reversal (and refuses it while a depreciation entry stands)
+          reversedEntryId = (await context.tx.get(LEDGER_STORE).reverseEntry(asset.journalEntryId, { description: `Taking over taken back: ${asset.designation}` })).id;
+        }
+        return { id: asset.id, reversedEntryId };
+      },
+      preview: async ({ id: assetId }, context) => {
+        const asset = await checkRemovable(context, assetId);
+        return { id: asset.id, designation: asset.designation, wouldReverse: asset.journalEntryId === null ? [] : [asset.journalEntryId] };
+      },
+    }),
+  );
+
+  const candidateOutput = z.object({
+    /** Stable: the source system, the id of the voucher there and the position of the line. */
+    key: z.string(),
+    receiptId: id,
+    position: z.int(),
+    description: z.string(),
+    /** Net amount of the position as the old system booked it, in the currency of the receipt. */
+    net: z.int(),
+    currency: z.string().nullable(),
+    date: isoDate.nullable(),
+    /** The receipt carries the name of the supplier only; a contact is not linked to it. */
+    supplierName: z.string().nullable(),
+    documentNumber: z.string().nullable(),
+    status: z.enum(['open', 'taken_over', 'dismissed']),
+    assetId: id.nullable(),
+  });
+
+  registry.register(
+    defineCommand({
+      name: 'asset.take_over_candidates',
+      description:
+        'The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), ' +
+        'with a stable key, description, net cost, date, the supplier name and the receipt. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. ' +
+        'Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). ' +
+        'Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules.',
+      input: z.object({}),
+      output: z.object({ carryOverDate: isoDate.nullable(), candidates: z.array(candidateOutput) }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        await assetRulesOf(context, countries);
+        const repository = context.tx.get(ASSET_STORE);
+        const [rows, taken, dismissed, carryOverDate] = await Promise.all([repository.candidates(), takenOverKeys(context), repository.dismissedCandidates(), carryOverDateOf(context)]);
+        return { carryOverDate, candidates: rows.map((row) => ({ ...row, ...candidateStatus(row.key, taken, dismissed) })) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.dismiss_candidate',
+      description:
+        'Dismiss a proposal of asset.take_over_candidates (the position was a low-value asset that was expensed at once, or is not an asset): it is shown as dismissed and not proposed again. Posts nothing. ' +
+        'Refused with candidate_not_found and candidate_taken_over. Dismissing a dismissed proposal changes nothing. Take it back with asset.undo_dismiss_candidate.',
+      input: z.object({ key: z.string().min(1).max(300) }),
+      output: z.object({ key: z.string(), dismissed: z.boolean() }),
+      scope: 'ledger:post',
+      risk: 'draft',
+      inverse: 'asset.undo_dismiss_candidate',
+      handler: async ({ key }, context) => {
+        const repository = context.tx.get(ASSET_STORE);
+        if (!(await repository.candidates()).some((row) => row.key === key)) throw new LedgerError('candidate_not_found', `No proposal "${key}" among the asset positions of the import.`);
+        if ((await takenOverKeys(context)).has(key)) throw new LedgerError('candidate_taken_over', `The proposal "${key}" was taken over; it cannot be dismissed.`);
+        if (!(await repository.dismissedCandidates()).has(key)) await repository.dismissCandidate(key);
+        return { key, dismissed: true };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.undo_dismiss_candidate',
+      description: 'Take back a dismissal (asset.dismiss_candidate): the proposal is open again. Refused with candidate_not_found where there is no such proposal. Changes nothing for a proposal that is not dismissed.',
+      input: z.object({ key: z.string().min(1).max(300) }),
+      output: z.object({ key: z.string(), dismissed: z.boolean() }),
+      scope: 'ledger:post',
+      risk: 'draft',
+      inverse: 'asset.dismiss_candidate',
+      handler: async ({ key }, context) => {
+        const repository = context.tx.get(ASSET_STORE);
+        if (!(await repository.candidates()).some((row) => row.key === key)) throw new LedgerError('candidate_not_found', `No proposal "${key}" among the asset positions of the import.`);
+        await repository.undismissCandidate(key);
+        return { key, dismissed: false };
+      },
+    }),
+  );
+
   registry.register(
     defineCommand({
       name: 'asset.classes',
@@ -757,7 +1297,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       description:
         'The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year ' +
         'and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. ' +
-        'An asset appears from the year of its acquisition or of putting into service, whichever is first; a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones ' +
+        'An asset appears from the year of its acquisition or of putting into service, whichever is first (a taken-over asset from the year of the carry-over; its `carriedOver` shows the remaining value as filed beside the one MARIE\'s own plan gives);  a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones ' +
         '(includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules.',
       input: z.object({ year: calendarYear, includeDrafts: z.boolean().default(false), includeVoid: z.boolean().default(false) }),
       output: z.object({
@@ -774,11 +1314,13 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
         const items = assets
           .filter((asset) => Math.min(Number(asset.acquisitionDate.slice(0, 4)), Number(asset.inServiceDate.slice(0, 4))) <= input.year)
+          // a taken-over asset belongs to the register from the year of the carry-over; before it the old system's books apply
+          .filter((asset) => asset.carriedOver === null || yearOfDate(asset.carriedOver.on) <= input.year)
           // a disposed asset is in the register of its disposal year and not in later ones
           .filter((asset) => asset.disposal === null || yearOfDate(asset.disposal.date) >= input.year)
           .map((asset) => {
             const plan = assetPlan(asset, rules);
-            return { ...toAssetOutput(asset), ...planAt(plan, asset.cost, input.year), posted: postedIn(inForce, asset.id, input.year) };
+            return { ...toAssetOutput(asset, rules), ...planAt(plan, startingValue(asset), input.year), posted: postedIn(inForce, asset.id, input.year) };
           });
         const counted = items.filter((item) => item.state !== 'void');
         return {
@@ -808,7 +1350,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const asset = await context.tx.get(ASSET_STORE).get(assetId);
         if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
         const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
-        return { ...toAssetOutput(asset), plan: assetPlan(asset, rules).map((row) => ({ ...row, posted: postedIn(inForce, asset.id, row.year) })) };
+        return { ...toAssetOutput(asset, rules), plan: assetPlan(asset, rules).map((row) => ({ ...row, posted: postedIn(inForce, asset.id, row.year) })) };
       },
     }),
   );

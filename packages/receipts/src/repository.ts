@@ -192,6 +192,8 @@ export interface NewImportedReceiptLine {
   readonly rateBp: number | null;
   /** Only for an ordinary receipt (`frozen: false`): the tax code of the line. */
   readonly taxCodeKey?: string | null | undefined;
+  /** The old system marked the position as an asset (ADR-0028 slice 4: kept for the proposals of taken-over assets). A frozen receipt only. */
+  readonly importedAsset?: boolean | undefined;
 }
 
 export interface ReceiptFilter {

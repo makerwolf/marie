@@ -322,6 +322,8 @@ export interface ReceiptLineTable {
   asset_in_service_date: string | null;
   asset_life_years: number | null;
   asset_supplier_address: string | null;
+  /** The old system marked the position as an asset (0038, set by receipt.import). */
+  imported_asset: Generated<boolean>;
 }
 
 export interface FixedAssetTable {
@@ -349,6 +351,16 @@ export interface FixedAssetTable {
   disposal_book_value_entry_id: string | null;
   carried_over_on: string | null;
   carried_over_value: number | null;
+  remaining_life_half_years: number | null;
+  import_candidate_key: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface AssetCandidateDismissalTable {
+  organization_id: string;
+  candidate_key: string;
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
@@ -527,6 +539,7 @@ export interface Database {
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
   fixed_asset: FixedAssetTable;
+  asset_candidate_dismissal: AssetCandidateDismissalTable;
   import_run: ImportRunTable;
   import_draft: ImportDraftTable;
   import_decision: ImportDecisionTable;

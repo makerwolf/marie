@@ -248,6 +248,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
             net: line.net,
             tax: line.tax,
             rateBp: line.rateBp,
+            ...(line.asset && { isAsset: true }),
           })),
           relatesTo: receipt.relatesTo,
           ...(file !== undefined && { file }),

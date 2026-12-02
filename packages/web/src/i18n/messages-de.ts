@@ -484,4 +484,11 @@ export const de = {
   'error.domain.disposal_proceeds_invalid': 'Eine verschrottete Anlage hat keinen Erlös. Erfassen Sie einen Verkauf.',
   'error.domain.depreciation_after_disposal': 'Für diese Anlage ist eine Abschreibung nach dem Ausscheidungsdatum gebucht. Stornieren Sie sie zuerst.',
   'error.domain.disposal_account_missing': 'Die Kategorie für das Ausscheiden einer Anlage fehlt im Kontenplan und konnte nicht angelegt werden. Installieren Sie den Kontenplan erneut.',
+  'error.domain.take_over_date_invalid': 'Anschaffung und Inbetriebnahme müssen vor dem Übernahmedatum liegen. Ein späterer Kauf ist ein gewöhnlicher Beleg.',
+  'error.domain.remaining_value_invalid': 'Der Restwert muss zwischen 0 und den Anschaffungskosten liegen.',
+  'error.domain.remaining_life_missing': 'MARIE kann keine Restnutzungsdauer ableiten, weil der Plan der Anschaffungskosten im Übernahmejahr schon zu Ende ist. Bitte geben Sie die Restnutzungsdauer in Jahren an.',
+  'error.domain.asset_not_taken_over': 'Diese Anlage stammt nicht aus der Übernahme eines alten Systems. Sie wird durch Stornieren ihrer Buchung zurückgenommen.',
+  'error.domain.candidate_not_found': 'Diesen Vorschlag aus dem Import gibt es nicht.',
+  'error.domain.candidate_taken_over': 'Dieser Vorschlag wurde schon als Anlage übernommen.',
+  'error.domain.candidate_dismissed': 'Dieser Vorschlag wurde verworfen. Machen Sie das Verwerfen zuerst rückgängig.',
 } as const satisfies Record<string, string>;

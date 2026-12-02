@@ -483,4 +483,11 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.disposal_proceeds_invalid': 'A scrapped asset has no proceeds. Record a sale.',
   'error.domain.depreciation_after_disposal': 'Depreciation of this asset is posted after the disposal date. Reverse it first.',
   'error.domain.disposal_account_missing': 'The category for the disposal of an asset is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
+  'error.domain.take_over_date_invalid': 'Acquisition and putting into service must be before the carry-over date. A later purchase is an ordinary receipt.',
+  'error.domain.remaining_value_invalid': 'The remaining value must be between 0 and the cost.',
+  'error.domain.remaining_life_missing': 'MARIE cannot derive a remaining life because the plan of the cost has ended before the year of the carry-over. Please give the remaining life in years.',
+  'error.domain.asset_not_taken_over': 'This asset was not taken over from an old system. It is taken back by reversing its booking.',
+  'error.domain.candidate_not_found': 'There is no such proposal from the import.',
+  'error.domain.candidate_taken_over': 'This proposal was taken over as an asset already.',
+  'error.domain.candidate_dismissed': 'This proposal was dismissed. Take the dismissal back first.',
 };
