@@ -87,6 +87,16 @@ export function mappingFormFrom(csv: NonNullable<Preview['csv']>): MappingForm {
   };
 }
 
+/**
+ * The form again after the preview was read anew (another separator or encoding): what the person set stays (header rows,
+ * formats, the role of every column that still exists); a role on a column the new preview does not have is dropped, a new
+ * column starts as "ignore".
+ */
+export function fitFormToPreview(form: MappingForm, csv: Pick<NonNullable<Preview['csv']>, 'rows'>): MappingForm {
+  const columns = csv.rows.reduce((most, row) => Math.max(most, row.length), 0);
+  return { ...form, roles: Array.from({ length: columns }, (_unused, index) => form.roles[index] ?? 'ignore') };
+}
+
 export type MappingProblem = 'bookingDate' | 'amount' | 'amountAndSplit' | 'oneOfDebitCredit' | 'twice' | 'headerRows';
 
 /** What is wrong with the choices, as keys the screen translates; the server checks the same again. */

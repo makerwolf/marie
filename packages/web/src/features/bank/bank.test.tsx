@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { mappingFormFrom, mappingProblems, toCsvMapping, type Preview } from './bankModel';
+import { fitFormToPreview, mappingFormFrom, mappingProblems, toCsvMapping, type Preview } from './bankModel';
 import { groupIban } from './BankAccountsPage';
 import { reasonText } from './Matching';
 import { createTranslator } from '../../i18n/translator';
@@ -100,6 +100,15 @@ describe('bank model', () => {
     expect(form.roles).toEqual(['bookingDate', 'amount', 'counterpartyName', 'remittance', 'remittance']);
     expect(mappingProblems(form)).toEqual([]);
     expect(toCsvMapping(form).columns).toEqual({ bookingDate: 0, amount: 1, counterpartyName: 2, remittance: [3, 4] });
+  });
+
+  it('keeps header rows and roles when the preview is read again, and drops roles of columns that are gone', () => {
+    const form = { roles: ['bookingDate', 'amount', 'counterpartyName', 'remittance'], separator: ',', encoding: 'windows-1252', headerRows: '2', dateFormat: 'YYYY-MM-DD', decimal: '.' } as const;
+    const narrower = fitFormToPreview(form, { rows: [['a', 'b'], ['c', 'd']] });
+    expect(narrower).toEqual({ ...form, roles: ['bookingDate', 'amount'] });
+    const wider = fitFormToPreview(form, { rows: [['a', 'b', 'c', 'd', 'e']] });
+    expect(wider.roles).toEqual(['bookingDate', 'amount', 'counterpartyName', 'remittance', 'ignore']);
+    expect(wider.headerRows).toBe('2');
   });
 
   it('names what is missing in a mapping', () => {

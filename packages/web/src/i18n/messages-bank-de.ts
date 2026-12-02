@@ -258,6 +258,7 @@ export const bankDe = {
   'bankPart.hint': 'Nur für Rechnungen. Leer lassen, um den kleineren Betrag aus dem Rest dieser Transaktion und dem offenen Betrag der Rechnung zuzuordnen. Ein Beleg wird immer ganz gebucht.',
   'bankPart.positive': 'Der Betrag muss größer als 0 sein.',
   'bankPart.tooHigh': 'Das ist mehr als der Rest dieser Transaktion ({max}).',
+  'bankPart.moreThanOpen': 'Das ist mehr als der offene Betrag dieser Rechnung ({open}).',
   'bankSuggest.assign': 'Zuordnen',
   'bankSuggest.assign.label': '{kind} {name} zuordnen',
   'bankSuggest.noRights': 'Für das Zuordnen fehlt Ihnen die Berechtigung.',

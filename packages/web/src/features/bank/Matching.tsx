@@ -70,6 +70,15 @@ export function PartAmountField({ text, onChange, transaction }: { text: string;
   );
 }
 
+/**
+ * A typed part amount against what is open on one invoice (the figure the row shows; the server refuses it too, as `overpayment`).
+ * Only for an invoice in the currency of the transaction; the text is empty when the amount fits or none is typed.
+ */
+export function partAgainstOpen(amount: number | undefined, open: number, currency: string, transaction: Transaction, i18n: Translator): string | undefined {
+  if (amount === undefined || currency !== transaction.currency || amount <= open) return undefined;
+  return i18n.t('bankPart.moreThanOpen', { open: i18n.money(open, currency) });
+}
+
 /** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
 const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
 
@@ -113,6 +122,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
         {suggestions.map((suggestion) => {
           const allowed = suggestion.kind === 'invoice' ? rights.invoice : rights.receipt;
           const label = suggestion.number ?? suggestion.name ?? '';
+          const openProblem = suggestion.kind === 'invoice' ? partAgainstOpen(part.amount, suggestion.openAmount, suggestion.currency, transaction, i18n) : undefined;
           return (
             <li key={`${suggestion.kind}-${suggestion.id}`} className={styles['suggestion']} data-testid="suggestion" data-step={suggestion.step}>
               <div className="stack-sm">
@@ -125,6 +135,11 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                   {t('bankSuggest.open', { amount: money(suggestion.openAmount, suggestion.currency) })}
                   {suggestion.date !== null && ` · ${date(suggestion.date)}`}
                 </p>
+                {openProblem !== undefined && (
+                  <p className="field-error" data-testid="suggestion-part-too-high">
+                    {openProblem}
+                  </p>
+                )}
                 {suggestion.currency !== transaction.currency && (
                   <p className="hint" data-testid="suggestion-foreign">
                     {t('bankSuggest.foreign', { currency: suggestion.currency, base: transaction.currency })}
@@ -140,7 +155,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                 <button
                   type="button"
                   className={`btn btn-sm ${suggestion.step <= 1 ? 'btn-primary' : ''}`}
-                  disabled={!allowed || match.isPending || (suggestion.kind === 'invoice' && part.problem !== undefined)}
+                  disabled={!allowed || match.isPending || (suggestion.kind === 'invoice' && part.problem !== undefined) || openProblem !== undefined}
                   aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${suggestion.kind}`), name: label })}
                   onClick={() => {
                     setChosen(suggestion.id);
@@ -212,6 +227,7 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
           <ul className={styles['suggestions']} aria-label={t('bankFind.results')} data-testid="find-results">
             {shown.map((row) => {
               const allowed = row.kind === 'invoice' ? rights.invoice : rights.receipt;
+              const openProblem = row.kind === 'invoice' && row.amount !== null ? partAgainstOpen(part.amount, row.amount, row.currency, transaction, i18n) : undefined;
               return (
                 <li key={`${row.kind}-${row.id}`} className={styles['suggestion']}>
                   <div className="stack-sm">
@@ -224,6 +240,7 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
                       {row.amount !== null && t('bankSuggest.open', { amount: money(row.amount, row.currency) })}
                       {row.date !== null && ` · ${date(row.date)}`}
                     </p>
+                    {openProblem !== undefined && <p className="field-error">{openProblem}</p>}
                     {row.kind === 'receipt' && row.currency !== transaction.currency && (
                       <p className="hint" data-testid="find-foreign">
                         {t('bankSuggest.foreign', { currency: row.currency, base: transaction.currency })}
@@ -231,7 +248,7 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
                     )}
                   </div>
                   <div>
-                    <button type="button" className="btn btn-sm" disabled={!allowed || match.isPending || (row.kind === 'invoice' && part.problem !== undefined)} aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${row.kind}`), name: row.number ?? row.name ?? '' })} onClick={() => match.mutate(targetWith(row.kind, row.id, part.amount))}>
+                    <button type="button" className="btn btn-sm" disabled={!allowed || match.isPending || (row.kind === 'invoice' && part.problem !== undefined) || openProblem !== undefined} aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${row.kind}`), name: row.number ?? row.name ?? '' })} onClick={() => match.mutate(targetWith(row.kind, row.id, part.amount))}>
                       {t('bankSuggest.assign')}
                     </button>
                   </div>
