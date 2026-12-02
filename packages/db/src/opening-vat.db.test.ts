@@ -118,15 +118,49 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
       { id: second['entry'].id, reverses_entry_id: null, status: 'posted' },
     ]);
     const removed = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 0 });
-    expect(removed).toMatchObject({ changed: true, entry: null, reversedEntryId: second['entry'].id, period: { openingAmount: null, entryId: null } });
+    expect(removed).toMatchObject({ changed: true, entry: null, reversedEntryId: second['entry'].id, period: { openingAmount: 0, entryId: null } });
     expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 0 })).toMatchObject({ changed: false });
     expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [org.id])).toEqual([{ n: 4 }]);
-    // The period row stays; the period is still listed, without an amount.
+    // The period row stays; the period is still listed, as stated nothing open (0).
     expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
-    expect((await overview(org))['vatPeriods'][0]).toMatchObject({ openingAmount: null, entryId: null });
-    // Setting 0 for a period that never had one creates nothing.
-    await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 0 });
+    expect((await overview(org))['vatPeriods'][0]).toMatchObject({ openingAmount: 0, entryId: null });
+  });
+
+  it('0 for a period without a row creates the row and posts nothing; the overview shows 0, not null', async () => {
+    const org = await newOrg('zero_new');
+    const jan = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 0 });
+    expect(jan).toMatchObject({ changed: true, entry: null, reversedEntryId: null, period: { openingAmount: 0, entryId: null } });
     expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
+    expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [org.id])).toEqual([{ n: 0 }]);
+    expect((await overview(org))['vatPeriods']).toEqual([{ period: { kind: 'month', from: '2026-01-01', to: '2026-01-31' }, openingAmount: 0, entryId: null, filedElsewhere: null }]);
+    // Again: the row exists and nothing is in force, so nothing changes.
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 0 })).toMatchObject({ changed: false, period: { openingAmount: 0 } });
+    // Then an amount works, and 0 afterwards shows 0.
+    const set = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 70_00 });
+    expect(set).toMatchObject({ changed: true, reversedEntryId: null, period: { openingAmount: 70_00 } });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2026, 1), amount: 0 })).toMatchObject({ changed: true, reversedEntryId: set['entry'].id, period: { openingAmount: 0, entryId: null } });
+    expect((await overview(org))['vatPeriods'][0]).toMatchObject({ openingAmount: 0, entryId: null });
+  });
+
+  it('a stated 0 does not block an amount for an overlapping period; the overlap is refused for an amount only', async () => {
+    const org = await newOrg('zero_overlap', { cutover: '2026-01-01', closedThrough: 2025 });
+    await run(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 900_00 });
+    // 0 for the overlapping month is not refused, even while the quarter has an amount.
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 0 })).toMatchObject({ changed: true, period: { openingAmount: 0 } });
+    // An amount for it is refused.
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 300_00 })).toMatchObject({ code: 'vat_carry_over_overlap' });
+    await run(org, 'opening.set_vat_carry_over', { period: quarter(2025, 4), amount: 0 });
+    expect(await run(org, 'opening.set_vat_carry_over', { period: month(2025, 12), amount: 300_00 })).toMatchObject({ changed: true, period: { openingAmount: 300_00 } });
+  });
+
+  it('a stale expectedEntryId with 0 writes nothing; the refusals of the period still apply', async () => {
+    const org = await newOrg('zero_stale');
+    const first = await run(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 100_00 });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2026, 3), amount: 0, expectedEntryId: null })).toMatchObject({ code: 'opening_changed' });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2026, 2), amount: 0, expectedEntryId: first['entry'].id })).toMatchObject({ code: 'opening_changed' });
+    expect(await refused(org, 'opening.set_vat_carry_over', { period: month(2026, 4), amount: 0 })).toMatchObject({ code: 'period_not_before_carry_over' });
+    expect(await rows(`SELECT count(*)::int AS n FROM vat_carry_over WHERE organization_id = $1`, [org.id])).toEqual([{ n: 1 }]);
+    expect((await overview(org))['vatPeriods']).toHaveLength(1);
   });
 
   it('refuses a stale expectedEntryId and accepts the current one', async () => {
@@ -166,7 +200,7 @@ describe.skipIf(!databaseTestsEnabled)('VAT carried over on PostgreSQL', () => {
     expect((await overview(org))['vatPeriods']).toEqual([
       { period: { kind: 'month', from: '2025-09-01', to: '2025-09-30' }, openingAmount: 10_00, entryId: expect.any(String), filedElsewhere: null },
       { period: { kind: 'quarter', from: '2025-10-01', to: '2025-12-31' }, openingAmount: 900_00, entryId: expect.any(String), filedElsewhere: null },
-      { period: { kind: 'month', from: '2025-12-01', to: '2025-12-31' }, openingAmount: null, entryId: null, filedElsewhere: null },
+      { period: { kind: 'month', from: '2025-12-01', to: '2025-12-31' }, openingAmount: 0, entryId: null, filedElsewhere: null },
     ]);
   });
 

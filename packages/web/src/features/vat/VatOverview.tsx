@@ -2,9 +2,10 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
-import { ErrorNotice } from '../../ui/Alert';
+import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { refOfVatPeriod } from '../settings/OpeningBalancesPage';
 import { VatState, periodName, periodParams, refOf, type PeriodRow } from './vatModel';
 import styles from './Vat.module.css';
 
@@ -77,6 +78,32 @@ function Row({ row, name }: { row: PeriodRow; name: string }) {
   );
 }
 
+/** Up to this many missing periods are named in the hint; more are counted. */
+const HINT_NAMES = 3;
+
+/**
+ * Quiet hint: a period before the carry-over date that was filed in the old system (ADR-0027 section 3) and has neither a carried-over amount nor "nothing open" yet.
+ * Uses `opening.overview`; a failed or pending request shows nothing. `openingAmount` null = nothing stated yet; 0 = stated as nothing open, so it is not missing.
+ */
+function CarryOverHint() {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const overview = useCommandQuery('opening.overview', {}, { staleTime: 10_000 });
+  const data = overview.data;
+  if (data === undefined || data.carryOverDate === null) return null;
+  const missing = data.vatPeriods.filter((period) => period.filedElsewhere !== null && period.openingAmount === null);
+  if (missing.length === 0) return null;
+  const names = missing.map((period) => periodName(i18n, refOfVatPeriod(period.period), period.period.from));
+  return (
+    <Alert kind="info" live={false}>
+      <span data-testid="vat-carry-over-hint">
+        {missing.length <= HINT_NAMES ? t('vat.carryOverHint.names', { periods: names.join(', ') }) : t('vat.carryOverHint.count', { count: missing.length })}{' '}
+        <Link to="/settings/opening-balances">{t('vat.carryOverHint.link')}</Link>
+      </span>
+    </Alert>
+  );
+}
+
 /** The periods of a year with their state. One request: the server says what each period is. */
 export function VatOverview({ year, kind }: { year: number; kind: 'month' | 'quarter' | undefined }) {
   const i18n = useI18n();
@@ -126,6 +153,7 @@ export function VatOverview({ year, kind }: { year: number; kind: 'month' | 'qua
           ))}
         </fieldset>
       </div>
+      <CarryOverHint />
       {periods.isError && <ErrorNotice error={periods.error} />}
       {periods.isPending && (
         <p role="status" className="muted">

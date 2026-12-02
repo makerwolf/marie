@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e413de70c62bc96a";
+export const GENERATED_COMMANDS_VERSION = "5c2223b2a073fcca";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7216,7 +7216,7 @@ export interface CommandTypes {
       example: string | null;
     };
   };
-  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed, or null), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only. */
+  /** The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed; 0 = stated as nothing open; null = not stated yet), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only. */
   "opening.overview": {
     input: Record<string, unknown>;
     output: {
@@ -7319,7 +7319,7 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). Optional expectedEntryId (the entryId of the period read from opening.overview, null for none): refused with opening_changed when another entry is in force now. */
+  /** Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Amount 0 also says "nothing was open": for a period that has not been stated yet it records the 0 (changed true, entry null, nothing is posted, so the year of the carry-over date need not be open); opening.overview then shows openingAmount 0 for the period instead of null. A stated 0 cannot be taken back to "not stated", only replaced by an amount. Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), when an amount other than 0 overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when an entry has to be posted or reversed and the year of the carry-over date is closed (period_closed). Optional expectedEntryId (the entryId of the period read from opening.overview, null for none): refused with opening_changed when another entry is in force now. */
   "opening.set_vat_carry_over": {
     input: {
       /** The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date. */
@@ -7332,7 +7332,7 @@ export interface CommandTypes {
         year: number;
         quarter: number;
       };
-      /** Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over. */
+      /** Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 states that nothing was open: it removes the amount in force, or, for a period that has none yet, records the 0 (no entry is posted). 0 cannot be taken back to "not stated", only replaced by an amount. */
       amount: number;
       /** The entryId of this period as opening.overview showed it in vatPeriods (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check. */
       expectedEntryId?: string | null;
