@@ -1,5 +1,7 @@
 /** Shared setup of the in-memory invoicing tests: stores, the real Austrian module, the real renderer. */
 import {
+  COMMIT_HOOKS,
+  CommitHookList,
   CommandExecutor,
   CommandRegistry,
   CountryRegistry,
@@ -42,6 +44,7 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
+import type { ExtractionJob } from './extraction-job.js';
 import { registerOverviewCommands } from './overview.js';
 
 export { austria };
@@ -52,7 +55,7 @@ export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
 
-export function setup(options: { failRender?: boolean; failMail?: string; fxSource?: FxRateSource } = {}) {
+export function setup(options: { failRender?: boolean; failMail?: string; fxSource?: FxRateSource; extraction?: ExtractionJob } = {}) {
   const ledger = new InMemoryLedgerRepository();
   const filings = new InMemoryFilingRepository();
   const files = new InMemoryFileStore();
@@ -97,7 +100,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     },
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
-  const tx = new StoreRegistryHandle([
+  const storeEntries = [
     [LEDGER_STORE, ledger],
     [FILING_STORE, filings],
     [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
@@ -129,9 +132,21 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
         },
       },
     ],
-  ]);
+  ] as const;
+  // As the database unit of work does: what is to follow the commit (a job) runs when the work has succeeded, and is dropped when it fails.
   const unitOfWork: UnitOfWork = {
-    run: (_context, work) => work({ audit, pending, tx, newId: () => crypto.randomUUID(), actAs: () => undefined }),
+    run: async (_context, work) => {
+      const hooks = new CommitHookList();
+      let result;
+      try {
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([...storeEntries, [COMMIT_HOOKS, hooks]]), newId: () => crypto.randomUUID(), actAs: () => undefined });
+      } catch (error) {
+        hooks.rolledBack();
+        throw error;
+      }
+      hooks.committed();
+      return result;
+    },
   };
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
@@ -139,7 +154,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...(options.extraction !== undefined && { extraction: options.extraction }) });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerOverviewCommands(registry, countries);
@@ -158,7 +173,9 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
       sealer: { seal: (password, organizationId) => Buffer.from(`sealed:${organizationId}:${Buffer.from(password).toString('hex')}`) },
     },
   });
-  return { ledger, filings, banks, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor: new CommandExecutor({ registry, unitOfWork }) };
+  const executor = new CommandExecutor({ registry, unitOfWork });
+  options.extraction?.attach({ executor, files });
+  return { ledger, filings, banks, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

@@ -1,6 +1,15 @@
 /** Configuration of `pnpm server` from the environment. Documented in .env.example. */
 import { join, resolve } from 'node:path';
 
+/**
+ * The extraction provider of this installation (ADR-0030 section 2). A wrong setting never stops the server: it is `invalid`, with the
+ * reason, and the provider stays off.
+ */
+export type ExtractionSetting =
+  | { readonly state: 'off' }
+  | { readonly state: 'ollama'; readonly model: string; /** Absent: the default address of Ollama on this machine. */ readonly url: string | undefined }
+  | { readonly state: 'invalid'; readonly reason: string };
+
 export interface ServeConfig {
   readonly databaseUrl: string;
   readonly publicOrigin: string | undefined;
@@ -23,6 +32,8 @@ export interface ServeConfig {
   readonly importDirectory: string | undefined;
   /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
   readonly fxFetch: boolean;
+  /** MARIE_EXTRACTION, MARIE_OLLAMA_MODEL, MARIE_OLLAMA_URL: whether a local model reads documents. Off by default. */
+  readonly extraction: ExtractionSetting;
 }
 
 export class ConfigError extends Error {
@@ -38,6 +49,18 @@ function number(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
   const value = Number(raw);
   if (!Number.isFinite(value) || value < min || value > max) throw new ConfigError(`${name}=${raw} is not usable (a number from ${min} to ${max}).`);
   return value;
+}
+
+export function readExtractionSetting(env: NodeJS.ProcessEnv): ExtractionSetting {
+  const provider = env['MARIE_EXTRACTION']?.trim().toLowerCase();
+  if (provider === undefined || provider === '' || provider === 'off') return { state: 'off' };
+  if (provider !== 'ollama') return { state: 'invalid', reason: `MARIE_EXTRACTION=${env['MARIE_EXTRACTION']} is not known (use ollama, or leave it unset or off).` };
+  const model = env['MARIE_OLLAMA_MODEL']?.trim();
+  if (model === undefined || model === '') {
+    return { state: 'invalid', reason: 'MARIE_EXTRACTION=ollama needs MARIE_OLLAMA_MODEL, the tag of a vision model installed in Ollama (there is no default).' };
+  }
+  const url = env['MARIE_OLLAMA_URL']?.trim();
+  return { state: 'ollama', model, url: url === undefined || url === '' ? undefined : url };
 }
 
 /** `repositoryRoot` is where `.data/files` lives by default (the `MARIE_FILE_DIR` default). */
@@ -71,6 +94,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
+    extraction: readExtractionSetting(env),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

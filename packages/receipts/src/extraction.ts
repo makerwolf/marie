@@ -69,7 +69,7 @@ export const MODEL_PROBLEM_TEXTS = {
   not_applied: 'The receipt was changed while the model was reading the document; its values were kept as a run and not applied.',
   provider_unreachable: 'The provider could not be reached.',
   timeout: 'The provider did not answer in time.',
-  provider_refused: 'The provider was not used: its address or model is not allowed.',
+  provider_refused: 'The configured model cannot be used: it is not installed locally, is a remote model, or has no vision capability.',
   provider_error: 'The provider answered with an error.',
   invalid_output: 'The answer of the model could not be used.',
   file_unreadable: 'The stored file could not be read.',
