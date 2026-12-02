@@ -18,6 +18,7 @@ const PROBLEM_KEYS = {
   breakdown_differs_from_totals: 'extraction.problem.breakdown_differs_from_totals',
   gross_differs: 'extraction.problem.gross_differs',
   lines_not_taken: 'extraction.problem.lines_not_taken',
+  buyer_not_organization: 'extraction.problem.buyer_not_organization',
   nothing_found: 'extraction.problem.nothing_found',
   not_applied: 'extraction.problem.not_applied',
   provider_unreachable: 'extraction.problem.provider_unreachable',

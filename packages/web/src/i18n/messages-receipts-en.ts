@@ -105,6 +105,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.problem.date_invalid': 'A date in the file is invalid. It was not taken over.',
   'extraction.problem.breakdown_differs_from_totals': 'The sum of the tax rows does not match the totals.',
   'extraction.problem.gross_differs': 'Net plus tax does not equal the gross amount of the file.',
+  'extraction.problem.buyer_not_organization': 'The buyer VAT id in the file differs from your VAT id. Check that the document is meant for you.',
   'extraction.problem.lines_not_taken': 'The lines were not taken over. Enter them by hand.',
 
   // --- note and marks of a model run (ADR-0030)
@@ -251,6 +252,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'check.line_zero_net': 'Line {line}: the net amount is zero.',
   'check.line_sign_mismatch': 'Line {line}: net and tax must have the same sign.',
   'check.credit_note_negative': 'Line {line}: enter the amounts of a credit note as positive; booking reverses them.',
+  'check.buyer_not_organization': 'The e-invoice names another buyer VAT id than yours. Check that the document is meant for you.',
   'check.missing_supplier': 'The supplier is missing.',
   'check.missing_document_number': 'The document number is missing.',
   'check.due_before_issue': 'The due date is before the issue date.',

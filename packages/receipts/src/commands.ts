@@ -72,7 +72,7 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
 } from './repository.js';
-import { proposeFromStructured, type StructuredInvoice } from './structured.js';
+import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, type StructuredInvoice } from './structured.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -633,6 +633,11 @@ export interface ReceiptCommandOptions {
    * is none. The server passes it: this package has no parser. An error from it never stops a capture.
    */
   readonly readStructured?: ((bytes: Uint8Array, mimeType: string) => Promise<StructuredInvoice | undefined>) | undefined;
+  /**
+   * The VAT id of the organization, to compare with the buyer of a read e-invoice (`buyer_not_organization`); null or absent:
+   * nothing is compared.
+   */
+  readonly ownVatId?: ((context: HandlerContext) => Promise<string | null>) | undefined;
   /** The job that reads a document with a model (ADR-0030); absent: nothing is ever extracted by a model. */
   readonly extraction?: ExtractionPort | undefined;
 }
@@ -725,6 +730,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           }
         }
         const proposal = invoice === undefined ? undefined : proposeFromStructured(invoice, input.kind);
+        let notForUs = false;
+        if (invoice !== undefined && invoice.buyer?.vatId != null && options.ownVatId !== undefined) {
+          try {
+            notForUs = buyerIsNotOrganization(invoice, await options.ownVatId(context));
+          } catch {
+            notForUs = false; // a lookup that fails never stops a capture
+          }
+        }
         const { receipt, duplicate } = await repo.createFromFile({
           file: {
             sha256: blob.sha256,
@@ -745,7 +758,11 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
                 specification: invoice.specification,
                 container: invoice.container,
                 result: invoice,
-                problems: [...invoice.problems, ...proposal.extraProblems].map((problem) => ({ code: problem.code, message: problem.message })),
+                problems: [
+                  ...invoice.problems,
+                  ...proposal.extraProblems,
+                  ...(notForUs ? [{ code: BUYER_NOT_ORGANIZATION, message: 'The buyer VAT id of the e-invoice differs from the VAT id of the organization.' }] : []),
+                ].map((problem) => ({ code: problem.code, message: problem.message })),
               },
             }),
         });

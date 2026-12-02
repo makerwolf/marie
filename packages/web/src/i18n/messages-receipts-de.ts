@@ -104,6 +104,7 @@ export const receiptsDe = {
   'extraction.problem.date_invalid': 'Ein Datum in der Datei ist ungültig. Es wurde nicht übernommen.',
   'extraction.problem.breakdown_differs_from_totals': 'Die Summe der Steuerzeilen stimmt nicht mit den Gesamtbeträgen überein.',
   'extraction.problem.gross_differs': 'Netto plus Steuer ergibt nicht den Bruttobetrag der Datei.',
+  'extraction.problem.buyer_not_organization': 'Die UID des Empfängers in der Datei weicht von Ihrer UID ab. Prüfen Sie, ob der Beleg für Sie bestimmt ist.',
   'extraction.problem.lines_not_taken': 'Die Zeilen wurden nicht übernommen. Erfassen Sie sie von Hand.',
 
   // --- note and marks of a model run (ADR-0030)
@@ -258,6 +259,7 @@ export const receiptsDe = {
   'check.line_zero_net': 'Zeile {line}: Der Nettobetrag ist null.',
   'check.line_sign_mismatch': 'Zeile {line}: Netto und Steuer müssen dasselbe Vorzeichen haben.',
   'check.credit_note_negative': 'Zeile {line}: Beträge einer Gutschrift geben Sie positiv ein; die Buchung kehrt sie um.',
+  'check.buyer_not_organization': 'Die E-Rechnung nennt eine andere UID des Empfängers als Ihre. Prüfen Sie, ob der Beleg für Sie bestimmt ist.',
   'check.missing_supplier': 'Der Lieferant fehlt.',
   'check.missing_document_number': 'Die Belegnummer fehlt.',
   'check.due_before_issue': 'Das Fälligkeitsdatum liegt vor dem Belegdatum.',
