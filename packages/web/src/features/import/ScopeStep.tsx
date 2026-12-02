@@ -7,6 +7,7 @@ import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { list, num, type Draft } from './importModel';
 import { useImportPreview, useRefreshImport } from './importQueries';
+import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 type Choice = '' | 'year' | 'none';
@@ -70,8 +71,11 @@ export function ScopeStep({ draft, canWrite }: { draft: Draft; canWrite: boolean
   // No default: nothing is chosen until the draft says the person chose (`closedThroughChosen`).
   const [cutoverText, setCutoverText] = useState(isoToInput(scope.cutoverDate));
   const [choice, setChoice] = useState<Choice>(!scope.closedThroughChosen ? '' : scope.closedThroughYear === null ? 'none' : 'year');
-  const [yearText, setYearText] = useState(scope.closedThroughYear === null ? '' : String(scope.closedThroughYear));
+  const initialYearText = scope.closedThroughYear === null ? '' : String(scope.closedThroughYear);
+  const initialChoice: Choice = !scope.closedThroughChosen ? '' : scope.closedThroughYear === null ? 'none' : 'year';
+  const [yearText, setYearText] = useState(initialYearText);
   const [assumeBaseCurrency, setAssumeBaseCurrency] = useState(scope.assumeBaseCurrency);
+  const dirty = canWrite && (cutoverText !== isoToInput(scope.cutoverDate) || choice !== initialChoice || (choice === 'year' && yearText !== initialYearText) || assumeBaseCurrency !== scope.assumeBaseCurrency);
   const [showMissing, setShowMissing] = useState(false);
   const save = useCommandMutation('import_draft.set_scope', { onSuccess: () => refresh() });
 
@@ -151,6 +155,7 @@ export function ScopeStep({ draft, canWrite }: { draft: Draft; canWrite: boolean
             </button>
           </div>
         )}
+        <UnsavedGuard dirty={dirty} />
       </form>
       <section className="stack-sm" aria-labelledby="import-year-counts">
         <h3 id="import-year-counts" className="h4">

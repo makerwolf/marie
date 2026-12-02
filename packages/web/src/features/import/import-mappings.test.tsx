@@ -195,6 +195,33 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'not_an_expense', category: null, taxCodeKey: null });
   });
 
+  it('asks before another step is opened while input is unsaved; staying keeps it, discarding leaves', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Büromaterial/u);
+    await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
+    await user.click(row.getByRole('option', { name: /Büromaterial/u }));
+    await user.click(screen.getByTestId('import-step-bank'));
+    const dialog = await screen.findByRole('dialog', { name: 'Nicht gespeicherte Änderungen' });
+    await user.click(within(dialog).getByRole('button', { name: 'Hierbleiben' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(row.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Büromaterial');
+    await user.click(screen.getByTestId('import-step-bank'));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Nicht gespeicherte Änderungen' })).getByRole('button', { name: 'Änderungen verwerfen' }));
+    expect(await screen.findByTestId('import-bank-form')).toBeInTheDocument();
+  });
+
+  it('leaves a step without a question when nothing was changed', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/4200 Büromaterial/u);
+    await user.click(screen.getByTestId('import-step-bank'));
+    expect(await screen.findByTestId('import-bank-form')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('the filter shows only the rows that are undecided', async () => {
     mockApi(routes());
     const user = userEvent.setup();

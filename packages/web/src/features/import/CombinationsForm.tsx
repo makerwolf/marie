@@ -5,6 +5,7 @@ import { Field } from '../../ui/Field';
 import type { MappingState } from './importModel';
 import { reasonText } from './importModel';
 import { SaveBar, SavedState, type SaveMutation } from './MappingParts';
+import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 export type RowState = 'undecided' | 'decided' | 'invalid';
@@ -187,6 +188,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         })}
       </ul>
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} />
+      <UnsavedGuard dirty={dirty} />
     </form>
   );
 }
