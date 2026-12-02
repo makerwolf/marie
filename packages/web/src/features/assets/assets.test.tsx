@@ -349,6 +349,30 @@ describe('disposing of an asset', () => {
     expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie im Journal');
   });
 
+  it('marks a date before the in-service date at the field, and shows the refusal of the server in German', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => fail(422, 'domain_error', 'early', { code: 'disposal_before_in_service' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    const date = within(dialog).getByLabelText(/Datum des Ausscheidens/u);
+    await user.clear(date);
+    await user.type(date, '1.3.2026');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(await within(dialog).findByText('Das Datum liegt vor der Inbetriebnahme der Anlage.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/asset.dispose')).toHaveLength(0);
+    // a date the browser lets through but the server refuses (e.g. a taken-over asset before its carry-over date)
+    await user.clear(date);
+    await user.type(date, '30.6.2026');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(await within(dialog).findByText('Das Ausscheiden darf nicht vor der Inbetriebnahme der Anlage liegen.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Das Datum liegt vor der Inbetriebnahme der Anlage.')).not.toBeInTheDocument();
+  });
+
   it('points to the register when an earlier year is not depreciated', async () => {
     const user = userEvent.setup();
     mockApi(routes({
