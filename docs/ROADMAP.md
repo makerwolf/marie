@@ -257,8 +257,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - Asset register with straight-line depreciation and low-value assets
   (decided in [ADR-0028](adr/0028-asset-register.md); slice 1 built
   2026-12-02: capitalising a receipt line in the review, the register page
-  `/assets` with planned depreciation; open: posting depreciation, disposal,
-  assets taken over)
+  `/assets` with planned depreciation; slice 2 built 2026-12-02: depreciation
+  posted by year from the register, the close check, the planned
+  depreciation on the overview; open: disposal, assets taken over)
 - Private share and partly deductible expenses
 - Reversal instead of edit; period closing and locks
 - Not yet: flat-rate schemes, goods-received book, declining-balance

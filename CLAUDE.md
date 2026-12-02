@@ -234,6 +234,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the low-value hint in the review uses net and gross of the line, not the
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
+- Depreciation (ADR-0028, slice 2): the e2e test of posting runs on the
+  real clock and only in December 2026 (skipped otherwise); it needs a
+  fixed clock for the e2e server. No web screen offers `fiscal_year.close`
+  or `journal.reverse`, so `depreciation_missing` and
+  `asset_has_depreciation` reach people only through agents and
+  approvals. The post dialog builds its preview from `asset.list`, not from
+  the server's preview.
 - `packages/demo/src/flow.test.ts` "refuses an expired token" (token
   lifetime 1 s, waits 2.1 s) failed once in a full `pnpm check` under load
   (2026-12-02) and passed twice alone.
