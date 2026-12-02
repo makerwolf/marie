@@ -345,6 +345,7 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
       expect(list2026['totals']).toEqual({
         cost: (list2026['assets'] as Array<Record<string, any>>).reduce((sum, asset) => sum + asset['cost'], 0),
         depreciation: (list2026['assets'] as Array<Record<string, any>>).reduce((sum, asset) => sum + asset['depreciation'], 0),
+        posted: 0,
         remainingValue: (list2026['assets'] as Array<Record<string, any>>).reduce((sum, asset) => sum + asset['remainingValue'], 0),
       });
     });

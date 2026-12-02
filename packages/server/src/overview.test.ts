@@ -89,7 +89,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     await pay(part['id'], 300_00, '2026-04-20');
 
     const out = await overview();
-    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20' });
+    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00 });
     // owed: 200 + 50 output VAT, less 20 input VAT
     expect(out['vat']['position']).toBe(230_00);
     expect(out['todo']['journalDrafts']).toBe(1);
@@ -153,7 +153,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     const third = rows[2] as { id: string };
     await run(env, 'bank_transaction.book', { id: third.id, booking: { kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] } });
 
-    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1 });
+    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0 });
     // Posting the draft empties both counts.
     const drafts = await env.ledger.listEntries({ status: 'draft', limit: 10 });
     await post(drafts[0]?.id as string);
@@ -165,7 +165,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('x')) });
     const out = await overview({ on: '2026-05-20' }, ledgerOnly);
     expect(out['invoices']).toBeNull();
-    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0 });
+    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0, depreciationToPost: 0 });
     expect(out['profit']).toBeDefined();
     const bankToo: Actor = { type: 'user', id: 'u6', scopes: new Set(['ledger:read', 'bank:read']) };
     expect((await overview({ on: '2026-05-20' }, bankToo))['todo']).toMatchObject({ receiptsToReview: null, bankOpen: 0 });

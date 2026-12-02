@@ -1,6 +1,6 @@
 /**
- * The asset register (ADR-0028), slice 1: the record of a capitalised purchase, the pure depreciation plan, the register as a
- * query. No depreciation is posted yet (slice 2), nothing is disposed of (slice 3), nothing is taken over (slice 4); the record
+ * The asset register (ADR-0028), slices 1 and 2: the record of a capitalised purchase, the pure depreciation plan, the register as a
+ * query, and `asset.post_depreciation` (one entry per asset and year). Nothing is disposed of (slice 3), nothing is taken over (slice 4); the record
  * has the columns for them.
  *
  * A `fixed_asset` is made when a receipt line that carries an asset choice is booked (`receipt.book`, a bank match of the
@@ -13,12 +13,13 @@
  *
  * Scopes: the queries need `ledger:read` (the register is a ledger report: the cost is on the journal lines an agent with that
  * scope reads anyway). Capitalising is part of `receipts:write` (the asset choice is set on the receipt line with
- * `receipt.update`); this module has no command that writes.
+ * `receipt.update`); `asset.post_depreciation` is `ledger:post`, risk `book`.
  */
 import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import type { AssetClassRule, AssetRules, HalfYearRule } from '@marie/country-api';
 import { z } from 'zod';
-import { LedgerError } from './repository.js';
+import { LEDGER_STORE, LedgerError, type Account } from './repository.js';
+import { ensureSystemAccount } from './system-account.js';
 import { organizationOf } from './tax-profile.js';
 
 export const ASSET_STATES = ['draft', 'active', 'void'] as const;
@@ -86,12 +87,40 @@ export interface AssetFilter {
   readonly states?: readonly AssetState[] | undefined;
 }
 
+/** A depreciation entry that stands on the books: posted, an entry of source `fixed_asset` for the asset, not a reversal, not reversed. */
+export interface DepreciationInForce {
+  readonly assetId: string;
+  readonly entryId: string;
+  readonly entryDate: string;
+  readonly sequenceNo: number;
+  /** Minor units: the debit on the depreciation category. */
+  readonly amount: number;
+}
+
 export interface AssetRepository {
   /** The state of the new asset follows the entry: `draft` for a draft entry, `active` for a posted one. */
   create(input: NewFixedAsset): Promise<FixedAsset>;
   get(id: string): Promise<FixedAsset | undefined>;
   /** Oldest first. */
   list(filter: AssetFilter): Promise<readonly FixedAsset[]>;
+  /** Every depreciation entry in force (all assets, all years), oldest first. */
+  depreciationInForce(): Promise<readonly DepreciationInForce[]>;
+}
+
+/** An empty register for tests that do not look at assets. */
+export class InMemoryAssetRepository implements AssetRepository {
+  create(): Promise<FixedAsset> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not create assets.'));
+  }
+  get(): Promise<FixedAsset | undefined> {
+    return Promise.resolve(undefined);
+  }
+  list(): Promise<readonly FixedAsset[]> {
+    return Promise.resolve([]);
+  }
+  depreciationInForce(): Promise<readonly DepreciationInForce[]> {
+    return Promise.resolve([]);
+  }
 }
 
 export const ASSET_STORE = storeKey<AssetRepository>('asset');
@@ -188,6 +217,83 @@ export function checkAssetChoice(rules: AssetRules, choice: AssetChoice, at: str
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Depreciation of a year: what is planned, what is posted
+
+export interface DepreciationDue {
+  readonly asset: FixedAsset;
+  /** The planned amount of the year (positive). */
+  readonly planned: number;
+  /** The depreciation in force for the asset in that year; null while there is none. `amount` adds up if (against the rules) there are several. */
+  readonly posted: { readonly entryId: string; readonly amount: number; readonly entryDate: string } | null;
+}
+
+const yearOfDate = (date: string): number => Number(date.slice(0, 4));
+
+/** The depreciation in force of one asset in one year, from the whole list. */
+function postedIn(inForce: readonly DepreciationInForce[], assetId: string, year: number): DepreciationDue['posted'] {
+  const found = inForce.filter((entry) => entry.assetId === assetId && yearOfDate(entry.entryDate) === year);
+  const first = found[0];
+  return first === undefined ? null : { entryId: first.entryId, amount: found.reduce((sum, entry) => sum + entry.amount, 0), entryDate: first.entryDate };
+}
+
+/** Every active asset that has a planned amount in the year, with what is posted for it. Oldest asset first. */
+export async function depreciationDue(context: HandlerContext, rules: AssetRules, year: number): Promise<readonly DepreciationDue[]> {
+  const repository = context.tx.get(ASSET_STORE);
+  const assets = await repository.list({ states: ['active'] });
+  const inForce = await repository.depreciationInForce();
+  const due: DepreciationDue[] = [];
+  for (const asset of assets) {
+    const amount = depreciationPlan(asset, rules).find((row) => row.year === year)?.amount ?? 0;
+    if (amount > 0) due.push({ asset, planned: amount, posted: postedIn(inForce, asset.id, year) });
+  }
+  return due;
+}
+
+/**
+ * The depreciation of the year that is not posted yet: `assets` how many assets it concerns and `amount` their planned depreciation.
+ * `notYetInProfit` is what a profit of the year up to `on` still lacks: the plan less the posted entries dated on or before `on`
+ * (the entry is dated 31 December, so between posting it and that day the profit so far does not count it yet). Zero where the
+ * country has no asset rules.
+ */
+export async function unpostedDepreciation(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  year: number,
+  on: string,
+): Promise<{ readonly amount: number; readonly assets: number; readonly notYetInProfit: number }> {
+  const organization = await organizationOf(context);
+  const rules = countries.get(organization.country).assets;
+  if (rules === undefined) return { amount: 0, assets: 0, notYetInProfit: 0 };
+  const due = await depreciationDue(context, rules, year);
+  const open = due.filter((entry) => entry.posted === null);
+  const counted = due.reduce((sum, entry) => sum + (entry.posted !== null && entry.posted.entryDate <= on ? entry.posted.amount : 0), 0);
+  return { amount: open.reduce((sum, entry) => sum + entry.planned, 0), assets: open.length, notYetInProfit: Math.max(0, due.reduce((sum, entry) => sum + entry.planned, 0) - counted) };
+}
+
+/** The category the depreciation is booked on, by the template key of the country module; refused when the organization has no such account. */
+async function depreciationAccount(context: HandlerContext, rules: AssetRules): Promise<Account> {
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  const found = accounts.find((account) => account.templateKey === rules.depreciationCategoryKey);
+  if (found === undefined) {
+    throw new LedgerError(
+      'depreciation_account_missing',
+      `The organization has no account "${rules.depreciationCategoryKey}" for depreciation; install the chart template (chart.install_template) and try again.`,
+    );
+  }
+  return found;
+}
+
+/** Refuses a year that cannot be posted yet or any more. The day comes from the clock of the command context. */
+async function checkYearPostable(context: HandlerContext, year: number): Promise<void> {
+  const today = context.now.toISOString().slice(0, 10);
+  if (today < `${year}-12-01`) {
+    throw new LedgerError('depreciation_too_early', `The depreciation of ${year} is posted from 1 December ${year} on; today is ${today}.`);
+  }
+  const closed = (await context.tx.get(LEDGER_STORE).listFiscalYears()).find((entry) => entry.year === year && entry.status === 'closed');
+  if (closed !== undefined) throw new LedgerError('period_closed', `Fiscal year ${year} is closed; nothing can be posted into it.`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Commands
 
 const id = z.uuid();
@@ -213,14 +319,19 @@ const assetOutput = z.object({
   carriedOver: z.object({ on: isoDate, value: z.int() }).nullable(),
 });
 
+/** The depreciation entry in force for a year: what stands on the books. */
+const postedOutput = z.object({ entryId: id, amount: z.int() });
+
 const registerItem = assetOutput.extend({
-  /** The depreciation of the year asked for, from the plan (not posted before slice 2). */
+  /** The depreciation of the year asked for, from the plan (planned, whether or not it is posted). */
   depreciation: z.int(),
+  /** The depreciation of that year that stands on the books (asset.post_depreciation), or null. */
+  posted: postedOutput.nullable(),
   /** What is left of the cost at the end of that year. */
   remainingValue: z.int(),
 });
 
-const yearOutput = z.object({ year: z.int(), amount: z.int(), remainingValue: z.int() });
+const yearOutput = z.object({ year: z.int(), amount: z.int(), remainingValue: z.int(), posted: postedOutput.nullable() });
 
 function toAssetOutput(asset: FixedAsset): z.input<typeof assetOutput> {
   const { createdAt: _createdAt, ...rest } = asset;
@@ -230,6 +341,91 @@ function toAssetOutput(asset: FixedAsset): z.input<typeof assetOutput> {
 const calendarYear = z.int().min(1900).max(2200);
 
 export function registerAssetCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  const postedEntry = z.object({
+    assetId: id,
+    designation: z.string(),
+    amount: z.int(),
+    /** `posted`: made by this run. `already_posted`: the asset had its depreciation for the year before. */
+    status: z.enum(['posted', 'already_posted']),
+    entryId: id.nullable(),
+    sequenceNo: z.int().nullable(),
+  });
+
+  registry.register(
+    defineCommand({
+      name: 'asset.post_depreciation',
+      description:
+        'Post the depreciation of a calendar year (ADR-0028): for every active asset whose plan has an amount for the year and that has no depreciation entry in force for it, ' +
+        'one entry dated 31 December of the year, debit on the depreciation category of the country module, credit on the asset account `fixed_assets`, without a tax code ' +
+        '(source type fixed_asset, source id the asset). Running it again posts nothing for an asset that has its entry (an asset bought after the first run is posted by the next one). ' +
+        'Allowed from 1 December of the year (depreciation_too_early before) and not for a closed year (period_closed). Refused with depreciation_account_missing where the organization has no depreciation category. ' +
+        'Reports for each asset with an amount whether it was posted by this run or already had its entry. To undo it, reverse the entries with journal.reverse. ' +
+        'The preview lists what a run would post now.',
+      input: z.object({ year: calendarYear }),
+      output: z.object({
+        year: z.int(),
+        entryDate: isoDate,
+        /** Assets with a planned amount for the year. */
+        planned: z.int(),
+        posted: z.int(),
+        skipped: z.int(),
+        /** The sum of the entries made by this run. */
+        postedAmount: z.int(),
+        entries: z.array(postedEntry),
+      }),
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'journal.reverse',
+      handler: async ({ year }, context) => {
+        const rules = await assetRulesOf(context, countries);
+        await checkYearPostable(context, year);
+        const due = await depreciationDue(context, rules, year);
+        const entryDate = `${year}-12-31`;
+        const entries: z.output<typeof postedEntry>[] = [];
+        const open = due.filter((item) => item.posted === null);
+        const ledger = context.tx.get(LEDGER_STORE);
+        const organization = await organizationOf(context);
+        const expense = open.length > 0 ? await depreciationAccount(context, rules) : undefined;
+        const assetAccount = open.length > 0 ? await ensureSystemAccount(context, countries, 'fixed_assets', entryDate, 'asset_account_missing') : undefined;
+        for (const item of due) {
+          if (item.posted !== null || expense === undefined || assetAccount === undefined) {
+            entries.push({ assetId: item.asset.id, designation: item.asset.designation, amount: item.posted?.amount ?? 0, status: 'already_posted', entryId: item.posted?.entryId ?? null, sequenceNo: null });
+            continue;
+          }
+          const draft = await ledger.createDraft({
+            entryDate,
+            description: `Depreciation ${year}: ${item.asset.designation}`,
+            sourceType: 'fixed_asset',
+            sourceId: item.asset.id,
+            lines: [
+              { accountId: expense.id, amount: item.planned, currency: organization.baseCurrency },
+              { accountId: assetAccount.id, amount: -item.planned, currency: organization.baseCurrency },
+            ],
+          });
+          const posted = await ledger.postEntry(draft.id);
+          entries.push({ assetId: item.asset.id, designation: item.asset.designation, amount: item.planned, status: 'posted', entryId: posted.id, sequenceNo: posted.sequenceNo ?? null });
+        }
+        const made = entries.filter((entry) => entry.status === 'posted');
+        return { year, entryDate, planned: due.length, posted: made.length, skipped: due.length - made.length, postedAmount: made.reduce((sum, entry) => sum + entry.amount, 0), entries };
+      },
+      // Read-only: what a run would post now. Throws what the run would refuse.
+      preview: async ({ year }, context) => {
+        const rules = await assetRulesOf(context, countries);
+        await checkYearPostable(context, year);
+        const due = await depreciationDue(context, rules, year);
+        const open = due.filter((item) => item.posted === null);
+        if (open.length > 0) await depreciationAccount(context, rules);
+        return {
+          year,
+          entryDate: `${year}-12-31`,
+          wouldPost: open.map((item) => ({ assetId: item.asset.id, designation: item.asset.designation, amount: item.planned })),
+          skipped: due.length - open.length,
+          amount: open.reduce((sum, item) => sum + item.planned, 0),
+        };
+      },
+    }),
+  );
+
   registry.register(
     defineCommand({
       name: 'asset.classes',
@@ -271,14 +467,14 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       name: 'asset.list',
       description:
         'The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year ' +
-        'and the remaining value at the end of it, both from the straight-line plan (the depreciation is not posted yet), plus designation, class, date put into service and state. ' +
+        'and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. ' +
         'An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones ' +
         '(includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules.',
       input: z.object({ year: calendarYear, includeDrafts: z.boolean().default(false), includeVoid: z.boolean().default(false) }),
       output: z.object({
         year: z.int(),
         assets: z.array(registerItem),
-        totals: z.object({ cost: z.int(), depreciation: z.int(), remainingValue: z.int() }),
+        totals: z.object({ cost: z.int(), depreciation: z.int(), posted: z.int(), remainingValue: z.int() }),
       }),
       scope: 'ledger:read',
       risk: 'read',
@@ -286,11 +482,12 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const rules = await assetRulesOf(context, countries);
         const states: AssetState[] = ['active', ...(input.includeDrafts ? (['draft'] as const) : []), ...(input.includeVoid ? (['void'] as const) : [])];
         const assets = await context.tx.get(ASSET_STORE).list({ states });
+        const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
         const items = assets
           .filter((asset) => Math.min(Number(asset.acquisitionDate.slice(0, 4)), Number(asset.inServiceDate.slice(0, 4))) <= input.year)
           .map((asset) => {
             const plan = depreciationPlan(asset, rules);
-            return { ...toAssetOutput(asset), ...planAt(plan, asset.cost, input.year) };
+            return { ...toAssetOutput(asset), ...planAt(plan, asset.cost, input.year), posted: postedIn(inForce, asset.id, input.year) };
           });
         const counted = items.filter((item) => item.state !== 'void');
         return {
@@ -299,6 +496,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
           totals: {
             cost: counted.reduce((sum, item) => sum + item.cost, 0),
             depreciation: counted.reduce((sum, item) => sum + item.depreciation, 0),
+            posted: counted.reduce((sum, item) => sum + (item.posted?.amount ?? 0), 0),
             remainingValue: counted.reduce((sum, item) => sum + item.remainingValue, 0),
           },
         };
@@ -309,7 +507,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
   registry.register(
     defineCommand({
       name: 'asset.get',
-      description: 'One asset with its whole straight-line plan: for every year the amount and the remaining value at the end of it (planned, not posted before slice 2 of ADR-0028).',
+      description: 'One asset with its whole straight-line plan: for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran).',
       input: z.object({ id }),
       output: assetOutput.extend({ plan: z.array(yearOutput) }),
       scope: 'ledger:read',
@@ -318,7 +516,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const rules = await assetRulesOf(context, countries);
         const asset = await context.tx.get(ASSET_STORE).get(assetId);
         if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
-        return { ...toAssetOutput(asset), plan: [...depreciationPlan(asset, rules)] };
+        const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
+        return { ...toAssetOutput(asset), plan: depreciationPlan(asset, rules).map((row) => ({ ...row, posted: postedIn(inForce, asset.id, row.year) })) };
       },
     }),
   );

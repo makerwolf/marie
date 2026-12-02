@@ -58,6 +58,7 @@ export const agentsDe = {
   'approvals.cmd.chart.install_country_template': 'Kontenplan des Landes einrichten',
   'approvals.cmd.chart.install_template': 'Kontenplan einrichten',
   'approvals.cmd.fiscal_year.close': 'Geschäftsjahr abschließen',
+  'approvals.cmd.asset.post_depreciation': 'Abschreibung eines Jahres buchen',
   'approvals.cmd.import.account': 'Konto aus einem anderen System übernehmen',
   'approvals.cmd.import.entry': 'Buchung aus einem anderen System übernehmen',
   'approvals.cmd.import.finish_run': 'Import abschließen',

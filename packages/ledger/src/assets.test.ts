@@ -85,6 +85,7 @@ describe('checkAssetChoice', () => {
     lowValueLimit: 100_000,
     lowValueSource: { citation: 'x', url: 'https://example.test', checkedOn: '2026-12-01', reviewedByTaxAdvisor: false },
     lowValueCategoryKey: 'XX:low',
+    depreciationCategoryKey: 'XX:depreciation',
     classes: [
       { key: 'XX:car', labels: { en: 'Car' }, proposedLifeYears: 8, minLifeYears: 8, source: { citation: 'car rule', url: 'https://example.test', checkedOn: '2026-12-01', reviewedByTaxAdvisor: false } },
       { key: 'XX:other', labels: { en: 'Other' }, proposedLifeYears: 5 },

@@ -1,4 +1,4 @@
-import type { AssetFilter, AssetRepository, FixedAsset, NewFixedAsset } from '@marie/ledger';
+import type { AssetFilter, AssetRepository, DepreciationInForce, FixedAsset, NewFixedAsset } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { Database, FixedAssetTable } from './schema.js';
@@ -73,6 +73,19 @@ export class PgAssetRepository implements AssetRepository {
   async get(id: string): Promise<FixedAsset | undefined> {
     const row = await this.#db.selectFrom('fixed_asset').selectAll().where('id', '=', id).executeTakeFirst();
     return row === undefined ? undefined : toAsset(row);
+  }
+
+  async depreciationInForce(): Promise<readonly DepreciationInForce[]> {
+    const result = await sql<{ asset_id: string; entry_id: string; entry_date: string; sequence_no: string | number; amount: string | number }>`
+      SELECT e.source_id AS asset_id, e.id AS entry_id, e.entry_date::text AS entry_date, e.sequence_no,
+             COALESCE(SUM(l.amount) FILTER (WHERE l.amount > 0), 0) AS amount
+        FROM journal_entry e
+        JOIN journal_line l ON l.entry_id = e.id
+       WHERE e.source_type = 'fixed_asset' AND e.status = 'posted' AND e.reverses_entry_id IS NULL AND e.source_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')
+       GROUP BY e.id
+       ORDER BY e.entry_date, e.sequence_no`.execute(this.#db);
+    return result.rows.map((row) => ({ assetId: row.asset_id, entryId: row.entry_id, entryDate: row.entry_date, sequenceNo: Number(row.sequence_no), amount: Number(row.amount) }));
   }
 
   async list(filter: AssetFilter): Promise<readonly FixedAsset[]> {

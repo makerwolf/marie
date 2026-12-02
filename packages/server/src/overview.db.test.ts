@@ -119,11 +119,11 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
 
   it('sums, counts and invoices of the organization, and nothing of another one', async () => {
     const out = await run(orgs.main, 'overview.get', { on: '2026-05-20' });
-    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20' });
+    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00 });
     // 250 output VAT less 20 input VAT; the fee of 2 is still a draft.
     expect(out['vat']['position']).toBe(230_00);
     expect(out['invoices']).toEqual({ openCount: 3, openAmount: 900_00 + 600_00 + 240_00, overdueCount: 2, overdueAmount: 900_00 + 600_00, otherCurrencies: 0 });
-    expect(out['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 1, bankDrafted: 1, journalDrafts: 2 });
+    expect(out['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 1, bankDrafted: 1, journalDrafts: 2, depreciationToPost: 0 });
     const march = out['vat']['periods'].find((period: { period: { month: number } }) => period.period.month === 3);
     expect(march).toMatchObject({ state: 'figures', dueDate: '2026-05-15', overdue: true });
   });
@@ -131,6 +131,6 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
   it('leaves out what the scopes of the caller do not cover', async () => {
     const out = await run(orgs.main, 'overview.get', { on: '2026-05-20' }, { type: 'user', id: orgs.main.user, scopes: new Set(['ledger:read']) });
     expect(out['invoices']).toBeNull();
-    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 2 });
+    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 2, depreciationToPost: 0 });
   });
 });

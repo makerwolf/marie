@@ -579,6 +579,8 @@ export interface AssetRules {
   readonly lowValueSource: SourceRef;
   /** Template key of the expense category a low-value asset is booked on (the core refuses it above the limit). */
   readonly lowValueCategoryKey: string;
+  /** Template key of the expense category the yearly depreciation is booked on (ADR-0028, slice 2). */
+  readonly depreciationCategoryKey: string;
   readonly classes: readonly AssetClassRule[];
   readonly halfYear: HalfYearRule;
   /** `cost` is the cost of the line (net plus any input tax that is not deductible); `deductible` says whether its input tax is. */
@@ -865,6 +867,7 @@ function checkAssets(module: CountryModule, prefix: string, fail: (fixture: stri
   if (!Number.isInteger(rules.lowValueLimit) || rules.lowValueLimit < 0) fail('assets', 'the low-value limit must be a non-negative integer');
   if (!rules.lowValueSource.citation || !rules.lowValueSource.url) fail('assets', 'the low-value limit has no source');
   if (!rules.lowValueCategoryKey.startsWith(prefix)) fail('assets', `low-value category key "${rules.lowValueCategoryKey}" lacks the "${prefix}" prefix`);
+  if (!rules.depreciationCategoryKey.startsWith(prefix)) fail('assets', `depreciation category key "${rules.depreciationCategoryKey}" lacks the "${prefix}" prefix`);
   const { fullYearUpToMonth: month, fullYearUpToDay: day } = rules.halfYear;
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) fail('assets', 'the half-year rule names no valid day');
   if (rules.classes.length === 0) fail('assets', 'the module has no asset classes');

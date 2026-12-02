@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "bba9d50c1d1d4b77";
+export const GENERATED_COMMANDS_VERSION = "db79f804b9442a7e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -151,7 +151,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** One asset with its whole straight-line plan: for every year the amount and the remaining value at the end of it (planned, not posted before slice 2 of ADR-0028). */
+  /** One asset with its whole straight-line plan: for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran). */
   "asset.get": {
     input: {
       id: string;
@@ -184,10 +184,14 @@ export interface CommandTypes {
         year: number;
         amount: number;
         remainingValue: number;
+        posted: {
+          entryId: string;
+          amount: number;
+        } | null;
       }[];
     };
   };
-  /** The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan (the depreciation is not posted yet), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules. */
+  /** The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules. */
   "asset.list": {
     input: {
       year: number;
@@ -221,13 +225,40 @@ export interface CommandTypes {
           value: number;
         } | null;
         depreciation: number;
+        posted: {
+          entryId: string;
+          amount: number;
+        } | null;
         remainingValue: number;
       }[];
       totals: {
         cost: number;
         depreciation: number;
+        posted: number;
         remainingValue: number;
       };
+    };
+  };
+  /** Post the depreciation of a calendar year (ADR-0028): for every active asset whose plan has an amount for the year and that has no depreciation entry in force for it, one entry dated 31 December of the year, debit on the depreciation category of the country module, credit on the asset account `fixed_assets`, without a tax code (source type fixed_asset, source id the asset). Running it again posts nothing for an asset that has its entry (an asset bought after the first run is posted by the next one). Allowed from 1 December of the year (depreciation_too_early before) and not for a closed year (period_closed). Refused with depreciation_account_missing where the organization has no depreciation category. Reports for each asset with an amount whether it was posted by this run or already had its entry. To undo it, reverse the entries with journal.reverse. The preview lists what a run would post now. */
+  "asset.post_depreciation": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      entryDate: string;
+      planned: number;
+      posted: number;
+      skipped: number;
+      postedAmount: number;
+      entries: {
+        assetId: string;
+        designation: string;
+        amount: number;
+        status: "posted" | "already_posted";
+        entryId: string | null;
+        sequenceNo: number | null;
+      }[];
     };
   };
   /** Walk the audit hash chain of the organization and report the first broken link, if any. */
@@ -3301,7 +3332,7 @@ export interface CommandTypes {
       nextBeforeId: string | null;
     };
   };
-  /** Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing. */
+  /** Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing. Refused with depreciation_missing (the message names how many assets) while an active asset has depreciation planned for the year and none posted: run asset.post_depreciation first. A year marked as imported is not checked. */
   "fiscal_year.close": {
     input: {
       year: number;
@@ -7322,7 +7353,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts. Amounts are minor units of the currency of the organization. Read-only. */
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only. */
   "overview.get": {
     input: {
       on?: string;
@@ -7337,6 +7368,8 @@ export interface CommandTypes {
         result: number;
         from: string;
         to: string;
+        plannedDepreciation: number;
+        resultAfterPlanned: number;
       };
       vat: {
         position: number;
@@ -7368,6 +7401,7 @@ export interface CommandTypes {
         bankOpen: number | null;
         bankDrafted: number | null;
         journalDrafts: number;
+        depreciationToPost: number;
       };
     };
   };
@@ -9016,6 +9050,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.get": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "asset.post_depreciation": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "audit.verify": { scope: "audit:read", risk: "read", inverse: null },
   "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },
