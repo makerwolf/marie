@@ -172,8 +172,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   VAT period; decided in
   [ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md); opening balances of
   bank accounts and the cash box, and the VAT of the old time by period, built
-  2026-12-01 with a page in the settings; open: the asset register and assets
-  taken over)
+  2026-12-01 with a page in the settings; assets taken over built 2026-12-02 in
+  the asset register, ADR-0028 slice 4)
 - **Decided 2026-11-29:** years come in closed or open by the person's
   choice, open years as ordinary years with mapped accounts, the old
   system's bank transactions on MARIE's bank accounts with a seam date, a
@@ -261,7 +261,10 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   posted by year from the register, the close check, the planned
   depreciation on the overview; slice 3 built 2026-12-02: selling and
   scrapping with the disposal-year depreciation and the book value on 9210,
-  undo; open: private withdrawal (Q-56), assets taken over)
+  undo; slice 4 built 2026-12-02: assets taken over with the remaining
+  value at the carry-over date and the proposals of the import; open:
+  private withdrawal (Q-56), asset positions of open imported years, the
+  register as PDF and CSV)
 - Private share and partly deductible expenses
 - Reversal instead of edit; period closing and locks
 - Not yet: flat-rate schemes, goods-received book, declining-balance

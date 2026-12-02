@@ -229,6 +229,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   branch `feat/asset-register`, which touches no invoice code); it passed
   on `main`. Not looked into yet; possibly tabbing before an element is
   rendered, as in the receipts test (fixed by waiting for the row).
+  Failed again once in a full run on `feat/asset-take-over-screens`
+  (web only); 3 × 7 runs of the spec alone passed.
 - Asset register screens (ADR-0028, slice 1): no PDF/CSV export of the
   register (ADR-0028 section 5); an asset cannot be edited after booking;
   the low-value hint in the review uses net and gross of the line, not the
@@ -252,6 +254,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - `packages/demo/src/flow.test.ts` "refuses an expired token" (token
   lifetime 1 s, waits 2.1 s) failed once in a full `pnpm check` under load
   (2026-12-02) and passed twice alone.
+
+- Assets taken over (ADR-0028, slice 4): asset positions of OPEN imported
+  years still come in as booked expenses with the flag `position_asset`
+  (ADR-0027 section 4 says they fall out or go through the register; never
+  built); the `isAsset` flag is stored on import lines from now on only, so
+  receipts imported before need a new run to show proposals; a proposal in
+  a foreign currency is not converted (the form leaves the cost empty);
+  the supplier is text, not a contact; a taken-over asset cannot be edited
+  after booking; a half-year remaining life is not checked against the
+  class minimum; no e2e of the form (the harness cannot make a completed
+  import run).
 
 ## Waiting for the owner
 
