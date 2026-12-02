@@ -259,7 +259,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   2026-12-02: capitalising a receipt line in the review, the register page
   `/assets` with planned depreciation; slice 2 built 2026-12-02: depreciation
   posted by year from the register, the close check, the planned
-  depreciation on the overview; open: disposal, assets taken over)
+  depreciation on the overview; slice 3 built 2026-12-02: selling and
+  scrapping with the disposal-year depreciation and the book value on 9210,
+  undo; open: private withdrawal (Q-56), assets taken over)
 - Private share and partly deductible expenses
 - Reversal instead of edit; period closing and locks
 - Not yet: flat-rate schemes, goods-received book, declining-balance

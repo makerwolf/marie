@@ -241,6 +241,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `asset_has_depreciation` reach people only through agents and
   approvals. The post dialog builds its preview from `asset.list`, not from
   the server's preview.
+- Disposal (ADR-0028, slice 3): private withdrawal (`withdrawn`) is refused
+  until Q-56; the disposal-year rule is an assumption (Q-62 a); the dispose
+  dialog repeats that rule in the browser (`disposalPreview` in
+  `assetModel.ts`) and can drift from the server's; the E 2 note numbers in
+  `packages/country-at/src/chart.ts` for 9060 ("20 to 23", a guess) and
+  9210 ("40") were not checked at the source; not covered by tests: the
+  preview line for an already posted disposal year, the
+  `disposal_before_in_service` field error.
 - `packages/demo/src/flow.test.ts` "refuses an expired token" (token
   lifetime 1 s, waits 2.1 s) failed once in a full `pnpm check` under load
   (2026-12-02) and passed twice alone.
