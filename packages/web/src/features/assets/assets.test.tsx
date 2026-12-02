@@ -36,6 +36,7 @@ function routes(overrides: Record<string, Handler> = {}) {
   return signedInRoutes({
     'POST /api/commands/asset.classes': () => ok(CLASSES),
     'POST /api/commands/asset.list': () => ok(LIST),
+    'POST /api/commands/asset.take_over_candidates': () => ok({ carryOverDate: null, candidates: [] }),
     ...overrides,
   });
 }

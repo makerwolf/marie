@@ -6,19 +6,20 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { DepreciationCell, StateMark, Supplier } from './AssetRegister';
 import { DisposeDialog, EntryLink } from './DisposeDialog';
+import { RemoveTakenOverDialog } from './RemoveTakenOverDialog';
 import { UndoDisposalDialog } from './UndoDisposalDialog';
-import { useAssetClassName } from './assetModel';
+import { useAssetClassName, yearsText } from './assetModel';
 import styles from './Assets.module.css';
 
 /** One asset with its whole plan: for every year the planned depreciation and what is left at its end. */
 export function AssetDetail({ assetId }: { assetId: string }) {
-  const { t, money, date } = useI18n();
+  const { t, money, date, locale } = useI18n();
   const { baseCurrency } = useSession().organization;
   const className = useAssetClassName();
   const query = useCommandQuery('asset.get', { id: assetId }, { staleTime: 0 });
   const asset = query.data;
   const canPost = useCan('ledger:post');
-  const [dialog, setDialog] = useState<'dispose' | 'undo' | null>(null);
+  const [dialog, setDialog] = useState<'dispose' | 'undo' | 'removeTakenOver' | null>(null);
   const caption = asset === undefined ? '' : t('asset.detail.plan.caption', { designation: asset.designation });
 
   return (
@@ -42,6 +43,11 @@ export function AssetDetail({ assetId }: { assetId: string }) {
                     {t('asset.dispose.button')}
                   </button>
                 )}
+                {canPost && asset.carriedOver !== null && asset.state === 'active' && asset.disposal === null && (
+                  <button type="button" className="btn" onClick={() => setDialog('removeTakenOver')} data-testid="remove-taken-over">
+                    {t('asset.removeTakenOver.button')}
+                  </button>
+                )}
                 {canPost && asset.disposal !== null && (
                   <button type="button" className="btn" onClick={() => setDialog('undo')} data-testid="undo-disposal">
                     {t('asset.undo.button')}
@@ -52,6 +58,51 @@ export function AssetDetail({ assetId }: { assetId: string }) {
           />
           {dialog === 'dispose' && <DisposeDialog asset={asset} onClose={() => setDialog(null)} />}
           {dialog === 'undo' && <UndoDisposalDialog assetId={asset.id} onClose={() => setDialog(null)} />}
+          {dialog === 'removeTakenOver' && <RemoveTakenOverDialog assetId={asset.id} onClose={() => setDialog(null)} />}
+          {asset.carriedOver !== null && (
+            <section className="stack-sm" aria-labelledby="asset-taken-over" data-testid="asset-taken-over-block">
+              <h2 id="asset-taken-over" className="h3">
+                {t('asset.takenOver.heading')}
+              </h2>
+              <dl className={styles['facts']}>
+                <div>
+                  <dt>{t('asset.takenOver.on')}</dt>
+                  <dd>{date(asset.carriedOver.on)}</dd>
+                </div>
+                <div>
+                  <dt>{t('asset.takenOver.value')}</dt>
+                  <dd className="num" data-testid="taken-over-value">
+                    {money(asset.carriedOver.value, baseCurrency)}
+                  </dd>
+                </div>
+                {asset.carriedOver.computedValue !== asset.carriedOver.value && (
+                  <div>
+                    <dt>{t('asset.takenOver.computed')}</dt>
+                    <dd className="num" data-testid="taken-over-computed">
+                      {money(asset.carriedOver.computedValue, baseCurrency)}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t('asset.takenOver.life')}</dt>
+                  <dd>
+                    {t('assets.life.years', { years: yearsText(asset.carriedOver.remainingLifeYears, locale) })}{' '}
+                    <span className="muted">{asset.carriedOver.remainingLifeTyped ? t('asset.takenOver.life.typed') : t('asset.takenOver.life.derived')}</span>
+                  </dd>
+                </div>
+                {asset.journalEntryId !== null && (
+                  <div>
+                    <dt>{t('asset.takenOver.entry')}</dt>
+                    <dd>
+                      <EntryLink id={asset.journalEntryId} />
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {asset.carriedOver.computedValue !== asset.carriedOver.value && <p className="hint">{t('asset.takenOver.differs')}</p>}
+              <p className="hint">{t('asset.takenOver.planNote', { year: asset.carriedOver.on.slice(0, 4) })}</p>
+            </section>
+          )}
           {asset.disposal !== null && (
             <section className="stack-sm" aria-labelledby="asset-disposal" data-testid="asset-disposal">
               <h2 id="asset-disposal" className="h3">

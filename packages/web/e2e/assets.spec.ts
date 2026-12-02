@@ -312,3 +312,11 @@ test('the overview shows the planned depreciation and a waiting item, the regist
   await page.goto('/assets?year=2026');
   await expect(page.getByTestId('post-depreciation-done')).toBeVisible();
 });
+
+test('without a completed import there is no carry-over date: no "Anlage übernehmen", and a line says why', async () => {
+  // The harness cannot make a completed import run, so the dialog itself is covered by the component tests.
+  await page.goto('/assets?year=2026');
+  await expect(page.getByTestId('take-over-unavailable')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Anlage übernehmen' })).toHaveCount(0);
+  await expect(page.getByTestId('asset-candidates')).toHaveCount(0);
+});

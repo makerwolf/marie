@@ -8,6 +8,8 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { useAssetClassName } from './assetModel';
 import { PostDepreciationDialog, assetsToPost } from './PostDepreciationDialog';
+import { TakeOverCandidates } from './TakeOverCandidates';
+import { TakeOverDialog } from './TakeOverDialog';
 import styles from './Assets.module.css';
 
 export type RegisterAsset = CommandOutput<'asset.list'>['assets'][number];
@@ -77,6 +79,9 @@ export function AssetRegister({ year }: { year: number }) {
   const caption = t('assets.table.caption', { year: String(year) });
   const canPost = useCan('ledger:post');
   const [posting, setPosting] = useState(false);
+  const [takingOver, setTakingOver] = useState(false);
+  const proposals = useCommandQuery('asset.take_over_candidates', {}, { staleTime: 0 });
+  const carryOverDate = proposals.data?.carryOverDate ?? null;
   const open = assetsToPost(assets);
   const reached = todayIso() >= `${year}-12-01`;
   const anyPosted = assets.some((asset) => asset.posted !== null);
@@ -105,12 +110,22 @@ export function AssetRegister({ year }: { year: number }) {
             ›
           </button>
         </div>
+        {proposals.data !== undefined && canPost && carryOverDate !== null && (
+          <button type="button" className="btn" onClick={() => setTakingOver(true)} data-testid="take-over-asset">
+            {t('asset.takeOver.button')}
+          </button>
+        )}
         {list.data !== undefined && canPost && open.length > 0 && reached && (
           <button type="button" className="btn btn-primary" onClick={() => setPosting(true)} data-testid="post-depreciation">
             {t('assets.post.button', { year: String(year) })}
           </button>
         )}
       </div>
+      {proposals.data !== undefined && canPost && carryOverDate === null && (
+        <p className="hint" data-testid="take-over-unavailable">
+          {t('asset.takeOver.unavailable')}
+        </p>
+      )}
       {list.data !== undefined && canPost && open.length > 0 && !reached && (
         <p className="hint" data-testid="post-depreciation-later">
           {t('assets.post.later', { year: String(year) })}
@@ -121,8 +136,10 @@ export function AssetRegister({ year }: { year: number }) {
           {t('assets.post.allDone', { year: String(year) })}
         </p>
       )}
+      {takingOver && carryOverDate !== null && <TakeOverDialog carryOverDate={carryOverDate} onClose={() => setTakingOver(false)} />}
       {posting && <PostDepreciationDialog year={year} assets={open} onClose={() => setPosting(false)} />}
       {list.isError && <ErrorNotice error={list.error} />}
+      {proposals.data !== undefined && <TakeOverCandidates candidates={proposals.data.candidates} carryOverDate={carryOverDate} />}
       {list.isPending && (
         <p role="status" className="muted">
           {t('common.loading')}
@@ -172,6 +189,11 @@ export function AssetRegister({ year }: { year: number }) {
                             {asset.designation}
                           </Link>
                           <StateMark state={asset.state} />
+                          {asset.carriedOver !== null && (
+                            <span className="status status-r-imported" data-testid="asset-taken-over">
+                              {t('asset.takenOver.mark')}
+                            </span>
+                          )}
                         </div>
                         {asset.disposal !== null && (
                           <div className={styles['disposed']} data-testid="asset-disposed">
