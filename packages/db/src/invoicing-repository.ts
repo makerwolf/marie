@@ -356,7 +356,7 @@ export class PgContactRepository implements ContactRepository {
   }
 
   async list(filter: ContactFilter): Promise<readonly ContactRecord[]> {
-    const search = filter.search === undefined ? sql`` : sql`AND (name ILIKE ${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`} OR vat_id ILIKE ${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`})`;
+    const search = filter.search === undefined ? sql`` : sql`AND (unaccent(name) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}) OR unaccent(vat_id) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}))`;
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const customer = filter.isCustomer === undefined ? sql`` : sql`AND is_customer = ${filter.isCustomer}`;
     const supplier = filter.isSupplier === undefined ? sql`` : sql`AND is_supplier = ${filter.isSupplier}`;
@@ -766,10 +766,10 @@ export class PgDocumentRepository implements DocumentRepository {
       .filter((word) => word !== '')
       .map((word) => {
         const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
-        return sql`AND (d.number ILIKE ${pattern}
-          OR coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id)) ILIKE ${pattern}
-          OR d.buyer_address ILIKE ${pattern}
-          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND l.description ILIKE ${pattern}))`;
+        return sql`AND (unaccent(d.number) ILIKE unaccent(${pattern})
+          OR unaccent(coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id))) ILIKE unaccent(${pattern})
+          OR unaccent(d.buyer_address) ILIKE unaccent(${pattern})
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND unaccent(l.description) ILIKE unaccent(${pattern})))`;
       });
     const rows = (
       await sql<DocumentRow>`
