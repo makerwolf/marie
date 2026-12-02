@@ -41,6 +41,39 @@ function routes(overrides: Record<string, Handler> = {}) {
   });
 }
 
+describe('the export of the register', () => {
+  it('has PDF and CSV buttons for the shown year, asks the server in the language of the screen and saves the file', async () => {
+    const create = vi.fn((_blob: Blob) => 'blob:test');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const api = mockApi(routes({ 'POST /api/commands/asset.register_export': () => ok({ fileName: 'anlageverzeichnis-2026.csv', mimeType: 'text/csv', sha256: 'x', size: 3, contentBase64: btoa('a;b') }) }));
+    const user = userEvent.setup();
+    renderApp('/assets?year=2026');
+    const group = await screen.findByRole('group', { name: 'Anlageverzeichnis 2026 herunterladen' });
+    expect(within(group).getByRole('button', { name: 'PDF' })).toBeInTheDocument();
+    await user.click(within(group).getByRole('button', { name: 'CSV' }));
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    expect(api.callsTo('POST /api/commands/asset.register_export')[0]?.body).toEqual({ year: 2026, format: 'csv', locale: 'de' });
+    expect(await (create.mock.calls[0]?.[0] as Blob).text()).toBe('a;b');
+    click.mockRestore();
+  });
+
+  it('shows a refusal in plain words', async () => {
+    mockApi(routes({ 'POST /api/commands/asset.register_export': () => fail(422, 'domain_error', 'no pdf', { code: 'pdf_not_available' }) }));
+    const user = userEvent.setup();
+    renderApp('/assets?year=2026');
+    await user.click(await screen.findByTestId('export-pdf'));
+    expect(await screen.findByText('Dieser Server kann das Verzeichnis nicht als PDF erstellen.')).toBeInTheDocument();
+  });
+
+  it('has no buttons while the year holds no booked asset', async () => {
+    mockApi(routes({ 'POST /api/commands/asset.list': () => ok({ ...LIST, assets: [LIST.assets[1]] }) }));
+    renderApp('/assets?year=2026');
+    await screen.findAllByTestId('asset-row');
+    expect(screen.queryByTestId('export-pdf')).not.toBeInTheDocument();
+  });
+});
+
 describe('the asset register', () => {
   it('is in the main navigation, next to the journal, for people who may read the ledger', async () => {
     mockApi(routes());

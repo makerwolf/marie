@@ -263,8 +263,9 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   scrapping with the disposal-year depreciation and the book value on 9210,
   undo; slice 4 built 2026-12-02: assets taken over with the remaining
   value at the carry-over date and the proposals of the import; open:
-  private withdrawal (Q-56), the register as PDF and CSV; asset positions of
-  open imported years stay in review with a hint, built 2026-12-02)
+  private withdrawal (Q-56); the register as PDF and CSV built 2026-12-02
+  (`asset.register_export`); asset positions of open imported years stay in
+  review with a hint, built 2026-12-02)
 - Private share and partly deductible expenses
 - Reversal instead of edit; period closing and locks
 - Not yet: flat-rate schemes, goods-received book, declining-balance

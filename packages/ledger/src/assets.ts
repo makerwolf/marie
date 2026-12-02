@@ -15,12 +15,14 @@
  * scope reads anyway). Capitalising is part of `receipts:write` (the asset choice is set on the receipt line with
  * `receipt.update`); `asset.post_depreciation` is `ledger:post`, risk `book`.
  */
+import { createHash } from 'node:crypto';
 import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import type { AssetClassRule, AssetRules, HalfYearRule } from '@marie/country-api';
 import { z } from 'zod';
 import { LEDGER_STORE, LedgerError, type Account } from './repository.js';
 import { ensureSystemAccount, ensureTemplateCategory } from './system-account.js';
 import { carryOverDateOf } from './opening.js';
+import { registerCsv, registerFileName, registerPdfDocument, type RegisterPdfRenderer } from './asset-register-export.js';
 import { organizationOf } from './tax-profile.js';
 
 export const ASSET_STATES = ['draft', 'active', 'void'] as const;
@@ -786,7 +788,40 @@ function toAssetOutput(asset: FixedAsset, rules: AssetRules): z.input<typeof ass
 
 const calendarYear = z.int().min(1900).max(2200);
 
-export function registerAssetCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+export interface AssetCommandOptions {
+  /** Draws the register as a PDF (ADR-0028 section 5). Without it `asset.register_export` refuses the format `pdf` with `pdf_not_available`. */
+  readonly registerPdf?: RegisterPdfRenderer | undefined;
+}
+
+/** The rows and totals of `asset.list` for a year: the one place that decides what the register shows (the page and both exports). */
+async function registerOf(context: HandlerContext, rules: AssetRules, input: { year: number; includeDrafts: boolean; includeVoid: boolean }) {
+  const states: AssetState[] = ['active', ...(input.includeDrafts ? (['draft'] as const) : []), ...(input.includeVoid ? (['void'] as const) : [])];
+  const assets = await context.tx.get(ASSET_STORE).list({ states });
+  const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
+  const items = assets
+    .filter((asset) => Math.min(Number(asset.acquisitionDate.slice(0, 4)), Number(asset.inServiceDate.slice(0, 4))) <= input.year)
+    // a taken-over asset belongs to the register from the year of the carry-over; before it the old system's books apply
+    .filter((asset) => asset.carriedOver === null || yearOfDate(asset.carriedOver.on) <= input.year)
+    // a disposed asset is in the register of its disposal year and not in later ones
+    .filter((asset) => asset.disposal === null || yearOfDate(asset.disposal.date) >= input.year)
+    .map((asset) => {
+      const plan = assetPlan(asset, rules);
+      return { ...toAssetOutput(asset, rules), ...planAt(plan, startingValue(asset), input.year), posted: postedIn(inForce, asset.id, input.year) };
+    });
+  const counted = items.filter((item) => item.state !== 'void');
+  return {
+    year: input.year,
+    assets: items,
+    totals: {
+      cost: counted.reduce((sum, item) => sum + item.cost, 0),
+      depreciation: counted.reduce((sum, item) => sum + item.depreciation, 0),
+      posted: counted.reduce((sum, item) => sum + (item.posted?.amount ?? 0), 0),
+      remainingValue: counted.reduce((sum, item) => sum + item.remainingValue, 0),
+    },
+  };
+}
+
+export function registerAssetCommands(registry: CommandRegistry, countries: CountryRegistry, options: AssetCommandOptions = {}): void {
   const postedEntry = z.object({
     assetId: id,
     designation: z.string(),
@@ -1307,31 +1342,57 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       }),
       scope: 'ledger:read',
       risk: 'read',
+      handler: async (input, context) => registerOf(context, await assetRulesOf(context, countries), input),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.register_export',
+      description:
+        'The asset register of a calendar year as a file (ADR-0028 section 5): `pdf` (A4 landscape, title, organization and date of creation, the table, totals, the note that planned depreciation is not posted yet) or `csv` ' +
+        '(UTF-8 with a byte order mark, semicolon, decimal comma in German and dot in English, ISO dates, amounts in the base currency with two decimals). ' +
+        'The rows and totals are those of asset.list for the year with booked assets only (a draft or void asset is not part of the register). Columns: designation, class, supplier name and address, acquisition and in-service date, cost, useful life, ' +
+        'taken over (date and remaining value), value at the start of the year, depreciation of the year (posted or planned), disposal (date, kind, book value), remaining value at the end of the year. ' +
+        'Returns the bytes (base64); nothing is stored, every call draws again. ' +
+        'Refused with assets_not_supported where the country module has no asset rules, and with pdf_not_available where this server cannot draw PDF.',
+      input: z.object({ year: calendarYear, format: z.enum(['pdf', 'csv']), locale: z.enum(['de', 'en']).default('de') }),
+      output: z.object({
+        fileName: z.string(),
+        mimeType: z.enum(['application/pdf', 'text/csv']),
+        sha256: z.string(),
+        size: z.int(),
+        contentBase64: z.string(),
+      }),
+      scope: 'ledger:read',
+      risk: 'read',
       handler: async (input, context) => {
         const rules = await assetRulesOf(context, countries);
-        const states: AssetState[] = ['active', ...(input.includeDrafts ? (['draft'] as const) : []), ...(input.includeVoid ? (['void'] as const) : [])];
-        const assets = await context.tx.get(ASSET_STORE).list({ states });
-        const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
-        const items = assets
-          .filter((asset) => Math.min(Number(asset.acquisitionDate.slice(0, 4)), Number(asset.inServiceDate.slice(0, 4))) <= input.year)
-          // a taken-over asset belongs to the register from the year of the carry-over; before it the old system's books apply
-          .filter((asset) => asset.carriedOver === null || yearOfDate(asset.carriedOver.on) <= input.year)
-          // a disposed asset is in the register of its disposal year and not in later ones
-          .filter((asset) => asset.disposal === null || yearOfDate(asset.disposal.date) >= input.year)
-          .map((asset) => {
-            const plan = assetPlan(asset, rules);
-            return { ...toAssetOutput(asset, rules), ...planAt(plan, startingValue(asset), input.year), posted: postedIn(inForce, asset.id, input.year) };
-          });
-        const counted = items.filter((item) => item.state !== 'void');
+        if (input.format === 'pdf' && options.registerPdf === undefined) throw new LedgerError('pdf_not_available', 'This server cannot draw the register as a PDF.');
+        const data = await registerOf(context, rules, { year: input.year, includeDrafts: false, includeVoid: false });
+        const language = input.locale === 'de' ? 'de-AT' : 'en';
+        const className = (key: string): string => {
+          const found = rules.classes.find((candidate) => candidate.key === key);
+          return found?.labels[language] ?? found?.labels['en'] ?? key;
+        };
+        let bytes: Uint8Array;
+        if (input.format === 'csv') {
+          bytes = new TextEncoder().encode(registerCsv(data, { locale: input.locale, className }));
+        } else {
+          const organization = await organizationOf(context);
+          const document = registerPdfDocument(data, { locale: input.locale, className, organizationName: organization.name ?? '', createdAt: context.now });
+          try {
+            bytes = await (options.registerPdf as RegisterPdfRenderer).render(document);
+          } catch (error) {
+            throw new LedgerError('render_failed', `The register could not be drawn (${error instanceof Error ? error.message : String(error)}).`);
+          }
+        }
         return {
-          year: input.year,
-          assets: items,
-          totals: {
-            cost: counted.reduce((sum, item) => sum + item.cost, 0),
-            depreciation: counted.reduce((sum, item) => sum + item.depreciation, 0),
-            posted: counted.reduce((sum, item) => sum + (item.posted?.amount ?? 0), 0),
-            remainingValue: counted.reduce((sum, item) => sum + item.remainingValue, 0),
-          },
+          fileName: registerFileName(input.year, input.format, input.locale),
+          mimeType: input.format === 'pdf' ? ('application/pdf' as const) : ('text/csv' as const),
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+          size: bytes.length,
+          contentBase64: Buffer.from(bytes).toString('base64'),
         };
       },
     }),

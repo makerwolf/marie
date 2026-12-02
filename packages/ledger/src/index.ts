@@ -1,3 +1,4 @@
+export * from './asset-register-export.js';
 export * from './assets.js';
 export * from './balance.js';
 export * from './bank-account.js';

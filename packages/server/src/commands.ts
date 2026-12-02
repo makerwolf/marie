@@ -1,9 +1,9 @@
 import { registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { renderIssuedInvoice } from '@marie/einvoice';
+import { renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
-import { registerAssetCommands, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
@@ -13,6 +13,9 @@ import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/rece
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
 export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssuedInvoice(input) };
+
+/** The real renderer of the asset register: the table layout of @marie/einvoice. */
+export const registerPdfRenderer: RegisterPdfRenderer = { render: (document) => renderTablePdf({ ...document, producer: 'MARIE' }) };
 
 export interface CommandRegistryOptions extends ReceiptCommandOptions {
   /** Replaces the renderer (a test makes it fail to see that nothing is issued). */
@@ -43,7 +46,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerOpeningCommands(registry, countries);
-  registerAssetCommands(registry, countries);
+  registerAssetCommands(registry, countries, { registerPdf: registerPdfRenderer });
   registerBankStatementCommands(registry, countries, options);
   registerBankMatchingCommands(registry, countries);
   registerBankImportCommands(registry);

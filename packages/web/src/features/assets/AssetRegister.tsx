@@ -1,7 +1,10 @@
 import { Link, useNavigate } from '@tanstack/react-router';
+import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import type { CommandOutput } from '../../api/client';
+import { callCommand } from '../../api/client';
 import { useCan, useCommandQuery, useSession } from '../../api/hooks';
+import { downloadBlob } from '../../lib/hooks';
 import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
@@ -19,6 +22,28 @@ export function yearChoices(selected: number, thisYear: number): number[] {
   const years = Array.from({ length: 7 }, (_, index) => thisYear + 1 - index);
   if (!years.includes(selected)) years.push(selected);
   return years.sort((a, b) => b - a);
+}
+
+/** The register of the year as a file: PDF or CSV in the language of the screen (ADR-0028 section 5). The server draws it; the browser saves it. */
+export function ExportButtons({ year }: { year: number }) {
+  const { t, locale } = useI18n();
+  const mutation = useMutation({
+    mutationFn: (format: 'pdf' | 'csv') => callCommand('asset.register_export', { year, format, locale: locale === 'en' ? 'en' : 'de' }),
+    onSuccess: (file) => {
+      const bytes = Uint8Array.from(atob(file.contentBase64), (char) => char.charCodeAt(0));
+      downloadBlob(file.fileName, new Blob([bytes], { type: file.mimeType }));
+    },
+  });
+  return (
+    <div className="cluster" role="group" aria-label={t('assets.export.label', { year: String(year) })} title={t('assets.export.note')}>
+      {(['pdf', 'csv'] as const).map((format) => (
+        <button key={format} type="button" className="btn btn-sm" disabled={mutation.isPending} onClick={() => mutation.mutate(format)} data-testid={`export-${format}`}>
+          {t(`assets.export.${format}`)}
+        </button>
+      ))}
+      {mutation.isError && <ErrorNotice error={mutation.error} />}
+    </div>
+  );
 }
 
 /** Name and address of the supplier as the register needs them: the name, and below it the address when there is one. */
@@ -110,6 +135,7 @@ export function AssetRegister({ year }: { year: number }) {
             ›
           </button>
         </div>
+        {list.data !== undefined && assets.some((asset) => asset.state === 'active') && <ExportButtons year={year} />}
         {proposals.data !== undefined && canPost && carryOverDate !== null && (
           <button type="button" className="btn" onClick={() => setTakingOver(true)} data-testid="take-over-asset">
             {t('asset.takeOver.button')}

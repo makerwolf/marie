@@ -464,6 +464,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.period_not_before_carry_over': 'Only a period that ends before the carry-over date can be carried over.',
   'error.domain.vat_carry_over_overlap': 'A month and a quarter that overlap cannot both have VAT carried over. Set the other period to 0 first.',
   'error.domain.assets_not_supported': 'This country has no asset rules: purchases cannot be capitalised.',
+  'error.domain.pdf_not_available': 'This server cannot draw the register as a PDF.',
+  'error.domain.render_failed': 'The file could not be created.',
   'error.domain.unknown_asset_class': 'This asset class does not exist. Choose one of the classes offered.',
   'error.domain.asset_life_too_short': 'The useful life is shorter than the minimum of this asset class (a passenger car: at least eight years, § 8 Abs 6 EStG).',
   'error.domain.asset_on_credit_note': 'A credit note cannot be capitalised as an asset.',
