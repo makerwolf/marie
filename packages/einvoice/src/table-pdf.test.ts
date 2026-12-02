@@ -33,6 +33,11 @@ describe('renderTablePdf', () => {
     expect(pages(await renderTablePdf(input(80)))).toBeGreaterThan(2);
   });
 
+  it('cuts a row that is taller than a page instead of running over the edge', async () => {
+    const tall: TablePdfInput = { ...input(0), rows: [['Sehr lange Bezeichnung '.repeat(1500), '1,00'], ['Danach', '2,00']] };
+    expect(pages(await renderTablePdf(tall))).toBe(2);
+  });
+
   it('is reproducible', async () => {
     const a = await renderTablePdf(input(5));
     const b = await renderTablePdf(input(5));
