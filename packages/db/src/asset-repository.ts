@@ -1,4 +1,4 @@
-import type { AssetDisposal, AssetFilter, AssetRepository, DepreciationInForce, FixedAsset, NewFixedAsset } from '@marie/ledger';
+import type { AssetCandidateRow, AssetDisposal, AssetFilter, AssetRepository, AssetSupplier, DepreciationInForce, FixedAsset, NewFixedAsset, NewTakenOverAsset } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { Database, FixedAssetTable } from './schema.js';
@@ -31,7 +31,11 @@ function toAsset(row: Selectable<FixedAssetTable>): FixedAsset {
             depreciationEntryId: row.disposal_depreciation_entry_id,
             bookValueEntryId: row.disposal_book_value_entry_id,
           },
-    carriedOver: row.carried_over_on === null || row.carried_over_value === null ? null : { on: row.carried_over_on, value: Number(row.carried_over_value) },
+    carriedOver:
+      row.carried_over_on === null || row.carried_over_value === null
+        ? null
+        : { on: row.carried_over_on, value: Number(row.carried_over_value), remainingLifeHalfYears: row.remaining_life_half_years },
+    importCandidateKey: row.import_candidate_key,
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -75,6 +79,94 @@ export class PgAssetRepository implements AssetRepository {
     } catch (error) {
       throw translateDbError(error);
     }
+  }
+
+  async createTakenOver(input: NewTakenOverAsset): Promise<FixedAsset> {
+    try {
+      const row = await this.#db
+        .insertInto('fixed_asset')
+        .values({
+          id: input.id,
+          organization_id: this.#organizationId,
+          designation: input.designation,
+          asset_class: input.assetClass,
+          supplier_name: input.supplierName,
+          supplier_address: input.supplierAddress,
+          acquisition_date: input.acquisitionDate,
+          in_service_date: input.inServiceDate,
+          cost: input.cost,
+          useful_life_years: input.usefulLifeYears,
+          receipt_id: input.receiptId,
+          journal_entry_id: input.journalEntryId,
+          carried_over_on: input.carriedOverOn,
+          carried_over_value: input.carriedOverValue,
+          remaining_life_half_years: input.remainingLifeHalfYears,
+          import_candidate_key: input.importCandidateKey,
+          // the state follows the entry; a remaining value of 0 has none and is active (fully depreciated, still used)
+          state:
+            input.journalEntryId === null
+              ? 'active'
+              : sql<'draft' | 'active'>`(SELECT CASE WHEN e.status = 'posted' THEN 'active' ELSE 'draft' END FROM journal_entry e WHERE e.id = ${input.journalEntryId})`,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toAsset(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async voidWithoutEntry(id: string): Promise<FixedAsset> {
+    try {
+      const row = await this.#db.updateTable('fixed_asset').set({ state: 'void' }).where('id', '=', id).where('journal_entry_id', 'is', null).returningAll().executeTakeFirstOrThrow();
+      return toAsset(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async supplierOfContact(contactId: string): Promise<AssetSupplier | undefined> {
+    const result = await sql<{ name: string; address: string | null }>`
+      SELECT name,
+             NULLIF(left(concat_ws(', ', address_line1, address_line2, NULLIF(concat_ws(' ', postal_code, city), ''), country), 300), '') AS address
+        FROM contact WHERE id = ${contactId}`.execute(this.#db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : { name: row.name, address: row.address };
+  }
+
+  async candidates(): Promise<readonly AssetCandidateRow[]> {
+    // The receipts the import brought in as booked (status imported: a closed year) with a position the old system marked as an asset.
+    const result = await sql<{ source_system: string; source_id: string; receipt_id: string; position: number; description: string; net: string | number; currency: string | null; issue_date: string | null; supplier_name: string | null; document_number: string | null }>`
+      SELECT x.source_system, x.source_id, l.receipt_id, l.position, l.description, l.net, r.currency, r.issue_date::text AS issue_date, r.supplier_name, r.document_number
+        FROM receipt_line l
+        JOIN receipt r ON r.organization_id = l.organization_id AND r.id = l.receipt_id
+        JOIN external_reference x ON x.organization_id = r.organization_id AND x.target_type = 'receipt' AND x.target_id = r.id AND x.source_kind = 'voucher'
+       WHERE l.imported_asset AND r.status = 'imported'
+       ORDER BY r.issue_date, x.source_id, l.position`.execute(this.#db);
+    return result.rows.map((row) => ({
+      key: `${row.source_system}:${row.source_id}:${row.position}`,
+      receiptId: row.receipt_id,
+      position: row.position,
+      description: row.description,
+      net: Number(row.net),
+      currency: row.currency,
+      date: row.issue_date,
+      supplierName: row.supplier_name,
+      documentNumber: row.document_number,
+    }));
+  }
+
+  async dismissedCandidates(): Promise<ReadonlySet<string>> {
+    const rows = await this.#db.selectFrom('asset_candidate_dismissal').select('candidate_key').execute();
+    return new Set(rows.map((row) => row.candidate_key));
+  }
+
+  async dismissCandidate(key: string): Promise<void> {
+    await this.#db.insertInto('asset_candidate_dismissal').values({ organization_id: this.#organizationId, candidate_key: key }).onConflict((conflict) => conflict.doNothing()).execute();
+  }
+
+  async undismissCandidate(key: string): Promise<void> {
+    await this.#db.deleteFrom('asset_candidate_dismissal').where('candidate_key', '=', key).execute();
   }
 
   async get(id: string): Promise<FixedAsset | undefined> {

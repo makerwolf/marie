@@ -260,6 +260,7 @@ export class PgReceiptRepository implements ReceiptRepository {
               net: line.net,
               tax: line.tax,
               rate_bp_snapshot: line.rateBp,
+              imported_asset: line.importedAsset === true,
             })),
           )
           .execute();
