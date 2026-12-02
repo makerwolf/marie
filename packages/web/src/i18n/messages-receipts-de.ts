@@ -88,6 +88,24 @@ export const receiptsDe = {
   'viewer.xml': 'XML-Dateien (E-Rechnungen) werden gespeichert, aber hier nicht angezeigt. Sie können die Datei herunterladen.',
   'viewer.other': 'Dieser Dateityp lässt sich hier nicht anzeigen. Sie können die Datei herunterladen.',
 
+  // --- the values came from a structured e-invoice (ADR-0029)
+  'extraction.title': 'Aus der E-Rechnung gelesen',
+  'extraction.syntax.cii': 'CII / ZUGFeRD · Factur-X',
+  'extraction.syntax.ubl': 'UBL',
+  'extraction.syntax.ebinterface': 'ebInterface',
+  'extraction.syntax.ebinterfaceVersion': 'ebInterface {version}',
+  'extraction.from.xml': 'Die Werte stammen aus der Datei im Format {syntax}. Prüfen Sie sie am Dokument.',
+  'extraction.from.pdf': 'Die Werte stammen aus der E-Rechnung im Format {syntax}, die in der PDF-Datei steckt. Prüfen Sie sie am Dokument.',
+  'extraction.problems': 'Beim Lesen aufgefallen',
+  'extraction.problem.amount_precision': 'Ein Betrag hat mehr als zwei Nachkommastellen. Er wurde nicht übernommen.',
+  'extraction.problem.amount_invalid': 'Ein Betrag in der Datei ist keine gültige Zahl. Er wurde nicht übernommen.',
+  'extraction.problem.rate_invalid': 'Ein Steuersatz in der Datei ist keine gültige Zahl. Er wurde nicht übernommen.',
+  'extraction.problem.decimal_invalid': 'Eine Zahl in der Datei konnte nicht gelesen werden.',
+  'extraction.problem.date_invalid': 'Ein Datum in der Datei ist ungültig. Es wurde nicht übernommen.',
+  'extraction.problem.breakdown_differs_from_totals': 'Die Summe der Steuerzeilen stimmt nicht mit den Gesamtbeträgen überein.',
+  'extraction.problem.gross_differs': 'Netto plus Steuer ergibt nicht den Bruttobetrag der Datei.',
+  'extraction.problem.lines_not_taken': 'Die Zeilen wurden nicht übernommen. Erfassen Sie sie von Hand.',
+
   // --- review
   'review.title': 'Beleg prüfen',
   'review.back': 'Belege',

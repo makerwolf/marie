@@ -285,7 +285,14 @@ change. The lookup takes the last rate on or before a day, at most 7 days
 back, a manual one before a fetched one.
 
 ### extraction_run, extraction_field
-See [AI.md](AI.md). A run records `provider`, `model`, `pipeline_version`,
+Built so far (ADR-0029, migration 0040): `extraction_run` for the structured
+path, written once: `receipt_id`, `file_id`, `method` (`structured`),
+`syntax` (`cii`, `ubl`, `ebinterface`), `specification`, `container` (`xml`,
+`pdf`), `result` (the whole parsed document; document content, in no command
+output), `problems`, the actor. `extraction_field` and
+`receipt.accepted_extraction_run_id` do not exist yet.
+
+Planned for the other paths: see [AI.md](AI.md). A run records `provider`, `model`, `pipeline_version`,
 `duration`, `cost`. Each field records `name`, `value`, `confidence`,
 `page`, `bounding_box`, `source` (`structured`, `ocr`, `model`, `rule`,
 `human`). Runs are kept so results can be compared and replayed in the

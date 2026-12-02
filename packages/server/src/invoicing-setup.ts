@@ -41,7 +41,7 @@ import {
   type FxRateSource,
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
-import { einvoiceRenderer } from './commands.js';
+import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerOverviewCommands } from './overview.js';
 
 export { austria };
@@ -139,7 +139,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
-  registerReceiptCommands(registry, countries);
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerOverviewCommands(registry, countries);

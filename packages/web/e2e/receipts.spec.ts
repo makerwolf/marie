@@ -6,7 +6,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
-import { makePdf, makePng } from './files.ts';
+import { makeCiiXml, makePdf, makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -485,3 +485,25 @@ test('phone: the review has two tabs, document and fields', async () => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
+
+test('e-invoice: an uploaded CII file arrives with its values proposed and the note where they come from', async () => {
+  await page.goto('/receipts');
+  await page.getByTestId('file-input').setInputFiles([{ name: 'e-rechnung-gamma.xml', mimeType: 'application/xml', buffer: makeCiiXml('GAMMA-2026-7') }]);
+  await expect(page.getByTestId('uploads').getByText('Neu im Eingang')).toHaveCount(1);
+  await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();
+  await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+
+  await expect(page.getByText('Aus der E-Rechnung gelesen')).toBeVisible();
+  await expect(page.getByTestId('extraction-from')).toContainText('CII / ZUGFeRD · Factur-X');
+  const fields = page.getByTestId('review-form');
+  await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveValue('Papier Gamma GmbH');
+  await expect(fields.getByLabel('UID-Nummer des Lieferanten')).toHaveValue('ATU33333333');
+  await expect(fields.getByLabel('Belegnummer')).toHaveValue('GAMMA-2026-7');
+  await expect(fields.getByLabel('Belegdatum')).toHaveValue('10.06.2026');
+  const line = page.getByTestId('amount-line').first();
+  await expect(line.getByTestId('line-result')).toContainText(/Netto 100,00\s€ · Steuer 20,00\s€ · Brutto 120,00\s€/u);
+  // Nothing is decided for the person: no category yet, and the receipt waits for review.
+  await expect(line.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('');
+  await page.goto('/receipts?status=needs_review');
+  await expect(page.getByRole('link', { name: /Papier Gamma GmbH/u })).toBeVisible();
+});

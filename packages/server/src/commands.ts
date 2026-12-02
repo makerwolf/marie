@@ -1,7 +1,7 @@
 import { registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
+import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
@@ -16,6 +16,12 @@ export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssu
 
 /** The real renderer of the asset register: the table layout of @marie/einvoice. */
 export const registerPdfRenderer: RegisterPdfRenderer = { render: (document) => renderTablePdf({ ...document, producer: 'MARIE' }) };
+
+/** The real reader of structured e-invoices for `receipt.capture` (ADR-0029): CII, UBL and ebInterface, as XML or attached to a PDF. */
+export const structuredReader: NonNullable<ReceiptCommandOptions['readStructured']> = async (bytes, mimeType) => {
+  const result = await readEInvoice(bytes, mimeType);
+  return result.found ? result.invoice : undefined;
+};
 
 export interface CommandRegistryOptions extends ReceiptCommandOptions {
   /** Replaces the renderer (a test makes it fail to see that nothing is issued). */
@@ -53,7 +59,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
-  registerReceiptCommands(registry, countries, options);
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry, countries);
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);

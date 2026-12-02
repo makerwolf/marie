@@ -68,6 +68,7 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
 } from './repository.js';
+import { proposeFromStructured, type StructuredInvoice } from './structured.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -171,11 +172,25 @@ const receiptOutput = z.object({
   fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual']), paidBase: z.int() }).nullable(),
 });
 
+const extractionOutput = z.object({
+  method: z.literal('structured'),
+  syntax: z.enum(['cii', 'ubl', 'ebinterface']),
+  /** BT-24 (CII, UBL) or the ebInterface version, as the file says. */
+  specification: z.string().nullable(),
+  /** `pdf`: the e-invoice was an attachment of the PDF. */
+  container: z.enum(['xml', 'pdf']),
+  /** What the reader doubted; the parsed document itself is not part of any output (it is document content). */
+  problems: z.array(z.object({ code: z.string(), message: z.string() })),
+  createdAt: z.string(),
+});
+
 const receiptDetailOutput = receiptOutput.extend({
   files: z.array(fileOutput),
   lines: z.array(lineOutput),
   /** The booking and, if it was reversed, the reversal: every entry whose lines carry this receipt. */
   entries: z.array(entryRefOutput),
+  /** The latest run that read values out of the file (ADR-0029); null when none did. */
+  extraction: extractionOutput.nullable(),
   /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
   checks: z.array(checkOutput),
 });
@@ -495,6 +510,11 @@ async function prepareImportedFile(
 export interface ReceiptCommandOptions {
   /** Largest file accepted, in bytes. Default 20 MB. */
   readonly maxFileBytes?: number;
+  /**
+   * Reads a structured e-invoice (XML, or a PDF with an attached one) out of the bytes of a new file (ADR-0029); undefined when there
+   * is none. The server passes it: this package has no parser. An error from it never stops a capture.
+   */
+  readonly readStructured?: ((bytes: Uint8Array, mimeType: string) => Promise<StructuredInvoice | undefined>) | undefined;
 }
 
 export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
@@ -506,7 +526,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, ' +
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
-        'No values are extracted: enter them with receipt.update.',
+        'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
+        'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
+        'and the result says where they came from (extraction). Otherwise nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
@@ -552,6 +574,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const source: FileSource = input.source ?? (context.channel === 'mcp' ? 'mcp' : context.channel === 'mail' ? 'mail' : 'upload');
         // Bytes first: the database refuses nothing about them, and a rolled-back command leaves at most a harmless orphan.
         const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+        let invoice: StructuredInvoice | undefined;
+        if (options.readStructured !== undefined) {
+          try {
+            invoice = await options.readStructured(bytes, mimeType);
+          } catch {
+            invoice = undefined; // a reader that fails never stops the capture
+          }
+        }
+        const proposal = invoice === undefined ? undefined : proposeFromStructured(invoice, input.kind);
         const { receipt, duplicate } = await repo.createFromFile({
           file: {
             sha256: blob.sha256,
@@ -562,9 +593,25 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             source,
             retainUntil: retainUntil(countries, organization.country, today(context)),
           },
-          kind: input.kind,
+          kind: proposal?.kind ?? input.kind,
+          ...(invoice !== undefined &&
+            proposal !== undefined && {
+              proposal: { patch: proposal.patch, lines: proposal.lines },
+              extraction: {
+                method: 'structured' as const,
+                syntax: invoice.syntax,
+                specification: invoice.specification,
+                container: invoice.container,
+                result: invoice,
+                problems: [...invoice.problems, ...proposal.extraProblems].map((problem) => ({ code: problem.code, message: problem.message })),
+              },
+            }),
         });
-        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await toDetailOutput(context, receipt) };
+        if (!duplicate && proposal?.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
+          // As receipt.update does: the file is kept for the period that follows the date of the document.
+          await repo.extendRetention(receipt.id, retainUntil(countries, organization.country, proposal.patch.issueDate));
+        }
+        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await toDetailOutput(context, (await repo.get(receipt.id)) ?? receipt) };
       },
     }),
   );

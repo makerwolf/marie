@@ -271,6 +271,23 @@ export interface ReceiptTable {
   created_by_actor_id: Generated<string>;
 }
 
+/** What a reader found in the file of a receipt (0040); written once. */
+export interface ExtractionRunTable {
+  id: Generated<string>;
+  organization_id: string;
+  receipt_id: string;
+  file_id: string;
+  method: 'structured';
+  syntax: 'cii' | 'ubl' | 'ebinterface';
+  specification: string | null;
+  container: 'xml' | 'pdf';
+  result: ColumnType<unknown, string, string>;
+  problems: ColumnType<unknown, string, string>;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
 export interface VatCarryOverTable {
   id: Generated<string>;
   organization_id: string;
@@ -538,6 +555,7 @@ export interface Database {
   receipt: ReceiptTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
+  extraction_run: ExtractionRunTable;
   fixed_asset: FixedAssetTable;
   asset_candidate_dismissal: AssetCandidateDismissalTable;
   import_run: ImportRunTable;

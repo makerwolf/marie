@@ -1,0 +1,132 @@
+/**
+ * From a structured e-invoice to the values of a receipt (ADR-0029, section 2). A pure function over a plain shape: the package
+ * has no parser and no PDF library; the server passes a reader that answers in this shape (`@marie/einvoice` `ReadInvoice` fits it).
+ */
+import type { NewReceiptLine, PaymentHints, ReceiptKind, ReceiptPatch } from './repository.js';
+
+export interface StructuredProblem {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** The part of a read e-invoice the receipts package needs. Amounts are integer minor units, rates basis points. */
+export interface StructuredInvoice {
+  readonly syntax: 'cii' | 'ubl' | 'ebinterface';
+  readonly specification: string | null;
+  readonly container: 'xml' | 'pdf';
+  readonly creditNote: boolean;
+  readonly number: string | null;
+  readonly issueDate: string | null;
+  readonly currency: string | null;
+  readonly seller: { readonly name: string | null; readonly vatId: string | null };
+  readonly deliveryDate: string | null;
+  readonly servicePeriod: { readonly from: string; readonly to: string } | null;
+  readonly dueDate: string | null;
+  readonly payment: { readonly iban: string | null; readonly reference: string | null };
+  readonly lines: readonly {
+    readonly name: string | null;
+    readonly vatCategory: string | null;
+    readonly vatRateBp: number | null;
+  }[];
+  readonly vatBreakdown: readonly {
+    readonly category: string | null;
+    readonly rateBp: number | null;
+    readonly basis: number | null;
+    readonly tax: number | null;
+  }[];
+  readonly totals: {
+    readonly net: number | null;
+    readonly tax: number | null;
+    readonly gross: number | null;
+    readonly payable: number | null;
+  };
+  readonly problems: readonly StructuredProblem[];
+}
+
+export interface StructuredProposal {
+  readonly patch: ReceiptPatch;
+  readonly lines: readonly NewReceiptLine[];
+  readonly kind: ReceiptKind;
+  /** Problems this step adds to those of the reader (`lines_not_taken`). */
+  readonly extraProblems: readonly StructuredProblem[];
+}
+
+const DESCRIPTION_MAX = 300;
+
+const cut = (value: string | null, max: number): string | undefined => {
+  if (value === null) return undefined;
+  const text = value.trim();
+  return text === '' ? undefined : text.slice(0, max);
+};
+
+const turn = (value: number, sign: 1 | -1): number => (value === 0 ? 0 : value * sign);
+
+export function proposeFromStructured(invoice: StructuredInvoice, defaultKind: ReceiptKind): StructuredProposal {
+  const { totals, vatBreakdown } = invoice;
+  const negative = !invoice.creditNote && totals.gross !== null && totals.gross < 0 && !vatBreakdown.some((row) => row.basis !== null && row.basis > 0);
+  const kind: ReceiptKind = invoice.creditNote || negative ? 'credit_note' : defaultKind;
+  const sign: 1 | -1 = negative ? -1 : 1;
+  const amount = (value: number | null): { readonly value: number } | undefined => (value === null ? undefined : { value: turn(value, sign) });
+
+  const iban = cut(invoice.payment.iban, 34);
+  const reference = cut(invoice.payment.reference, 140);
+  const hints: PaymentHints = {
+    ...(iban !== undefined && { iban }),
+    ...(reference !== undefined && { reference }),
+    ...(totals.payable === 0 && totals.gross !== null && totals.gross !== 0 && { alreadyPaid: true }),
+  };
+  const from = invoice.servicePeriod?.from ?? invoice.deliveryDate ?? undefined;
+  const to = invoice.servicePeriod?.to ?? invoice.deliveryDate ?? undefined;
+  const currency = invoice.currency !== null && /^[A-Z]{3}$/.test(invoice.currency) ? invoice.currency : undefined;
+  const supplierName = cut(invoice.seller.name, 300);
+  const supplierVatId = cut(invoice.seller.vatId, 50);
+  const documentNumber = cut(invoice.number, 100);
+  const net = amount(totals.net);
+  const tax = amount(totals.tax);
+  const gross = amount(totals.gross);
+  const patch: ReceiptPatch = {
+    kind,
+    ...(supplierName !== undefined && { supplierName }),
+    ...(supplierVatId !== undefined && { supplierVatId }),
+    ...(documentNumber !== undefined && { documentNumber }),
+    ...(invoice.issueDate !== null && { issueDate: invoice.issueDate }),
+    ...(from !== undefined && to !== undefined && { serviceDateFrom: from, serviceDateTo: to }),
+    ...(invoice.dueDate !== null && { dueDate: invoice.dueDate }),
+    ...(currency !== undefined && { currency }),
+    ...(net !== undefined && { netTotal: net.value }),
+    ...(tax !== undefined && { taxTotal: tax.value }),
+    ...(gross !== undefined && { grossTotal: gross.value }),
+    ...(Object.keys(hints).length > 0 && { paymentHints: hints }),
+  };
+
+  const complete = vatBreakdown.length > 0 && vatBreakdown.every((row) => row.basis !== null && row.tax !== null);
+  const agrees = !invoice.problems.some((problem) => problem.code === 'breakdown_differs_from_totals');
+  if (!complete || !agrees) {
+    return {
+      patch,
+      lines: [],
+      kind,
+      extraProblems: [{ code: 'lines_not_taken', message: 'The VAT breakdown is missing or does not agree with the totals; no lines were taken.' }],
+    };
+  }
+
+  const fallback = documentNumber ?? invoice.syntax;
+  const lines: NewReceiptLine[] = [];
+  for (const row of vatBreakdown) {
+    if (row.basis === null || row.tax === null || row.basis === 0) continue;
+    // A syntax that carries no category on its items (null) matches on the rate alone.
+    const names = invoice.lines
+      .filter((line) => line.vatRateBp === row.rateBp && (line.vatCategory === null || row.category === null || line.vatCategory === row.category))
+      .map((line) => cut(line.name, DESCRIPTION_MAX))
+      .filter((name): name is string => name !== undefined);
+    lines.push({
+      description: names.length > 0 ? names.join(', ').slice(0, DESCRIPTION_MAX) : fallback,
+      accountId: null,
+      taxCodeKey: null,
+      net: turn(row.basis, sign),
+      tax: turn(row.tax, sign),
+      asset: null,
+    });
+  }
+  return { patch, lines, kind, extraProblems: [] };
+}

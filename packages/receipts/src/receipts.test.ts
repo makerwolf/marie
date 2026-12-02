@@ -30,7 +30,8 @@ import {
   type Account,
 } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { registerReceiptCommands } from './commands.js';
+import { registerReceiptCommands, type ReceiptCommandOptions } from './commands.js';
+import type { StructuredInvoice } from './structured.js';
 import { InMemoryReceiptRepository } from './memory.js';
 import { RECEIPT_STORE } from './repository.js';
 
@@ -71,7 +72,7 @@ const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['ledger:read', 'receipts:read', 'receipts:write']) };
 const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-11-26T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
 
-function setup(options: { maxFileBytes?: number } = {}) {
+function setup(options: ReceiptCommandOptions = {}) {
   const ledger = new InMemoryLedgerRepository();
   const receipts = new InMemoryReceiptRepository(ledger);
   const files = new InMemoryFileStore();
@@ -622,5 +623,73 @@ describe('receipt commands (in memory, toy country)', () => {
         currency: 'EUR', netTotal: 100, taxTotal: 10, grossTotal: 110, paymentHints: {}, lines: [{ description: 'x', accountId, taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }], relatesTo: '2026-03-10',
       };
     }
+  });
+});
+
+describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
+  const found: StructuredInvoice = {
+    syntax: 'cii',
+    specification: 'urn:cen.eu:en16931:2017',
+    container: 'pdf',
+    creditNote: false,
+    number: 'RE-1',
+    issueDate: '2026-11-20',
+    currency: 'EUR',
+    seller: { name: 'Muster GmbH', vatId: 'ATU12345678' },
+    deliveryDate: '2026-11-18',
+    servicePeriod: null,
+    dueDate: null,
+    payment: { iban: null, reference: null },
+    lines: [{ name: 'Paper', vatCategory: 'S', vatRateBp: 2000 }],
+    vatBreakdown: [{ category: 'S', rateBp: 2000, basis: 10000, tax: 2000 }],
+    totals: { net: 10000, tax: 2000, gross: 12000, payable: 12000 },
+    problems: [{ code: 'amount_precision', message: 'three decimals' }],
+  };
+
+  it('proposes the values, ends in needs_review and says where they came from', async () => {
+    const env = setup({ readStructured: async () => found });
+    const result = await capture(env, samplePdf());
+    expect(result['created']).toBe(true);
+    const receipt = result['receipt'];
+    expect(receipt['status']).toBe('needs_review');
+    expect(receipt).toMatchObject({ supplierName: 'Muster GmbH', documentNumber: 'RE-1', grossTotal: 12000, serviceDateFrom: '2026-11-18', serviceDateTo: '2026-11-18' });
+    expect(receipt['lines']).toHaveLength(1);
+    expect(receipt['lines'][0]).toMatchObject({ net: 10000, tax: 2000, accountId: null, taxCodeKey: null });
+    expect(receipt['extraction']).toMatchObject({ method: 'structured', syntax: 'cii', container: 'pdf', problems: [{ code: 'amount_precision' }] });
+    expect(receipt['extraction']).not.toHaveProperty('result');
+    // The file is kept for the period that follows the issue date (toy country: seven years from the year's end).
+    expect(receipt['files'][0]['retainUntil']).toBe('2033-12-31');
+    expect((await run(env, 'receipt.get', { id: receipt['id'] }))['extraction']).toMatchObject({ syntax: 'cii' });
+  });
+
+  it('adds a problem when the lines are not taken', async () => {
+    const env = setup({ readStructured: async () => ({ ...found, problems: [{ code: 'breakdown_differs_from_totals', message: 'x' }] }) });
+    const receipt = (await capture(env, samplePdf()))['receipt'];
+    expect(receipt['lines']).toEqual([]);
+    expect(receipt['extraction']['problems'].map((problem: { code: string }) => problem.code)).toEqual(['breakdown_differs_from_totals', 'lines_not_taken']);
+  });
+
+  it('stores the file as before when the reader finds nothing or throws', async () => {
+    for (const readStructured of [async () => undefined, async (): Promise<StructuredInvoice> => Promise.reject(new Error('broken'))]) {
+      const env = setup({ readStructured });
+      const result = await capture(env, samplePdf());
+      expect(result['created']).toBe(true);
+      expect(result['receipt']).toMatchObject({ status: 'inbox', extraction: null, lines: [] });
+    }
+  });
+
+  it('leaves the duplicate path alone: the reader is not asked again', async () => {
+    let calls = 0;
+    const env = setup({ readStructured: async () => (++calls, found) });
+    const first = await capture(env, samplePdf());
+    const second = await capture(env, samplePdf());
+    expect(second).toMatchObject({ created: false, duplicateOf: first['receipt']['id'] });
+    expect(calls).toBe(1);
+    expect(second['receipt']['extraction']).toMatchObject({ syntax: 'cii' });
+  });
+
+  it('proposes a credit note as such', async () => {
+    const env = setup({ readStructured: async () => ({ ...found, creditNote: true }) });
+    expect((await capture(env, samplePdf()))['receipt']).toMatchObject({ kind: 'credit_note', grossTotal: 12000 });
   });
 });
