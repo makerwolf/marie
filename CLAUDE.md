@@ -231,8 +231,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   rendered, as in the receipts test (fixed by waiting for the row).
   Failed again once in a full run on `feat/asset-take-over-screens`
   (web only); 3 × 7 runs of the spec alone passed.
-- Asset register screens (ADR-0028, slice 1): no PDF/CSV export of the
-  register (ADR-0028 section 5); an asset cannot be edited after booking;
+- Asset register screens (ADR-0028, slice 1): an asset cannot be edited after booking;
   the low-value hint in the review uses net and gross of the line, not the
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
@@ -269,6 +268,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Im alten System als Anlage markiert" follows the line position and is
   lost when lines are reordered or removed; the totals show `(none)` as
   the key of a line without a target.
+
+- Register export (ADR-0028 section 5, 2026-12-02): the PDF is not
+  PDF/A; it lists booked assets only (the page also shows drafts); its
+  note "Restwerte aus dem Plan der Anschaffungskosten" does not fit a
+  taken-over asset; no e2e test of the download.
 
 ## Waiting for the owner
 
