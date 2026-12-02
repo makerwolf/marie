@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvField, groupedAmount, plainAmount, registerCsv, registerFileName, registerPdfDocument, valueAtStart, type RegisterData, type RegisterRow } from './asset-register-export.js';
+import { csvField, csvText, groupedAmount, plainAmount, registerCsv, registerFileName, registerPdfDocument, valueAtStart, type RegisterData, type RegisterRow } from './asset-register-export.js';
 
 const row = (patch: Partial<RegisterRow> = {}): RegisterRow => ({
   designation: 'Laptop',
@@ -51,6 +51,21 @@ describe('csvField', () => {
   });
 });
 
+describe('csvText', () => {
+  it('puts an apostrophe before a text a spreadsheet would run as a formula', () => {
+    expect(csvText('=HYPERLINK("http://x")')).toBe(`'=HYPERLINK("http://x")`);
+    expect(csvText('+43 1 234')).toBe(`'+43 1 234`);
+    expect(csvText('-Rabatt')).toBe(`'-Rabatt`);
+    expect(csvText('@home')).toBe(`'@home`);
+    expect(csvText('Laptop = gut')).toBe('Laptop = gut');
+  });
+
+  it('is applied to the texts of a row, not to its amounts', () => {
+    const csv = registerCsv(data([row({ designation: '=1+1', supplierName: '@Shop' })]), { locale: 'de', className });
+    expect(csv.slice(1).split('\r\n')[1]?.startsWith(`'=1+1;Computer;'@Shop;`)).toBe(true);
+  });
+});
+
 describe('registerCsv', () => {
   it('starts with a byte order mark, uses semicolons, ISO dates and the German header', () => {
     const csv = registerCsv(data([row()]), { locale: 'de', className });
@@ -59,7 +74,7 @@ describe('registerCsv', () => {
     expect(lines[0]).toBe(
       'Bezeichnung;Klasse;Lieferant (Name);Lieferant (Anschrift);Anschaffung;Inbetriebnahme;Anschaffungskosten;Nutzungsdauer (Jahre);Übernommen am;Übernommener Restwert;Wert Jahresbeginn;AfA des Jahres;AfA Status;Abgang am;Abgangsart;Buchwert bei Abgang;Restwert Jahresende',
     );
-    expect(lines[1]).toBe('Laptop;Computer;Shop GmbH;Hauptstraße 1, 1010 Wien;2026-03-01;2026-03-05;1200,00;3;;;1200,00;200,00;geplant;;;;1000,00');
+    expect(lines[1]).toBe('Laptop;Computer;Shop GmbH;Hauptstraße 1, 1010 Wien;2026-03-01;2026-03-05;1200,00;3;;;0,00;200,00;geplant;;;;1000,00');
   });
 
   it('writes the English header and decimal dots', () => {
@@ -79,7 +94,7 @@ describe('registerCsv', () => {
     const totals = lines[3]?.split(';') ?? [];
     expect(totals[0]).toBe('Summe');
     expect(totals[6]).toBe('1700,00');
-    expect(totals[10]).toBe('1700,00');
+    expect(totals[10]).toBe('0,00');
     expect(totals[11]).toBe('250,00');
     expect(totals[16]).toBe('1450,00');
   });
@@ -101,8 +116,15 @@ describe('registerCsv', () => {
 
 describe('valueAtStart', () => {
   it('adds the depreciation and, in the year of disposal, the book value that went out', () => {
-    expect(valueAtStart(row(), 2026)).toBe(120000);
-    expect(valueAtStart(row({ depreciation: 10000, remainingValue: 0, disposal: { date: '2026-09-01', kind: 'sold', bookValue: 30000 } }), 2026)).toBe(40000);
+    expect(valueAtStart(row(), 2027)).toBe(120000);
+    expect(valueAtStart(row({ depreciation: 10000, remainingValue: 0, disposal: { date: '2027-09-01', kind: 'sold', bookValue: 30000 } }), 2027)).toBe(40000);
+  });
+
+  it('is 0 in the year the asset was bought, and the remaining value taken over in the year of the carry-over', () => {
+    expect(valueAtStart(row(), 2026)).toBe(0);
+    expect(valueAtStart(row({ acquisitionDate: '2025-12-20', inServiceDate: '2026-01-10', depreciation: 40000, remainingValue: 80000 }), 2026)).toBe(120000);
+    const takenOver = row({ acquisitionDate: '2024-03-01', inServiceDate: '2024-03-05', depreciation: 20000, remainingValue: 20000, carriedOver: { on: '2026-01-01', value: 40000 } });
+    expect(valueAtStart(takenOver, 2026)).toBe(40000);
   });
 });
 

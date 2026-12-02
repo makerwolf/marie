@@ -179,6 +179,18 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
       await expect(rows(`UPDATE fixed_asset SET cost = cost + 1 WHERE id = $1`, [active?.id])).rejects.toThrow(/fixed_asset_kept/);
       await expect(rows(`UPDATE fixed_asset SET state = 'active' WHERE id = $1`, [voided?.id])).rejects.toThrow(/fixed_asset_transition/);
     });
+
+    it('an asset of a receipt without an entry is refused by the database (0039: the check of 0038 passed on NULL)', async () => {
+      const voided = (await assetsOf(receiptId)).find((asset) => asset.state === 'void');
+      await expect(
+        rows(
+          `INSERT INTO fixed_asset (organization_id, designation, asset_class, acquisition_date, in_service_date, cost, useful_life_years, receipt_id, receipt_line_position, state, created_by_actor_type, created_by_actor_id)
+           SELECT organization_id, designation, asset_class, acquisition_date, in_service_date, cost, useful_life_years, receipt_id, receipt_line_position + 50, 'active', created_by_actor_type, created_by_actor_id
+             FROM fixed_asset WHERE id = $1`,
+          [voided?.id],
+        ),
+      ).rejects.toThrow(/fixed_asset_entry/);
+    });
   });
 
   it('the asset is void after the draft entry is discarded', async () => {
