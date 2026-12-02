@@ -50,6 +50,31 @@ benchmark pass. **The numbers of spike 0009 were measured with pdfjs 5** and
 were not measured again; text and layout of real documents can come out
 slightly differently.
 
+## First run over real receipts (2026-12-02)
+
+The extractor of the product, called directly (loopback, no server, no
+database), over 22 receipts the owner chose: 16 PDF and 6 JPG, model
+`gemma4:12b`, pipeline `prompt2-schema1-post2`. The script printed counts
+only; no value was read by the main session.
+
+- All 22 were read, none failed. Median about 5 s per document, at most
+  10.5 s (Apple silicon laptop).
+- 11 of the 22 have no text layer (the 6 JPG and 5 of the PDF): every
+  field is `check` there, 8 to 13 fields per receipt.
+- PDF with a text layer (11): 73 of 127 proposed fields were `supported`
+  under the rule of that moment. One of them had no supported field and 9
+  of 14 in `doubt`; the cause is not known.
+- No lines were taken for 8 receipts (`lines_not_taken`).
+- The kind was never `supported`: its highest rule value is 0.80. That led
+  to the addition in ADR-0030, section 6, on the same day.
+- The payment reference was never `supported` either; it has no such cap.
+
+The owner then looked at the proposed values beside the documents on a
+local page (a sample, not all of them) and found them very good. That is a
+judgement, not a measurement: no count of right and wrong values per level
+was taken, and a value the model left out could not be judged on that
+page.
+
 ## Known limits
 
 - Ollama on this machine or in the local network (ADR-0030, section 2;

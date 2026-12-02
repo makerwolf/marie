@@ -287,9 +287,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   empty there); the note on the review page does not show BT-24; never
   tried with a real supplier's e-invoice.
 
-- Model extraction (ADR-0030, docs/spikes/0037): never run against a real
-  model in the product, with Ollama on another machine or in the Docker
-  image (local network and the Tailscale range allowed since 2026-12-02, plain
+- Model extraction (ADR-0030, docs/spikes/0037): run over 22 real
+  receipts by a script (2026-12-02, the owner's sample check: very good),
+  but never through the server, with Ollama on another machine or in the
+  Docker image; no count of right and wrong values per level; half of
+  those receipts have no text layer (OCR is the next step) (local network and the Tailscale range allowed since 2026-12-02, plain
   HTTP); a host name
   that resolves to a public address is refused at the first document, not
   at start;
@@ -308,7 +310,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
-- Try the extraction once with a local model
+- Try the extraction once through the server and the review page
   (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Regenerate the sevdesk token (it appeared in a chat once).
