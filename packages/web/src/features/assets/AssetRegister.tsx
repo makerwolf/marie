@@ -173,6 +173,12 @@ export function AssetRegister({ year }: { year: number }) {
                           </Link>
                           <StateMark state={asset.state} />
                         </div>
+                        {asset.disposal !== null && (
+                          <div className={styles['disposed']} data-testid="asset-disposed">
+                            <span className="status status-r-needs_review">{t(`asset.disposed.${asset.disposal.kind}`, { date: date(asset.disposal.date) })}</span>
+                            <span className="muted">{t('asset.disposed.bookValue', { amount: money(asset.disposal.bookValue, baseCurrency) })}</span>
+                          </div>
+                        )}
                       </th>
                       <td>{className(asset.assetClass)}</td>
                       <td>{date(asset.acquisitionDate)}</td>

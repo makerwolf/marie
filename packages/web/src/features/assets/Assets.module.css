@@ -79,3 +79,13 @@
 .postedLink {
   font-size: var(--text-xs);
 }
+
+/* "verkauft am …" under the name of a disposed asset, with its book value at disposal. */
+.disposed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
