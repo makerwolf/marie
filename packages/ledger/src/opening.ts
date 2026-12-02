@@ -268,9 +268,17 @@ const vatPeriodOutput = z.object({
   filedElsewhere: z.object({ filingId: id, note: z.string().nullable() }).nullable(),
 });
 
+/** The opening entry the person saw (`entryId` of `opening.overview`; null: none was in force). Stale: refused with `opening_changed`. Left out: not checked. */
+const expectedEntryId = z
+  .uuid()
+  .nullable()
+  .optional()
+  .describe('The entryId of this target as opening.overview showed it (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check.');
+
 const setVatCarryOverInput = z.object({
   period: periodInput.describe('The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date.'),
   amount: z.int().describe('Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over.'),
+  expectedEntryId: expectedEntryId.describe('The entryId of this period as opening.overview showed it in vatPeriods (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check.'),
 });
 
 const setVatCarryOverOutput = z.object({
@@ -282,13 +290,6 @@ const setVatCarryOverOutput = z.object({
 });
 
 const overlaps = (a: { readonly from: string; readonly to: string }, b: { readonly from: string; readonly to: string }): boolean => a.from <= b.to && b.from <= a.to;
-
-/** The opening entry the person saw (`entryId` of `opening.overview`; null: none was in force). Stale: refused with `opening_changed`. Left out: not checked. */
-const expectedEntryId = z
-  .uuid()
-  .nullable()
-  .optional()
-  .describe('The entryId of this target as opening.overview showed it (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check.');
 
 const setBalanceInput = z.discriminatedUnion('target', [
   z.object({
@@ -408,7 +409,8 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         'No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. ' +
         'Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. ' +
         'Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), ' +
-        'when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed).',
+        'when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). ' +
+        'Optional expectedEntryId (the entryId of the period read from opening.overview, null for none): refused with opening_changed when another entry is in force now.',
       input: setVatCarryOverInput,
       output: setVatCarryOverOutput,
       scope: 'filings:write',
@@ -440,6 +442,9 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
           entryId: entry?.id ?? null,
           filedElsewhere: filed === undefined ? null : { filingId: filed.id, note: filed.note },
         });
+        if (input.expectedEntryId !== undefined && input.expectedEntryId !== (current?.id ?? null)) {
+          throw new LedgerError('opening_changed', `The VAT carried over for ${wanted.from} to ${wanted.to} was changed by someone else since it was read. Read opening.overview again and decide anew.`);
+        }
         const unchanged = current === undefined ? input.amount === 0 : current.entryDate === carryOver && currentAmount === input.amount;
         if (unchanged) return { period: view(current, currentAmount), changed: false, entry: null, reversedEntryId: null };
 

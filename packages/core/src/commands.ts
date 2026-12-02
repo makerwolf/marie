@@ -75,6 +75,13 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    */
   auditInput?(input: I): unknown;
   /**
+   * What the audit log records as the output, for commands whose output holds
+   * what `auditInput` keeps out (the name and IBAN of a bank account, for
+   * example). Absent: the output is recorded as it is. Must be a pure function
+   * of the output.
+   */
+  auditOutput?(output: O): unknown;
+  /**
    * Computes what the command would do (for example the entries it would
    * post) without changing any state. Called when an agent's command is held
    * for confirmation, so the human sees the effect before approving. It gets
@@ -415,7 +422,7 @@ export class CommandExecutor {
       channel: context.channel,
       command: command.name,
       input: command.auditInput === undefined ? input : command.auditInput(input),
-      output,
+      output: command.auditOutput === undefined ? output : command.auditOutput(output),
       ...confirmation,
     });
     return { status: 'executed', output, auditSeq: event.seq };

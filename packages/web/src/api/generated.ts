@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "a6026abc5d866a27";
+export const GENERATED_COMMANDS_VERSION = "e413de70c62bc96a";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7319,7 +7319,7 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). */
+  /** Carry over the VAT a period of the old time left open (ADR-0027, section 3): a calendar month or quarter that ends before the carry-over date, and the amount of the return filed for it in the old system, positive = owed to the tax office, negative = a credit, in the base currency; the amount is typed from the return, MARIE does not know it. The period is named by itself: it needs no return form and no record of a filing. It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). Optional expectedEntryId (the entryId of the period read from opening.overview, null for none): refused with opening_changed when another entry is in force now. */
   "opening.set_vat_carry_over": {
     input: {
       /** The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date. */
@@ -7334,6 +7334,8 @@ export interface CommandTypes {
       };
       /** Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over. */
       amount: number;
+      /** The entryId of this period as opening.overview showed it in vatPeriods (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check. */
+      expectedEntryId?: string | null;
     };
     output: {
       period: {
@@ -7696,6 +7698,12 @@ export interface CommandTypes {
           message: string;
           line?: number;
         }[];
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          jobRunning: boolean;
+        };
       };
       entry: {
         id: string;
@@ -8464,6 +8472,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back. */
@@ -8583,6 +8597,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered). */
@@ -8701,6 +8721,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get. */
@@ -8954,6 +8980,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows. */

@@ -134,6 +134,8 @@ interface VatResult {
   readonly amount: number;
 }
 
+const sameRef = (a: PeriodRef, b: PeriodRef): boolean => a.kind === b.kind && a.year === b.year && a.number === b.number;
+
 /** The period of a row as the VAT screens name it: the quarter is counted from the first day. */
 function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
   const year = Number(period.from.slice(0, 4));
@@ -147,17 +149,24 @@ function vatOutcomeOf(before: number | null, answer: CommandOutput<'opening.set_
   return before === null ? 'set' : 'changed';
 }
 
-function VatPeriodForm({ period, label, currency, onDone }: { period: VatPeriod; label: string; currency: string; onDone: (result: VatResult) => void }) {
+function VatPeriodForm({ period, label, currency, onDone, onFailed }: { period: VatPeriod; label: string; currency: string; onDone: (result: VatResult) => void; onFailed: (error: unknown) => void }) {
   const { t, locale } = useI18n();
   const refresh = useRefreshBank();
   const [amountText, setAmountText] = useState(period.openingAmount === null ? '' : minorToInput(period.openingAmount, locale));
   const [showProblem, setShowProblem] = useState(false);
   const amount = parseSignedAmount(amountText);
   const save = useMutation({
-    mutationFn: (minor: number) => callCommand('opening.set_vat_carry_over', { period: commandPeriod(refOfVatPeriod(period.period)), amount: minor }),
+    mutationFn: (minor: number) => callCommand('opening.set_vat_carry_over', { period: commandPeriod(refOfVatPeriod(period.period)), amount: minor, expectedEntryId: period.entryId }),
     onSuccess: async (answer, minor) => {
       onDone({ period: label, outcome: vatOutcomeOf(period.openingAmount, answer), amount: minor });
       await refresh();
+    },
+    // Someone else changed it meanwhile: read the overview again, so the form shows what stands now.
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'opening_changed') {
+        onFailed(error);
+        await refresh();
+      }
     },
   });
   const submit = (event: FormEvent): void => {
@@ -188,7 +197,7 @@ function VatPeriodForm({ period, label, currency, onDone }: { period: VatPeriod;
   );
 }
 
-function VatPeriodCard({ period, currency, canWrite, onDone }: { period: VatPeriod; currency: string; canWrite: boolean; onDone: (result: VatResult) => void }) {
+function VatPeriodCard({ period, currency, canWrite, onDone, onFailed }: { period: VatPeriod; currency: string; canWrite: boolean; onDone: (result: VatResult) => void; onFailed: (error: unknown) => void }) {
   const i18n = useI18n();
   const { t, money } = i18n;
   const ref = refOfVatPeriod(period.period);
@@ -208,7 +217,7 @@ function VatPeriodCard({ period, currency, canWrite, onDone }: { period: VatPeri
         <dt>{t('opening.vat.amount.current')}</dt>
         <dd data-testid="opening-vat-amount">{period.openingAmount === null ? t('opening.amount.none') : money(period.openingAmount, currency)}</dd>
       </dl>
-      {canWrite && <VatPeriodForm key={`${period.openingAmount}`} period={period} label={label} currency={currency} onDone={onDone} />}
+      {canWrite && <VatPeriodForm key={`${period.entryId}:${period.openingAmount}`} period={period} label={label} currency={currency} onDone={onDone} onFailed={onFailed} />}
     </li>
   );
 }
@@ -217,7 +226,7 @@ function monthName(locale: string, month: number): string {
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'de-AT', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, month - 1, 1)));
 }
 
-function VatAddForm({ carryOverDate, currency, onDone }: { carryOverDate: string; currency: string; onDone: (result: VatResult) => void }) {
+function VatAddForm({ carryOverDate, currency, periods, onDone, onFailed }: { carryOverDate: string; currency: string; periods: readonly VatPeriod[]; onDone: (result: VatResult) => void; onFailed: (error: unknown) => void }) {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const refresh = useRefreshBank();
@@ -230,12 +239,22 @@ function VatAddForm({ carryOverDate, currency, onDone }: { carryOverDate: string
   const amount = parseSignedAmount(amountText);
   const amountProblem = amount === undefined || amount === 0;
   const save = useMutation({
-    mutationFn: (input: { ref: PeriodRef; minor: number }) => callCommand('opening.set_vat_carry_over', { period: commandPeriod(input.ref), amount: input.minor }),
+    mutationFn: (input: { ref: PeriodRef; minor: number }) => {
+      // The period may be listed already (then its entry is the one the person saw); a new one has none.
+      const listed = periods.find((row) => row.period.kind === input.ref.kind && sameRef(refOfVatPeriod(row.period), input.ref));
+      return callCommand('opening.set_vat_carry_over', { period: commandPeriod(input.ref), amount: input.minor, expectedEntryId: listed?.entryId ?? null });
+    },
     onSuccess: async (answer, input) => {
       onDone({ period: periodName(i18n, input.ref, answer.period.period.from), outcome: vatOutcomeOf(null, answer), amount: input.minor });
       setAmountText('');
       setShowProblem(false);
       await refresh();
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'opening_changed') {
+        onFailed(error);
+        await refresh();
+      }
     },
   });
   const submit = (event: FormEvent): void => {
@@ -301,6 +320,15 @@ function VatSection({ overview }: { overview: Overview }) {
   const { t, money } = useI18n();
   const canWrite = useCan('filings:write');
   const [result, setResult] = useState<VatResult | undefined>(undefined);
+  const [failure, setFailure] = useState<unknown>(null);
+  const done = (next: VatResult): void => {
+    setFailure(null);
+    setResult(next);
+  };
+  const failed = (error: unknown): void => {
+    setResult(undefined);
+    setFailure(error);
+  };
   return (
     <section className="stack" aria-labelledby="opening-vat-title" data-testid="opening-vat">
       <h2 className="h2" id="opening-vat-title">
@@ -312,6 +340,7 @@ function VatSection({ overview }: { overview: Overview }) {
         <>
           <p>{t('opening.vat.lead')}</p>
           {!canWrite && <Alert kind="info">{t('opening.vat.readOnly')}</Alert>}
+          {failure !== null && <ErrorNotice error={failure} />}
           {result !== undefined && (
             <Alert kind="ok">
               <span data-testid="opening-vat-result">{t(`opening.vat.result.${result.outcome}`, { period: result.period, amount: money(result.amount, overview.currency) })}</span>
@@ -321,11 +350,11 @@ function VatSection({ overview }: { overview: Overview }) {
           {overview.vatPeriods.length > 0 && (
             <ul className={styles['list']} aria-label={t('opening.vat.list')}>
               {overview.vatPeriods.map((period) => (
-                <VatPeriodCard key={`${period.period.kind}:${period.period.from}`} period={period} currency={overview.currency} canWrite={canWrite} onDone={setResult} />
+                <VatPeriodCard key={`${period.period.kind}:${period.period.from}`} period={period} currency={overview.currency} canWrite={canWrite} onDone={done} onFailed={failed} />
               ))}
             </ul>
           )}
-          {canWrite && <VatAddForm carryOverDate={overview.carryOverDate} currency={overview.currency} onDone={setResult} />}
+          {canWrite && <VatAddForm carryOverDate={overview.carryOverDate} currency={overview.currency} periods={overview.vatPeriods} onDone={done} onFailed={failed} />}
         </>
       )}
     </section>

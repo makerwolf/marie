@@ -316,6 +316,20 @@ async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): P
   return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks });
 }
 
+/** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
+async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false) {
+  const provider = extraction?.provider();
+  return {
+    ...(await toDetailOutput(context, detail)),
+    extractionState: {
+      providerOn: provider !== undefined,
+      provider: provider?.provider ?? null,
+      model: provider?.model ?? null,
+      jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
+    },
+  };
+}
+
 function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOutput> {
   return receiptOutput.parse(record);
 }
@@ -653,19 +667,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const extraction = options.extraction;
 
-  /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). */
-  const withState = async (context: HandlerContext, detail: ReceiptDetail, asking = false) => {
-    const provider = extraction?.provider();
-    return {
-      ...(await toDetailOutput(context, detail)),
-      extractionState: {
-        providerOn: provider !== undefined,
-        provider: provider?.provider ?? null,
-        model: provider?.model ?? null,
-        jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
-      },
-    };
-  };
+  const withState = (context: HandlerContext, detail: ReceiptDetail, asking = false) => toDetailWithState(context, extraction, detail, asking);
 
   registry.register(
     defineCommand({
@@ -917,7 +919,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           lines: z.array(lineInput).max(100).optional(),
         })
         .refine((value) => Object.keys(value).some((key) => key !== 'id'), { message: 'Give at least one field to change.' }),
-      output: receiptDetailOutput,
+      output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
@@ -963,7 +965,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const organization = await organizationOf(context);
           await repo.extendRetention(receiptId, retainUntil(countries, organization.country, fields.issueDate));
         }
-        return toDetailOutput(context, await requireReceipt(context, receiptId));
+        return withState(context, await requireReceipt(context, receiptId));
       },
     }),
   );
@@ -975,13 +977,13 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. ' +
         'Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.',
       input: z.object({ id }),
-      output: receiptDetailOutput,
+      output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
       handler: async ({ id: receiptId }, context) => {
         const receipt = await requireReceipt(context, receiptId);
-        if (receipt.status === 'ready') return toDetailOutput(context, receipt);
+        if (receipt.status === 'ready') return withState(context, receipt);
         assertEditable(receipt);
         const organization = await organizationOf(context);
         const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
@@ -989,7 +991,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
         }
         await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
-        return toDetailOutput(context, await requireReceipt(context, receiptId));
+        return withState(context, await requireReceipt(context, receiptId));
       },
     }),
   );
@@ -999,14 +1001,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.reject',
       description: 'Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back.',
       input: z.object({ id, reason: z.string().min(1).max(500) }),
-      output: receiptDetailOutput,
+      output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reopen',
       handler: async ({ id: receiptId, reason }, context) => {
         assertEditable(await requireReceipt(context, receiptId));
         await repository(context).setStatus(receiptId, { status: 'rejected', reviewedBy: null, rejectedReason: reason });
-        return toDetailOutput(context, await requireReceipt(context, receiptId));
+        return withState(context, await requireReceipt(context, receiptId));
       },
     }),
   );
@@ -1016,7 +1018,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.reopen',
       description: 'Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered).',
       input: z.object({ id }),
-      output: receiptDetailOutput,
+      output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reject',
@@ -1025,7 +1027,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (receipt.status !== 'rejected') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}, not rejected.`);
         const touched = receipt.lines.length > 0 || receipt.issueDate !== null || receipt.supplierName !== null || receipt.documentNumber !== null;
         await repository(context).setStatus(receiptId, { status: touched ? 'needs_review' : 'inbox', reviewedBy: null, rejectedReason: null });
-        return toDetailOutput(context, await requireReceipt(context, receiptId));
+        return withState(context, await requireReceipt(context, receiptId));
       },
     }),
   );
@@ -1051,14 +1053,17 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         vatRate: z.string().max(30).optional().describe('A receipt in a foreign currency only: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals, such as 1.0850) instead of the stored or fetched rate of the supply day. Kept with the source manual.'),
       }),
       output: z.object({
-        receipt: receiptDetailOutput,
+        receipt: receiptWithStateOutput,
         entry: entryOutput,
         warnings: z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() })),
       }),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',
-      handler: (input, context) => bookReceipt(context, countries, input),
+      handler: async (input, context) => {
+        const booked = await bookReceipt(context, countries, input);
+        return { ...booked, receipt: await withState(context, await requireReceipt(context, input.id)) };
+      },
     }),
   );
 

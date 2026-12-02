@@ -14,7 +14,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isValidIban, normalizeIban, registerBankAccountCommands } from './bank-account.js';
 import { registerBookingCommands } from './booking.js';
 import { registerLedgerCommands } from './commands.js';
-import { InMemoryBankAccountRepository, InMemoryLedgerRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository } from './memory.js';
+import { registerImportCommands, IMPORT_STORE } from './imports.js';
+import { InMemoryBankAccountRepository, InMemoryImportRepository, InMemoryLedgerRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository } from './memory.js';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, type Account } from './repository.js';
 import { registerTaxProfileCommands } from './tax-profile.js';
 
@@ -62,22 +63,24 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
-const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['ledger:read', 'ledger:write', 'ledger:post', 'bank:read', 'bank:write']) };
+const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['import:write', 'ledger:read', 'ledger:write', 'ledger:post', 'bank:read', 'bank:write']) };
 const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
 function setup() {
   const ledger = new InMemoryLedgerRepository();
   const banks = new InMemoryBankAccountRepository();
   const profiles = new InMemoryTaxProfileRepository();
+  const audit = new InMemoryAuditLog();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
       work({
-        audit: new InMemoryAuditLog(),
+        audit,
         pending: new InMemoryPendingActionStore(),
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, ledger],
           [BANK_ACCOUNT_STORE, banks],
           [TAX_PROFILE_STORE, profiles],
+          [IMPORT_STORE, new InMemoryImportRepository()],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
         ]),
         newId: () => crypto.randomUUID(),
@@ -91,7 +94,8 @@ function setup() {
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);
-  return { ledger, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
+  registerImportCommands(registry, countries);
+  return { audit, ledger, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -242,5 +246,24 @@ describe('bank accounts and bookings that name one (in memory)', () => {
     const second = (await run(env, 'bank_account.create', { name: 'PayPal', startDate: '2026-01-01' }))['bankAccount'];
     await env.ledger.setAccountActive(second.ledgerAccountId, false);
     expect(await refused(env, 'booking.record_expense', expense({ bankAccountId: second.id }))).toMatchObject({ code: 'invalid_payment_account' });
+  });
+
+  it('import.bank_account keeps the name and the IBAN out of the audit log', async () => {
+    const result = await run(env, 'import.bank_account', {
+      sourceSystem: 'old',
+      sourceKind: 'check_account',
+      sourceId: '42',
+      name: 'Geheimkonto Meier',
+      iban: IBAN,
+      startDate: '2026-01-01',
+    });
+    expect(result['created']).toBe(true);
+    const events = env.audit.events(ORG).filter((event) => event.command === 'import.bank_account');
+    expect(events).toHaveLength(1);
+    const text = JSON.stringify(events);
+    expect(text).not.toContain('Geheimkonto');
+    expect(text).not.toContain(IBAN_NORMAL);
+    expect(text).not.toContain('AT61');
+    expect(events[0]?.input).toMatchObject({ sourceId: '42', nameGiven: true, ibanGiven: true });
   });
 });

@@ -150,8 +150,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Receipt review: the part amount for receipts (a receipt is booked whole).
 - Import draft (ADR-0024): reading the original file of a document that
   falls out is not in the file access log (the log knows stored files only);
-  the state of a run lives in the server's memory; `import.bank_account`
-  writes the name and IBAN of the account into the audit log as its input.
+  the state of a run lives in the server's memory; `bank_account.create`
+  writes the name and IBAN of the account into the audit log
+  (`import.bank_account` no longer does, through `auditInput` and the
+  `auditOutput` hook of 2026-12-03).
 - Import screens (ADR-0024, step 3): the tax type
   of a mapping row is named for `custom` and `unspecified` only (which
   other values a real export holds is not known); the question before
@@ -215,7 +217,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); the overview shows no hint when a period
-  before the carry-over date has no amount.
+  before the carry-over date has no amount: a hint was built on branch
+  `chore/backlog-vat-hint` (236aa0a, not merged) but cannot tell "no amount
+  yet" from "paid before the carry-over", because the amount 0 is never
+  stored; the owner decides whether "nothing open" becomes a stored state.
 - Asset register (ADR-0028, slice 1, server side): no in-memory asset
   store, so the memory server and memory-based tests cannot capitalise; no
   test of a capitalised receipt in a foreign currency; the low-value limit
@@ -285,16 +290,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the provider is a setting of the installation, not of the organization;
   `receipt.store_extraction` is listed for agents and refused in its
   handler (no restriction of a command to a channel in the core); the
-  commands that change a receipt answer without `extractionState`; a run
+  a run
   that ends over unsaved text does not refill the form; no test through the HTTP
   server with the job; the numbers of spike 0009 were not measured again
   after the move to pdfjs 6.
 
 - Version checks (2026-12-02): `expectedEntryId` of `opening.set_balance`
-  and `expectedVersion` of the three `import_draft.set_*_mapping` commands
+  and `opening.set_vat_carry_over` and `expectedVersion` of the three `import_draft.set_*_mapping` commands
   are optional, so an agent that leaves them out still overwrites; no
-  other command has such a check (`opening.set_vat_carry_over` among
-  them); the draft version is one number for the whole draft, so any
+  other command has such a check; the draft version is one number for the whole draft, so any
   change of the draft makes a mapping save stale.
 - `pnpm web:generate` runs `tsc -b` first and fails while the web app
   already uses an input the generated client does not have yet (run

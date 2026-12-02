@@ -255,6 +255,17 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
       output: z.object({ bankAccount: bankAccountOutput, created: z.boolean(), foundBy: z.enum(['reference', 'iban']).nullable() }),
       scope: 'import:write',
       risk: 'irreversible',
+      // The audit log keeps the references and the date, not the name and the IBAN of a real account.
+      auditInput: (input) => ({
+        ...(input.runId !== undefined && { runId: input.runId }),
+        sourceSystem: input.sourceSystem,
+        sourceKind: input.sourceKind,
+        sourceId: input.sourceId,
+        startDate: input.startDate,
+        nameGiven: true,
+        ibanGiven: input.iban !== null && input.iban !== undefined && input.iban.trim() !== '',
+      }),
+      auditOutput: (output) => ({ bankAccountId: output.bankAccount.id, ledgerAccountId: output.bankAccount.ledgerAccountId, created: output.created, foundBy: output.foundBy }),
       handler: async (input, context) => {
         const imports = repository(context);
         const banks = context.tx.get(BANK_ACCOUNT_STORE);
