@@ -222,6 +222,13 @@ describe('import: booking accounts', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('names the tax types the import knows and shows any other one as it is', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ([ACCOUNT_ROW('acc-1', 'Büromaterial', { taxType: 'custom', taxSetId: 's-1' }), ACCOUNT_ROW('acc-2', 'Reisen', { taxType: 'default' })])) }));
+    renderApp('/settings/import?step=accounts');
+    expect((await rowOf(/4200 Büromaterial/u)).getByText('Benutzerdefiniert (Steuerset)')).toBeInTheDocument();
+    expect((await rowOf(/7700 Reisen/u)).getByText('default')).toBeInTheDocument();
+  });
+
   it('the filter shows only the rows that are undecided', async () => {
     mockApi(routes());
     const user = userEvent.setup();

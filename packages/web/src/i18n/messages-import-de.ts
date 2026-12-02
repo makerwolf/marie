@@ -222,6 +222,8 @@ export const importDe = {
   'import.mapping.notOffered': 'gespeichert, wird nicht angeboten',
   'import.mapping.reverseCharge': 'Reverse Charge',
   'import.mapping.taxType': 'Steuerart',
+  'import.taxType.custom': 'Benutzerdefiniert (Steuerset)',
+  'import.taxType.unspecified': 'Nicht angegeben',
   'import.mapping.rate': 'Steuersatz',
   'import.mapping.positions': 'Positionen',
   'import.mapping.dates': 'Zeitraum',
