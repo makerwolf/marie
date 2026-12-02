@@ -181,20 +181,32 @@ export interface ExtractionStart {
   readonly warning: boolean;
 }
 
+/** True when the address of Ollama is this machine: a loopback literal or `localhost`. */
+const onThisMachine = (origin: string): boolean => {
+  try {
+    const host = new URL(origin).hostname;
+    return host === 'localhost' || host === '[::1]' || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+};
+
 /**
  * The job for a setting, or none. The extractor package (a PDF library and a native canvas) is loaded only when a provider is on. A setting that
- * the extractor refuses (an address that is not loopback, a model named as a remote one) leaves the provider off and says why.
+ * the extractor refuses (an address that is neither loopback nor in a private network, a model named as a remote one) leaves the provider off and says why.
  */
 export async function startExtraction(setting: ExtractionSetting, options: { readonly log?: (line: string) => void } = {}): Promise<ExtractionStart> {
   if (setting.state === 'off') return { job: undefined, line: 'Extraction: off (MARIE_EXTRACTION is not set; receipts are entered by hand or read from structured e-invoices)', warning: false };
   if (setting.state === 'invalid') return { job: undefined, line: `Extraction: off. ${setting.reason}`, warning: true };
   try {
     const { createOllamaVision } = await import('@marie/extraction');
-    const extractor = createOllamaVision({ model: setting.model, ...(setting.url !== undefined && { baseUrl: setting.url }) });
+    const extractor = createOllamaVision({ model: setting.model, network: 'private', ...(setting.url !== undefined && { baseUrl: setting.url }) });
     const where = (extractor.describe()['baseUrl'] as string | undefined) ?? 'the default address';
     return {
       job: new ExtractionJob({ provider: 'ollama', model: setting.model, extractor, ...(options.log !== undefined && { log: options.log }) }),
-      line: `Extraction: Ollama, model ${setting.model} at ${where} (local only; a document is read by it after it is captured)`,
+      line: onThisMachine(where)
+        ? `Extraction: Ollama, model ${setting.model} at ${where} (local only; a document is read by it after it is captured)`
+        : `Extraction: Ollama, model ${setting.model} at ${where} (in the local network; documents travel there over plain HTTP, unencrypted)`,
       warning: false,
     };
   } catch (error) {

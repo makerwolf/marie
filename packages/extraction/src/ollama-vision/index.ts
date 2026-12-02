@@ -8,7 +8,7 @@ import { PredictionSchema, type Prediction } from '../schema.js';
 import { extractTextLines } from '../pdf-text.js';
 import { extractLayout, type LayoutLine } from './layout.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
-import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type VerifiedModel } from './client.js';
+import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
 import { convert } from './convert.js';
 import { DEFAULT_RENDER, renderPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
@@ -18,6 +18,8 @@ export { DEFAULT_OLLAMA_URL } from './client.js';
 export interface OllamaVisionOptions {
   readonly model: string;
   readonly baseUrl?: string;
+  /** Where the Ollama may be: `loopback` (default, this machine only) or `private` (also the local network). */
+  readonly network?: OllamaNetwork;
   readonly maxPages?: number;
   readonly maxLongSide?: number;
   /** Per document, milliseconds. */
@@ -60,7 +62,7 @@ export interface OllamaVisionExtractor extends Extractor {
 export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionExtractor {
   // Both checks run at construction: a bad configuration never reaches a document.
   assertNotCloudModelName(options.model);
-  const client = new OllamaClient(options.baseUrl ?? DEFAULT_OLLAMA_URL);
+  const client = new OllamaClient(options.baseUrl ?? DEFAULT_OLLAMA_URL, options.network ?? 'loopback');
   const maxPages = options.maxPages ?? OLLAMA_DEFAULTS.maxPages;
   const maxLongSide = options.maxLongSide ?? OLLAMA_DEFAULTS.maxLongSide;
   const timeoutMs = options.timeoutMs ?? OLLAMA_DEFAULTS.timeoutMs;
@@ -98,6 +100,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         modelDigest: verifiedModel?.digest ?? null,
         ollamaVersion: verifiedModel?.ollamaVersion ?? null,
         baseUrl: client.url.origin,
+        network: client.network,
         promptVersion,
         schemaVersion: SCHEMA_VERSION,
         postprocessVersion: POSTPROCESS_VERSION,

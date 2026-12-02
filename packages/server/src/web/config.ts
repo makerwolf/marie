@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
  */
 export type ExtractionSetting =
   | { readonly state: 'off' }
-  | { readonly state: 'ollama'; readonly model: string; /** Absent: the default address of Ollama on this machine. */ readonly url: string | undefined }
+  | { readonly state: 'ollama'; readonly model: string; /** Absent: the default address of Ollama on this machine (loopback). */ readonly url: string | undefined }
   | { readonly state: 'invalid'; readonly reason: string };
 
 export interface ServeConfig {
