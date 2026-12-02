@@ -228,6 +228,21 @@ describe('import: booking accounts', () => {
     expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
   });
 
+  it('sends the draft version it read and says so when the draft changed meanwhile', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.set_bank_mapping': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'import_draft_changed', message: 'x' } } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=bank');
+    const block = await rowOf(/Girokonto/u);
+    await user.selectOptions(block.getByRole('combobox', { name: 'Zuordnung' }), 'bank_account');
+    await user.click(screen.getByTestId('import-mapping-save'));
+    expect(await screen.findByText(/von jemand anderem geändert/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/import_draft.set_bank_mapping')[0]?.body).toMatchObject({ expectedVersion: 3 });
+  });
+
   it('is read-only without the right to change the import', async () => {
     mockApi(routes({}, ['ledger:read', 'import:read']));
     renderApp('/settings/import?step=accounts');

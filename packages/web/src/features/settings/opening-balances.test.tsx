@@ -74,7 +74,7 @@ describe('opening balances in the settings', () => {
     await user.type(within(girokonto).getByLabelText('Neuer Eröffnungssaldo für Girokonto'), '-1.500,50');
     await user.click(within(girokonto).getByRole('button', { name: /speichern/iu }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_balance')).toHaveLength(1));
-    expect(api.callsTo('POST /api/commands/opening.set_balance')[0]?.body).toEqual({ target: 'bank_account', bankAccountId: 'ba-1', amount: -150_050 });
+    expect(api.callsTo('POST /api/commands/opening.set_balance')[0]?.body).toEqual({ target: 'bank_account', bankAccountId: 'ba-1', amount: -150_050, expectedEntryId: null });
     expect(await screen.findByTestId('opening-result')).toHaveTextContent('Eröffnungssaldo von Girokonto gesetzt');
     await waitFor(() => expect(within(screen.getAllByTestId('opening-row')[1] as HTMLElement).getByTestId('opening-amount')).toHaveTextContent('1.500,50'));
 
@@ -85,6 +85,26 @@ describe('opening balances in the settings', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/opening.set_balance')).toHaveLength(2));
     expect(api.callsTo('POST /api/commands/opening.set_balance')[1]?.body).toMatchObject({ amount: 0 });
     expect(await screen.findByText('Eröffnungssaldo von Girokonto entfernt.')).toBeInTheDocument();
+  });
+
+  it('says so and reads the balance again when someone else changed it meanwhile', async () => {
+    let account = target();
+    const api = mockApi(
+      routes(() => ({ carryOverDate: '2026-01-01', currency: 'EUR', cash: null, bankAccounts: [account] }), {
+        'POST /api/commands/opening.set_balance': () => {
+          account = { ...account, openingAmount: 99_900, entryId: 'entry-2', entryDate: '2026-01-01' };
+          return { status: 422, body: { error: { reason: 'domain_error', code: 'opening_changed', message: 'x' } } };
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/opening-balances');
+    const row = await screen.findByTestId('opening-row');
+    await user.type(within(row).getByLabelText('Neuer Eröffnungssaldo für Girokonto'), '10');
+    await user.click(within(row).getByRole('button', { name: /speichern/iu }));
+    expect(await screen.findByText(/von jemand anderem geändert/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/opening.set_balance')[0]?.body).toMatchObject({ expectedEntryId: null });
+    await waitFor(() => expect(within(screen.getByTestId('opening-row')).getByTestId('opening-amount')).toHaveTextContent('999,00'));
   });
 
   it('asks for a 1 January for the cash box without an import and names a refusal in German', async () => {
@@ -100,7 +120,7 @@ describe('opening balances in the settings', () => {
     await user.type(screen.getByLabelText(/^Erster Tag des ersten Jahres/u), '2.3.2026');
     await user.click(screen.getByRole('button', { name: /speichern/iu }));
     expect(await screen.findByText('Ein Eröffnungssaldo gehört auf einen 1. Jänner.')).toBeInTheDocument();
-    expect(api.callsTo('POST /api/commands/opening.set_balance')[0]?.body).toEqual({ target: 'cash', amount: 10_000, date: '2026-03-02' });
+    expect(api.callsTo('POST /api/commands/opening.set_balance')[0]?.body).toEqual({ target: 'cash', amount: 10_000, expectedEntryId: null, date: '2026-03-02' });
   });
 
   it('shows the list without a form to a person who may only read', async () => {
