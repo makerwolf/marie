@@ -27,6 +27,9 @@
       "path": "../einvoice"
     },
     {
+      "path": "../extraction"
+    },
+    {
       "path": "../files"
     },
     {
