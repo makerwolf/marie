@@ -1,8 +1,8 @@
 # ADR-0030: Extraction by a local model, and what the review page says about each field
 
-- Status: Proposed (built as drafted; the owner asked for the slice and has not read this text yet)
+- Status: Accepted
 - Date: 2026-12-02
-- Drafted by: the main session
+- Decided by: project owner (drafted by the main session, built before the owner read it; accepted 2026-12-02)
 
 ## Context
 

@@ -2,8 +2,8 @@
 
 Status: built, 2026-12-02, branches `feat/extraction-package`,
 `feat/receipt-extraction` and `feat/web-extraction-marks`. Decision:
-[ADR-0030](../adr/0030-model-extraction-and-confidence-on-review.md) (proposed;
-the owner has not read it yet). Builds on
+[ADR-0030](../adr/0030-model-extraction-and-confidence-on-review.md) (accepted
+2026-12-02). Builds on
 [spike 0009](0009-ollama-extractor.md).
 
 **Never run against a real model in the product.** Every test uses the mock

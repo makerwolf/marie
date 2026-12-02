@@ -38,7 +38,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0027](0027-carry-over-into-the-first-marie-year.md) | The carry-over into the first year MARIE keeps: opening entries, the VAT of the old time, assets taken over | Accepted |
 | [0028](0028-asset-register.md) | The asset register: capitalised purchases, straight-line depreciation by year, low-value assets, disposal | Accepted |
 | [0029](0029-structured-e-invoices-as-receipts.md) | Structured e-invoices as receipts: read from the file, proposed for review | Accepted |
-| [0030](0030-model-extraction-and-confidence-on-review.md) | Extraction by a local model, and what the review page says about each field | Proposed |
+| [0030](0030-model-extraction-and-confidence-on-review.md) | Extraction by a local model, and what the review page says about each field | Accepted |
 
 ## Template
 

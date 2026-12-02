@@ -308,7 +308,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
-- Read ADR-0030 (proposed) and try the extraction once with a local model
+- Try the extraction once with a local model
   (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Regenerate the sevdesk token (it appeared in a chat once).
