@@ -138,10 +138,10 @@ function BankForm({ data, canWrite, mutation }: { data: BankData; canWrite: bool
   );
 }
 
-function useSaveBank() {
+function useSaveBank(draft: Draft) {
   const refresh = useRefreshImport();
-  const save = useCommandMutation('import_draft.set_bank_mapping', { onSuccess: () => refresh() });
-  return { mutate: (mapping: Record<string, unknown>) => save.mutate({ mapping }), isPending: save.isPending, isSuccess: save.isSuccess, error: save.error };
+  const save = useCommandMutation('import_draft.set_bank_mapping', { onSuccess: () => refresh(), onError: () => refresh() });
+  return { mutate: (mapping: Record<string, unknown>) => save.mutate({ mapping, expectedVersion: draft.draft?.version ?? 0 }), isPending: save.isPending, isSuccess: save.isSuccess, error: save.error };
 }
 
 /** Bank accounts: which check account of the old system is which bank account of MARIE, the cash box, or nothing (ADR-0022, section 5; ADR-0024, section 6). */
@@ -149,7 +149,7 @@ export function BankStep({ draft, canWrite }: { draft: Draft; canWrite: boolean 
   const { t } = useI18n();
   const ready = draft.plan.state === 'ready';
   const read = useBankMapping(ready);
-  const mutation = useSaveBank();
+  const mutation = useSaveBank(draft);
   return (
     <div className="stack">
       <p className="muted">{t('import.bank.lead')}</p>

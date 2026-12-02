@@ -64,6 +64,7 @@ export type ImportDraftErrorCode =
   | 'import_source_missing'
   | 'import_scope_missing'
   | 'import_scope_invalid'
+  | 'import_draft_changed'
   | 'import_plan_failed'
   | 'import_cursor_invalid'
   | 'import_decision_input'

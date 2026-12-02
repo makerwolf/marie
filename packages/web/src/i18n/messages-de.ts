@@ -370,6 +370,7 @@ export const de = {
   'error.domain.import_seal_mismatch': 'Die Dateien des Exports stimmen nicht mit seinem Manifest überein. Holen Sie den Export neu ab.',
   'error.domain.import_source_missing': 'Wählen Sie zuerst den Export.',
   'error.domain.import_scope_missing': 'Wählen Sie zuerst das Umstiegsdatum und das letzte abgeschlossene Jahr.',
+  'error.domain.import_draft_changed': 'Der Importentwurf wurde inzwischen von jemand anderem geändert. Die Ansicht wurde neu geladen; bitte prüfen Sie die Zuordnung und speichern Sie erneut.',
   'error.domain.import_scope_invalid': 'Umstiegsdatum oder letztes abgeschlossenes Jahr passen nicht: Das Jahr muss vor dem Umstiegsdatum enden.',
   'error.domain.import_plan_failed': 'Der Export ließ sich nicht lesen.',
   'error.domain.import_cursor_invalid': 'Die Seite der Liste gibt es nicht mehr. Beginnen Sie bei der ersten Seite.',

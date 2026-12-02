@@ -11,8 +11,8 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
   const { t, date, number } = useI18n();
   const refresh = useRefreshImport();
   const read = useAccountMapping(draft.plan.state === 'ready');
-  const save = useCommandMutation('import_draft.set_account_mapping', { onSuccess: () => refresh() });
-  const mutation = { mutate: (mapping: Record<string, unknown>) => save.mutate({ mapping }), isPending: save.isPending, isSuccess: save.isSuccess, error: save.error };
+  const save = useCommandMutation('import_draft.set_account_mapping', { onSuccess: () => refresh(), onError: () => refresh() });
+  const mutation = { mutate: (mapping: Record<string, unknown>) => save.mutate({ mapping, expectedVersion: draft.draft?.version ?? 0 }), isPending: save.isPending, isSuccess: save.isSuccess, error: save.error };
 
   const rows: CombinationRow[] =
     read.data?.rows.map((entry) => {

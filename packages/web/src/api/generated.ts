@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8e03d99018669db8";
+export const GENERATED_COMMANDS_VERSION = "28d46ccfd608ee24";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4207,6 +4207,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -4228,6 +4230,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -4249,6 +4253,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
