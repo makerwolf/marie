@@ -34,3 +34,40 @@ export async function ensureSystemAccount(
   }
   return ledger.createAccount({ key: spec.key.toLowerCase(), name, kind: spec.kind, templateKey: spec.key, systemRole: role, visibleInSimpleMode: false });
 }
+
+/**
+ * A visible category of the country template that may not exist yet in an organization whose chart was installed before it was added
+ * (ADR-0028, slice 3: the book value of a disposed asset, the proceeds of a sale). Created the first time it is needed, with the
+ * template's key, default tax code and deductible share, so that a later template install finds it.
+ */
+export async function ensureTemplateCategory(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  templateKey: string,
+  on: string,
+  missingCode: LedgerErrorCode,
+): Promise<Account> {
+  const ledger = context.tx.get(LEDGER_STORE);
+  const accounts = await ledger.listAccounts({ activeOnly: false });
+  const found = accounts.find((account) => account.templateKey === templateKey);
+  if (found !== undefined) return found;
+  const organization = await organizationOf(context);
+  const profiles = context.tx.get(TAX_PROFILE_STORE);
+  const profile = (await profiles.at(on)) ?? (await profiles.list()).at(-1);
+  if (profile === undefined) throw new LedgerError('tax_profile_missing', 'The organization has no tax profile yet; the chart of accounts comes from it. Set the tax profile first.');
+  const module = countries.get(organization.country);
+  const spec = module.chart.template(profile.vatScheme, on).find((account) => account.key === templateKey);
+  if (spec === undefined) throw new LedgerError(missingCode, `The chart template of the country module has no account "${templateKey}".`);
+  const locale = module.meta.locales.find((candidate) => spec.labels[candidate] !== undefined) ?? Object.keys(spec.labels)[0];
+  const name = locale === undefined ? undefined : spec.labels[locale];
+  if (name === undefined) throw new LedgerError(missingCode, `The template account "${templateKey}" has no label.`);
+  return ledger.createAccount({
+    key: spec.key.toLowerCase(),
+    name,
+    kind: spec.kind,
+    templateKey: spec.key,
+    defaultTaxCode: spec.defaultTaxCode,
+    deductibleBp: spec.deductibleBasisPoints,
+    visibleInSimpleMode: spec.visibleInSimpleMode,
+  });
+}

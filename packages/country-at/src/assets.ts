@@ -31,6 +31,8 @@ export const assetRules: AssetRules = {
   lowValueSource,
   lowValueCategoryKey: 'AT:ea.low_value_assets',
   depreciationCategoryKey: 'AT:ea.depreciation',
+  bookValueDisposedCategoryKey: 'AT:ea.asset_book_value_disposed',
+  saleProceedsCategoryKey: 'AT:ea.asset_sale_proceeds',
   classes,
   // § 7 Abs 2 EStG: used for more than six months of the year -> the full yearly amount, otherwise half.
   halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, source: source('§ 7 Abs 2 EStG', ESTG_URL('7')) },

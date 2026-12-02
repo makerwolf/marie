@@ -25,7 +25,7 @@ describe('describeError', () => {
   });
 
   it('the refusals of the depreciation (ADR-0028) have German and English sentences, also the guard of a reversal', () => {
-    for (const code of ['depreciation_too_early', 'depreciation_account_missing', 'depreciation_missing', 'asset_has_depreciation']) {
+    for (const code of ['depreciation_too_early', 'depreciation_account_missing', 'depreciation_missing', 'asset_has_depreciation', 'asset_disposed', 'disposal_kind_not_supported', 'asset_not_active', 'asset_already_disposed', 'asset_not_disposed', 'disposal_before_in_service', 'disposal_proceeds_invalid', 'depreciation_after_disposal', 'disposal_account_missing']) {
       for (const translator of [de, en]) {
         const described = describeError(api(422, 'domain_error', 'Server text.', { code }), translator);
         expect(described.message).not.toContain('Server text.');

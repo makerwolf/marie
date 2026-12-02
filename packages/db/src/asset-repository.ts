@@ -1,4 +1,4 @@
-import type { AssetFilter, AssetRepository, DepreciationInForce, FixedAsset, NewFixedAsset } from '@marie/ledger';
+import type { AssetDisposal, AssetFilter, AssetRepository, DepreciationInForce, FixedAsset, NewFixedAsset } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { Database, FixedAssetTable } from './schema.js';
@@ -21,9 +21,16 @@ function toAsset(row: Selectable<FixedAssetTable>): FixedAsset {
     journalEntryId: row.journal_entry_id,
     state: row.state,
     disposal:
-      row.disposal_date === null || row.disposal_kind === null || row.disposal_proceeds === null
+      row.disposal_date === null || row.disposal_kind === null || row.disposal_proceeds === null || row.disposal_book_value === null
         ? null
-        : { date: row.disposal_date, kind: row.disposal_kind, proceeds: Number(row.disposal_proceeds) },
+        : {
+            date: row.disposal_date,
+            kind: row.disposal_kind,
+            proceeds: Number(row.disposal_proceeds),
+            bookValue: Number(row.disposal_book_value),
+            depreciationEntryId: row.disposal_depreciation_entry_id,
+            bookValueEntryId: row.disposal_book_value_entry_id,
+          },
     carriedOver: row.carried_over_on === null || row.carried_over_value === null ? null : { on: row.carried_over_on, value: Number(row.carried_over_value) },
     createdAt: row.created_at.toISOString(),
   };
@@ -82,10 +89,47 @@ export class PgAssetRepository implements AssetRepository {
         FROM journal_entry e
         JOIN journal_line l ON l.entry_id = e.id
        WHERE e.source_type = 'fixed_asset' AND e.status = 'posted' AND e.reverses_entry_id IS NULL AND e.source_id IS NOT NULL
+         -- the entry on the book value of a disposed asset (E 1a line 9210) is no depreciation
+         AND NOT EXISTS (SELECT 1 FROM fixed_asset a WHERE a.organization_id = e.organization_id AND a.disposal_book_value_entry_id = e.id)
          AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')
        GROUP BY e.id
        ORDER BY e.entry_date, e.sequence_no`.execute(this.#db);
     return result.rows.map((row) => ({ assetId: row.asset_id, entryId: row.entry_id, entryDate: row.entry_date, sequenceNo: Number(row.sequence_no), amount: Number(row.amount) }));
+  }
+
+  async setDisposal(id: string, disposal: AssetDisposal): Promise<FixedAsset> {
+    try {
+      const row = await this.#db
+        .updateTable('fixed_asset')
+        .set({
+          disposal_date: disposal.date,
+          disposal_kind: disposal.kind,
+          disposal_proceeds: disposal.proceeds,
+          disposal_book_value: disposal.bookValue,
+          disposal_depreciation_entry_id: disposal.depreciationEntryId,
+          disposal_book_value_entry_id: disposal.bookValueEntryId,
+        })
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toAsset(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async clearDisposal(id: string): Promise<FixedAsset> {
+    try {
+      const row = await this.#db
+        .updateTable('fixed_asset')
+        .set({ disposal_date: null, disposal_kind: null, disposal_proceeds: null, disposal_book_value: null, disposal_depreciation_entry_id: null, disposal_book_value_entry_id: null })
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toAsset(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
   }
 
   async list(filter: AssetFilter): Promise<readonly FixedAsset[]> {

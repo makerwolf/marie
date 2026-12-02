@@ -1,7 +1,7 @@
 import type { AssetRules } from '@marie/country-api';
 import { describe, expect, it } from 'vitest';
 import { LedgerError } from './repository.js';
-import { checkAssetChoice, depreciationPlan, fullFirstYear, planAt } from './assets.js';
+import { assetPlan, checkAssetChoice, depreciationPlan, disposalYearDepreciation, fullFirstYear, planAt } from './assets.js';
 
 const halfYear = { fullYearUpToMonth: 6, fullYearUpToDay: 30 };
 const rules = { halfYear };
@@ -80,12 +80,52 @@ describe('depreciationPlan', () => {
   });
 });
 
+describe('disposalYearDepreciation [uncertain: Q-62 a]', () => {
+  const old = { cost: 3_000_00, inServiceDate: '2025-03-01', usefulLifeYears: 3 };
+
+  it('gives half before 1 July and the full yearly amount from 1 July for an asset in service since an earlier year', () => {
+    expect(disposalYearDepreciation(old, '2026-06-30', 2_000_00, rules)).toBe(500_00);
+    expect(disposalYearDepreciation(old, '2026-07-01', 2_000_00, rules)).toBe(1_000_00);
+    expect(disposalYearDepreciation(old, '2026-12-31', 2_000_00, rules)).toBe(1_000_00);
+    expect(disposalYearDepreciation(old, '2026-01-01', 2_000_00, rules)).toBe(500_00);
+  });
+
+  it('counts the months from the in-service date for an asset put into service in the same year', () => {
+    const same = { cost: 3_000_00, inServiceDate: '2026-02-10', usefulLifeYears: 3 };
+    // in service 10 February: until 9 August less than six months have passed
+    expect(disposalYearDepreciation(same, '2026-08-09', 3_000_00, rules)).toBe(500_00);
+    expect(disposalYearDepreciation(same, '2026-08-10', 3_000_00, rules)).toBe(1_000_00);
+    const january = { cost: 3_000_00, inServiceDate: '2026-01-01', usefulLifeYears: 3 };
+    expect(disposalYearDepreciation(january, '2026-06-30', 3_000_00, rules)).toBe(500_00);
+    expect(disposalYearDepreciation(january, '2026-07-01', 3_000_00, rules)).toBe(1_000_00);
+    // the same day: nothing used yet beyond the day itself, half
+    expect(disposalYearDepreciation(same, '2026-02-10', 3_000_00, rules)).toBe(500_00);
+  });
+
+  it('is capped at what is left, and nothing is due when nothing is left or the date is before the in-service date', () => {
+    expect(disposalYearDepreciation(old, '2026-12-31', 300_00, rules)).toBe(300_00);
+    expect(disposalYearDepreciation(old, '2026-12-31', 0, rules)).toBe(0);
+    expect(disposalYearDepreciation(old, '2025-02-28', 3_000_00, rules)).toBe(0);
+  });
+
+  it('ends the plan of a disposed asset with the disposal year, which leaves nothing', () => {
+    const plan = assetPlan({ ...old, disposal: { date: '2026-09-30' } }, rules);
+    expect(plan.map((row) => [row.year, row.amount, row.remainingValue])).toEqual([
+      [2025, 1_000_00, 2_000_00],
+      [2026, 1_000_00, 0],
+    ]);
+    expect(assetPlan({ ...old, disposal: null }, rules)).toEqual(depreciationPlan(old, rules));
+  });
+});
+
 describe('checkAssetChoice', () => {
   const asset: AssetRules = {
     lowValueLimit: 100_000,
     lowValueSource: { citation: 'x', url: 'https://example.test', checkedOn: '2026-12-01', reviewedByTaxAdvisor: false },
     lowValueCategoryKey: 'XX:low',
     depreciationCategoryKey: 'XX:depreciation',
+    bookValueDisposedCategoryKey: 'XX:book_value',
+    saleProceedsCategoryKey: 'XX:proceeds',
     classes: [
       { key: 'XX:car', labels: { en: 'Car' }, proposedLifeYears: 8, minLifeYears: 8, source: { citation: 'car rule', url: 'https://example.test', checkedOn: '2026-12-01', reviewedByTaxAdvisor: false } },
       { key: 'XX:other', labels: { en: 'Other' }, proposedLifeYears: 5 },

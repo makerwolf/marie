@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "db79f804b9442a7e";
+export const GENERATED_COMMANDS_VERSION = "152a0f8268f6ff98";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -151,7 +151,26 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** One asset with its whole straight-line plan: for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran). */
+  /** Record the disposal of an active asset on a date (ADR-0028 section 4): kind `sold` or `scrapped` (`withdrawn`, a private withdrawal at the going value, is refused with disposal_kind_not_supported until the open question Q-56 is settled). Posts entries dated on the disposal date (source type fixed_asset, source id the asset): (1) the depreciation of the disposal year, when none is in force for that year: the full yearly amount when the asset was used for more than six months of the year (disposal from 1 July on for an asset in service since an earlier year; for an asset put into service in the same year the months from the in-service date count), otherwise half, capped at what is left [uncertain, open question Q-62 a: the law names the half-year rule for putting into service only]; (2) the book value that is left, debit on the expense category of the country module for disposed assets, credit `fixed_assets` (no entry when nothing is left). `proceeds` (sold only) is recorded for the register and posts nothing: the income of the sale is booked by an issued invoice or a bank movement on the sale proceeds category of the country module, which is created for an organization whose chart does not have it yet, as is the category of the book value. Refused: asset_not_found, asset_not_active, asset_already_disposed, disposal_before_in_service (date before the in-service date), period_closed (the year of the date is closed), depreciation_after_disposal (a depreciation entry of the asset dated after the disposal date stands: reverse it first), depreciation_missing (an earlier open year is not depreciated yet), disposal_proceeds_invalid (proceeds on a scrapping). A disposed asset has no plan after the disposal year and is not depreciated by asset.post_depreciation from the disposal year on. Take it back with asset.undo_disposal. The preview shows the entries a disposal would post. */
+  "asset.dispose": {
+    input: {
+      id: string;
+      date: string;
+      kind: "sold" | "scrapped" | "withdrawn";
+      proceeds?: number;
+    };
+    output: {
+      id: string;
+      date: string;
+      kind: "sold" | "scrapped" | "withdrawn";
+      proceeds: number;
+      depreciation: number;
+      depreciationEntryId: string | null;
+      bookValue: number;
+      bookValueEntryId: string | null;
+    };
+  };
+  /** One asset, with its disposal if there is one, and its whole straight-line plan (ending with the disposal year for a disposed asset): for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran). */
   "asset.get": {
     input: {
       id: string;
@@ -175,6 +194,9 @@ export interface CommandTypes {
         date: string;
         kind: "sold" | "scrapped" | "withdrawn";
         proceeds: number;
+        bookValue: number;
+        depreciationEntryId: string | null;
+        bookValueEntryId: string | null;
       } | null;
       carriedOver: {
         on: string;
@@ -191,7 +213,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules. */
+  /** The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first; a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules. */
   "asset.list": {
     input: {
       year: number;
@@ -219,6 +241,9 @@ export interface CommandTypes {
           date: string;
           kind: "sold" | "scrapped" | "withdrawn";
           proceeds: number;
+          bookValue: number;
+          depreciationEntryId: string | null;
+          bookValueEntryId: string | null;
         } | null;
         carriedOver: {
           on: string;
@@ -259,6 +284,16 @@ export interface CommandTypes {
         entryId: string | null;
         sequenceNo: number | null;
       }[];
+    };
+  };
+  /** Take back the disposal of an asset while the year of the disposal is open (period_closed otherwise): reverses the entries the disposal posted (the depreciation of the disposal year and the book value) and clears the disposal on the asset, which is then active again. Refused with asset_not_found, or asset_not_disposed when the asset has no disposal. Income booked on the sale proceeds category is not touched. */
+  "asset.undo_disposal": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      reversedEntryIds: string[];
     };
   };
   /** Walk the audit hash chain of the organization and report the first broken link, if any. */
@@ -9048,9 +9083,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },
   "agent.revoke_grant": { scope: "agents:write", risk: "irreversible", inverse: null },
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
+  "asset.dispose": { scope: "ledger:post", risk: "book", inverse: "asset.undo_disposal" },
   "asset.get": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.list": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.post_depreciation": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
+  "asset.undo_disposal": { scope: "ledger:post", risk: "book", inverse: "asset.dispose" },
   "audit.verify": { scope: "audit:read", risk: "read", inverse: null },
   "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },

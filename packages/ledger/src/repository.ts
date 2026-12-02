@@ -218,7 +218,16 @@ export type LedgerErrorCode =
   | 'depreciation_too_early'
   | 'depreciation_account_missing'
   | 'depreciation_missing'
-  | 'asset_has_depreciation';
+  | 'asset_has_depreciation'
+  | 'asset_disposed'
+  | 'disposal_kind_not_supported'
+  | 'asset_not_active'
+  | 'asset_already_disposed'
+  | 'asset_not_disposed'
+  | 'disposal_before_in_service'
+  | 'disposal_proceeds_invalid'
+  | 'depreciation_after_disposal'
+  | 'disposal_account_missing';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

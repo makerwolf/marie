@@ -1,7 +1,7 @@
 /**
- * The asset register (ADR-0028), slices 1 and 2: the record of a capitalised purchase, the pure depreciation plan, the register as a
- * query, and `asset.post_depreciation` (one entry per asset and year). Nothing is disposed of (slice 3), nothing is taken over (slice 4); the record
- * has the columns for them.
+ * The asset register (ADR-0028), slices 1 to 3: the record of a capitalised purchase, the pure depreciation plan, the register as a
+ * query, `asset.post_depreciation` (one entry per asset and year) and the disposal (`asset.dispose`, `asset.undo_disposal`). Nothing is
+ * taken over (slice 4); the record has the columns for it.
  *
  * A `fixed_asset` is made when a receipt line that carries an asset choice is booked (`receipt.book`, a bank match of the
  * receipt): it follows the entry that holds the cost, exactly as the receipt itself does. `draft` while that entry is a draft,
@@ -19,7 +19,7 @@ import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, ty
 import type { AssetClassRule, AssetRules, HalfYearRule } from '@marie/country-api';
 import { z } from 'zod';
 import { LEDGER_STORE, LedgerError, type Account } from './repository.js';
-import { ensureSystemAccount } from './system-account.js';
+import { ensureSystemAccount, ensureTemplateCategory } from './system-account.js';
 import { organizationOf } from './tax-profile.js';
 
 export const ASSET_STATES = ['draft', 'active', 'void'] as const;
@@ -39,6 +39,23 @@ export interface AssetChoice {
   readonly usefulLifeYears: number;
   /** Address of the supplier, if the person wants it in the register; the receipt has none. */
   readonly supplierAddress?: string | null | undefined;
+}
+
+export const DISPOSAL_KINDS = ['sold', 'scrapped', 'withdrawn'] as const;
+export type DisposalKind = (typeof DISPOSAL_KINDS)[number];
+
+/** The disposal of an asset (ADR-0028 section 4). */
+export interface AssetDisposal {
+  readonly date: string;
+  readonly kind: DisposalKind;
+  /** Recorded for the register only: the income is booked by an invoice or a bank movement on the sale proceeds category. */
+  readonly proceeds: number;
+  /** What was left of the cost on the disposal date, after the depreciation of the disposal year; it went to the expense category for disposed assets (`AssetRules.bookValueDisposedCategoryKey`). */
+  readonly bookValue: number;
+  /** The depreciation entry of the disposal year that the disposal posted; null when none was due or one already stood. */
+  readonly depreciationEntryId: string | null;
+  /** The entry of the book value; null when the book value was nil. */
+  readonly bookValueEntryId: string | null;
 }
 
 export interface FixedAsset {
@@ -61,8 +78,8 @@ export interface FixedAsset {
   /** The entry holding the cost; null once a draft was discarded (state `void`). */
   readonly journalEntryId: string | null;
   readonly state: AssetState;
-  /** Slice 3. */
-  readonly disposal: { readonly date: string; readonly kind: 'sold' | 'scrapped' | 'withdrawn'; readonly proceeds: number } | null;
+  /** Slice 3: set by `asset.dispose`, cleared by `asset.undo_disposal`. */
+  readonly disposal: AssetDisposal | null;
   /** Slice 4: the carry-over date and the remaining value taken over on it. */
   readonly carriedOver: { readonly on: string; readonly value: number } | null;
   readonly createdAt: string;
@@ -105,6 +122,10 @@ export interface AssetRepository {
   list(filter: AssetFilter): Promise<readonly FixedAsset[]>;
   /** Every depreciation entry in force (all assets, all years), oldest first. */
   depreciationInForce(): Promise<readonly DepreciationInForce[]>;
+  /** Sets the disposal of an active asset that has none (the database refuses any other change of the disposal fields). */
+  setDisposal(id: string, disposal: AssetDisposal): Promise<FixedAsset>;
+  /** Clears the disposal (asset.undo_disposal). */
+  clearDisposal(id: string): Promise<FixedAsset>;
 }
 
 /** An empty register for tests that do not look at assets. */
@@ -120,6 +141,12 @@ export class InMemoryAssetRepository implements AssetRepository {
   }
   depreciationInForce(): Promise<readonly DepreciationInForce[]> {
     return Promise.resolve([]);
+  }
+  setDisposal(): Promise<FixedAsset> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not dispose of assets.'));
+  }
+  clearDisposal(): Promise<FixedAsset> {
+    return Promise.reject(new Error('InMemoryAssetRepository does not dispose of assets.'));
   }
 }
 
@@ -188,6 +215,53 @@ export function planAt(plan: readonly DepreciationYear[], cost: number, year: nu
   return { depreciation: 0, remainingValue: cost };
 }
 
+/**
+ * The depreciation of the year of a disposal, pure `[uncertain]` (Q-62 a): the law names the half-year rule for the year of
+ * putting into service; it does not say that it also applies in the year of disposal. MARIE applies it the same way:
+ * - an asset in service since an earlier year: the full yearly amount when the disposal is after the day of the rule (for a rule
+ *   up to 30 June: from 1 July on), otherwise half of it;
+ * - an asset put into service in the same year: full when the disposal is on or after the day six months (the months of the
+ *   rule) past the in-service date, so the same cut-off as above for an asset in service on 1 January (in service 1 January: disposed
+ *   30 June, half; disposed 1 July, full; in service 10 February: disposed 9 August, half; 10 August, full);
+ * capped at what is left (`remaining`). A date before the in-service date gives 0.
+ */
+export function disposalYearDepreciation(
+  asset: PlanInput,
+  disposalDate: string,
+  remaining: number,
+  rules: { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> },
+): number {
+  if (disposalDate < asset.inServiceDate || remaining <= 0) return 0;
+  const sameYear = asset.inServiceDate.slice(0, 4) === disposalDate.slice(0, 4);
+  let full: boolean;
+  if (sameYear) {
+    const month = (date: string): number => Number(date.slice(5, 7));
+    const day = (date: string): number => Number(date.slice(8, 10));
+    const elapsed = month(disposalDate) - month(asset.inServiceDate) - (day(disposalDate) < day(asset.inServiceDate) ? 1 : 0);
+    full = elapsed >= rules.halfYear.fullYearUpToMonth;
+  } else {
+    full = !fullFirstYear(disposalDate, rules.halfYear);
+  }
+  const amount = full ? roundDiv(asset.cost, asset.usefulLifeYears) : roundDiv(asset.cost, 2 * asset.usefulLifeYears);
+  return Math.min(amount, remaining);
+}
+
+/**
+ * The plan of an asset as the register shows it: the straight-line plan; for a disposed asset it ends with the year of the disposal,
+ * whose amount is the depreciation of that year (`disposalYearDepreciation`, from what the plan leaves before it) and which leaves nothing.
+ */
+export function assetPlan(
+  asset: PlanInput & { readonly disposal?: { readonly date: string } | null | undefined },
+  rules: { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> },
+): readonly DepreciationYear[] {
+  const plan = depreciationPlan(asset, rules);
+  if (asset.disposal === null || asset.disposal === undefined) return plan;
+  const year = Number(asset.disposal.date.slice(0, 4));
+  const before = plan.filter((row) => row.year < year);
+  const remaining = before.at(-1)?.remainingValue ?? asset.cost;
+  return [...before, { year, amount: disposalYearDepreciation(asset, asset.disposal.date, remaining, rules), remainingValue: 0 }];
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Rules of the country, and the check of an asset choice
 
@@ -243,6 +317,8 @@ export async function depreciationDue(context: HandlerContext, rules: AssetRules
   const inForce = await repository.depreciationInForce();
   const due: DepreciationDue[] = [];
   for (const asset of assets) {
+    // a disposed asset is depreciated by its disposal (the disposal year) and not at all after it
+    if (asset.disposal !== null && yearOfDate(asset.disposal.date) <= year) continue;
     const amount = depreciationPlan(asset, rules).find((row) => row.year === year)?.amount ?? 0;
     if (amount > 0) due.push({ asset, planned: amount, posted: postedIn(inForce, asset.id, year) });
   }
@@ -294,6 +370,63 @@ async function checkYearPostable(context: HandlerContext, year: number): Promise
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Disposal
+
+export interface DisposalInput {
+  readonly id: string;
+  readonly date: string;
+  readonly kind: DisposalKind;
+  readonly proceeds: number;
+}
+
+export interface DisposalPlan {
+  readonly asset: FixedAsset;
+  readonly year: number;
+  /** The depreciation of the disposal year that the disposal posts (0: none is due). */
+  readonly depreciation: number;
+  /** What the cost has left after it: the amount on the expense category of line 9210 (0: no entry). */
+  readonly bookValue: number;
+}
+
+/** Refuses a year that is closed (the entries of a disposal are dated in it). */
+async function checkYearOpen(context: HandlerContext, year: number): Promise<void> {
+  const closed = (await context.tx.get(LEDGER_STORE).listFiscalYears()).find((entry) => entry.year === year && entry.status === 'closed');
+  if (closed !== undefined) throw new LedgerError('period_closed', `Fiscal year ${year} is closed; nothing can be posted into it.`);
+}
+
+/** What a disposal would do, with every refusal of it; reads only. */
+export async function planDisposal(context: HandlerContext, rules: AssetRules, input: DisposalInput): Promise<DisposalPlan> {
+  if (input.kind === 'withdrawn') {
+    throw new LedgerError('disposal_kind_not_supported', 'A withdrawal into private use at the going value is not supported yet (open question Q-56); record a sale or a scrapping.');
+  }
+  const repository = context.tx.get(ASSET_STORE);
+  const asset = await repository.get(input.id);
+  if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${input.id}.`);
+  if (asset.state !== 'active') throw new LedgerError('asset_not_active', `The asset "${asset.designation}" is ${asset.state}; only an active asset can be disposed of.`);
+  if (asset.disposal !== null) throw new LedgerError('asset_already_disposed', `The asset "${asset.designation}" was disposed of on ${asset.disposal.date}; take that back first (asset.undo_disposal).`);
+  if (input.kind === 'scrapped' && input.proceeds > 0) throw new LedgerError('disposal_proceeds_invalid', 'A scrapped asset has no proceeds; record a sale.');
+  if (input.date < asset.inServiceDate) {
+    throw new LedgerError('disposal_before_in_service', `The asset was put into service on ${asset.inServiceDate}; it cannot be disposed of on ${input.date}.`);
+  }
+  const year = yearOfDate(input.date);
+  await checkYearOpen(context, year);
+  const own = (await repository.depreciationInForce()).filter((entry) => entry.assetId === asset.id);
+  const after = own.find((entry) => entry.entryDate > input.date);
+  if (after !== undefined) {
+    throw new LedgerError('depreciation_after_disposal', `The depreciation entry of ${after.entryDate} comes after the disposal date ${input.date}; reverse it first.`);
+  }
+  // an earlier open year whose depreciation is not posted would be counted twice (in the book value and when it is posted later)
+  const closedYears = new Set((await context.tx.get(LEDGER_STORE).listFiscalYears()).filter((entry) => entry.status === 'closed').map((entry) => entry.year));
+  const missing = depreciationPlan(asset, rules).filter((row) => row.year < year && row.amount > 0 && !closedYears.has(row.year) && postedIn(own, asset.id, row.year) === null);
+  if (missing.length > 0) {
+    throw new LedgerError('depreciation_missing', `The depreciation of ${missing.map((row) => row.year).join(', ')} is not posted for the asset "${asset.designation}"; post it first (asset.post_depreciation).`);
+  }
+  const bookBefore = asset.cost - own.reduce((sum, entry) => sum + entry.amount, 0);
+  const depreciation = postedIn(own, asset.id, year) !== null ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules);
+  return { asset, year, depreciation, bookValue: Math.max(0, bookBefore - depreciation) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Commands
 
 const id = z.uuid();
@@ -315,7 +448,16 @@ const assetOutput = z.object({
   receiptLine: z.int().nullable(),
   journalEntryId: id.nullable(),
   state: z.enum(ASSET_STATES),
-  disposal: z.object({ date: isoDate, kind: z.enum(['sold', 'scrapped', 'withdrawn']), proceeds: z.int() }).nullable(),
+  disposal: z
+    .object({
+      date: isoDate,
+      kind: z.enum(DISPOSAL_KINDS),
+      proceeds: z.int(),
+      bookValue: z.int(),
+      depreciationEntryId: id.nullable(),
+      bookValueEntryId: id.nullable(),
+    })
+    .nullable(),
   carriedOver: z.object({ on: isoDate, value: z.int() }).nullable(),
 });
 
@@ -428,6 +570,153 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
 
   registry.register(
     defineCommand({
+      name: 'asset.dispose',
+      description:
+        'Record the disposal of an active asset on a date (ADR-0028 section 4): kind `sold` or `scrapped` (`withdrawn`, a private withdrawal at the going value, is refused with disposal_kind_not_supported until the open question Q-56 is settled). ' +
+        'Posts entries dated on the disposal date (source type fixed_asset, source id the asset): (1) the depreciation of the disposal year, when none is in force for that year: ' +
+        'the full yearly amount when the asset was used for more than six months of the year (disposal from 1 July on for an asset in service since an earlier year; for an asset put into service in the same year the months from the ' +
+        'in-service date count), otherwise half, capped at what is left [uncertain, open question Q-62 a: the law names the half-year rule for putting into service only]; ' +
+        '(2) the book value that is left, debit on the expense category of the country module for disposed assets, credit `fixed_assets` (no entry when nothing is left). ' +
+        '`proceeds` (sold only) is recorded for the register and posts nothing: the income of the sale is booked by an issued invoice or a bank movement on the sale proceeds category of the country module, ' +
+        'which is created for an organization whose chart does not have it yet, as is the category of the book value. ' +
+        'Refused: asset_not_found, asset_not_active, asset_already_disposed, disposal_before_in_service (date before the in-service date), period_closed (the year of the date is closed), ' +
+        'depreciation_after_disposal (a depreciation entry of the asset dated after the disposal date stands: reverse it first), depreciation_missing (an earlier open year is not depreciated yet), ' +
+        'disposal_proceeds_invalid (proceeds on a scrapping). A disposed asset has no plan after the disposal year and is not depreciated by asset.post_depreciation from the disposal year on. ' +
+        'Take it back with asset.undo_disposal. The preview shows the entries a disposal would post.',
+      input: z.object({ id, date: isoDate, kind: z.enum(DISPOSAL_KINDS), proceeds: z.int().min(0).optional() }),
+      output: z.object({
+        id,
+        date: isoDate,
+        kind: z.enum(DISPOSAL_KINDS),
+        proceeds: z.int(),
+        /** The depreciation of the disposal year posted by this disposal (0: none). */
+        depreciation: z.int(),
+        depreciationEntryId: id.nullable(),
+        /** The book value expensed on line 9210 (0: none). */
+        bookValue: z.int(),
+        bookValueEntryId: id.nullable(),
+      }),
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'asset.undo_disposal',
+      handler: async (input, context) => {
+        const rules = await assetRulesOf(context, countries);
+        const proceeds = input.proceeds ?? 0;
+        const plan = await planDisposal(context, rules, { id: input.id, date: input.date, kind: input.kind, proceeds });
+        const ledger = context.tx.get(LEDGER_STORE);
+        const organization = await organizationOf(context);
+        const asset = plan.asset;
+        const assetAccount = plan.depreciation > 0 || plan.bookValue > 0 ? await ensureSystemAccount(context, countries, 'fixed_assets', input.date, 'asset_account_missing') : undefined;
+        let depreciationEntryId: string | null = null;
+        let bookValueEntryId: string | null = null;
+        if (plan.depreciation > 0 && assetAccount !== undefined) {
+          const expense = await depreciationAccount(context, rules);
+          const draft = await ledger.createDraft({
+            entryDate: input.date,
+            description: `Depreciation ${plan.year} at disposal: ${asset.designation}`,
+            sourceType: 'fixed_asset',
+            sourceId: asset.id,
+            lines: [
+              { accountId: expense.id, amount: plan.depreciation, currency: organization.baseCurrency },
+              { accountId: assetAccount.id, amount: -plan.depreciation, currency: organization.baseCurrency },
+            ],
+          });
+          depreciationEntryId = (await ledger.postEntry(draft.id)).id;
+        }
+        if (plan.bookValue > 0 && assetAccount !== undefined) {
+          const disposed = await ensureTemplateCategory(context, countries, rules.bookValueDisposedCategoryKey, input.date, 'disposal_account_missing');
+          const draft = await ledger.createDraft({
+            entryDate: input.date,
+            description: `Book value of the disposed asset: ${asset.designation}`,
+            sourceType: 'fixed_asset',
+            sourceId: asset.id,
+            lines: [
+              { accountId: disposed.id, amount: plan.bookValue, currency: organization.baseCurrency },
+              { accountId: assetAccount.id, amount: -plan.bookValue, currency: organization.baseCurrency },
+            ],
+          });
+          bookValueEntryId = (await ledger.postEntry(draft.id)).id;
+        }
+        // the category the proceeds are booked on exists from now on, so that the invoice or the bank movement can use it
+        if (input.kind === 'sold') await ensureTemplateCategory(context, countries, rules.saleProceedsCategoryKey, input.date, 'disposal_account_missing');
+        await context.tx
+          .get(ASSET_STORE)
+          .setDisposal(asset.id, { date: input.date, kind: input.kind, proceeds, bookValue: plan.bookValue, depreciationEntryId, bookValueEntryId });
+        return {
+          id: asset.id,
+          date: input.date,
+          kind: input.kind,
+          proceeds,
+          depreciation: plan.depreciation,
+          depreciationEntryId,
+          bookValue: plan.bookValue,
+          bookValueEntryId,
+        };
+      },
+      // Read-only: what a disposal would post now. Throws what it would refuse.
+      preview: async (input, context) => {
+        const rules = await assetRulesOf(context, countries);
+        const plan = await planDisposal(context, rules, { id: input.id, date: input.date, kind: input.kind, proceeds: input.proceeds ?? 0 });
+        if (plan.depreciation > 0) await depreciationAccount(context, rules);
+        return {
+          id: plan.asset.id,
+          designation: plan.asset.designation,
+          date: input.date,
+          kind: input.kind,
+          proceeds: input.proceeds ?? 0,
+          depreciation: plan.depreciation,
+          bookValue: plan.bookValue,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.undo_disposal',
+      description:
+        'Take back the disposal of an asset while the year of the disposal is open (period_closed otherwise): reverses the entries the disposal posted ' +
+        '(the depreciation of the disposal year and the book value) and clears the disposal on the asset, which is then active again. ' +
+        'Refused with asset_not_found, or asset_not_disposed when the asset has no disposal. Income booked on the sale proceeds category is not touched.',
+      input: z.object({ id }),
+      output: z.object({ id, reversedEntryIds: z.array(id) }),
+      scope: 'ledger:post',
+      risk: 'book',
+      inverse: 'asset.dispose',
+      handler: async ({ id: assetId }, context) => {
+        const repository = context.tx.get(ASSET_STORE);
+        const asset = await repository.get(assetId);
+        if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
+        const disposal = asset.disposal;
+        if (disposal === null) throw new LedgerError('asset_not_disposed', `The asset "${asset.designation}" has not been disposed of.`);
+        await checkYearOpen(context, yearOfDate(disposal.date));
+        // the disposal is cleared first: the database lets the entries of a disposal be reversed only once it is gone
+        await repository.clearDisposal(asset.id);
+        const ledger = context.tx.get(LEDGER_STORE);
+        const reversed: string[] = [];
+        for (const entryId of [disposal.bookValueEntryId, disposal.depreciationEntryId]) {
+          if (entryId === null) continue;
+          reversed.push((await ledger.reverseEntry(entryId, { description: `Disposal taken back: ${asset.designation}` })).id);
+        }
+        return { id: asset.id, reversedEntryIds: reversed };
+      },
+      preview: async ({ id: assetId }, context) => {
+        const asset = await context.tx.get(ASSET_STORE).get(assetId);
+        if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
+        if (asset.disposal === null) throw new LedgerError('asset_not_disposed', `The asset "${asset.designation}" has not been disposed of.`);
+        await checkYearOpen(context, yearOfDate(asset.disposal.date));
+        return {
+          id: asset.id,
+          designation: asset.designation,
+          disposal: asset.disposal,
+          wouldReverse: [asset.disposal.bookValueEntryId, asset.disposal.depreciationEntryId].filter((entry): entry is string => entry !== null),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'asset.classes',
       description:
         'The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; ' +
@@ -468,7 +757,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       description:
         'The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year ' +
         'and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. ' +
-        'An asset appears from the year of its acquisition or of putting into service, whichever is first. Assets whose booking is still a draft (includeDrafts) and void ones ' +
+        'An asset appears from the year of its acquisition or of putting into service, whichever is first; a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones ' +
         '(includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules.',
       input: z.object({ year: calendarYear, includeDrafts: z.boolean().default(false), includeVoid: z.boolean().default(false) }),
       output: z.object({
@@ -485,8 +774,10 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
         const items = assets
           .filter((asset) => Math.min(Number(asset.acquisitionDate.slice(0, 4)), Number(asset.inServiceDate.slice(0, 4))) <= input.year)
+          // a disposed asset is in the register of its disposal year and not in later ones
+          .filter((asset) => asset.disposal === null || yearOfDate(asset.disposal.date) >= input.year)
           .map((asset) => {
-            const plan = depreciationPlan(asset, rules);
+            const plan = assetPlan(asset, rules);
             return { ...toAssetOutput(asset), ...planAt(plan, asset.cost, input.year), posted: postedIn(inForce, asset.id, input.year) };
           });
         const counted = items.filter((item) => item.state !== 'void');
@@ -507,7 +798,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
   registry.register(
     defineCommand({
       name: 'asset.get',
-      description: 'One asset with its whole straight-line plan: for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran).',
+      description: 'One asset, with its disposal if there is one, and its whole straight-line plan (ending with the disposal year for a disposed asset): for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran).',
       input: z.object({ id }),
       output: assetOutput.extend({ plan: z.array(yearOutput) }),
       scope: 'ledger:read',
@@ -517,7 +808,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         const asset = await context.tx.get(ASSET_STORE).get(assetId);
         if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
         const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
-        return { ...toAssetOutput(asset), plan: depreciationPlan(asset, rules).map((row) => ({ ...row, posted: postedIn(inForce, asset.id, row.year) })) };
+        return { ...toAssetOutput(asset), plan: assetPlan(asset, rules).map((row) => ({ ...row, posted: postedIn(inForce, asset.id, row.year) })) };
       },
     }),
   );

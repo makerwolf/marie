@@ -344,6 +344,9 @@ export interface FixedAssetTable {
   disposal_date: string | null;
   disposal_kind: 'sold' | 'scrapped' | 'withdrawn' | null;
   disposal_proceeds: number | null;
+  disposal_book_value: number | null;
+  disposal_depreciation_entry_id: string | null;
+  disposal_book_value_entry_id: string | null;
   carried_over_on: string | null;
   carried_over_value: number | null;
   created_at: Created;

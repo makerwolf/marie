@@ -53,6 +53,8 @@ const categories: readonly CategorySpec[] = [
   // Income
   { key: 'revenue_services', kind: 'income', de: 'Erlöse aus Leistungen', line: '9040', note: '18', tax: TAX_STANDARD },
   { key: 'revenue_services_109a', kind: 'income', de: 'Erlöse mit Mitteilung nach § 109a EStG', line: '9050', note: '19', tax: TAX_STANDARD },
+  // Sale of a fixed asset (ADR-0028, slice 3): income of the E 1a line 9060. [uncertain] the note number: E 2 note 23.3 names 9060 beside 9040 and 9050.
+  { key: 'asset_sale_proceeds', kind: 'income', de: 'Erlöse aus Anlagenverkauf', line: '9060', note: '20 to 23', tax: TAX_STANDARD },
   { key: 'revenue_other', kind: 'income', de: 'Sonstige Betriebseinnahmen', line: '9090', note: '23', tax: TAX_STANDARD },
 
   // Expenses with a line of their own
@@ -61,6 +63,8 @@ const categories: readonly CategorySpec[] = [
   { key: 'wages', kind: 'expense', de: 'Löhne, Gehälter und Lohnnebenkosten', line: '9120', note: '27', tax: TAX_NONE },
   { key: 'depreciation', kind: 'expense', de: 'Abschreibungen (AfA)', line: '9130', note: '28' },
   { key: 'low_value_assets', kind: 'expense', de: 'Geringwertige Wirtschaftsgüter (sofort abgesetzt)', line: '9130', note: '28', tax: TAX_STANDARD },
+  // Book value of a disposed asset (ADR-0028, slice 3): E 1a line 9210, E 2 note 40 ("Buchwert abgegangener Anlagen"). No tax code: the sale is taxed on its proceeds.
+  { key: 'asset_book_value_disposed', kind: 'expense', de: 'Buchwert ausgeschiedener Anlagen', line: '9210', note: '40' },
   { key: 'building_maintenance', kind: 'expense', de: 'Instandhaltung von Betriebsräumen (Gebäude)', line: '9150', note: '33', tax: TAX_STANDARD },
   { key: 'travel', kind: 'expense', de: 'Reisekosten, Fahrtspesen und Kilometergeld', line: '9160', note: '34', tax: TAX_STANDARD },
   // Cars and motorcycles with CO2 emissions: no input-tax deduction (§ 12 Abs 2 Z 2 lit a und lit b UStG).
