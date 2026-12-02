@@ -163,6 +163,17 @@ describe('registerPdfDocument', () => {
     expect(document.footnotes.some((note) => note.includes('not posted yet'))).toBe(false);
     expect(document.rows[0]?.[3]).toBe('2026-03-01');
   });
+
+  it('words the basis note for taken-over assets only when the register has one', () => {
+    const plain = registerPdfDocument(data([row()]), input);
+    expect(plain.footnotes.at(-1)).toBe('Lineare Abschreibung; Restwerte aus dem Plan der Anschaffungskosten.');
+    const mixed = registerPdfDocument(data([row(), row({ designation: 'Old', carriedOver: { on: '2026-01-01', value: 40000 } })]), input);
+    expect(mixed.footnotes.at(-1)).toContain('übernommenen Restwert');
+    const english = registerPdfDocument(data([row({ carriedOver: { on: '2026-01-01', value: 40000 } })]), { ...input, locale: 'en' });
+    expect(english.footnotes.at(-1)).toContain('remaining value and remaining life taken over');
+    const voided = registerPdfDocument(data([row(), row({ state: 'void', carriedOver: { on: '2026-01-01', value: 1 } })]), input);
+    expect(voided.footnotes.at(-1)).toBe(plain.footnotes.at(-1));
+  });
 });
 
 describe('registerFileName', () => {
