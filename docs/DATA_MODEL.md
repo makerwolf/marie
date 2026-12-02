@@ -285,18 +285,25 @@ change. The lookup takes the last rate on or before a day, at most 7 days
 back, a manual one before a fetched one.
 
 ### extraction_run, extraction_field
-Built so far (ADR-0029, migration 0040): `extraction_run` for the structured
-path, written once: `receipt_id`, `file_id`, `method` (`structured`),
-`syntax` (`cii`, `ubl`, `ebinterface`), `specification`, `container` (`xml`,
-`pdf`), `result` (the whole parsed document; document content, in no command
-output), `problems`, the actor. `extraction_field` and
-`receipt.accepted_extraction_run_id` do not exist yet.
+`extraction_run`, written once (migrations 0040 and 0041): `receipt_id`,
+`file_id`, `method`, `problems`, the actor, and per method:
 
-Planned for the other paths: see [AI.md](AI.md). A run records `provider`, `model`, `pipeline_version`,
-`duration`, `cost`. Each field records `name`, `value`, `confidence`,
-`page`, `bounding_box`, `source` (`structured`, `ocr`, `model`, `rule`,
-`human`). Runs are kept so results can be compared and replayed in the
-benchmark.
+- `structured` (ADR-0029): `syntax` (`cii`, `ubl`, `ebinterface`),
+  `specification`, `container` (`xml`, `pdf`), `result` (the whole parsed
+  document; document content, in no command output).
+- `model` (ADR-0030): `outcome` (`applied`, `not_applied`, `failed`),
+  `provider`, `model`, `model_digest`, `pipeline_version`, `duration_ms`;
+  `result` is empty.
+
+`extraction_field`, written once, one row per value a model run proposed:
+`run_id`, `name` (a field of the receipt), `value` (as proposed; document
+content, in no command output), `confidence` (a rule value from 0 to 1, not
+a probability, or empty), `reasons` (codes). The structured path writes no
+field rows.
+
+Not built: `cost`, `page`, `bounding_box`, a `source` per field (`ocr`,
+`rule`, `human`) and `receipt.accepted_extraction_run_id`; see
+[AI.md](AI.md).
 
 ### rule
 A learned or hand-written categorisation rule.

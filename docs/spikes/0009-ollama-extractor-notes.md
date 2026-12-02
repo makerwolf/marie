@@ -1,6 +1,6 @@
 # Spike 0009: local vision extractor through Ollama (notes)
 
-Date: 2026-11-25. Code: `packages/bench/src/extractors/ollama-vision/`. Measured on the synthetic set
+Date: 2026-11-25. Code: `packages/bench/src/extractors/ollama-vision/` (since 2026-12-02 in `packages/extraction/src/ollama-vision/`, ADR-0030). Measured on the synthetic set
 (`packages/bench/fixtures/synthetic`, 20 documents) only; nothing from `bench-private/` or `private/` was read or run.
 
 ## Design

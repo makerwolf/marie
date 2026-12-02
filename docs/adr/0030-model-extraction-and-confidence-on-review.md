@@ -160,6 +160,9 @@ not calibrated; no threshold drives anything but the wording.
   loaded for a document, no connection is made.
 - The server gains `@napi-rs/canvas` (MIT, native binary per platform) for
   rendering pages.
+- The extractor moves from `pdfjs-dist` 5 to the version the e-invoice
+  reader uses (two versions cannot share a process). The numbers of spike
+  0009 were measured with version 5.
 - In the Docker installation loopback is the container itself, so the
   provider cannot be used there yet. That needs a decision on which hosts
   count as the operator's own, and is not part of this slice.

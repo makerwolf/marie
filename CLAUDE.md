@@ -287,12 +287,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   empty there); the note on the review page does not show BT-24; never
   tried with a real supplier's e-invoice.
 
+- Model extraction (ADR-0030, docs/spikes/0037): never run against a real
+  model in the product; loopback only, so not in the Docker installation;
+  the provider is a setting of the installation, not of the organization;
+  `receipt.store_extraction` is listed for agents and refused in its
+  handler (no restriction of a command to a channel in the core); the
+  commands that change a receipt answer without `extractionState`; a run
+  that ends over unsaved text does not refill the form; no field for IBAN
+  and payment reference on the review page; no test through the HTTP
+  server with the job; the numbers of spike 0009 were not measured again
+  after the move to pdfjs 6.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
   docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
+- Read ADR-0030 (proposed) and try the extraction once with a local model
+  (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Regenerate the sevdesk token (it appeared in a chat once).
 - FinanzOnline test transmission; answer on EBICS.
