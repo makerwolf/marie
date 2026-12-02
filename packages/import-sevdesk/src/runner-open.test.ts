@@ -55,7 +55,7 @@ import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contac
 import { applyDecisions } from './decisions.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
-import { applyPlan, type RunnerPorts } from './runner.js';
+import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
 import { BANK_IBAN, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
@@ -965,5 +965,39 @@ describe('a receipt dated before the range of the country, paid in an open year 
     expect(both).toMatchObject({ status: 'rejected' });
     const byPayment = await call(env, 'receipt.book', { id: made['id'], paymentDate: '2026-06-21', paymentAccount: 'bank', rateByPaymentDate: true });
     expect(byPayment['entry']).toMatchObject({ status: 'draft', entryDate: '2026-06-21' });
+  });
+});
+
+describe('the check before the first write', () => {
+  it('refuses the whole run with one code when a year the run books into has no tax profile, and writes nothing', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const plan = planOf(exported);
+    const before = await snapshot(env);
+    const asked: string[] = [];
+    const ports = portsOf(env, exported, {
+      wrap: async (name, _input, run) => {
+        asked.push(name);
+        // the organization has no period yet, as seen by the runner
+        if (name === 'tax_profile.list') return { status: 'executed', output: { periods: [] } } as unknown as ExecutionResult;
+        return run();
+      },
+    });
+    const failure = await applyPlan(plan, ports).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(RunnerError);
+    expect((failure as RunnerError).code).toBe('import_tax_profile_missing');
+    expect((failure as RunnerError).message).toContain('2026');
+    expect(asked).toEqual(['tax_profile.list']);
+    expect(await snapshot(env)).toEqual(before);
+  });
+
+  it('starts when the profile covers the year', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const asked: string[] = [];
+    const ports = portsOf(env, exported, { wrap: async (name, _input, run) => (asked.push(name), run()) });
+    await applyPlan(planOf(exported), ports);
+    expect(asked[0]).toBe('tax_profile.list');
+    expect(asked).toContain('import.start_run');
   });
 });

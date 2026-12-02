@@ -308,6 +308,8 @@ export const importDe = {
   'import.run.blocker.mapping': 'Die Zuordnung „{name}“ ist {state}.',
   'import.run.blocker.undecided': '{count, plural, one {Für # Beleg, der nicht übernommen wird, fehlt noch eine Entscheidung.} other {Für # Belege, die nicht übernommen werden, fehlt noch eine Entscheidung.}}',
   'import.run.blocker.blocking': 'Wesentliche Dateien des Exports fehlen.',
+  'import.run.blocker.taxYears': 'Für {years} gilt kein Steuerprofil; der Import würde dort nichts buchen können.',
+  'import.report.taxYears.blocking': 'Ohne Steuerprofil ist kein Import möglich',
   'import.run.blocker.running': 'Ein Import läuft bereits.',
   'import.run.mapping.bank': 'Bankkonten',
   'import.run.mapping.account': 'Buchungskonten',

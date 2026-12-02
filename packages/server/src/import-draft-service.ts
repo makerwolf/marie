@@ -56,6 +56,7 @@ import { openYearCountryOf } from './import-open-year-country.js';
 
 export type ImportDraftErrorCode =
   | 'import_not_configured'
+  | 'import_tax_profile_missing'
   | 'import_directory_unavailable'
   | 'import_source_invalid'
   | 'import_source_unknown'

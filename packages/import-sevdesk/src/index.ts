@@ -26,6 +26,7 @@ export * from './reasons.js';
 export * from './report.js';
 export * from './runner.js';
 export * from './settlements.js';
+export * from './tax-profile-coverage.js';
 export { applyOpenReceipts } from './runner-open.js';
 export { applyOpenInvoices } from './runner-invoices.js';
 export { applySettlements } from './runner-settlements.js';

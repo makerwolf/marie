@@ -379,6 +379,7 @@ export const de = {
   'error.domain.import_group_unknown': 'Kein Beleg der Liste hat diesen Grund.',
   'error.domain.import_run_unsealed': 'Der Export hat kein Manifest; ob er unverändert ist, lässt sich nicht prüfen. Holen Sie ihn neu oder bestätigen Sie, dass er ohne Manifest importiert werden darf.',
   'error.domain.import_run_mapping_not_ready': 'Eine gespeicherte Zuordnung ist noch nicht vollständig. Schließen Sie sie zuerst ab.',
+  'error.domain.import_tax_profile_missing': 'Für mindestens ein offenes Jahr, in das der Import bucht, gilt kein Steuerprofil. Der Import schreibt nichts. Legen Sie ein Steuerprofil an, das am 1. Jänner des ersten offenen Jahres beginnt, und starten Sie erneut. Ein bestehendes Steuerprofil lässt sich nicht nach vorn verlegen.',
   'error.domain.import_run_blocking_resources': 'Wesentliche Dateien des Exports fehlen. Holen Sie den Export neu.',
   'error.domain.import_run_undecided': 'Für einige Belege, die nicht importiert werden, fehlt noch eine Entscheidung. Entscheiden Sie zuerst über jeden einzelnen.',
   'error.domain.import_run_closed_year_differs': 'Das bestätigte Jahr ist nicht das letzte abgeschlossene Jahr des Entwurfs. Sehen Sie sich den Entwurf noch einmal an.',

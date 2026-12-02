@@ -45,6 +45,7 @@ export type Blocker =
   | { readonly kind: 'mapping'; readonly mapping: MappingKey; readonly state: 'incomplete' | 'unchecked' }
   | { readonly kind: 'undecided'; readonly count: number }
   | { readonly kind: 'blocking' }
+  | { readonly kind: 'taxYears'; readonly years: readonly number[] }
   | { readonly kind: 'running' };
 
 /**
@@ -60,6 +61,7 @@ export function blockersOf(draft: Draft, preview: Preview | undefined, running: 
   }
   if (draft.undecided !== null && draft.undecided > 0) found.push({ kind: 'undecided', count: draft.undecided });
   if (preview !== undefined && preview.report.blockingResources.length > 0) found.push({ kind: 'blocking' });
+  if (preview !== undefined && preview.report.blockingTaxYears.length > 0) found.push({ kind: 'taxYears', years: preview.report.blockingTaxYears });
   if (running) found.push({ kind: 'running' });
   return found;
 }

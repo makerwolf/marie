@@ -89,7 +89,7 @@ export function decisionCounts(plan: ImportPlan): Record<string, number> {
 
 /** What may be said about a failure: the code of a refusal or of the runner, otherwise nothing of the message (it might carry a value). */
 export function describeFailure(error: unknown): RunFailure {
-  if (error instanceof RunnerError) return { code: 'runner_error', message: error.message };
+  if (error instanceof RunnerError) return { code: error.code ?? 'runner_error', message: error.message };
   if (error instanceof DomainError) return { code: error.code, message: null };
   const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
   return { code: typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? `unexpected_error_${code}` : 'unexpected_error', message: null };

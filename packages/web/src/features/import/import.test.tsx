@@ -39,6 +39,7 @@ const REPORT = (extra: Record<string, unknown> = {}) => ({
   rowsRead: { vouchers: 40 },
   missingResources: [],
   blockingResources: [],
+  blockingTaxYears: [],
   planned: {
     accounts: { booking: 5, check: 2, technical: 1 },
     receipts: 31,

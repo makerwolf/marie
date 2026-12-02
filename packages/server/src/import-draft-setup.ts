@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
 import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
-import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, TAX_PROFILE_STORE, InMemoryImportRepository, InMemoryTaxProfileRepository, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { createCommandRegistry } from './commands.js';
 import { ImportDraftService } from './import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from './import-fetch-job.js';
@@ -84,7 +84,7 @@ export interface ImportDraftEnv {
 }
 
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
-export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number } = {}): Promise<ImportDraftEnv> {
+export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly taxProfile?: boolean } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
   await mkdir(root, { recursive: true });
@@ -100,13 +100,18 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   const pending = new InMemoryPendingActionStore();
   const transaction = { open: false };
   const imports = new InMemoryImportRepository();
+  // a tax profile for the open year of the exports (the run is refused without one); `taxProfile: false` leaves the organization without
+  const taxProfiles = new InMemoryTaxProfileRepository();
+  if (options.taxProfile !== false) {
+    await taxProfiles.insert({ validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net', flatRateScheme: null });
+  }
   const unit: UnitOfWork = {
     run: async (_context, work) => {
       const hooks = new CommitHookList();
       transaction.open = true;
       let result: Awaited<ReturnType<typeof work>>;
       try {
-        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [TAX_PROFILE_STORE, taxProfiles], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
       } catch (error) {
         transaction.open = false;
         hooks.rolledBack();
