@@ -261,7 +261,10 @@ async function externalPeriodsBefore(context: HandlerContext, carryOver: string)
 
 const vatPeriodOutput = z.object({
   period: z.object({ kind: z.enum(['month', 'quarter']), from: isoDate, to: isoDate }),
-  /** The amount carried over, as in the filed return: positive = owed to the tax office, negative = a credit; null when none is in force. */
+  /**
+   * The amount carried over, as in the filed return: positive = owed to the tax office, negative = a credit. 0 = the person stated that
+   * nothing was open (the period has a row but no entry in force); null = nothing was stated yet (the period is listed because it was filed elsewhere).
+   */
   openingAmount: z.int().nullable(),
   entryId: id.nullable(),
   /** The record of this period as filed in another system (vat_return.record_external), if there is one that stands. */
@@ -277,13 +280,13 @@ const expectedEntryId = z
 
 const setVatCarryOverInput = z.object({
   period: periodInput.describe('The calendar month (kind "month", year, month) or quarter (kind "quarter", year, quarter) of the old time whose VAT is carried over; it must end before the carry-over date.'),
-  amount: z.int().describe('Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 removes the carry-over.'),
+  amount: z.int().describe('Signed minor units of the base currency, as in the filed return: positive = owed to the tax office, negative = a credit. 0 states that nothing was open: it removes the amount in force, or, for a period that has none yet, records the 0 (no entry is posted). 0 cannot be taken back to "not stated", only replaced by an amount.'),
   expectedEntryId: expectedEntryId.describe('The entryId of this period as opening.overview showed it in vatPeriods (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check.'),
 });
 
 const setVatCarryOverOutput = z.object({
   period: vatPeriodOutput,
-  /** False when nothing was booked: the amount in force is the same already (or there was nothing to remove). */
+  /** False when nothing changed: the amount in force is the same already (or 0 was stated for a period that already had a row). True when a 0 was stated for a period without a row. */
   changed: z.boolean(),
   entry: entryOutput.nullable(),
   reversedEntryId: id.nullable(),
@@ -408,8 +411,9 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         'It posts one entry of source type opening dated on the carry-over date (see opening.overview): VAT payable credited by the amount (debited for a credit) against the hidden account "opening_balance". ' +
         'No tax code, so no VAT return and no profit figure changes; the VAT position of the overview counts it, and a payment to the tax office in the new year (matched as kind tax_office) clears it. ' +
         'Setting it again reverses the entry in force and posts a new one in one step; the same amount changes nothing; amount 0 only removes it. ' +
+        'Amount 0 also says "nothing was open": for a period that has not been stated yet it records the 0 (changed true, entry null, nothing is posted, so the year of the carry-over date need not be open); opening.overview then shows openingAmount 0 for the period instead of null. A stated 0 cannot be taken back to "not stated", only replaced by an amount. ' +
         'Refused when the organization has no carry-over date (carry_over_date_missing), when the period does not end before the carry-over date (period_not_before_carry_over), ' +
-        'when it overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when the year of the carry-over date is closed (period_closed). ' +
+        'when an amount other than 0 overlaps a period of the other kind (month against quarter) that has an amount in force (vat_carry_over_overlap), and when an entry has to be posted or reversed and the year of the carry-over date is closed (period_closed). ' +
         'Optional expectedEntryId (the entryId of the period read from opening.overview, null for none): refused with opening_changed when another entry is in force now.',
       input: setVatCarryOverInput,
       output: setVatCarryOverOutput,
@@ -436,14 +440,19 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
         // VAT owed is a credit on `vat_payable` (negative); the amount of the return is positive when owed.
         const currentAmount = current === undefined ? 0 : -(await openingAmountOn(ledger, current, payable.id));
         const filed = (await externalPeriodsBefore(context, carryOver)).find((filing) => filing.periodKind === wanted.kind && filing.periodStart === wanted.from);
-        const view = (entry: { readonly id: string } | undefined, amount: number | null) => ({
+        // A period row without an entry in force means the person stated 0 (nothing was open).
+        const view = (entry: { readonly id: string } | undefined, amount: number) => ({
           period: wanted,
-          openingAmount: entry === undefined ? null : amount,
+          openingAmount: entry === undefined ? 0 : amount,
           entryId: entry?.id ?? null,
           filedElsewhere: filed === undefined ? null : { filingId: filed.id, note: filed.note },
         });
         if (input.expectedEntryId !== undefined && input.expectedEntryId !== (current?.id ?? null)) {
           throw new LedgerError('opening_changed', `The VAT carried over for ${wanted.from} to ${wanted.to} was changed by someone else since it was read. Read opening.overview again and decide anew.`);
+        }
+        if (existing === undefined && input.amount === 0) {
+          await periods.create(wanted);
+          return { period: view(undefined, 0), changed: true, entry: null, reversedEntryId: null };
         }
         const unchanged = current === undefined ? input.amount === 0 : current.entryDate === carryOver && currentAmount === input.amount;
         if (unchanged) return { period: view(current, currentAmount), changed: false, entry: null, reversedEntryId: null };
@@ -478,7 +487,7 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       description:
         'The opening balances (ADR-0027): the carry-over date of the organization (derived from its latest completed import run: 1 January of the first open imported year, or the cut-over date when every imported year is closed; null without an import), ' +
         'and for every bank account and the cash box the opening amount in force (or none), its entry and date, the date a new one would get, and the balance of the ledger account by all posted entries up to today, so it can be compared with a statement. ' +
-        'vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed, or null), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only.',
+        'vatPeriods: every period that has a VAT carry-over row, and every period recorded as filed elsewhere (not withdrawn) that ends before the carry-over date, oldest first, with the VAT carried over in force (positive = owed; 0 = stated as nothing open; null = not stated yet), its entry, and the record filed elsewhere (id and note) if there is one; empty without a carry-over date. Read only.',
       input: z.object({}),
       output: z.object({ carryOverDate: isoDate.nullable(), currency: z.string(), cash: targetOutput.nullable(), bankAccounts: z.array(targetOutput), vatPeriods: z.array(vatPeriodOutput) }),
       scope: 'bank:read',
@@ -522,7 +531,8 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
             const entry = found.rowId === null ? undefined : currentByTarget.get(found.rowId);
             vatPeriods.push({
               period: { kind: found.kind, from: found.from, to: found.to },
-              openingAmount: entry === undefined || payableId === undefined ? null : -(await openingAmountOn(ledger, entry, payableId)),
+              // A row without an entry in force: the person stated 0. No row: not stated yet.
+              openingAmount: found.rowId === null ? null : entry === undefined || payableId === undefined ? 0 : -(await openingAmountOn(ledger, entry, payableId)),
               entryId: entry?.id ?? null,
               filedElsewhere: found.filing === null ? null : { filingId: found.filing.id, note: found.filing.note },
             });

@@ -54,10 +54,58 @@ function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'accoun
     'GET /api/auth/session': () => ok(sessionView({ role, scopes: role === 'owner' ? ['ledger:read', 'ledger:write', 'filings:write', 'receipts:read', 'receipts:write'] : ['ledger:read'] })),
     'POST /api/commands/vat_return.periods': () => ok(PERIODS),
     'POST /api/commands/vat_return.compute': () => ok(COMPUTED()),
+    'POST /api/commands/opening.overview': () => ok({ carryOverDate: null, currency: 'EUR', cash: null, bankAccounts: [], vatPeriods: [] }),
     'POST /api/commands/vat_return.list': () => ok({ filings: [], nextAfterId: null }),
     ...overrides,
   });
 }
+
+const OVERVIEW = (carryOverDate: string | null, vatPeriods: unknown[]) => ({ carryOverDate, currency: 'EUR', cash: null, bankAccounts: [], vatPeriods });
+const OLD = (month: number, openingAmount: number | null, filed = true) => ({
+  period: { kind: 'month', from: `2025-${String(month).padStart(2, '0')}-01`, to: `2025-${String(month).padStart(2, '0')}-28` },
+  openingAmount, entryId: openingAmount === null || openingAmount === 0 ? null : `e-${month}`, filedElsewhere: filed ? { filingId: `f-${month}`, note: null } : null,
+});
+
+describe('VAT overview: carry-over hint', () => {
+  it('names a filed-elsewhere period before the carry-over date that has no amount, and links to the screen', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW('2026-01-01', [OLD(11, null), OLD(12, 5000)])) }));
+    renderApp('/vat?year=2026');
+    const hint = await screen.findByTestId('vat-carry-over-hint');
+    expect(hint).toHaveTextContent(/November 2025/u);
+    expect(hint).not.toHaveTextContent(/Dezember 2025/u);
+    expect(within(hint).getByRole('link')).toHaveAttribute('href', '/settings/opening-balances');
+  });
+
+  it('is gone when the only filed-elsewhere period was stated as nothing open (0)', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW('2026-01-01', [OLD(12, 0)])) }));
+    renderApp('/vat?year=2026');
+    await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('vat-carry-over-hint')).not.toBeInTheDocument();
+  });
+
+  it('gives the number when many periods are missing', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW('2026-01-01', [OLD(8, null), OLD(9, null), OLD(10, null), OLD(11, null)])) }));
+    renderApp('/vat?year=2026');
+    expect(await screen.findByTestId('vat-carry-over-hint')).toHaveTextContent(/4 Zeiträume/u);
+  });
+
+  it('shows nothing when every such period has its amount', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW('2026-01-01', [OLD(11, 1000), OLD(12, -300), OLD(10, null, false)])) }));
+    renderApp('/vat?year=2026');
+    await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('vat-carry-over-hint')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing without a carry-over date', async () => {
+    mockApi(routes({ 'POST /api/commands/opening.overview': () => ok(OVERVIEW(null, [OLD(11, null)])) }));
+    renderApp('/vat?year=2026');
+    await screen.findByRole('table', { name: 'Meldezeiträume des Jahres' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('vat-carry-over-hint')).not.toBeInTheDocument();
+  });
+});
 
 describe('VAT overview', () => {
   it('lists the periods of the year with their state, notes and estimates; unavailable periods give the reason, not an error', async () => {
