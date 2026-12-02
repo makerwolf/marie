@@ -274,6 +274,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   note "Restwerte aus dem Plan der Anschaffungskosten" does not fit a
   taken-over asset; no e2e test of the download.
 
+- Structured e-invoices (ADR-0029, slice 1, docs/spikes/0036): a plain XML
+  invoice has no readable view (a command with `files:read`, logged, over
+  the stored result); no check that the buyer is the own organization; no
+  suggestion for category and tax code; no reading again for a receipt
+  captured earlier and none in the sevdesk import; a credit note whose file
+  carries negative amounts keeps them (the check `credit_note_negative`
+  then asks the person); the CII paths were checked against samples and
+  MARIE's own writer, not against the D16B schema; a UBL credit note is
+  covered by an own fixture only; ebInterface 4.x has no VAT category and
+  no ebInterface file has a net total of its own (the breakdown check is
+  empty there); the note on the review page does not show BT-24; never
+  tried with a real supplier's e-invoice.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,

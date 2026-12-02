@@ -230,7 +230,15 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
 - Intake: upload, drag and drop, phone camera (PWA),
   IMAP mailbox, MCP
 - Structured e-invoices read without OCR (CII, UBL, ZUGFeRD/Factur-X,
-  XRechnung, ebInterface)
+  XRechnung, ebInterface). **First slice built 2026-12-02**
+  ([ADR-0029](adr/0029-structured-e-invoices-as-receipts.md),
+  [notes](spikes/0036-e-invoice-reader-notes.md)): a reader for CII, UBL 2.1
+  and ebInterface 4.0 to 6.1, as XML or as the attachment of a PDF;
+  `receipt.capture` proposes header, payment hints and one line per VAT
+  breakdown row and keeps the run (`extraction_run`); the review page says
+  where the values come from. Open: a readable view of a plain XML invoice,
+  a check of the buyer, suggestions for category and tax code, a real
+  e-invoice of a supplier
 - OCR and extraction through provider interfaces; one local and one cloud
   profile; "no AI" mode
 - Confidence per field, plausibility checks, duplicate detection, review
