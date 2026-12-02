@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { parseDateText, isoToInput } from '../lib/dateInput';
 import { useI18n } from '../i18n';
 
@@ -17,6 +17,7 @@ export function DateField({
   error,
   required = false,
   readOnly = false,
+  mark,
   min,
   max,
   name,
@@ -30,6 +31,8 @@ export function DateField({
   error?: string | undefined;
   required?: boolean;
   readOnly?: boolean;
+  /** The mark of a proposal (ADR-0030): beside the label, part of the description of the input. */
+  mark?: ReactNode;
   /** ISO dates: the reading is refused outside them, with the range named. */
   min?: string;
   max?: string;
@@ -53,12 +56,17 @@ export function DateField({
   // The reading is shown only while the typed text is not yet the normal form (a short or ambiguous entry); the format lives in
   // the placeholder and in the help overlay, so a finished date carries no helper sentence.
   const showReading = parsed.ok && shownErrorless(error, problem) && text !== isoToInput(parsed.iso);
-  const describedBy = [hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
+  const describedBy = [mark === undefined ? undefined : `${id}-mark`, hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
   return (
     <div className="field">
-      <label htmlFor={id}>
-        {label}
-      </label>
+      {mark === undefined ? (
+        <label htmlFor={id}>{label}</label>
+      ) : (
+        <div className="field-head">
+          <label htmlFor={id}>{label}</label>
+          <span id={`${id}-mark`}>{mark}</span>
+        </div>
+      )}
       <input
         id={id}
         className="input"

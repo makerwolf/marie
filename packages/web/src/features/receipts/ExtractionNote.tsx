@@ -1,8 +1,12 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
-import { Alert } from '../../ui/Alert';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
+type State = ReceiptDetail['extractionState'];
 
 /** The problem codes of the reader the screen can say in words; any other shows the reader's own message. */
 const PROBLEM_KEYS = {
@@ -14,6 +18,15 @@ const PROBLEM_KEYS = {
   breakdown_differs_from_totals: 'extraction.problem.breakdown_differs_from_totals',
   gross_differs: 'extraction.problem.gross_differs',
   lines_not_taken: 'extraction.problem.lines_not_taken',
+  nothing_found: 'extraction.problem.nothing_found',
+  not_applied: 'extraction.problem.not_applied',
+  provider_unreachable: 'extraction.problem.provider_unreachable',
+  timeout: 'extraction.problem.timeout',
+  provider_refused: 'extraction.problem.provider_refused',
+  provider_error: 'extraction.problem.provider_error',
+  invalid_output: 'extraction.problem.invalid_output',
+  file_unreadable: 'extraction.problem.file_unreadable',
+  extraction_error: 'extraction.problem.extraction_error',
 } as const;
 
 const isKnownProblem = (code: string): code is keyof typeof PROBLEM_KEYS => Object.hasOwn(PROBLEM_KEYS, code);
@@ -25,27 +38,115 @@ const versionLabel = (specification: string | null): string | undefined => (spec
  * Where the values of a receipt come from when a reader took them out of a structured e-invoice (ADR-0029): the format in words, whether
  * the invoice was attached to a PDF, and what the reader doubted. A quiet note above the fields; the fields stay ordinary fields.
  */
-export function ExtractionNote({ extraction }: { extraction: Extraction | null }) {
+export function ExtractionNote({
+  extraction,
+  state,
+  receiptId,
+  status,
+  mimeType,
+  canWrite = false,
+}: {
+  extraction: Extraction | null;
+  /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
+  state?: State | undefined;
+  receiptId?: string | undefined;
+  status?: ReceiptDetail['status'] | undefined;
+  mimeType?: string | null | undefined;
+  /** The person may change receipts: only then the note offers to read the document. */
+  canWrite?: boolean;
+}) {
   const { t } = useI18n();
-  // A run of a local model (ADR-0030) has a note of its own; until the screens for it exist nothing is shown for it.
-  if (extraction === null || extraction.method !== 'structured') return null;
+  if (state?.jobRunning === true) {
+    return (
+      <Alert kind="info" title={t('extraction.running.title')}>
+        <span>{t('extraction.running.body')}</span>
+      </Alert>
+    );
+  }
+  const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
+  if (extraction === null) {
+    if (!canAsk) return null;
+    return (
+      <Alert kind="info" title={t('extraction.idle.title')} live={false}>
+        <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
+        <ExtractButton receiptId={receiptId} label={t('extraction.start')} primary />
+      </Alert>
+    );
+  }
+  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (
     <Alert kind="info" title={t('extraction.title')} live={false}>
       <span data-testid="extraction-from">{t(extraction.container === 'pdf' ? 'extraction.from.pdf' : 'extraction.from.xml', { syntax })}</span>
-      {extraction.problems.length > 0 && (
-        <div className="stack-sm" data-testid="extraction-problems">
-          <strong>{t('extraction.problems')}</strong>
-          <ul>
-            {extraction.problems.map((problem, index) => (
-              <li key={`${problem.code}-${index}`} data-code={problem.code}>
-                {isKnownProblem(problem.code) ? t(PROBLEM_KEYS[problem.code]) : problem.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ProblemList problems={extraction.problems} />
     </Alert>
+  );
+}
+
+function ProblemList({ problems }: { problems: Extraction['problems'] }) {
+  const { t } = useI18n();
+  if (problems.length === 0) return null;
+  return (
+    <div className="stack-sm" data-testid="extraction-problems">
+      <strong>{t('extraction.problems')}</strong>
+      <ul>
+        {problems.map((problem, index) => (
+          <li key={`${problem.code}-${index}`} data-code={problem.code}>
+            {isKnownProblem(problem.code) ? t(PROBLEM_KEYS[problem.code]) : problem.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
+function ModelNote({ run, canAsk, receiptId }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined }) {
+  const { t } = useI18n();
+  if (run.outcome === 'failed') {
+    return (
+      <Alert kind="warn" title={t('extraction.failed.title')} live={false}>
+        <span data-testid="extraction-from">{t('extraction.failed.body', { model: run.model })}</span>
+        <ProblemList problems={run.problems} />
+        {canAsk && receiptId !== undefined && <ExtractButton receiptId={receiptId} label={t('extraction.retry')} />}
+      </Alert>
+    );
+  }
+  const applied = run.outcome === 'applied';
+  const look = fieldsToLookAt(run);
+  return (
+    <Alert kind="info" title={t('extraction.model.title')} live={false}>
+      <span data-testid="extraction-from">{applied ? t('extraction.model.body', { model: run.model }) : t('extraction.model.notApplied', { model: run.model })}</span>
+      {applied && run.fields.length > 0 && (
+        <span data-testid="extraction-look" data-count={look}>
+          {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
+        </span>
+      )}
+      {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
+      <ProblemList problems={run.problems} />
+    </Alert>
+  );
+}
+
+/** Asks the server for a run (`receipt.extract`); the page sees the running job in the answer and asks again by itself until it is over. */
+function ExtractButton({ receiptId, label, primary = false }: { receiptId: string; label: string; primary?: boolean }) {
+  const client = useQueryClient();
+  const ask = useMutation({
+    mutationFn: () => callCommand('receipt.extract', { id: receiptId }),
+    onSuccess: async (updated) => {
+      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+    },
+  });
+  return (
+    <>
+      {ask.error !== null && <ErrorNotice error={ask.error} />}
+      <p>
+        <button type="button" className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract">
+          {label}
+        </button>
+      </p>
+    </>
   );
 }

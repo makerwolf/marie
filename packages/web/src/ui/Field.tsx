@@ -6,18 +6,29 @@ interface FieldFrameProps {
   readonly label: ReactNode;
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
+  /** Something that qualifies the value (the mark of a proposal): shown beside the label and part of the description of the control. */
+  readonly mark?: ReactNode;
   readonly children: (aria: { id: string; 'aria-describedby': string | undefined; 'aria-invalid': true | undefined }) => ReactNode;
 }
 
 /** Label, hint and error of one control, wired together: the label is a real `label`, hint and error are in `aria-describedby`. */
-export function Field({ label, hint, error, children }: FieldFrameProps) {
+export function Field({ label, hint, error, mark, children }: FieldFrameProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint !== undefined && hint !== null ? hintId : undefined, error !== undefined ? errorId : undefined].filter(Boolean).join(' ');
+  const markId = `${id}-mark`;
+  const hasMark = mark !== undefined && mark !== null && mark !== false;
+  const describedBy = [hasMark ? markId : undefined, hint !== undefined && hint !== null ? hintId : undefined, error !== undefined ? errorId : undefined].filter(Boolean).join(' ');
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      {hasMark ? (
+        <div className="field-head">
+          <label htmlFor={id}>{label}</label>
+          <span id={markId}>{mark}</span>
+        </div>
+      ) : (
+        <label htmlFor={id}>{label}</label>
+      )}
       {children({ id, 'aria-describedby': describedBy === '' ? undefined : describedBy, 'aria-invalid': error === undefined ? undefined : true })}
       {hint !== undefined && hint !== null && (
         <div className="hint" id={hintId}>
@@ -37,11 +48,12 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'classN
   readonly label: ReactNode;
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
+  readonly mark?: ReactNode;
 };
 
-export function TextField({ label, hint, error, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, mark, ...input }: TextFieldProps) {
   return (
-    <Field label={label} hint={hint} error={error}>
+    <Field label={label} hint={hint} error={error} mark={mark}>
       {(aria) => <input className="input" {...aria} {...input} />}
     </Field>
   );

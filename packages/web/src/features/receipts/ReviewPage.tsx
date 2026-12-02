@@ -26,6 +26,8 @@ async function findNext(currentId: string): Promise<string | null> {
   return null;
 }
 
+const EXTRACTION_POLL_MS = 3000;
+
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 }
@@ -47,7 +49,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const canWrite = useCan('receipts:write');
   const canFiles = useCan('files:read');
   const session = useSession();
-  const receipt = useQuery({ ...commandQuery('receipt.get', { id: receiptId }, 0), refetchOnMount: 'always' });
+  // While a job reads the document (ADR-0030) the page asks again every few seconds, until the job is over.
+  const receipt = useQuery({
+    ...commandQuery('receipt.get', { id: receiptId }, 0),
+    refetchOnMount: 'always',
+    refetchInterval: (query) => (query.state.data?.extractionState.jobRunning === true ? EXTRACTION_POLL_MS : false),
+  });
   const next = useQuery({ queryKey: ['command', 'receipt.list', 'next', receiptId], queryFn: () => findNext(receiptId), staleTime: 0 });
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
@@ -57,6 +64,20 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const [bookOpen, setBookOpen] = useState(false);
 
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
+
+  // The form is made from the receipt once. A run that arrives later (a job ended) puts new values into the receipt: the form is made
+  // again, unless the person has typed meanwhile (their text is not dropped; the marks then stay away from the fields they changed).
+  const runKey = receipt.data === undefined ? undefined : (receipt.data.extraction?.createdAt ?? 'none');
+  const [formRun, setFormRun] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (runKey !== undefined && (formRun === undefined || !dirty)) setFormRun(runKey);
+  }, [runKey, formRun, dirty]);
+  const jobRunning = receipt.data?.extractionState.jobRunning === true;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !jobRunning) void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+    wasRunning.current = jobRunning;
+  }, [jobRunning, client]);
 
   const setApi = useCallback((value: ReviewApi) => {
     api.current = value;
@@ -227,8 +248,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
-          <ExtractionNote extraction={data.extraction} />
-          <ReviewFields key={data.id} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
+          <ReviewFields key={`${data.id}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
         </div>
       </section>
 

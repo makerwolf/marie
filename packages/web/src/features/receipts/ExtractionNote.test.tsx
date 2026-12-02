@@ -1,7 +1,11 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockApi, ok } from '../../test/mockApi';
 import { renderIn } from '../../test/render';
 import { ExtractionNote } from './ExtractionNote';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const run = { method: 'structured' as const, syntax: 'cii' as const, specification: 'urn:cen.eu:en16931:2017', container: 'xml' as const, problems: [], createdAt: '2026-12-02T10:00:00Z' };
 
@@ -49,5 +53,118 @@ describe('ExtractionNote', () => {
   it('shows nothing without a run', () => {
     renderIn(<ExtractionNote extraction={null} />);
     expect(screen.queryByText('Aus der E-Rechnung gelesen')).not.toBeInTheDocument();
+  });
+});
+
+const field = (name: string, level: 'supported' | 'check' | 'doubt', reasons: string[] = [], unchanged = true) => ({ name, confidence: level === 'supported' ? 0.95 : 0.4, level, reasons, unchanged });
+const model = (overrides: Record<string, unknown> = {}) =>
+  ({
+    method: 'model' as const,
+    outcome: 'applied' as const,
+    provider: 'ollama',
+    model: 'qwen-vision:7b',
+    modelDigest: null,
+    pipelineVersion: 'prompt2-schema1-post1',
+    durationMs: 1200,
+    problems: [],
+    fields: [field('supplierName', 'supported'), field('issueDate', 'check', ['role_unknown']), field('grossTotal', 'doubt', ['arithmetic_failed']), field('dueDate', 'doubt', ['not_grounded'], false)],
+    createdAt: '2026-12-02T10:00:00Z',
+    ...overrides,
+  }) as never;
+const idle = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning: false };
+
+describe('ExtractionNote, run of a local model', () => {
+  it('names the model, says every value is a proposal and counts the fields that ask for a look and still hold the proposed value', () => {
+    renderIn(<ExtractionNote extraction={model()} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+    expect(screen.getByText('Von einem lokalen Modell gelesen')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('qwen-vision:7b');
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Jeder Wert ist ein Vorschlag');
+    // two fields ask for a look; the third was changed by a person and does not count
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('2 Felder bitten um einen Blick.');
+    expect(screen.queryByTestId('extraction-no-text')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+  });
+
+  it('counts one in the singular and says so when no field is marked', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'check')] })} />);
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Ein Feld bittet um einen Blick.');
+    unmount();
+    renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'supported')] })} />);
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Kein Feld ist besonders gekennzeichnet.');
+  });
+
+  it('says once that the document has no readable text when every field has that reason', () => {
+    renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'check', ['no_text_layer']), field('grossTotal', 'check', ['no_text_layer'])] })} />);
+    expect(screen.getAllByTestId('extraction-no-text')).toHaveLength(1);
+    expect(screen.getByTestId('extraction-no-text')).toHaveTextContent('keinen lesbaren Text');
+  });
+
+  it('puts the problems of the run in words', () => {
+    renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'lines_not_taken', message: 'x' }, { code: 'nothing_found', message: 'y' }] })} />);
+    const list = within(screen.getByTestId('extraction-problems'));
+    expect(list.getByText(/Die Zeilen wurden nicht übernommen/u)).toBeInTheDocument();
+    expect(list.getByText('Das Modell hat keinen Wert im Dokument gefunden.')).toBeInTheDocument();
+  });
+
+  it('a run that was not applied says that nothing went into the receipt and gives no count', () => {
+    renderIn(<ExtractionNote extraction={model({ outcome: 'not_applied', problems: [{ code: 'not_applied', message: 'z' }] })} />);
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen.');
+    expect(screen.queryByTestId('extraction-look')).not.toBeInTheDocument();
+    expect(screen.getByText(/Seine Werte wurden nicht übernommen/u)).toBeInTheDocument();
+  });
+
+  it('a failed run says so and offers to try again for a receipt in the inbox, which asks for a new run', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={model({ outcome: 'failed', fields: [], problems: [{ code: 'timeout', message: 'q' }] })} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByText('Das Modell konnte das Dokument nicht lesen')).toBeInTheDocument();
+    expect(within(screen.getByTestId('extraction-problems')).getByText('Das Modell hat nicht rechtzeitig geantwortet.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Noch einmal versuchen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1' });
+  });
+
+  it('offers no retry when no model is on, the receipt left the inbox, or the person may not write', () => {
+    for (const props of [
+      { state: { ...idle, providerOn: false }, status: 'inbox' as const, canWrite: true },
+      { state: idle, status: 'needs_review' as const, canWrite: true },
+      { state: idle, status: 'inbox' as const, canWrite: false },
+    ]) {
+      const { unmount } = renderIn(<ExtractionNote extraction={model({ outcome: 'failed', fields: [] })} receiptId="r-1" mimeType="application/pdf" {...props} />);
+      expect(screen.getByText('Das Modell konnte das Dokument nicht lesen')).toBeInTheDocument();
+      expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('without a run: a receipt in the inbox with a model on offers to have the document read', () => {
+    renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByText('Das Dokument wurde noch nicht gelesen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dokument lesen lassen' })).toBeInTheDocument();
+  });
+
+  it('without a run: nothing for an XML file, no model, or a receipt past the inbox', () => {
+    const cases = [
+      { state: idle, status: 'inbox' as const, mimeType: 'application/xml' },
+      { state: { ...idle, providerOn: false }, status: 'inbox' as const, mimeType: 'application/pdf' },
+      { state: idle, status: 'needs_review' as const, mimeType: 'application/pdf' },
+    ];
+    for (const props of cases) {
+      const { container, unmount } = renderIn(<ExtractionNote extraction={null} receiptId="r-1" canWrite {...props} />);
+      expect(container).toBeEmptyDOMElement();
+      unmount();
+    }
+  });
+
+  it('while a job runs it says so as a status and offers no button', () => {
+    renderIn(<ExtractionNote extraction={model({ outcome: 'failed', fields: [] })} state={{ ...idle, jobRunning: true }} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByRole('status')).toHaveTextContent('Das Dokument wird gelesen');
+    expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+    expect(screen.queryByText('Das Modell konnte das Dokument nicht lesen')).not.toBeInTheDocument();
+  });
+
+  it('speaks English', () => {
+    renderIn(<ExtractionNote extraction={model()} />, { locale: 'en' });
+    expect(screen.getByText('Read by a local model')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('2 fields ask for a look.');
   });
 });

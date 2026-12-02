@@ -177,6 +177,14 @@
   letter-spacing: 0.04em;
 }
 
+.totalMark {
+  display: block;
+  max-width: 16rem;
+  text-align: right;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 .totals dd {
   margin: 0;
   font-size: var(--text-lg);

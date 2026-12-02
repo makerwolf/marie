@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
@@ -39,6 +39,8 @@ export interface AmountBlockProps {
     /** The date put into service that a new asset starts with (the date of the receipt, as typed). */
     readonly defaultInServiceDate: string;
   } | undefined;
+  /** The marks of a model's proposal (ADR-0030) for the lines and the three totals; each is already a finished element or absent. */
+  readonly marks?: { readonly lines?: ReactNode; readonly netTotal?: ReactNode; readonly taxTotal?: ReactNode; readonly grossTotal?: ReactNode } | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
 }
@@ -111,7 +113,12 @@ export function AmountBlock(props: AmountBlockProps) {
       </div>
       {props.errors['amounts'] !== undefined && <p className="field-error">{props.errors['amounts']}</p>}
       {props.warnings['amounts'] !== undefined && <p className={styles['warn']}>{props.warnings['amounts']}</p>}
-      <ol className={styles['lines']}>
+      {props.marks?.lines !== undefined && (
+        <div id="amounts-lines-mark" data-testid="lines-mark">
+          {props.marks.lines}
+        </div>
+      )}
+      <ol className={styles['lines']} {...(props.marks?.lines !== undefined && { 'aria-describedby': 'amounts-lines-mark' })}>
         {lines.map((line, index) => (
           <LineEditor
             key={line.key}
@@ -148,16 +155,25 @@ export function AmountBlock(props: AmountBlockProps) {
 
       <dl className={styles['totals']} aria-label={t('amounts.totals')} data-testid="totals">
         <div>
-          <dt>{t('amounts.net')}</dt>
-          <dd className="num" data-testid="total-net">{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
+          <dt>
+            {t('amounts.net')}
+            {props.marks?.netTotal !== undefined && <span id="amounts-net-mark" className={styles['totalMark']}>{props.marks.netTotal}</span>}
+          </dt>
+          <dd className="num" data-testid="total-net" {...(props.marks?.netTotal !== undefined && { 'aria-describedby': 'amounts-net-mark' })}>{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
         </div>
         <div>
-          <dt>{t('amounts.tax')}</dt>
-          <dd className="num" data-testid="total-tax">{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
+          <dt>
+            {t('amounts.tax')}
+            {props.marks?.taxTotal !== undefined && <span id="amounts-tax-mark" className={styles['totalMark']}>{props.marks.taxTotal}</span>}
+          </dt>
+          <dd className="num" data-testid="total-tax" {...(props.marks?.taxTotal !== undefined && { 'aria-describedby': 'amounts-tax-mark' })}>{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
         </div>
         <div className={styles['grossTotal']}>
-          <dt>{t('amounts.gross')}</dt>
-          <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
+          <dt>
+            {t('amounts.gross')}
+            {props.marks?.grossTotal !== undefined && <span id="amounts-gross-mark" className={styles['totalMark']}>{props.marks.grossTotal}</span>}
+          </dt>
+          <dd className="num" data-testid="total-gross" {...(props.marks?.grossTotal !== undefined && { 'aria-describedby': 'amounts-gross-mark' })}>{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
         </div>
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
