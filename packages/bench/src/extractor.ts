@@ -1,11 +1,10 @@
+import type { ExtractorInput as BaseExtractorInput } from '@marie/extraction';
 import type { Prediction } from './schema.js';
 
 export type ExtractorLocation = 'local' | 'cloud';
 
-export interface ExtractorInput {
+export interface ExtractorInput extends BaseExtractorInput {
   readonly path: string;
-  readonly bytes: Uint8Array;
-  readonly mimeType: string;
 }
 
 /** A pipeline variant under test. Cloud extractors only ever see synthetic data sets (see run.ts). */

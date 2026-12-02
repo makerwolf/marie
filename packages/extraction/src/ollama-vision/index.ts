@@ -3,9 +3,9 @@
  * Ollama, schema-constrained JSON out, interpretation and confidence in code.
  * See docs/spikes/0009-ollama-extractor-notes.md.
  */
-import type { Extractor, ExtractorInput } from '../../extractor.js';
-import { PredictionSchema, type Prediction } from '../../schema.js';
-import { extractTextLines } from '../pdf-text-baseline.js';
+import type { Extractor, ExtractorInput } from '../input.js';
+import { PredictionSchema, type Prediction } from '../schema.js';
+import { extractTextLines } from '../pdf-text.js';
 import { extractLayout, type LayoutLine } from './layout.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type VerifiedModel } from './client.js';

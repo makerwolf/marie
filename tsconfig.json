@@ -17,6 +17,9 @@
       "path": "packages/einvoice"
     },
     {
+      "path": "packages/extraction"
+    },
+    {
       "path": "packages/bench"
     },
     {

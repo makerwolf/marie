@@ -14,7 +14,7 @@
  * measurement. The constants are round numbers set a priori, not fitted. Every
  * field keeps the list of checks that fired (`reasons`, codes only, never values).
  */
-import type { Prediction, TaxLine } from '../../schema.js';
+import type { Prediction, TaxLine } from '../schema.js';
 import type { Converted } from './convert.js';
 import type { LayoutLine } from './layout.js';
 import { ibanChecksumValid, parseAmount, parseDate } from './parse.js';

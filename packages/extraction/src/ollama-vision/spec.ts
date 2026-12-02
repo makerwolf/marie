@@ -11,7 +11,7 @@
  * in code (parse.ts, convert.ts).
  */
 import { z } from 'zod';
-import { DOCUMENT_KINDS } from '../../schema.js';
+import { DOCUMENT_KINDS } from '../schema.js';
 
 /** Bump when the prompt text changes. Earlier versions stay selectable (`PROMPTS`) so that a change can be measured on its own. */
 export const PROMPT_VERSION = '2';

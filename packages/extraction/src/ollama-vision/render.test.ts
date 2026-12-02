@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage } from './render.js';
 
-const DOCS = join(import.meta.dirname, '..', '..', '..', 'fixtures', 'synthetic', 'documents');
+const DOCS = join(import.meta.dirname, '..', '..', '..', 'bench', 'fixtures', 'synthetic', 'documents');
 const OPTIONS = { maxPages: 3, maxLongSide: 1600 };
 
 /** Inserts an EXIF APP1 segment with the given orientation after the JPEG start marker. */

@@ -3,7 +3,7 @@
  * a field that cannot be parsed is left out (no statement) and noted in `issues`.
  * `issues` name fields, never values, so they are safe to keep.
  */
-import type { DocumentKind, ServicePeriod, TaxLine } from '../../schema.js';
+import type { DocumentKind, ServicePeriod, TaxLine } from '../schema.js';
 import type { Intermediate } from './spec.js';
 import { ibanChecksumValid, normaliseCurrency, normaliseIban, normaliseVatId, parseAmount, parseDate, parseRateBp, vatIdShapeValid } from './parse.js';
 
