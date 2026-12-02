@@ -19,6 +19,8 @@ export interface StructuredInvoice {
   readonly issueDate: string | null;
   readonly currency: string | null;
   readonly seller: { readonly name: string | null; readonly vatId: string | null };
+  /** The buyer the file names; absent in a reader that does not give it. */
+  readonly buyer?: { readonly name: string | null; readonly vatId: string | null } | undefined;
   readonly deliveryDate: string | null;
   readonly servicePeriod: { readonly from: string; readonly to: string } | null;
   readonly dueDate: string | null;
@@ -49,6 +51,23 @@ export interface StructuredProposal {
   readonly kind: ReceiptKind;
   /** Problems this step adds to those of the reader (`lines_not_taken`). */
   readonly extraProblems: readonly StructuredProblem[];
+}
+
+/** The code of the problem (and of the check) when the file names another buyer VAT id than the organization has. */
+export const BUYER_NOT_ORGANIZATION = 'buyer_not_organization';
+
+const normaliseVatId = (value: string): string => value.replace(/\s+/gu, '').toUpperCase();
+
+/**
+ * Whether the file names a buyer VAT id that differs from the organization's own (compared without spaces, upper case). With a
+ * VAT id missing on either side nothing is compared: a name is no basis for a guess.
+ */
+export function buyerIsNotOrganization(invoice: StructuredInvoice, ownVatId: string | null): boolean {
+  const buyer = invoice.buyer?.vatId;
+  if (buyer === undefined || buyer === null || ownVatId === null) return false;
+  const theirs = normaliseVatId(buyer);
+  const ours = normaliseVatId(ownVatId);
+  return theirs !== '' && ours !== '' && theirs !== ours;
 }
 
 const DESCRIPTION_MAX = 300;

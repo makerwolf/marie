@@ -75,6 +75,18 @@ describe('the review form', () => {
     });
   });
 
+  it('sends the payment hints only when the IBAN or the reference changed, and keeps the rest of them', () => {
+    const stored = { iban: 'AT611904300234573201', reference: 'RE-1', alreadyPaid: true, note: 'n' };
+    const receipt = { ...RECEIPT, paymentHints: stored } as unknown as ReceiptDetail;
+    const form = formFromReceipt(receipt, format);
+    expect(form.header).toMatchObject({ iban: 'AT611904300234573201', paymentReference: 'RE-1' });
+    const options = { currency: 'EUR', accountName: () => undefined, paymentHints: stored };
+    const same = toUpdateInput('r-1', form, derived(), options);
+    expect('input' in same && same.input).not.toHaveProperty('paymentHints');
+    const changed = toUpdateInput('r-1', { ...form, header: { ...form.header, iban: ' DE89370400440532013000 ', paymentReference: '' } }, derived(), options);
+    expect('input' in changed && changed.input.paymentHints).toEqual({ alreadyPaid: true, note: 'n', iban: 'DE89370400440532013000' });
+  });
+
   it('a line without a description gets its category’s name; empty header texts become null', () => {
     const form = formFromReceipt({ ...RECEIPT, supplierName: null, lines: [{ ...RECEIPT.lines[0], description: '' }] } as unknown as ReceiptDetail, format);
     const built = toUpdateInput('r-1', form, derived({ lines: [derived().lines[0] as Derived['lines'][number]], sums: { net: 1000, tax: 200, gross: 1200 }, totals: { net: 1000, tax: 200, gross: 1200 } }), { currency: 'EUR', accountName: (id) => (id === 'a-1' ? 'Büromaterial' : undefined) });

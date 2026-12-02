@@ -117,6 +117,18 @@ describe('marks of a model proposal on the review fields', () => {
     expect(() => markOf('Fällig am')).toThrow();
   });
 
+  it('has fields for the IBAN and the payment reference, with the marks of the proposal', async () => {
+    const detail = receipt({ paymentHints: { iban: 'AT611904300234573201', reference: 'RE-1' } });
+    (detail.extraction as unknown as { fields: unknown[] }).fields.push(field('iban', 'supported'), field('paymentReference', 'check', ['role_unknown']));
+    show(detail);
+    expect(screen.getByLabelText('IBAN des Lieferanten', { exact: true })).toHaveValue('AT611904300234573201');
+    expect(markOf('IBAN des Lieferanten')).toHaveTextContent('Im Dokument gefunden');
+    expect(screen.getByLabelText('Zahlungsreferenz', { exact: true })).toHaveValue('RE-1');
+    expect(markOf('Zahlungsreferenz')).toHaveTextContent('Bitte prüfen');
+    await userEvent.type(screen.getByLabelText('Zahlungsreferenz', { exact: true }), 'X');
+    expect(() => markOf('Zahlungsreferenz')).toThrow();
+  });
+
   it('marks the lines and the totals', () => {
     show(receipt());
     expect(screen.getByTestId('lines-mark')).toHaveTextContent('Die Summen gehen nicht auf.');

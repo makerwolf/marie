@@ -695,4 +695,28 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
     const env = setup({ readStructured: async () => ({ ...found, creditNote: true }) });
     expect((await capture(env, samplePdf()))['receipt']).toMatchObject({ kind: 'credit_note', grossTotal: 12000 });
   });
+
+  describe('the buyer of the e-invoice', () => {
+    const named = (vatId: string | null): StructuredInvoice => ({ ...found, buyer: { name: 'Kunde', vatId } });
+    const codes = async (env: ReturnType<typeof setup>, receipt: { id: string }): Promise<string[]> =>
+      (await run(env, 'receipt.get', { id: receipt.id }))['checks'].map((check: { code: string }) => check.code);
+
+    it('warns when the buyer VAT id differs from the own one', async () => {
+      const env = setup({ readStructured: async () => named('ATU99999999'), ownVatId: async () => 'ATU 12345678' });
+      const receipt = (await capture(env, samplePdf()))['receipt'];
+      expect(receipt['extraction']['problems'].map((problem: { code: string }) => problem.code)).toContain('buyer_not_organization');
+      expect(await codes(env, receipt)).toContain('buyer_not_organization');
+      expect(receipt['checks'].find((check: { code: string }) => check.code === 'buyer_not_organization')).toMatchObject({ severity: 'warning' });
+    });
+
+    it('is quiet when the ids are the same after normalising, or when either side has none', async () => {
+      for (const [theirs, ours] of [['atu12345678', 'ATU 12345678'], [null, 'ATU12345678'], ['ATU12345678', null]] as const) {
+        const env = setup({ readStructured: async () => named(theirs), ownVatId: async () => ours });
+        const receipt = (await capture(env, samplePdf()))['receipt'];
+        expect(await codes(env, receipt)).not.toContain('buyer_not_organization');
+      }
+      const env = setup({ readStructured: async () => named('ATU99999999') });
+      expect(await codes(env, (await capture(env, samplePdf()))['receipt'])).not.toContain('buyer_not_organization');
+    });
+  });
 });

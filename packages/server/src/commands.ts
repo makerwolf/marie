@@ -2,7 +2,7 @@ import { registerBankImportCommands, registerBankMatchingCommands, registerBankS
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
-import { registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
+import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
@@ -22,6 +22,9 @@ export const structuredReader: NonNullable<ReceiptCommandOptions['readStructured
   const result = await readEInvoice(bytes, mimeType);
   return result.found ? result.invoice : undefined;
 };
+
+/** The VAT id of the organization's profile, to compare with the buyer of a received e-invoice. */
+const ownVatId: NonNullable<ReceiptCommandOptions['ownVatId']> = async (context) => (await context.tx.get(ORGANIZATION_PROFILE_STORE).current())?.vatId ?? null;
 
 export interface CommandRegistryOptions extends ReceiptCommandOptions {
   /** Replaces the renderer (a test makes it fail to see that nothing is issued). */
@@ -59,7 +62,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...options });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry, countries);
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
