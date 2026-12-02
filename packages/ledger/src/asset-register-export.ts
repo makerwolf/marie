@@ -151,8 +151,14 @@ export function registerFileName(year: number, format: 'pdf' | 'csv', locale: Re
   return `${locale === 'de' ? 'anlageverzeichnis' : 'asset-register'}-${year}.${format}`;
 }
 
-/** The value of the asset at the start of the year: what is left at its end, plus what was written off in the year and, in the year of its disposal, the book value that went out. */
+/**
+ * The value of the asset at the start of the year: what is left at its end, plus what was written off in the year and, in the year of its
+ * disposal, the book value that went out. An asset bought in the year was not there at its start: 0. A taken-over asset has its
+ * remaining value in the year of the carry-over (the formula gives it).
+ */
 export function valueAtStart(row: RegisterRow, year: number): number {
+  const firstYear = Math.min(Number(row.acquisitionDate.slice(0, 4)), Number(row.inServiceDate.slice(0, 4)));
+  if (row.carriedOver === null && firstYear >= year) return 0;
   const disposedThisYear = row.disposal !== null && Number(row.disposal.date.slice(0, 4)) === year;
   return row.remainingValue + row.depreciation + (disposedThisYear && row.disposal !== null ? row.disposal.bookValue : 0);
 }
@@ -178,6 +184,14 @@ export function csvField(value: string): string {
   return /[;"\r\n]/u.test(value) ? `"${value.replace(/"/gu, '""')}"` : value;
 }
 
+/**
+ * A text of a person or an import as a CSV field: one that starts with `=`, `+`, `-`, `@`, a tab or a carriage return would be run as a
+ * formula by a spreadsheet, so it gets an apostrophe in front. Not for amounts (a negative amount starts with `-`).
+ */
+export function csvText(value: string): string {
+  return /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+}
+
 export function registerCsv(data: RegisterData, input: { readonly locale: RegisterLocale; readonly className: (key: string) => string }): string {
   const { locale } = input;
   const t = TEXTS[locale];
@@ -190,10 +204,10 @@ export function registerCsv(data: RegisterData, input: { readonly locale: Regist
   const lines: string[][] = [header];
   for (const row of countedRows(data)) {
     lines.push([
-      row.designation,
-      input.className(row.assetClass),
-      row.supplierName ?? '',
-      row.supplierAddress ?? '',
+      csvText(row.designation),
+      csvText(input.className(row.assetClass)),
+      csvText(row.supplierName ?? ''),
+      csvText(row.supplierAddress ?? ''),
       row.acquisitionDate,
       row.inServiceDate,
       money(row.cost),
