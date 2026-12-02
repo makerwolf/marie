@@ -5,7 +5,7 @@ import { uploadBankStatement } from '../../api/files';
 import { useI18n, type MessageKey } from '../../i18n';
 import { describeError } from '../../i18n/errors';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { COLUMN_ROLES, DATE_FORMATS, DECIMALS, ENCODINGS, SEPARATORS, mappingFormFrom, mappingProblems, toCsvMapping, type BankAccount, type ColumnRole, type MappingForm, type Preview, type Statement, type StatementWarning } from './bankModel';
+import { COLUMN_ROLES, DATE_FORMATS, DECIMALS, ENCODINGS, SEPARATORS, fitFormToPreview, mappingFormFrom, mappingProblems, toCsvMapping, type BankAccount, type ColumnRole, type MappingForm, type Preview, type Statement, type StatementWarning } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import styles from './Bank.module.css';
 
@@ -234,9 +234,8 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
       (result) => {
         if (ticket !== rereads.current || result.preview.csv === null) return;
         const csv = result.preview.csv;
-        const columns = csv.rows.reduce((most, row) => Math.max(most, row.length), 0);
         setState((current) => (current.step === 'preview' ? { ...current, preview: result.preview } : current));
-        setForm((current) => (current === undefined ? current : { ...current, roles: Array.from({ length: columns }, (_unused, index) => current.roles[index] ?? 'ignore') }));
+        setForm((current) => (current === undefined ? current : fitFormToPreview(current, csv)));
       },
       (error: unknown) => {
         if (ticket === rereads.current) setRereadError(error);
