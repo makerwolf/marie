@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { assertLoopbackUrl, assertNotCloudModelName, OllamaClient, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaultTag } from './client.js';
+import { assertAllowedUrl, assertNotCloudModelName, filteredLookup, isPrivateAddress, OllamaClient, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaultTag } from './client.js';
 import { startMockOllama, type MockOllama } from './mock-ollama.js';
 
 let mock: MockOllama | undefined;
@@ -10,7 +10,7 @@ afterEach(async () => {
 
 describe('loopback guard', () => {
   it.each(['http://127.0.0.1:11434', 'http://localhost:11434', 'http://[::1]:11434', 'http://localhost'])('accepts %s', (url) => {
-    expect(() => assertLoopbackUrl(url)).not.toThrow();
+    expect(() => assertAllowedUrl(url)).not.toThrow();
   });
   it.each([
     'http://192.168.1.10:11434',
@@ -27,10 +27,96 @@ describe('loopback guard', () => {
     'not a url',
     '',
   ])('refuses %s', (url) => {
-    expect(() => assertLoopbackUrl(url)).toThrow(OllamaRefusal);
+    expect(() => assertAllowedUrl(url)).toThrow(OllamaRefusal);
   });
   it('is enforced by the client constructor', () => {
     expect(() => new OllamaClient('http://ollama.com')).toThrow(OllamaRefusal);
+  });
+});
+
+describe('private network mode', () => {
+  it.each([
+    'http://127.0.0.1:11434',
+    'http://localhost:11434',
+    'http://[::1]:11434',
+    'http://10.1.2.3:11434',
+    'http://172.16.0.1:11434',
+    'http://172.31.255.254:11434',
+    'http://192.168.1.20:11434',
+    'http://[fd12:3456::1]:11434',
+    'http://[fc00::1]:11434',
+    'http://mac.local:11434',
+    'http://ollama.lan',
+    'http://host.docker.internal:11434',
+  ])('accepts %s', (url) => {
+    expect(() => assertAllowedUrl(url, 'private')).not.toThrow();
+  });
+  it.each([
+    'http://0.0.0.0:11434',
+    'http://127.0.0.2:11434',
+    'http://169.254.1.1:11434',
+    'http://100.64.0.1:11434',
+    'http://172.15.0.1:11434',
+    'http://172.32.0.1:11434',
+    'http://192.169.0.1:11434',
+    'http://11.0.0.1:11434',
+    'http://8.8.8.8:11434',
+    'http://[fe80::1]:11434',
+    'http://[fe00::1]:11434',
+    'http://[2001:db8::1]:11434',
+    'http://[::ffff:192.168.1.20]:11434',
+    'http://[::ffff:127.0.0.1]:11434',
+    'http://[::]:11434',
+    'https://192.168.1.20:11434',
+    'http://user:pw@192.168.1.20:11434',
+    'ftp://192.168.1.20',
+    'not a url',
+  ])('refuses %s', (url) => {
+    expect(() => assertAllowedUrl(url, 'private')).toThrow(OllamaRefusal);
+  });
+  it('says what is allowed in each mode', () => {
+    expect(() => assertAllowedUrl('http://8.8.8.8', 'private')).toThrow(/192\.168\.0\.0\/16/);
+    expect(() => assertAllowedUrl('http://192.168.1.20')).toThrow(/allowed: 127\.0\.0\.1, \[::1\], localhost\)/);
+  });
+  it('is off unless asked for: the default refuses a private address', () => {
+    expect(() => new OllamaClient('http://192.168.1.20:11434')).toThrow(OllamaRefusal);
+    expect(new OllamaClient('http://192.168.1.20:11434', 'private').network).toBe('private');
+    expect(new OllamaClient('http://127.0.0.1:11434').network).toBe('loopback');
+  });
+});
+
+describe('isPrivateAddress', () => {
+  it.each(['127.0.0.1', '127.1.2.3', '::1', '[::1]', '10.0.0.1', '10.255.255.255', '172.16.0.0', '172.31.255.255', '192.168.0.1', 'fc00::1', 'fd00::1', 'fdff::1'])('is true for %s', (a) => {
+    expect(isPrivateAddress(a)).toBe(true);
+  });
+  it.each(['0.0.0.0', '169.254.1.1', '100.64.0.1', '100.127.255.255', '172.15.255.255', '172.32.0.0', '192.167.1.1', '11.0.0.1', '8.8.8.8', '::', 'fe80::1', 'fbff::1', 'fe00::1', '2001:db8::1', '::ffff:192.168.1.1', '::ffff:c0a8:101', 'example.com', ''])('is false for %s', (a) => {
+    expect(isPrivateAddress(a)).toBe(false);
+  });
+});
+
+describe('filtered DNS lookup', () => {
+  type Answer = { address: string; family: number }[];
+  const resolver = (answers: Answer) => (_h: string, _o: unknown, cb: (e: Error | null, a: Answer) => void) => cb(null, answers);
+  const run = (network: 'loopback' | 'private', answers: Answer, all = true): Promise<unknown[]> =>
+    new Promise((resolve) => filteredLookup(network, resolver(answers) as never)('mac.local', { all }, (...args: unknown[]) => resolve(args)));
+
+  it('keeps private answers and drops the others, IPv4-mapped ones included', async () => {
+    const [error, list] = await run('private', [{ address: '8.8.8.8', family: 4 }, { address: '192.168.1.20', family: 4 }, { address: '::ffff:192.168.1.21', family: 6 }]);
+    expect(error).toBeNull();
+    expect(list).toEqual([{ address: '192.168.1.20', family: 4 }]);
+  });
+  it('returns one address and its family without all', async () => {
+    expect(await run('private', [{ address: 'fd00::5', family: 6 }], false)).toEqual([null, 'fd00::5', 6]);
+  });
+  it('refuses a name whose answers are all outside', async () => {
+    const [error] = await run('private', [{ address: '8.8.8.8', family: 4 }, { address: '169.254.1.1', family: 4 }]);
+    expect(error).toBeInstanceOf(OllamaRefusal);
+    expect((error as Error).message).toMatch(/private-network/);
+  });
+  it('lets the loopback mode keep loopback answers only', async () => {
+    const [error] = await run('loopback', [{ address: '192.168.1.20', family: 4 }]);
+    expect(error).toBeInstanceOf(OllamaRefusal);
+    expect((await run('loopback', [{ address: '127.0.0.1', family: 4 }]))[1]).toEqual([{ address: '127.0.0.1', family: 4 }]);
   });
 });
 

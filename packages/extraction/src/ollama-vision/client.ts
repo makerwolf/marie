@@ -1,13 +1,21 @@
 /**
- * Minimal Ollama client with the locality guarantees of this extractor. It can
- * only talk to a loopback Ollama:
+ * Minimal Ollama client with the locality guarantees of this extractor. It
+ * talks to an Ollama on this machine, or, when asked for `network: 'private'`,
+ * to one in the operator's own network:
  *
- *  - the base URL must be http://127.0.0.1, http://[::1] or http://localhost
- *    (no credentials, no other scheme); there is no override;
+ *  - the base URL must be http (no credentials, no other scheme); there is no
+ *    override;
+ *  - `network: 'loopback'` (the default): only http://127.0.0.1, http://[::1]
+ *    or http://localhost;
+ *  - `network: 'private'`: also an IP literal in 10.0.0.0/8, 172.16.0.0/12,
+ *    192.168.0.0/16 or fc00::/7, or a host name that resolves to such an
+ *    address (or to loopback). Link-local, shared (CGNAT), IPv4-mapped and
+ *    public addresses are refused;
  *  - node:http is used on purpose: no redirects are followed and proxy
  *    environment variables (HTTP_PROXY, NODE_USE_ENV_PROXY) are not consulted;
- *  - for the name `localhost` the connection's DNS lookup is filtered, so a
- *    changed hosts file cannot point it at a non-loopback address;
+ *  - for a host name the connection's own DNS lookup is filtered, so a changed
+ *    hosts file or a DNS answer cannot point it at an address outside the
+ *    allowed ones;
  *  - model names containing "cloud" are refused, and so are models that
  *    Ollama's own metadata marks as remote (`remote_host` / `remote_model`) or
  *    that are not installed; no endpoint that downloads a model (/api/pull,
@@ -15,6 +23,7 @@
  */
 import { lookup as dnsLookup } from 'node:dns';
 import { request } from 'node:http';
+import { isIPv4, isIPv6 } from 'node:net';
 
 export class OllamaRefusal extends Error {
   override readonly name = 'OllamaRefusal';
@@ -30,40 +39,83 @@ export class OllamaTimeout extends OllamaError {
 
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434';
 
+/** Where the Ollama may be: this machine only, or also a machine in a private network. */
+export type OllamaNetwork = 'loopback' | 'private';
+
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
-export function assertLoopbackUrl(input: string): URL {
+/**
+ * True for an IP address in loopback (127.0.0.0/8, ::1) or in a private range
+ * (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7). Everything else is
+ * false: 0.0.0.0, link-local, shared (100.64.0.0/10), IPv4-mapped IPv6 and
+ * public addresses. Accepts an IPv6 literal with or without brackets.
+ */
+export function isPrivateAddress(address: string): boolean {
+  const bare = address.replace(/^\[|\]$/g, '');
+  if (isIPv4(bare)) {
+    const [a, b] = bare.split('.').map(Number) as [number, number];
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  if (isIPv6(bare)) {
+    if (bare === '::1') return true;
+    const first = bare.slice(0, bare.indexOf(':'));
+    if (first === '') return false; // "::" forms, including ::ffff:a.b.c.d (IPv4-mapped)
+    return (parseInt(first, 16) & 0xfe00) === 0xfc00;
+  }
+  return false;
+}
+
+const reachText = (network: OllamaNetwork): string => (network === 'private' ? 'a loopback or private-network address' : 'a loopback address');
+
+const allowedHostsText = (network: OllamaNetwork): string =>
+  network === 'private'
+    ? 'allowed: 127.0.0.1, [::1], localhost, an address in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7, or a host name that resolves to one of those'
+    : 'allowed: 127.0.0.1, [::1], localhost';
+
+/** Checks the base URL for the given network mode. */
+export function assertAllowedUrl(input: string, network: OllamaNetwork = 'loopback'): URL {
   let url: URL;
   try {
     url = new URL(input);
   } catch {
     throw new OllamaRefusal(`Ollama URL is not a valid URL: ${input}`);
   }
-  if (url.protocol !== 'http:') throw new OllamaRefusal(`Ollama URL must use http:// on a loopback address, got ${url.protocol}`);
+  if (url.protocol !== 'http:') throw new OllamaRefusal(`Ollama URL must use http://, got ${url.protocol}`);
   if (url.username !== '' || url.password !== '') throw new OllamaRefusal('Ollama URL must not contain credentials');
-  if (!LOOPBACK_HOSTS.has(url.hostname)) {
-    throw new OllamaRefusal(`Ollama host "${url.hostname}" is not a loopback address (allowed: 127.0.0.1, [::1], localhost). Documents are never sent anywhere else.`);
-  }
+  const host = url.hostname;
+  const literal = isIPv4(host) || (host.startsWith('[') && isIPv6(host.slice(1, -1)));
+  // 127.0.0.1 and [::1] only; other loopback literals (127.0.0.2) stay refused.
+  const ok = LOOPBACK_HOSTS.has(host) || (network === 'private' && (literal ? isPrivateAddress(host) && !host.startsWith('127.') : true));
+  if (!ok) throw new OllamaRefusal(`Ollama host "${host}" is not ${reachText(network)} (${allowedHostsText(network)}). Documents are never sent anywhere else.`);
   return url;
 }
 
 export function assertNotCloudModelName(model: string): void {
-  if (/cloud/i.test(model)) throw new OllamaRefusal(`Model "${model}" looks like an Ollama cloud model; only models running on this machine are allowed.`);
+  if (/cloud/i.test(model)) throw new OllamaRefusal(`Model "${model}" looks like an Ollama cloud model; only models served by your own Ollama are allowed.`);
   if (model.trim() === '') throw new OllamaRefusal('No model given.');
 }
 
 const isLoopbackAddress = (address: string): boolean => /^127\./.test(address) || address === '::1';
 
-/** DNS lookup that only ever returns loopback addresses. */
-function loopbackLookup(hostname: string, options: { all?: boolean; family?: number }, callback: (...args: any[]) => void): void {
-  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error !== null) return callback(error);
-    const safe = addresses.filter((a) => isLoopbackAddress(a.address));
-    if (safe.length === 0) return callback(new OllamaRefusal(`"${hostname}" does not resolve to a loopback address`));
-    if (options.all === true) return callback(null, safe);
-    const first = safe[0];
-    return callback(null, first?.address, first?.family);
-  });
+type ResolveAll = (hostname: string, options: { all: true; family?: number }, callback: (error: Error | null, addresses: { address: string; family: number }[]) => void) => void;
+
+/**
+ * DNS lookup for the connection that only ever returns allowed addresses:
+ * loopback only, or loopback and private ones. Answers outside are dropped;
+ * when none is left the connection is refused. `resolve` is injectable for tests.
+ */
+export function filteredLookup(network: OllamaNetwork, resolve: ResolveAll = dnsLookup as ResolveAll) {
+  const allowed = network === 'private' ? isPrivateAddress : isLoopbackAddress;
+  return (hostname: string, options: { all?: boolean; family?: number }, callback: (...args: any[]) => void): void => {
+    resolve(hostname, { ...options, all: true }, (error, addresses) => {
+      if (error !== null) return callback(error);
+      const safe = addresses.filter((a) => allowed(a.address));
+      if (safe.length === 0) return callback(new OllamaRefusal(`"${hostname}" does not resolve to ${reachText(network)}`));
+      if (options.all === true) return callback(null, safe);
+      const first = safe[0];
+      return callback(null, first?.address, first?.family);
+    });
+  };
 }
 
 interface RawResponse {
@@ -99,8 +151,13 @@ const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export class OllamaClient {
   readonly url: URL;
 
-  constructor(baseUrl: string) {
-    this.url = assertLoopbackUrl(baseUrl);
+  readonly network: OllamaNetwork;
+  private readonly lookup: ReturnType<typeof filteredLookup>;
+
+  constructor(baseUrl: string, network: OllamaNetwork = 'loopback') {
+    this.url = assertAllowedUrl(baseUrl, network);
+    this.network = network;
+    this.lookup = filteredLookup(network);
   }
 
   private send(method: 'GET' | 'POST', path: string, body: unknown, timeoutMs: number, onLine?: (line: string) => void): Promise<RawResponse> {
@@ -120,7 +177,7 @@ export class OllamaClient {
           path,
           method,
           agent: false,
-          lookup: loopbackLookup as never,
+          lookup: this.lookup as never,
           headers: { Accept: 'application/json', ...(payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }) },
         },
         (res) => {

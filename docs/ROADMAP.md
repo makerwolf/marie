@@ -246,8 +246,8 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   spike 0009 in its own package, turned on by a setting of the
   installation, run by a job after the capture; the run and every proposed
   field are kept. Open: a first run against a real model in the product,
-  OCR, a cloud provider, the choice per organization, use in the Docker
-  installation
+  OCR, a cloud provider, the choice per organization, a first run with
+  Ollama on another machine and in the Docker installation
 - Confidence per field, plausibility checks, duplicate detection, review
   screen with the document beside the fields. **Marks per field built
   2026-12-02** (same ADR): three levels with the reason in words, no

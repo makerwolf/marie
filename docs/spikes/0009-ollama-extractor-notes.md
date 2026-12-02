@@ -11,7 +11,7 @@ JSON** (strings only), and does all interpretation and all confidence computatio
 | Step | File | What it does |
 |---|---|---|
 | Render | `render.ts` | PDF pages to PNG with pdfjs-dist + `@napi-rs/canvas`, first N pages (default 3), long side capped (default 1600 px), all in memory. JPEG/PNG pass through unchanged if within the cap and upright, else re-encoded upright and scaled. |
-| Guard + transport | `client.ts` | Loopback-only HTTP client, model checks (see "Locality"). |
+| Guard + transport | `client.ts` | Loopback-only HTTP client, model checks (see "Locality"). Since ADR-0030 the client has a second mode, `network: 'private'`, used by the server only. |
 | Request | `index.ts`, `spec.ts` | One streamed `/api/chat` call per document: system prompt, page images, `format` = JSON schema, temperature 0, seed 42, `num_ctx` 16384, `num_predict` 2048, `keep_alive` 10m, `think:false` where the model has a thinking switch. Deadline per document (default 180 s) covers the whole call. |
 | Parse | `parse.ts`, `convert.ts` | Amounts (comma/dot, thousands marks incl. space/apostrophe/NBSP, currency symbols/codes, leading/trailing minus, Unicode minus, parentheses, `CR`) to minor units; dates (ISO, `21.07.2026`, `21.7.26`, `21/07/2026` day first, `21. Juli 2026`, `July 21, 2026`, ...) to ISO; rates to basis points; VAT ID and IBAN normalised (labels, spaces, dots, hyphens removed); IBAN checksum (mod 97) and VAT shape checked; currency symbols to ISO. Ambiguity returns null, never a guess (`1.234` is 1234 by rule, `0,125`, `1,2345`, `1,234.567` are null). A credit note printed without minus signs is negated (MARIE stores them negative) and capped (see table). |
 | Confidence | `confidence.ts` | Rule table below. |

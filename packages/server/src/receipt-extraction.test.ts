@@ -263,7 +263,7 @@ describe('the settings of the provider', () => {
   it('leaves the provider off, with the reason, for a setting that the extractor refuses', async () => {
     expect(await startExtraction({ state: 'off' })).toMatchObject({ job: undefined, warning: false });
     expect(await startExtraction({ state: 'invalid', reason: 'nope' })).toMatchObject({ job: undefined, warning: true, line: expect.stringContaining('nope') });
-    const remote = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://example.com:11434' });
+    const remote = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://93.184.216.34:11434' });
     expect(remote.job).toBeUndefined();
     expect(remote.warning).toBe(true);
     const cloud = await startExtraction({ state: 'ollama', model: 'gpt-oss:120b-cloud', url: undefined });
@@ -271,6 +271,19 @@ describe('the settings of the provider', () => {
     const ok = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://127.0.0.1:1234' });
     expect(ok.job?.provider()).toEqual({ provider: 'ollama', model: 'qwen:7b' });
     expect(ok.line).toContain('qwen:7b');
+  });
+
+  it('accepts an Ollama in the local network and says so at start', async () => {
+    const lan = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://192.168.1.20:11434' });
+    expect(lan.job?.provider()).toEqual({ provider: 'ollama', model: 'qwen:7b' });
+    expect(lan.warning).toBe(false);
+    expect(lan.line).toContain('http://192.168.1.20:11434');
+    expect(lan.line).toContain('in the local network');
+    expect(lan.line).toContain('unencrypted');
+    const local = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://localhost:11434' });
+    expect(local.line).toContain('local only');
+    const outside = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://8.8.8.8:11434' });
+    expect(outside.job).toBeUndefined();
   });
 
   it('names the failure by a code, never by the text of the error', () => {

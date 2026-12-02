@@ -52,8 +52,13 @@ slightly differently.
 
 ## Known limits
 
-- Loopback only: not usable in the Docker installation (ADR-0030,
-  consequences).
+- Ollama on this machine or in the local network (ADR-0030, section 2;
+  `network: 'private'` of the client, the benchmark keeps `'loopback'`).
+  The connection is plain HTTP. A host name that resolves outside the
+  allowed ranges is refused only when a document is read (the run fails
+  with `provider_refused`), not at start. The lookup filter has tests with
+  an injected resolver, none against a real one. Never tried with an
+  Ollama on another machine, and never in the Docker image.
 - The provider is a setting of the installation, not of the organization.
 - `receipt.store_extraction` is listed for agents and refused in its
   handler (`job_only`): the command layer cannot restrict a command to a

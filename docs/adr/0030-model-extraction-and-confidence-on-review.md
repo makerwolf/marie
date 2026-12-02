@@ -44,10 +44,34 @@ prompt or rules shows in the version string of both.
 | `MARIE_OLLAMA_MODEL` | the model tag; required with `ollama`; no default (ADR-0007 names none, and the model must be installed by the operator) |
 | `MARIE_OLLAMA_URL` | default `http://127.0.0.1:11434` |
 
-The guards of the spike stay as they are: loopback address only, no
-redirects, no proxy, no model marked remote, no pull. The server says at
-start what is configured. A wrong configuration is reported at start and
-leaves the provider off; it does not stop the server.
+Ollama runs on the machine of the server or on a machine in the operator's
+local network (asked for by the owner on 2026-12-02: MARIE in a VM, Ollama
+on a Mac beside it). The server accepts:
+
+- a loopback address (`127.0.0.1`, `[::1]`, `localhost`), as the spike did;
+- an address in a private range: `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, `fc00::/7`;
+- a host name. The lookup of every connection is filtered to the addresses
+  above, so a name that resolves elsewhere is refused when the connection
+  is made, not at start.
+
+Everything else is refused: public addresses, link-local addresses, the
+shared range `100.64.0.0/10` (carrier NAT, also used by overlay networks
+such as Tailscale), IPv4-mapped IPv6. The other guards of the spike stay:
+plain `http` only, no credentials in the address, no redirects, no proxy,
+no model marked remote, no pull.
+
+What the server cannot know and the operator must: the pages of a document
+travel to that machine unencrypted, so the network must be one the operator
+trusts; Ollama has no sign-in, and to be reached it must listen on the
+network interface, where every device of that network can use it. The
+start line of the server says when the model is not on its own machine.
+
+The benchmark keeps the loopback rule: it runs over the private set, and
+its promise is that those documents do not leave the machine.
+
+The server says at start what is configured. A wrong configuration is
+reported at start and leaves the provider off; it does not stop the server.
 
 This is narrower than ADR-0007, which wants the choice per organization on a
 setup screen. An installation has one organization today and its operator is
@@ -163,9 +187,13 @@ not calibrated; no threshold drives anything but the wording.
 - The extractor moves from `pdfjs-dist` 5 to the version the e-invoice
   reader uses (two versions cannot share a process). The numbers of spike
   0009 were measured with version 5.
-- In the Docker installation loopback is the container itself, so the
-  provider cannot be used there yet. That needs a decision on which hosts
-  count as the operator's own, and is not part of this slice.
+- In the Docker installation loopback is the container itself; there the
+  address is the one of the machine with Ollama in the local network. The
+  Compose file passes the three settings on. Not tried: the image has
+  never rendered a page (the native canvas in the container).
+- A private address is not proof of a trusted machine. In a shared network
+  (an office, a guest network) the rule allows more than is wise; the
+  setting is the operator's statement that the machine is theirs.
 - The quality on real receipts is unknown beyond the spike: unverified
   labels, a sample of 100. The page is honest about that by never calling a
   value certain.
@@ -192,5 +220,12 @@ that is no longer in the inbox.
   mostly right.
 - **Let the server depend on `@marie/bench`:** no move, but the product
   would carry the generator, fonts and the import of the private set.
+- **Loopback only, as in the spike:** the strongest promise, but the
+  server of an installation is a small VM and the machine that can run a
+  vision model is another one.
+- **A list of allowed hosts as a second setting:** explicit, but the
+  address is already a setting of the operator; a second one repeats it.
+- **Any address the operator sets:** simplest, but one typing error or a
+  changed DNS entry would send documents to the internet.
 - **Keep the job state in the database:** survives a restart, but adds a
   queue table for a job a person can start again with one click.
