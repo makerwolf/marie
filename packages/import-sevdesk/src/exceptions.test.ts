@@ -141,6 +141,7 @@ describe('the list after buildPlan', () => {
       number: 'RN-7002',
       contactName: 'Zzyzx Papier',
       gross: 12000,
+      currency: 'EUR',
       direction: 'expense',
       hasFile: true,
       choices: ['leave_out'],
@@ -149,6 +150,9 @@ describe('the list after buildPlan', () => {
     expect(find(base, 'v7011')).toMatchObject({ direction: 'income', gross: 24000 });
     expect(find(base, 'v7005')).toMatchObject({ gross: -6000 });
     expect(find(base, 'v7015')).toMatchObject({ hasFile: false });
+    // the currency of the export is carried, also for a document that falls out because of it
+    expect(find(base, 'v7051')).toMatchObject({ currency: 'USD' });
+    expect(find(base, 'i8003')).toMatchObject({ currency: 'USD' });
     expect(find(base, 'i8001')).toMatchObject({ date: '2026-02-10', number: 'RE-2026-0001', contactName: 'Corge Kunde GmbH', gross: 12000, direction: 'income', hasFile: true, year: 2026 });
     expect(find(base, 'i8002').number).toBeNull();
   });

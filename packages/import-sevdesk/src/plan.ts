@@ -743,6 +743,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       number: clip(cleanText(row[kind === 'voucher' ? 'description' : 'invoiceNumber']), 100),
       contactName: clip(contactName, 300),
       gross: header ?? (positions === undefined ? null : sumAmounts(positions.map((position) => position.amounts)).gross),
+      currency: clip(cleanText(row['currency']), 10),
       direction,
       hasFile: exported && check !== undefined && check.ok && (kind === 'voucher' || check.mimeType === 'application/pdf'),
       choices: choicesFor(kind, reason),

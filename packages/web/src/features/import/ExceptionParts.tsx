@@ -62,9 +62,18 @@ function OriginalFile({ item }: { item: ExceptionItem }) {
 function ExceptionRow({ item, actions, shown, onToggleOriginal }: { item: ExceptionItem; actions: Actions; shown: boolean; onToggleOriginal: () => void }) {
   const { t, date, amount, money } = useI18n();
   const titleId = useId();
-  // The amount of such a document is in the currency of the old system, which the list does not carry: no euro sign for it.
+  // The export names the currency of a document where it has one. Without a name, a document of a foreign or missing currency gets no euro sign.
   const foreign = item.reason === 'currency_foreign' || item.reason === 'currency_missing';
-  const gross = item.gross === null ? '–' : foreign ? t('import.exceptions.grossForeign', { amount: amount(item.gross, 'EUR') }) : money(item.gross, 'EUR');
+  const gross =
+    item.gross === null
+      ? '–'
+      : item.currency === 'EUR'
+        ? money(item.gross, 'EUR')
+        : item.currency !== null
+          ? `${amount(item.gross, item.currency)} ${item.currency}`
+          : foreign
+            ? t('import.exceptions.grossForeign', { amount: amount(item.gross, 'EUR') })
+            : money(item.gross, 'EUR');
   return (
     <li className={styles['exItem']} data-testid={`import-exception-${item.sourceKind}-${item.sourceId}`} data-decision={item.decision ?? 'none'} aria-labelledby={titleId}>
       <div className={styles['exHead']}>

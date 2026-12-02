@@ -23,6 +23,7 @@ interface Doc {
   number: string | null;
   contactName: string | null;
   gross: number | null;
+  currency: string | null;
   direction: 'expense' | 'income' | null;
   hasFile: boolean;
   choices: ('leave_out' | 'as_receipt_for_review')[];
@@ -38,6 +39,7 @@ const doc = (sourceId: string, reason: string, extra: Partial<Doc> = {}): Doc =>
   number: `T-${sourceId}`,
   contactName: `Testfirma ${sourceId}`,
   gross: -12345,
+  currency: 'EUR',
   direction: 'expense',
   hasFile: true,
   choices: ['leave_out'],
@@ -228,6 +230,22 @@ describe('import: documents that fall out', () => {
     renderApp('/settings/import?step=exceptions');
     await screen.findByTestId('import-exception-group-currency_foreign');
     expect(screen.queryByTestId('import-exceptions-leave-all')).not.toBeInTheDocument();
+  });
+
+  it('shows the currency of each document; without a name in the export a foreign document gets no euro sign', async () => {
+    const { routes } = server([
+      doc('1', 'currency_foreign', { currency: 'USD' }),
+      doc('2', 'currency_missing', { currency: null }),
+      doc('3', 'open_receipt_part_payments', { currency: 'EUR' }),
+    ]);
+    mockApi(routes);
+    renderApp('/settings/import?step=exceptions');
+    const { group } = await open('currency_foreign');
+    expect(await within(group).findByTestId('import-exception-voucher-1')).toHaveTextContent('-123,45 USD');
+    const missing = await open('currency_missing');
+    expect(await within(missing.group).findByTestId('import-exception-voucher-2')).toHaveTextContent('nicht Euro');
+    const euro = await open('open_receipt_part_payments');
+    expect(await within(euro.group).findByTestId('import-exception-voucher-3')).toHaveTextContent('-123,45');
   });
 
   it('filters by decision and by kind, and sends the filter to the server', async () => {
