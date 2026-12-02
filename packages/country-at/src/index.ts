@@ -272,6 +272,36 @@ const taxCodes: readonly TaxCode[] = [
     reportLinesSource: u1aNote('19 and 30 (lines 057 and 066); U 30-PDF-2026 Ziffer 4.22 and 5.5'),
   },
   {
+    // As above at a reduced rate: § 19 Abs 1 UStG names no rate, so the rate of § 10 UStG applies
+    // (e.g. electronic publications, § 10 Abs 2 Z 9). Same lines (057 owed, 066 deducted). Read at RIS and in UStR idF 10.12.2025 on
+    // 2026-12-01; not reviewed by a tax advisor.
+    key: 'AT:vat.reverse_charge.foreign_service_10',
+    labels: { 'de-AT': 'Reverse Charge – Auslandsleistung (10 %)', en: 'Reverse charge – service from abroad (10 %)' },
+    direction: 'both',
+    category: 'reverse_charge',
+    rate: 1000,
+    inputDeductible: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 10 Abs 2 Z 9 UStG; § 12 Abs 1 Z 3 UStG', `${USTG_URL('19')} ; ${USTG_URL('10')} ; ${USTG_URL('12')}`),
+    reportLines: [out('057', 'tax'), inp('066', 'tax')],
+    reportLinesSource: u1aNote('19 and 30 (lines 057 and 066); U 30-PDF-2026 Ziffer 4.22 and 5.5'),
+  },
+  {
+    // As above at a reduced rate: § 19 Abs 1 UStG names no rate, so the rate of § 10 UStG applies
+    // (e.g. an artist granting rights to their own work, § 10 Abs 3 Z 4, UStR Rz 1389). Same lines (057 owed, 066 deducted). Read at RIS and in UStR idF 10.12.2025 on
+    // 2026-12-01; not reviewed by a tax advisor.
+    key: 'AT:vat.reverse_charge.foreign_service_13',
+    labels: { 'de-AT': 'Reverse Charge – Auslandsleistung (13 %)', en: 'Reverse charge – service from abroad (13 %)' },
+    direction: 'both',
+    category: 'reverse_charge',
+    rate: 1300,
+    inputDeductible: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 10 Abs 3 Z 4 UStG; UStR Rz 1389; § 12 Abs 1 Z 3 UStG', `${USTG_URL('19')} ; ${USTG_URL('10')} ; ${USTG_URL('12')}`),
+    reportLines: [out('057', 'tax'), inp('066', 'tax')],
+    reportLinesSource: u1aNote('19 and 30 (lines 057 and 066); U 30-PDF-2026 Ziffer 4.22 and 5.5'),
+  },
+  {
     // Goods delivered from another EU member state to a business (Art. 1 BMR). The base is in
     // line 070 and in the line of its rate (072 at 20 %); the acquisition tax is deducted in line 065.
     key: 'AT:vat.intra_community_acquisition',
@@ -612,6 +642,40 @@ const fixtures: readonly ConformanceFixture[] = [
     taxCodeKey: 'AT:vat.reverse_charge.foreign_service',
     expectRate: 2000,
     source: source26('§ 19 Abs 1 zweiter Satz UStG', USTG_URL('19')),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'reverse charge on a foreign service at 10 %: tax owed in line 057, deducted in line 066, no base line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service_10',
+    expectLines: [out('057', 'tax'), inp('066', 'tax')],
+    expectInputDeductible: true,
+    source: u1aNote('19 and 30'),
+  },
+  {
+    kind: 'tax_code_rate',
+    name: 'reverse charge on a foreign service at the reduced rate of 10 %',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service_10',
+    expectRate: 1000,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 10 Abs 2 Z 9 UStG', `${USTG_URL('19')} ; ${USTG_URL('10')}`),
+  },
+  {
+    kind: 'tax_code_lines',
+    name: 'reverse charge on a foreign service at 13 %: tax owed in line 057, deducted in line 066, no base line',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service_13',
+    expectLines: [out('057', 'tax'), inp('066', 'tax')],
+    expectInputDeductible: true,
+    source: u1aNote('19 and 30'),
+  },
+  {
+    kind: 'tax_code_rate',
+    name: 'reverse charge on a foreign service at the reduced rate of 13 %',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service_13',
+    expectRate: 1300,
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 10 Abs 3 Z 4 UStG; UStR Rz 1389', `${USTG_URL('19')} ; ${USTG_URL('10')}`),
   },
   {
     kind: 'tax_code_lines',
