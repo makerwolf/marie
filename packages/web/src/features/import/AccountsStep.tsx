@@ -2,13 +2,14 @@ import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { CombinationsForm, type CombinationRow } from './CombinationsForm';
-import type { Draft } from './importModel';
+import { taxTypeText, type Draft } from './importModel';
 import { useAccountMapping, useRefreshImport } from './importQueries';
 import { PlanGate } from './MappingParts';
 
 /** Booking accounts of the expense vouchers of open years: one row per combination of account, tax type and rate (ADR-0024, section 6). */
 export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
-  const { t, date, number } = useI18n();
+  const i18n = useI18n();
+  const { t, date, number } = i18n;
   const refresh = useRefreshImport();
   const read = useAccountMapping(draft.plan.state === 'ready');
   const save = useCommandMutation('import_draft.set_account_mapping', { onSuccess: () => refresh(), onError: () => refresh() });
@@ -22,7 +23,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         id: [row.accountId, row.taxType, row.taxSetId ?? '', row.ratePercent].join('|'),
         title: account === '' ? t('import.accounts.noName') : account,
         facts: [
-          { label: t('import.mapping.taxType'), value: row.taxType },
+          { label: t('import.mapping.taxType'), value: taxTypeText(i18n, row.taxType) },
           { label: t('import.mapping.rate'), value: `${number(row.ratePercent)} %` },
           { label: t('import.mapping.positions'), value: number(row.positions) },
           { label: t('import.mapping.dates'), value: `${date(row.firstDate)} – ${date(row.lastDate)}` },

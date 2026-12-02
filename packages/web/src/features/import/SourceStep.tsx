@@ -5,6 +5,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { FetchExport } from './FetchExport';
 import { useImportDraft, useRefreshImport } from './importQueries';
 import type { Draft } from './importModel';
+import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 /** What the seal check found, in plain words. */
@@ -87,6 +88,7 @@ export function SourceStep({ draft, canWrite }: { draft: Draft; canWrite: boolea
           {t('import.refresh')}
         </button>
       </div>
+      <UnsavedGuard dirty={canWrite && selected !== undefined && selected !== (chosen ?? undefined)} />
       <SealResult seal={seal} problems={problems} />
       <FetchExport canWrite={canWrite} />
     </div>

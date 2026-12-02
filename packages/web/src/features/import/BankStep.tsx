@@ -9,6 +9,7 @@ import { Field, TextField } from '../../ui/Field';
 import type { Draft } from './importModel';
 import { useBankMapping, useRefreshImport } from './importQueries';
 import { PlanGate, SaveBar, SavedState, type SaveMutation } from './MappingParts';
+import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 type BankData = CommandOutput<'import_draft.bank_mapping'>;
@@ -134,6 +135,7 @@ function BankForm({ data, canWrite, mutation }: { data: BankData; canWrite: bool
         })}
       </ul>
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} localError={showErrors && unreadable ? t('import.bank.seam.invalid') : undefined} />
+      <UnsavedGuard dirty={dirty} />
     </form>
   );
 }

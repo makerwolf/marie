@@ -23,6 +23,16 @@ export function reasonText(i18n: Translator, code: string): string {
   return i18n.has(key) ? i18n.t(key) : code;
 }
 
+/**
+ * The name of a tax type of the old system. Only values the import code itself knows are named: `custom` (the voucher
+ * refers to a tax set) and `unspecified` (the voucher has no tax type). Every other value is shown as it is.
+ */
+export function taxTypeText(i18n: Translator, taxType: string): string {
+  if (taxType === 'custom') return i18n.t('import.taxType.custom');
+  if (taxType === 'unspecified') return i18n.t('import.taxType.unspecified');
+  return taxType;
+}
+
 /** The sentence for a code of a refusal (`error.domain.<code>`), or the code. */
 export function domainText(i18n: Translator, code: string | null): string {
   if (code === null) return '';

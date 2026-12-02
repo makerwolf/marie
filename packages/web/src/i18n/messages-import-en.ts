@@ -224,6 +224,8 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.mapping.notOffered': 'saved, not offered',
   'import.mapping.reverseCharge': 'reverse charge',
   'import.mapping.taxType': 'Tax type',
+  'import.taxType.custom': 'Custom (tax set)',
+  'import.taxType.unspecified': 'Not specified',
   'import.mapping.rate': 'Tax rate',
   'import.mapping.positions': 'Positions',
   'import.mapping.dates': 'Period',

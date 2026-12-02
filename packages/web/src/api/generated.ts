@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "28d46ccfd608ee24";
+export const GENERATED_COMMANDS_VERSION = "46bfe24431822634";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4051,7 +4051,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
+  /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
   "import_draft.list_exceptions": {
     input: {
       reason?: string;
@@ -4071,6 +4071,7 @@ export interface CommandTypes {
         number: string | null;
         contactName: string | null;
         gross: number | null;
+        currency: string | null;
         direction: ("expense" | "income") | null;
         hasFile: boolean;
         choices: ("leave_out" | "as_receipt_for_review")[];
