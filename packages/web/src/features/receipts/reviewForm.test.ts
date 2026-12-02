@@ -10,7 +10,7 @@ const RECEIPT = {
   issueDate: '2026-03-15', serviceDateFrom: null, serviceDateTo: '2026-03-10', dueDate: null, currency: 'EUR', netTotal: 1500, taxTotal: 250, grossTotal: 1750,
   paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '', createdBy: { type: 'user', id: 'u' }, journalEntryId: null, files: [],
   lines: [
-    { position: 1, description: 'Papier', accountId: 'a-1', taxCodeKey: 'AT:vat.standard', net: 1000, tax: 200, rateBpSnapshot: null, asset: null },
+    { position: 1, description: 'Papier', accountId: 'a-1', taxCodeKey: 'AT:vat.standard', net: 1000, tax: 200, rateBpSnapshot: null, asset: null, importedAsset: false },
     { position: 2, description: 'Kaffee', accountId: 'a-2', taxCodeKey: 'AT:vat.reduced_10', net: 500, tax: 50, rateBpSnapshot: null, asset: null },
   ],
   entries: [], checks: [],

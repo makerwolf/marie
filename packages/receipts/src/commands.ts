@@ -123,6 +123,8 @@ const lineOutput = z.object({
   rateBpSnapshot: z.int().nullable(),
   /** Set: the line is capitalised as an asset when the receipt is booked (ADR-0028). */
   asset: assetChoice.nullable(),
+  /** The old system marked the position as an asset (an import; ADR-0027 section 4). Only a hint for the person: it capitalises nothing. */
+  importedAsset: z.boolean(),
 });
 
 const entryRefOutput = z.object({
@@ -867,7 +869,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         taxTotal: minorUnits.nullable(),
         grossTotal: minorUnits.nullable(),
         paymentHints,
-        lines: z.array(lineInput).max(100),
+        lines: z.array(lineInput.extend({ importedAsset: z.boolean().default(false) })).max(100),
         /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
         relatesTo: isoDate,
         /** True: the receipt stays in needs_review even when it passes the checks (a person decided it comes in for review). */
@@ -924,7 +926,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           taxTotal: input.taxTotal,
           grossTotal: input.grossTotal,
           paymentHints: input.paymentHints,
-          lines: input.lines.map((line) => ({ description: line.description, accountId: line.accountId, net: line.net, tax: line.tax, rateBp: null, taxCodeKey: line.taxCodeKey })),
+          lines: input.lines.map((line) => ({ description: line.description, accountId: line.accountId, net: line.net, tax: line.tax, rateBp: null, taxCodeKey: line.taxCodeKey, importedAsset: line.importedAsset })),
           frozen: false,
           ...(file !== undefined && { file }),
         });

@@ -116,7 +116,7 @@ describe('the candidates of an open year', () => {
       payments: [{ date: '2026-03-10', amount: 12000, transactionId: '301', checkAccountId: '201' }],
     });
     expect(paid?.fileName).toBe('voucher-7002.pdf');
-    expect(paid?.candidateLines).toEqual([{ description: 'Bürobedarf Marke Foo', accountingTypeId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', net: 10000, tax: 2000, rateBp: 2000 }]);
+    expect(paid?.candidateLines).toEqual([{ description: 'Bürobedarf Marke Foo', accountingTypeId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', net: 10000, tax: 2000, rateBp: 2000, asset: false }]);
     expect(plan.openCandidates.find((c) => c.sourceId === '7006')).toMatchObject({ taxSetId: '55', payments: [], hold: null });
     expect(plan.openCandidates.find((c) => c.sourceId === '7015')?.fileName).toBeNull();
     // a document dated before the boundary and unpaid belongs to the first open year

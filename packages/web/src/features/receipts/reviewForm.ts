@@ -41,6 +41,8 @@ export interface LineForm {
   readonly taxTyped: boolean;
   /** Null: an ordinary expense line. */
   readonly asset: AssetForm | null;
+  /** The old system marked the position as an asset (an import): only a hint beside the switch, not sent. */
+  readonly importedAsset: boolean;
 }
 
 export interface HeaderForm {
@@ -71,7 +73,7 @@ let counter = 0;
 export const newKey = (): string => `line-${(counter += 1)}`;
 
 export function emptyLine(overrides: Partial<LineForm> = {}): LineForm {
-  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, ...overrides };
+  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, importedAsset: false, ...overrides };
 }
 
 /** Number formatting for the texts the form shows back (the locale's way of writing an amount). */
@@ -94,6 +96,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       mode: 'gross',
       tax: format.amount(line.tax),
       taxTyped: true,
+      importedAsset: line.importedAsset === true,
       asset:
         line.asset === null
           ? null

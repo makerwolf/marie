@@ -597,8 +597,9 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     }
     const lines = candidate.candidateLines.map((line) => {
       const target = mapping.targets.get(combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp));
-      if (target === undefined) throw new Error('A combination of a plannable voucher has no target: the mapping was not checked against this plan.');
-      return { description: line.description, categoryKey: target.category, taxCodeKey: target.taxCodeKey, net: line.net, tax: line.tax, rateBp: line.rateBp };
+      // an asset line needs no category: without a target it comes in empty and the person capitalises it
+      if (target === undefined && !line.asset) throw new Error('A combination of a plannable voucher has no target: the mapping was not checked against this plan.');
+      return { description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) };
     });
     const { planYear, relatesTo, fileName, fileProblem, truncated, payments } = candidate;
     const header: ReceiptHeader = {
@@ -617,12 +618,12 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, byDecision: false, ...(before && { rateFromSource: true }) });
+    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(before && { rateFromSource: true }) });
     if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
     if (candidate.recurring) problems.add('voucher_recurring', 'voucher');
-    problems.add('position_asset', 'position', candidate.assetPositions);
+    problems.add('position_asset_open_year', 'position', candidate.assetPositions);
   }
 
   const openYearPlans: OpenYearPlan[] = [...years.entries()]
@@ -648,7 +649,7 @@ export function canBePlannedByDecision(plan: ImportPlan, candidate: OpenCandidat
   if (!plan.accountMapping) return false;
   if (!insideYears(plan, country).has(candidate.planYear) || !answers(country, candidate.issueDate, candidate.issueDate)) return false;
   return candidate.candidateLines.every(
-    (line) => plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)] !== undefined,
+    (line) => line.asset || plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)] !== undefined,
   );
 }
 

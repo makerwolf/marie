@@ -205,8 +205,9 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
     for (const line of receipt.lines) {
       row.net += line.net;
       row.tax += line.tax;
-      const key = `${receipt.planYear}|${line.categoryKey}|${line.taxCodeKey}`;
-      const code = openCodes.get(key) ?? { year: receipt.planYear, categoryKey: line.categoryKey, taxCodeKey: line.taxCodeKey, sums: empty() };
+      const [categoryKey, taxCodeKey] = [line.categoryKey ?? '(none)', line.taxCodeKey ?? '(none)'];
+      const key = `${receipt.planYear}|${categoryKey}|${taxCodeKey}`;
+      const code = openCodes.get(key) ?? { year: receipt.planYear, categoryKey, taxCodeKey, sums: empty() };
       openCodes.set(key, code);
       code.sums.net += line.net;
       code.sums.tax += line.tax;

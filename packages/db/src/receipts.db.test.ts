@@ -20,7 +20,7 @@ import { MIGRATIONS_DIRECTORY, migrate } from './migrate.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'audit:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'import:write', 'files:read', 'audit:read']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 
 type Org = { id: string; user: string };
@@ -216,6 +216,32 @@ describe.skipIf(!databaseTestsEnabled)('receipts and files on PostgreSQL with th
       await run(orgs.main, 'journal.post', { id: again['entry'].id });
       expect((await status(receiptId)).status).toBe('booked');
       expect((await run(orgs.main, 'receipt.get', { id: receiptId }))['entries']).toHaveLength(3);
+    });
+  });
+
+  describe('a receipt of an open year with a position marked as an asset in the old system', () => {
+    it('keeps the hint on the line, stays in review without a category, and keeps the hint when the lines are saved again', async () => {
+      const org = orgs.main;
+      const office = await accountId(org, 'AT:ea.office_supplies');
+      const made = await run(org, 'receipt.import_open', {
+        sourceSystem: 'sevdesk', sourceKind: 'voucher', sourceId: 'asset-1', kind: 'invoice', supplierName: 'Kamera GmbH', supplierVatId: null, documentNumber: 'A-1', issueDate: '2026-03-02', dueDate: null,
+        currency: 'EUR', netTotal: 150_00, taxTotal: 30_00, grossTotal: 180_00, paymentHints: {}, relatesTo: '2026-03-02', leaveInReview: true,
+        lines: [
+          { description: 'Camera', accountId: null, taxCodeKey: null, net: 100_00, tax: 20_00, importedAsset: true },
+          { description: 'Paper', accountId: office, taxCodeKey: STD, net: 50_00, tax: 10_00 },
+        ],
+      });
+      expect(made).toMatchObject({ created: true, status: 'needs_review' });
+      const flags = async () => (await rows(`SELECT imported_asset FROM receipt_line WHERE receipt_id = $1 ORDER BY position`, [made['id']])).map((row) => row.imported_asset);
+      expect(await flags()).toEqual([true, false]);
+      const detail = await run(org, 'receipt.get', { id: made['id'] });
+      expect(detail['lines'].map((line: any) => [line.accountId, line.importedAsset, line.asset])).toEqual([[null, true, null], [office, false, null]]);
+      // not ready while the line has neither a category nor an asset choice
+      await refused(org, 'receipt.mark_ready', { id: made['id'] });
+      // the person saves the lines again (as the screen does): the hint stays with its position
+      const lines = detail['lines'].map((line: any) => ({ description: line.description, accountId: line.accountId ?? office, taxCodeKey: line.taxCodeKey ?? STD, net: line.net, tax: line.tax }));
+      await run(org, 'receipt.update', { id: made['id'], lines });
+      expect(await flags()).toEqual([true, false]);
     });
   });
 

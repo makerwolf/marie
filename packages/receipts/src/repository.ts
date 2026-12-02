@@ -56,6 +56,8 @@ export interface ReceiptLineRecord {
   readonly rateBpSnapshot: number | null;
   /** Set: the cost of the line is capitalised as an asset when the receipt is booked (ADR-0028) instead of going to its category. */
   readonly asset: AssetChoice | null;
+  /** The old system marked the position as an asset (an import): a hint only, nothing is capitalised by it. */
+  readonly importedAsset: boolean;
 }
 
 /** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
@@ -192,7 +194,7 @@ export interface NewImportedReceiptLine {
   readonly rateBp: number | null;
   /** Only for an ordinary receipt (`frozen: false`): the tax code of the line. */
   readonly taxCodeKey?: string | null | undefined;
-  /** The old system marked the position as an asset (ADR-0028 slice 4: kept for the proposals of taken-over assets). A frozen receipt only. */
+  /** The old system marked the position as an asset (ADR-0028 slice 4: kept for the proposals of taken-over assets). A frozen receipt, or an ordinary imported one (`receipt.import_open`: the person sees the hint). */
   readonly importedAsset?: boolean | undefined;
 }
 
