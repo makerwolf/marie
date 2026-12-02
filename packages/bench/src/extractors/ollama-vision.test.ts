@@ -1,15 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadDataset } from '../../dataset.js';
-import { runBenchmark } from '../../run.js';
-import { createExtractor } from '../index.js';
-import { OllamaRefusal } from './client.js';
-import { createOllamaVision } from './index.js';
-import { startMockOllama, type MockOllama } from './mock-ollama.js';
-import { EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA } from './spec.js';
+import { loadDataset } from '../dataset.js';
+import { runBenchmark } from '../run.js';
+import { createExtractor } from './index.js';
+import { createOllamaVision, EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, OllamaRefusal } from '@marie/extraction';
+import { startMockOllama, type MockOllama } from '@marie/extraction/testing';
 
-const SYNTHETIC = join(import.meta.dirname, '..', '..', '..', 'fixtures', 'synthetic');
+const SYNTHETIC = join(import.meta.dirname, '..', '..', 'fixtures', 'synthetic');
 const TILL = join(SYNTHETIC, 'documents', 'till-1.pdf');
 
 /** What a good model reads from till-1.pdf. */

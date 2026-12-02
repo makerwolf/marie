@@ -1,6 +1,6 @@
 import type { Dataset } from '../dataset.js';
 import type { Extractor } from '../extractor.js';
-import { createOllamaVision, type OllamaVisionOptions } from './ollama-vision/index.js';
+import { createOllamaVision, type OllamaVisionOptions } from '@marie/extraction';
 import { createOracle } from './oracle.js';
 import { createPdfTextBaseline } from './pdf-text-baseline.js';
 

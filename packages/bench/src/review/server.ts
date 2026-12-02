@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { loadDataset, mimeTypeOf, SPLITS, type Dataset, type DatasetDocument, type Split } from '../dataset.js';
 import type { TruthFile } from '../schema.js';
 import { assertOutputIgnored } from '../sevdesk/guard.js';
-import { pdfPageCount, renderPdfPage } from '../extractors/ollama-vision/render.js';
+import { pdfPageCount, renderPdfPage } from '@marie/extraction';
 import { AmountsInputSchema, buildTruth, consistencyHints, FormInputSchema, storedAmounts, toFormInput, type FieldErrors } from './form.js';
 import { renderPage } from './page.js';
 import { buildQueue, readFlaggedIds, type QueueKind } from './queue.js';
