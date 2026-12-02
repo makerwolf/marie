@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "a6026abc5d866a27";
+export const GENERATED_COMMANDS_VERSION = "3b0dba0fafe9536a";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7696,6 +7696,12 @@ export interface CommandTypes {
           message: string;
           line?: number;
         }[];
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          jobRunning: boolean;
+        };
       };
       entry: {
         id: string;
@@ -8464,6 +8470,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back. */
@@ -8583,6 +8595,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered). */
@@ -8701,6 +8719,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get. */
@@ -8954,6 +8978,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows. */
