@@ -78,6 +78,7 @@ The ones that affect design or defaults:
 | T5 | Invoice-number gaps |
 | T6 | Complete mapping of categories to E 1a lines and of tax codes to U 30 lines, including the lines for EU services and the recapitulative statement |
 | T7 | Recapitulative statement: periods and deadlines |
+| T8 | A hybrid e-invoice (PDF with embedded XML) whose picture and data disagree: which of them is the invoice under Austrian law. MARIE proposes the values of the XML and shows the picture ([ADR-0029](adr/0029-structured-e-invoices-as-receipts.md)) |
 
 ### By testing (Phase 0 spikes)
 
