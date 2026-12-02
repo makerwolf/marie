@@ -56,3 +56,8 @@ export function disposalPreview(asset: PreviewAsset, date: string, halfYear: { f
   const depreciation = Math.min(amount, remaining);
   return { depreciation, depreciationPosted: false, bookValue: Math.max(0, remaining - depreciation) };
 }
+
+/** Years as shown: a half year with the decimal sign of the language (`2,5` / `2.5`). */
+export function yearsText(years: number, locale: string): string {
+  return String(years).replace('.', locale === 'en' ? '.' : ',');
+}
