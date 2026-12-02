@@ -63,3 +63,10 @@ export function lineWording(line: { readonly label?: string | undefined; readonl
   if (chosen === undefined || chosen === '') return { text: own, unofficial: false };
   return { text: chosen, unofficial: chosen !== own };
 }
+
+/** The period of a carry-over row (`opening.overview`) as the VAT screens name it: the quarter is counted from the first day. */
+export function refOfVatPeriod(period: { readonly kind: 'month' | 'quarter'; readonly from: string }): PeriodRef {
+  const year = Number(period.from.slice(0, 4));
+  const month = Number(period.from.slice(5, 7));
+  return { kind: period.kind, year, number: period.kind === 'month' ? month : Math.floor((month - 1) / 3) + 1 };
+}

@@ -12,7 +12,7 @@ import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from '../bank/bankQueries';
-import { commandPeriod, periodName, type PeriodRef } from '../vat/vatModel';
+import { commandPeriod, periodName, refOfVatPeriod, type PeriodRef } from '../vat/vatModel';
 import styles from './OpeningBalances.module.css';
 
 type Overview = CommandOutput<'opening.overview'>;
@@ -136,13 +136,6 @@ interface VatResult {
 }
 
 const sameRef = (a: PeriodRef, b: PeriodRef): boolean => a.kind === b.kind && a.year === b.year && a.number === b.number;
-
-/** The period of a row as the VAT screens name it: the quarter is counted from the first day. */
-export function refOfVatPeriod(period: VatPeriod['period']): PeriodRef {
-  const year = Number(period.from.slice(0, 4));
-  const month = Number(period.from.slice(5, 7));
-  return { kind: period.kind, year, number: period.kind === 'month' ? month : Math.floor((month - 1) / 3) + 1 };
-}
 
 function vatOutcomeOf(before: number | null, answer: CommandOutput<'opening.set_vat_carry_over'>): VatOutcome {
   if (!answer.changed) return 'unchanged';

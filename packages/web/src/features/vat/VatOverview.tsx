@@ -5,8 +5,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { refOfVatPeriod } from '../settings/OpeningBalancesPage';
-import { VatState, periodName, periodParams, refOf, type PeriodRow } from './vatModel';
+import { VatState, periodName, periodParams, refOf, refOfVatPeriod, type PeriodRow } from './vatModel';
 import styles from './Vat.module.css';
 
 /** The reason a period cannot be computed, in the user's language; the server's own sentence for a code this app has no text for. */
