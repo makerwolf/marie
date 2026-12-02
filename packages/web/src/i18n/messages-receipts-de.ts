@@ -178,6 +178,8 @@ export const receiptsDe = {
   'review.service.hint': 'Nur bei einem Zeitraum.',
   'review.serviceTo.hint': 'Das Ende bestimmt den Steuersatz, falls leer das Belegdatum.',
   'review.dueDate': 'Fällig am',
+  'review.iban': 'IBAN des Lieferanten',
+  'review.paymentReference': 'Zahlungsreferenz',
   'review.actions': 'Aktionen',
   'review.save': 'Speichern',
   'review.saving': 'Wird gespeichert …',

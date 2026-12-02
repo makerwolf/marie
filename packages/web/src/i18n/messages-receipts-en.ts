@@ -174,6 +174,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.service.hint': 'Only for a period.',
   'review.serviceTo.hint': 'Its end decides the tax rate; the issue date if empty.',
   'review.dueDate': 'Due on',
+  'review.iban': 'Supplier IBAN',
+  'review.paymentReference': 'Payment reference',
   'review.actions': 'Actions',
   'review.save': 'Save',
   'review.saving': 'Saving …',
