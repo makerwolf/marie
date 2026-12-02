@@ -97,9 +97,9 @@ export class PgOrganizationRepository implements OrganizationRepository {
   async get(): Promise<OrganizationInfo | undefined> {
     const row = await this.#db
       .selectFrom('organization')
-      .select(['id', 'country', 'base_currency'])
+      .select(['id', 'name', 'country', 'base_currency'])
       .where('id', '=', this.#organizationId)
       .executeTakeFirst();
-    return row === undefined ? undefined : { id: row.id, country: row.country.trim(), baseCurrency: row.base_currency.trim() };
+    return row === undefined ? undefined : { id: row.id, name: row.name, country: row.country.trim(), baseCurrency: row.base_currency.trim() };
   }
 }

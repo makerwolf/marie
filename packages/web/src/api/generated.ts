@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "5121b221d3560cce";
+export const GENERATED_COMMANDS_VERSION = "54ccfd49edde58ad";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -302,6 +302,21 @@ export interface CommandTypes {
         entryId: string | null;
         sequenceNo: number | null;
       }[];
+    };
+  };
+  /** The asset register of a calendar year as a file (ADR-0028 section 5): `pdf` (A4 landscape, title, organization and date of creation, the table, totals, the note that planned depreciation is not posted yet) or `csv` (UTF-8 with a byte order mark, semicolon, decimal comma in German and dot in English, ISO dates, amounts in the base currency with two decimals). The rows and totals are those of asset.list for the year with booked assets only (a draft or void asset is not part of the register). Columns: designation, class, supplier name and address, acquisition and in-service date, cost, useful life, taken over (date and remaining value), value at the start of the year, depreciation of the year (posted or planned), disposal (date, kind, book value), remaining value at the end of the year. Returns the bytes (base64); nothing is stored, every call draws again. Refused with assets_not_supported where the country module has no asset rules, and with pdf_not_available where this server cannot draw PDF. */
+  "asset.register_export": {
+    input: {
+      year: number;
+      format: "pdf" | "csv";
+      locale?: "de" | "en";
+    };
+    output: {
+      fileName: string;
+      mimeType: "application/pdf" | "text/csv";
+      sha256: string;
+      size: number;
+      contentBase64: string;
     };
   };
   /** Take back the taking over of an asset (asset.take_over) while the year of the carry-over date is open: reverses its opening entry and voids the asset (a remaining value of 0 has no entry, the asset is just voided). Refused with asset_not_found, asset_not_taken_over (an asset of a receipt), asset_not_active, asset_has_depreciation (a depreciation entry of it is in force: reverse it first), asset_disposed (it was disposed of: take that back first) and period_closed. The proposal it came from is open again. */
@@ -9187,6 +9202,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "asset.get": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.list": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.post_depreciation": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
+  "asset.register_export": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.remove_taken_over": { scope: "ledger:post", risk: "book", inverse: "asset.take_over" },
   "asset.take_over": { scope: "ledger:post", risk: "book", inverse: "asset.remove_taken_over" },
   "asset.take_over_candidates": { scope: "ledger:read", risk: "read", inverse: null },

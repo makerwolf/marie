@@ -209,6 +209,8 @@ export type LedgerErrorCode =
   | 'period_not_before_carry_over'
   | 'vat_carry_over_overlap'
   | 'assets_not_supported'
+  | 'pdf_not_available'
+  | 'render_failed'
   | 'unknown_asset_class'
   | 'asset_life_too_short'
   | 'asset_on_credit_note'
@@ -347,6 +349,8 @@ export interface OrganizationInfo {
   /** Selects the country module. */
   readonly country: string;
   readonly baseCurrency: string;
+  /** The name of the organization (printed on reports); absent in the in-memory fixtures. */
+  readonly name?: string | undefined;
 }
 
 export interface OrganizationRepository {
