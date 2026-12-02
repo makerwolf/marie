@@ -68,7 +68,7 @@ describe('country module AT: chart template and form lines', () => {
   });
 
   it('only uses E 1a lines of the 2025 guide for cash-basis taxpayers', () => {
-    const known = new Set(['9040', '9050', '9060', '9090', '9100', '9110', '9120', '9130', '9150', '9160', '9170', '9180', '9190', '9200', '9220', '9225', '9230']);
+    const known = new Set(['9040', '9050', '9060', '9090', '9100', '9110', '9120', '9130', '9150', '9160', '9170', '9180', '9190', '9200', '9210', '9220', '9225', '9230']);
     for (const account of austria.chart.template('AT:standard', on)) {
       for (const line of account.reportLines ?? []) expect(known.has(line.lineKey), account.key).toBe(true);
     }

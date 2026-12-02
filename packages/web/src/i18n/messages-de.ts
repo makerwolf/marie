@@ -475,4 +475,13 @@ export const de = {
   'error.domain.depreciation_account_missing': 'Die Kategorie „Abschreibungen (AfA)“ fehlt im Kontenplan. Installieren Sie den Kontenplan neu.',
   'error.domain.depreciation_missing': 'Die Abschreibung dieses Jahres ist nicht für jede Anlage gebucht. Buchen Sie zuerst die Abschreibung und schließen Sie dann das Jahr ab.',
   'error.domain.asset_has_depreciation': 'Für diese Anlage ist Abschreibung gebucht. Stornieren Sie zuerst die Abschreibung, dann den Einkauf.',
+  'error.domain.asset_disposed': 'Dieser Buchungssatz gehört zum Ausscheiden einer Anlage. Nehmen Sie das Ausscheiden zurück, statt ihn zu stornieren.',
+  'error.domain.disposal_kind_not_supported': 'Die Entnahme in das Privatvermögen wird noch nicht unterstützt. Erfassen Sie einen Verkauf oder eine Verschrottung.',
+  'error.domain.asset_not_active': 'Nur eine aktive Anlage kann ausscheiden.',
+  'error.domain.asset_already_disposed': 'Diese Anlage ist bereits ausgeschieden. Nehmen Sie das Ausscheiden zuerst zurück.',
+  'error.domain.asset_not_disposed': 'Diese Anlage ist nicht ausgeschieden.',
+  'error.domain.disposal_before_in_service': 'Das Ausscheiden darf nicht vor der Inbetriebnahme der Anlage liegen.',
+  'error.domain.disposal_proceeds_invalid': 'Eine verschrottete Anlage hat keinen Erlös. Erfassen Sie einen Verkauf.',
+  'error.domain.depreciation_after_disposal': 'Für diese Anlage ist eine Abschreibung nach dem Ausscheidungsdatum gebucht. Stornieren Sie sie zuerst.',
+  'error.domain.disposal_account_missing': 'Die Kategorie für das Ausscheiden einer Anlage fehlt im Kontenplan und konnte nicht angelegt werden. Installieren Sie den Kontenplan erneut.',
 } as const satisfies Record<string, string>;

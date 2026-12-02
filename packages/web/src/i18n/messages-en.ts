@@ -474,4 +474,13 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.depreciation_account_missing': 'The category "Depreciation" is missing from the chart of accounts. Install the chart of accounts again.',
   'error.domain.depreciation_missing': 'The depreciation of this year is not posted for every asset. Post the depreciation first, then close the year.',
   'error.domain.asset_has_depreciation': 'Depreciation of this asset is posted. Reverse the depreciation first, then the purchase.',
+  'error.domain.asset_disposed': 'This entry belongs to the disposal of an asset. Take the disposal back instead of reversing the entry.',
+  'error.domain.disposal_kind_not_supported': 'A withdrawal into private use is not supported yet. Record a sale or a scrapping.',
+  'error.domain.asset_not_active': 'Only an active asset can be disposed of.',
+  'error.domain.asset_already_disposed': 'This asset has already been disposed of. Take the disposal back first.',
+  'error.domain.asset_not_disposed': 'This asset has not been disposed of.',
+  'error.domain.disposal_before_in_service': 'The disposal cannot be dated before the asset was put into service.',
+  'error.domain.disposal_proceeds_invalid': 'A scrapped asset has no proceeds. Record a sale.',
+  'error.domain.depreciation_after_disposal': 'Depreciation of this asset is posted after the disposal date. Reverse it first.',
+  'error.domain.disposal_account_missing': 'The category for the disposal of an asset is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
 };
