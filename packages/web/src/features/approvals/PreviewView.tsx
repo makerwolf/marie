@@ -134,6 +134,14 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
   ];
   if (issue !== undefined && from !== undefined && to !== undefined) rows.push([t('approvals.invoice.dates'), t('invoice.issue.datesValue', { issue: date(issue), service: from === to ? date(from) : `${date(from)} – ${date(to)}`, due: due === undefined ? '–' : date(due) })]);
   if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, 'EUR')]);
+  const kind = str(preview['kind']);
+  if (kind === 'advance' || kind === 'final' || kind === 'regular') rows.splice(1, 0, [t('approvals.invoice.kind'), t(`invoice.kind.${kind}`)]);
+  // A final invoice: the advance invoices it deducts and what is still due, as the server's own plan reports them.
+  const plan = isRecord(preview['advancePlan']) ? preview['advancePlan'] : undefined;
+  const planAdvances = Array.isArray(plan?.['advances']) ? plan['advances'].filter(isRecord) : [];
+  const planDeductions = Array.isArray(plan?.['deductions']) ? plan['deductions'].filter(isRecord) : [];
+  const deducted = kind === 'final' && plan !== undefined ? num(plan['deductedAmount']) : undefined;
+  const amountDue = kind === 'final' && plan !== undefined ? num(plan['amountDue']) : undefined;
   const documentId = str(preview['documentId']);
   // The warnings the agent listed in `acknowledgedWarnings`, in the words the check gave them (by id), else the code itself.
   const acknowledgedIds = Array.isArray(acknowledged) ? acknowledged.filter((value): value is string => typeof value === 'string') : [];
@@ -146,6 +154,32 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
     <div className="stack-sm" data-testid="invoice-issue-preview">
       <p>{t('approvals.invoice.issue.lead')}</p>
       <Facts rows={rows} />
+      {kind === 'final' && plan !== undefined && (
+        <div className="stack-sm" data-testid="invoice-issue-deductions">
+          <h4 className={styles['subhead']}>{t('approvals.invoice.deductions')}</h4>
+          {planAdvances.length === 0 ? (
+            <p className="muted">{t('approvals.invoice.deductions.none')}</p>
+          ) : (
+            <ul className={styles['plain']}>
+              {planAdvances.map((advance, index) => {
+                const advanceId = str(advance['id']);
+                const taken = planDeductions.filter((row) => row['advanceInvoiceId'] === advanceId).reduce((sum, row) => sum + (num(row['gross']) ?? 0), 0);
+                return (
+                  <li key={advanceId ?? index}>
+                    {t('approvals.invoice.deductions.row', { number: str(advance['number']) ?? '–', amount: money(taken, 'EUR') })}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <Facts
+            rows={[
+              ...(deducted === undefined ? [] : [[t('invoice.final.deduct.deducted'), money(deducted, 'EUR')] as const]),
+              ...(amountDue === undefined ? [] : [[t('invoice.final.deduct.due'), money(amountDue, 'EUR')] as const]),
+            ]}
+          />
+        </div>
+      )}
       {notes.length > 0 && (
         <div className="stack-sm">
           <h4 className={styles['subhead']}>{t('approvals.invoice.notes')}</h4>
