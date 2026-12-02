@@ -7,11 +7,13 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import type { AdvanceCandidate, AdvancePlan } from './model';
 import styles from './Invoices.module.css';
 
-/** The plain-words sentence for a problem of the deduction plan; the server's own (English) message follows as detail. */
-export function planProblemText(problem: AdvancePlan['problems'][number], t: Translator['t']): { text: string; detail: string | undefined } {
-  const key = `invoice.final.problem.${problem.code}`;
-  const known = ['deduction_rate_not_in_lines', 'deduction_exceeds_lines', 'advance_has_draft_payment', 'final_needs_advance_invoice'].includes(problem.code);
-  return known ? { text: t(key as 'invoice.final.problem.other'), detail: problem.message } : { text: t('invoice.final.problem.other'), detail: problem.message };
+const PLAN_PROBLEM_CODES = ['deduction_rate_not_in_lines', 'deduction_exceeds_lines', 'advance_has_draft_payment', 'final_needs_advance_invoice'];
+
+/** The plain-words sentence for a problem of the deduction plan (by its code, with the advance invoice and rate it names); the server's own (English) message follows as detail. An unknown code shows the English text. */
+export function planProblemText(problem: AdvancePlan['problems'][number], i18n: Pick<Translator, 't' | 'percentBp'>): { text: string; detail: string | undefined } {
+  if (!PLAN_PROBLEM_CODES.includes(problem.code)) return { text: problem.message, detail: undefined };
+  const values = { number: problem.params.advanceNumber ?? '–', rate: problem.params.rateBp === undefined ? '–' : i18n.percentBp(problem.params.rateBp) };
+  return { text: i18n.t(`invoice.final.problem.${problem.code}` as 'invoice.final.problem.other', values), detail: problem.message };
 }
 
 /**
@@ -19,7 +21,8 @@ export function planProblemText(problem: AdvancePlan['problems'][number], t: Tra
  * read, never added up here. Used in the editor (below the choice) and by the issue dialog.
  */
 export function DeductionBlock({ plan, grossTotal, currency, stale, selectedCount }: { plan: AdvancePlan | null | undefined; grossTotal: number; currency: string; stale: boolean; selectedCount: number }) {
-  const { t, money, percentBp } = useI18n();
+  const i18n = useI18n();
+  const { t, money, percentBp } = i18n;
   const titleId = useId();
   const numberOf = (id: string): string => plan?.advances.find((advance) => advance.id === id)?.number ?? '–';
   return (
@@ -65,7 +68,7 @@ export function DeductionBlock({ plan, grossTotal, currency, stale, selectedCoun
         <Alert kind="warn" live={false} title={t('invoice.final.problems.title')}>
           <ul className="stack-sm" data-testid="plan-problems">
             {plan.problems.map((problem, index) => {
-              const { text, detail } = planProblemText(problem, t);
+              const { text, detail } = planProblemText(problem, i18n);
               return (
                 <li key={`${problem.code}-${index}`}>
                   <span>{text}</span>

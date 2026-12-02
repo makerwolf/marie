@@ -43,6 +43,23 @@ describe('ExtractionNote', () => {
     expect(list.queryByText('raw one')).not.toBeInTheDocument();
   });
 
+  it('shows BT-24 for CII and UBL, not for ebInterface (its version is in the format name)', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={run} />);
+    expect(screen.getByTestId('extraction-specification')).toHaveTextContent('Profil laut Datei (BT-24): urn:cen.eu:en16931:2017');
+    unmount();
+    renderIn(<ExtractionNote extraction={{ ...run, syntax: 'ebinterface', specification: '6p1' }} />);
+    expect(screen.queryByTestId('extraction-specification')).not.toBeInTheDocument();
+  });
+
+  it('says in both languages that the buyer VAT id differs', () => {
+    const problems = [{ code: 'buyer_not_organization', message: 'raw' }];
+    const { unmount } = renderIn(<ExtractionNote extraction={{ ...run, problems }} />);
+    expect(screen.getByText(/UID des Empfängers in der Datei weicht/u)).toBeInTheDocument();
+    unmount();
+    renderIn(<ExtractionNote extraction={{ ...run, problems }} />, { locale: 'en' });
+    expect(screen.getByText(/buyer VAT id in the file differs/u)).toBeInTheDocument();
+  });
+
   it('speaks English', () => {
     renderIn(<ExtractionNote extraction={{ ...run, syntax: 'ubl', problems: [{ code: 'gross_differs', message: 'x' }] }} />, { locale: 'en' });
     expect(screen.getByText('Read from the e-invoice')).toBeInTheDocument();

@@ -183,17 +183,19 @@ describe('the final invoice in the draft editor', () => {
       editorRoutes(
         FINAL(),
         { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [CANDIDATE()] }) },
-        PLAN({ deductions: [], deductedAmount: 0, amountDue: 19_440, problems: [{ code: 'deduction_rate_not_in_lines', message: 'Advance invoice 2026-0001: taxed at 10 %, no line has that rate.' }] }),
+        PLAN({ deductions: [], deductedAmount: 0, amountDue: 19_440, problems: [{ code: 'deduction_rate_not_in_lines', message: 'Advance invoice 2026-0001: taxed at 10 %, no line has that rate.', params: { advanceNumber: '2026-0001', rateBp: 1000 } }, { code: 'future_code', message: 'A problem this screen does not know.', params: {} }] }),
       ),
     );
     renderApp('/invoices/inv-1');
     const problems = await screen.findByTestId('plan-problems');
+    expect(problems).toHaveTextContent('Auf der Anzahlungsrechnung 2026-0001 wurde mit 10 % Steuer abgerechnet');
     expect(problems).toHaveTextContent('Eine Änderung des Steuersatzes zwischen Anzahlung und Leistung kann MARIE nicht abrechnen.');
+    expect(problems).toHaveTextContent('A problem this screen does not know.');
     expect(problems).toHaveTextContent('Meldung des Servers (englisch): Advance invoice 2026-0001: taxed at 10 %');
   });
 
   it('asks for a customer first, and says when the customer has no advance invoice', async () => {
-    mockApi(editorRoutes(FINAL({ advanceInvoiceIds: [] }), { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [] }) }, PLAN({ advances: [], deductions: [], deductedAmount: 0, amountDue: 19_440, problems: [{ code: 'final_needs_advance_invoice', message: 'x' }] })));
+    mockApi(editorRoutes(FINAL({ advanceInvoiceIds: [] }), { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [] }) }, PLAN({ advances: [], deductions: [], deductedAmount: 0, amountDue: 19_440, problems: [{ code: 'final_needs_advance_invoice', message: 'x', params: {} }] })));
     renderApp('/invoices/inv-1');
     expect(await screen.findByTestId('advance-none')).toHaveTextContent('Dieser Kunde hat keine Anzahlungsrechnung');
     expect(screen.getByText('Wählen Sie mindestens eine Anzahlungsrechnung.')).toBeInTheDocument();

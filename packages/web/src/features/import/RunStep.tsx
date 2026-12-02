@@ -23,6 +23,8 @@ function BlockerText({ blocker }: { blocker: Blocker }) {
       return <>{t('import.run.blocker.undecided', { count: blocker.count })}</>;
     case 'blocking':
       return <>{t('import.run.blocker.blocking')}</>;
+    case 'taxYears':
+      return <>{t('import.run.blocker.taxYears', { years: blocker.years.join(', ') })}</>;
     case 'running':
       return <>{t('import.run.blocker.running')}</>;
   }

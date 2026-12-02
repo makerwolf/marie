@@ -18,6 +18,7 @@ const PROBLEM_KEYS = {
   breakdown_differs_from_totals: 'extraction.problem.breakdown_differs_from_totals',
   gross_differs: 'extraction.problem.gross_differs',
   lines_not_taken: 'extraction.problem.lines_not_taken',
+  buyer_not_organization: 'extraction.problem.buyer_not_organization',
   nothing_found: 'extraction.problem.nothing_found',
   not_applied: 'extraction.problem.not_applied',
   provider_unreachable: 'extraction.problem.provider_unreachable',
@@ -79,6 +80,9 @@ export function ExtractionNote({
   return (
     <Alert kind="info" title={t('extraction.title')} live={false}>
       <span data-testid="extraction-from">{t(extraction.container === 'pdf' ? 'extraction.from.pdf' : 'extraction.from.xml', { syntax })}</span>
+      {extraction.syntax !== 'ebinterface' && extraction.specification !== null && (
+        <span data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</span>
+      )}
       <ProblemList problems={extraction.problems} />
     </Alert>
   );

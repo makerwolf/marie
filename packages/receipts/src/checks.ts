@@ -5,6 +5,7 @@
  * anything, like the warnings of the posting policy: a person decides.
  */
 import type { ReceiptDetail } from './repository.js';
+import { BUYER_NOT_ORGANIZATION } from './structured.js';
 
 export interface ReceiptCheck {
   readonly code: string;
@@ -61,6 +62,11 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   if (receipt.documentNumber === null && receipt.kind !== 'till_receipt') warning('missing_document_number', 'The document number is missing.');
   if (receipt.dueDate !== null && receipt.issueDate !== null && receipt.dueDate < receipt.issueDate) {
     warning('due_before_issue', 'The due date is before the issue date.');
+  }
+
+  // Found when the e-invoice was read (the own VAT id was known then); the person confirms that the document is meant for this organization.
+  if (receipt.extraction?.method === 'structured' && receipt.extraction.problems.some((problem) => problem.code === BUYER_NOT_ORGANIZATION)) {
+    warning('buyer_not_organization', 'The e-invoice names another buyer VAT id than this organization has. Check that the document is meant for you.');
   }
 
   const tolerance = Math.max(receipt.lines.length, 1) * TOLERANCE_PER_LINE;

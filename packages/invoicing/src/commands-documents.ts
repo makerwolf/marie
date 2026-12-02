@@ -125,7 +125,23 @@ const advancePlanOutput = z.object({
   deductedAmount: z.int(),
   amountDue: z.int(),
   /** What stops the issue, with the error code `invoice.issue` would give. */
-  problems: z.array(z.object({ code: z.string(), message: z.string() })),
+  problems: z.array(
+    z.object({
+      code: z.string(),
+      /** English text, for agents. */
+      message: z.string(),
+      /** What the text is about, so a screen can word it in its own language: the advance invoice, the rate in basis points, amounts in minor units. */
+      params: z.object({
+        advanceInvoiceId: id.optional(),
+        advanceNumber: z.string().nullable().optional(),
+        rateBp: z.int().optional(),
+        net: z.int().optional(),
+        tax: z.int().optional(),
+        netLeft: z.int().optional(),
+        taxLeft: z.int().optional(),
+      }),
+    }),
+  ),
 });
 
 function advancePlanOf(plan: AdvancePlan): z.output<typeof advancePlanOutput> {

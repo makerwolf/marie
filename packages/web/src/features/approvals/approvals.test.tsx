@@ -129,6 +129,34 @@ describe('the approvals screen', () => {
     expect(within(sections[1] as HTMLElement).getByText('Der Agent hat keine Warnung bestätigt.')).toBeInTheDocument();
   });
 
+  it('shows the kind of an invoice waiting for approval and, for a final invoice, the advance invoices it deducts', async () => {
+    const would = {
+      documentId: 'inv-9', numberToBe: '2026-0009', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: null, language: 'de-AT', canIssue: true, requiredNotes: [], issues: [],
+      recipient: { name: 'Muster GmbH', addressLines: [], vatId: null }, totals: { gross: 24_000 },
+    };
+    const plan = {
+      advances: [{ id: 'adv-1', number: '2026-0003' }],
+      deductions: [{ advanceInvoiceId: 'adv-1', rateBp: 2000, net: 10_000, tax: 2000, gross: 12_000 }],
+      deductedAmount: 12_000,
+      amountDue: 12_000,
+      problems: [],
+    };
+    mockApi(
+      routes(() => [
+        pending('p-9', 'invoice.issue', { id: 'inv-9' }, { wouldIssue: { ...would, kind: 'final', advancePlan: plan } }),
+        pending('p-10', 'invoice.issue', { id: 'inv-10' }, { wouldIssue: { ...would, kind: 'advance' } }),
+      ]),
+    );
+    renderApp('/approvals');
+    const previews = await screen.findAllByTestId('invoice-issue-preview');
+    expect(within(previews[0] as HTMLElement).getByText('Schlussrechnung')).toBeInTheDocument();
+    const deductions = within(previews[0] as HTMLElement).getByTestId('invoice-issue-deductions');
+    expect(deductions).toHaveTextContent('Anzahlungsrechnung 2026-0003: 120,00');
+    expect(deductions).toHaveTextContent('Noch zu zahlen');
+    expect(within(previews[1] as HTMLElement).getByText('Anzahlungsrechnung')).toBeInTheDocument();
+    expect(within(previews[1] as HTMLElement).queryByTestId('invoice-issue-deductions')).toBeNull();
+  });
+
   it('names a command it has no title for by its name instead of hiding it', () => {
     const { t, has } = createTranslator('de-AT');
     expect(commandTitle({ t, has }, 'journal.post')).toBe('Buchung festschreiben');

@@ -23,6 +23,7 @@ import { beginOpenInvoices } from './runner-invoices.js';
 import { applySettlements } from './runner-settlements.js';
 import type { AppliedBank, AppliedSummary } from './report.js';
 import type { OpenYearCountry } from './account-mapping.js';
+import { TAX_PROFILE_MISSING, taxProfileGapMessage, taxProfileGapsOf, type TaxProfileSpan } from './tax-profile-coverage.js';
 
 export interface RunnerPorts {
   /** Runs one command as the importing user. */
@@ -45,8 +46,11 @@ export interface RunnerOptions {
 }
 
 export class RunnerError extends Error {
-  constructor(message: string) {
+  /** A stable code for a refusal that has one (`import_tax_profile_missing`); undefined otherwise. */
+  readonly code: string | undefined;
+  constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
     this.name = 'RunnerError';
   }
 }
@@ -74,6 +78,13 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     if (result.status === 'rejected') throw new Refused(result.code ?? result.reason);
     throw new RunnerError(`${name} was held for confirmation; the import must run as a person.`);
   };
+
+  // before the first write: every year the run books into needs a tax profile, or the bookings fail one by one
+  if (taxProfileGapsOf(plan, []).length > 0) {
+    const { periods } = (await call('tax_profile.list', {})) as { periods: TaxProfileSpan[] };
+    const missing = taxProfileGapsOf(plan, periods);
+    if (missing.length > 0) throw new RunnerError(taxProfileGapMessage(missing, periods), TAX_PROFILE_MISSING);
+  }
 
   const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover, closedThroughYear: plan.closedThroughYear, ...(options.manifestSha256 !== undefined && { manifestSha256: options.manifestSha256 }) });
   const runId = run['id'] as string;

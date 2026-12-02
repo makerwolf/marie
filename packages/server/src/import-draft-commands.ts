@@ -23,6 +23,9 @@ import {
   invoiceMappingRowProblems,
   taxCodeFits,
   taxCodesFor,
+  taxProfileGapMessage,
+  taxProfileGapsOf,
+  TAX_PROFILE_MISSING,
   undecidedExceptions,
   applyDecisions,
   combinationKey,
@@ -33,7 +36,7 @@ import {
   type PlanException,
   type ProblemCount,
 } from '@marie/import-sevdesk';
-import { IMPORT_DRAFT_STORE, IMPORT_STORE, type ImportDraft, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, TAX_PROFILE_STORE, type ImportDraft, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { z } from 'zod';
 import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
@@ -87,6 +90,7 @@ const reportSchema = z.object({
   rowsRead: z.record(z.string(), z.int()),
   missingResources: z.array(z.string()),
   blockingResources: z.array(z.string()),
+  blockingTaxYears: z.array(z.int()),
   /** The counts of what would be imported, as the report of the command line has them (accounts, receipts, entries, years, bank, open years ...). */
   planned: z.record(z.string(), z.unknown()),
   problems: z.array(z.object({ reason: z.string(), kind: z.string(), count: z.int() })),
@@ -605,9 +609,10 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         const extra: ProblemCount[] = [];
         if (built.seal.state === 'missing') extra.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
         if (built.mappings.bank.state !== 'ok') extra.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
-        const report = buildReport(built.plan, 'dry_run', undefined, extra);
+        const periods = await context.tx.get(TAX_PROFILE_STORE).list();
+        const report = buildReport(built.plan, 'dry_run', undefined, extra, taxProfileGapsOf(built.plan, periods));
         return {
-          report: { ...report, missingResources: [...report.missingResources], blockingResources: [...report.blockingResources], rowsRead: { ...report.rowsRead }, planned: { ...report.planned }, problems: report.problems.map((problem) => ({ ...problem })) },
+          report: { ...report, missingResources: [...report.missingResources], blockingResources: [...report.blockingResources], blockingTaxYears: [...report.blockingTaxYears], rowsRead: { ...report.rowsRead }, planned: { ...report.planned }, problems: report.problems.map((problem) => ({ ...problem })) },
           seal: built.seal.state,
           mappings: plainMappings(built.mappings),
           undecided: undecidedOf(built.plan),
@@ -724,6 +729,9 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         if (built.plan.blockingResources.length > 0) {
           throw new ImportDraftError('import_run_blocking_resources', `Essential resources of the export are missing (${built.plan.blockingResources.join(', ')}).`);
         }
+        const periods = await context.tx.get(TAX_PROFILE_STORE).list();
+        const uncovered = taxProfileGapsOf(built.plan, periods);
+        if (uncovered.length > 0) throw new ImportDraftError(TAX_PROFILE_MISSING, taxProfileGapMessage(uncovered, periods));
         const undecided = undecidedOf(built.plan);
         if (undecided > 0) throw new ImportDraftError('import_run_undecided', `${undecided} document(s) that fall out of the import are not decided yet.`);
         if (input.confirmClosedThroughYear !== draft.closedThroughYear) {

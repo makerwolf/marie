@@ -141,10 +141,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   for several invoices.
 - Advance and final invoices (ADR-0023): the editor does not explain a
   refused expected supply date beyond the module's knowledge (from January
-  2027 this hits every advance invoice for a later supply); structured
-  problems in `advancePlan` (number, rate) so the screen can speak German;
-  taking back a saved expected period; kind and deductions on the approvals
-  page; the cancellation document of a final invoice.
+  2027 this hits every advance invoice for a later supply); taking back a
+  saved expected period; the cancellation document of a final invoice; the
+  approvals preview shows amounts in Euro always (`wouldIssue` carries no
+  currency).
 - An existing organization gets new template defaults only when
   `chart.install_country_template` runs again; nothing runs it by itself.
 - Receipt review: the part amount for receipts (a receipt is booked whole).
@@ -175,9 +175,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   settlement with a part payment, with a fee without a document, with
   payment links on several days or with a revenue voucher (revenue vouchers
   of open years are not imported).
-- sevdesk import: the run does not check before writing that a tax profile covers every open year: bookings
-  fail one by one with `no_tax_profile`, and `tax_profile.set` cannot start a
-  period before an existing one.
+- sevdesk import, tax profile check before the first write (2026-12-02,
+  `import_tax_profile_missing`): a year counts as covered only when
+  profiles cover all of it, so an organization whose profile starts in the
+  middle of its first year is refused although no payment lies before (the
+  plan has no payment dates per year); years come from paid receipts and
+  invoices only, not from settlements; the command-line dry run reports it
+  only with a database; `tax_profile.set` cannot start a period before an
+  existing one, so a profile that starts too late cannot be repaired.
 - Import draft, country of contacts: every address of the old system
   carries a country reference id, only the table behind it is missing
   (`contact_country_unresolved`). Let the person map each id that occurs
@@ -255,7 +260,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Structured e-invoices (ADR-0029, slice 1, docs/spikes/0036): a plain XML
   invoice has no readable view (a command with `files:read`, logged, over
-  the stored result); no check that the buyer is the own organization; no
+  the stored result); the buyer check (`buyer_not_organization`, by VAT id
+  at capture) has no "confirmed" state, shows in the note of the review
+  page only and never reaches a receipt captured before 2026-12-02 or
+  while the organization had no VAT id; no
   suggestion for category and tax code; no reading again for a receipt
   captured earlier and none in the sevdesk import; a credit note whose file
   carries negative amounts keeps them (the check `credit_note_negative`
@@ -263,7 +271,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   MARIE's own writer, not against the D16B schema; a UBL credit note is
   covered by an own fixture only; ebInterface 4.x has no VAT category and
   no ebInterface file has a net total of its own (the breakdown check is
-  empty there); the note on the review page does not show BT-24; never
+  empty there); never
   tried with a real supplier's e-invoice.
 
 - Model extraction (ADR-0030, docs/spikes/0037): run over 22 real
@@ -278,8 +286,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `receipt.store_extraction` is listed for agents and refused in its
   handler (no restriction of a command to a channel in the core); the
   commands that change a receipt answer without `extractionState`; a run
-  that ends over unsaved text does not refill the form; no field for IBAN
-  and payment reference on the review page; no test through the HTTP
+  that ends over unsaved text does not refill the form; no test through the HTTP
   server with the job; the numbers of spike 0009 were not measured again
   after the move to pdfjs 6.
 
@@ -299,6 +306,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Agent names in the invoice history come from the newest grant of the
   client in the organization: a renamed client shows its new name on old
   entries, a client without grants none.
+- `packages/db/src/journal.db.test.ts` "assigns a gapless sequence_no
+  under 20 concurrent postings" hit its 5 s limit once in a full
+  `pnpm test:db` at a load average of 10 (2026-12-02) and passed three
+  times alone.
 
 ## Waiting for the owner
 

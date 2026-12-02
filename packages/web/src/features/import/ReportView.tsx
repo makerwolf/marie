@@ -42,6 +42,18 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
           </ul>
         </section>
       )}
+      {report.blockingTaxYears.length > 0 && (
+        <section className="stack-sm" aria-labelledby="import-tax-years">
+          <h3 id="import-tax-years" className="h4">
+            {t('import.report.taxYears.blocking')}
+          </h3>
+          <ul className={styles['list']}>
+            {report.blockingTaxYears.map((year) => (
+              <li key={year}>{year}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {report.missingResources.length > 0 && (
         <section className="stack-sm" aria-labelledby="import-missing">
           <h3 id="import-missing" className="h4">

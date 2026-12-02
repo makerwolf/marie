@@ -54,6 +54,9 @@ export interface HeaderForm {
   readonly serviceFrom: string;
   readonly serviceTo: string;
   readonly dueDate: string;
+  /** The supplier's IBAN and the payment reference: the payment hints of the receipt. */
+  readonly iban: string;
+  readonly paymentReference: string;
 }
 
 export interface OverrideForm {
@@ -125,6 +128,8 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       serviceFrom: isoToInput(receipt.serviceDateFrom),
       serviceTo: isoToInput(receipt.serviceDateTo),
       dueDate: isoToInput(receipt.dueDate),
+      iban: receipt.paymentHints.iban ?? '',
+      paymentReference: receipt.paymentHints.reference ?? '',
     },
     lines: lines.length > 0 ? lines : [emptyLine()],
     override: { open: net !== '' || tax !== '' || gross !== '', net, tax, gross },
@@ -172,6 +177,8 @@ export function toUpdateInput(
     accountName: (id: string) => string | undefined;
     /** The classes of the country module, for the minimum life of a class; without them the server alone checks it. */
     assetClasses?: readonly { key: string; minLifeYears: number | null }[];
+    /** The hints as stored: the other parts of them (paid already, note) are kept when the IBAN or the reference change. */
+    paymentHints?: ReceiptDetail['paymentHints'];
   },
 ): { input: UpdateInput } | { problems: FieldErrors } {
   const problems: FieldErrors = {};
@@ -220,6 +227,11 @@ export function toUpdateInput(
   if (derived !== undefined && Object.keys(derived.overrideErrors).length > 0) problems['override'] = 'amounts.error.override';
   if (Object.keys(problems).length > 0) return { problems };
   const totals = derived?.totals ?? null;
+  const stored = options.paymentHints ?? {};
+  const iban = orNull(form.header.iban);
+  const paymentReference = orNull(form.header.paymentReference);
+  const hintsChanged = (iban ?? undefined) !== stored.iban || (paymentReference ?? undefined) !== stored.reference;
+  const { iban: _iban, reference: _reference, ...otherHints } = stored;
   const input: UpdateInput = {
     id: receiptId,
     kind: form.header.kind,
@@ -235,11 +247,12 @@ export function toUpdateInput(
     taxTotal: lines.length === 0 || totals === null ? null : totals.tax,
     grossTotal: lines.length === 0 || totals === null ? null : totals.gross,
     lines,
+    ...(hintsChanged && { paymentHints: { ...otherHints, ...(iban !== null && { iban }), ...(paymentReference !== null && { reference: paymentReference }) } }),
   };
   return { input };
 }
 
-const PATHS = ['supplierName', 'supplierVatId', 'documentNumber', 'issueDate', 'serviceDateFrom', 'serviceDateTo', 'dueDate', 'currency'] as const;
+const PATHS = ['iban', 'paymentReference', 'supplierName', 'supplierVatId', 'documentNumber', 'issueDate', 'serviceDateFrom', 'serviceDateTo', 'dueDate', 'currency'] as const;
 
 /**
  * Maps the server's rejection of an input to a field of the form: the message of an `invalid_input` starts with the path
@@ -257,7 +270,7 @@ export function fieldOfValidationError(error: ApiError): { field: string; messag
   }
   for (const path of PATHS) {
     if (new RegExp(`(^|[^\\w.])${path}\\b`, 'u').test(text)) {
-      const field = path === 'serviceDateFrom' ? 'serviceFrom' : path === 'serviceDateTo' ? 'serviceTo' : path;
+      const field = path === 'iban' || path === 'paymentReference' ? path : path === 'serviceDateFrom' ? 'serviceFrom' : path === 'serviceDateTo' ? 'serviceTo' : path;
       return { field, message: text };
     }
   }
