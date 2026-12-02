@@ -1,10 +1,13 @@
 import { FileError } from '@marie/files';
 import {
+  EXTRACTION_FIELD_NAMES,
   ReceiptError,
   type ActorRef,
   type FileRecord,
   type ExtractionSummary,
   type NewExtractionRun,
+  type NewModelRun,
+  type ExtractionFieldName,
   type NewFileRecord,
   type NewImportedReceipt,
   type NewReceiptLine,
@@ -327,22 +330,38 @@ export class PgReceiptRepository implements ReceiptRepository {
     }));
     const run = await this.#db
       .selectFrom('extraction_run')
-      .select(['method', 'syntax', 'specification', 'container', 'problems', 'created_at'])
+      .select(['id', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'pipeline_version', 'duration_ms', 'created_at'])
       .where('receipt_id', '=', id)
       .orderBy('id', 'desc')
       .limit(1)
       .executeTakeFirst();
-    const extraction: ExtractionSummary | null =
-      run === undefined
-        ? null
-        : {
-            method: run.method,
-            syntax: run.syntax,
-            specification: run.specification,
-            container: run.container,
-            problems: run.problems as ExtractionSummary['problems'],
-            createdAt: run.created_at.toISOString(),
-          };
+    let extraction: ExtractionSummary | null = null;
+    if (run !== undefined && run.method === 'structured' && run.syntax !== null && run.container !== null) {
+      extraction = {
+        method: 'structured',
+        syntax: run.syntax,
+        specification: run.specification,
+        container: run.container,
+        problems: run.problems as { code: string; message: string }[],
+        createdAt: run.created_at.toISOString(),
+      };
+    } else if (run !== undefined && run.method === 'model' && run.outcome !== null && run.provider !== null && run.model !== null && run.pipeline_version !== null && run.duration_ms !== null) {
+      const fields = await this.#db.selectFrom('extraction_field').select(['name', 'value', 'confidence', 'reasons']).where('run_id', '=', run.id).orderBy('id').execute();
+      extraction = {
+        method: 'model',
+        outcome: run.outcome,
+        provider: run.provider,
+        model: run.model,
+        modelDigest: run.model_digest,
+        pipelineVersion: run.pipeline_version,
+        durationMs: run.duration_ms,
+        problems: run.problems as { code: string; message: string }[],
+        fields: fields
+          .map((field) => ({ name: field.name as ExtractionFieldName, value: field.value, confidence: field.confidence, reasons: field.reasons }))
+          .sort((a, b) => EXTRACTION_FIELD_NAMES.indexOf(a.name) - EXTRACTION_FIELD_NAMES.indexOf(b.name)),
+        createdAt: run.created_at.toISOString(),
+      };
+    }
     return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
@@ -452,6 +471,49 @@ export class PgReceiptRepository implements ReceiptRepository {
       if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
     } catch (error) {
       throw translateReceiptDbError(error);
+    }
+  }
+
+  async lockForUpdate(id: string): Promise<void> {
+    await this.#db.selectFrom('receipt').select('id').where('id', '=', id).forUpdate().execute();
+  }
+
+  async addModelRun(run: NewModelRun): Promise<void> {
+    const inserted = await this.#db
+      .insertInto('extraction_run')
+      .values({
+        organization_id: this.#organizationId,
+        receipt_id: run.receiptId,
+        file_id: run.fileId,
+        method: 'model',
+        syntax: null,
+        specification: null,
+        container: null,
+        result: '{}',
+        problems: JSON.stringify(run.problems),
+        outcome: run.outcome,
+        provider: run.provider,
+        model: run.model,
+        model_digest: run.modelDigest,
+        pipeline_version: run.pipelineVersion,
+        duration_ms: Math.round(run.durationMs),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    if (run.fields.length > 0) {
+      await this.#db
+        .insertInto('extraction_field')
+        .values(
+          run.fields.map((field) => ({
+            organization_id: this.#organizationId,
+            run_id: inserted.id,
+            name: field.name,
+            value: JSON.stringify(field.value),
+            confidence: field.confidence,
+            reasons: [...field.reasons],
+          })),
+        )
+        .execute();
     }
   }
 

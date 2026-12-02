@@ -16,6 +16,7 @@ import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createCommandRegistry } from '../commands.js';
+import type { ExtractionJob } from '../extraction-job.js';
 import { ImportDraftService } from '../import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
 import { ImportRunJob } from '../import-run-job.js';
@@ -69,6 +70,8 @@ export interface WebServerOptions {
   readonly importFetchTesting?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>;
   /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
   readonly fxRateSource?: FxRateSource;
+  /** The job that reads documents with a local model (ADR-0030; `startExtraction`); absent: no provider is on. */
+  readonly extraction?: ExtractionJob;
   readonly auth?: Partial<AuthConfig>;
   readonly agents?: AgentOptions;
   readonly clock?: () => Date;
@@ -110,10 +113,11 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
   const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }) });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor, registry.list().map((command) => command.scope));
+  options.extraction?.attach({ executor, files: options.fileStore });
   // partial directories of a fetch that a dead process left (nothing is fetching yet, so every one of them is dead)
   importFetch?.cleanupPartials().then(
     (removed) => removed > 0 && log(`[import] removed ${removed} partial fetch director${removed === 1 ? 'y' : 'ies'} left by an earlier process`),
@@ -265,6 +269,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     setupToken,
     stop: async () => {
       for (const timer of timers) clearInterval(timer);
+      options.extraction?.stop();
       await mcp.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

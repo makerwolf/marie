@@ -27,7 +27,8 @@ const versionLabel = (specification: string | null): string | undefined => (spec
  */
 export function ExtractionNote({ extraction }: { extraction: Extraction | null }) {
   const { t } = useI18n();
-  if (extraction === null) return null;
+  // A run of a local model (ADR-0030) has a note of its own; until the screens for it exist nothing is shown for it.
+  if (extraction === null || extraction.method !== 'structured') return null;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (

@@ -74,7 +74,12 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
   if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
 
   let verification: Promise<VerifiedModel> | undefined;
-  const verified = (): Promise<VerifiedModel> => (verification ??= verifyLocalModel(client, options.model));
+  // A failed check is not kept: a long-lived server must be able to try again once Ollama is up or the model is installed.
+  const verified = (): Promise<VerifiedModel> =>
+    (verification ??= verifyLocalModel(client, options.model).catch((error: unknown) => {
+      verification = undefined;
+      throw error;
+    }));
   let verifiedModel: VerifiedModel | undefined;
 
   const extractor: OllamaVisionExtractor = {

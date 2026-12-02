@@ -271,18 +271,38 @@ export interface ReceiptTable {
   created_by_actor_id: Generated<string>;
 }
 
-/** What a reader found in the file of a receipt (0040); written once. */
+/** What a reader or a model found in the file of a receipt (0040, 0041); written once. A model run has no syntax and no container. */
 export interface ExtractionRunTable {
   id: Generated<string>;
   organization_id: string;
   receipt_id: string;
   file_id: string;
-  method: 'structured';
-  syntax: 'cii' | 'ubl' | 'ebinterface';
+  method: 'structured' | 'model';
+  syntax: 'cii' | 'ubl' | 'ebinterface' | null;
   specification: string | null;
-  container: 'xml' | 'pdf';
+  container: 'xml' | 'pdf' | null;
   result: ColumnType<unknown, string, string>;
   problems: ColumnType<unknown, string, string>;
+  outcome: 'applied' | 'not_applied' | 'failed' | null;
+  provider: string | null;
+  model: string | null;
+  model_digest: string | null;
+  pipeline_version: string | null;
+  duration_ms: number | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+/** One value a model run proposed (0041); written once. */
+export interface ExtractionFieldTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string;
+  name: string;
+  value: ColumnType<unknown, string, string>;
+  confidence: number | null;
+  reasons: string[];
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
@@ -556,6 +576,7 @@ export interface Database {
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
   extraction_run: ExtractionRunTable;
+  extraction_field: ExtractionFieldTable;
   fixed_asset: FixedAssetTable;
   asset_candidate_dismissal: AssetCandidateDismissalTable;
   import_run: ImportRunTable;

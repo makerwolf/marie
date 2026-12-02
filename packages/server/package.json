@@ -21,6 +21,7 @@
     "@marie/country-at": "workspace:*",
     "@marie/db": "workspace:*",
     "@marie/einvoice": "workspace:*",
+    "@marie/extraction": "workspace:*",
     "@marie/files": "workspace:*",
     "@marie/import-sevdesk": "workspace:*",
     "@marie/invoicing": "workspace:*",

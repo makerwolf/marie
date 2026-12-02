@@ -110,7 +110,11 @@ function toLine(items: TextItem[], page: number): LayoutLine {
 
 /** Layout lines of all pages. Throws if the PDF cannot be read. */
 export async function extractLayout(bytes: Uint8Array): Promise<LayoutLine[]> {
-  const pdf = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, verbosity: 0 }).promise;
+  const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, verbosity: 0 });
+  const pdf = await task.promise.catch(async (error: unknown) => {
+    await task.destroy().catch(() => undefined);
+    throw error;
+  });
   const lines: LayoutLine[] = [];
   try {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
@@ -125,7 +129,7 @@ export async function extractLayout(bytes: Uint8Array): Promise<LayoutLine[]> {
       lines.push(...buildLines(items, pageNumber));
     }
   } finally {
-    await pdf.destroy();
+    await task.destroy();
   }
   return lines;
 }

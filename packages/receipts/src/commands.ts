@@ -18,7 +18,7 @@
  * entry (see the migration), and it is undone by discarding the draft or
  * reversing the posted entry.
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import {
   FILE_ACCESS_LOG,
   FILE_STORE,
@@ -51,14 +51,18 @@ import {
 import { z } from 'zod';
 import { checkReceipt, type ReceiptCheck } from './checks.js';
 import { evalBlock } from './derive-amounts.js';
+import { FIELD_LEVELS, MODEL_FAILURE_CODES, fieldLevel, fieldUnchanged, problemOf, proposeFromPrediction, type ModelPrediction } from './extraction.js';
 import { readStoredFile } from './file-content.js';
 import {
+  EXTRACTION_FIELD_NAMES,
+  EXTRACTION_OUTCOMES,
   FILE_SOURCES,
   RECEIPT_KINDS,
   RECEIPT_ORIGINS,
   RECEIPT_STATUSES,
   RECEIPT_STORE,
   ReceiptError,
+  type ExtractionSummary,
   type FileSource,
   type NewFileRecord,
   type NewReceiptLine,
@@ -172,7 +176,9 @@ const receiptOutput = z.object({
   fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual']), paidBase: z.int() }).nullable(),
 });
 
-const extractionOutput = z.object({
+const problemsOutput = z.array(z.object({ code: z.string(), message: z.string() }));
+
+const structuredExtractionOutput = z.object({
   method: z.literal('structured'),
   syntax: z.enum(['cii', 'ubl', 'ebinterface']),
   /** BT-24 (CII, UBL) or the ebInterface version, as the file says. */
@@ -180,9 +186,58 @@ const extractionOutput = z.object({
   /** `pdf`: the e-invoice was an attachment of the PDF. */
   container: z.enum(['xml', 'pdf']),
   /** What the reader doubted; the parsed document itself is not part of any output (it is document content). */
-  problems: z.array(z.object({ code: z.string(), message: z.string() })),
+  problems: problemsOutput,
   createdAt: z.string(),
 });
+
+const extractionFieldOutput = z.object({
+  /** The field of the receipt the value was proposed for (`servicePeriod`: both service dates; `lines`: the lines taken from the tax breakdown). */
+  name: z.enum(EXTRACTION_FIELD_NAMES),
+  /** A rule value from 0 to 1 that the extractor computed from checks of the document (found in its text, role, arithmetic, format). It is NOT a probability: 0.95 does not mean "right 95 times in 100". Null: none was given. */
+  confidence: z.number().min(0).max(1).nullable(),
+  /** `supported` (0.90 or more), `check` (look at it), `doubt` (under 0.50). The page shows the level, never the number. */
+  level: z.enum(FIELD_LEVELS),
+  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`, ...). */
+  reasons: z.array(z.string()),
+  /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
+  unchanged: z.boolean(),
+});
+
+const modelExtractionOutput = z.object({
+  method: z.literal('model'),
+  /** `applied`: the values went into the receipt (a proposal). `not_applied`: the receipt had been changed meanwhile and was left alone. `failed`: no values. */
+  outcome: z.enum(EXTRACTION_OUTCOMES),
+  provider: z.string(),
+  model: z.string(),
+  modelDigest: z.string().nullable(),
+  /** The version of the extractor's prompt, schema and post-processing. */
+  pipelineVersion: z.string(),
+  durationMs: z.int(),
+  problems: problemsOutput,
+  /** One entry per value the model proposed. The proposed values are document content and are not output. */
+  fields: z.array(extractionFieldOutput),
+  createdAt: z.string(),
+});
+
+const extractionOutput = z.discriminatedUnion('method', [structuredExtractionOutput, modelExtractionOutput]);
+
+/** The summary of the latest run as output: for a model run, the level and `unchanged` per field; never the proposed values. */
+function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extractionOutput> | null {
+  const run: ExtractionSummary | null = detail.extraction;
+  if (run === null) return null;
+  if (run.method === 'structured') return { ...run, problems: [...run.problems] };
+  return {
+    ...run,
+    problems: [...run.problems],
+    fields: run.fields.map((field) => ({
+      name: field.name,
+      confidence: field.confidence,
+      level: fieldLevel(field.confidence, field.reasons),
+      reasons: [...field.reasons],
+      unchanged: fieldUnchanged(detail, field),
+    })),
+  };
+}
 
 const receiptDetailOutput = receiptOutput.extend({
   files: z.array(fileOutput),
@@ -194,6 +249,17 @@ const receiptDetailOutput = receiptOutput.extend({
   /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
   checks: z.array(checkOutput),
 });
+
+/** Whether a model can read documents on this installation and whether it is reading this receipt now. */
+const extractionStateOutput = z.object({
+  providerOn: z.boolean(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
+  jobRunning: z.boolean(),
+});
+
+const receiptWithStateOutput = receiptDetailOutput.extend({ extractionState: extractionStateOutput });
 
 type DetailOutput = z.output<typeof receiptDetailOutput>;
 
@@ -215,6 +281,30 @@ const lineInput = z.object({
   asset: assetChoice.nullable().default(null),
 });
 
+const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
+/** A predicted value as the extractor gives it; `null` says the document does not have it. Fields of the extractor that a receipt has no use for are dropped. */
+const predicted = <T extends z.ZodType>(value: T) =>
+  z.object({ value: value.nullable(), confidence: z.number().min(0).max(1).optional(), reasons: z.array(reasonCode).max(16).optional() });
+
+const predictionInput = z.object({
+  fields: z.object({
+    supplierName: predicted(z.string().max(2000)).optional(),
+    supplierVatId: predicted(z.string().max(200)).optional(),
+    documentNumber: predicted(z.string().max(500)).optional(),
+    issueDate: predicted(isoDate).optional(),
+    serviceDate: predicted(z.object({ from: isoDate, to: isoDate })).optional(),
+    dueDate: predicted(isoDate).optional(),
+    currency: predicted(currency).optional(),
+    net: predicted(minorUnits).optional(),
+    tax: predicted(minorUnits).optional(),
+    gross: predicted(minorUnits).optional(),
+    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits })).max(50)).optional(),
+    iban: predicted(z.string().max(200)).optional(),
+    paymentReference: predicted(z.string().max(1000)).optional(),
+    documentKind: predicted(kind).optional(),
+  }),
+}) satisfies z.ZodType<ModelPrediction>;
+
 function repository(context: HandlerContext): ReceiptRepository {
   return context.tx.get(RECEIPT_STORE);
 }
@@ -223,7 +313,7 @@ async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): P
   const organization = await organizationOf(context);
   // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
   const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : checkReceipt(detail, { baseCurrency: organization.baseCurrency });
-  return receiptDetailOutput.parse({ ...detail, checks });
+  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks });
 }
 
 function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOutput> {
@@ -507,6 +597,34 @@ async function prepareImportedFile(
   };
 }
 
+/**
+ * What the commands need of the job that reads a document with a model (ADR-0030 section 3). The server owns the job: this package knows no
+ * extractor and no HTTP. The queue is in memory; `reserve` takes the place of a receipt synchronously, `start` runs after the commit of the
+ * command that reserved it, `release` gives the place back when that command was rolled back (the same pattern as the import run).
+ */
+export interface ExtractionPort {
+  /** The provider that is on, or undefined when none is: the "no AI" mode. */
+  provider(): { readonly provider: string; readonly model: string } | undefined;
+  /** A job is queued or working for this receipt. */
+  isBusy(organizationId: string, receiptId: string): boolean;
+  /** Takes the place of the receipt; false when it has one already. */
+  reserve(organizationId: string, receiptId: string): boolean;
+  release(organizationId: string, receiptId: string): void;
+  /** Starts the reserved job; returns at once, the work goes on in the background and ends in `receipt.store_extraction`. */
+  start(request: ExtractionRequest): void;
+}
+
+export interface ExtractionRequest {
+  readonly organizationId: string;
+  readonly receiptId: string;
+  readonly fileId: string;
+  /** Where the store keeps the bytes (internal). */
+  readonly storageKey: string;
+  readonly mimeType: string;
+  /** The person the job acts as: the one who captured, or the user an agent acts for. */
+  readonly userId: string;
+}
+
 export interface ReceiptCommandOptions {
   /** Largest file accepted, in bytes. Default 20 MB. */
   readonly maxFileBytes?: number;
@@ -515,10 +633,34 @@ export interface ReceiptCommandOptions {
    * is none. The server passes it: this package has no parser. An error from it never stops a capture.
    */
   readonly readStructured?: ((bytes: Uint8Array, mimeType: string) => Promise<StructuredInvoice | undefined>) | undefined;
+  /** The job that reads a document with a model (ADR-0030); absent: nothing is ever extracted by a model. */
+  readonly extraction?: ExtractionPort | undefined;
+}
+
+/** Types a model can read: pages as images. An XML file without a structured invoice is not one. */
+const MODEL_READABLE = /^(application\/pdf|image\/(jpeg|png))$/;
+
+function personOf(context: HandlerContext): string | undefined {
+  return context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
 }
 
 export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+  const extraction = options.extraction;
+
+  /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). */
+  const withState = async (context: HandlerContext, detail: ReceiptDetail, asking = false) => {
+    const provider = extraction?.provider();
+    return {
+      ...(await toDetailOutput(context, detail)),
+      extractionState: {
+        providerOn: provider !== undefined,
+        provider: provider?.provider ?? null,
+        model: provider?.model ?? null,
+        jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
+      },
+    };
+  };
 
   registry.register(
     defineCommand({
@@ -528,7 +670,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
-        'and the result says where they came from (extraction). Otherwise nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
+        'and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
@@ -542,7 +684,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         created: z.boolean(),
         /** The receipt that holds these bytes already, if any. Then `receipt` is that one. */
         duplicateOf: id.nullable(),
-        receipt: receiptDetailOutput,
+        receipt: receiptWithStateOutput,
       }),
       scope: 'receipts:write',
       risk: 'draft',
@@ -567,7 +709,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           if (known !== undefined && !(await store.exists(context.organizationId, known.storageKey))) {
             await store.put(context.organizationId, bytes);
           }
-          return { created: false, duplicateOf: existing.id, receipt: await toDetailOutput(context, existing) };
+          return { created: false, duplicateOf: existing.id, receipt: await withState(context, existing) };
         }
 
         const organization = await organizationOf(context);
@@ -611,7 +753,124 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           // As receipt.update does: the file is kept for the period that follows the date of the document.
           await repo.extendRetention(receipt.id, retainUntil(countries, organization.country, proposal.patch.issueDate));
         }
-        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await toDetailOutput(context, (await repo.get(receipt.id)) ?? receipt) };
+        // No structured values and a model is on: it reads the document after this command has committed, never inside it.
+        let asking = false;
+        const file = receipt.files[0];
+        const userId = personOf(context);
+        if (!duplicate && proposal === undefined && extraction?.provider() !== undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined) {
+          if (extraction.reserve(context.organizationId, receipt.id)) {
+            asking = true;
+            const request = { organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType, userId };
+            context.tx.get(COMMIT_HOOKS).add(
+              () => extraction.start(request),
+              () => extraction.release(context.organizationId, receipt.id),
+            );
+          }
+        }
+        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await withState(context, (await repo.get(receipt.id)) ?? receipt, asking) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.extract',
+      description:
+        'Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). ' +
+        'The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, ' +
+        'or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status ' +
+        '(the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).',
+      input: z.object({ id }),
+      output: receiptWithStateOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.reject',
+      handler: async ({ id: receiptId }, context) => {
+        if (extraction === undefined || extraction.provider() === undefined) throw new ReceiptError('no_provider', 'No extraction provider is on in this installation.');
+        const receipt = await requireReceipt(context, receiptId);
+        if (receipt.status !== 'inbox') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a receipt in the inbox can be read by a model.`);
+        if (receipt.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of this receipt were read from a structured e-invoice; a model is not used for it.');
+        const file = receipt.files[0];
+        if (file === undefined) throw new ReceiptError('file_not_found', 'The receipt has no file.');
+        if (!MODEL_READABLE.test(file.mimeType)) throw new ReceiptError('invalid_input', `A model reads PDF, JPEG and PNG documents, not ${file.mimeType}.`);
+        const userId = personOf(context);
+        if (userId === undefined) throw new ReceiptError('invalid_input', 'The model reads as a person; this caller acts for none.');
+        if (!extraction.reserve(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
+        const request = { organizationId: context.organizationId, receiptId, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId };
+        context.tx.get(COMMIT_HOOKS).add(
+          () => extraction.start(request),
+          () => extraction.release(context.organizationId, receiptId),
+        );
+        return withState(context, receipt, true);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.store_extraction',
+      description:
+        'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, ' +
+        'when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) ' +
+        'and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
+        'stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get.',
+      input: z.object({
+        receiptId: id,
+        fileId: id,
+        provider: z.string().min(1).max(50),
+        model: z.string().min(1).max(200),
+        modelDigest: z.string().min(1).max(200).nullable(),
+        pipelineVersion: z.string().min(1).max(100),
+        durationMs: z.int().min(0).max(86_400_000),
+        result: z.discriminatedUnion('status', [
+          z.object({ status: z.literal('read'), prediction: predictionInput }),
+          z.object({ status: z.literal('failed'), failure: z.enum(MODEL_FAILURE_CODES) }),
+        ]),
+      }),
+      // Not the receipt: the audit log keeps the output too, and the values of a proposal are document content.
+      output: z.object({ outcome: z.enum(EXTRACTION_OUTCOMES), fieldsStored: z.int() }),
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.update',
+      // What was offered, not what was read: the audit log is kept for good and the proposed values are document content.
+      auditInput: (input) => ({
+        receiptId: input.receiptId,
+        fileId: input.fileId,
+        provider: input.provider,
+        model: input.model,
+        pipelineVersion: input.pipelineVersion,
+        durationMs: input.durationMs,
+        status: input.result.status,
+        ...(input.result.status === 'failed' && { failure: input.result.failure }),
+        ...(input.result.status === 'read' && { fieldsGiven: Object.entries(input.result.prediction.fields).filter(([, field]) => field?.value != null).map(([name]) => name) }),
+      }),
+      handler: async (input, context) => {
+        if (context.channel !== 'job') throw new ReceiptError('job_only', 'Only the extraction job of the server stores a model run.');
+        const repo = repository(context);
+        await repo.lockForUpdate(input.receiptId);
+        const receipt = await requireReceipt(context, input.receiptId);
+        if (!receipt.files.some((file) => file.id === input.fileId)) throw new ReceiptError('file_not_found', 'No such file.');
+        const run = { receiptId: input.receiptId, fileId: input.fileId, provider: input.provider, model: input.model, modelDigest: input.modelDigest, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs };
+
+        if (input.result.status === 'failed') {
+          await repo.addModelRun({ ...run, outcome: 'failed', problems: [problemOf(input.result.failure)], fields: [] });
+          return { outcome: 'failed' as const, fieldsStored: 0 };
+        }
+        const proposal = proposeFromPrediction(input.result.prediction, receipt.kind);
+        const open = receipt.status === 'inbox' && receipt.journalEntryId === null;
+        if (!open) {
+          await repo.addModelRun({ ...run, outcome: 'not_applied', problems: [...proposal.problems, problemOf('not_applied')], fields: proposal.fields });
+          return { outcome: 'not_applied' as const, fieldsStored: proposal.fields.length };
+        }
+        if (Object.values(proposal.patch).some((value) => value !== undefined)) await repo.updateHeader(input.receiptId, proposal.patch);
+        if (proposal.lines.length > 0) await repo.replaceLines(input.receiptId, proposal.lines);
+        await repo.setStatus(input.receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+        await repo.addModelRun({ ...run, outcome: 'applied', problems: proposal.problems, fields: proposal.fields });
+        if (proposal.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
+          const organization = await organizationOf(context);
+          await repo.extendRetention(input.receiptId, retainUntil(countries, organization.country, proposal.patch.issueDate));
+        }
+        return { outcome: 'applied' as const, fieldsStored: proposal.fields.length };
       },
     }),
   );
@@ -1041,12 +1300,19 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   registry.register(
     defineCommand({
       name: 'receipt.get',
-      description: 'Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any).',
+      description:
+        'Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). ' +
+        'extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, ' +
+        'pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). ' +
+        'The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability ' +
+        'and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. ' +
+        'unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. ' +
+        'extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning).',
       input: z.object({ id }),
-      output: receiptDetailOutput,
+      output: receiptWithStateOutput,
       scope: 'receipts:read',
       risk: 'read',
-      handler: async ({ id: receiptId }, context) => toDetailOutput(context, await requireReceipt(context, receiptId)),
+      handler: async ({ id: receiptId }, context) => withState(context, await requireReceipt(context, receiptId)),
     }),
   );
 

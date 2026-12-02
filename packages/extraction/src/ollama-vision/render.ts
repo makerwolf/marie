@@ -39,16 +39,24 @@ function pdfjsAssetUrl(folder: string): string | undefined {
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>['promise']>;
 
-async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
+/** The document and what releases it: since pdfjs 6 the loading task is destroyed, not the document. */
+async function openPdf(bytes: Uint8Array): Promise<{ readonly pdf: PdfDocument; readonly destroy: () => Promise<void> }> {
   const standardFontDataUrl = pdfjsAssetUrl('standard_fonts');
   const cMapUrl = pdfjsAssetUrl('cmaps');
-  return getDocument({
+  const task = getDocument({
     data: new Uint8Array(bytes),
     useSystemFonts: false,
     verbosity: 0,
     ...(standardFontDataUrl === undefined ? {} : { standardFontDataUrl }),
     ...(cMapUrl === undefined ? {} : { cMapUrl, cMapPacked: true }),
-  }).promise;
+  });
+  const destroy = (): Promise<void> => task.destroy().catch(() => undefined);
+  try {
+    return { pdf: await task.promise, destroy };
+  } catch (error) {
+    await destroy();
+    throw error;
+  }
 }
 
 /** One page (1-based) as a PNG whose longer side is `maxLongSide` pixels. */
@@ -68,35 +76,35 @@ async function renderPdfPageOf(pdf: PdfDocument, pageNumber: number, maxLongSide
 }
 
 export async function renderPdf(bytes: Uint8Array, options: RenderOptions): Promise<RenderedPages> {
-  const pdf = await openPdf(bytes);
+  const { pdf, destroy } = await openPdf(bytes);
   try {
     const images: Buffer[] = [];
     const count = Math.min(pdf.numPages, options.maxPages);
     for (let n = 1; n <= count; n++) images.push(await renderPdfPageOf(pdf, n, options.maxLongSide));
     return { images, totalPages: pdf.numPages };
   } finally {
-    await pdf.destroy();
+    await destroy();
   }
 }
 
 /** Number of pages of a PDF; throws when it cannot be opened (broken, encrypted). */
 export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
-  const pdf = await openPdf(bytes);
+  const { pdf, destroy } = await openPdf(bytes);
   try {
     return pdf.numPages;
   } finally {
-    await pdf.destroy();
+    await destroy();
   }
 }
 
 /** A single page (1-based) of a PDF as a PNG; throws when the PDF cannot be opened or the page does not exist. */
 export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, maxLongSide: number): Promise<Buffer> {
-  const pdf = await openPdf(bytes);
+  const { pdf, destroy } = await openPdf(bytes);
   try {
     if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error('page out of range');
     return await renderPdfPageOf(pdf, pageNumber, maxLongSide);
   } finally {
-    await pdf.destroy();
+    await destroy();
   }
 }
 
