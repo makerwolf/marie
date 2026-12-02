@@ -53,8 +53,15 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const receipt = useQuery({
     ...commandQuery('receipt.get', { id: receiptId }, 0),
     refetchOnMount: 'always',
-    refetchInterval: (query) => (query.state.data?.extractionState.jobRunning === true ? EXTRACTION_POLL_MS : false),
+    refetchInterval: (query) => (query.state.data?.extractionState?.jobRunning === true ? EXTRACTION_POLL_MS : false),
   });
+  // The answers of the commands that change a receipt (update, mark_ready, reject, reopen) carry no `extractionState`, and the page
+  // keeps them as the receipt: ask again for the full one.
+  const stateMissing = receipt.data !== undefined && (receipt.data.extractionState as ReceiptDetail['extractionState'] | undefined) === undefined;
+  const refetchReceipt = receipt.refetch;
+  useEffect(() => {
+    if (stateMissing) void refetchReceipt();
+  }, [stateMissing, refetchReceipt]);
   const next = useQuery({ queryKey: ['command', 'receipt.list', 'next', receiptId], queryFn: () => findNext(receiptId), staleTime: 0 });
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
@@ -72,7 +79,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   useEffect(() => {
     if (runKey !== undefined && (formRun === undefined || !dirty)) setFormRun(runKey);
   }, [runKey, formRun, dirty]);
-  const jobRunning = receipt.data?.extractionState.jobRunning === true;
+  const jobRunning = receipt.data?.extractionState?.jobRunning === true;
   const wasRunning = useRef(false);
   useEffect(() => {
     if (wasRunning.current && !jobRunning) void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
