@@ -228,3 +228,162 @@ describe('posting the depreciation of a year', () => {
     expect(within(rows[1] as HTMLElement).getByText('geplant')).toBeInTheDocument();
   });
 });
+
+describe('disposing of an asset', () => {
+  const PLAN = [
+    { year: 2026, amount: 60_000, remainingValue: 240_000, posted: null },
+    { year: 2027, amount: 60_000, remainingValue: 180_000, posted: null },
+  ];
+  const DETAIL = { ...ASSET(), plan: PLAN };
+  const DISPOSAL = { date: '2026-06-30', kind: 'sold', proceeds: 200_000, bookValue: 270_000, depreciationEntryId: 'e-20', bookValueEntryId: 'e-21' };
+  const CLASSES_WITH_RULE = { ...CLASSES, halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' } };
+  const withRule = { 'POST /api/commands/asset.classes': () => ok(CLASSES_WITH_RULE) };
+
+  it('offers "Ausscheiden" only with the right to post', async () => {
+    mockApi(routes({ ...withRule, 'POST /api/commands/asset.get': () => ok(DETAIL), 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read'] })) }));
+    renderApp('/assets/as-1');
+    await screen.findByRole('heading', { name: 'Kamera Z8', level: 1 });
+    expect(screen.queryByRole('button', { name: 'Ausscheiden' })).not.toBeInTheDocument();
+  });
+
+  it('shows the figures first, hides the proceeds for a scrapping, and posts only after the confirmation', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => ok({ id: 'as-1', date: '2026-06-30', kind: 'sold', proceeds: 200_000, depreciation: 30_000, depreciationEntryId: 'e-20', bookValue: 270_000, bookValueEntryId: 'e-21' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog', { name: /Anlage ausscheiden: Kamera Z8/u });
+    expect(within(dialog).getByText('Eine Entnahme ins Privatvermögen kann MARIE noch nicht buchen.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Erlöse aus Anlagenverkauf/u)).toBeInTheDocument();
+    const date = within(dialog).getByLabelText(/Datum des Ausscheidens/u);
+    await user.clear(date);
+    await user.type(date, '30.6.2026');
+    // in service 20 March: half of 600,00 is 300,00; 3 000 - 300 = 2 700
+    expect(await within(dialog).findByTestId('dispose-preview-depreciation')).toHaveTextContent(/^300,00\s€/u);
+    expect(within(dialog).getByTestId('dispose-preview-book-value')).toHaveTextContent(/^2\.700,00\s€/u);
+    expect(within(dialog).getByText(/Annahme/u)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Verkaufserlös, netto'), '2.000,00');
+    await user.click(within(dialog).getByRole('radio', { name: /Verschrottet/u }));
+    expect(within(dialog).queryByLabelText('Verkaufserlös, netto')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: /Verkauft/u }));
+    expect(api.callsTo('POST /api/commands/asset.dispose')).toHaveLength(0);
+    await user.clear(within(dialog).getByLabelText('Verkaufserlös, netto'));
+    await user.type(within(dialog).getByLabelText('Verkaufserlös, netto'), '2.000,00');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(api.callsTo('POST /api/commands/asset.dispose')[0]?.body).toEqual({ id: 'as-1', date: '2026-06-30', kind: 'sold', proceeds: 200_000 });
+    const result = await within(dialog).findByTestId('dispose-result');
+    expect(result).toHaveTextContent('Die Anlage ist ausgeschieden (Verkauft, 30.06.2026).');
+    const links = within(result).getAllByRole('link', { name: 'Buchung öffnen' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/journal/e-20', '/journal/e-21']);
+  });
+
+  it('sends no proceeds for a scrapping', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => ok({ id: 'as-1', date: '2026-06-30', kind: 'scrapped', proceeds: 0, depreciation: 30_000, depreciationEntryId: 'e-20', bookValue: 270_000, bookValueEntryId: null }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    const date = within(dialog).getByLabelText(/Datum des Ausscheidens/u);
+    await user.clear(date);
+    await user.type(date, '30.6.2026');
+    await user.click(within(dialog).getByRole('radio', { name: /Verschrottet/u }));
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(api.callsTo('POST /api/commands/asset.dispose')[0]?.body).toEqual({ id: 'as-1', date: '2026-06-30', kind: 'scrapped' });
+    expect(await within(dialog).findByText('keine Buchung nötig')).toBeInTheDocument();
+  });
+
+  it('says in German what to do when depreciation stands after the disposal date', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => fail(422, 'domain_error', 'after', { code: 'depreciation_after_disposal' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(await within(dialog).findByText(/Abschreibung nach dem Ausscheidungsdatum gebucht/u)).toBeInTheDocument();
+    expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie im Journal');
+  });
+
+  it('points to the register when an earlier year is not depreciated', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => fail(422, 'domain_error', 'missing', { code: 'depreciation_missing' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    const hint = await within(dialog).findByTestId('dispose-hint');
+    expect(hint).toHaveTextContent('Buchen Sie zuerst die Abschreibung der früheren Jahre');
+    expect(within(hint).getByRole('link', { name: 'Anlageverzeichnis öffnen' })).toHaveAttribute('href', expect.stringContaining('/assets'));
+  });
+
+  it('shows a disposed asset with its block, links, the plan ending at the disposal year, and takes the disposal back after a confirmation', async () => {
+    const user = userEvent.setup();
+    let undone = false;
+    const api = mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(undone ? DETAIL : { ...DETAIL, disposal: DISPOSAL, plan: [{ year: 2026, amount: 30_000, remainingValue: 0, posted: null }] }),
+      'POST /api/commands/asset.undo_disposal': () => {
+        undone = true;
+        return ok({ id: 'as-1', reversedEntryIds: ['x'] });
+      },
+    }));
+    renderApp('/assets/as-1');
+    const block = await screen.findByTestId('asset-disposal');
+    expect(block).toHaveTextContent('30.06.2026');
+    expect(block).toHaveTextContent('Verkauft');
+    expect(block).toHaveTextContent(/2\.000,00\s€/u);
+    expect(block).toHaveTextContent(/2\.700,00\s€/u);
+    expect(within(block).getAllByRole('link', { name: 'Buchung öffnen' }).map((link) => link.getAttribute('href'))).toEqual(['/journal/e-20', '/journal/e-21']);
+    expect(within(screen.getByTestId('asset-plan')).getAllByRole('row')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Ausscheiden' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ausscheiden rückgängig machen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ausscheiden rückgängig machen?' });
+    expect(api.callsTo('POST /api/commands/asset.undo_disposal')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Rückgängig machen' }));
+    expect(api.callsTo('POST /api/commands/asset.undo_disposal')[0]?.body).toEqual({ id: 'as-1' });
+    expect(await screen.findByRole('button', { name: 'Ausscheiden' })).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-disposal')).not.toBeInTheDocument();
+  });
+
+  it('shows a refusal of the undoing inside its dialog', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok({ ...DETAIL, disposal: DISPOSAL }),
+      'POST /api/commands/asset.undo_disposal': () => fail(422, 'domain_error', 'closed', { code: 'period_closed' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden rückgängig machen' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Rückgängig machen' }));
+    expect(await within(dialog).findByText('Dieser Zeitraum ist abgeschlossen.')).toBeInTheDocument();
+  });
+
+  it('marks a disposed asset in the register with its kind, date and book value', async () => {
+    mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.list': () => ok({ ...LIST, assets: [ASSET({ disposal: DISPOSAL, depreciation: 30_000, remainingValue: 0 }), ASSET({ id: 'as-3', designation: 'Laptop', disposal: { ...DISPOSAL, kind: 'scrapped', proceeds: 0 } })] }),
+    }));
+    renderApp('/assets?year=2026');
+    const marks = await screen.findAllByTestId('asset-disposed');
+    expect(marks[0]).toHaveTextContent('verkauft am 30.06.2026');
+    expect(marks[0]).toHaveTextContent(/Buchwert beim Ausscheiden:\s2\.700,00\s€/u);
+    expect(marks[1]).toHaveTextContent('verschrottet am 30.06.2026');
+  });
+});

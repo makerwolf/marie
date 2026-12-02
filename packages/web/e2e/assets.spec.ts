@@ -168,6 +168,73 @@ test('the detail shows the plan for every year, and the pages fit a phone', asyn
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
+// Before the depreciation of 2026 is posted (an entry dated 31 December would stand after the disposal date): sell the camera
+// on a fixed day, see the block and the marker in the register, take it back. Half-year rule: in service 20 March, sold 30 June:
+// 3 000 / 5 / 2 = 300 depreciation, 2 700 book value.
+test('the asset is sold from its detail, shows the disposal and the marker in the register, and the disposal is taken back', async () => {
+  await page.goto('/assets?year=2026');
+  await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();
+  const action = page.getByRole('button', { name: 'Ausscheiden', exact: true });
+  await expect(action).toBeVisible();
+  await tabsTo(page, (name) => name === 'Ausscheiden');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Anlage ausscheiden: Kamera Z8/u });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Eine Entnahme ins Privatvermögen kann MARIE noch nicht buchen.');
+  await expect(dialog).toContainText('Erlöse aus Anlagenverkauf');
+  await dialog.getByLabel('Datum des Ausscheidens').fill('30.6.2026');
+  await dialog.getByLabel('Verkaufserlös, netto').fill('2.000,00');
+  await expect(dialog.getByTestId('dispose-preview-depreciation')).toContainText(/300,00\s€/u);
+  await expect(dialog.getByTestId('dispose-preview-book-value')).toContainText(/2\.700,00\s€/u);
+  await expect(dialog.getByTestId('dispose-preview')).toContainText('Annahme');
+  await captureScreen(page, '47-asset-dispose');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await dialog.getByTestId('confirm-dispose').click();
+  const result = dialog.getByTestId('dispose-result');
+  await expect(result).toContainText('Die Anlage ist ausgeschieden (Verkauft, 30.06.2026).');
+  await expect(result).toContainText(/Abschreibung\s300,00\s€/u);
+  await expect(result).toContainText(/Buchwert\s2\.700,00\s€/u);
+  await expect(result.getByRole('link', { name: 'Buchung öffnen' })).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+
+  // The detail: the block, the plan ends in 2026, the action is the undo.
+  const block = page.getByTestId('asset-disposal');
+  await expect(block).toContainText('30.06.2026');
+  await expect(block).toContainText('Verkauft');
+  await expect(block).toContainText(/2\.000,00\s€/u);
+  await expect(block).toContainText(/2\.700,00\s€/u);
+  await expect(page.getByTestId('asset-plan').getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Ausscheiden', exact: true })).toHaveCount(0);
+  await captureScreen(page, '48-asset-disposed');
+
+  // The register of 2026 marks it, and it is gone from 2027.
+  await page.goto('/assets?year=2026');
+  const row = page.getByTestId('asset-row').filter({ hasText: 'Kamera Z8' });
+  await expect(row.getByTestId('asset-disposed')).toContainText('verkauft am 30.06.2026');
+  await expect(row.getByTestId('asset-disposed')).toContainText(/Buchwert beim Ausscheiden:\s2\.700,00\s€/u);
+  await captureScreen(page, '49-asset-register-disposed');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/assets?year=2027');
+  await expect(page.getByTestId('asset-row')).toHaveCount(0);
+
+  // Take it back, with a confirmation first.
+  await page.goto('/assets?year=2026');
+  await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();
+  await page.getByRole('button', { name: 'Ausscheiden rückgängig machen' }).click();
+  const undo = page.getByRole('dialog', { name: 'Ausscheiden rückgängig machen?' });
+  await expect(undo).toBeVisible();
+  await undo.getByRole('button', { name: 'Rückgängig machen' }).click();
+  await expect(page.getByTestId('asset-disposal')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ausscheiden', exact: true })).toBeVisible();
+  await expect(page.getByTestId('asset-plan').getByRole('row')).toHaveCount(6);
+});
+
 // The server's clock and the browser's are the real one. Posting 2026 is allowed from 1 December 2026 on, for every later day too.
 const postingReached = new Date() >= new Date(2026, 11, 1);
 const thisYear = new Date().getFullYear();

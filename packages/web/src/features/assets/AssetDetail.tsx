@@ -1,9 +1,12 @@
 import { Link } from '@tanstack/react-router';
-import { useCommandQuery, useSession } from '../../api/hooks';
+import { useState } from 'react';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { DepreciationCell, StateMark, Supplier } from './AssetRegister';
+import { DisposeDialog, EntryLink } from './DisposeDialog';
+import { UndoDisposalDialog } from './UndoDisposalDialog';
 import { useAssetClassName } from './assetModel';
 import styles from './Assets.module.css';
 
@@ -14,6 +17,8 @@ export function AssetDetail({ assetId }: { assetId: string }) {
   const className = useAssetClassName();
   const query = useCommandQuery('asset.get', { id: assetId }, { staleTime: 0 });
   const asset = query.data;
+  const canPost = useCan('ledger:post');
+  const [dialog, setDialog] = useState<'dispose' | 'undo' | null>(null);
   const caption = asset === undefined ? '' : t('asset.detail.plan.caption', { designation: asset.designation });
 
   return (
@@ -29,7 +34,64 @@ export function AssetDetail({ assetId }: { assetId: string }) {
       )}
       {asset !== undefined && (
         <div className="stack">
-          <PageHeader title={asset.designation} lead={className(asset.assetClass)} actions={<StateMark state={asset.state} />} />
+          <PageHeader title={asset.designation} lead={className(asset.assetClass)} actions={
+              <>
+                <StateMark state={asset.state} />
+                {canPost && asset.state === 'active' && asset.disposal === null && (
+                  <button type="button" className="btn" onClick={() => setDialog('dispose')} data-testid="dispose-asset">
+                    {t('asset.dispose.button')}
+                  </button>
+                )}
+                {canPost && asset.disposal !== null && (
+                  <button type="button" className="btn" onClick={() => setDialog('undo')} data-testid="undo-disposal">
+                    {t('asset.undo.button')}
+                  </button>
+                )}
+              </>
+            }
+          />
+          {dialog === 'dispose' && <DisposeDialog asset={asset} onClose={() => setDialog(null)} />}
+          {dialog === 'undo' && <UndoDisposalDialog assetId={asset.id} onClose={() => setDialog(null)} />}
+          {asset.disposal !== null && (
+            <section className="stack-sm" aria-labelledby="asset-disposal" data-testid="asset-disposal">
+              <h2 id="asset-disposal" className="h3">
+                {t('asset.disposal.heading')}
+              </h2>
+              <dl className={styles['facts']}>
+                <div>
+                  <dt>{t('asset.disposal.date')}</dt>
+                  <dd>{date(asset.disposal.date)}</dd>
+                </div>
+                <div>
+                  <dt>{t('asset.disposal.kind')}</dt>
+                  <dd>{t(`asset.disposal.kind.${asset.disposal.kind}`)}</dd>
+                </div>
+                {asset.disposal.kind === 'sold' && (
+                  <div>
+                    <dt>{t('asset.disposal.proceeds')}</dt>
+                    <dd className="num">{money(asset.disposal.proceeds, baseCurrency)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t('asset.disposal.bookValue')}</dt>
+                  <dd className="num">{money(asset.disposal.bookValue, baseCurrency)}</dd>
+                </div>
+                <div>
+                  <dt>{t('asset.disposal.entries')}</dt>
+                  <dd>
+                    <ul className="stack-sm">
+                      <li>
+                        {t('asset.disposal.entry.depreciation')} <EntryLink id={asset.disposal.depreciationEntryId} />
+                      </li>
+                      <li>
+                        {t('asset.disposal.entry.bookValue')} <EntryLink id={asset.disposal.bookValueEntryId} />
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
           <section className="stack-sm" aria-labelledby="asset-facts">
             <h2 id="asset-facts" className="h3">
               {t('asset.detail.facts')}
@@ -77,7 +139,10 @@ export function AssetDetail({ assetId }: { assetId: string }) {
             <h2 id="asset-plan" className="h3">
               {t('asset.detail.plan')}
             </h2>
-            <p className="hint">{t('asset.detail.plan.note')}</p>
+            <p className="hint">
+              {t('asset.detail.plan.note')}
+              {asset.disposal !== null && ` ${t('asset.disposal.planNote')}`}
+            </p>
             <div className="table-wrap" role="region" tabIndex={0} aria-label={caption}>
               <table data-testid="asset-plan">
                 <caption className="visually-hidden">{caption}</caption>
