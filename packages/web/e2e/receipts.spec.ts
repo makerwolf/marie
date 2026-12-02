@@ -507,3 +507,68 @@ test('e-invoice: an uploaded CII file arrives with its values proposed and the n
   await page.goto('/receipts?status=needs_review');
   await expect(page.getByRole('link', { name: /Papier Gamma GmbH/u })).toBeVisible();
 });
+
+test('model proposal: the note and the marks on the fields (the answer of receipt.get is a model run; no model is started)', async () => {
+  await page.goto('/receipts');
+  await page.getByTestId('file-input').setInputFiles([{ name: 'e-rechnung-delta.xml', mimeType: 'application/xml', buffer: makeCiiXml('DELTA-2026-8') }]);
+  await expect(page.getByTestId('uploads').getByText('Neu im Eingang')).toHaveCount(1);
+  const field = (name: string, level: string, reasons: string[]) => ({ name, confidence: level === 'supported' ? 0.95 : 0.4, level, reasons, unchanged: true });
+  // The server side of the model is tested with a mock Ollama in packages/server; here the page gets the answer such a run leads to.
+  await page.route('**/api/commands/receipt.get', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    body['extraction'] = {
+      method: 'model',
+      outcome: 'applied',
+      provider: 'ollama',
+      model: 'qwen-vision:7b',
+      modelDigest: null,
+      pipelineVersion: 'p',
+      durationMs: 1000,
+      problems: [{ code: 'nothing_found', message: 'x' }],
+      fields: [
+        field('supplierName', 'supported', ['grounded', 'role_confirmed']),
+        field('supplierVatId', 'check', ['format_invalid']),
+        field('documentNumber', 'doubt', ['not_grounded', 'role_conflict']),
+        field('issueDate', 'check', ['role_unknown']),
+        field('lines', 'check', ['arithmetic_failed']),
+        field('grossTotal', 'doubt', ['arithmetic_failed']),
+      ],
+      createdAt: '2026-12-02T10:00:00.000Z',
+    };
+    body['extractionState'] = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning: false };
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();
+  await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+
+  await expect(page.getByText('Von einem lokalen Modell gelesen')).toBeVisible();
+  await expect(page.getByTestId('extraction-from')).toContainText('qwen-vision:7b');
+  await expect(page.getByTestId('extraction-look')).toContainText('Bitte prüfen Sie 5 Felder.');
+  await expect(page.getByTestId('extraction-problems')).toContainText('Das Modell hat keinen Wert im Dokument gefunden.');
+
+  const form = page.getByTestId('review-form');
+  const supplier = form.getByLabel('Lieferant', { exact: true });
+  await expect(supplier).toHaveAccessibleDescription(/Im Dokument gefunden/u);
+  await expect(form.getByLabel('UID-Nummer des Lieferanten')).toHaveAccessibleDescription(/Bitte prüfen.*Schreibweise ist nicht gültig/u);
+  await expect(form.getByLabel('Belegnummer')).toHaveAccessibleDescription(/Unsicher.*Nicht im Text des Dokuments gefunden/u);
+  await expect(page.getByTestId('lines-mark')).toContainText('Die Summen gehen nicht auf.');
+  await expect(page.getByTestId('field-mark')).toHaveCount(6);
+  await captureScreen(page, '34-review-model-marks');
+
+  // An edit takes the mark of that field away; restoring the text brings it back.
+  await supplier.press('End');
+  await supplier.pressSequentially('X');
+  await expect(page.getByTestId('field-mark')).toHaveCount(5);
+  await expect(supplier).not.toHaveAccessibleDescription(/Im Dokument gefunden/u);
+  await supplier.press('Backspace');
+  await expect(page.getByTestId('field-mark')).toHaveCount(6);
+
+  // A phone: no sideways scrolling, the marks wrap.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-34-review-model-marks');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.unroute('**/api/commands/receipt.get');
+});

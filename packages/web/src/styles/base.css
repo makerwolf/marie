@@ -215,8 +215,47 @@ hr {
   gap: var(--space-1);
 }
 .field > label,
-.field > .label {
+.field > .label,
+.field-head > label {
   font-weight: 500;
+}
+/* A field with a mark of the model's proposal (ADR-0030): the label and the mark share a row, the sentence wraps below. */
+.field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.field-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.field-mark .mark-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.field-mark .mark-badge > svg {
+  flex: none;
+}
+.field-mark[data-level='check'] .mark-badge,
+.field-mark[data-level='doubt'] .mark-badge {
+  color: var(--text);
+  font-weight: 600;
+}
+.field-mark[data-level='check'] .mark-badge > svg {
+  color: var(--warn);
+}
+.field-mark[data-level='doubt'] .mark-badge > svg {
+  color: var(--danger);
+}
+.field-mark .mark-reason {
+  color: var(--text);
 }
 .hint {
   color: var(--text-muted);

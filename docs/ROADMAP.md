@@ -240,9 +240,19 @@ Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
   a check of the buyer, suggestions for category and tax code, a real
   e-invoice of a supplier
 - OCR and extraction through provider interfaces; one local and one cloud
-  profile; "no AI" mode
+  profile; "no AI" mode. **Local profile built 2026-12-02**
+  ([ADR-0030](adr/0030-model-extraction-and-confidence-on-review.md),
+  [notes](spikes/0037-model-extraction-notes.md)): the Ollama extractor of
+  spike 0009 in its own package, turned on by a setting of the
+  installation, run by a job after the capture; the run and every proposed
+  field are kept. Open: a first run against a real model in the product,
+  OCR, a cloud provider, the choice per organization, use in the Docker
+  installation
 - Confidence per field, plausibility checks, duplicate detection, review
-  screen with the document beside the fields
+  screen with the document beside the fields. **Marks per field built
+  2026-12-02** (same ADR): three levels with the reason in words, no
+  number. Open: calibration, a threshold that drives anything, the place of
+  a value on the document, duplicate detection by supplier and number
 - Supplier rules learned from corrections
 - Bank: EBICS statement retrieval; camt.053/CSV file import. **Server
   side done 2026-11-28:** bank accounts, statement upload and import

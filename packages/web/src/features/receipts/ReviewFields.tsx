@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../../api/errors';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useSession } from '../../api/hooks';
@@ -10,6 +10,8 @@ import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { AmountBlock } from './AmountBlock';
+import { marksOf, type FieldName, type Marks } from './extractionModel';
+import { FieldMark } from './FieldMark';
 import styles from './Review.module.css';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import {
@@ -33,6 +35,11 @@ const KINDS: readonly Kind[] = ['invoice', 'till_receipt', 'credit_note', 'other
 export function checkMessage(i18n: Translator, check: Check): string {
   const key = `check.${check.code}`;
   return i18n.has(key) ? i18n.t(key, { line: check.line ?? 0 }) : check.message;
+}
+
+/** The lines and the printed totals as typed, without the identity of the rows. */
+function signatureOfLines(form: ReviewForm): string {
+  return JSON.stringify({ lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override });
 }
 
 /** A form-state signature that ignores the identity of rows: what the person would call "changed". */
@@ -97,6 +104,40 @@ export function ReviewFields({
   useEffect(() => {
     if (dirty) setSaved(false);
   }, [dirty]);
+
+  // --- the marks of a model's proposal (ADR-0030): only while the receipt holds the proposed value and the person has not changed it here
+  const reference = useMemo(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, storedCurrency), percentBp: (bp) => i18n.percentBp(bp) }), [receipt, i18n, storedCurrency]);
+  const untouched = (name: FieldName): boolean => {
+    const was = reference.header;
+    const now = form.header;
+    const linesSame = signatureOfLines(form) === signatureOfLines(reference);
+    switch (name) {
+      case 'kind':
+        return now.kind === was.kind;
+      case 'supplierName':
+      case 'supplierVatId':
+      case 'documentNumber':
+      case 'issueDate':
+      case 'dueDate':
+        return now[name] === was[name];
+      case 'servicePeriod':
+        return now.serviceFrom === was.serviceFrom && now.serviceTo === was.serviceTo;
+      case 'currency':
+        return currencyText === storedCurrency;
+      case 'lines':
+        return linesSame;
+      case 'netTotal':
+      case 'taxTotal':
+      case 'grossTotal':
+        // The totals are shown as the sums of the lines: they stand for the proposal only while there are lines and none was changed.
+        return receipt.lines.length > 0 && linesSame;
+      default:
+        // The payment hints (IBAN, reference) have no place on this page.
+        return false;
+    }
+  };
+  const marks: Marks = readOnly ? {} : marksOf(receipt.extraction, untouched);
+  const markOf = (name: FieldName): ReactNode => (marks[name] === undefined ? undefined : <FieldMark info={marks[name]} />);
 
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
@@ -222,8 +263,15 @@ export function ReviewFields({
         <legend className="h3">{t('review.header.title')}</legend>
         <div className={styles['grid']}>
           <div className="field">
-            <label htmlFor={kindId}>{t('review.kind')}</label>
-            <select id={kindId} className="select" value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
+            {markOf('kind') === undefined ? (
+              <label htmlFor={kindId}>{t('review.kind')}</label>
+            ) : (
+              <div className="field-head">
+                <label htmlFor={kindId}>{t('review.kind')}</label>
+                <span id={`${kindId}-mark`}>{markOf('kind')}</span>
+              </div>
+            )}
+            <select id={kindId} className="select" {...(markOf('kind') !== undefined && { 'aria-describedby': `${kindId}-mark` })} value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
               {KINDS.map((kind) => (
                 <option key={kind} value={kind}>
                   {t(`kind.${kind}`)}
@@ -231,16 +279,16 @@ export function ReviewFields({
               ))}
             </select>
           </div>
-          <TextField label={t('review.supplier')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
-          <TextField label={t('review.supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
-          <TextField label={t('review.documentNumber')} value={header.documentNumber} onChange={(event) => setHeader({ documentNumber: event.target.value })} error={fieldError('documentNumber')} hint={fieldWarning('documentNumber')} autoComplete="off" name="documentNumber" />
-          <TextField label={t('review.currency')} value={currencyText} onChange={(event) => setCurrencyText(event.target.value)} error={currencyValid ? undefined : t('review.currency.error')} hint={t('review.currency.hint')} autoComplete="off" spellCheck={false} maxLength={3} name="currency" />
-          <DateField label={t('review.issueDate')} text={header.issueDate} onTextChange={(text) => setHeader({ issueDate: text })} error={fieldError('issueDate')} readOnly={readOnly} name="issueDate" />
+          <TextField label={t('review.supplier')} mark={markOf('supplierName')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
+          <TextField label={t('review.supplierVatId')} mark={markOf('supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
+          <TextField label={t('review.documentNumber')} mark={markOf('documentNumber')} value={header.documentNumber} onChange={(event) => setHeader({ documentNumber: event.target.value })} error={fieldError('documentNumber')} hint={fieldWarning('documentNumber')} autoComplete="off" name="documentNumber" />
+          <TextField label={t('review.currency')} mark={markOf('currency')} value={currencyText} onChange={(event) => setCurrencyText(event.target.value)} error={currencyValid ? undefined : t('review.currency.error')} hint={t('review.currency.hint')} autoComplete="off" spellCheck={false} maxLength={3} name="currency" />
+          <DateField label={t('review.issueDate')} mark={markOf('issueDate')} text={header.issueDate} onTextChange={(text) => setHeader({ issueDate: text })} error={fieldError('issueDate')} readOnly={readOnly} name="issueDate" />
           <div className={styles['pair']}>
-            <DateField label={t('review.serviceFrom')} text={header.serviceFrom} onTextChange={(text) => setHeader({ serviceFrom: text })} error={fieldError('serviceFrom')} readOnly={readOnly} hint={t('review.service.hint')} name="serviceFrom" />
-            <DateField label={t('review.serviceTo')} text={header.serviceTo} onTextChange={(text) => setHeader({ serviceTo: text })} error={fieldError('serviceTo')} readOnly={readOnly} hint={t('review.serviceTo.hint')} name="serviceTo" />
+            <DateField label={t('review.serviceFrom')} mark={markOf('servicePeriod')} text={header.serviceFrom} onTextChange={(text) => setHeader({ serviceFrom: text })} error={fieldError('serviceFrom')} readOnly={readOnly} hint={t('review.service.hint')} name="serviceFrom" />
+            <DateField label={t('review.serviceTo')} mark={markOf('servicePeriod')} text={header.serviceTo} onTextChange={(text) => setHeader({ serviceTo: text })} error={fieldError('serviceTo')} readOnly={readOnly} hint={t('review.serviceTo.hint')} name="serviceTo" />
           </div>
-          <DateField label={t('review.dueDate')} text={header.dueDate} onTextChange={(text) => setHeader({ dueDate: text })} error={fieldError('dueDate')} readOnly={readOnly} name="dueDate" />
+          <DateField label={t('review.dueDate')} mark={markOf('dueDate')} text={header.dueDate} onTextChange={(text) => setHeader({ dueDate: text })} error={fieldError('dueDate')} readOnly={readOnly} name="dueDate" />
         </div>
       </fieldset>
 
@@ -266,6 +314,7 @@ export function ReviewFields({
           }
           errors={errors}
           warnings={warnings}
+          marks={{ lines: markOf('lines'), netTotal: markOf('netTotal'), taxTotal: markOf('taxTotal'), grossTotal: markOf('grossTotal') }}
         />
       </fieldset>
 
