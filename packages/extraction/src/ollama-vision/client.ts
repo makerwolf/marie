@@ -8,9 +8,10 @@
  *  - `network: 'loopback'` (the default): only http://127.0.0.1, http://[::1]
  *    or http://localhost;
  *  - `network: 'private'`: also an IP literal in 10.0.0.0/8, 172.16.0.0/12,
- *    192.168.0.0/16 or fc00::/7, or a host name that resolves to such an
- *    address (or to loopback). Link-local, shared (CGNAT), IPv4-mapped and
- *    public addresses are refused;
+ *    192.168.0.0/16, fc00::/7 or the shared range 100.64.0.0/10 (overlay
+ *    networks such as Tailscale), or a host name that resolves to such an
+ *    address (or to loopback). Link-local, IPv4-mapped and public addresses
+ *    are refused;
  *  - node:http is used on purpose: no redirects are followed and proxy
  *    environment variables (HTTP_PROXY, NODE_USE_ENV_PROXY) are not consulted;
  *  - for a host name the connection's own DNS lookup is filtered, so a changed
@@ -46,15 +47,15 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
 /**
  * True for an IP address in loopback (127.0.0.0/8, ::1) or in a private range
- * (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7). Everything else is
- * false: 0.0.0.0, link-local, shared (100.64.0.0/10), IPv4-mapped IPv6 and
- * public addresses. Accepts an IPv6 literal with or without brackets.
+ * (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7) or in the shared range
+ * 100.64.0.0/10. Everything else is false: 0.0.0.0, link-local, IPv4-mapped
+ * IPv6 and public addresses. Accepts an IPv6 literal with or without brackets.
  */
 export function isPrivateAddress(address: string): boolean {
   const bare = address.replace(/^\[|\]$/g, '');
   if (isIPv4(bare)) {
     const [a, b] = bare.split('.').map(Number) as [number, number];
-    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
   }
   if (isIPv6(bare)) {
     if (bare === '::1') return true;
@@ -69,7 +70,7 @@ const reachText = (network: OllamaNetwork): string => (network === 'private' ? '
 
 const allowedHostsText = (network: OllamaNetwork): string =>
   network === 'private'
-    ? 'allowed: 127.0.0.1, [::1], localhost, an address in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7, or a host name that resolves to one of those'
+    ? 'allowed: 127.0.0.1, [::1], localhost, an address in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7 or the shared range 100.64.0.0/10 of an overlay network such as Tailscale, or a host name that resolves to one of those'
     : 'allowed: 127.0.0.1, [::1], localhost';
 
 /** Checks the base URL for the given network mode. */

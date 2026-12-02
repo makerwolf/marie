@@ -278,8 +278,8 @@ describe('the settings of the provider', () => {
     expect(lan.job?.provider()).toEqual({ provider: 'ollama', model: 'qwen:7b' });
     expect(lan.warning).toBe(false);
     expect(lan.line).toContain('http://192.168.1.20:11434');
-    expect(lan.line).toContain('in the local network');
-    expect(lan.line).toContain('unencrypted');
+    expect(lan.line).toContain('not on this machine');
+    expect(lan.line).toContain('plain HTTP');
     const local = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://localhost:11434' });
     expect(local.line).toContain('local only');
     const outside = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://8.8.8.8:11434' });

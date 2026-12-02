@@ -206,7 +206,7 @@ export async function startExtraction(setting: ExtractionSetting, options: { rea
       job: new ExtractionJob({ provider: 'ollama', model: setting.model, extractor, ...(options.log !== undefined && { log: options.log }) }),
       line: onThisMachine(where)
         ? `Extraction: Ollama, model ${setting.model} at ${where} (local only; a document is read by it after it is captured)`
-        : `Extraction: Ollama, model ${setting.model} at ${where} (in the local network; documents travel there over plain HTTP, unencrypted)`,
+        : `Extraction: Ollama, model ${setting.model} at ${where} (not on this machine; documents travel there over plain HTTP)`,
       warning: false,
     };
   } catch (error) {
