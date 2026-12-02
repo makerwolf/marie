@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_ORG, DEMO_USER } from '@marie/mcp-server/demo/notes';
 import { DEMO_CLIENT, startDemoApp, type DemoApp, type DemoAppOptions } from './app.js';
 import { Browser, authorize, formBody, pkcePair, tokenRequest, type AuthorizeOptions } from './browser.js';
@@ -481,12 +481,19 @@ describe('token verification at the MCP endpoint', () => {
   });
 
   it('refuses an expired token', async () => {
-    const app = await start({ accessTokenTtlSeconds: 1 });
-    const { tokens } = await login(app, ['notes:read']);
-    const token = tokens['access_token'] ?? '';
-    expect((await probe(app, token)).status).not.toBe(401);
-    await new Promise((resolve) => setTimeout(resolve, 2100));
-    expect((await probe(app, token)).status).toBe(401);
+    // Only Date is faked (timers and sockets stay real), so the token is "fresh" for exactly as long as the
+    // test says, however busy the machine is. A real 1 s lifetime made the first probe race the expiry.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      const app = await start({ accessTokenTtlSeconds: 60 });
+      const { tokens } = await login(app, ['notes:read']);
+      const token = tokens['access_token'] ?? '';
+      expect((await probe(app, token)).status).not.toBe(401);
+      vi.setSystemTime(Date.now() + 61_000);
+      expect((await probe(app, token)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

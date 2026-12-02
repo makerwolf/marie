@@ -316,6 +316,9 @@ test('keyboard only: the kind by arrow keys, the expected time of supply, choosi
   await page.keyboard.press('ArrowRight');
   await expect(kinds.getByRole('radio', { name: 'Anzahlungsrechnung' })).toBeChecked();
   await expect(kinds.getByRole('radio', { name: 'Anzahlungsrechnung' })).toBeFocused();
+  // A person tabs on once the supply group is on screen; tabbing earlier walks past it.
+  await expect(page.getByTestId('advance-supply')).toBeVisible();
+  await expect(page.getByLabel(/^Voraussichtlicher Leistungszeitpunkt/u)).toBeVisible();
   // On to the supply group: the checkbox "no time agreed" is reached by Tab and set with the space bar; the date field goes.
   await tabsTo(page, (name) => name.includes('Voraussichtlicher Leistungszeitpunkt'));
   await page.keyboard.type('1.12.2026');
@@ -329,6 +332,8 @@ test('keyboard only: the kind by arrow keys, the expected time of supply, choosi
   await page.keyboard.press('ArrowRight');
   await expect(kinds.getByRole('radio', { name: 'Schlussrechnung' })).toBeChecked();
   await expect(page.getByTestId('advance-section')).toBeVisible();
+  // The advance invoices of the customer are fetched after the section appears ("Wird geladen ..."); a person tabs once the list is there.
+  await expect(page.getByTestId('advance-candidates').getByRole('checkbox', { name: new RegExp(`Anzahlungsrechnung ${numbers['advanceKeys']} abrechnen`, 'u') })).toBeVisible();
   await tabsTo(page, (name) => name.includes(`Anzahlungsrechnung ${numbers['advanceKeys']} abrechnen`));
   await page.keyboard.press('Space');
   await saved(page);

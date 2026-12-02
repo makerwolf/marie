@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "3358c66231a96d16";
+export const GENERATED_COMMANDS_VERSION = "28d46ccfd608ee24";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4207,6 +4207,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -4228,6 +4230,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -4249,6 +4253,8 @@ export interface CommandTypes {
       mapping: {
         [key: string]: unknown;
       };
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check. */
+      expectedVersion?: number;
     };
     output: {
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -7241,15 +7247,19 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Set what a bank account or the cash box held on the first day MARIE keeps its books (ADR-0027): the balance of the statement or the cash count, in the base currency (may be 0 or negative). It posts one entry of source type opening between the account and the hidden account "opening_balance" (equity); it touches no income or expense and no tax line, so no profit figure, report line or VAT return changes. Target bank_account (bankAccountId): the entry is dated on the start date of the bank account. Target cash: dated on the carry-over date (derived from the import, see opening.overview); without an import give date, which must be a 1 January. Setting it again reverses the entry in force and posts a new one in one step; the same amount on the same date changes nothing; amount 0 only removes the opening entry. Refused when the year of the date is closed (period_closed). */
+  /** Set what a bank account or the cash box held on the first day MARIE keeps its books (ADR-0027): the balance of the statement or the cash count, in the base currency (may be 0 or negative). It posts one entry of source type opening between the account and the hidden account "opening_balance" (equity); it touches no income or expense and no tax line, so no profit figure, report line or VAT return changes. Target bank_account (bankAccountId): the entry is dated on the start date of the bank account. Target cash: dated on the carry-over date (derived from the import, see opening.overview); without an import give date, which must be a 1 January. Setting it again reverses the entry in force and posts a new one in one step; the same amount on the same date changes nothing; amount 0 only removes the opening entry. Optional expectedEntryId (the entryId read from opening.overview, null for none): refused with opening_changed when another entry is in force now. Refused when the year of the date is closed (period_closed). */
   "opening.set_balance": {
     input: {
       target: "bank_account";
       bankAccountId: string;
       amount: number;
+      /** The entryId of this target as opening.overview showed it (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check. */
+      expectedEntryId?: string | null;
     } | {
       target: "cash";
       amount: number;
+      /** The entryId of this target as opening.overview showed it (null: no opening entry was in force). If another entry is in force now, the command is refused with opening_changed and nothing changes. Leave it out to skip the check. */
+      expectedEntryId?: string | null;
       date?: string;
     };
     output: {

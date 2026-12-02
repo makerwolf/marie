@@ -128,6 +128,29 @@ describe('the commands of the import draft', () => {
       expect((await env.run('import_draft.get'))['mappings']['bank']).toMatchObject({ state: 'ok' });
     });
 
+    it('refuses a mapping saved against a stale draft version (all three), and accepts the current one', async () => {
+      // Its own draft: the mappings saved here must not reach the other tests.
+      const own = await importDraftEnv();
+      try {
+        const at = async () => ((await own.run('import_draft.get'))['draft'] as { version: number }).version;
+        await own.run('import_draft.set_source', { exportName: 'open-year' });
+        let seen = await at();
+        // Someone else changes the draft after this person read it.
+        await own.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: true });
+        expect(await at()).toBe(seen + 1);
+        for (const name of ['import_draft.set_bank_mapping', 'import_draft.set_account_mapping', 'import_draft.set_invoice_mapping']) {
+          const mapping = { version: 1 };
+          expect(await reasonOf(own.attempt(name, { mapping, expectedVersion: seen })), name).toBe('import_draft_changed');
+          expect(await at()).toBe(seen + 1);
+          expect(await own.run(name, { mapping, expectedVersion: seen + 1 }), name).toMatchObject({ version: seen + 2 });
+          expect(await reasonOf(own.attempt(name, { mapping, expectedVersion: seen + 1 })), name).toBe('import_draft_changed');
+          seen += 1;
+        }
+      } finally {
+        await own.dispose();
+      }
+    });
+
     it('accounts: every row offers only targets that pass the check; an invalid row is shown as invalid; filled in, the mapping is ok', async () => {
       const form = await env.run('import_draft.account_mapping');
       expect(form).toMatchObject({ state: 'missing', until: '2026-11-30', closedThroughYear: 2025 });

@@ -121,6 +121,23 @@ describe.skipIf(!databaseTestsEnabled)('opening balances on PostgreSQL', () => {
     expect(again).toMatchObject({ changed: true, reversedEntryId: null, target: { openingAmount: 700 } });
   });
 
+  it('refuses a stale expectedEntryId and accepts the current one', async () => {
+    const org = await newOrg('stale');
+    const account = await bank(org, 'Girokonto');
+    const set = (amount: number, expectedEntryId?: string | null) => ({ target: 'bank_account', bankAccountId: account['id'], amount, ...(expectedEntryId !== undefined && { expectedEntryId }) });
+    // Nothing in force: null is current, an id is stale.
+    expect((await refused(org, 'opening.set_balance', set(1000, crypto.randomUUID())))['code']).toBe('opening_changed');
+    const first = await run(org, 'opening.set_balance', set(1000, null));
+    expect(first).toMatchObject({ changed: true });
+    // The page still shows "none": stale now; nothing changed.
+    expect((await refused(org, 'opening.set_balance', set(2000, null)))['code']).toBe('opening_changed');
+    expect(await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1 AND source_type = 'opening'`, [org.id])).toEqual([{ n: 1 }]);
+    const second = await run(org, 'opening.set_balance', set(2000, first['entry'].id));
+    expect(second).toMatchObject({ changed: true, reversedEntryId: first['entry'].id });
+    // The entry the first caller saw is stale after the change.
+    expect((await refused(org, 'opening.set_balance', set(3000, first['entry'].id)))['code']).toBe('opening_changed');
+  });
+
   it('moves the entry when the start date of the bank account moved', async () => {
     const org = await newOrg('startdate');
     const account = await bank(org, 'Girokonto', '2026-01-01');

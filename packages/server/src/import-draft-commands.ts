@@ -319,16 +319,27 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       defineCommand({
         name,
         description,
-        input: z.object({ mapping: mappingBody }),
+        input: z.object({
+          mapping: mappingBody,
+          expectedVersion: z
+            .int()
+            .min(0)
+            .optional()
+            .describe('The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. If the draft changed since, the command is refused with import_draft_changed and nothing is saved. Leave it out to skip the check.'),
+        }),
         output: setOutput,
         scope: 'import:write',
         risk: 'draft',
         inverse: name,
         // The body holds names and IBANs of real accounts: the log says that a mapping was set and how long it is.
-        auditInput: (input) => ({ mapping: { rows: rowsOf(input.mapping, rowsField) } }),
+        auditInput: (input) => ({ mapping: { rows: rowsOf(input.mapping, rowsField) }, ...(input.expectedVersion !== undefined && { expectedVersion: input.expectedVersion }) }),
         handler: async (input, context) => {
           const source = service(importer);
-          const saved = await context.tx.get(IMPORT_DRAFT_STORE).save(SOURCE_SYSTEM, { [field]: input.mapping });
+          const store = context.tx.get(IMPORT_DRAFT_STORE);
+          if (input.expectedVersion !== undefined && input.expectedVersion !== ((await store.find(SOURCE_SYSTEM))?.version ?? 0)) {
+            throw new ImportDraftError('import_draft_changed', 'The import draft was changed by someone else since it was read. Read it again (import_draft.get) and decide anew.');
+          }
+          const saved = await store.save(SOURCE_SYSTEM, { [field]: input.mapping });
           const { decisions } = await readDraft(context);
           const outcome = await tryPlan(source, context, saved, decisions);
           const status = withSavedState(saved, mappingsOf(outcome), outcome)[kind];

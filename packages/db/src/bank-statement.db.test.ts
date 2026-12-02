@@ -114,6 +114,7 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
       expect(await ids({ from: '2026-01-15' })).toEqual(['P-2']);
       expect(await ids({ to: '2026-01-15' })).toEqual(['P-1']);
       expect(await ids({ text: 'lieferant' })).toEqual(['P-2']);
+      expect(await ids({ text: 'LiéfeRänt' })).toEqual(['P-2']); // accents on either side are ignored (unaccent)
       expect(await ids({ text: 'rechnung 1' })).toEqual(['P-1']);
       expect(await ids({ text: 'xx11 fake' })).toEqual(['P-1', 'P-2']);
       expect(await ids({ text: '100%_' })).toEqual([]);

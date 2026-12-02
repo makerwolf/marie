@@ -37,6 +37,9 @@ import type {
   PaymentState,
 } from './repository.js';
 
+// Accent- and case-insensitive text for searches (the database side uses `unaccent`).
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 export interface MemoryOptions {
   /** Where an entry stands in the journal; the in-memory tests wire the in-memory ledger in here. */
   readonly entryState: (entryId: string) => Promise<PaymentState | 'gone'>;
@@ -142,12 +145,12 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return record;
     },
     async list(filter) {
-      const needle = filter.search?.toLowerCase();
+      const needle = filter.search === undefined ? undefined : fold(filter.search);
       return [...contactRows.values()]
         .filter((contact) => filter.includeArchived || contact.archivedAt === null)
         .filter((contact) => filter.isCustomer === undefined || contact.isCustomer === filter.isCustomer)
         .filter((contact) => filter.isSupplier === undefined || contact.isSupplier === filter.isSupplier)
-        .filter((contact) => needle === undefined || contact.name.toLowerCase().includes(needle) || (contact.vatId ?? '').toLowerCase().includes(needle))
+        .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle))
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
         .slice(0, filter.limit);
@@ -330,7 +333,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async list(filter) {
       const rows: DocumentSummary[] = [];
-      const words = (filter.search ?? '').toLowerCase().split(/\s+/u).filter(Boolean);
+      const words = fold(filter.search ?? '').split(/\s+/u).filter(Boolean);
       const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));
       for (const stored of sorted) {
         const payments = await paymentsOf(stored);
@@ -349,7 +352,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
-          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map((text) => text.toLowerCase());
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map(fold);
           if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
         }
         rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), paidAmount: paidOf(payments) });

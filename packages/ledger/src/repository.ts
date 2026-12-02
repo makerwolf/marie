@@ -204,6 +204,7 @@ export type LedgerErrorCode =
   | 'opening_date_required'
   | 'opening_date_invalid'
   | 'opening_date_conflict'
+  | 'opening_changed'
   | 'opening_account_missing'
   | 'carry_over_date_missing'
   | 'period_not_before_carry_over'

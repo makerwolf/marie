@@ -113,6 +113,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   of a vitest run are now dropped once at its end
   (`packages/db/src/test-run.ts`); a run stopped by hand leaves its
   `marie_t_<run>_*` databases behind.
+- The advance/final "keyboard only" e2e test failed now and then in full
+  runs for the same reason (it tabbed before the customer's advance
+  invoices had loaded); it waits for the list since 2026-12-02. The cause
+  was read from the code, the failure was not reproduced.
+- The demo test "refuses an expired token" raced a real token lifetime of
+  1 s under load; it fakes `Date` since 2026-12-02.
 
 ## After moving the repository to another folder
 
@@ -130,9 +136,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Lock information from the server (today the browser matches a
   `period_filed` error against the filings list; larger than a bundled
   item).
-- Search in lists: accents are no longer ignored since the search moved to
-  the server (`unaccent`).
-- Names of agents in the invoice history (persons have names now).
 - Bank: the part amount on the matching screen is checked against the
   transaction, not against the invoice; re-reading the CSV preview keeps
   the header-row count and the mapping; one transaction for several
@@ -150,8 +153,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   falls out is not in the file access log (the log knows stored files only);
   the state of a run lives in the server's memory; `import.bank_account`
   writes the name and IBAN of the account into the audit log as its input.
-- Import screens (ADR-0024, step 3): the set commands of the mappings have
-  no version check (a second person's change is overwritten); switching the
+- Import screens (ADR-0024, step 3): switching the
   step drops unsaved input without a warning; the tax type of a mapping row
   is shown raw; the list of documents that fall out carries no currency;
   none of the screens was used with a real export yet.
@@ -195,12 +197,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   input tax is all or nothing (Q-30); whether a downloaded or resent
   invoice is marked as a duplicate (Q-57); a prepayment to a foreign
   supplier before the month of the supply (Q-06 d).
-- Reverse charge at a reduced rate: `AT:vat.reverse_charge.foreign_service`
-  has 20 % fixed; § 19 Abs 1 UStG names no rate, so the rate of § 10
-  applies (10 % e.g. electronic publications, Abs 2 Z 9; 13 % e.g. an
-  artist granting rights to their own work, Abs 3 Z 4, UStR Rz 1389).
-  Add codes at 10 % and 13 % (lines 057/066 as today). Read at RIS and
-  in UStR idF 10.12.2025 on 2026-12-01; not reviewed by a tax advisor.
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in a settlement, in several payments
@@ -211,9 +207,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   filed figures (owner), the logo placement by eye, a real bank statement
   file (camt.053 or CSV) through the import, a real fetch of the ECB rates
   while booking a receipt in a foreign currency.
-- Opening balances (ADR-0027, slice 1): no entry in the command palette;
-  `opening.set_balance` has no version check (a second person's change is
-  overwritten); not tried with a real import and statement yet. VAT of the
+- Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); the overview shows no hint when a period
   before the carry-over date has no amount.
@@ -224,13 +218,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   for it; the supplier address comes only from the asset choice (a receipt
   has no address); the write-once guard of `fixed_asset` must be relaxed
   for depreciation and disposal (slices 2 and 3).
-- `e2e/advance-final.spec.ts` "keyboard only: the kind by arrow keys ..."
-  failed in one full run and in one of four runs of the spec (2026-12-02,
-  branch `feat/asset-register`, which touches no invoice code); it passed
-  on `main`. Not looked into yet; possibly tabbing before an element is
-  rendered, as in the receipts test (fixed by waiting for the row).
-  Failed again once in a full run on `feat/asset-take-over-screens`
-  (web only); 3 × 7 runs of the spec alone passed.
 - Asset register screens (ADR-0028, slice 1): an asset cannot be edited after booking;
   the low-value hint in the review uses net and gross of the line, not the
   cost with non-deductible input tax (the server decides at booking);
@@ -250,10 +237,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   9210 ("40") were not checked at the source; not covered by tests: the
   preview line for an already posted disposal year, the
   `disposal_before_in_service` field error.
-- `packages/demo/src/flow.test.ts` "refuses an expired token" (token
-  lifetime 1 s, waits 2.1 s) failed once in a full `pnpm check` under load
-  (2026-12-02) and passed twice alone.
-
 - Assets taken over (ADR-0028, slice 4): the `isAsset` flag is stored on import lines from now on only, so
   receipts imported before need a new run to show proposals; a proposal in
   a foreign currency is not converted (the form leaves the cost empty);
@@ -303,6 +286,23 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and payment reference on the review page; no test through the HTTP
   server with the job; the numbers of spike 0009 were not measured again
   after the move to pdfjs 6.
+
+- Version checks (2026-12-02): `expectedEntryId` of `opening.set_balance`
+  and `expectedVersion` of the three `import_draft.set_*_mapping` commands
+  are optional, so an agent that leaves them out still overwrites; no
+  other command has such a check (`opening.set_vat_carry_over` among
+  them); the draft version is one number for the whole draft, so any
+  change of the draft makes a mapping save stale.
+- `pnpm web:generate` runs `tsc -b` first and fails while the web app
+  already uses an input the generated client does not have yet (run
+  `node scripts/generate-api-client.mjs` after building the server side).
+- Search without accents (migration 0042, `unaccent`): creating the
+  extension as `marie_owner` was not tried through
+  `deploy/smoke-test.sh`; the in-memory search does not fold "ß" to "ss"
+  as the database does.
+- Agent names in the invoice history come from the newest grant of the
+  client in the organization: a renamed client shows its new name on old
+  entries, a client without grants none.
 
 ## Waiting for the owner
 
