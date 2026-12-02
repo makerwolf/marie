@@ -54,6 +54,8 @@ export interface DeductionProblem {
   readonly advanceDocumentId: string;
   readonly rateBp: number;
   readonly message: string;
+  /** For `deduction_exceeds_lines`: what was received and what the lines at that rate still hold (minor units). */
+  readonly amounts?: { readonly net: number; readonly tax: number; readonly netLeft: number; readonly taxLeft: number };
 }
 
 type FinalLine = Pick<DocumentLineRecord, 'position' | 'rateBp' | 'net' | 'tax'>;
@@ -84,6 +86,7 @@ export function spreadDeductions(lines: readonly FinalLine[], inputs: readonly D
         code: 'deduction_exceeds_lines',
         advanceDocumentId: input.advanceDocumentId,
         rateBp: input.rateBp,
+        amounts: { net: input.net, tax: input.tax, netLeft: netLeft.reduce((a, b) => a + b, 0), taxLeft: taxLeft.reduce((a, b) => a + b, 0) },
         message: `What was received at ${rateText(input.rateBp)} (net ${input.net}, tax ${input.tax}) is more than the lines of the final invoice at that rate still hold (net ${netLeft.reduce((a, b) => a + b, 0)}, tax ${taxLeft.reduce((a, b) => a + b, 0)}).`,
       });
       continue;
