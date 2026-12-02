@@ -216,11 +216,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   while booking a receipt in a foreign currency.
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
-  make a completed import run); the overview shows no hint when a period
-  before the carry-over date has no amount: a hint was built on branch
-  `chore/backlog-vat-hint` (236aa0a, not merged) but cannot tell "no amount
-  yet" from "paid before the carry-over", because the amount 0 is never
-  stored; the owner decides whether "nothing open" becomes a stored state.
+  make a completed import run); a stated 0 ("nothing open", 2026-12-03)
+  cannot be taken back to "not stated"; an empty amount field saves as 0;
+  the form that adds a period not listed yet refuses 0.
 - Asset register (ADR-0028, slice 1, server side): no in-memory asset
   store, so the memory server and memory-based tests cannot capitalise; no
   test of a capitalised receipt in a foreign currency; the low-value limit
