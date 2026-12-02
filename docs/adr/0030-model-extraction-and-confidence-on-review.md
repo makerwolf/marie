@@ -1,0 +1,193 @@
+# ADR-0030: Extraction by a local model, and what the review page says about each field
+
+- Status: Proposed (built as drafted; the owner asked for the slice and has not read this text yet)
+- Date: 2026-12-02
+- Drafted by: the main session
+
+## Context
+
+[ADR-0013](0013-document-pipeline.md) puts an extraction provider and a
+confidence computed by MARIE after the structured path.
+[ADR-0029](0029-structured-e-invoices-as-receipts.md) built the structured
+path and the table `extraction_run`. A receipt that is not an e-invoice
+still arrives empty, and a person types every value.
+
+[Spike 0009](../spikes/0009-ollama-extractor.md) built a local extractor in
+the benchmark: page images to a vision-language model served by Ollama,
+schema-constrained JSON out, all parsing and all confidence in MARIE's code.
+What it found limits what the product may claim:
+
+- The confidence is a table of fixed numbers with reason codes. It is not a
+  calibrated probability.
+- On real receipts (unverified labels) no field reached the precision target
+  of 99.5 %. Nothing may be accepted without a person.
+- The negative signals that do not depend on layout (not found in the text,
+  failed arithmetic, invalid format) mark mostly wrong values. The
+  role-conflict signal does not: the values it flagged agreed with the
+  booking in 96 % of cases.
+- Documents without a text layer (scans, photos) have no grounding at all.
+
+## Decision
+
+### 1. The extractor moves out of the benchmark
+
+A package `@marie/extraction` holds the Ollama extractor, its prediction
+schema and its confidence rules. The benchmark and the server both use it,
+so the product runs exactly what the benchmark measures, and a change to
+prompt or rules shows in the version string of both.
+
+### 2. The provider is a setting of the installation, off by default
+
+| Variable | Meaning |
+|---|---|
+| `MARIE_EXTRACTION` | `ollama` turns the provider on; unset or `off`: no provider ("no AI" mode of [ADR-0007](0007-ai-provider-no-default.md), unchanged) |
+| `MARIE_OLLAMA_MODEL` | the model tag; required with `ollama`; no default (ADR-0007 names none, and the model must be installed by the operator) |
+| `MARIE_OLLAMA_URL` | default `http://127.0.0.1:11434` |
+
+The guards of the spike stay as they are: loopback address only, no
+redirects, no proxy, no model marked remote, no pull. The server says at
+start what is configured. A wrong configuration is reported at start and
+leaves the provider off; it does not stop the server.
+
+This is narrower than ADR-0007, which wants the choice per organization on a
+setup screen. An installation has one organization today and its operator is
+the owner; the choice per organization comes with the setup screen and
+before any hosted use.
+
+### 3. Extraction is a job after the capture, never inside it
+
+A model answers in seconds to minutes. No command waits for it and no
+database transaction is held open.
+
+- `receipt.capture` stores the file as before. When no e-invoice was found
+  and a provider is on, it asks for an extraction after its commit.
+- `receipt.extract` asks for one by hand, for a receipt that is still in the
+  `inbox` (a retry after a failure, or a receipt captured before the
+  provider was turned on). Scope `receipts:write`.
+- The job belongs to the server process, one document at a time, like the
+  import run (ADR-0024): it reads the file from the store, runs the
+  extractor, and writes the result through a command as the person who
+  asked, channel `job`. Its queue is in memory; after a restart a waiting
+  receipt is simply still in the inbox and can be read by hand.
+- The structured path always wins: a receipt that has a structured run is
+  never given to a model.
+
+### 4. What a run writes
+
+The values are a proposal, as on the structured path:
+
+- header: kind, supplier name and VAT ID, document number, issue date,
+  service period, due date, currency, the three totals, IBAN and payment
+  reference as payment hints;
+- one line per row of the tax breakdown (basis and tax, no category, no tax
+  code), only when the arithmetic checks of the breakdown passed; otherwise
+  the header alone and the problem `lines_not_taken`;
+- the status `needs_review`. Nothing is ever `ready` or booked by a run.
+
+A value the extractor could not parse is left out. A value with a low
+confidence is still proposed: the person sees it with its mark, which is
+less work than typing it and no less safe than an empty field.
+
+If a person changed the receipt while the model was working (it is no
+longer in the `inbox`), the run is stored and the receipt is left alone
+(problem `not_applied`).
+
+A failed run (provider unreachable, timeout, invalid output) is stored too,
+with a problem code and no values, so that the page can say so after a
+restart. Error texts of a provider are not stored: they can quote the
+document.
+
+### 5. What is kept
+
+`extraction_run` gains the method `model` and the columns `provider`,
+`model`, `model_digest`, `pipeline_version` (the version string of the
+extractor) and `duration_ms`; `syntax` and `container` are empty for a model
+run.
+
+A new table `extraction_field`, written once, one row per field of a model
+run: `name`, `value` (as proposed), `confidence` (0 to 1, or empty),
+`reasons` (codes only). The rows are the material for calibration later:
+what was proposed, with which signals, against what the person booked.
+
+The proposed value is document content and stays out of every command
+output, as the parsed e-invoice does. `receipt.get` shows per field the
+name, the confidence, the level, the reasons and whether the receipt still
+holds the proposed value (`unchanged`).
+
+### 6. Three levels, decided in one place
+
+The screen does not show the number. It is not a probability, and "95 %"
+would say more than is known. A pure function in the receipts package turns
+confidence and reasons into a level:
+
+| Level | Rule | The page says |
+|---|---|---|
+| `supported` | confidence of 0.90 or more | "Im Dokument gefunden" (quiet) |
+| `check` | everything else | "Bitte prüfen", with the reasons in words |
+| `doubt` | confidence under 0.50 | "Unsicher", with the reasons in words |
+
+One exception, from the measurement on real receipts: a value that is low
+only because of the role check (`role_conflict`, `role_ambiguous`,
+`shared_occurrence`) and has no other negative reason (`not_grounded`,
+`arithmetic_failed`, `format_invalid`, `date_order_broken`,
+`kind_sign_mismatch`, `required_missing`) is `check`, not `doubt`. A mark
+that is wrong most of the time teaches people to ignore marks.
+
+The number stays in the command output for agents, described as a rule
+value, not a probability. The thresholds are constants of this decision,
+not calibrated; no threshold drives anything but the wording.
+
+### 7. The review page
+
+- The note above the fields says who read the values ("Von einem lokalen
+  Modell gelesen", with the model name), that every value is a proposal,
+  and how many fields ask for a look. While a job runs it says so and the
+  page asks again by itself; after a failure it says so and offers to try
+  again.
+- Each proposed field carries its mark beside its label: an icon with
+  words, never colour alone. `check` and `doubt` add the reason in a
+  sentence ("Nicht im Text des Dokuments gefunden", "Die Summen gehen nicht
+  auf", "Das Dokument hat keinen lesbaren Text; der Wert konnte nicht
+  gegengeprüft werden").
+- A mark belongs to the proposed value. It disappears as soon as the person
+  changes the field, and stays away once the receipt holds another value.
+- A document without a text layer says once, in the note, that nothing
+  could be cross-checked, instead of the same sentence on every field.
+
+## Consequences
+
+- With `MARIE_EXTRACTION` unset nothing changes: no new dependency is
+  loaded for a document, no connection is made.
+- The server gains `@napi-rs/canvas` (MIT, native binary per platform) for
+  rendering pages.
+- In the Docker installation loopback is the container itself, so the
+  provider cannot be used there yet. That needs a decision on which hosts
+  count as the operator's own, and is not part of this slice.
+- The quality on real receipts is unknown beyond the spike: unverified
+  labels, a sample of 100. The page is honest about that by never calling a
+  value certain.
+- A scan or photo gets `check` on every field. Local OCR for grounding
+  (AI.md 4.6) is the next step for those.
+
+Not in this slice: the choice per organization and the setup screen; a cloud
+provider; OCR; a second pass; supplier history; item lines from the model;
+highlighting a value on the document; `extraction_field` rows for the
+structured path; `receipt.accepted_extraction_run_id`; calibration from
+reviews; suggestions for category and tax code; reading again for a receipt
+that is no longer in the inbox.
+
+## Alternatives considered
+
+- **Run the model inside `receipt.capture`:** one step for the caller, but
+  an upload of ten files would hold ten requests and transactions open for
+  minutes, and a failure of the provider would look like a failed upload.
+- **Show the confidence as a percentage:** what was asked for literally,
+  but the number is a rule value; a level with its reason says what is
+  known.
+- **Propose only values above a threshold:** fewer wrong proposals, but no
+  threshold is calibrated, and the person would retype values that are
+  mostly right.
+- **Let the server depend on `@marie/bench`:** no move, but the product
+  would carry the generator, fonts and the import of the private set.
+- **Keep the job state in the database:** survives a restart, but adds a
+  queue table for a job a person can start again with one click.
