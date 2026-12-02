@@ -117,12 +117,40 @@ export interface ReceiptRecord {
   readonly fx: ReceiptFxSnapshot | null;
 }
 
+/** The summary of the latest extraction run of a receipt (ADR-0029). The parsed document itself is never part of it. */
+export interface ExtractionSummary {
+  readonly method: 'structured';
+  readonly syntax: 'cii' | 'ubl' | 'ebinterface';
+  readonly specification: string | null;
+  readonly container: 'xml' | 'pdf';
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+  readonly createdAt: string;
+}
+
+/** A run to store with a new receipt: the summary fields plus the whole parsed result (JSON-serialisable). */
+export interface NewExtractionRun {
+  readonly method: 'structured';
+  readonly syntax: 'cii' | 'ubl' | 'ebinterface';
+  readonly specification: string | null;
+  readonly container: 'xml' | 'pdf';
+  readonly result: unknown;
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+}
+
+/** Values a reader found, given to a new receipt: the header, the lines, and the status `needs_review` that follows. */
+export interface ReceiptProposal {
+  readonly patch: ReceiptPatch;
+  readonly lines: readonly NewReceiptLine[];
+}
+
 export interface ReceiptDetail extends ReceiptRecord {
   /** Original first. */
   readonly files: readonly FileRecord[];
   readonly lines: readonly ReceiptLineRecord[];
   /** Every entry whose lines carry this receipt, oldest first: the booking and its reversal. */
   readonly entries: readonly ReceiptEntryRef[];
+  /** The latest extraction run; null when nothing was read from the file. */
+  readonly extraction: ExtractionSummary | null;
 }
 
 /** Header fields a human or agent can set. `null` clears a field; absent leaves it. */
@@ -234,9 +262,15 @@ export interface ReceiptRepository {
   /**
    * Stores the file record, a receipt in `inbox` and the link between them, or,
    * when the bytes exist already (also when another transaction stored them an
-   * instant ago), changes nothing and returns the existing receipt.
+   * instant ago), changes nothing and returns the existing receipt. With a proposal the receipt gets its values and lines and ends in
+   * `needs_review`; with a run the run is stored for the file (the proposal is optional on its own: a run alone leaves the receipt in `inbox`).
    */
-  createFromFile(input: { readonly file: NewFileRecord; readonly kind: ReceiptKind }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;
+  createFromFile(input: {
+    readonly file: NewFileRecord;
+    readonly kind: ReceiptKind;
+    readonly proposal?: ReceiptProposal | undefined;
+    readonly extraction?: NewExtractionRun | undefined;
+  }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;
   /**
    * Stores an imported receipt: the header, the lines and (if given) the file, then marks it `imported` (or, with `frozen: false`,
    * `needs_review`), all at once.

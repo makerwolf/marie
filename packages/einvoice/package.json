@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"
+    },
+    "./samples": {
+      "types": "./dist/samples/invoices.d.ts",
+      "default": "./dist/samples/invoices.js"
     }
   },
   "files": [

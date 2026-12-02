@@ -3,6 +3,8 @@ import {
   ReceiptError,
   type ActorRef,
   type FileRecord,
+  type ExtractionSummary,
+  type NewExtractionRun,
   type NewFileRecord,
   type NewImportedReceipt,
   type NewReceiptLine,
@@ -14,6 +16,7 @@ import {
   type ReceiptKind,
   type ReceiptLineRecord,
   type ReceiptPatch,
+  type ReceiptProposal,
   type ReceiptRecord,
   type ReceiptRepository,
   type ReceiptStatus,
@@ -158,7 +161,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     return row === undefined ? undefined : this.get(row.receipt_id);
   }
 
-  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
+  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
     try {
       // ON CONFLICT waits for a concurrent transaction that stores the same bytes and then does nothing: no error, no aborted transaction.
       const file = await this.#db
@@ -193,6 +196,27 @@ export class PgReceiptRepository implements ReceiptRepository {
         .insertInto('receipt_file')
         .values({ organization_id: this.#organizationId, receipt_id: receipt.id, file_id: file.id, position: 1 })
         .execute();
+      if (input.extraction !== undefined) {
+        await this.#db
+          .insertInto('extraction_run')
+          .values({
+            organization_id: this.#organizationId,
+            receipt_id: receipt.id,
+            file_id: file.id,
+            method: input.extraction.method,
+            syntax: input.extraction.syntax,
+            specification: input.extraction.specification,
+            container: input.extraction.container,
+            result: JSON.stringify(input.extraction.result),
+            problems: JSON.stringify(input.extraction.problems),
+          })
+          .execute();
+      }
+      if (input.proposal !== undefined) {
+        await this.updateHeader(receipt.id, input.proposal.patch);
+        if (input.proposal.lines.length > 0) await this.replaceLines(receipt.id, input.proposal.lines);
+        await this.setStatus(receipt.id, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+      }
       return { receipt: (await this.get(receipt.id)) as ReceiptDetail, duplicate: false };
     } catch (error) {
       throw translateReceiptDbError(error);
@@ -301,7 +325,25 @@ export class PgReceiptRepository implements ReceiptRepository {
       sequenceNo: entry.sequence_no,
       reversesEntryId: entry.reverses_entry_id,
     }));
-    return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs };
+    const run = await this.#db
+      .selectFrom('extraction_run')
+      .select(['method', 'syntax', 'specification', 'container', 'problems', 'created_at'])
+      .where('receipt_id', '=', id)
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const extraction: ExtractionSummary | null =
+      run === undefined
+        ? null
+        : {
+            method: run.method,
+            syntax: run.syntax,
+            specification: run.specification,
+            container: run.container,
+            problems: run.problems as ExtractionSummary['problems'],
+            createdAt: run.created_at.toISOString(),
+          };
+    return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {

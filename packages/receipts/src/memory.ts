@@ -4,7 +4,10 @@ import {
   ReceiptError,
   type ActorRef,
   type FileRecord,
+  type ExtractionSummary,
+  type NewExtractionRun,
   type NewFileRecord,
+  type ReceiptProposal,
   type NewImportedReceipt,
   type NewReceiptLine,
   type ReceiptDetail,
@@ -25,6 +28,7 @@ interface Stored {
   record: Mutable<ReceiptRecord>;
   fileIds: string[];
   lines: ReceiptLineRecord[];
+  extraction: ExtractionSummary | null;
 }
 
 /**
@@ -94,6 +98,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       files: stored.fileIds.map((fileId) => this.#files.get(fileId) as FileRecord),
       lines: stored.lines,
       entries: await this.#entriesOf(stored.record.id),
+      extraction: stored.extraction,
     };
   }
 
@@ -118,7 +123,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return this.#detail(stored);
   }
 
-  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
+  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
     const existing = await this.findByContent(input.file.sha256);
     if (existing !== undefined) return { receipt: existing, duplicate: true };
     const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
@@ -151,7 +156,23 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       },
       fileIds: [file.id],
       lines: [],
+      extraction:
+        input.extraction === undefined
+          ? null
+          : {
+              method: input.extraction.method,
+              syntax: input.extraction.syntax,
+              specification: input.extraction.specification,
+              container: input.extraction.container,
+              problems: input.extraction.problems,
+              createdAt: new Date().toISOString(),
+            },
     };
+    if (input.proposal !== undefined) {
+      Object.assign(stored.record, Object.fromEntries(Object.entries(input.proposal.patch).filter(([, value]) => value !== undefined)));
+      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false }));
+      stored.record.status = 'needs_review';
+    }
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), duplicate: false };
   }
@@ -195,6 +216,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         fx: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
+      extraction: null,
       lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true })),
     };
     this.#receipts.push(stored);

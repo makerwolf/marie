@@ -4,3 +4,4 @@ export * from './derive-amounts.js';
 export * from './file-content.js';
 export * from './memory.js';
 export * from './repository.js';
+export * from './structured.js';
