@@ -117,14 +117,77 @@ export interface ReceiptRecord {
   readonly fx: ReceiptFxSnapshot | null;
 }
 
-/** The summary of the latest extraction run of a receipt (ADR-0029). The parsed document itself is never part of it. */
-export interface ExtractionSummary {
+/** The fields of a receipt a run can propose (ADR-0030 section 5). Named as the receipt names them, not as an extractor does. */
+export const EXTRACTION_FIELD_NAMES = [
+  'kind',
+  'supplierName',
+  'supplierVatId',
+  'documentNumber',
+  'issueDate',
+  'servicePeriod',
+  'dueDate',
+  'currency',
+  'netTotal',
+  'taxTotal',
+  'grossTotal',
+  'iban',
+  'paymentReference',
+  'lines',
+] as const;
+export type ExtractionFieldName = (typeof EXTRACTION_FIELD_NAMES)[number];
+
+/** What a model run did: its values went into the receipt, were kept apart because the receipt had changed meanwhile, or the run failed. */
+export const EXTRACTION_OUTCOMES = ['applied', 'not_applied', 'failed'] as const;
+export type ExtractionOutcome = (typeof EXTRACTION_OUTCOMES)[number];
+
+/** One value a model run proposed, as stored. The value is document content: only the receipt layer reads it, no output carries it. */
+export interface StoredExtractionField {
+  readonly name: ExtractionFieldName;
+  readonly value: unknown;
+  /** A rule value from 0 to 1 (not a probability), or null when the extractor gave none. */
+  readonly confidence: number | null;
+  /** Codes only. */
+  readonly reasons: readonly string[];
+}
+
+export interface StructuredExtractionSummary {
   readonly method: 'structured';
   readonly syntax: 'cii' | 'ubl' | 'ebinterface';
   readonly specification: string | null;
   readonly container: 'xml' | 'pdf';
   readonly problems: readonly { readonly code: string; readonly message: string }[];
   readonly createdAt: string;
+}
+
+export interface ModelExtractionSummary {
+  readonly method: 'model';
+  readonly outcome: ExtractionOutcome;
+  readonly provider: string;
+  readonly model: string;
+  readonly modelDigest: string | null;
+  /** The version string of the extractor (prompt, schema, post-processing). */
+  readonly pipelineVersion: string;
+  readonly durationMs: number;
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+  readonly fields: readonly StoredExtractionField[];
+  readonly createdAt: string;
+}
+
+/** The summary of the latest extraction run of a receipt (ADR-0029, ADR-0030). The parsed document itself is never part of it. */
+export type ExtractionSummary = StructuredExtractionSummary | ModelExtractionSummary;
+
+/** A run of a model to store for a receipt that exists (ADR-0030 section 5): the run and one row per proposed field, written once. */
+export interface NewModelRun {
+  readonly receiptId: string;
+  readonly fileId: string;
+  readonly outcome: ExtractionOutcome;
+  readonly provider: string;
+  readonly model: string;
+  readonly modelDigest: string | null;
+  readonly pipelineVersion: string;
+  readonly durationMs: number;
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+  readonly fields: readonly StoredExtractionField[];
 }
 
 /** A run to store with a new receipt: the summary fields plus the whole parsed result (JSON-serialisable). */
@@ -245,7 +308,11 @@ export type ReceiptErrorCode =
   | 'unknown_account'
   | 'inactive_account'
   | 'invalid_input'
-  | 'file_changed';
+  | 'file_changed'
+  | 'no_provider'
+  | 'structured_run'
+  | 'job_running'
+  | 'job_only';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {
@@ -303,6 +370,10 @@ export interface ReceiptRepository {
   getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined>;
   /** A file by its own id, with the receipt it belongs to (a file belongs to one receipt). */
   getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined>;
+  /** Takes the row lock of the receipt until the end of the transaction, so that a change by a person and a write of a job do not interleave. */
+  lockForUpdate(id: string): Promise<void>;
+  /** Stores a run of a model for the file of a receipt, with one row per proposed field. Never changed afterwards. */
+  addModelRun(run: NewModelRun): Promise<void>;
   /** Moves `retain_until` of the receipt's files later; never earlier. */
   extendRetention(receiptId: string, retainUntil: string): Promise<void>;
 }

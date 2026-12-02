@@ -1,0 +1,246 @@
+/**
+ * From what a model extractor predicted to the values of a receipt, and what the review page may say about each value
+ * (ADR-0030, sections 4 and 6). Pure functions over plain shapes: the package knows no extractor, no HTTP and no file system;
+ * the server passes a prediction in the shape below (`@marie/extraction` `Prediction` fits it).
+ */
+import type {
+  ExtractionFieldName,
+  NewReceiptLine,
+  PaymentHints,
+  ReceiptDetail,
+  ReceiptKind,
+  ReceiptPatch,
+  StoredExtractionField,
+} from './repository.js';
+
+/** A predicted value with an optional rule value in [0, 1] and the codes behind it. `value: null`: the document does not have it. */
+export interface PredictedField<T> {
+  readonly value: T | null;
+  readonly confidence?: number | undefined;
+  readonly reasons?: readonly string[] | undefined;
+}
+
+export interface PredictedTaxLine {
+  readonly rateBp: number;
+  readonly base: number;
+  readonly tax: number;
+}
+
+/** The part of a prediction the receipts package needs. A field that is absent means "no statement". Amounts are minor units. */
+export interface ModelPrediction {
+  readonly fields: {
+    readonly supplierName?: PredictedField<string> | undefined;
+    readonly supplierVatId?: PredictedField<string> | undefined;
+    readonly documentNumber?: PredictedField<string> | undefined;
+    readonly issueDate?: PredictedField<string> | undefined;
+    readonly serviceDate?: PredictedField<{ readonly from: string; readonly to: string }> | undefined;
+    readonly dueDate?: PredictedField<string> | undefined;
+    readonly currency?: PredictedField<string> | undefined;
+    readonly net?: PredictedField<number> | undefined;
+    readonly tax?: PredictedField<number> | undefined;
+    readonly gross?: PredictedField<number> | undefined;
+    readonly taxBreakdown?: PredictedField<readonly PredictedTaxLine[]> | undefined;
+    readonly iban?: PredictedField<string> | undefined;
+    readonly paymentReference?: PredictedField<string> | undefined;
+    readonly documentKind?: PredictedField<ReceiptKind> | undefined;
+  };
+}
+
+export interface ModelProblem {
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface ModelProposal {
+  readonly patch: ReceiptPatch;
+  readonly lines: readonly NewReceiptLine[];
+  /** The kind the receipt has after the proposal (the proposed one, else the one it had). */
+  readonly kind: ReceiptKind;
+  /** One entry per value that was proposed, as the receipt holds it afterwards; the values are document content. */
+  readonly fields: readonly StoredExtractionField[];
+  /** Problems this step adds to the run (`lines_not_taken`, `nothing_found`). */
+  readonly problems: readonly ModelProblem[];
+}
+
+/** The texts of the problems a run can carry. Fixed text, never a quotation of the document or of an error of the provider. */
+export const MODEL_PROBLEM_TEXTS = {
+  lines_not_taken: 'The tax breakdown is missing or its arithmetic did not pass; no lines were taken.',
+  nothing_found: 'The model found no value on the document.',
+  not_applied: 'The receipt was changed while the model was reading the document; its values were kept as a run and not applied.',
+  provider_unreachable: 'The provider could not be reached.',
+  timeout: 'The provider did not answer in time.',
+  provider_refused: 'The provider was not used: its address or model is not allowed.',
+  provider_error: 'The provider answered with an error.',
+  invalid_output: 'The answer of the model could not be used.',
+  file_unreadable: 'The stored file could not be read.',
+  extraction_error: 'The extraction failed.',
+} as const;
+export type ModelProblemCode = keyof typeof MODEL_PROBLEM_TEXTS;
+export const MODEL_FAILURE_CODES = ['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'invalid_output', 'file_unreadable', 'extraction_error'] as const satisfies readonly ModelProblemCode[];
+export type ModelFailureCode = (typeof MODEL_FAILURE_CODES)[number];
+
+export const problemOf = (code: ModelProblemCode): ModelProblem => ({ code, message: MODEL_PROBLEM_TEXTS[code] });
+
+const cut = (value: string | null | undefined, max: number): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  const text = value.trim();
+  return text === '' ? undefined : text.slice(0, max);
+};
+
+const rateText = (rateBp: number): string => `${Number((rateBp / 100).toFixed(2))} %`;
+
+/**
+ * Values of a prediction as a proposal for a receipt in the inbox (ADR-0030 section 4). A value the extractor did not give is left out; a
+ * value with a low confidence is still proposed. One line per row of the tax breakdown (basis and tax, no category, no tax code), only when
+ * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
+ * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
+ */
+export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind): ModelProposal {
+  const f = prediction.fields;
+  const fields: StoredExtractionField[] = [];
+  const meta = (field: PredictedField<unknown> | undefined): { confidence: number | null; reasons: string[] } => ({
+    confidence: field?.confidence ?? null,
+    reasons: [...(field?.reasons ?? [])],
+  });
+  const add = (name: ExtractionFieldName, field: PredictedField<unknown> | undefined, value: unknown): void => {
+    fields.push({ name, value, ...meta(field) });
+  };
+
+  const kind: ReceiptKind = f.documentKind?.value ?? currentKind;
+  const turn = (value: number): number => (kind === 'credit_note' && value < 0 ? -value : value);
+  const patch: { -readonly [K in keyof ReceiptPatch]: ReceiptPatch[K] } = {};
+
+  if (f.documentKind?.value != null) {
+    patch.kind = f.documentKind.value;
+    add('kind', f.documentKind, f.documentKind.value);
+  }
+  const text = (name: ExtractionFieldName & ('supplierName' | 'supplierVatId' | 'documentNumber'), field: PredictedField<string> | undefined, max: number): void => {
+    const value = cut(field?.value, max);
+    if (value === undefined) return;
+    patch[name] = value;
+    add(name, field, value);
+  };
+  text('supplierName', f.supplierName, 300);
+  text('supplierVatId', f.supplierVatId, 50);
+  text('documentNumber', f.documentNumber, 100);
+
+  if (f.issueDate?.value != null) {
+    patch.issueDate = f.issueDate.value;
+    add('issueDate', f.issueDate, f.issueDate.value);
+  }
+  if (f.serviceDate?.value != null) {
+    patch.serviceDateFrom = f.serviceDate.value.from;
+    patch.serviceDateTo = f.serviceDate.value.to;
+    add('servicePeriod', f.serviceDate, { from: f.serviceDate.value.from, to: f.serviceDate.value.to });
+  }
+  if (f.dueDate?.value != null) {
+    patch.dueDate = f.dueDate.value;
+    add('dueDate', f.dueDate, f.dueDate.value);
+  }
+  if (f.currency?.value != null && /^[A-Z]{3}$/.test(f.currency.value)) {
+    patch.currency = f.currency.value;
+    add('currency', f.currency, f.currency.value);
+  }
+  const amount = (name: 'netTotal' | 'taxTotal' | 'grossTotal', field: PredictedField<number> | undefined): void => {
+    if (field?.value == null) return;
+    const value = turn(field.value) + 0; // + 0: never -0
+    patch[name] = value;
+    add(name, field, value);
+  };
+  amount('netTotal', f.net);
+  amount('taxTotal', f.tax);
+  amount('grossTotal', f.gross);
+
+  const iban = cut(f.iban?.value, 34);
+  const reference = cut(f.paymentReference?.value, 140);
+  const hints: PaymentHints = { ...(iban !== undefined && { iban }), ...(reference !== undefined && { reference }) };
+  if (Object.keys(hints).length > 0) patch.paymentHints = hints;
+  if (iban !== undefined) add('iban', f.iban, iban);
+  if (reference !== undefined) add('paymentReference', f.paymentReference, reference);
+
+  const problems: ModelProblem[] = [];
+  const lines: NewReceiptLine[] = [];
+  const breakdown = f.taxBreakdown;
+  const rows = breakdown?.value ?? [];
+  const reasons = breakdown?.reasons ?? [];
+  const arithmeticPassed = reasons.includes('arithmetic_ok') && !reasons.includes('arithmetic_failed');
+  if (breakdown !== undefined && rows.length > 0 && arithmeticPassed) {
+    for (const row of rows) {
+      if (row.base === 0) continue;
+      lines.push({ description: rateText(row.rateBp), accountId: null, taxCodeKey: null, net: turn(row.base) + 0, tax: turn(row.tax) + 0, asset: null });
+    }
+  }
+  if (lines.length > 0) {
+    add('lines', breakdown, rows.filter((row) => row.base !== 0).map((row) => ({ rateBp: row.rateBp, net: turn(row.base) + 0, tax: turn(row.tax) + 0 })));
+  } else {
+    problems.push(problemOf('lines_not_taken'));
+  }
+  if (fields.length === 0) problems.push(problemOf('nothing_found'));
+
+  return { patch, lines, kind, fields, problems };
+}
+
+// --- what the page says about a value (section 6) ---
+
+export const FIELD_LEVELS = ['supported', 'check', 'doubt'] as const;
+export type FieldLevel = (typeof FIELD_LEVELS)[number];
+
+/** A rule value at or above this is `supported`. A constant of the decision, not calibrated; it drives wording only. */
+export const SUPPORTED_AT = 0.9;
+/** Under this a value is `doubt`, unless the role check alone is the reason. */
+export const DOUBT_BELOW = 0.5;
+
+const ROLE_REASONS: ReadonlySet<string> = new Set(['role_conflict', 'role_ambiguous', 'shared_occurrence']);
+const OTHER_NEGATIVE_REASONS: ReadonlySet<string> = new Set(['not_grounded', 'arithmetic_failed', 'format_invalid', 'date_order_broken', 'kind_sign_mismatch', 'required_missing']);
+
+/**
+ * The level of a proposed value. `supported`: a rule value of 0.90 or more. `doubt`: under 0.50. Everything else, and a value without a
+ * rule value, is `check`. One exception: a value that is low only because of the role check (`role_conflict`, `role_ambiguous`,
+ * `shared_occurrence`) and has no other negative reason is `check`: the values that signal flagged agreed with the booking in 96 % of the
+ * cases measured, and a mark that is wrong most of the time teaches people to ignore marks. The number is a rule value, not a probability.
+ */
+export function fieldLevel(confidence: number | null, reasons: readonly string[]): FieldLevel {
+  if (confidence === null) return 'check';
+  if (confidence >= SUPPORTED_AT) return 'supported';
+  if (confidence >= DOUBT_BELOW) return 'check';
+  const roleOnly = reasons.some((reason) => ROLE_REASONS.has(reason)) && !reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
+  return roleOnly ? 'check' : 'doubt';
+}
+
+// --- does the receipt still hold the proposed value ---
+
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  return keysA.length === keysB.length && keysA.every((key) => same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+};
+
+/** What the receipt holds now for a field, in the shape the proposal stored it (lines: the amounts only). */
+function currentValue(receipt: ReceiptDetail, name: ExtractionFieldName): unknown {
+  switch (name) {
+    case 'kind':
+      return receipt.kind;
+    case 'servicePeriod':
+      return receipt.serviceDateFrom !== null && receipt.serviceDateTo !== null ? { from: receipt.serviceDateFrom, to: receipt.serviceDateTo } : null;
+    case 'iban':
+      return receipt.paymentHints.iban ?? null;
+    case 'paymentReference':
+      return receipt.paymentHints.reference ?? null;
+    case 'lines':
+      return receipt.lines.map((line) => ({ net: line.net, tax: line.tax }));
+    default:
+      return receipt[name];
+  }
+}
+
+/** Whether the receipt still holds the value the run proposed for this field. */
+export function fieldUnchanged(receipt: ReceiptDetail, field: StoredExtractionField): boolean {
+  const proposed =
+    field.name === 'lines' && Array.isArray(field.value)
+      ? (field.value as readonly { net: number; tax: number }[]).map((row) => ({ net: row.net, tax: row.tax }))
+      : field.value;
+  return same(currentValue(receipt, field.name), proposed);
+}

@@ -6,6 +6,7 @@ import {
   type FileRecord,
   type ExtractionSummary,
   type NewExtractionRun,
+  type NewModelRun,
   type NewFileRecord,
   type ReceiptProposal,
   type NewImportedReceipt,
@@ -305,6 +306,27 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const file = this.#files.get(fileId);
     const stored = this.#receipts.find((candidate) => candidate.fileIds.includes(fileId));
     return file === undefined || stored === undefined ? undefined : { file, receiptId: stored.record.id };
+  }
+
+  async lockForUpdate(): Promise<void> {
+    // no transactions, no concurrent writers
+  }
+
+  async addModelRun(run: NewModelRun): Promise<void> {
+    const stored = this.#require(await this.#find(run.receiptId), run.receiptId);
+    if (!stored.fileIds.includes(run.fileId)) throw new ReceiptError('file_not_found', 'No such file.');
+    stored.extraction = {
+      method: 'model',
+      outcome: run.outcome,
+      provider: run.provider,
+      model: run.model,
+      modelDigest: run.modelDigest,
+      pipelineVersion: run.pipelineVersion,
+      durationMs: run.durationMs,
+      problems: run.problems,
+      fields: run.fields.map((field) => ({ ...field, reasons: [...field.reasons] })),
+      createdAt: new Date().toISOString(),
+    };
   }
 
   async extendRetention(receiptId: string, retainUntil: string): Promise<void> {
