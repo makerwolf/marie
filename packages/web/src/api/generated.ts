@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "bdde602b597127fc";
+export const GENERATED_COMMANDS_VERSION = "3358c66231a96d16";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7647,6 +7647,26 @@ export interface CommandTypes {
             message: string;
           }[];
           createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+          }[];
+          createdAt: string;
         } | null;
         checks: {
           code: string;
@@ -7691,7 +7711,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture. */
+  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture. */
   "receipt.capture": {
     input: {
       fileName: string;
@@ -7786,6 +7806,26 @@ export interface CommandTypes {
             message: string;
           }[];
           createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+          }[];
+          createdAt: string;
         } | null;
         checks: {
           code: string;
@@ -7793,6 +7833,12 @@ export interface CommandTypes {
           message: string;
           line?: number;
         }[];
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          jobRunning: boolean;
+        };
       };
     };
   };
@@ -7860,7 +7906,131 @@ export interface CommandTypes {
       ok: boolean;
     };
   };
-  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). */
+  /** Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already). */
+  "receipt.extract": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      origin: "capture" | "import";
+      kind: "invoice" | "till_receipt" | "credit_note" | "other";
+      supplierName: string | null;
+      supplierVatId: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      serviceDateFrom: string | null;
+      serviceDateTo: string | null;
+      dueDate: string | null;
+      currency: string | null;
+      netTotal: number | null;
+      taxTotal: number | null;
+      grossTotal: number | null;
+      paymentHints: {
+        iban?: string;
+        reference?: string;
+        alreadyPaid?: boolean;
+        note?: string;
+      };
+      rejectedReason: string | null;
+      reviewedAt: string | null;
+      reviewedBy: {
+        type: string;
+        id: string;
+      } | null;
+      createdAt: string;
+      createdBy: {
+        type: string;
+        id: string;
+      };
+      journalEntryId: string | null;
+      fx: {
+        vatRate: string;
+        vatRateDate: string;
+        vatRateSource: "ecb" | "manual";
+        paidBase: number;
+      } | null;
+      files: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      }[];
+      lines: {
+        position: number;
+        description: string;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        net: number;
+        tax: number;
+        rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
+        importedAsset: boolean;
+      }[];
+      entries: {
+        id: string;
+        entryDate: string;
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        reversesEntryId: string | null;
+      }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+        }[];
+        createdAt: string;
+      } | null;
+      checks: {
+        code: string;
+        severity: "error" | "warning";
+        message: string;
+        line?: number;
+      }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
+    };
+  };
+  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning). */
   "receipt.get": {
     input: {
       id: string;
@@ -7949,6 +8119,26 @@ export interface CommandTypes {
           message: string;
         }[];
         createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+        }[];
+        createdAt: string;
       } | null;
       checks: {
         code: string;
@@ -7956,6 +8146,12 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** The original document as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
@@ -8219,6 +8415,26 @@ export interface CommandTypes {
           message: string;
         }[];
         createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+        }[];
+        createdAt: string;
       } | null;
       checks: {
         code: string;
@@ -8316,6 +8532,26 @@ export interface CommandTypes {
         problems: {
           code: string;
           message: string;
+        }[];
+        createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
         }[];
         createdAt: string;
       } | null;
@@ -8416,6 +8652,26 @@ export interface CommandTypes {
           message: string;
         }[];
         createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+        }[];
+        createdAt: string;
       } | null;
       checks: {
         code: string;
@@ -8423,6 +8679,109 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+    };
+  };
+  /** For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get. */
+  "receipt.store_extraction": {
+    input: {
+      receiptId: string;
+      fileId: string;
+      provider: string;
+      model: string;
+      modelDigest: string | null;
+      pipelineVersion: string;
+      durationMs: number;
+      result: {
+        status: "read";
+        prediction: {
+          fields: {
+            supplierName?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            supplierVatId?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            documentNumber?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            issueDate?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            serviceDate?: {
+              value: {
+                from: string;
+                to: string;
+              } | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            dueDate?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            currency?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            net?: {
+              value: number | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            tax?: {
+              value: number | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            gross?: {
+              value: number | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            taxBreakdown?: {
+              value: {
+                rateBp: number;
+                base: number;
+                tax: number;
+              }[] | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            iban?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            paymentReference?: {
+              value: string | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+            documentKind?: {
+              value: ("invoice" | "till_receipt" | "credit_note" | "other") | null;
+              confidence?: number;
+              reasons?: string[];
+            };
+          };
+        };
+      } | {
+        status: "failed";
+        failure: "provider_unreachable" | "timeout" | "provider_refused" | "provider_error" | "invalid_output" | "file_unreadable" | "extraction_error";
+      };
+    };
+    output: {
+      outcome: "applied" | "not_applied" | "failed";
+      fieldsStored: number;
     };
   };
   /** Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. */
@@ -8544,6 +8903,26 @@ export interface CommandTypes {
         problems: {
           code: string;
           message: string;
+        }[];
+        createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
         }[];
         createdAt: string;
       } | null;
@@ -9407,6 +9786,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
+  "receipt.extract": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },
@@ -9415,6 +9795,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.mark_ready": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
+  "receipt.store_extraction": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "tax_code.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.get": { scope: "ledger:read", risk: "read", inverse: null },
