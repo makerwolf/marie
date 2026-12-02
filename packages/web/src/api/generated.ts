@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "54ccfd49edde58ad";
+export const GENERATED_COMMANDS_VERSION = "bdde602b597127fc";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7637,6 +7637,17 @@ export interface CommandTypes {
           sequenceNo: number | null;
           reversesEntryId: string | null;
         }[];
+        extraction: {
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          createdAt: string;
+        } | null;
         checks: {
           code: string;
           severity: "error" | "warning";
@@ -7680,7 +7691,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). No values are extracted: enter them with receipt.update. */
+  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture. */
   "receipt.capture": {
     input: {
       fileName: string;
@@ -7765,6 +7776,17 @@ export interface CommandTypes {
           sequenceNo: number | null;
           reversesEntryId: string | null;
         }[];
+        extraction: {
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          createdAt: string;
+        } | null;
         checks: {
           code: string;
           severity: "error" | "warning";
@@ -7917,6 +7939,17 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8176,6 +8209,17 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8264,6 +8308,17 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8351,6 +8406,17 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8470,6 +8536,17 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
+      extraction: {
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | null;
       checks: {
         code: string;
         severity: "error" | "warning";

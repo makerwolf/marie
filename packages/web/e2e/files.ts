@@ -91,3 +91,43 @@ export function makePng(width: number, height: number, seed: number): Buffer {
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
+
+/**
+ * A small CII e-invoice (EN 16931, one line at 20 %, 100,00 net, 120,00 gross) written by hand for the tests. Another number gives other
+ * bytes (the server refuses the same bytes twice).
+ */
+export function makeCiiXml(number: string): Buffer {
+  return Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?>
+<CrossIndustryInvoice xmlns="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:a="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:u="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <ExchangedDocumentContext><a:GuidelineSpecifiedDocumentContextParameter><a:ID>urn:cen.eu:en16931:2017</a:ID></a:GuidelineSpecifiedDocumentContextParameter></ExchangedDocumentContext>
+  <ExchangedDocument><a:ID>${number}</a:ID><a:TypeCode>380</a:TypeCode><a:IssueDateTime><u:DateTimeString format="102">20260610</u:DateTimeString></a:IssueDateTime></ExchangedDocument>
+  <SupplyChainTradeTransaction>
+    <a:IncludedSupplyChainTradeLineItem>
+      <a:AssociatedDocumentLineDocument><a:LineID>1</a:LineID></a:AssociatedDocumentLineDocument>
+      <a:SpecifiedTradeProduct><a:Name>Druckerpapier</a:Name></a:SpecifiedTradeProduct>
+      <a:SpecifiedLineTradeAgreement><a:NetPriceProductTradePrice><a:ChargeAmount>50.00</a:ChargeAmount></a:NetPriceProductTradePrice></a:SpecifiedLineTradeAgreement>
+      <a:SpecifiedLineTradeDelivery><a:BilledQuantity unitCode="C62">2</a:BilledQuantity></a:SpecifiedLineTradeDelivery>
+      <a:SpecifiedLineTradeSettlement>
+        <a:ApplicableTradeTax><a:TypeCode>VAT</a:TypeCode><a:CategoryCode>S</a:CategoryCode><a:RateApplicablePercent>20.00</a:RateApplicablePercent></a:ApplicableTradeTax>
+        <a:SpecifiedTradeSettlementLineMonetarySummation><a:LineTotalAmount>100.00</a:LineTotalAmount></a:SpecifiedTradeSettlementLineMonetarySummation>
+      </a:SpecifiedLineTradeSettlement>
+    </a:IncludedSupplyChainTradeLineItem>
+    <a:ApplicableHeaderTradeAgreement>
+      <a:SellerTradeParty><a:Name>Papier Gamma GmbH</a:Name><a:PostalTradeAddress><a:PostcodeCode>1030</a:PostcodeCode><a:LineOne>Gammastraße 3</a:LineOne><a:CityName>Wien</a:CityName><a:CountryID>AT</a:CountryID></a:PostalTradeAddress><a:SpecifiedTaxRegistration><a:ID schemeID="VA">ATU33333333</a:ID></a:SpecifiedTaxRegistration></a:SellerTradeParty>
+      <a:BuyerTradeParty><a:Name>Muster Fotografie e.U.</a:Name></a:BuyerTradeParty>
+    </a:ApplicableHeaderTradeAgreement>
+    <a:ApplicableHeaderTradeDelivery><a:ActualDeliverySupplyChainEvent><a:OccurrenceDateTime><u:DateTimeString format="102">20260608</u:DateTimeString></a:OccurrenceDateTime></a:ActualDeliverySupplyChainEvent></a:ApplicableHeaderTradeDelivery>
+    <a:ApplicableHeaderTradeSettlement>
+      <a:InvoiceCurrencyCode>EUR</a:InvoiceCurrencyCode>
+      <a:ApplicableTradeTax><a:CalculatedAmount>20.00</a:CalculatedAmount><a:TypeCode>VAT</a:TypeCode><a:BasisAmount>100.00</a:BasisAmount><a:CategoryCode>S</a:CategoryCode><a:RateApplicablePercent>20.00</a:RateApplicablePercent></a:ApplicableTradeTax>
+      <a:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <a:LineTotalAmount>100.00</a:LineTotalAmount><a:TaxBasisTotalAmount>100.00</a:TaxBasisTotalAmount>
+        <a:TaxTotalAmount currencyID="EUR">20.00</a:TaxTotalAmount><a:GrandTotalAmount>120.00</a:GrandTotalAmount><a:DuePayableAmount>120.00</a:DuePayableAmount>
+      </a:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </a:ApplicableHeaderTradeSettlement>
+  </SupplyChainTradeTransaction>
+</CrossIndustryInvoice>`,
+    'utf8',
+  );
+}

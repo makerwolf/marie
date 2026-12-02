@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { BookDialog } from './BookDialog';
+import { ExtractionNote } from './ExtractionNote';
 import { FxBlock } from './FxBlock';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
@@ -226,6 +227,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
+          <ExtractionNote extraction={data.extraction} />
           <ReviewFields key={data.id} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
         </div>
       </section>
