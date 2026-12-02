@@ -136,10 +136,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Lock information from the server (today the browser matches a
   `period_filed` error against the filings list; larger than a bundled
   item).
-- Bank: the part amount on the matching screen is checked against the
-  transaction, not against the invoice; re-reading the CSV preview keeps
-  the header-row count and the mapping; one transaction for several
-  invoices.
+- Bank: re-reading the CSV preview keeps the header-row count and the
+  mapping (the owner decides what should happen instead); one transaction
+  for several invoices.
 - Advance and final invoices (ADR-0023): the editor does not explain a
   refused expected supply date beyond the module's knowledge (from January
   2027 this hits every advance invoice for a later supply); structured
@@ -153,9 +152,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   falls out is not in the file access log (the log knows stored files only);
   the state of a run lives in the server's memory; `import.bank_account`
   writes the name and IBAN of the account into the audit log as its input.
-- Import screens (ADR-0024, step 3): switching the
-  step drops unsaved input without a warning; the tax type of a mapping row
-  is shown raw; the list of documents that fall out carries no currency;
+- Import screens (ADR-0024, step 3): the tax type
+  of a mapping row is named for `custom` and `unspecified` only (which
+  other values a real export holds is not known); the question before
+  leaving a step with unsaved input offers no "save and leave";
   none of the screens was used with a real export yet.
 - Fetch of the export (ADR-0024, step 4, docs/spikes/0035): never run
   against the real service; no resume and no disk-space check; the state
@@ -234,9 +234,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   dialog repeats that rule in the browser (`disposalPreview` in
   `assetModel.ts`) and can drift from the server's; the E 2 note numbers in
   `packages/country-at/src/chart.ts` for 9060 ("20 to 23", a guess) and
-  9210 ("40") were not checked at the source; not covered by tests: the
-  preview line for an already posted disposal year, the
-  `disposal_before_in_service` field error.
+  9210 ("40") were not checked at the source.
 - Assets taken over (ADR-0028, slice 4): the `isAsset` flag is stored on import lines from now on only, so
   receipts imported before need a new run to show proposals; a proposal in
   a foreign currency is not converted (the form leaves the cost empty);
@@ -253,9 +251,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the key of a line without a target.
 
 - Register export (ADR-0028 section 5, 2026-12-02): the PDF is not
-  PDF/A; it lists booked assets only (the page also shows drafts); its
-  note "Restwerte aus dem Plan der Anschaffungskosten" does not fit a
-  taken-over asset; no e2e test of the download.
+  PDF/A; it lists booked assets only (the page also shows drafts).
 
 - Structured e-invoices (ADR-0029, slice 1, docs/spikes/0036): a plain XML
   invoice has no readable view (a command with `files:read`, logged, over
