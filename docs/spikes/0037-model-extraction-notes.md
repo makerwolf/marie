@@ -54,7 +54,8 @@ slightly differently.
 
 - Ollama on this machine or in the local network (ADR-0030, section 2;
   `network: 'private'` of the client, the benchmark keeps `'loopback'`).
-  The connection is plain HTTP. A host name that resolves outside the
+  The shared range 100.64.0.0/10 (Tailscale, but also carrier NAT) is
+  allowed too. The connection is plain HTTP. A host name that resolves outside the
   allowed ranges is refused only when a document is read (the run fails
   with `provider_refused`), not at start. The lookup filter has tests with
   an injected resolver, none against a real one. Never tried with an

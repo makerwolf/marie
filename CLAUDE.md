@@ -289,7 +289,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Model extraction (ADR-0030, docs/spikes/0037): never run against a real
   model in the product, with Ollama on another machine or in the Docker
-  image (local network allowed since 2026-12-02, plain HTTP); a host name
+  image (local network and the Tailscale range allowed since 2026-12-02, plain
+  HTTP); a host name
   that resolves to a public address is refused at the first document, not
   at start;
   the provider is a setting of the installation, not of the organization;

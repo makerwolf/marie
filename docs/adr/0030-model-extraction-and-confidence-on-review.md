@@ -51,19 +51,23 @@ on a Mac beside it). The server accepts:
 - a loopback address (`127.0.0.1`, `[::1]`, `localhost`), as the spike did;
 - an address in a private range: `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, `fc00::/7`;
+- an address in the shared range `100.64.0.0/10`, which overlay networks
+  such as Tailscale use (the owner connects the two machines that way);
 - a host name. The lookup of every connection is filtered to the addresses
   above, so a name that resolves elsewhere is refused when the connection
   is made, not at start.
 
-Everything else is refused: public addresses, link-local addresses, the
-shared range `100.64.0.0/10` (carrier NAT, also used by overlay networks
-such as Tailscale), IPv4-mapped IPv6. The other guards of the spike stay:
+Everything else is refused: public addresses, link-local addresses,
+IPv4-mapped IPv6. The other guards of the spike stay:
 plain `http` only, no credentials in the address, no redirects, no proxy,
 no model marked remote, no pull.
 
 What the server cannot know and the operator must: the pages of a document
-travel to that machine unencrypted, so the network must be one the operator
-trusts; Ollama has no sign-in, and to be reached it must listen on the
+travel to that machine over plain HTTP, unencrypted unless the network
+itself encrypts (an overlay network does), so the network must be one the
+operator trusts; the shared range is not an overlay network by itself:
+some internet providers give their customers addresses from it (carrier
+NAT), and the server cannot tell the two apart; Ollama has no sign-in, and to be reached it must listen on the
 network interface, where every device of that network can use it. The
 start line of the server says when the model is not on its own machine.
 
