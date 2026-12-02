@@ -149,6 +149,8 @@ export interface OpenCandidateLine {
   readonly net: number;
   readonly tax: number;
   readonly rateBp: number;
+  /** The old system marked the position as an asset (`isAsset`). */
+  readonly asset: boolean;
 }
 
 /** The header of a receipt as the closed receipts carry it. */
@@ -174,7 +176,7 @@ export interface OpenCandidate extends ReceiptHeader {
   readonly truncated: boolean;
   /** The voucher is of the recurring type (`RV`): flagged `voucher_recurring` if the receipt is planned. */
   readonly recurring: boolean;
-  /** How many positions are marked as assets: flagged `position_asset` if the receipt is planned. */
+  /** How many positions are marked as assets: flagged `position_asset_open_year` if the receipt is planned. */
   readonly assetPositions: number;
   /** The valid payments in open years, in date order. */
   readonly payments: readonly PlannedOpenPayment[];
@@ -185,12 +187,15 @@ export interface OpenCandidate extends ReceiptHeader {
 export interface PlannedOpenReceiptLine {
   readonly description: string;
   /** The key of the category in the country's chart template (for example `AT:ea.office_supplies`); part 2 resolves it to the organization's account by its template key. */
-  readonly categoryKey: string;
-  readonly taxCodeKey: string;
+  readonly categoryKey: string | null;
+  /** `null` with `categoryKey` `null`: an asset line of a receipt whose account has no target; the person capitalises the line (ADR-0027, section 4). */
+  readonly taxCodeKey: string | null;
   readonly net: number;
   readonly tax: number;
   /** The rate of the source, in basis points. */
   readonly rateBp: number;
+  /** The old system marked the position as an asset: the line comes in with that hint. Absent: not. */
+  readonly asset?: boolean;
 }
 
 /**
@@ -217,6 +222,12 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
    * as a receipt and left in review, not booked. Flagged `open_receipt_by_decision`. `false` for every receipt that a mapping planned.
    */
   readonly byDecision: boolean;
+  /**
+   * At least one position is marked as an asset in the old system (ADR-0027, section 4): the receipt is made and left in review, never booked
+   * or matched by the run (the person capitalises the line or books it as a low-value asset), and it is never part of a settlement.
+   * Flagged `position_asset_open_year`. Absent: no.
+   */
+  readonly hasAsset?: boolean;
 }
 
 /**
@@ -1276,6 +1287,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
               net: position.amounts.net,
               tax: position.amounts.tax,
               rateBp: position.rateBp,
+              asset: position.asset,
             };
           }),
           truncated: built.truncated,

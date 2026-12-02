@@ -8,7 +8,9 @@
  *     with codes and counts; the closed part is not affected.
  *  2. `receipt.import_open` makes the receipt (header, lines, file, external reference, in one transaction). It passes the
  *     ordinary checks of `receipt.mark_ready` and is ready, or it stays in review. No check is bypassed. A receipt that comes in by a
- *     person's decision (`byDecision`) is made with `leaveInReview` and stays in review whatever the checks say.
+ *     person's decision (`byDecision`) or one with a position marked as an asset in the old system (`hasAsset`, ADR-0027 section 4) is made with
+ *     `leaveInReview` and stays in review whatever the checks say; its asset lines come in with the hint `importedAsset` and, without a
+ *     target in the mapping, without a category; it is never booked or matched by the run.
  *  3. A paid receipt that was paid on a check account mapped to the cash box is booked with `receipt.book` (`paymentAccount: 'cash'`)
  *     on the payment date, and posted. Otherwise a paid receipt is booked the ordinary way: `bank_transaction.match` with the receipt on the stored transaction
  *     `sevdesk:<id>` of the mapped bank account, dated at the payment of the old system, then `journal.post`. A refusal leaves
@@ -94,6 +96,7 @@ function taxCodesFit(receipt: PlannedOpenReceipt, country: OpenYearCountry): boo
       return false;
     }
     for (const line of receipt.lines) {
+      if (line.taxCodeKey === null) continue; // an asset line without a target: the person completes it
       const code = codes.find((candidate) => candidate.key === line.taxCodeKey);
       if (code === undefined || code.direction === 'output') return false;
       if (!taxCodeFits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 })) return false;
@@ -112,7 +115,7 @@ interface Resolved {
 async function resolveCategories(receipts: readonly PlannedOpenReceipt[], ports: OpenPartPorts, problems: Problems): Promise<Resolved> {
   const accounts = (await ports.call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; kind: string; templateKey: string | null; systemRole?: string | null }>;
   const byTemplateKey = new Map(accounts.filter((account) => account.templateKey !== null).map((account) => [account.templateKey as string, account]));
-  const keys = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.categoryKey)));
+  const keys = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.categoryKey).filter((key): key is string => key !== null)));
   const accountOf = new Map<string, string>();
   let missing = 0;
   let archived = 0;
@@ -207,14 +210,15 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
         paymentHints: receipt.iban === null ? {} : { iban: receipt.iban },
         lines: receipt.lines.map((line) => ({
           description: line.description,
-          accountId: resolved.accountOf.get(line.categoryKey) as string,
+          accountId: line.categoryKey === null ? null : (resolved.accountOf.get(line.categoryKey) as string),
           taxCodeKey: line.taxCodeKey,
           net: line.net,
           tax: line.tax,
+          ...(line.asset === true && { importedAsset: true }),
         })),
         relatesTo: receipt.relatesTo,
         // A receipt that comes in by a person's decision stays in review, whatever the checks say; the command keeps it there.
-        ...(receipt.byDecision && { leaveInReview: true }),
+        ...((receipt.byDecision || receipt.hasAsset === true) && { leaveInReview: true }),
         ...(file !== undefined && { file }),
       });
       if (made === undefined) continue;
@@ -228,7 +232,8 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
     }
     year.planned.push({ id, receipt });
     // a payment of a settlement is booked together with the others of its transaction, never alone (ADR-0025)
-    if (receipt.state === 'paid' && receipt.payments[0]?.settlement === undefined) await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
+    // a receipt with an asset position is the person's: its bank transaction stays unmatched (ADR-0027, section 4)
+    if (receipt.state === 'paid' && receipt.hasAsset !== true && receipt.payments[0]?.settlement === undefined) await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
   }
 
   return {
@@ -245,7 +250,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
             if (receipt.state === 'paid') problems.add('open_receipt_not_booked', 'receipt');
           } else if (detail.status === 'needs_review') {
             tally.inReview += 1;
-            if (!receipt.byDecision) problems.add('open_receipt_needs_review', 'receipt');
+            if (!receipt.byDecision && receipt.hasAsset !== true) problems.add('open_receipt_needs_review', 'receipt');
           } else tally.other += 1;
         }
         years.push({ year: yearNumber, receipts: year.receipts, ...tally, refused: year.refused });

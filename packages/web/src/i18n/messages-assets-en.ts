@@ -3,6 +3,7 @@ export const assetsEn = {
   // --- receipt line
   'asset.toggle': 'Capitalise as an asset',
   'asset.toggle.hint': 'The purchase is not deducted at once but depreciated over its useful life. The category may then stay empty.',
+  'asset.imported': 'Marked as an asset in the old system',
   'asset.group': 'Asset of line {number}',
   'asset.designation': 'Designation',
   'asset.class': 'Asset class',

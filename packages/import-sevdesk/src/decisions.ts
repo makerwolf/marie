@@ -25,8 +25,8 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
   const lines = [];
   for (const line of candidate.candidateLines) {
     const target = plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)];
-    if (target === undefined) return null;
-    lines.push({ description: line.description, categoryKey: target.category, taxCodeKey: target.taxCodeKey, net: line.net, tax: line.tax, rateBp: line.rateBp });
+    if (target === undefined && !line.asset) return null;
+    lines.push({ description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) });
   }
   return {
     sourceId: candidate.sourceId,
@@ -49,6 +49,7 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
     relatesTo: candidate.issueDate,
     payments: [],
     byDecision: true,
+    ...(candidate.assetPositions > 0 && { hasAsset: true }),
   };
 }
 
@@ -109,7 +110,7 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'voucher');
     if (candidate.recurring) problems.add('voucher_recurring', 'voucher');
-    problems.add('position_asset', 'position', candidate.assetPositions);
+    problems.add('position_asset_open_year', 'position', candidate.assetPositions);
     const year = years.get(receipt.planYear);
     const reason = (listed.get(key) as PlanException).reason;
     if (year !== undefined) {

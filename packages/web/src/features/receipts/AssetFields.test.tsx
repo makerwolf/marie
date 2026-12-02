@@ -97,6 +97,17 @@ describe('the asset choice of a line', () => {
     expect(line().getByLabelText('Bezeichnung')).toHaveValue('Kamera Z8');
   });
 
+  it('says beside the switch that the old system marked the position as an asset, and does not switch it on', () => {
+    renderIn(<Harness initial={[emptyLine({ importedAsset: true })]} />);
+    expect(line().getByTestId('asset-imported')).toHaveTextContent('Im alten System als Anlage markiert');
+    expect(line().getByRole('checkbox', { name: 'Als Anlage aktivieren' })).not.toBeChecked();
+  });
+
+  it('shows no such hint for an ordinary line', () => {
+    renderIn(<Harness />);
+    expect(line().queryByTestId('asset-imported')).not.toBeInTheDocument();
+  });
+
   it('choosing a class fills the proposed life; the car names its minimum and the reason', async () => {
     const user = userEvent.setup();
     renderIn(<Harness />);

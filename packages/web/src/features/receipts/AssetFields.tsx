@@ -80,6 +80,11 @@ export function AssetFields({ index, line, rules, result, sameCurrency, baseCurr
         />
         <span>{t('asset.toggle')}</span>
       </label>
+      {line.importedAsset && (
+        <p className="hint" data-testid="asset-imported">
+          {t('asset.imported')}
+        </p>
+      )}
       <p className="hint" id={`${id}-toggle`}>
         {t('asset.toggle.hint')}
       </p>

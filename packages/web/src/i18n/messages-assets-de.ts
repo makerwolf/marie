@@ -3,6 +3,7 @@ export const assetsDe = {
   // --- receipt line
   'asset.toggle': 'Als Anlage aktivieren',
   'asset.toggle.hint': 'Die Anschaffung wird nicht sofort abgesetzt, sondern über die Nutzungsdauer abgeschrieben. Die Kategorie darf dann leer bleiben.',
+  'asset.imported': 'Im alten System als Anlage markiert',
   'asset.group': 'Anlage zu Zeile {number}',
   'asset.designation': 'Bezeichnung',
   'asset.class': 'Anlagenklasse',

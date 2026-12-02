@@ -195,7 +195,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         fx: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };
@@ -238,7 +238,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async replaceLines(id: string, lines: readonly NewReceiptLine[]): Promise<void> {
     const stored = this.#require(await this.#find(id), id);
     this.#assertNotFrozen(stored);
-    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null }));
+    const before = stored.lines;
+    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true }));
   }
 
   async setStatus(

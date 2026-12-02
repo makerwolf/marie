@@ -104,6 +104,7 @@ function toLine(row: LineRow): ReceiptLineRecord {
     net: row.net,
     tax: row.tax,
     rateBpSnapshot: row.rate_bp_snapshot,
+    importedAsset: row.imported_asset,
     asset:
       row.asset_designation === null || row.asset_class === null || row.asset_in_service_date === null || row.asset_life_years === null
         ? null
@@ -334,6 +335,8 @@ export class PgReceiptRepository implements ReceiptRepository {
 
   async replaceLines(id: string, lines: readonly NewReceiptLine[]): Promise<void> {
     try {
+      // The hint of an import ("marked as an asset in the old system") stays with the position when the person edits the lines.
+      const hints = new Set((await this.#db.selectFrom('receipt_line').select('position').where('receipt_id', '=', id).where('imported_asset', '=', true).execute()).map((row) => row.position));
       await this.#db.deleteFrom('receipt_line').where('receipt_id', '=', id).execute();
       if (lines.length === 0) return;
       await this.#db
@@ -353,6 +356,7 @@ export class PgReceiptRepository implements ReceiptRepository {
             asset_in_service_date: line.asset?.inServiceDate ?? null,
             asset_life_years: line.asset?.usefulLifeYears ?? null,
             asset_supplier_address: line.asset?.supplierAddress ?? null,
+            imported_asset: hints.has(index + 1),
           })),
         )
         .execute();

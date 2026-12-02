@@ -654,7 +654,74 @@ describe('a run with the plan for open years', () => {
     const plan = planOf(exported);
     expect(plan.openReceipts.some((receipt) => receipt.sourceId === '7060')).toBe(true);
     expect(plan.problems.filter((problem) => problem.reason === 'voucher_recurring').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
-    expect(plan.problems.filter((problem) => problem.reason === 'position_asset').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
+    expect(plan.problems.filter((problem) => problem.reason === 'position_asset_open_year').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
+    expect(plan.problems.some((problem) => problem.reason === 'position_asset')).toBe(false);
+  });
+
+  describe('a voucher with a position marked as an asset (ADR-0027, section 4)', () => {
+    /** The paid voucher 7002 (transaction 301) with its position marked as an asset. */
+    const withAsset = (): SyntheticExport => {
+      const exported = exportOf();
+      for (const position of exported.resources.voucherPositions as Array<Record<string, any>>) {
+        if (position['voucher'].id === '7002') position['isAsset'] = '1';
+      }
+      return exported;
+    };
+    const transactionState = async (env: Env, key: string): Promise<string> => {
+      const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+      const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+      return (transactions.find((transaction) => transaction['bankReference'] === key) as Record<string, any>)['state'];
+    };
+
+    it('stays in review with its line flagged, is not booked, its transaction stays open, and the reason is counted', async () => {
+      const env = await setup();
+      const exported = withAsset();
+      const plan = planOf(exported);
+      expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7002')).toMatchObject({ state: 'paid', hasAsset: true });
+      const applied = await applyPlan(plan, portsOf(env, exported));
+      expect(applied.open?.years[0]).toMatchObject({ receipts: { created: 8, existing: 0 }, inReview: 1, booked: 1 });
+      expect(problemsOf(plan, 'position_asset_open_year', 'position')).toBe(1);
+      expect(problemsOf(plan, 'position_asset')).toBe(0);
+      expect(problemsOf(applied, 'open_receipt_needs_review')).toBe(0);
+      const receipt = byNumber(await receiptsOf(env), 'RN-7002');
+      expect(receipt).toMatchObject({ status: 'needs_review', journalEntryId: null, entries: [] });
+      // the category the mapping chose is used; the switch is not turned on by itself
+      expect(receipt['lines']).toEqual([expect.objectContaining({ importedAsset: true, asset: null, accountId: expect.any(String) })]);
+      expect(await transactionState(env, 'sevdesk:301')).toBe('open');
+      // an ordinary line has no hint
+      expect(byNumber(await receiptsOf(env), 'RN-7001')['lines'][0]['importedAsset']).toBe(false);
+    });
+
+    it('needs no category: a line without a target comes in empty, and is refused as ready until capitalised or categorised', async () => {
+      const env = await setup();
+      const exported = withAsset();
+      const plan = planOf(exported);
+      const bare: ImportPlan = {
+        ...plan,
+        openReceipts: plan.openReceipts.map((receipt) => (receipt.sourceId === '7002' ? { ...receipt, lines: receipt.lines.map((line) => ({ ...line, categoryKey: null, taxCodeKey: null })) } : receipt)),
+      };
+      const applied = await applyPlan(bare, portsOf(env, exported));
+      expect(applied.open?.stopped).toBe(false);
+      const receipt = byNumber(await receiptsOf(env), 'RN-7002');
+      expect(receipt).toMatchObject({ status: 'needs_review' });
+      expect(receipt['lines'][0]).toMatchObject({ accountId: null, taxCodeKey: null, importedAsset: true });
+      const refused = await env.executor.execute('receipt.mark_ready', { id: receipt['id'] }, context());
+      expect(refused.status).toBe('rejected');
+    });
+
+    it('is not touched by a second run, and keeps the hint when the person edits the lines', async () => {
+      const env = await setup();
+      const exported = withAsset();
+      await applyPlan(planOf(exported), portsOf(env, exported));
+      const first = await snapshot(env);
+      const again = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(again.open?.years[0]).toMatchObject({ receipts: { created: 0, existing: 8 }, inReview: 1 });
+      expect(await snapshot(env)).toEqual(first);
+      const receipt = byNumber(await receiptsOf(env), 'RN-7002');
+      const line = receipt['lines'][0];
+      await call(env, 'receipt.update', { id: receipt['id'], lines: [{ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }] });
+      expect(byNumber(await receiptsOf(env), 'RN-7002')['lines'][0]['importedAsset']).toBe(true);
+    });
   });
 
   it('is refused for a bank movement that differs from the payment: the draft is discarded and the receipt stays ready', async () => {
