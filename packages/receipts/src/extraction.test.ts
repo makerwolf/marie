@@ -102,6 +102,13 @@ describe('proposeFromPrediction', () => {
 });
 
 describe('fieldLevel', () => {
+  it('takes the kind with its word in the text as supported, although its rule value stays under the threshold', () => {
+    expect(fieldLevel(0.8, ['kind_keyword'])).toBe('supported');
+    expect(fieldLevel(0.5, ['kind_no_keyword'])).toBe('check');
+    expect(fieldLevel(0.5, ['no_text_layer'])).toBe('check');
+    expect(fieldLevel(0.3, ['kind_keyword', 'kind_sign_mismatch'])).toBe('doubt');
+  });
+
   it('is supported from 0.90, check below, doubt under 0.50', () => {
     expect(fieldLevel(0.9, [])).toBe('supported');
     expect(fieldLevel(1, ['grounded'])).toBe('supported');

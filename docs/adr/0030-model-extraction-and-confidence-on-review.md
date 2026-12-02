@@ -161,6 +161,16 @@ only because of the role check (`role_conflict`, `role_ambiguous`,
 `kind_sign_mismatch`, `required_missing`) is `check`, not `doubt`. A mark
 that is wrong most of the time teaches people to ignore marks.
 
+Added on 2026-12-02, decided by the owner after a first run over 22 real
+receipts (counts only): the kind of document whose word was found in the
+text (`kind_keyword`: Rechnung, Kassabon, Gutschrift) and that has no
+negative reason is `supported`. The extractor gives this case 0.80, its
+highest value for a kind, so under the table above the kind carried
+"Bitte prüfen" on every receipt. The rule value of the extractor stays
+0.80, so the numbers of the benchmark stay comparable. On the synthetic
+set of spike 0009 every kind with its word was right (20 of 20); for real
+receipts there is no such number.
+
 The number stays in the command output for agents, described as a rule
 value, not a probability. The thresholds are constants of this decision,
 not calibrated; no threshold drives anything but the wording.

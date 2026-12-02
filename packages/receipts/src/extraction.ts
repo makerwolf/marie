@@ -197,13 +197,16 @@ const OTHER_NEGATIVE_REASONS: ReadonlySet<string> = new Set(['not_grounded', 'ar
  * The level of a proposed value. `supported`: a rule value of 0.90 or more. `doubt`: under 0.50. Everything else, and a value without a
  * rule value, is `check`. One exception: a value that is low only because of the role check (`role_conflict`, `role_ambiguous`,
  * `shared_occurrence`) and has no other negative reason is `check`: the values that signal flagged agreed with the booking in 96 % of the
- * cases measured, and a mark that is wrong most of the time teaches people to ignore marks. The number is a rule value, not a probability.
+ * cases measured, and a mark that is wrong most of the time teaches people to ignore marks. A second one (2026-12-02): the kind of
+ * document with its word found in the text (`kind_keyword`) and no negative reason is `supported`; the extractor gives that case 0.80, its
+ * highest value for a kind, so the kind could never be quiet. The number is a rule value, not a probability.
  */
 export function fieldLevel(confidence: number | null, reasons: readonly string[]): FieldLevel {
   if (confidence === null) return 'check';
   if (confidence >= SUPPORTED_AT) return 'supported';
-  if (confidence >= DOUBT_BELOW) return 'check';
-  const roleOnly = reasons.some((reason) => ROLE_REASONS.has(reason)) && !reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
+  const negative = reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
+  if (confidence >= DOUBT_BELOW) return reasons.includes('kind_keyword') && !negative ? 'supported' : 'check';
+  const roleOnly = reasons.some((reason) => ROLE_REASONS.has(reason)) && !negative;
   return roleOnly ? 'check' : 'doubt';
 }
 
