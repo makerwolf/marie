@@ -260,6 +260,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankPart.hint': 'For an invoice only. Leave it empty to assign the smaller of what is left of this transaction and what is open on the invoice. A receipt is always booked whole.',
   'bankPart.positive': 'The amount must be more than 0.',
   'bankPart.tooHigh': 'That is more than what is left of this transaction ({max}).',
+  'bankPart.moreThanOpen': 'That is more than what is open on this invoice ({open}).',
   'bankSuggest.assign': 'Match',
   'bankSuggest.assign.label': 'Match {kind} {name}',
   'bankSuggest.noRights': 'You are not allowed to match.',

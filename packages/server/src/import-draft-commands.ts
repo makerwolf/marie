@@ -72,6 +72,7 @@ const exceptionSchema = z.object({
   number: z.string().nullable(),
   contactName: z.string().nullable(),
   gross: z.int().nullable(),
+  currency: z.string().nullable(),
   direction: z.enum(['expense', 'income']).nullable(),
   hasFile: z.boolean(),
   choices: z.array(choice),
@@ -621,7 +622,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
     defineCommand({
       name: 'import_draft.list_exceptions',
       description:
-        'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), direction, whether the export has a file, ' +
+        'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, ' +
         'the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). ' +
         '`groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.',
       input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),

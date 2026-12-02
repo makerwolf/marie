@@ -87,6 +87,7 @@ const TEXTS = {
     withdrawn: 'entnommen',
     notPosted: 'Geplante AfA ist noch nicht gebucht.',
     basis: 'Lineare Abschreibung; Restwerte aus dem Plan der Anschaffungskosten.',
+    basisTakenOver: 'Lineare Abschreibung. Restwerte aus dem Plan der Anschaffungskosten; bei übernommenen Anlagen (Spalte „Übernommen“) vom übernommenen Restwert und der übernommenen Restnutzungsdauer an.',
   },
   en: {
     title: 'Asset register',
@@ -124,6 +125,7 @@ const TEXTS = {
     withdrawn: 'withdrawn',
     notPosted: 'Planned depreciation is not posted yet.',
     basis: 'Straight-line depreciation; remaining values come from the plan of the cost.',
+    basisTakenOver: 'Straight-line depreciation. Remaining values come from the plan of the cost; for assets taken over (column "Taken over") from the remaining value and remaining life taken over.',
   },
 } as const;
 
@@ -291,7 +293,7 @@ export function registerPdfDocument(
     ],
     rows,
     totals: [t.totals, '', '', '', '', money(totals.cost), '', '', money(totals.start), money(totals.depreciation), '', money(totals.remaining)],
-    footnotes: [...(totals.anyPlanned ? [t.notPosted] : []), t.basis],
+    footnotes: [...(totals.anyPlanned ? [t.notPosted] : []), (countedRows(data).some((row) => row.carriedOver !== null) ? t.basisTakenOver : t.basis)],
     createdAt: input.createdAt,
     author: input.organizationName,
   };

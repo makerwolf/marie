@@ -143,6 +143,19 @@ test('the receipt is booked and the asset is in the register with its planned de
   await expect(page.locator('.status-r-booked')).toBeVisible();
 });
 
+test('the register downloads as a PDF file that is not empty', async () => {
+  await page.goto('/assets?year=2026');
+  const group = page.getByRole('group', { name: 'Anlageverzeichnis 2026 herunterladen' });
+  const download = page.waitForEvent('download');
+  await group.getByRole('button', { name: 'PDF' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/u);
+  const { readFile } = await import('node:fs/promises');
+  const bytes = await readFile((await file.path()) as string);
+  expect(bytes.length).toBeGreaterThan(500);
+  expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+});
+
 test('the detail shows the plan for every year, and the pages fit a phone', async () => {
   await page.goto('/assets?year=2026');
   await page.getByTestId('asset-row').getByRole('link', { name: 'Kamera Z8', exact: true }).click();

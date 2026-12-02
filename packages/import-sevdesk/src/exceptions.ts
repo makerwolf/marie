@@ -22,6 +22,8 @@ export interface PlanException {
   readonly contactName: string | null;
   /** Minor units, signed as the export has it. */
   readonly gross: number | null;
+  /** The currency the export names for the document (the amount is in it); `null` where it names none. */
+  readonly currency: string | null;
   readonly direction: 'expense' | 'income' | null;
   /** The export has a usable file for it. */
   readonly hasFile: boolean;

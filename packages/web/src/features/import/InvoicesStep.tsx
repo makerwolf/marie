@@ -2,13 +2,14 @@ import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { CombinationsForm, type CombinationRow } from './CombinationsForm';
-import type { Draft } from './importModel';
+import { taxTypeText, type Draft } from './importModel';
 import { useInvoiceMapping, useRefreshImport } from './importQueries';
 import { PlanGate } from './MappingParts';
 
 /** Issued invoices of open years: one row per combination of tax type, tax set and rate; category and output tax code (ADR-0024, section 6). */
 export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
-  const { t, date, number } = useI18n();
+  const i18n = useI18n();
+  const { t, date, number } = i18n;
   const refresh = useRefreshImport();
   const read = useInvoiceMapping(draft.plan.state === 'ready');
   const save = useCommandMutation('import_draft.set_invoice_mapping', { onSuccess: () => refresh(), onError: () => refresh() });
@@ -19,9 +20,9 @@ export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: bool
       const row = entry.row;
       return {
         id: [row.taxType, row.taxSetId ?? '', row.smallSettlement, row.ratePercent].join('|'),
-        title: t('import.invoices.rowTitle', { taxType: row.taxType, rate: number(row.ratePercent) }),
+        title: t('import.invoices.rowTitle', { taxType: taxTypeText(i18n, row.taxType), rate: number(row.ratePercent) }),
         facts: [
-          { label: t('import.mapping.taxType'), value: row.taxType },
+          { label: t('import.mapping.taxType'), value: taxTypeText(i18n, row.taxType) },
           { label: t('import.mapping.rate'), value: `${number(row.ratePercent)} %` },
           { label: t('import.invoices.smallSettlement'), value: row.smallSettlement ? t('common.yes') : t('common.no') },
           { label: t('import.mapping.positions'), value: number(row.positions) },
