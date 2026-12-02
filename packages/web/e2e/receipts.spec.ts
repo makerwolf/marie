@@ -544,7 +544,7 @@ test('model proposal: the note and the marks on the fields (the answer of receip
 
   await expect(page.getByText('Von einem lokalen Modell gelesen')).toBeVisible();
   await expect(page.getByTestId('extraction-from')).toContainText('qwen-vision:7b');
-  await expect(page.getByTestId('extraction-look')).toContainText('5 Felder bitten um einen Blick.');
+  await expect(page.getByTestId('extraction-look')).toContainText('Bitte prüfen Sie 5 Felder.');
   await expect(page.getByTestId('extraction-problems')).toContainText('Das Modell hat keinen Wert im Dokument gefunden.');
 
   const form = page.getByTestId('review-form');

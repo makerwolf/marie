@@ -80,14 +80,14 @@ describe('ExtractionNote, run of a local model', () => {
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('qwen-vision:7b');
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Jeder Wert ist ein Vorschlag');
     // two fields ask for a look; the third was changed by a person and does not count
-    expect(screen.getByTestId('extraction-look')).toHaveTextContent('2 Felder bitten um einen Blick.');
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie 2 Felder.');
     expect(screen.queryByTestId('extraction-no-text')).not.toBeInTheDocument();
     expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
   });
 
   it('counts one in the singular and says so when no field is marked', () => {
     const { unmount } = renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'check')] })} />);
-    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Ein Feld bittet um einen Blick.');
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie ein Feld.');
     unmount();
     renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'supported')] })} />);
     expect(screen.getByTestId('extraction-look')).toHaveTextContent('Kein Feld ist besonders gekennzeichnet.');
