@@ -51,4 +51,8 @@ export const overviewEn: Record<keyof typeof overviewDe, string> = {
   'overview.year.result': 'Result',
   'overview.year.hint': 'Before the corrections of the tax return, without VAT. Only posted entries count.',
   'overview.year.link': 'Open journal',
+  'overview.todo.depreciation': 'Post depreciation {year}',
+  'overview.year.planned': 'Planned depreciation (not posted yet)',
+  'overview.year.afterPlanned': 'Result after planned depreciation',
+  'overview.year.plannedHint': 'The planned depreciation of the assets is not in the expenses yet. It is posted when you post the depreciation of the year.',
 };

@@ -24,6 +24,17 @@ describe('describeError', () => {
     expect(described.detail).toBe('A period starting 2026-01-01 exists. (tax_profile_overlap)');
   });
 
+  it('the refusals of the depreciation (ADR-0028) have German and English sentences, also the guard of a reversal', () => {
+    for (const code of ['depreciation_too_early', 'depreciation_account_missing', 'depreciation_missing', 'asset_has_depreciation']) {
+      for (const translator of [de, en]) {
+        const described = describeError(api(422, 'domain_error', 'Server text.', { code }), translator);
+        expect(described.message).not.toContain('Server text.');
+        expect(described.detail).toBe(`Server text. (${code})`);
+      }
+    }
+    expect(describeError(api(422, 'domain_error', 'x', { code: 'asset_has_depreciation' }), de).message).toBe('Für diese Anlage ist Abschreibung gebucht. Stornieren Sie zuerst die Abschreibung, dann den Einkauf.');
+  });
+
   it('an unknown domain code shows the server message and the code', () => {
     const described = describeError(api(422, 'domain_error', 'The booking is outside the fiscal year.', { code: 'outside_fiscal_year' }), de);
     expect(described.message).toBe('The booking is outside the fiscal year. (outside_fiscal_year)');

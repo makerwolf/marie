@@ -74,3 +74,8 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* "gebucht": the link to the entry, in the same small voice as "geplant", but underlined as a link. */
+.postedLink {
+  font-size: var(--text-xs);
+}

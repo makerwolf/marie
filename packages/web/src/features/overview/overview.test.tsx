@@ -21,7 +21,7 @@ const OVERVIEW = {
   on: '2026-05-20',
   year: 2026,
   currency: 'EUR',
-  profit: { income: 125_000, expenses: 10_000, result: 115_000, from: '2026-01-01', to: '2026-05-20' },
+  profit: { income: 125_000, expenses: 10_000, result: 115_000, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 115_000 },
   vat: {
     position: 23_000,
     periods: [
@@ -31,7 +31,7 @@ const OVERVIEW = {
     ],
   },
   invoices: { openCount: 3, openAmount: 174_000, overdueCount: 2, overdueAmount: 150_000, otherCurrencies: 0 },
-  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3 },
+  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3, depreciationToPost: 0 },
 };
 
 const routes = (overview: unknown = OVERVIEW, overrides: Record<string, Handler> = {}) =>
@@ -158,6 +158,27 @@ describe('the overview', () => {
     await screen.findByRole('table', { name: 'Was auf Sie wartet' });
     expect(api.callsTo('GET /api/pending-actions')).toHaveLength(0);
     expect(screen.queryByRole('link', { name: 'Freigaben, die auf Sie warten' })).not.toBeInTheDocument();
+  });
+
+  it('shows the planned depreciation and the result after it, with a hint, and a waiting item that leads to the register of the year', async () => {
+    mockApi(routes({ ...OVERVIEW, profit: { ...OVERVIEW.profit, plannedDepreciation: 60_000, resultAfterPlanned: 55_000 }, todo: { ...OVERVIEW.todo, depreciationToPost: 2 } }));
+    renderApp('/');
+    const planned = await screen.findByTestId('overview-planned-depreciation');
+    expect(planned).toHaveTextContent('Geplante AfA (noch nicht gebucht)');
+    expect(planned).toHaveTextContent(/600,00\s€/u);
+    expect(screen.getByTestId('overview-result-after-planned')).toHaveTextContent(/Ergebnis nach geplanter AfA.*550,00\s€/u);
+    expect(screen.getByText(/steckt noch nicht in den Ausgaben/u)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'AfA 2026 buchen' });
+    expect(link).toHaveAttribute('href', '/assets?year=2026');
+    expect(link.closest('tr')).toHaveTextContent('2');
+  });
+
+  it('shows no line for planned depreciation and no waiting item when there is none', async () => {
+    mockApi(routes());
+    renderApp('/');
+    await screen.findByRole('heading', { level: 2, name: 'Jahr bisher' });
+    expect(screen.queryByTestId('overview-planned-depreciation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /AfA .* buchen/u })).not.toBeInTheDocument();
   });
 
   it('shows a loading state, then the error of a failing request', async () => {

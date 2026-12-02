@@ -3,7 +3,7 @@ import { useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { StateMark, Supplier } from './AssetRegister';
+import { DepreciationCell, StateMark, Supplier } from './AssetRegister';
 import { useAssetClassName } from './assetModel';
 import styles from './Assets.module.css';
 
@@ -97,7 +97,7 @@ export function AssetDetail({ assetId }: { assetId: string }) {
                     <tr key={row.year}>
                       <th scope="row">{row.year}</th>
                       <td className="num">
-                        {money(row.amount, baseCurrency)} <span className={styles['planned']}>{t('assets.planned')}</span>
+                        <DepreciationCell amount={row.amount} posted={row.posted} label={t('asset.detail.plan.posted.link', { year: row.year })} />
                       </td>
                       <td className="num">{money(row.remainingValue, baseCurrency)}</td>
                     </tr>

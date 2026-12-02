@@ -20,7 +20,7 @@ const CLASSES = {
 const ASSET = (extra: Record<string, unknown> = {}) => ({
   id: 'as-1', designation: 'Kamera Z8', assetClass: 'AT:asset.camera', supplierName: 'Foto Handel GmbH', supplierAddress: 'Hauptstraße 1, 1010 Wien',
   acquisitionDate: '2026-03-15', inServiceDate: '2026-03-20', cost: 300_000, usefulLifeYears: 5, method: 'straight_line', receiptId: 'r-1', receiptLine: 1, journalEntryId: 'e-1',
-  state: 'active', disposal: null, carriedOver: null, depreciation: 60_000, remainingValue: 240_000, ...extra,
+  state: 'active', disposal: null, carriedOver: null, depreciation: 60_000, posted: null, remainingValue: 240_000, ...extra,
 });
 
 const LIST = {
@@ -29,7 +29,7 @@ const LIST = {
     ASSET(),
     ASSET({ id: 'as-2', designation: 'Objektiv', supplierName: null, supplierAddress: null, acquisitionDate: '2026-09-01', inServiceDate: '2026-09-02', cost: 150_000, depreciation: 15_000, remainingValue: 135_000, receiptId: null, state: 'draft' }),
   ],
-  totals: { cost: 450_000, depreciation: 75_000, remainingValue: 375_000 },
+  totals: { cost: 450_000, depreciation: 75_000, posted: 0, remainingValue: 375_000 },
 };
 
 function routes(overrides: Record<string, Handler> = {}) {
@@ -85,12 +85,27 @@ describe('the asset register', () => {
     expect(totals.getByText(/^4\.500,00\s€/u)).toBeInTheDocument();
     expect(totals.getByText(/^750,00\s€/u)).toBeInTheDocument();
     expect(totals.getByText(/^3\.750,00\s€/u)).toBeInTheDocument();
-    expect(screen.getByTestId('assets-planned-note')).toHaveTextContent(/geplant.*Jahresende gebucht/u);
+    expect(screen.getByTestId('assets-planned-note')).toHaveTextContent(/Geplant heißt.*noch nicht gebucht.*ab dem 1\. Dezember/u);
+  });
+
+  it('shows posted depreciation as "gebucht" with a link to the entry, the planned one as "geplant", and the posted total', async () => {
+    mockApi(routes({
+      'POST /api/commands/asset.list': () => ok({ ...LIST, assets: [ASSET({ posted: { entryId: 'e-9', amount: 60_000 } }), LIST.assets[1]], totals: { ...LIST.totals, posted: 60_000 } }),
+    }));
+    renderApp('/assets?year=2026');
+    const rows = await screen.findAllByTestId('asset-row');
+    const first = within(rows[0] as HTMLElement);
+    expect(first.getByText(/^600,00\s€/u)).toBeInTheDocument();
+    expect(first.getByRole('link', { name: 'gebucht: Abschreibung von Kamera Z8 im Journal öffnen' })).toHaveAttribute('href', '/journal/e-9');
+    expect(first.getByText('gebucht')).toBeInTheDocument();
+    expect(first.queryByText('geplant')).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('geplant')).toBeInTheDocument();
+    expect(screen.getByTestId('asset-totals-posted')).toHaveTextContent(/davon gebucht: 600,00\s€/u);
   });
 
   it('asks for another year with the year selector and the arrows', async () => {
     const user = userEvent.setup();
-    const api = mockApi(routes({ 'POST /api/commands/asset.list': (call) => ok({ year: call.body.year, assets: [], totals: { cost: 0, depreciation: 0, remainingValue: 0 } }) }));
+    const api = mockApi(routes({ 'POST /api/commands/asset.list': (call) => ok({ year: call.body.year, assets: [], totals: { cost: 0, depreciation: 0, posted: 0, remainingValue: 0 } }) }));
     renderApp('/assets?year=2026');
     expect(await screen.findByTestId('assets-empty')).toHaveTextContent('Für 2026 gibt es keine Anlagen.');
     await user.click(screen.getByRole('button', { name: 'Vorjahr' }));
@@ -109,11 +124,11 @@ describe('the asset register', () => {
 
 describe('one asset', () => {
   const DETAIL = { ...ASSET(), plan: [
-    { year: 2026, amount: 60_000, remainingValue: 240_000 },
-    { year: 2027, amount: 60_000, remainingValue: 180_000 },
-    { year: 2028, amount: 60_000, remainingValue: 120_000 },
-    { year: 2029, amount: 60_000, remainingValue: 60_000 },
-    { year: 2030, amount: 60_000, remainingValue: 0 },
+    { year: 2026, amount: 60_000, remainingValue: 240_000, posted: null },
+    { year: 2027, amount: 60_000, remainingValue: 180_000, posted: null },
+    { year: 2028, amount: 60_000, remainingValue: 120_000, posted: null },
+    { year: 2029, amount: 60_000, remainingValue: 60_000, posted: null },
+    { year: 2030, amount: 60_000, remainingValue: 0, posted: null },
   ] };
 
   it('shows its facts and the plan for every year, marked as planned, with a link to the receipt', async () => {
@@ -130,5 +145,86 @@ describe('one asset', () => {
     expect(within(rows[0] as HTMLElement).getByText('geplant')).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText(/^2\.400,00\s€/u)).toBeInTheDocument();
     expect(within(rows[4] as HTMLElement).getByText(/^0,00\s€/u)).toBeInTheDocument();
+  });
+});
+
+describe('posting the depreciation of a year', () => {
+  const POSTED = { year: 2026, entryDate: '2026-12-31', planned: 1, posted: 1, skipped: 0, postedAmount: 60_000, entries: [{ assetId: 'as-1', designation: 'Kamera Z8', amount: 60_000, status: 'posted', entryId: 'e-9', sequenceNo: 41 }] };
+  const at = (iso: string): void => void vi.useFakeTimers({ toFake: ['Date'], now: new Date(iso) });
+  afterEach(() => vi.useRealTimers());
+
+  it('shows what would be posted, posts only after the confirmation, and shows the result and the changed register', async () => {
+    at('2026-12-02T10:00:00');
+    const user = userEvent.setup();
+    let done = false;
+    const api = mockApi(routes({
+      'POST /api/commands/asset.list': () => ok(done ? { ...LIST, assets: [ASSET({ posted: { entryId: 'e-9', amount: 60_000 } }), LIST.assets[1]], totals: { ...LIST.totals, posted: 60_000 } } : LIST),
+      'POST /api/commands/asset.post_depreciation': () => {
+        done = true;
+        return ok(POSTED);
+      },
+    }));
+    renderApp('/assets?year=2026');
+    await user.click(await screen.findByRole('button', { name: 'AfA 2026 buchen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AfA 2026 buchen' });
+    expect(within(dialog).getByText(/zum 31\.12\.2026/u)).toBeInTheDocument();
+    const preview = within(within(dialog).getByTestId('post-depreciation-preview'));
+    expect(preview.getByText('Kamera Z8')).toBeInTheDocument();
+    expect(preview.queryByText('Objektiv')).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('post-depreciation-total')).toHaveTextContent(/^600,00\s€/u);
+    expect(api.callsTo('POST /api/commands/asset.post_depreciation')).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Jetzt buchen' }));
+    expect(api.callsTo('POST /api/commands/asset.post_depreciation')[0]?.body).toEqual({ year: 2026 });
+    const result = await within(dialog).findByTestId('post-depreciation-result');
+    expect(result).toHaveTextContent('1 Abschreibung gebucht, 0 schon vorher gebucht');
+    expect(within(result).getByRole('link', { name: 'Buchung öffnen' })).toHaveAttribute('href', '/journal/e-9');
+    await user.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+    expect(await screen.findByRole('link', { name: 'gebucht: Abschreibung von Kamera Z8 im Journal öffnen' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AfA 2026 buchen' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('post-depreciation-done')).toHaveTextContent('Die AfA 2026 ist für alle Anlagen gebucht.');
+  });
+
+  it('says when posting becomes possible instead of offering it before 1 December', async () => {
+    at('2026-06-10T10:00:00');
+    mockApi(routes());
+    renderApp('/assets?year=2026');
+    expect(await screen.findByTestId('post-depreciation-later')).toHaveTextContent('Die AfA 2026 kann ab dem 1. Dezember 2026 gebucht werden.');
+    expect(screen.queryByRole('button', { name: 'AfA 2026 buchen' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered without the right to post', async () => {
+    at('2026-12-02T10:00:00');
+    mockApi(routes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read'] })) }));
+    renderApp('/assets?year=2026');
+    await screen.findAllByTestId('asset-row');
+    expect(screen.queryByRole('button', { name: 'AfA 2026 buchen' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('post-depreciation-later')).not.toBeInTheDocument();
+  });
+
+  it('shows a refusal of the server in German inside the dialog and posts nothing', async () => {
+    at('2026-12-02T10:00:00');
+    const user = userEvent.setup();
+    mockApi(routes({ 'POST /api/commands/asset.post_depreciation': () => fail(422, 'domain_error', 'No depreciation category.', { code: 'depreciation_account_missing' }) }));
+    renderApp('/assets?year=2026');
+    await user.click(await screen.findByRole('button', { name: 'AfA 2026 buchen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AfA 2026 buchen' });
+    await user.click(within(dialog).getByRole('button', { name: 'Jetzt buchen' }));
+    expect(await within(dialog).findByText(/fehlt im Kontenplan/u)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Jetzt buchen' })).toBeEnabled();
+  });
+
+  it('shows the plan of one asset with the posted year linked to its entry', async () => {
+    mockApi(routes({
+      'POST /api/commands/asset.get': () => ok({ ...ASSET(), plan: [
+        { year: 2026, amount: 60_000, remainingValue: 240_000, posted: { entryId: 'e-9', amount: 60_000 } },
+        { year: 2027, amount: 60_000, remainingValue: 180_000, posted: null },
+      ] }),
+    }));
+    renderApp('/assets/as-1');
+    const rows = within(await screen.findByTestId('asset-plan')).getAllByRole('row').slice(1);
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'gebucht: Abschreibung 2026 im Journal öffnen' })).toHaveAttribute('href', '/journal/e-9');
+    expect(within(rows[0] as HTMLElement).queryByText('geplant')).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('geplant')).toBeInTheDocument();
   });
 });
