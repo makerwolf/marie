@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4ffe437975daa38c";
+export const GENERATED_COMMANDS_VERSION = "711d2b0f853be47d";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1149,6 +1149,8 @@ export interface CommandTypes {
         refund: true;
         /** Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice). */
         amount?: number;
+        /** For imported invoices only: take the tax rate on the payment date instead of the service date, when the country rules no longer know the service year. */
+        rateByPaymentDate?: boolean;
       } | {
         invoiceId: string;
         /** Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice. */
@@ -2075,6 +2077,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -2224,6 +2227,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -2397,6 +2401,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -2579,6 +2584,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -2734,6 +2740,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -2890,6 +2897,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -3075,6 +3083,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -3237,6 +3246,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -3312,6 +3322,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -4361,6 +4372,7 @@ export interface CommandTypes {
         receivedTax: number;
         receivedGross: number;
         receivedByRate: {
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -4402,6 +4414,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -4551,6 +4564,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -4733,6 +4747,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -4924,6 +4939,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -5116,6 +5132,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -5347,6 +5364,7 @@ export interface CommandTypes {
         }[];
         deductions: {
           advanceInvoiceId: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -5360,6 +5378,7 @@ export interface CommandTypes {
           params: {
             advanceInvoiceId?: string;
             advanceNumber?: string | null;
+            taxCodeKey?: string;
             rateBp?: number;
             net?: number;
             tax?: number;
@@ -5451,6 +5470,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -5600,6 +5620,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -5810,6 +5831,7 @@ export interface CommandTypes {
         advanceInvoiceId: string;
         advanceNumber: string | null;
         advanceIssueDate: string;
+        taxCodeKey: string;
         rateBp: number;
         net: number;
         tax: number;
@@ -5974,6 +5996,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -6070,6 +6093,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -6257,6 +6281,8 @@ export interface CommandTypes {
       account: "bank" | "cash";
       /** Which bank account paid the money back, when there is more than one; only with account "bank". Without it: the account with the system role bank. */
       bankAccountId?: string;
+      /** For imported invoices only: take the tax rate on the refund date instead of the service date, when the country rules no longer know the service year. */
+      rateByPaymentDate?: boolean;
     };
     output: {
       document: {
@@ -6282,6 +6308,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -6489,6 +6516,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
@@ -6670,6 +6698,7 @@ export interface CommandTypes {
           advanceInvoiceId: string;
           advanceNumber: string | null;
           advanceIssueDate: string;
+          taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;

@@ -372,7 +372,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     expectedSupply: document.expectedSupply,
     advanceInvoiceIds: [...document.advanceInvoiceIds],
     settledBy: document.settledBy === null ? null : { id: document.settledBy.documentId, number: document.settledBy.number },
-    deductions: deductions.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, advanceNumber: row.advanceNumber, advanceIssueDate: row.advanceIssueDate, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
+    deductions: deductions.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, advanceNumber: row.advanceNumber, advanceIssueDate: row.advanceIssueDate, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
     deductedAmount: deducted,
     amountDue: document.grossTotal - deducted,
     buyerAddress: document.buyerAddress,

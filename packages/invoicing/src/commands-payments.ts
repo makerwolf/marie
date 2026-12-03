@@ -207,6 +207,7 @@ export interface RecordRefundInput {
   readonly amount: number;
   readonly account: 'bank' | 'cash';
   readonly bankAccountId?: string | undefined;
+  readonly rateByPaymentDate?: boolean | undefined;
 }
 
 /**
@@ -218,6 +219,9 @@ export interface RecordRefundInput {
 export async function recordInvoiceRefund(context: HandlerContext, countries: CountryRegistry, input: RecordRefundInput) {
   const document = await requireDocument(context, input.id, { forUpdate: true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Refunds are recorded on invoices.');
+  if (input.rateByPaymentDate === true && document.origin !== 'import') {
+    throw new InvoicingError('invalid_input', 'rateByPaymentDate is for an invoice that was imported from another system; the rate of any other invoice follows the end of its service period.');
+  }
   refuseSettled(document);
   if (document.status !== 'paid' && document.status !== 'partly_paid') {
     throw new InvoicingError('wrong_status', `A refund is recorded on a paid or partly paid invoice; this one is ${document.status}.`);
@@ -255,7 +259,7 @@ export async function recordInvoiceRefund(context: HandlerContext, countries: Co
     {
       kind: 'income_received',
       paymentDate: input.refundDate,
-      supplyDate: document.serviceTo,
+      supplyDate: input.rateByPaymentDate === true ? undefined : document.serviceTo,
       paymentRole: input.account,
       currency: organization.baseCurrency,
       description: `Refund ${description === '' ? document.id : description}`,
@@ -329,6 +333,7 @@ export function registerPaymentCommands(registry: CommandRegistry, countries: Co
         amount: z.int().min(1).describe('Minor units, gross, as paid back (a positive number).'),
         account: z.enum(['bank', 'cash']),
         bankAccountId: id.optional().describe('Which bank account paid the money back, when there is more than one; only with account "bank". Without it: the account with the system role bank.'),
+        rateByPaymentDate: z.boolean().optional().describe('For imported invoices only: take the tax rate on the refund date instead of the service date, when the country rules no longer know the service year.'),
       }),
       output: z.object({
         document: documentOutput,

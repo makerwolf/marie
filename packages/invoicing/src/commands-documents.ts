@@ -120,8 +120,8 @@ function resolveSupply(
 const advancePlanOutput = z.object({
   /** The advance invoices named, with what was received on each (posted payments less posted refunds). */
   advances: z.array(z.object({ id, number: z.string().nullable(), issueDate: isoDate, status: z.string(), grossTotal: z.int(), receivedNet: z.int(), receivedTax: z.int(), receivedGross: z.int(), hasDraftPayment: z.boolean() })),
-  /** What issuing the invoice now would deduct, per advance invoice and rate. */
-  deductions: z.array(z.object({ advanceInvoiceId: id, rateBp: z.int(), net: z.int(), tax: z.int(), gross: z.int() })),
+  /** What issuing the invoice now would deduct, per advance invoice, tax code, and rate. */
+  deductions: z.array(z.object({ advanceInvoiceId: id, taxCodeKey: z.string(), rateBp: z.int(), net: z.int(), tax: z.int(), gross: z.int() })),
   deductedAmount: z.int(),
   amountDue: z.int(),
   /** What stops the issue, with the error code `invoice.issue` would give. */
@@ -130,10 +130,11 @@ const advancePlanOutput = z.object({
       code: z.string(),
       /** English text, for agents. */
       message: z.string(),
-      /** What the text is about, so a screen can word it in its own language: the advance invoice, the rate in basis points, amounts in minor units. */
+      /** What the text is about, so a screen can word it in its own language: the advance invoice, the tax code, the rate in basis points, amounts in minor units. */
       params: z.object({
         advanceInvoiceId: id.optional(),
         advanceNumber: z.string().nullable().optional(),
+        taxCodeKey: z.string().optional(),
         rateBp: z.int().optional(),
         net: z.int().optional(),
         tax: z.int().optional(),
@@ -157,7 +158,7 @@ function advancePlanOf(plan: AdvancePlan): z.output<typeof advancePlanOutput> {
       receivedGross: advance.receivedGross,
       hasDraftPayment: advance.hasDraftPayment,
     })),
-    deductions: plan.rows.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
+    deductions: plan.rows.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
     deductedAmount: plan.deductedGross,
     amountDue: plan.amountDue,
     problems: plan.problems.map((problem) => ({ ...problem })),
@@ -753,7 +754,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           ...(evaluated.plan !== undefined && {
             final: {
               advanceIds: evaluated.plan.advances.map((advance) => advance.document.id),
-              deductions: evaluated.plan.rows.map((row) => ({ advanceDocumentId: row.advanceDocumentId, rateBp: row.rateBp, net: row.net, tax: row.tax, allocation: row.allocation })),
+              deductions: evaluated.plan.rows.map((row) => ({ advanceDocumentId: row.advanceDocumentId, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, allocation: row.allocation })),
             },
           }),
         }, (document) => draftView(context, document, evaluated.plan));
@@ -839,7 +840,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
             receivedNet: z.int(),
             receivedTax: z.int(),
             receivedGross: z.int(),
-            receivedByRate: z.array(z.object({ rateBp: z.int(), net: z.int(), tax: z.int() })),
+            receivedByRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: z.int(), tax: z.int() })),
             hasDraftPayment: z.boolean(),
             /** The final invoice being edited names it already. */
             namedByThisFinal: z.boolean(),

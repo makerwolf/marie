@@ -635,14 +635,14 @@ export class PgDocumentRepository implements DocumentRepository {
     const deductions = new Map<string, DocumentDeduction[]>();
     if (finals.length > 0) {
       const rows = (
-        await sql<{ final_document_id: string; advance_document_id: string; number: string | null; issue_date: string; rate_bp: number; net: number; tax: number; allocation: DocumentDeduction['allocation'] }>`
-          SELECT d.final_document_id, d.advance_document_id, a.number, a.issue_date, d.rate_bp, d.net, d.tax, d.allocation
+        await sql<{ final_document_id: string; advance_document_id: string; number: string | null; issue_date: string; tax_code: string; rate_bp: number; net: number; tax: number; allocation: DocumentDeduction['allocation'] }>`
+          SELECT d.final_document_id, d.advance_document_id, a.number, a.issue_date, d.tax_code, d.rate_bp, d.net, d.tax, d.allocation
           FROM document_deduction d JOIN document a ON a.organization_id = d.organization_id AND a.id = d.advance_document_id
           WHERE d.organization_id = ${this.#organizationId} AND d.final_document_id = ANY(${sql.val(finals)}::uuid[]) ORDER BY d.id`.execute(this.#db)
       ).rows;
       for (const row of rows) {
         const list = deductions.get(row.final_document_id) ?? [];
-        list.push({ advanceDocumentId: row.advance_document_id, advanceNumber: row.number, advanceIssueDate: row.issue_date, rateBp: row.rate_bp, net: row.net, tax: row.tax, allocation: row.allocation });
+        list.push({ advanceDocumentId: row.advance_document_id, advanceNumber: row.number, advanceIssueDate: row.issue_date, taxCodeKey: row.tax_code, rateBp: row.rate_bp, net: row.net, tax: row.tax, allocation: row.allocation });
         deductions.set(row.final_document_id, list);
       }
     }
@@ -858,8 +858,8 @@ export class PgDocumentRepository implements DocumentRepository {
         }
         for (const row of input.final.deductions) {
           await sql`
-            INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, rate_bp, net, tax, allocation)
-            VALUES (${this.#organizationId}, ${id}, ${row.advanceDocumentId}, ${row.rateBp}, ${row.net}, ${row.tax}, ${json(row.allocation)})`.execute(this.#db);
+            INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, tax_code, rate_bp, net, tax, allocation)
+            VALUES (${this.#organizationId}, ${id}, ${row.advanceDocumentId}, ${row.taxCodeKey}, ${row.rateBp}, ${row.net}, ${row.tax}, ${json(row.allocation)})`.execute(this.#db);
         }
       }
       return (await this.get(id)) as DocumentDetail;

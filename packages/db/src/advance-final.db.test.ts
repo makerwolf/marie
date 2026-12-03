@@ -144,7 +144,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
 
     const final = await issueFinal(customer, [advance['id']], [supply(3000_00)]);
     expect(final).toMatchObject({ kind: 'final', status: 'issued', amountDue: 2400_00, deductedAmount: 1200_00, openAmount: 2400_00, paidAmount: 0 });
-    expect(final['deductions']).toEqual([{ advanceInvoiceId: advance['id'], advanceNumber: advance['number'], advanceIssueDate: '2026-05-02', rateBp: 2000, net: 1000_00, tax: 200_00, gross: 1200_00 }]);
+    expect(final['deductions']).toEqual([{ advanceInvoiceId: advance['id'], advanceNumber: advance['number'], advanceIssueDate: '2026-05-02', taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000_00, tax: 200_00, gross: 1200_00 }]);
     expect(final['links']).toEqual([expect.objectContaining({ relation: 'final_for', fromDocumentId: final['id'], toDocumentId: advance['id'] })]);
     expect(await statusOf(advance['id'])).toBe('settled');
     expect(await rows(`SELECT status FROM document WHERE id = $1`, [advance['id']])).toEqual([{ status: 'settled' }]);
@@ -441,7 +441,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     expect((await run('invoice.get', { id: imported['id'] }))['document']).toMatchObject({ kind: 'advance', origin: 'import', expectedSupply: null });
     await pay(imported['id'], 600_00, '2026-04-20');
     const candidates = (await run('invoice.advance_candidates', { contactId: customer }))['candidates'] as Array<Record<string, any>>;
-    expect(candidates.find((candidate) => candidate['id'] === imported['id'])).toMatchObject({ origin: 'import', receivedGross: 600_00, receivedByRate: [{ rateBp: 2000, net: 500_00, tax: 100_00 }] });
+    expect(candidates.find((candidate) => candidate['id'] === imported['id'])).toMatchObject({ origin: 'import', receivedGross: 600_00, receivedByRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 500_00, tax: 100_00 }] });
     const final = await issueFinal(customer, [imported['id']], [supply(2000_00)]);
     expect(final).toMatchObject({ deductedAmount: 600_00, amountDue: 2400_00 - 600_00 });
     expect(await statusOf(imported['id'])).toBe('settled');
@@ -506,7 +506,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     await run('invoice.reopen', { id: fid });
     let letter = 0;
     /** What the repository does for a new issue of a reopened final invoice, with the rows the test chooses; the commit decides. */
-    const attempt = (links: string[], deductions: Array<{ rate: number; net: number; tax: number; allocation: unknown }>, list: string[] = links) =>
+    const attempt = (links: string[], deductions: Array<{ taxCode?: string; rate: number; net: number; tax: number; allocation: unknown }>, list: string[] = links) =>
       asApp(async (c) => {
         const hex = 'bcdef'[letter++ % 5] as string;
         await c.query(`DELETE FROM document_deduction WHERE final_document_id = $1`, [fid]);
@@ -522,12 +522,13 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
         await c.query(`UPDATE document SET status = 'issued', rendered_pdf_file_id = $2, content_hash = repeat($3, 64) WHERE id = $1`, [fid, file, hex]);
         for (const target of links) await c.query(`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES ($1, $2, $3, 'final_for')`, [org.id, fid, target]);
         for (const row of deductions) {
-          await c.query(`INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, rate_bp, net, tax, allocation) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`, [org.id, fid, advance['id'], row.rate, row.net, row.tax, JSON.stringify(row.allocation)]);
+          await c.query(`INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, tax_code, rate_bp, net, tax, allocation) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`, [org.id, fid, advance['id'], row.taxCode ?? 'AT:vat.standard', row.rate, row.net, row.tax, JSON.stringify(row.allocation)]);
         }
       });
     const ok = [{ position: 1, net: 1000_00, tax: 200_00 }];
     await expect(attempt([], [])).rejects.toThrow(/at least one advance invoice/);
     await expect(attempt([advance['id']], [{ rate: 1000, net: 1000_00, tax: 100_00, allocation: [] }])).rejects.toThrow(/no line of the final invoice has/);
+    await expect(attempt([advance['id']], [{ taxCode: 'AT:vat.exempt.small_business', rate: 2000, net: 1000_00, tax: 200_00, allocation: [{ position: 1, net: 1000_00, tax: 200_00 }] }])).rejects.toThrow(/no line of the final invoice has/);
     await expect(attempt([advance['id']], [{ rate: 2000, net: 2000_00, tax: 400_00, allocation: [] }])).rejects.toThrow(/more than the lines of the final invoice/);
     await expect(attempt([advance['id']], [{ rate: 2000, net: 900_00, tax: 180_00, allocation: [{ position: 1, net: 900_00, tax: 180_00 }] }])).rejects.toThrow(/is not what was received/);
     await expect(attempt([advance['id']], [{ rate: 2000, net: 1000_00, tax: 200_00, allocation: [{ position: 2, net: 1000_00, tax: 200_00 }] }])).rejects.toThrow(/more than a line holds/);
@@ -541,6 +542,24 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     await attempt([advance['id']], [{ rate: 2000, net: 1000_00, tax: 200_00, allocation: ok }]);
     expect(await statusOf(fid)).toBe('issued');
     expect(await statusOf(advance['id'])).toBe('settled');
+  });
+
+  it('keeps distinct 0% tax codes apart between advance and final invoices', async () => {
+    const usCustomer = (await run('contact.create', { name: 'US Client', addressLine1: '1 Main St', postalCode: '10001', city: 'New York', country: 'US', vatId: null, isBusiness: true }))['contact'].id as string;
+    const advDraft = await advanceDraft(usCustomer, 500_00, { line: { taxCodeKey: 'AT:vat.out_of_scope.third_country_service' } });
+    const advance = await run('invoice.issue', { id: advDraft['id'], acknowledgedWarnings: ['tax_code_without_verified_rule@taxCode:AT:vat.out_of_scope.third_country_service'] });
+    await pay(advance['id'], 500_00, '2026-05-10');
+    const draft = await finalDraft(usCustomer, [advance['id']], [supply(1000_00, { taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service' })]);
+    const got = await run('invoice.get', { id: draft['id'] });
+    expect(got['advancePlan']['problems']).toEqual([expect.objectContaining({ code: 'deduction_rate_not_in_lines' })]);
+    expect((await refused('invoice.issue', { id: draft['id'] })).code).toBe('deduction_rate_not_in_lines');
+
+    // Switch final invoice line to the matching 0% tax code -> issuing succeeds and stores tax_code
+    await run('invoice.draft.update', { id: draft['id'], lines: [supply(1000_00, { taxCodeKey: 'AT:vat.out_of_scope.third_country_service' })] });
+    const issued = await run('invoice.issue', { id: draft['id'], acknowledgedWarnings: ['tax_code_without_verified_rule@taxCode:AT:vat.out_of_scope.third_country_service'] });
+    expect(issued['deductions']).toEqual([expect.objectContaining({ taxCodeKey: 'AT:vat.out_of_scope.third_country_service', rateBp: 0, net: 500_00, tax: 0 })]);
+    const [stored] = await rows(`SELECT tax_code FROM document_deduction WHERE final_document_id = $1`, [issued['id']]);
+    expect(stored).toEqual({ tax_code: 'AT:vat.out_of_scope.third_country_service' });
   });
 
   describe('migration 0030', () => {
