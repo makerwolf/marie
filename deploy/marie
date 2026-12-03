@@ -60,7 +60,13 @@ backup() {
   # The order matters: stored files are written before their database record and never changed or deleted,
   # so files copied after the dump contain everything the dump refers to. MARIE may keep running.
   as_admin pg_dump -U marie_admin -Fc marie > "$work/database.dump"
-  compose run --rm --no-deps -T --entrypoint tar marie -C /data/files --exclude='.tmp-*' -cf - . > "$work/files.tar"
+  tar_status=0
+  compose run --rm --no-deps -T --entrypoint tar marie \
+    -C /data/files --warning=no-file-changed --warning=no-file-removed --exclude='.tmp-*' -cf - . > "$work/files.tar" \
+    || tar_status=$?
+  if [ "$tar_status" -ne 0 ] && [ "$tar_status" -ne 1 ]; then
+    die "Failed to archive /data/files (tar exited with status $tar_status)."
+  fi
   as_admin pg_restore --list < "$work/database.dump" >/dev/null || die "The database dump cannot be read back."
   tar -tf "$work/files.tar" >/dev/null || die "The file archive cannot be read back."
   (cd "$work" && sha database.dump files.tar > SHA256SUMS)
@@ -81,6 +87,8 @@ restore() {
   work="$(mktemp -d "${TMPDIR:-/tmp}/marie-restore-XXXXXX")"
   tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
   (cd "$work" && sha -c SHA256SUMS >/dev/null) || die "The archive is damaged (checksum mismatch). Nothing was changed."
+  tar -tf "$work/files.tar" | awk '/^\// || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' \
+    || die "The file archive cannot be read or contains unsafe paths. Nothing was changed."
   if [ -z "$yes" ]; then
     echo "This replaces the database and all files of the installation '$project' with $archive."
     printf 'Type "restore" to continue: '
@@ -88,13 +96,105 @@ restore() {
     [ "$answer" = restore ] || die "Nothing was changed."
   fi
   has_image || build
-  compose stop marie >&2
   start_postgres
+  as_admin pg_restore --list < "$work/database.dump" >/dev/null \
+    || die "The database dump cannot be read back. Nothing was changed."
+  compose stop marie >&2
+
+  # Stage the restored database and files beside the live installation before replacing either.
   as_admin psql -q -v ON_ERROR_STOP=1 -U marie_admin -d postgres \
-    -c 'DROP DATABASE IF EXISTS marie WITH (FORCE)' -c 'CREATE DATABASE marie OWNER marie_owner'
-  as_admin pg_restore -U marie_admin -d marie --single-transaction --exit-on-error < "$work/database.dump"
-  compose run --rm --no-deps -T --entrypoint sh marie -c \
-    'find /data/files -mindepth 1 -delete && tar -C /data/files --no-overwrite-dir -xf -' < "$work/files.tar"
+    -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' \
+    -c 'CREATE DATABASE marie_restore_staging OWNER marie_owner'
+  if ! as_admin pg_restore -U marie_admin -d marie_restore_staging --single-transaction --exit-on-error < "$work/database.dump"; then
+    as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+    die "Database restore failed. The existing database and files were not changed."
+  fi
+
+  new_dir=".restore-new-$$"
+  old_dir=".restore-old-$$"
+  if ! compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
+    set -eu
+    rm -rf "/data/files/$RESTORE_NEW"
+    mkdir -p "/data/files/$RESTORE_NEW"
+    chmod 700 "/data/files/$RESTORE_NEW"
+    tar -C "/data/files/$RESTORE_NEW" --no-overwrite-dir -xf -
+  ' < "$work/files.tar"; then
+    compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW"' >/dev/null 2>&1 || true
+    as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+    die "File archive restore failed. The existing database and files were not changed."
+  fi
+
+  if ! compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
+    set -eu
+    rm -rf "/data/files/$RESTORE_OLD"
+    mkdir -p "/data/files/$RESTORE_OLD"
+    for p in /data/files/* /data/files/.*; do
+      base="${p##*/}"
+      case "$base" in .|..|"$RESTORE_NEW"|"$RESTORE_OLD") continue ;; esac
+      [ -e "$p" ] || [ -L "$p" ] || continue
+      mv "$p" "/data/files/$RESTORE_OLD/$base"
+    done
+    if ! (
+      for p in "/data/files/$RESTORE_NEW"/* "/data/files/$RESTORE_NEW"/.*; do
+        base="${p##*/}"
+        case "$base" in .|..) continue ;; esac
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        mv "$p" "/data/files/$base"
+      done
+    ); then
+      for p in /data/files/* /data/files/.*; do
+        base="${p##*/}"
+        case "$base" in .|..|"$RESTORE_NEW"|"$RESTORE_OLD") continue ;; esac
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        rm -rf "$p"
+      done
+      for p in "/data/files/$RESTORE_OLD"/* "/data/files/$RESTORE_OLD"/.*; do
+        base="${p##*/}"
+        case "$base" in .|..) continue ;; esac
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        mv "$p" "/data/files/$base"
+      done
+      rm -rf "/data/files/$RESTORE_OLD" "/data/files/$RESTORE_NEW"
+      exit 1
+    fi
+    rmdir "/data/files/$RESTORE_NEW"
+  '; then
+    as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+    die "Failed to swap restored files into /data/files. Rolled back."
+  fi
+
+  if ! as_admin psql -q -v ON_ERROR_STOP=1 -U marie_admin -d postgres \
+    -c 'DROP DATABASE IF EXISTS marie_restore_old WITH (FORCE)' \
+    -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'marie' AND pid <> pg_backend_pid()" \
+    -c 'DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_database WHERE datname = '\''marie'\'') THEN EXECUTE '\''ALTER DATABASE marie RENAME TO marie_restore_old'\''; END IF; END $$' \
+    -c 'ALTER DATABASE marie_restore_staging RENAME TO marie'; then
+    as_admin psql -q -U marie_admin -d postgres \
+      -c 'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '\''marie'\'') AND EXISTS (SELECT 1 FROM pg_database WHERE datname = '\''marie_restore_old'\'') THEN EXECUTE '\''ALTER DATABASE marie_restore_old RENAME TO marie'\''; END IF; END $$' \
+      -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+    compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
+      set -eu
+      if [ -d "/data/files/$RESTORE_OLD" ]; then
+        for p in /data/files/* /data/files/.*; do
+          base="${p##*/}"
+          case "$base" in .|..|"$RESTORE_OLD"|"$RESTORE_NEW") continue ;; esac
+          [ -e "$p" ] || [ -L "$p" ] || continue
+          rm -rf "$p"
+        done
+        for p in "/data/files/$RESTORE_OLD"/* "/data/files/$RESTORE_OLD"/.*; do
+          base="${p##*/}"
+          case "$base" in .|..) continue ;; esac
+          [ -e "$p" ] || [ -L "$p" ] || continue
+          mv "$p" "/data/files/$base"
+        done
+        rm -rf "/data/files/$RESTORE_OLD" "/data/files/$RESTORE_NEW"
+      fi
+    ' >/dev/null 2>&1 || true
+    die "Database swap failed. Rolled back to previous installation."
+  fi
+
+  as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_old WITH (FORCE)' >/dev/null 2>&1 || true
+  compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_OLD"' >/dev/null 2>&1 || true
+  rm -rf "$work"; work=
   up
   echo "Restored. MARIE_SECRET_KEY in the env file must be the one that was in use when the backup was made."
 }
