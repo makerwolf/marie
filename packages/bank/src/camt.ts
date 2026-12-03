@@ -1,4 +1,4 @@
-import { XMLParser } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { BankParseError } from './errors.js';
 import type { ParsedEntry, ParsedEntryDetail, ParsedStatement, StatementFormat } from './types.js';
 import { assertSize, assertSupportedCurrency, collapse, decodeText, normalizeIban, parseMinorUnits, shorten } from './values.js';
@@ -249,6 +249,7 @@ function parseXml(xml: string): Node {
     maxNestedTags: 40,
   });
   try {
+    if (XMLValidator.validate(xml) !== true) throw new Error('invalid');
     const parsed = parser.parse(xml) as unknown;
     const root = obj(parsed);
     if (root === undefined) throw new Error('empty');

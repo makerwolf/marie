@@ -205,6 +205,7 @@ describe('camt details', () => {
   it('refuses what is not XML', () => {
     expect(() => parseCamt053(enc('Datum;Betrag\n1;2'))).toThrowError(expect.objectContaining({ code: 'not_xml' }));
     expect(() => parseCamt053(enc('<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><a></Document>'))).toThrowError(BankParseError);
+    expect(() => parseCamt053(enc('<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt></Document>'))).toThrowError(expect.objectContaining({ code: 'not_xml' }));
   });
 
   it('refuses entity expansion and external entities', () => {
@@ -301,10 +302,13 @@ describe('csv', () => {
     expect(() => parseCsv(enc(csv), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'csv_column_count', message: expect.stringContaining('Row 3') }));
   });
 
-  it('names a bad date and a bad amount with the row', () => {
+  it('names a bad date and a bad amount with the row, and rejects malformed thousands grouping', () => {
     const m: CsvMapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1 } };
     expect(() => parseCsv(enc('d;a\n31.02.2025;1,00\n'), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'bad_date', message: expect.stringContaining('Row 2') }));
     expect(() => parseCsv(enc('d;a\n01.02.2025;abc\n'), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'bad_amount', message: expect.stringContaining('Row 2') }));
+    expect(() => parseCsv(enc('d;a\n01.02.2025;12.34\n'), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'bad_amount', message: expect.stringContaining('Row 2') }));
+    expect(() => parseCsv(enc('d;a\n01.02.2025;1,23.45\n'), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'bad_amount', message: expect.stringContaining('Row 2') }));
+    expect(parseCsv(enc('d;a\n01.02.2025;"12.345.678,90"\n'), m, 'EUR').entries[0]?.amount).toBe(1234567890);
     expect(() => parseCsv(enc('d;a\n'), m, 'EUR')).toThrowError(expect.objectContaining({ code: 'csv_no_rows' }));
   });
 

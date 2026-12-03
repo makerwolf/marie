@@ -51,7 +51,14 @@ export function parseMinorUnits(text: string, decimal: '.' | ',', what: string):
   const thousands = decimal === '.' ? ',' : '.';
   const parts = value.split(decimal);
   if (parts.length > 2) throw badAmount(text, what);
-  const whole = (parts[0] ?? '').split(thousands).join('');
+  if ((parts[1] ?? '').includes(thousands)) throw badAmount(text, what);
+  const wholeGroups = (parts[0] ?? '').split(thousands);
+  if (wholeGroups.length > 1) {
+    if (!/^\d{1,3}$/.test(wholeGroups[0] ?? '') || wholeGroups.slice(1).some((group) => !/^\d{3}$/.test(group))) {
+      throw badAmount(text, what);
+    }
+  }
+  const whole = wholeGroups.join('');
   let fraction = parts[1] ?? '';
   if (!/^\d*$/.test(whole) || !/^\d*$/.test(fraction) || (whole === '' && fraction === '')) throw badAmount(text, what);
   if (fraction.length > 2) {
