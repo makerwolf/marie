@@ -5,12 +5,12 @@
  */
 import type { Extractor, ExtractorInput } from '../input.js';
 import { PredictionSchema, type Prediction } from '../schema.js';
-import { extractTextLines } from '../pdf-text.js';
-import { extractLayout, type LayoutLine } from './layout.js';
+import { DEFAULT_MAX_PDF_PAGES, textLinesFromItems } from '../pdf-text.js';
+import { buildLines, layoutItemsFromContent, type LayoutLine } from './layout.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
 import { convert } from './convert.js';
-import { DEFAULT_RENDER, renderPages } from './render.js';
+import { DEFAULT_RENDER, openPdf, prepareImage, renderPdfPageOf, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
 export { DEFAULT_OLLAMA_URL } from './client.js';
@@ -113,21 +113,42 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
     async extract(file: ExtractorInput): Promise<Prediction> {
       const model = await verified();
       verifiedModel = model;
-      const pages = await renderPages(file.bytes, file.mimeType, { maxPages, maxLongSide });
+      let pages: RenderedPages;
       let evidence: TextEvidence | null = null;
       if (file.mimeType === 'application/pdf') {
+        const { pdf, destroy } = await openPdf(file.bytes);
         try {
-          const lines = await extractTextLines(file.bytes);
-          let layout: LayoutLine[] | null = null;
-          try {
-            layout = await extractLayout(file.bytes);
-          } catch {
-            layout = null; // grounding still works; the role check is then reported as not checked
+          const images: Buffer[] = [];
+          const renderCount = Math.min(pdf.numPages, maxPages);
+          for (let n = 1; n <= renderCount; n++) {
+            images.push(await renderPdfPageOf(pdf, n, maxLongSide));
           }
-          evidence = buildEvidence(lines, layout);
-        } catch {
-          evidence = null;
+          pages = { images, totalPages: pdf.numPages };
+          try {
+            const textCount = Math.min(pdf.numPages, DEFAULT_MAX_PDF_PAGES);
+            const lines: string[] = [];
+            const layout: LayoutLine[] = [];
+            for (let n = 1; n <= textCount; n++) {
+              const page = await pdf.getPage(n);
+              try {
+                const content = await page.getTextContent();
+                lines.push(...textLinesFromItems(content.items));
+                layout.push(...buildLines(layoutItemsFromContent(content.items), n));
+              } finally {
+                page.cleanup();
+              }
+            }
+            evidence = buildEvidence(lines, layout);
+          } catch {
+            evidence = null;
+          }
+        } finally {
+          await destroy();
         }
+      } else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') {
+        pages = await prepareImage(file.bytes, { maxPages, maxLongSide });
+      } else {
+        throw new Error(`unsupported file type ${file.mimeType}`);
       }
       const reply = await client.chat(
         {

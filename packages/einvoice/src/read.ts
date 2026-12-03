@@ -37,7 +37,12 @@ function isPdf(bytes: Uint8Array): boolean {
 
 /** Reads one XML document; null when it is not a known e-invoice syntax. */
 function readXml(bytes: Uint8Array): ReadInvoice | null {
-  const xml = decodeXml(bytes);
+  let xml: string;
+  try {
+    xml = decodeXml(bytes);
+  } catch {
+    return null;
+  }
   const root = rootInfo(xml);
   if (root === null || hasDoctype(xml)) return null;
 

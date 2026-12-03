@@ -13,6 +13,8 @@ const PREFERRED = ['factur-x.xml', 'zugferd-invoice.xml', 'xrechnung.xml'];
 
 /** A PDF with more XML attachments than this is not an invoice with an attached invoice; the rest are not looked at. */
 const MAX_XML_ATTACHMENTS = 8;
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_TOTAL_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** Preferred names first (in that order), then every other `.xml`, each group in file order. */
 export function orderNames<T extends { readonly name: string }>(attachments: readonly T[]): T[] {
@@ -40,11 +42,24 @@ export async function readPdfAttachments(bytes: Uint8Array): Promise<PdfAttachme
     const document = await task.promise;
     // Attachments come as a map of id to metadata; the bytes are fetched one by one, and only for XML files.
     const listed = await document.getAttachments();
-    const candidates = orderNames([...(listed ?? new Map()).entries()].map(([id, meta]) => ({ id, name: meta.filename || id })));
+    const candidates = orderNames(
+      [...(listed ?? new Map()).entries()].map(([id, meta]) => ({
+        id,
+        name: meta.filename || id,
+        declaredSize: typeof (meta as { size?: unknown }).size === 'number' ? (meta as { size?: number }).size : undefined,
+      })),
+    );
     const found: PdfAttachment[] = [];
-    for (const { id, name } of candidates.slice(0, MAX_XML_ATTACHMENTS)) {
+    let totalBytes = 0;
+    for (const { id, name, declaredSize } of candidates.slice(0, MAX_XML_ATTACHMENTS)) {
+      if (declaredSize !== undefined && declaredSize > MAX_ATTACHMENT_BYTES) continue;
+      if (totalBytes >= MAX_TOTAL_ATTACHMENT_BYTES) break;
       const content = await document.getAttachmentContent(id);
-      if (content instanceof Uint8Array) found.push({ name, bytes: content });
+      if (!(content instanceof Uint8Array)) continue;
+      if (content.byteLength > MAX_ATTACHMENT_BYTES) continue;
+      if (totalBytes + content.byteLength > MAX_TOTAL_ATTACHMENT_BYTES) break;
+      totalBytes += content.byteLength;
+      found.push({ name, bytes: content });
     }
     return found;
   } catch {

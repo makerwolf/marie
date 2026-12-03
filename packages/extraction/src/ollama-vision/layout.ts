@@ -37,6 +37,7 @@ export interface LayoutLine {
 }
 
 export const MERGE_GAP = 0.35;
+export const DEFAULT_MAX_LAYOUT_PAGES = 20;
 const LINE_OVERLAP = 0.5;
 const SEGMENT_SEPARATOR = '  ';
 
@@ -50,25 +51,41 @@ interface Segment {
 export function buildLines(items: readonly TextItem[], page = 1): LayoutLine[] {
   const usable = items.filter((i) => i.str.trim() !== '').map((i) => ({ ...i, height: i.height > 0 ? i.height : 10 }));
   usable.sort((a, b) => b.y + b.height - (a.y + a.height) || a.x - b.x);
-  const groups: { bottom: number; top: number; items: TextItem[] }[] = [];
+  type Group = { bottom: number; top: number; items: TextItem[] };
+  // Items arrive sorted descending by top edge (y + height). Any group whose bottom edge is
+  // at or above the current item's top cannot overlap this item or any later item, so we move
+  // finished groups out of the active window to keep scanning O(1) amortized per item.
+  let active: Group[] = [];
+  const finished: Group[] = [];
   for (const item of usable) {
     const bottom = item.y;
     const top = item.y + item.height;
-    let target: (typeof groups)[number] | undefined;
-    for (const group of groups) {
-      const overlap = Math.min(top, group.top) - Math.max(bottom, group.bottom);
-      if (overlap >= LINE_OVERLAP * Math.min(item.height, group.top - group.bottom)) {
-        target = group;
-        break;
+    let target: Group | undefined;
+    if (active.length > 0) {
+      const nextActive: Group[] = [];
+      for (const group of active) {
+        if (group.bottom >= top) {
+          finished.push(group);
+          continue;
+        }
+        nextActive.push(group);
+        if (target === undefined) {
+          const overlap = Math.min(top, group.top) - Math.max(bottom, group.bottom);
+          if (overlap >= LINE_OVERLAP * Math.min(item.height, group.top - group.bottom)) {
+            target = group;
+          }
+        }
       }
+      active = nextActive;
     }
-    if (target === undefined) groups.push({ bottom, top, items: [item] });
+    if (target === undefined) active.push({ bottom, top, items: [item] });
     else {
       target.items.push(item);
       target.bottom = Math.min(target.bottom, bottom);
       target.top = Math.max(target.top, top);
     }
   }
+  const groups = [...finished, ...active];
   groups.sort((a, b) => b.top - a.top);
   return groups.map((group) => toLine(group.items, page));
 }
@@ -87,29 +104,42 @@ function toLine(items: TextItem[], page: number): LayoutLine {
       last.x1 = Math.max(last.x1, item.x + item.width);
     } else segments.push({ text, x0: item.x, x1: item.x + item.width });
   }
-  let text = '';
+  const chunks: string[] = [];
   const xs: number[] = [];
   segments.forEach((segment, index) => {
     if (index > 0) {
       const previous = segments[index - 1] as Segment;
+      chunks.push(SEGMENT_SEPARATOR);
       for (let i = 0; i < SEGMENT_SEPARATOR.length; i++) {
         xs.push(previous.x1 + ((segment.x0 - previous.x1) * i) / SEGMENT_SEPARATOR.length);
-        text += SEGMENT_SEPARATOR[i];
       }
     }
     const n = segment.text.length;
+    chunks.push(segment.text);
     for (let i = 0; i < n; i++) {
       xs.push(segment.x0 + ((segment.x1 - segment.x0) * i) / n);
-      text += segment.text[i];
     }
   });
   const last = segments[segments.length - 1] as Segment;
   xs.push(last.x1);
-  return { page, y: sorted.reduce((s, i) => s + i.y, 0) / sorted.length, height, text, xs };
+  return { page, y: sorted.reduce((s, i) => s + i.y, 0) / sorted.length, height, text: chunks.join(''), xs };
 }
 
-/** Layout lines of all pages. Throws if the PDF cannot be read. */
-export async function extractLayout(bytes: Uint8Array): Promise<LayoutLine[]> {
+/** Extract positioned TextItems from pdfjs getTextContent().items. */
+export function layoutItemsFromContent(rawItems: readonly unknown[]): TextItem[] {
+  const items: TextItem[] = [];
+  for (const item of rawItems) {
+    if (item === null || typeof item !== 'object' || !('str' in item) || !('transform' in item)) continue;
+    const raw = item as { str: unknown; transform: number[]; width?: number; height?: number };
+    if (typeof raw.str !== 'string') continue;
+    items.push({ str: raw.str, x: raw.transform[4] ?? 0, y: raw.transform[5] ?? 0, width: raw.width ?? 0, height: raw.height ?? 0 });
+  }
+  return items;
+}
+
+/** Layout lines of up to `maxPages` pages (default 20). Throws if the PDF cannot be read. */
+export async function extractLayout(bytes: Uint8Array, options?: { readonly maxPages?: number }): Promise<LayoutLine[]> {
+  const maxPages = Math.max(1, options?.maxPages ?? DEFAULT_MAX_LAYOUT_PAGES);
   const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, verbosity: 0 });
   const pdf = await task.promise.catch(async (error: unknown) => {
     await task.destroy().catch(() => undefined);
@@ -117,16 +147,15 @@ export async function extractLayout(bytes: Uint8Array): Promise<LayoutLine[]> {
   });
   const lines: LayoutLine[] = [];
   try {
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    const count = Math.min(pdf.numPages, maxPages);
+    for (let pageNumber = 1; pageNumber <= count; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const items: TextItem[] = [];
-      for (const item of content.items) {
-        if (!('str' in item)) continue;
-        const t = item.transform as number[];
-        items.push({ str: item.str, x: t[4] ?? 0, y: t[5] ?? 0, width: item.width, height: item.height });
+      try {
+        const content = await page.getTextContent();
+        lines.push(...buildLines(layoutItemsFromContent(content.items), pageNumber));
+      } finally {
+        page.cleanup();
       }
-      lines.push(...buildLines(items, pageNumber));
     }
   } finally {
     await task.destroy();

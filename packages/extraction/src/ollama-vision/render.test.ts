@@ -2,7 +2,9 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage } from './render.js';
+import { extractTextLines } from '../pdf-text.js';
+import { extractLayout } from './layout.js';
+import { MAX_IMAGE_DIMENSION, imageDimensions, imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage } from './render.js';
 
 const DOCS = join(import.meta.dirname, '..', '..', '..', 'bench', 'fixtures', 'synthetic', 'documents');
 const OPTIONS = { maxPages: 3, maxLongSide: 1600 };
@@ -112,5 +114,56 @@ describe('image preparation', () => {
     };
     const spots: Record<string, [number, number]> = { 'top-right': [w - 2, 1], 'bottom-left': [1, h - 2], 'bottom-right': [w - 2, h - 2], 'top-left': [1, 1] };
     for (const [name, [x, y]] of Object.entries(spots)) expect(probe(x, y), name).toBe(name === corner);
+  });
+
+  it('reads PNG and JPEG dimensions and rejects oversized image headers before decoding', async () => {
+    const png = createCanvas(40, 20).toBuffer('image/png');
+    expect(imageDimensions(png)).toEqual({ width: 40, height: 20 });
+    const jpegWithExif = withOrientation(sample(40, 20), 6, true);
+    expect(imageDimensions(jpegWithExif)).toEqual({ width: 40, height: 20 });
+
+    // Spoof a PNG IHDR with dimensions above MAX_IMAGE_DIMENSION without allocating pixel buffers.
+    const pngBomb = Buffer.from(png);
+    pngBomb.writeUInt32BE(MAX_IMAGE_DIMENSION + 1, 16);
+    pngBomb.writeUInt32BE(10, 20);
+    await expect(prepareImage(pngBomb, OPTIONS)).rejects.toThrow(/exceed limit/);
+
+    // Minimal JPEG with a 9000x9000 SOF0 frame (exceeds MAX_IMAGE_PIXELS = 40M).
+    const sof0 = Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x23, 0x28, 0x23, 0x28, 0x01, 0x01, 0x11, 0x00]);
+    const jpegBomb = Buffer.concat([Buffer.from([0xff, 0xd8]), sof0, Buffer.from([0xff, 0xd9])]);
+    expect(imageDimensions(jpegBomb)).toEqual({ width: 9000, height: 9000 });
+    await expect(prepareImage(jpegBomb, OPTIONS)).rejects.toThrow(/exceed limit/);
+  });
+
+  it('caps parsed pages in extractTextLines and extractLayout', async () => {
+    const pageTexts = ['PageOneToken', 'PageTwoToken', 'PageThreeToken'];
+    const objects: string[] = [
+      '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
+      `2 0 obj << /Type /Pages /Kids [${pageTexts.map((_, i) => `${3 + i * 2} 0 R`).join(' ')}] /Count ${pageTexts.length} >> endobj\n`,
+    ];
+    pageTexts.forEach((label, i) => {
+      const pageObj = 3 + i * 2;
+      const streamObj = pageObj + 1;
+      const stream = `BT /F1 12 Tf 72 700 Td (${label}) Tj ET`;
+      objects.push(
+        `${pageObj} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 800] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents ${streamObj} 0 R >> endobj\n`,
+        `${streamObj} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n`,
+      );
+    });
+    let pdf = '%PDF-1.4\n';
+    const offsets: number[] = [];
+    for (const obj of objects) {
+      offsets.push(Buffer.byteLength(pdf, 'latin1'));
+      pdf += obj;
+    }
+    const xrefStart = Buffer.byteLength(pdf, 'latin1');
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+    pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+    const pdfBytes = new Uint8Array(Buffer.from(pdf, 'latin1'));
+
+    expect(await extractTextLines(pdfBytes, { maxPages: 2 })).toEqual(['PageOneToken', 'PageTwoToken']);
+    const layout = await extractLayout(pdfBytes, { maxPages: 2 });
+    expect(layout.map((l) => l.text)).toEqual(['PageOneToken', 'PageTwoToken']);
   });
 });

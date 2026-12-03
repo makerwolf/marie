@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { cancellation, discountedWithPeriod, domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import { computeTotals, formatAmount, formatQuantity, readEInvoice, renderHybridInvoice, writeCii, type Invoice, type ReadInvoice } from './index.js';
-import { normalizeDecimal, scaleDecimal } from './read-xml.js';
+import { MAX_EINVOICE_XML_BYTES, decodeXml, normalizeDecimal, scaleDecimal } from './read-xml.js';
+import { MAX_ATTACHMENT_BYTES, readPdfAttachments } from './read-pdf.js';
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -463,6 +464,46 @@ describe('PDF attachments', () => {
 
   it('finds nothing when no attachment is an e-invoice', async () => {
     expect(await readEInvoice(await pdfWith([{ name: 'order.xml', content: '<order/>' }]), 'application/pdf')).toEqual({ found: false });
+  });
+
+  it('ignores oversized XML input and oversized PDF attachments', async () => {
+    const padding = ' '.repeat(MAX_EINVOICE_XML_BYTES + 1024);
+    const hugeXml = `<?xml version="1.0" encoding="UTF-8"?>${padding}<Invoice/>`;
+    expect(() => decodeXml(encode(hugeXml))).toThrow(/byte limit/);
+    expect(await readEInvoice(encode(hugeXml), 'application/xml')).toEqual({ found: false });
+
+    const doc = new PDFDocument({ size: 'A4' });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const done = new Promise<void>((resolve) => doc.on('end', () => resolve()));
+    // Highly compressible XML slightly larger than MAX_ATTACHMENT_BYTES (tests FlateDecode bomb protection).
+    const ubl = UBL_BODY({ root: 'Invoice', typeCode: '380', taxTotal: '40.00', payable: '240.00' });
+    const hugeUbl = ubl.replace('</Invoice>', `<!-- ${'A'.repeat(MAX_ATTACHMENT_BYTES + 1024)} --></Invoice>`);
+    doc.file(Buffer.from(hugeUbl, 'utf8'), { name: 'factur-x.xml', type: 'text/xml' });
+    doc.text('Cover page.');
+    doc.end();
+    await done;
+    const hugePdf = new Uint8Array(Buffer.concat(chunks));
+    expect(await readPdfAttachments(hugePdf)).toEqual([]);
+    expect(await readEInvoice(hugePdf, 'application/pdf')).toEqual({ found: false });
+  });
+
+  it('caps total decompressed attachment bytes per PDF', async () => {
+    const chunkSize = 4 * 1024 * 1024;
+    const filler = `<order>${'B'.repeat(chunkSize)}</order>`;
+    const doc = new PDFDocument({ size: 'A4' });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const done = new Promise<void>((resolve) => doc.on('end', () => resolve()));
+    doc.file(Buffer.from(filler, 'utf8'), { name: 'a.xml', type: 'text/xml' });
+    doc.file(Buffer.from(filler, 'utf8'), { name: 'b.xml', type: 'text/xml' });
+    doc.file(Buffer.from(filler, 'utf8'), { name: 'c.xml', type: 'text/xml' });
+    doc.text('Cover page.');
+    doc.end();
+    await done;
+    const pdf = new Uint8Array(Buffer.concat(chunks));
+    const attachments = await readPdfAttachments(pdf);
+    expect(attachments).toHaveLength(2);
   });
 });
 

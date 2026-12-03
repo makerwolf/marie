@@ -8,7 +8,12 @@ import type { ReadAddress, ReadInvoice, ReadProblem, ReadVatBreakdown } from './
 export type XNode = Record<string, unknown>;
 
 /** Decodes XML bytes: a byte order mark or an encoding declaration of ISO-8859-1 / windows-1252 is honoured. */
+export const MAX_EINVOICE_XML_BYTES = 5 * 1024 * 1024;
+
 export function decodeXml(bytes: Uint8Array): string {
+  if (bytes.byteLength > MAX_EINVOICE_XML_BYTES) {
+    throw new Error(`XML payload exceeds ${MAX_EINVOICE_XML_BYTES} byte limit`);
+  }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 200));
@@ -71,6 +76,7 @@ const parser = new XMLParser({
 
 /** The parsed tree with namespace prefixes removed, or null when the text is not well-formed enough to parse. */
 export function parseXml(xml: string): XNode | null {
+  if (Buffer.byteLength(xml, 'utf8') > MAX_EINVOICE_XML_BYTES) return null;
   try {
     if (XMLValidator.validate(xml) !== true) return null;
     const tree: unknown = parser.parse(xml);

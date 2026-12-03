@@ -22,6 +22,8 @@ export interface RenderOptions {
 }
 
 export const DEFAULT_RENDER: RenderOptions = { maxPages: 3, maxLongSide: 1600 };
+export const MAX_IMAGE_DIMENSION = 16_384;
+export const MAX_IMAGE_PIXELS = 40_000_000;
 
 export interface RenderedPages {
   readonly images: Buffer[];
@@ -37,10 +39,10 @@ function pdfjsAssetUrl(folder: string): string | undefined {
   }
 }
 
-type PdfDocument = Awaited<ReturnType<typeof getDocument>['promise']>;
+export type PdfDocument = Awaited<ReturnType<typeof getDocument>['promise']>;
 
 /** The document and what releases it: since pdfjs 6 the loading task is destroyed, not the document. */
-async function openPdf(bytes: Uint8Array): Promise<{ readonly pdf: PdfDocument; readonly destroy: () => Promise<void> }> {
+export async function openPdf(bytes: Uint8Array): Promise<{ readonly pdf: PdfDocument; readonly destroy: () => Promise<void> }> {
   const standardFontDataUrl = pdfjsAssetUrl('standard_fonts');
   const cMapUrl = pdfjsAssetUrl('cmaps');
   const task = getDocument({
@@ -60,19 +62,23 @@ async function openPdf(bytes: Uint8Array): Promise<{ readonly pdf: PdfDocument; 
 }
 
 /** One page (1-based) as a PNG whose longer side is `maxLongSide` pixels. */
-async function renderPdfPageOf(pdf: PdfDocument, pageNumber: number, maxLongSide: number): Promise<Buffer> {
+export async function renderPdfPageOf(pdf: PdfDocument, pageNumber: number, maxLongSide: number): Promise<Buffer> {
   const page = await pdf.getPage(pageNumber);
-  const base = page.getViewport({ scale: 1 });
-  const scale = maxLongSide / Math.max(base.width, base.height);
-  const viewport = page.getViewport({ scale });
-  const canvas = createCanvas(Math.max(1, Math.round(viewport.width)), Math.max(1, Math.round(viewport.height)));
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: context as never, canvas: canvas as never, viewport }).promise;
-  const png = canvas.toBuffer('image/png');
-  page.cleanup();
-  return png;
+  try {
+    const base = page.getViewport({ scale: 1 });
+    const baseMax = Math.max(base.width, base.height);
+    if (!Number.isFinite(baseMax) || baseMax <= 0) throw new Error('invalid PDF page dimensions');
+    const scale = maxLongSide / baseMax;
+    const viewport = page.getViewport({ scale });
+    const canvas = createCanvas(Math.max(1, Math.round(viewport.width)), Math.max(1, Math.round(viewport.height)));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: context as never, canvas: canvas as never, viewport }).promise;
+    return canvas.toBuffer('image/png');
+  } finally {
+    page.cleanup();
+  }
 }
 
 export async function renderPdf(bytes: Uint8Array, options: RenderOptions): Promise<RenderedPages> {
@@ -145,11 +151,68 @@ export function imageKind(bytes: Uint8Array): 'jpeg' | 'png' | null {
   return null;
 }
 
+function isSofMarker(marker: number): boolean {
+  return (
+    (marker >= 0xc0 && marker <= 0xc3) ||
+    (marker >= 0xc5 && marker <= 0xc7) ||
+    (marker >= 0xc9 && marker <= 0xcb) ||
+    (marker >= 0xcd && marker <= 0xcf)
+  );
+}
+
+/** Parse pixel dimensions from PNG IHDR or JPEG SOF header without decompressing pixel data. */
+export function imageDimensions(bytes: Uint8Array): { readonly width: number; readonly height: number } | null {
+  const kind = imageKind(bytes);
+  if (kind === null) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (kind === 'png') {
+    if (
+      bytes.length < 24 ||
+      view.getUint32(0) !== 0x89504e47 ||
+      view.getUint32(4) !== 0x0d0a1a0a ||
+      view.getUint32(12) !== 0x49484452
+    ) {
+      return null;
+    }
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  let offset = 2;
+  while (offset < bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+    if (offset >= bytes.length) return null;
+    const marker = bytes[offset++]!;
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    if (marker === 0xd9 || marker === 0xda) return null;
+    if (offset + 2 > bytes.length) return null;
+    const length = view.getUint16(offset);
+    if (length < 2 || offset + length > bytes.length) return null;
+    if (isSofMarker(marker)) {
+      if (length < 7) return null;
+      const height = view.getUint16(offset + 3);
+      const width = view.getUint16(offset + 5);
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    offset += length;
+  }
+  return null;
+}
+
 export async function prepareImage(bytes: Uint8Array, options: RenderOptions): Promise<RenderedPages> {
   const kind = imageKind(bytes);
   if (kind === null) throw new Error('unsupported image format (only JPEG and PNG)');
+  const dims = imageDimensions(bytes);
+  if (dims === null) throw new Error('unreadable image dimensions');
+  if (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION || dims.width * dims.height > MAX_IMAGE_PIXELS) {
+    throw new Error(`image dimensions ${dims.width}x${dims.height} exceed limit`);
+  }
   const orientation = kind === 'jpeg' ? jpegOrientation(bytes) : 1;
   const image = await loadImage(Buffer.from(bytes));
+  if (image.width > MAX_IMAGE_DIMENSION || image.height > MAX_IMAGE_DIMENSION || image.width * image.height > MAX_IMAGE_PIXELS) {
+    throw new Error(`image dimensions ${image.width}x${image.height} exceed limit`);
+  }
   const longSide = Math.max(image.width, image.height);
   if (orientation === 1 && longSide <= options.maxLongSide) return { images: [Buffer.from(bytes)], totalPages: 1 };
   const scale = Math.min(1, options.maxLongSide / longSide);

@@ -138,4 +138,16 @@ describe('role check', () => {
     expect(result.role).toBe('role_unknown');
     expect(result.chosen).toBeNull();
   });
+
+  it('groups items with overlapping heights across many lines without O(N^2) degradation', () => {
+    const items: TextItem[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const y = 25000 - i * 12;
+      items.push(item('Label', 50, y), item(String(i), 200, y));
+    }
+    const lines = buildLines(items);
+    expect(lines).toHaveLength(2000);
+    expect(lines[0]?.text).toBe('Label  0');
+    expect(lines[1999]?.text).toBe('Label  1999');
+  });
 });
