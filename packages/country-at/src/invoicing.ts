@@ -97,6 +97,9 @@ function assertKnown(on: IsoDate): void {
 }
 
 const isSmallBusiness = (context: InvoiceContext): boolean => context.sellerScheme === 'AT:small_business';
+// Read at RIS (UStG 1994 consolidated text, Gesetzesnummer 10004873, opened 2026-12-03; not reviewed by a tax advisor):
+// § 11 Abs 1a UStG ties the recipient's VAT ID and reverse-charge note to supplies in the rest of the Community
+// ("im übrigen Gemeinschaftsgebiet"), not third-country services whose place of supply is outside the EU under § 3a Abs 6 UStG.
 const hasEuReverseCharge = (document: InvoiceFacts): boolean =>
   document.lines.some((line) => line.taxCodeKey === AT_TAX_CODES.euB2bService);
 
@@ -299,14 +302,14 @@ export function resolveTax(context: SupplyContext): TaxResolution {
   if (context.sellerScheme !== 'AT:standard' && context.sellerScheme !== 'AT:small_business') {
     return noSuggestion(`Das Steuerschema „${context.sellerScheme}“ ist dem Modul unbekannt.`, `the VAT scheme "${context.sellerScheme}" is unknown to the module.`);
   }
-  if (context.buyerCountry === undefined) {
-    return noSuggestion('Das Land des Empfängers ist nicht erfasst.', 'the recipient\'s country is not recorded.');
-  }
   if (context.sellerScheme === 'AT:small_business') {
-    if (context.buyerCountry !== 'AT') {
+    if (context.buyerCountry !== undefined && context.buyerCountry !== 'AT') {
       if (context.kind === 'goods') {
         return noSuggestion('Lieferungen von Gegenständen ins Ausland durch Kleinunternehmer.', 'cross-border supply of goods under the small-business scheme.');
       }
+      // Read at RIS (UStG 1994, Gesetzesnummer 10004873, opened 2026-12-03; not reviewed by a tax advisor):
+      // § 6 Abs 1 Z 27 counts taxable supplies under § 1 Abs 1 Z 1 and 2, while under § 3a Abs 6 UStG a B2B service
+      // is supplied where the recipient runs the business (outside Austria, hence not taxable in Austria).
       if (context.buyerIsBusiness) {
         return noSuggestion('Sonstige Leistung an einen ausländischen Unternehmer: der Leistungsort liegt am Sitz des Empfängers; Kleinunternehmerbefreiung greift nicht pauschal.', 'service to a foreign business: the place of supply is the recipient\'s seat; the small-business exemption does not apply unconditionally.');
       }
@@ -316,6 +319,9 @@ export function resolveTax(context: SupplyContext): TaxResolution {
         suggestion(AT_TAX_CODES.smallBusiness, text('Kleinunternehmerregelung: die Umsätze sind steuerfrei, es wird keine Umsatzsteuer ausgewiesen.', 'Small-business scheme: the supplies are exempt, no VAT is shown.'), SRC.smallBusiness, true, [NOTE_SMALL_BUSINESS]),
       ],
     };
+  }
+  if (context.buyerCountry === undefined) {
+    return noSuggestion('Das Land des Empfängers ist nicht erfasst.', 'the recipient\'s country is not recorded.');
   }
   if (context.buyerCountry === 'AT') {
     const rates = RATE_CODES.filter((code) => code.from <= context.supplyDate);

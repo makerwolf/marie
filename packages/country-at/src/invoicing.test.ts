@@ -129,6 +129,9 @@ describe('country module AT: invoicing', () => {
       expect(austria.invoiceRules.validate({ ...late, kind: 'regular' }, cash).map((issue) => issue.messageKey)).toContain('AT:invoice.late_invoice');
     });
 
+    // Legal source (RIS UStG 1994, Gesetzesnummer 10004873, read 2026-12-03; not reviewed by a tax advisor):
+    // § 11 Abs 1a UStG binds recipient VAT ID and reverse-charge note to EU supplies ("im übrigen Gemeinschaftsgebiet"),
+    // whereas third-country B2B services fall under § 3a Abs 6 UStG outside the EU.
     it('third-country services outside scope are not treated as EU reverse charge', () => {
       const usBuyer = { name: 'US Corp', address: { line1: '1 Main St', postCode: '10001', city: 'New York', countryCode: 'US' }, isBusiness: true };
       const thirdCountry = facts({
@@ -144,8 +147,12 @@ describe('country module AT: invoicing', () => {
       expect(austria.invoiceRules.simplified(thirdCountry, standard)).toBe(true);
     });
 
-    it('small-business tax resolution rejects missing buyer country and cross-border B2B services', () => {
-      expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: undefined, buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' }).suggestions).toEqual([]);
+    // Legal source (RIS UStG 1994, Gesetzesnummer 10004873, read 2026-12-03; not reviewed by a tax advisor):
+    // § 6 Abs 1 Z 27 (Umsätze nach § 1 Abs 1 Z 1 und 2) and § 3a Abs 6 (B2B service place of supply at recipient's seat).
+    it('small-business tax resolution suggests exemption when buyer country is missing and declines cross-border B2B services', () => {
+      const missingCountry = austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: undefined, buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' });
+      expect(missingCountry.suggestions[0]).toMatchObject({ taxCodeKey: 'AT:vat.exempt.small_business', noteKeys: ['AT:invoice_note.small_business'] });
+      expect(austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: undefined, buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' }).suggestions).toEqual([]);
       expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'US', buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' }).suggestions).toEqual([]);
       expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' }).suggestions[0]?.taxCodeKey).toBe('AT:vat.exempt.small_business');
     });
