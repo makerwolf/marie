@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FetchExportError, buildManifest, fetchExport, serializeManifest, type FetchExportOptions, type FetchProgress } from './fetch-export.js';
+import { FetchExportError, assertSafeRemoteId, buildManifest, fetchExport, serializeManifest, sevdeskGet, type FetchExportOptions, type FetchProgress } from './fetch-export.js';
 import { planFromDirectory } from './index.js';
 import { verifyManifest } from './manifest.js';
 import { fakeSevdeskFetch, syntheticExport } from './testing.js';
@@ -183,6 +183,48 @@ describe('fetchExport', () => {
     const again = await fetchExport(options(fake, { allFiles: false }));
     expect(again.unlistedFiles).toBe(0);
     expect(await verifyManifest(join(work, 'out'))).toMatchObject({ status: 'ok' });
+  });
+
+  it('rejects malicious remote IDs and traversal/injection API paths before writing or fetching', async () => {
+    for (const bad of ['../../pwn', '../evil', '1/../Other', '1?x=1', '1#frag', 'a/b', 'a\\b', '', '.']) {
+      expect(() => assertSafeRemoteId(bad), bad).toThrow(FetchExportError);
+    }
+    expect(assertSafeRemoteId(12345)).toBe('12345');
+    expect(assertSafeRemoteId('abc-123_XYZ')).toBe('abc-123_XYZ');
+
+    const getOpts = { token: TOKEN, fetch: (async () => new Response('{}')) as typeof fetch, delayMs: 0, wait: async () => undefined };
+    for (const badPath of ['../evil', '/Invoice/../Secret', '/Invoice//1', '@evil.com/x', '/Invoice/1?x=1', 'Invoice/1']) {
+      await expect(sevdeskGet(getOpts, badPath)).rejects.toMatchObject({ code: 'import_fetch_unexpected_response' });
+    }
+
+    // Traversal in voucher.id
+    const exportedBadVoucher = syntheticExport();
+    exportedBadVoucher.resources.vouchers[0] = { ...(exportedBadVoucher.resources.vouchers[0] as Record<string, unknown>), id: '../../pwn' };
+    const fakeBadVoucher = fakeSevdeskFetch({ token: TOKEN, exported: exportedBadVoucher });
+    await expect(fetchExport(options(fakeBadVoucher))).rejects.toMatchObject({ code: 'import_fetch_unexpected_response' });
+    expect(await exists(join(work, 'pwn.pdf'))).toBe(false);
+
+    // Injection in voucher.document.id
+    const exportedBadDoc = syntheticExport();
+    exportedBadDoc.resources.vouchers[0] = { ...(exportedBadDoc.resources.vouchers[0] as Record<string, unknown>), document: { id: '1/../Other', objectName: 'Document' } };
+    const fakeBadDoc = fakeSevdeskFetch({ token: TOKEN, exported: exportedBadDoc });
+    await expect(fetchExport(options(fakeBadDoc))).rejects.toMatchObject({ code: 'import_fetch_unexpected_response' });
+    expect(fakeBadDoc.requests.some((r) => r.url.includes('Other'))).toBe(false);
+
+    // Traversal in invoice.id (also covers paidInvoice.id probe)
+    const exportedBadInvoice = syntheticExport();
+    exportedBadInvoice.resources.invoices[0] = { ...(exportedBadInvoice.resources.invoices[0] as Record<string, unknown>), id: '../evil', status: '1000' };
+    const fakeBadInvoice = fakeSevdeskFetch({ token: TOKEN, exported: exportedBadInvoice });
+    await expect(fetchExport(options(fakeBadInvoice))).rejects.toMatchObject({ code: 'import_fetch_unexpected_response' });
+    expect(fakeBadInvoice.requests.some((r) => r.url.includes('getIsPartiallyPaid'))).toBe(false);
+    expect(await exists(join(work, 'invoice-../evil.pdf'))).toBe(false);
+
+    // Injection in invoice.id with non-1000 status (reaches #exportFiles)
+    const exportedBadInvoicePdf = syntheticExport();
+    exportedBadInvoicePdf.resources.invoices[0] = { ...(exportedBadInvoicePdf.resources.invoices[0] as Record<string, unknown>), id: '1?x=1', status: '200' };
+    const fakeBadInvoicePdf = fakeSevdeskFetch({ token: TOKEN, exported: exportedBadInvoicePdf });
+    await expect(fetchExport(options(fakeBadInvoicePdf))).rejects.toMatchObject({ code: 'import_fetch_unexpected_response' });
+    expect(fakeBadInvoicePdf.requests.some((r) => r.url.includes('getPdf'))).toBe(false);
   });
 });
 

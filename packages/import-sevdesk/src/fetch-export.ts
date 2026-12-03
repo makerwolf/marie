@@ -16,7 +16,8 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { isSafeRelativePath } from './manifest.js';
 
 /** The only host this module talks to. */
 export const SEVDESK_API_BASE = 'https://my.sevdesk.de/api/v1';
@@ -245,6 +246,16 @@ export interface SevdeskGetOptions {
   readonly log?: (line: string) => void;
 }
 
+const SAFE_REMOTE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const SAFE_API_PATH = /^\/[A-Za-z0-9_./-]+$/;
+
+/** Validates a remote sevdesk identifier before using it in an API URL or local file name. */
+export function assertSafeRemoteId(value: unknown): string {
+  const str = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : typeof value === 'string' ? value : '';
+  if (!SAFE_REMOTE_ID.test(str)) throw new FetchExportError('import_fetch_unexpected_response');
+  return str;
+}
+
 /**
  * The one way this module talks to the old system, for the export and for a single record alike: `GET` against the fixed host with
  * `redirect: 'error'`; the token only in the `Authorization` header; an error of `fetch` never passed on but made a code. A 429 waits
@@ -252,9 +263,15 @@ export interface SevdeskGetOptions {
  * the body parsed as JSON (undefined when it is not).
  */
 export async function sevdeskGet(o: SevdeskGetOptions, path: string, params: Record<string, unknown> = {}): Promise<{ status: number; json: Json }> {
+  if (!SAFE_API_PATH.test(path) || path.includes('..') || path.includes('//')) {
+    throw new FetchExportError('import_fetch_unexpected_response');
+  }
+  const base = new URL(SEVDESK_API_BASE);
   const url = new URL(SEVDESK_API_BASE + path);
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
-  if (url.host !== new URL(SEVDESK_API_BASE).host) throw new FetchExportError('import_fetch_unexpected_response');
+  if (url.origin !== base.origin || !url.pathname.startsWith(`${base.pathname}/`)) {
+    throw new FetchExportError('import_fetch_unexpected_response');
+  }
   const attempts = o.attempts ?? RATE_LIMIT_ATTEMPTS;
   let backoff = FIRST_BACKOFF_MS;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -398,9 +415,13 @@ class Run {
 
   /** Writes bytes under the output directory and records them (the hash of exactly the bytes written). */
   async #write(relPath: string, bytes: Buffer | string, requestPath: string | null): Promise<void> {
+    if (!isSafeRelativePath(relPath)) throw new FetchExportError('import_fetch_unexpected_response');
+    const root = resolve(this.#o.outDirectory);
+    const target = resolve(root, relPath);
+    if (!target.startsWith(root + sep)) throw new FetchExportError('import_fetch_unexpected_response');
     const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
     try {
-      await writeFile(join(this.#o.outDirectory, relPath), buf);
+      await writeFile(target, buf);
     } catch {
       throw new FetchExportError('import_fetch_disk');
     }
@@ -540,7 +561,8 @@ class Run {
     // probe: how is a document marked paid? Only the structure of the answer is kept.
     const paidInvoice = (this.#data['invoices'] ?? []).find((i) => String(i.status) === '1000');
     if (paidInvoice !== undefined) {
-      const r = await this.#get(`/Invoice/${paidInvoice.id}/getIsPartiallyPaid`);
+      const paidId = assertSafeRemoteId(paidInvoice.id);
+      const r = await this.#get(`/Invoice/${paidId}/getIsPartiallyPaid`);
       this.summary.probes['invoiceGetIsPartiallyPaid'] = { httpStatus: r.status, responseKeys: r.json && typeof r.json === 'object' ? Object.keys(r.json) : [], objectsType: kindOf(r.json?.objects) };
     }
     const voucherProbe = await this.#get('/Voucher', { limit: 1, embed: 'document' });
@@ -581,12 +603,15 @@ class Run {
   async #voucherFiles(list: Json[]): Promise<Record<string, unknown>> {
     const st = { vouchersWithDocument: list.length, requested: list.length, ok: 0, failedStatuses: {} as Record<string, number>, emptyContent: 0, totalBytes: 0, minBytes: null as number | null, maxBytes: 0, sniffedTypes: {} as Record<string, number>, declaredMimeTypes: {} as Record<string, number>, responseShape: 'json{filename,mimetype,base64Encoded,content}' };
     for (const v of list) {
-      const r = await this.#get(`/Document/${v.document.id}/download`);
+      const voucherId = assertSafeRemoteId(v.id);
+      const documentId = assertSafeRemoteId(v.document.id);
+      const docPath = `/Document/${documentId}/download`;
+      const r = await this.#get(docPath);
       const o = r.json?.objects;
       if (r.status === 200 && o?.content) {
         const buf = Buffer.from(o.content, o.base64Encoded === false ? 'utf8' : 'base64');
         const type = sniff(buf);
-        await this.#write(`files/voucher-${v.id}.${EXT[type] ?? 'bin'}`, buf, this.#apiPath(`/Document/${v.document.id}/download`));
+        await this.#write(`files/voucher-${voucherId}.${EXT[type] ?? 'bin'}`, buf, this.#apiPath(docPath));
         st.ok += 1;
         st.totalBytes += buf.length;
         st.maxBytes = Math.max(st.maxBytes, buf.length);
@@ -634,11 +659,13 @@ class Run {
     for (const { label, path, list, pick } of pdfPicks) {
       const st = { eligibleNonDraft: list.length, requested: pick.length, ok: 0, failedStatuses: {} as Record<string, number>, totalBytes: 0, mimeTypes: {} as Record<string, number>, pdfMagicOk: 0 };
       for (const d of pick) {
-        const r = await this.#get(`${path}/${d.id}/getPdf`, { preventSendBy: 'true' });
+        const docId = assertSafeRemoteId(d.id);
+        const pdfPath = `${path}/${docId}/getPdf`;
+        const r = await this.#get(pdfPath, { preventSendBy: 'true' });
         const o = r.json?.objects;
         if (r.status === 200 && o?.content) {
           const buf = Buffer.from(o.content, o.base64encoded === false ? 'utf8' : 'base64');
-          await this.#write(`files/${label}-${d.id}.pdf`, buf, this.#apiPath(`${path}/${d.id}/getPdf`));
+          await this.#write(`files/${label}-${docId}.pdf`, buf, this.#apiPath(pdfPath));
           st.ok += 1;
           st.totalBytes += buf.length;
           const mime = String(o.mimetype ?? o.mimeType ?? 'unknown');
