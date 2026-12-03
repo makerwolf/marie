@@ -64,6 +64,8 @@ export interface WebServerOptions {
   readonly maxFileBytes?: number;
   /** Where mails are written as `.eml` files instead of being sent (tests, e2e; MARIE_MAIL_CAPTURE_DIR). */
   readonly mailCaptureDirectory?: string;
+  /** Whether SMTP may connect to loopback/private/CGNAT addresses (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1). Off by default. */
+  readonly mailAllowPrivateAddresses?: boolean;
   /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
   readonly importDirectory?: string;
   /** For tests only: the network and the waiting of the fetch of an export (the host itself is fixed in the fetch module). */
@@ -113,7 +115,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
   const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor, registry.list().map((command) => command.scope));

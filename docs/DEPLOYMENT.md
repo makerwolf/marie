@@ -236,6 +236,21 @@ whatever `MARIE_IMPORT_DIR` in `.env` names.
 An installation made before this volume existed gets it empty at the next
 `deploy/marie up` or `update`; nothing is lost.
 
+### Mail relay in the local network
+
+By default, outbound SMTP refuses loopback, private (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
+`fe80::/10`), and shared CGNAT/Tailscale (`100.64.0.0/10`) targets so mail
+settings cannot reach internal or cloud-metadata services. If your mail relay
+lives on the host or inside a local or Tailscale network you control, set:
+
+```bash
+MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1
+```
+
+in your env file (`deploy/.env`, or `/opt/marie/marie.env` on a VM) and run
+`deploy/marie up`. It is off by default.
+
 ### Restore on a new machine
 
 1. Install as above, but instead of `deploy/setup.sh` put your saved

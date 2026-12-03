@@ -60,6 +60,7 @@ const app = await startWebServer({
   trustedProxies: settings.trustedProxies,
   maxFileBytes: settings.maxFileBytes,
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
+  mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
   ...(extraction.job !== undefined && { extraction: extraction.job }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ log: (line) => console.warn(line) }) }),
@@ -80,6 +81,7 @@ console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app
 console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
 if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);
+if (settings.mailAllowPrivateAddresses) console.warn('Mail: private/local SMTP addresses are allowed (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1).');
 console.log(settings.fxFetch ? 'Exchange rates: fetched from the ECB reference rates when needed (MARIE_FX_FETCH=off switches this off)' : 'Exchange rates: fetching is off (MARIE_FX_FETCH=off); enter them with fx_rate.set');
 (extraction.warning ? console.warn : console.log)(extraction.warning ? `WARNING: ${extraction.line}` : extraction.line);
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MailMessage } from '@marie/invoicing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SecretBoxMailSealer, SmtpMailSender, isBlockedSmtpIp } from './mail.js';
+import { createMail, SecretBoxMailSealer, SmtpMailSender, isBlockedSmtpIp } from './mail.js';
 import { SecretBox } from './web/secret-box.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
@@ -214,5 +214,17 @@ describe('the SMTP transport', () => {
     expect(eml).toContain('Bcc: office@muster.example');
     expect(eml).toContain('invoice-RE-2026-0001.pdf');
     expect(eml).not.toContain('pässwort');
+  });
+
+  it('createMail blocks private targets by default and allows them when opted in', async () => {
+    stub = await smtpStub();
+
+    const blocked = createMail(secrets, { timeoutMs: 1000 });
+    await expect(blocked.sender.send(message(stub.port))).rejects.toThrow(/not allowed/u);
+    await expect(blocked.sender.send(message(25, { connection: { host: '100.64.0.1', port: 25, security: 'starttls', username: null, passwordSealed: null } }))).rejects.toThrow(/not allowed/u);
+
+    const allowed = createMail(secrets, { timeoutMs: 5000, allowPrivateAddresses: true });
+    await allowed.sender.send(message(stub.port));
+    expect(stub.received).toHaveLength(1);
   });
 });
