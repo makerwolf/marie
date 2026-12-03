@@ -1,0 +1,474 @@
+import { COMMIT_HOOKS, defineCommand, type CommandRegistry } from '@marie/core';
+import {
+  applyDecisions,
+  buildReport,
+  companyProposal,
+  fetchCompanyRecord,
+  FetchExportError,
+  taxProfileGapMessage,
+  taxProfileGapsOf,
+  TAX_PROFILE_MISSING,
+  type ImportDecision,
+  type PlanException,
+  type ProblemCount,
+} from '@marie/import-sevdesk';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
+import { z } from 'zod';
+import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
+import type { ImportRunJob } from './import-run-job.js';
+import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
+import {
+  choice,
+  companyProposalSchema,
+  exceptionSchema,
+  isoDate,
+  mappingsSchema,
+  needPlan,
+  plainMappings,
+  readDraft,
+  reportSchema,
+  service,
+  sourceId,
+  sourceKind,
+  SOURCE_SYSTEM,
+  undecidedOf,
+  type CompanyFetchOptions,
+} from './import-draft-schemas.js';
+
+export function registerImportDraftExecutionCommands(
+  registry: CommandRegistry,
+  importer: ImportDraftService | undefined,
+  job?: ImportRunJob,
+  fetchJob?: ImportFetchJob,
+  companyFetch: CompanyFetchOptions = {},
+): void {
+  // -- preview ----------------------------------------------------------------------------------------------------------------------
+  registry.register(
+    defineCommand({
+      name: 'import_draft.preview',
+      description:
+        'The dry-run report of the import draft: what a run would import (counts of accounts, receipts, entries, years, bank, open years), the problems by reason code and record kind, the state of the mappings, ' +
+        'how many documents that fall out are undecided, and how many stored decisions no longer count (stale: the reason changed or the choice is not offered) or name no document. Counts and codes only. Needs the export and the years. Read-only.',
+      input: z.object({}),
+      output: z.object({
+        report: reportSchema,
+        seal: z.enum(['ok', 'missing']),
+        mappings: mappingsSchema,
+        undecided: z.int(),
+        decisions: z.object({ stored: z.int(), stale: z.int(), unknown: z.int() }),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const { built } = await needPlan(service(importer), context);
+        // as the command line adds them: no manifest, no bank mapping
+        const extra: ProblemCount[] = [];
+        if (built.seal.state === 'missing') extra.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+        if (built.mappings.bank.state !== 'ok') extra.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+        const periods = await context.tx.get(TAX_PROFILE_STORE).list();
+        const report = buildReport(built.plan, 'dry_run', undefined, extra, taxProfileGapsOf(built.plan, periods));
+        return {
+          report: { ...report, missingResources: [...report.missingResources], blockingResources: [...report.blockingResources], blockingTaxYears: [...report.blockingTaxYears], rowsRead: { ...report.rowsRead }, planned: { ...report.planned }, problems: report.problems.map((problem) => ({ ...problem })) },
+          seal: built.seal.state,
+          mappings: plainMappings(built.mappings),
+          undecided: undecidedOf(built.plan),
+          decisions: { stored: built.decisions, stale: built.stale, unknown: built.unknown },
+        };
+      },
+    }),
+  );
+
+  // -- the documents that fall out ---------------------------------------------------------------------------------------------------
+  registry.register(
+    defineCommand({
+      name: 'import_draft.list_exceptions',
+      description:
+        'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, ' +
+        'the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). ' +
+        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.',
+      input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
+      output: z.object({
+        total: z.int(),
+        items: z.array(exceptionSchema),
+        next: z.string().nullable(),
+        groups: z.array(z.object({ reason: z.string(), total: z.int(), undecided: z.int(), choices: z.array(choice) })),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const { built } = await needPlan(service(importer), context);
+        const all = built.plan.exceptions;
+        let start = 0;
+        if (input.after !== undefined) {
+          const index = all.findIndex((exception) => `${exception.sourceKind}:${exception.sourceId}` === input.after);
+          if (index < 0) throw new ImportDraftError('import_cursor_invalid', 'The page cursor does not name a document of the list any more. Start from the first page.');
+          start = index + 1;
+        }
+        const matches = (exception: PlanException): boolean =>
+          (input.reason === undefined || exception.reason === input.reason) &&
+          (input.sourceKind === undefined || exception.sourceKind === input.sourceKind) &&
+          (input.decided === undefined || (exception.decision !== null) === input.decided);
+        const filtered = all.filter(matches);
+        const page: PlanException[] = [];
+        let more = false;
+        for (let index = start; index < all.length; index += 1) {
+          const exception = all[index] as PlanException;
+          if (!matches(exception)) continue;
+          if (page.length === input.limit) {
+            more = true;
+            break;
+          }
+          page.push(exception);
+        }
+        const last = page.at(-1);
+        const next = more && last !== undefined ? `${last.sourceKind}:${last.sourceId}` : null;
+        const groups = new Map<string, { total: number; undecided: number; choices: Set<string> }>();
+        for (const exception of all) {
+          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>() };
+          group.total += 1;
+          if (exception.decision === null) group.undecided += 1;
+          for (const offered of exception.choices) group.choices.add(offered);
+          groups.set(exception.reason, group);
+        }
+        return {
+          total: filtered.length,
+          items: page.map((exception) => ({ ...exception, choices: [...exception.choices] })),
+          next,
+          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[] })),
+        };
+      },
+    }),
+  );
+
+  // -- the run -----------------------------------------------------------------------------------------------------------------------
+  const runStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'unknown_after_restart']);
+  const appliedReportSchema = reportSchema.extend({ applied: z.record(z.string(), z.unknown()).optional() });
+  const importRunSchema = z.object({
+    id: z.uuid(),
+    status: z.enum(['running', 'completed', 'failed', 'abandoned']),
+    cutoverDate: isoDate,
+    closedThroughYear: z.int().nullable(),
+    startedAt: z.string(),
+    finishedAt: z.string().nullable(),
+    /** Counts by record kind and reason code, never values of the source. */
+    counts: z.record(z.string(), z.unknown()),
+  });
+  // a plain copy (no readonly arrays) for the output
+  const plain = (value: unknown): any => JSON.parse(JSON.stringify(value)); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.start_run',
+      description:
+        'Start the import from the import draft: the plan (export, years, the mappings that are ok, the decisions) is applied in the background, as the person who asked, through the same commands as the command line. ' +
+        'IRREVERSIBLE: a year imported as closed never opens again, so a person confirms it; `confirmClosedThroughYear` must be the last closed year of the draft (null: no year is closed) and says that the person looked at it. ' +
+        'Refused while the seal of the export does not hold (it is checked again now), while an export without a manifest is not allowed with `allowUnsealed`, while a saved mapping is incomplete, while essential resources are missing, while a document of the list is undecided, and while a run of this organization is working. ' +
+        'It answers at once; ask `import_draft.run_status` for the progress. A run that stops keeps what it imported, and starting again continues.',
+      input: z.object({ confirmClosedThroughYear: z.int().nullable(), allowUnsealed: z.boolean().optional() }),
+      output: z.object({ started: z.literal(true) }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const source = service(importer);
+        if (job === undefined) throw new ImportDraftError('import_not_configured', 'The import is not set up on this server (MARIE_IMPORT_DIR).');
+        const { draft, built } = await needPlan(source, context);
+        const exportName = draft.exportName as string;
+        // the seal, read from the files now and never from the cache
+        const checked = await source.verifySeal(context.organizationId, exportName);
+        if (checked.state === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
+        if (checked.manifestSha256 !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
+        if (checked.state === 'missing' && input.allowUnsealed !== true) {
+          throw new ImportDraftError('import_run_unsealed', 'The export has no manifest, so nobody can tell whether it is unchanged. Fetch it again with the current export script, or start the run with allowUnsealed.');
+        }
+        const notReady = (['bank', 'account', 'invoice'] as const).filter((kind) => built.mappings[kind].state === 'incomplete' || built.mappings[kind].state === 'unchecked');
+        if (notReady.length > 0) throw new ImportDraftError('import_run_mapping_not_ready', `A saved mapping is not complete or cannot be checked yet (${notReady.join(', ')}). Finish it or save an empty one first.`);
+        if (built.plan.blockingResources.length > 0) {
+          throw new ImportDraftError('import_run_blocking_resources', `Essential resources of the export are missing (${built.plan.blockingResources.join(', ')}).`);
+        }
+        const periods = await context.tx.get(TAX_PROFILE_STORE).list();
+        const uncovered = taxProfileGapsOf(built.plan, periods);
+        if (uncovered.length > 0) throw new ImportDraftError(TAX_PROFILE_MISSING, taxProfileGapMessage(uncovered, periods));
+        const undecided = undecidedOf(built.plan);
+        if (undecided > 0) throw new ImportDraftError('import_run_undecided', `${undecided} document(s) that fall out of the import are not decided yet.`);
+        if (input.confirmClosedThroughYear !== draft.closedThroughYear) {
+          throw new ImportDraftError('import_run_closed_year_differs', 'The year that was confirmed is not the last closed year of the draft. Look at the draft again.');
+        }
+        const userId = context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
+        if (userId === undefined) throw new ImportDraftError('import_run_needs_person', 'The import runs as a person; this caller acts for none.');
+        const organizationId = context.organizationId;
+        const previous = job.status(organizationId);
+        if (!job.reserve(organizationId)) throw new ImportDraftError('import_run_busy', 'A run of this organization is working. Wait for it to finish.');
+        // as the dry run adds them: no manifest, no bank mapping
+        const extraProblems: ProblemCount[] = [];
+        if (built.seal.state === 'missing') extraProblems.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+        if (built.mappings.bank.state !== 'ok') extraProblems.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+        // the work starts when the transaction of this command is over, not inside it
+        context.tx.get(COMMIT_HOOKS).add(
+          () => void job.launch({ organizationId, userId, exportName, manifestSha256: draft.manifestSha256 ?? null, plan: built.plan, country: built.country, extraProblems }),
+          () => job.release(organizationId, previous),
+        );
+        return { started: true as const };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.run_status',
+      description:
+        'The state of the import run of this organization: idle, running, finished or failed, when it started and finished, the last progress lines of the runner (counts only), the report of a finished run and, for a failed one, a short code. ' +
+        'The state is in the memory of the server process. After a restart it is answered from the newest import run of the source system in the database: `unknown_after_restart` when that run is still marked running (it was interrupted or is not known to be working), otherwise finished or failed, with its counts and without progress lines. Read-only.',
+      input: z.object({}),
+      output: z.object({
+        state: runStateSchema,
+        /** `memory`: this process ran it; `database`: answered from the newest import run; `none`: nothing was run. */
+        origin: z.enum(['memory', 'database', 'none']),
+        startedAt: z.string().nullable(),
+        finishedAt: z.string().nullable(),
+        progress: z.array(z.string()),
+        report: appliedReportSchema.nullable(),
+        failure: z.object({ code: z.string(), message: z.string().nullable() }).nullable(),
+        /** The newest import run of the source system in the database. */
+        run: importRunSchema.nullable(),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        service(importer);
+        const newest = (await context.tx.get(IMPORT_STORE).listRuns({ sourceSystem: SOURCE_SYSTEM, limit: 1 }))[0];
+        const run = newest === undefined ? null : { id: newest.id, status: newest.status, cutoverDate: newest.cutoverDate, closedThroughYear: newest.closedThroughYear, startedAt: newest.startedAt, finishedAt: newest.finishedAt, counts: plain({ ...newest.counts }) };
+        const memory = job?.status(context.organizationId);
+        if (memory !== undefined) {
+          return { state: memory.state, origin: 'memory' as const, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report === null ? null : plain(memory.report), failure: memory.failure === null ? null : { ...memory.failure }, run };
+        }
+        if (newest === undefined) return { state: 'idle' as const, origin: 'none' as const, startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run };
+        const state = newest.status === 'running' ? ('unknown_after_restart' as const) : newest.status === 'completed' ? ('finished' as const) : ('failed' as const);
+        return { state, origin: 'database' as const, startedAt: newest.startedAt, finishedAt: newest.finishedAt, progress: [], report: null, failure: null, run };
+      },
+    }),
+  );
+
+  // -- the fetch of the export (ADR-0024, step 4a) ------------------------------------------------------------------------------------
+  const fetchStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'cancelled']);
+  const needFetchJob = (): ImportFetchJob => {
+    if (fetchJob === undefined || importer === undefined) throw new ImportDraftError('import_not_configured', 'The import is not set up on this server (MARIE_IMPORT_DIR).');
+    return fetchJob;
+  };
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_export',
+      description:
+        'Fetch the export from the old system (sevdesk) with an API token the person types in, into the import folder of the server. The server sends the token only as the Authorization header of GET requests to the old system, ' +
+        'holds it in memory for the time of the fetch and stores it nowhere (not in the audit log, not in a file). A PERSON starts it: an agent is refused, because a token must not pass through a model. ' +
+        'It answers at once; ask `import_draft.fetch_status` for the progress. The export gets a new directory name (sevdesk-YYYY-MM-DD-HHMM) and is sealed with a manifest; nothing is overwritten. It does not choose the export for the draft: choose it in the source step, where the seal is checked. ' +
+        'Refused without the import folder, while a fetch or an import run of this organization works, and when the server cannot write to the import folder.',
+      input: z.object({ token: z.string().regex(/^[\x21-\x7e]{8,200}$/, 'The token is 8 to 200 visible characters without spaces.') }),
+      output: z.object({ started: z.literal(true) }),
+      scope: 'import:write',
+      // It changes no books. It writes files into the import folder (like an upload: `draft`) and it sends a secret to one fixed host, but only on the
+      // person's own call and never as a pending action: an agent is refused by the handler and by `preview`, so no input is ever held for confirmation.
+      risk: 'draft',
+      inverse: 'import_draft.cancel_fetch',
+      auditInput: () => ({ tokenGiven: true }),
+      preview: () => {
+        throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not start the fetch.');
+      },
+      handler: async (input, context) => {
+        const fetching = needFetchJob();
+        if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not start the fetch.');
+        const organizationId = context.organizationId;
+        if (job?.isRunning(organizationId) === true) throw new ImportDraftError('import_fetch_busy', 'An import run of this organization is working. Wait for it to finish.');
+        await fetching.checkWritable(organizationId);
+        const previous = fetching.status(organizationId);
+        if (!fetching.reserve(organizationId)) throw new ImportDraftError('import_fetch_busy', 'A fetch of this organization is working. Wait for it to finish.');
+        const box: TokenBox = { token: input.token };
+        // the work starts when the transaction of this command is over, not inside it
+        context.tx.get(COMMIT_HOOKS).add(
+          () => void fetching.launch(organizationId, box),
+          () => {
+            box.token = '';
+            fetching.release(organizationId, previous);
+          },
+        );
+        return { started: true as const };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_status',
+      description:
+        'The state of the fetch of the export of this organization: idle, running, finished, failed or cancelled; when it started and finished; the progress (the fixed name of the resource being fetched, how many resources and files are done; no names and no amounts of the account); ' +
+        'the code of a failure (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response, import_fetch_disk) and, for a finished fetch, the name of the export in the import folder. ' +
+        'The state is in the memory of the server process: after a restart it is idle. Read-only.',
+      input: z.object({}),
+      output: z.object({
+        state: fetchStateSchema,
+        startedAt: z.string().nullable(),
+        finishedAt: z.string().nullable(),
+        progress: z.object({ resource: z.string().nullable(), resourcesDone: z.int(), resourcesTotal: z.int(), filesDone: z.int(), filesTotal: z.int().nullable() }).nullable(),
+        failureCode: z.string().nullable(),
+        exportName: z.string().nullable(),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: (_input, context) => {
+        const status = needFetchJob().status(context.organizationId);
+        return { ...status, progress: status.progress === null ? null : { ...status.progress } };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.cancel_fetch',
+      description: 'Cancel the fetch of the export that is working: the request in flight is aborted and what was written is removed. Refused when no fetch works. The state becomes cancelled.',
+      input: z.object({}),
+      output: z.object({ cancelling: z.literal(true) }),
+      scope: 'import:write',
+      risk: 'draft',
+      inverse: 'import_draft.fetch_export',
+      handler: (_input, context) => {
+        const fetching = needFetchJob();
+        const organizationId = context.organizationId;
+        if (!fetching.isRunning(organizationId)) throw new ImportDraftError('import_fetch_not_running', 'No fetch of this organization is working.');
+        context.tx.get(COMMIT_HOOKS).add(() => void fetching.cancel(organizationId), () => undefined);
+        return { cancelling: true as const };
+      },
+    }),
+  );
+
+  // -- the company data of the old system (a proposal for the company profile) -----------------------------------------------------------
+  registry.register(
+    defineCommand({
+      name: 'import_draft.company_proposal',
+      description:
+        'A proposal for the company profile ("Meine Firma") from the company record of the export chosen in the import draft (the file of the old system\'s `/SevClient`): the fields it can fill (name, address, VAT and tax number, contact, IBAN and BIC, register number, days to pay, plain-text footer) ' +
+        'and, per field it did not take, a code (never a value): the country and the small-business flag are never taken, a value that is empty, too long or of another shape is not. The seal of the export is checked as for the plan (a mismatch is refused). ' +
+        '`available` is false with a code when no export is chosen (`import_source_missing`), the import is off (`import_not_configured`) or the export has no company record (`company_record_missing`). It changes nothing: saving is `organization_profile.set`, by a person, after looking. Read-only.',
+      input: z.object({}),
+      output: companyProposalSchema.extend({ available: z.boolean(), code: z.string().nullable(), exportName: z.string().nullable() }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const none = (code: string, exportName: string | null) => ({ available: false, code, exportName, proposal: {}, notTaken: [] });
+        if (importer === undefined) return none('import_not_configured', null);
+        const { draft } = await readDraft(context);
+        if (draft === undefined || draft.exportName === null) return none('import_source_missing', null);
+        const record = await importer.readCompanyRecord(context.organizationId, draft);
+        if (record === undefined) return none('company_record_missing', draft.exportName);
+        return { available: true, code: null, exportName: draft.exportName, ...companyProposal(record) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.fetch_company_proposal',
+      description:
+        'The same proposal for the company profile, fetched from the old system (sevdesk) with an API token the person types in: one GET of the company record, with the network rules of the export fetch ' +
+        '(fixed host, GET only, no redirect, the token only in the Authorization header). Nothing is written to disk or stored, and it works without the import folder. ' +
+        'A PERSON calls it: an agent is refused, because a token must not pass through a model. It answers when the request is over (at most 15 seconds); a failure is a code (import_fetch_unauthorized, import_fetch_rate_limited, import_fetch_network, import_fetch_unexpected_response). ' +
+        'It changes nothing in the books or in the profile: saving is `organization_profile.set`, by a person, after looking.',
+      input: z.object({ token: z.string().regex(/^[\x21-\x7e]{8,200}$/, 'The token is 8 to 200 visible characters without spaces.') }),
+      output: companyProposalSchema,
+      scope: 'import:write',
+      // It changes no books and writes nothing. It is `draft` (not `read`) only so that the call reaches the audit log, as "a token was given", and because it
+      // sends a secret to one fixed host. An agent is refused by the handler and by `preview`, so no input is ever held for confirmation. It is its own inverse: there is nothing to undo.
+      risk: 'draft',
+      inverse: 'import_draft.fetch_company_proposal',
+      auditInput: () => ({ tokenGiven: true }),
+      preview: () => {
+        throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
+      },
+      handler: async (input, context) => {
+        if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
+        // One request inside the transaction of this command (there is no pattern here to leave it): the timeout bounds how long the connection is held.
+        let record: unknown;
+        try {
+          record = await fetchCompanyRecord({ token: input.token, fetch: companyFetch.fetch ?? globalThis.fetch, ...(companyFetch.timeoutMs !== undefined && { timeoutMs: companyFetch.timeoutMs }) });
+        } catch (error) {
+          if (error instanceof FetchExportError) throw new ImportDraftError(error.code, error.message);
+          throw new ImportDraftError('import_fetch_network', 'The old system could not be reached.');
+        }
+        return companyProposal(record);
+      },
+    }),
+  );
+
+  const decisionKey = z.object({ sourceKind, sourceId });
+  const decisionOutput = z.object({ sourceKind, sourceId, reason: z.string(), choice });
+  registry.register(
+    defineCommand({
+      name: 'import_draft.decide',
+      description:
+        'Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. ' +
+        'Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. ' +
+        '"leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document.',
+      input: z.object({
+        decisions: z.array(z.object({ sourceKind, sourceId, reason: z.string().min(1).max(100), choice })).min(1).max(5000).optional(),
+        reason: z.string().min(1).max(100).optional(),
+        choice: z.literal('leave_out').optional(),
+      }),
+      output: z.object({ decided: z.array(decisionOutput), undecided: z.int() }),
+      scope: 'import:write',
+      risk: 'draft',
+      inverse: 'import_draft.undecide',
+      handler: async (input, context) => {
+        const { draft, built } = await needPlan(service(importer), context);
+        const byGroup = input.reason !== undefined || input.choice !== undefined;
+        if ((input.decisions === undefined) === !byGroup || (byGroup && (input.reason === undefined || input.choice === undefined))) {
+          throw new ImportDraftError('import_decision_input', 'Give either decisions, or reason with choice for a whole group.');
+        }
+        let proposed: NewImportDecision[];
+        if (input.decisions !== undefined) {
+          const last = new Map<string, NewImportDecision>();
+          for (const decision of input.decisions) last.set(`${decision.sourceKind}:${decision.sourceId}`, decision);
+          proposed = [...last.values()];
+          // the same check as when the plan applies stored decisions, against the plan without them
+          const checked = applyDecisions(built.base, proposed as ImportDecision[], built.country);
+          if (checked.stale > 0 || checked.unknown > 0) {
+            throw new ImportDraftError('import_decision_refused', `${checked.unknown} decision(s) name no document of the list and ${checked.stale} do not fit its reason or the choices offered. Nothing was stored.`);
+          }
+        } else {
+          const group = built.plan.exceptions.filter((exception) => exception.reason === input.reason);
+          if (group.length === 0) throw new ImportDraftError('import_group_unknown', 'No document of the list has that reason.');
+          proposed = group.filter((exception) => exception.decision === null).map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId, reason: exception.reason, choice: 'leave_out' as const }));
+        }
+        if (proposed.length > 0) await context.tx.get(IMPORT_DRAFT_STORE).putDecisions(draft.id, proposed);
+        const touched = new Set(proposed.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
+        const undecided = built.plan.exceptions.filter((exception) => exception.decision === null && !touched.has(`${exception.sourceKind}:${exception.sourceId}`)).length;
+        return { decided: proposed.map((decision) => ({ sourceKind: decision.sourceKind, sourceId: decision.sourceId, reason: decision.reason, choice: decision.choice })), undecided };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.undecide',
+      description: 'Take back decisions about documents that fall out of the import: the documents are undecided again. A document without a decision is skipped. The answer lists the ones that were taken back.',
+      input: z.object({ keys: z.array(decisionKey).min(1).max(5000) }),
+      output: z.object({ removed: z.array(decisionKey) }),
+      scope: 'import:write',
+      risk: 'draft',
+      inverse: 'import_draft.decide',
+      handler: async (input, context) => {
+        service(importer);
+        const { draft, decisions } = await readDraft(context);
+        if (draft === undefined) return { removed: [] };
+        const stored = new Set(decisions.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
+        const seen = new Set<string>();
+        const removed = input.keys.filter((key) => {
+          const id = `${key.sourceKind}:${key.sourceId}`;
+          if (!stored.has(id) || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        if (removed.length > 0) await context.tx.get(IMPORT_DRAFT_STORE).removeDecisions(draft.id, removed);
+        return { removed: removed.map((key) => ({ sourceKind: key.sourceKind, sourceId: key.sourceId })) };
+      },
+    }),
+  );
+}

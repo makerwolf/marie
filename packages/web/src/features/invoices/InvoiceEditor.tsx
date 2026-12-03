@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -8,89 +8,24 @@ import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { addDaysIso, daysBetweenIso } from '../../lib/dates';
 import { readStored, writeStored } from '../../lib/storage';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
-import { ContactPicker } from '../contacts/ContactPicker';
 import { FromEstimate } from '../estimates/FromEstimate';
-import { addressLines, localized } from '../contacts/model';
+import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AdvanceSection } from './AdvanceSection';
+import { InvoiceHeaderSection } from './InvoiceHeaderSection';
+import { InvoiceLinesSection } from './InvoiceLinesSection';
+import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type Header, type SaveState } from './invoiceEditorState';
 import { IssueDialog } from './IssueDialog';
-import { LineEditor } from './LineEditor';
 import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
-import { blankRow, KINDS, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row, type Suggestion } from './model';
+import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row } from './model';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
 
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
-
-interface Header {
-  kind: Kind;
-  /** Advance invoices: "no time of supply agreed" (then the service dates mean nothing and are not shown). */
-  noSupply: boolean;
-  /** Final invoices: the advance invoices this invoice settles. */
-  advanceIds: string[];
-  contactId: string;
-  issueDate: string;
-  serviceFrom: string;
-  serviceTo: string;
-  dueDate: string;
-  /** `date`: the person set the due date (or the number of days, which is one way to set it): it goes to the server as it is. */
-  dueSource: 'date' | 'stored';
-  language: 'de-AT' | 'en';
-  priceMode: 'net' | 'gross';
-  headerText: string;
-  footerText: string;
-  paymentTerms: string;
-}
-
-/** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
-const hasServiceDates = (doc: Doc): boolean => doc.kind !== 'advance' || doc.expectedSupply === 'dated';
-
-function headerOf(doc: Doc): Header {
-  return {
-    kind: doc.kind,
-    noSupply: doc.kind === 'advance' && doc.expectedSupply === 'none_agreed',
-    advanceIds: [...doc.advanceInvoiceIds],
-    contactId: doc.contactId ?? '',
-    issueDate: isoToInput(doc.issueDate),
-    serviceFrom: hasServiceDates(doc) ? isoToInput(doc.serviceFrom) : '',
-    serviceTo: !hasServiceDates(doc) || doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
-    dueDate: doc.dueDate === null ? '' : isoToInput(doc.dueDate),
-    dueSource: 'stored',
-    language: doc.language,
-    priceMode: doc.priceMode,
-    headerText: doc.headerText ?? '',
-    footerText: doc.footerText ?? '',
-    paymentTerms: doc.paymentTerms ?? '',
-  };
-}
-
-const PREVIEW_KEY = 'marie.invoice.preview';
-const rowsKey = (invoiceId: string): string => `marie.invoice.rows.${invoiceId}`;
-
-function readSessionRows(invoiceId: string): Row[] {
-  try {
-    const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(invoiceId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, key: blankRow().key })) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeSessionRows(invoiceId: string, rows: readonly Row[]): void {
-  try {
-    if (rows.length === 0) globalThis.sessionStorage.removeItem(rowsKey(invoiceId));
-    else globalThis.sessionStorage.setItem(rowsKey(invoiceId), JSON.stringify(rows));
-  } catch {
-    // Session storage can be missing or full: the rows are then only on the screen, as before.
-  }
-}
-
-const orNull = (text: string): string | null => (text.trim() === '' ? null : text.trim());
+export { TaxSuggestionNote } from './TaxSuggestionNote';
 
 /**
  * The draft editor: the form on the left, the PDF as the server draws it on the right (fetched again, debounced, after each
@@ -101,7 +36,7 @@ const orNull = (text: string): string | null => (text.trim() === '' ? null : tex
  */
 export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Detail }) {
   const i18n = useI18n();
-  const { t, money, locale, percentBp } = i18n;
+  const { t, money, locale } = i18n;
   const client = useQueryClient();
   const navigate = useNavigate();
   const canWrite = useCan('invoices:write');
@@ -448,270 +383,69 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           {t('invoice.rows.restored', { count: restored })}
         </p>
       )}
-      <div className={styles['kindRow']}>
-        <fieldset className={styles['kindGroup']} data-testid="kind-group" aria-describedby={kindHint === undefined ? undefined : 'invoice-kind-hint'}>
-          <legend>{t('invoice.kind.legend')}</legend>
-          {KINDS.map((value) => (
-            <label key={value} className={styles['segment']}>
-              <input type="radio" name="invoiceKind" value={value} checked={header.kind === value} disabled={!canWrite || initial.number !== null} onChange={() => setKind(value)} />
-              <span>{t(`invoice.kind.${value}`)}</span>
-            </label>
-          ))}
-        </fieldset>
-        {kindHint !== undefined && (
-          <p className="hint" id="invoice-kind-hint" data-testid="kind-hint">
-            {kindHint}
-          </p>
-        )}
-      </div>
-      <section className={styles['topRow']} aria-label={t('invoice.head')}>
-        <div className={styles['recipient']} id="invoice-contact">
-          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
-          {recipient !== undefined && (
-            <address className={styles['address']} data-testid="recipient-address">
-              {addressLines(recipient).map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-              {recipient.vatId !== null && <span className="mono">{recipient.vatId}</span>}
-              <Link to="/contacts/$contactId" params={{ contactId: doc.contactId ?? '' }} className={styles['editContact']}>
-                {t('invoice.recipient.edit')}
-              </Link>
-            </address>
-          )}
-        </div>
-        <div className={styles['info']} aria-label={t('invoice.info')} role="group">
-          <div className={styles['numberRow']}>
-            <Field label={t('invoice.number')}>
-              {(aria) => <input className="input" {...aria} aria-describedby={initial.reopened ? undefined : 'invoice-number-hint'} readOnly value={initial.reopened ? (initial.number ?? '') : (validation.data?.numberToBe ?? '–')} data-testid="number-to-be" />}
-            </Field>
-            <DateField id="invoice-issueDate" label={t('invoice.issueDate')} text={header.issueDate} onTextChange={(text) => setIssue(text)} required readOnly={!canWrite} />
-            {!initial.reopened && (
-              <div className="hint" id="invoice-number-hint">
-                {t('invoice.number.hint')}
-              </div>
-            )}
-          </div>
-          {header.kind === 'advance' ? (
-            <div className={styles['serviceBlock']} role="group" aria-labelledby="invoice-supply-title" data-testid="advance-supply">
-              <p id="invoice-supply-title" className={styles['supplyTitle']}>
-                {t('invoice.advance.supply')}
-              </p>
-              {!header.noSupply && (
-                <>
-                  <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.advance.serviceFromPeriod') : t('invoice.advance.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={hasPeriod}
-                      disabled={!canWrite}
-                      onChange={(event) => {
-                        setPeriodOpen(event.target.checked);
-                        if (!event.target.checked) setH({ serviceTo: '' });
-                      }}
-                    />
-                    <span>{t('invoice.period')}</span>
-                  </label>
-                  {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.advance.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
-                </>
-              )}
-              <label className="check">
-                <input type="checkbox" checked={header.noSupply} disabled={!canWrite} aria-describedby={header.noSupply ? 'invoice-noSupply-hint' : undefined} onChange={(event) => setH({ noSupply: event.target.checked })} data-testid="no-supply" />
-                <span>{t('invoice.advance.noSupply')}</span>
-              </label>
-              {header.noSupply && (
-                <div className="hint" id="invoice-noSupply-hint">
-                  {t('invoice.advance.noSupply.hint')}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className={styles['serviceBlock']}>
-              <DateField id="invoice-serviceFrom" label={hasPeriod ? t('invoice.serviceFromPeriod') : t('invoice.serviceDate')} text={header.serviceFrom} onTextChange={(text) => setH({ serviceFrom: text })} required readOnly={!canWrite} />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={hasPeriod}
-                  disabled={!canWrite}
-                  onChange={(event) => {
-                    setPeriodOpen(event.target.checked);
-                    if (!event.target.checked) setH({ serviceTo: '' });
-                  }}
-                />
-                <span>{t('invoice.period')}</span>
-              </label>
-              {hasPeriod && <DateField id="invoice-serviceTo" label={t('invoice.serviceTo')} text={header.serviceTo} onTextChange={(text) => setH({ serviceTo: text })} readOnly={!canWrite} />}
-            </div>
-          )}
-          <div className={styles['dueBlock']}>
-            <DateField id="invoice-dueDate" label={t('invoice.dueDate')} text={header.dueDate} onTextChange={(text) => setH({ dueDate: text, dueSource: 'date' })} readOnly={!canWrite} />
-            <div className="field">
-              <label htmlFor="invoice-paymentDays">
-                <span className="visually-hidden">{t('invoice.paymentDays.prefix')} </span>
-                {t('invoice.paymentDays.unit')}
-              </label>
-              <input
-                id="invoice-paymentDays"
-                className="input"
-                inputMode="numeric"
-                value={dueDays}
-                disabled={!canWrite || !issueIso.ok}
-                onChange={(event) => {
-                  const days = Number(event.target.value);
-                  if (/^\d{1,3}$/u.test(event.target.value.trim()) && issueIso.ok && days <= 365) setH({ dueDate: isoToInput(addDaysIso(issueIso.iso, days)), dueSource: 'date' });
-                }}
-              />
-            </div>
-          </div>
-          <Field label={t('invoice.language')}>
-            {(aria) => (
-              <select className="select" {...aria} value={header.language} disabled={!canWrite} onChange={(event) => setH({ language: event.target.value as Header['language'] })}>
-                <option value="de-AT">{t('invoice.language.de')}</option>
-                <option value="en">{t('invoice.language.en')}</option>
-              </select>
-            )}
-          </Field>
-        </div>
-      </section>
+      <InvoiceHeaderSection
+        doc={doc}
+        initialNumber={initial.number}
+        reopened={initial.reopened}
+        header={header}
+        canWrite={canWrite}
+        hasPeriod={hasPeriod}
+        kindHint={kindHint}
+        recipient={recipient}
+        numberToBe={validation.data?.numberToBe}
+        issueDateOk={issueIso.ok}
+        issueDateIso={issueIso.ok ? issueIso.iso : ''}
+        dueDays={dueDays}
+        setH={setH}
+        setIssue={setIssue}
+        setKind={setKind}
+        setPeriodOpen={setPeriodOpen}
+      />
 
       <Field label={t('invoice.headerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.headerText} disabled={!canWrite} onChange={(event) => setH({ headerText: event.target.value })} maxLength={2000} />}</Field>
 
-      <section className="stack" aria-labelledby="invoice-lines">
-        <div className={styles['tableHead']}>
-          <h2 id="invoice-lines" className="h3">
-            {t('invoice.lines')}
-          </h2>
-          <fieldset className={styles['segmented']}>
-            <legend className="visually-hidden">{t('invoice.priceMode')}</legend>
-            {(['net', 'gross'] as const).map((value) => (
-              <label key={value} className={styles['segment']}>
-                <input type="radio" name="priceMode" checked={header.priceMode === value} disabled={!canWrite} onChange={() => setH({ priceMode: value })} />
-                <span>{t(`invoice.priceMode.${value}.short`)}</span>
-              </label>
-            ))}
-          </fieldset>
-        </div>
-        <p className="hint">{t(header.priceMode === 'net' ? 'invoice.priceMode.net.explain' : 'invoice.priceMode.gross.explain')}</p>
-        <div className={styles['tableWrap']}>
-          <table className={styles['lineTable']} data-testid="invoice-lines" style={{ '--amount-ch': amountChars } as CSSProperties}>
-            <caption className="visually-hidden">{t('invoice.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('invoice.view.pos')}</th>
-                <th scope="col">{t('invoice.line.description')}</th>
-                <th scope="col">{t('invoice.line.quantity')}</th>
-                <th scope="col">{t('invoice.line.unit')}</th>
-                <th scope="col">{t(header.priceMode === 'net' ? 'invoice.line.price.net.head' : 'invoice.line.price.gross.head')}</th>
-                <th scope="col">{t('invoice.line.taxCode')}</th>
-                <th scope="col">{t('invoice.line.discount')}</th>
-                <th scope="col">{t('invoice.line.amount')}</th>
-                <th scope="col">
-                  <span className="visually-hidden">{t('invoice.line.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => {
-                const entry = problemsByRow[index];
-                const sent = sentKeys.includes(row.key);
-                return (
-                  <LineEditor
-                    key={row.key}
-                    row={row}
-                    index={index}
-                    count={rows.length}
-                    computed={computed.get(row.key)}
-                    problems={entry?.blank === true ? [] : (entry?.problems ?? [])}
-                    unsaved={unsaved || !sent}
-                    currency={doc.currency}
-                    priceMode={header.priceMode}
-                    suggestion={suggestion.data}
-                    accounts={incomeAccounts}
-                    disabled={!canWrite}
-                    dragging={dragFrom === index}
-                    onChange={(patch) => setRow(index, patch)}
-                    onMove={(delta) => move(index, index + delta)}
-                    onDuplicate={() => {
-                      setRows((current) => {
-                        const next = [...current];
-                        next.splice(index + 1, 0, { ...row, key: blankRow().key });
-                        return next;
-                      });
-                      touch();
-                      window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
-                    }}
-                    onRemove={() => {
-                      setRows((current) => current.filter((_, position) => position !== index));
-                      touch();
-                    }}
-                    onDragStart={() => setDragFrom(index)}
-                    onDrop={() => {
-                      if (dragFrom !== undefined) move(dragFrom, index);
-                      setDragFrom(undefined);
-                    }}
-                  />
-                );
-              })}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="muted">
-                    {t('invoice.lines.empty')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <TaxSuggestionNote suggestion={suggestion.data} loading={suggestion.isPending && header.contactId !== ''} />
-        <div className={styles['belowTable']}>
-          <div>
-            {canWrite && (
-              <button
-                type="button"
-                className="btn"
-                data-testid="add-line"
-                onClick={() => {
-                  setRows((current) => [...current, blankRow()]);
-                  touch();
-                  window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
-                }}
-              >
-                {t('invoice.line.add')}
-              </button>
-            )}
-          </div>
-          <section className={styles['totalsBox']} aria-labelledby="invoice-totals" data-testid="invoice-totals">
-            <h3 id="invoice-totals" className="visually-hidden">
-              {t('invoice.totals')}
-            </h3>
-            {unsaved ? (
-              <p className="muted">{t('invoice.totals.pending')}</p>
-            ) : (
-              <dl className={styles['totals']}>
-                {doc.totals.byRate.map((rate) => (
-                  <div key={`${rate.taxCodeKey}`}>
-                    <dt>{t('invoice.totals.rate', { rate: percentBp(rate.rateBp), code: ratesCode.get(rate.taxCodeKey) ?? rate.taxCodeKey })}</dt>
-                    <dd>{t('invoice.totals.rateValue', { net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</dd>
-                  </div>
-                ))}
-                <div>
-                  <dt>{t('invoice.totals.net')}</dt>
-                  <dd className="num">{money(doc.totals.net, doc.currency)}</dd>
-                </div>
-                <div>
-                  <dt>{t('invoice.totals.tax')}</dt>
-                  <dd className="num">{money(doc.totals.tax, doc.currency)}</dd>
-                </div>
-                <div className={styles['grand']}>
-                  <dt>{t('invoice.totals.gross')}</dt>
-                  <dd className="num" data-testid="total-gross">
-                    {money(doc.totals.gross, doc.currency)}
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </section>
-        </div>
-      </section>
+      <InvoiceLinesSection
+        doc={doc}
+        priceMode={header.priceMode}
+        onPriceMode={(priceMode) => setH({ priceMode })}
+        rows={rows}
+        problemsByRow={problemsByRow}
+        sentKeys={sentKeys}
+        computed={computed}
+        unsaved={unsaved}
+        amountChars={amountChars}
+        suggestion={suggestion.data}
+        suggestionLoading={suggestion.isPending && header.contactId !== ''}
+        incomeAccounts={incomeAccounts}
+        canWrite={canWrite}
+        dragFrom={dragFrom}
+        ratesCode={ratesCode}
+        onRowChange={setRow}
+        onMoveRow={move}
+        onDuplicateRow={(index, duplicated) => {
+          setRows((current) => {
+            const next = [...current];
+            next.splice(index + 1, 0, duplicated);
+            return next;
+          });
+          touch();
+          window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
+        }}
+        onRemoveRow={(index) => {
+          setRows((current) => current.filter((_, position) => position !== index));
+          touch();
+        }}
+        onAddRow={() => {
+          setRows((current) => [...current, blankRow()]);
+          touch();
+          window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
+        }}
+        onDragStart={setDragFrom}
+        onDropRow={(index) => {
+          if (dragFrom !== undefined) move(dragFrom, index);
+          setDragFrom(undefined);
+        }}
+      />
 
       {header.kind === 'final' && (
         <AdvanceSection
@@ -835,57 +569,5 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         </div>
       </Dialog>
     </>
-  );
-}
-
-/** The resolver's suggestion with its reason, or - where the country module has no verified rule - the plain statement that the person must choose. */
-export function TaxSuggestionNote({ suggestion, loading }: { suggestion: Suggestion | undefined; loading: boolean }) {
-  const { t, locale } = useI18n();
-  if (loading || suggestion === undefined) return null;
-  const best = suggestion.suggestions.find((entry) => entry.isDefault) ?? suggestion.suggestions[0];
-  if (best === undefined) {
-    return (
-      <Alert kind="warn" live={false} title={t('invoice.tax.none.title')}>
-        <div className="stack-sm" data-testid="tax-none">
-          <span>{suggestion.noSuggestionReason === null ? '' : localized(suggestion.noSuggestionReason, locale)}</span>
-          <span>{t('invoice.tax.none.body')}</span>
-        </div>
-      </Alert>
-    );
-  }
-  const label = suggestion.allowedCodes.find((code) => code.key === best.taxCodeKey);
-  const labelText = label === undefined ? best.taxCodeKey : localized(label.labels, locale) || best.taxCodeKey;
-  // The common case (a taxable domestic supply, nothing to note) is one calm line; anything else keeps the prominent notice.
-  const common = best.isDefault && label?.category === 'taxable' && best.noteKeys.length === 0;
-  const reasonText = localized(best.reason, locale);
-  // The short form of the reason is what comes before the first colon ("Inlandsleistung"); all of it is behind "Warum?".
-  const short = reasonText.includes(':') && reasonText.indexOf(':') < 48 ? reasonText.slice(0, reasonText.indexOf(':')) : reasonText;
-  if (common) {
-    return (
-      <div className="tax-line" data-testid="tax-suggestion">
-        <span>
-          <strong>{t('invoice.tax.line.title')}</strong> {t('invoice.tax.line.text', { label: labelText })} · {short}
-        </span>
-        <details>
-          <summary>{t('invoice.tax.line.why')}</summary>
-          <p>{reasonText}</p>
-          <p className="muted">{t('invoice.tax.suggested.note')}</p>
-          <p className="muted">
-            {best.source.citation}
-            {best.source.reviewedByTaxAdvisor ? '' : ` · ${t('invoice.tax.line.unreviewed')}`}
-          </p>
-        </details>
-      </div>
-    );
-  }
-  return (
-    <Alert kind="info" live={false} title={t('invoice.tax.suggested.title')}>
-      <div className="stack-sm" data-testid="tax-suggestion">
-        <span>
-          <strong>{labelText}</strong>: {localized(best.reason, locale)}
-        </span>
-        <span className="muted">{t('invoice.tax.suggested.note')}</span>
-      </div>
-    </Alert>
   );
 }
