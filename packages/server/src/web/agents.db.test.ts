@@ -920,6 +920,51 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       }
     });
 
+    it('re-seals mail_settings.password_sealed on key rotation and stops startup if it cannot open', async () => {
+      const blank = await createTestDatabase();
+      try {
+        const first = await start({}, blank);
+        const api = new Api(first.origin);
+        const setup = await api.post('/api/setup', { setupToken: first.setupToken, email: 'mail-rot@example.test', displayName: 'Mail Rot', password: PASSWORD, organizationName: 'Mail Rot', country: 'AT' });
+        expect(setup.status).toBe(201);
+        const secret = base32Decode(setup.json.totp.secret);
+        expect((await api.post('/api/setup/confirm', { setupToken: first.setupToken, code: freshCode(secret) })).status).toBe(200);
+        await signIn(api, { email: 'mail-rot@example.test', password: PASSWORD, secret, userId: '', organizationId: '' });
+        const saved = await api.command('mail_settings.set', {
+          host: 'smtp.example.com',
+          port: 587,
+          security: 'starttls',
+          username: 'office@example.com',
+          password: 'smtp-secret-password',
+          fromName: 'Mail Rot',
+          fromAddress: 'office@example.com',
+          replyTo: null,
+          bccSelf: false,
+        });
+        expect(saved.status).toBe(200);
+        const orgId = (await blank.admin.query<{ organization_id: string }>(`SELECT organization_id FROM mail_settings`)).rows[0]?.organization_id as string;
+        await first.stop();
+
+        const newBytes = randomBytes(32);
+        const rotated = new SecretBox(newBytes, [KEY_BYTES]);
+        const log: string[] = [];
+        const second = await start({ secrets: rotated, log: (line) => log.push(line) }, blank);
+        await second.stop();
+        expect(log.join('\n')).toContain('re-sealed 1 mail password(s) with the current key');
+        const sealedRow = (await blank.admin.query<{ password_sealed: Buffer }>(`SELECT password_sealed FROM mail_settings WHERE organization_id = $1`, [orgId])).rows[0]?.password_sealed as Buffer;
+        expect(rotated.isCurrent(sealedRow)).toBe(true);
+        expect(rotated.open(sealedRow, `mail_settings:${orgId}`).toString('utf8')).toBe('smtp-secret-password');
+
+        // Old key alone can no longer open it; wrong key stops startup; new key alone succeeds.
+        await expect(start({}, blank)).rejects.toThrow(/not configured/u);
+        await expect(start({ secrets: new SecretBox(randomBytes(32)) }, blank)).rejects.toThrow(/not configured/u);
+        const alone = await start({ secrets: new SecretBox(newBytes) }, blank);
+        await alone.stop();
+      } finally {
+        await blank.drop();
+      }
+    });
+
     it('keeps OAuth interaction cookies and CSRF tokens valid across restarts and key rotation', async () => {
       const blank = await createTestDatabase();
       try {

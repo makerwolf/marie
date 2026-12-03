@@ -1259,6 +1259,17 @@ export class PgMailSettingsRepository implements MailSettingsRepository {
   }
 }
 
+/** All sealed mail passwords across organizations, for start-up key verification and rotation (`mail_settings_secrets`). */
+export async function listMailSettingsSecrets(db: Db): Promise<Array<{ readonly organizationId: string; readonly passwordSealed: Buffer }>> {
+  const rows = (await sql<{ organization_id: string; password_sealed: Buffer }>`SELECT * FROM mail_settings_secrets()`.execute(db)).rows;
+  return rows.map((row) => ({ organizationId: row.organization_id, passwordSealed: row.password_sealed }));
+}
+
+/** Replaces a sealed mail password in place only while it still equals `oldSealed` (`mail_settings_reseal`). */
+export async function resealMailSettingsPassword(db: Db, organizationId: string, oldSealed: Buffer, newSealed: Buffer): Promise<void> {
+  await sql`SELECT mail_settings_reseal(${organizationId}, ${oldSealed}, ${newSealed})`.execute(db);
+}
+
 // --- which record owns a file ------------------------------------------------------------------------------------
 
 export class PgFileLocator implements FileLocator {

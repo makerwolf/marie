@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MailMessage } from '@marie/invoicing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SecretBoxMailSealer, SmtpMailSender } from './mail.js';
+import { SecretBoxMailSealer, SmtpMailSender, isBlockedSmtpIp } from './mail.js';
 import { SecretBox } from './web/secret-box.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
@@ -106,7 +106,7 @@ describe('the SMTP transport', () => {
 
   it('delivers one UTF-8 plain text message with the attachment, to to, cc and bcc, logging in with the opened password', async () => {
     stub = await smtpStub();
-    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000 });
+    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000, allowPrivateAddresses: true });
     expect(await sender.send(message(stub.port))).toEqual({ messageId: '<abc-123@muster.example>' });
     const [mail] = stub.received;
     expect(mail?.from).toBe('office@muster.example');
@@ -121,17 +121,83 @@ describe('the SMTP transport', () => {
     expect(mail?.data).toContain('filename=invoice-RE-2026-0001.pdf');
   });
 
-  it('fails with the server\'s own words when it refuses a recipient', async () => {
-    stub = await smtpStub({ refuse: '550 5.1.1 No such mailbox here' });
-    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000 });
-    await expect(sender.send(message(stub.port))).rejects.toThrow(/550 5\.1\.1 No such mailbox here/u);
+  it('sanitizes server rejections and non-SMTP banners without leaking raw server text or addresses', async () => {
+    stub = await smtpStub({ refuse: '550 5.1.1 No such mailbox here (internal-host-10.0.0.5)' });
+    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000, allowPrivateAddresses: true });
+    const err = await sender.send(message(stub.port)).catch((error: unknown) => error);
+    expect(err).toBeInstanceOf(Error);
+    const errMsg = (err as Error).message;
+    expect(errMsg).toBe('The mail server rejected the message (SMTP 550).');
+    expect(errMsg).not.toContain('No such mailbox');
+    expect(errMsg).not.toContain('10.0.0.5');
+
+    // Non-SMTP banner (e.g. an SSH service on an internal port) must not leak banner bytes either.
+    const bannerServer = createServer((socket) => {
+      socket.end('SSH-2.0-OpenSSH_9.6\r\n');
+    });
+    await new Promise<void>((resolve) => bannerServer.listen(0, '127.0.0.1', resolve));
+    const bannerPort = (bannerServer.address() as { port: number }).port;
+    try {
+      const bannerErr = await sender.send(message(bannerPort)).catch((error: unknown) => error);
+      expect(bannerErr).toBeInstanceOf(Error);
+      const bannerMsg = (bannerErr as Error).message;
+      expect(bannerMsg).not.toContain('SSH-2.0');
+      expect(bannerMsg).not.toContain('OpenSSH');
+      expect(bannerMsg).not.toContain('127.0.0.1');
+    } finally {
+      await new Promise<void>((resolve) => bannerServer.close(() => resolve()));
+    }
   });
 
   it('fails when the sealed password belongs to another organization', async () => {
     stub = await smtpStub();
-    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000 });
+    const sender = new SmtpMailSender(secrets, { timeoutMs: 5000, allowPrivateAddresses: true });
     await expect(sender.send(message(stub.port, { organizationId: '00000000-0000-7000-8000-000000000002' }))).rejects.toThrow(/does not open/u);
     expect(stub.received).toEqual([]);
+  });
+
+  it('blocks loopback, private, link-local, metadata, and dual-homed SSRF targets by default', async () => {
+    for (const blocked of [
+      '127.0.0.1',
+      '127.0.0.2',
+      '10.0.0.1',
+      '172.16.0.1',
+      '172.31.255.254',
+      '192.168.1.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '224.0.0.1',
+      '::1',
+      '::',
+      'fc00::1',
+      'fd12:3456::1',
+      'fe80::1',
+      '::ffff:127.0.0.1',
+      '::ffff:169.254.169.254',
+      '::ffff:7f00:1',
+    ]) {
+      expect(isBlockedSmtpIp(blocked), blocked).toBe(true);
+    }
+    expect(isBlockedSmtpIp('93.184.216.34')).toBe(false);
+    expect(isBlockedSmtpIp('2606:2800:220:1:248:1893:25c8:1946')).toBe(false);
+
+    const sender = new SmtpMailSender(secrets, { timeoutMs: 500 });
+    for (const host of ['127.0.0.1', 'localhost', 'sub.localhost', '::1', '[::1]', '10.1.2.3', '169.254.169.254', '192.168.0.1', 'fe80::1']) {
+      await expect(sender.send(message(25, { connection: { host, port: 25, security: 'tls', username: null, passwordSealed: null } })), host).rejects.toThrow(/not allowed/u);
+    }
+    await expect(sender.send(message(0))).rejects.toThrow(/port is invalid/u);
+    await expect(sender.send(message(25, { connection: { host: 'bad host/path', port: 25, security: 'tls', username: null, passwordSealed: null } }))).rejects.toThrow(/host is invalid/u);
+
+    // Hostname resolving to a private/metadata IP (even alongside a public IP) is blocked.
+    const dnsSender = new SmtpMailSender(secrets, {
+      timeoutMs: 500,
+      lookup: async () => [
+        { address: '93.184.216.34', family: 4 },
+        { address: '169.254.169.254', family: 4 },
+      ],
+    });
+    await expect(dnsSender.send(message(587, { connection: { host: 'smtp.rebind.example', port: 587, security: 'starttls', username: null, passwordSealed: null } }))).rejects.toThrow(/not allowed/u);
   });
 
   it('writes an .eml file into the capture directory and connects nowhere', async () => {

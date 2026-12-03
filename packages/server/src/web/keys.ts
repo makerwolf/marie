@@ -4,7 +4,7 @@
  * Every step opens what it finds with the configured key first, so a wrong or missing key stops the server here, before
  * it serves anything.
  */
-import { PgAuthStore, PgSigningKeyStore } from '@marie/db';
+import { PgAuthStore, PgSigningKeyStore, listMailSettingsSecrets, resealMailSettingsPassword } from '@marie/db';
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
 import type { createDatabase } from '@marie/db';
 import { SecretBox } from './secret-box.js';
@@ -20,6 +20,7 @@ const DAY_MS = 86_400_000;
 
 export const signingKeyAad = (kid: string): string => `oauth_signing_key:${kid}`;
 export const totpAad = (userId: string): string => `user_credential:totp:${userId}`;
+export const mailSettingsAad = (organizationId: string): string => `mail_settings:${organizationId}`;
 
 export interface SigningKeys {
   /** Private JWKs, newest first: the first one signs, all of them verify. */
@@ -99,4 +100,20 @@ export async function sealTotpSecrets(store: PgAuthStore, box: SecretBox): Promi
     if (secret !== row.secret || pending !== row.pendingSecret) await store.resealTotp(row.userId, row.secret, secret, row.pendingSecret, pending);
   }
   return { sealed, resealed };
+}
+
+/**
+ * Verifies every stored `mail_settings.password_sealed` against the configured key(s) and re-seals any value
+ * sealed with an older key under the current key. Throws `SecretBoxError` if a value does not open.
+ */
+export async function resealMailSettings(db: Db, box: SecretBox): Promise<{ readonly resealed: number }> {
+  let resealed = 0;
+  for (const row of await listMailSettingsSecrets(db)) {
+    const aad = mailSettingsAad(row.organizationId);
+    const plain = box.open(row.passwordSealed, aad);
+    if (box.isCurrent(row.passwordSealed)) continue;
+    await resealMailSettingsPassword(db, row.organizationId, row.passwordSealed, box.seal(plain, aad));
+    resealed += 1;
+  }
+  return { resealed };
 }
