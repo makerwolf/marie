@@ -3,6 +3,7 @@
  * with pdfjs-dist (legacy build, no canvas needed for attachments).
  */
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { verifyPdfEmbeddedFiles } from './pdf-streams.js';
 
 export interface PdfAttachment {
   readonly name: string;
@@ -40,20 +41,23 @@ export async function readPdfAttachments(bytes: Uint8Array): Promise<PdfAttachme
   });
   try {
     const document = await task.promise;
-    // Attachments come as a map of id to metadata; the bytes are fetched one by one, and only for XML files.
+    // Attachments come as a map of id to metadata; the bytes are fetched one by one, and only for XML files
+    // whose compressed stream passed bounded pre-inflation verification.
     const listed = await document.getAttachments();
     const candidates = orderNames(
       [...(listed ?? new Map()).entries()].map(([id, meta]) => ({
         id,
         name: meta.filename || id,
-        declaredSize: typeof (meta as { size?: unknown }).size === 'number' ? (meta as { size?: number }).size : undefined,
       })),
     );
+    if (candidates.length === 0) return [];
+    const verified = verifyPdfEmbeddedFiles(bytes, { maxAttachmentBytes: MAX_ATTACHMENT_BYTES });
     const found: PdfAttachment[] = [];
     let totalBytes = 0;
-    for (const { id, name, declaredSize } of candidates.slice(0, MAX_XML_ATTACHMENTS)) {
-      if (declaredSize !== undefined && declaredSize > MAX_ATTACHMENT_BYTES) continue;
-      if (totalBytes >= MAX_TOTAL_ATTACHMENT_BYTES) break;
+    for (const { id, name } of candidates.slice(0, MAX_XML_ATTACHMENTS)) {
+      const check = verified.get(name) ?? verified.get(id);
+      if (check === undefined || !check.ok || check.byteLength === undefined) continue;
+      if (totalBytes + check.byteLength > MAX_TOTAL_ATTACHMENT_BYTES) break;
       const content = await document.getAttachmentContent(id);
       if (!(content instanceof Uint8Array)) continue;
       if (content.byteLength > MAX_ATTACHMENT_BYTES) continue;
