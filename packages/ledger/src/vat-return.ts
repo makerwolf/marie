@@ -237,7 +237,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         '(same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. ' +
         'Refuses while the figures have problems of severity error, and for periods the country module has no file format for. ' +
         'The tax number is an input because the organization does not store one yet. Read-only: nothing is submitted.',
-        input: z
+      input: z
         .object({
           period: periodInput.optional(),
           filingId: z.uuid().optional().describe('A stored filing: the file is built from its figures. Not together with period.'),

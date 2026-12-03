@@ -406,6 +406,21 @@ describe('disposing of an asset', () => {
     expect(within(dialog).getByTestId('dispose-preview-book-value')).toHaveTextContent(/^750,00\s€/u);
   });
 
+  it('shows asset.dispose_preview errors immediately before submit', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose_preview': () => fail(422, 'domain_error', 'missing', { code: 'depreciation_missing' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    const hint = await within(dialog).findByTestId('dispose-hint');
+    expect(hint).toHaveTextContent('Buchen Sie zuerst die Abschreibung der früheren Jahre');
+    expect(within(dialog).queryByTestId('dispose-preview')).not.toBeInTheDocument();
+  });
+
   it('shows a disposed asset with its block, links, the plan ending at the disposal year, and takes the disposal back after a confirmation', async () => {
     const user = userEvent.setup();
     let undone = false;
