@@ -1258,7 +1258,7 @@ export interface CommandTypes {
   "bank_transaction.settle": {
     input: {
       id: string;
-      parts: {
+      parts: ({
         invoiceId: string;
         /** Minor units, as received; default: what is open on the invoice. */
         amount?: number;
@@ -1299,7 +1299,7 @@ export interface CommandTypes {
         };
         /** Minor units, signed like a bank transaction: money out (a fee, an expense) is negative, money in positive. Its own direction, whatever the direction of the transaction. */
         amount: number;
-      }[];
+      })[];
       /** The day the money moved; default the booking date of the transaction. */
       paymentDate?: string;
     };
@@ -1403,7 +1403,7 @@ export interface CommandTypes {
         currency: string;
         date: string | null;
         step: number;
-        reasons: {
+        reasons: ({
           code: "number_in_remittance";
           number: string;
         } | {
@@ -1425,7 +1425,7 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
-        }[];
+        })[];
       }[];
     };
   };
@@ -7708,7 +7708,7 @@ export interface CommandTypes {
           sequenceNo: number | null;
           reversesEntryId: string | null;
         }[];
-        extraction: {
+        extraction: ({
           method: "structured";
           syntax: "cii" | "ubl" | "ebinterface";
           specification: string | null;
@@ -7738,7 +7738,7 @@ export interface CommandTypes {
             unchanged: boolean;
           }[];
           createdAt: string;
-        } | null;
+        }) | null;
         checks: {
           code: string;
           severity: "error" | "warning";
@@ -7873,7 +7873,7 @@ export interface CommandTypes {
           sequenceNo: number | null;
           reversesEntryId: string | null;
         }[];
-        extraction: {
+        extraction: ({
           method: "structured";
           syntax: "cii" | "ubl" | "ebinterface";
           specification: string | null;
@@ -7903,7 +7903,7 @@ export interface CommandTypes {
             unchanged: boolean;
           }[];
           createdAt: string;
-        } | null;
+        }) | null;
         checks: {
           code: string;
           severity: "error" | "warning";
@@ -8064,7 +8064,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8094,7 +8094,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8188,7 +8188,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8218,7 +8218,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8484,7 +8484,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8514,7 +8514,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8609,7 +8609,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8639,7 +8639,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8733,7 +8733,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8763,7 +8763,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
@@ -8889,7 +8889,7 @@ export interface CommandTypes {
         sequenceNo: number | null;
         reversesEntryId: string | null;
       }[];
-      extraction: {
+      extraction: ({
         method: "structured";
         syntax: "cii" | "ubl" | "ebinterface";
         specification: string | null;
@@ -8919,7 +8919,7 @@ export interface CommandTypes {
           unchanged: boolean;
         }[];
         createdAt: string;
-      } | null;
+      }) | null;
       checks: {
         code: string;
         severity: "error" | "warning";
