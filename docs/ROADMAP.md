@@ -1,8 +1,16 @@
 # MARIE – Roadmap
 
-Status: planning draft, 2026-11-24. Phases are ordered by dependency, not by
-calendar; no dates are promised. Scope marked *proposed* depends on decisions
-in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+Status: 2026-12-03. Phases are ordered by dependency, not by calendar; no
+dates are promised.
+
+How to read it: every area of phase 1 lists what is **built**, what is
+**open** and what is deliberately **not in this phase**. "Built" means
+implemented and covered by automated tests with dummy data. Nothing was run
+with real books, and nothing was reviewed by a tax advisor. The reasons
+behind a decision are in the [decision records](adr/README.md), the limits
+of each slice in the [notes](spikes/), questions still open in
+[OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) and
+[TAX_ADVISOR_QUESTIONS.md](TAX_ADVISOR_QUESTIONS.md).
 
 ## Guiding rule for scope
 
@@ -11,322 +19,293 @@ Austria, coming from sevdesk) can run a full tax year in MARIE** and an agent
 can do a month of his bookkeeping through MCP with him only confirming.
 Anything not needed for that is after the MVP.
 
+## Where the project stands
+
+Phase 0 is done except for the points that need the first user or a third
+party. Phase 1 is built in large parts: estimates, invoices, receipts, bank
+statements, the VAT return, the asset register, agents through MCP, the
+import from sevdesk and the deployment exist, as commands and as screens.
+
+What stands between this state and the MVP, in this order:
+
+1. **Real data.** The import was never run on the real export, the totals
+   were not compared with the filed figures, no real bank statement went
+   through the import, the installation was not tried on the real server.
+2. **The tax advisor.** The Austrian rules and form mappings are
+   unreviewed; several rules in the code are marked as assumptions.
+3. **The year-end.** The E 1a figures as a report, private shares, the
+   monitors for thresholds and the recapitulative statement are not built.
+4. **What makes daily use comfortable.** OCR for scans, intake by mail and
+   phone camera, supplier rules, EBICS, reminders.
+
 ## Phase 0 – Foundations and spikes
 
 Purpose: remove the biggest unknowns before feature work.
 
-| Item | Outcome |
-|---|---|
-| Decisions | Open questions of priority A answered; proposed ADRs accepted or changed |
-| Tax advisor review | The unverified points in REQUIREMENTS_AT.md section 12 answered, especially the first user's tax classification |
-| Spike: hybrid invoice | **Done 2026-11-25, passed:** three sample invoices are valid PDF/A-3b with valid EN 16931 XML, produced in TypeScript ([spike 0001](spikes/0001-hybrid-invoice.md)) |
-| Spike: EBICS | Statement download from the first user's real bank, or a clear "not available" |
-| Spike: MCP | **Server side done 2026-11-25:** command layer over Streamable HTTP, revision 2026-07-28, scopes and confirmation enforced ([spike 0002](spikes/0002-mcp-server.md)); embedded OAuth authorization server with the full code + PKCE flow in tests ([spike 0003](spikes/0003-oauth-server.md)). **Open:** test against Claude Code and a client for Ollama-served models |
-| Spike: sevdesk | **Done 2026-11-25:** read-only export of the first user's account through the API, kept local; all data needed for the import is readable, files proven on a sample ([spike 0005](spikes/0005-sevdesk-export.md)). **Open:** full file download |
-| Spike: FinanzOnline | **File generation done 2026-11-25:** U 30 XML for periods from 07/2026, valid against the BMF XSD ([spike 0004](spikes/0004-finanzonline-uva.md)). **Open:** test transmission in FinanzOnline by the first user |
-| Repository | **Done 2026-11-25:** monorepo, licence, CI definition with boundary, file and licence checks, command layer and audit log skeleton, country module interface with conformance suite, first slice of the Austrian module |
-| Benchmark seed | **Harness done 2026-11-25:** schema, metrics, runner with privacy guard, 20 synthetic receipts, baseline as floor ([spike 0006](spikes/0006-bench-seed.md)). Private set built locally from the sevdesk export with unverified labels ([spike 0007](spikes/0007-bench-private.md)). Local review tool for the hand check ([spike 0008](spikes/0008-bench-review.md)). First local extractor via Ollama, measured on the synthetic set and on a sample of the private set ([spike 0009](spikes/0009-ollama-extractor.md)). **Open:** the hand check itself, dummy receipts derived from real layouts, confidence that checks the field role, OCR grounding for scans |
+| Item | State | Open |
+|---|---|---|
+| Decisions | Done: ADRs 0001 to 0015 accepted | The points still to decide in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md), section 2 |
+| Repository | Done 2026-11-25: monorepo, licence, checks for boundaries, files and licences, command layer, country module interface with conformance suite | |
+| Hybrid invoice | Done 2026-11-25: valid PDF/A-3b with valid EN 16931 XML, produced in TypeScript ([spike 0001](spikes/0001-hybrid-invoice.md)) | |
+| MCP | Done 2026-11-25: command layer over Streamable HTTP, scopes and confirmation enforced, embedded OAuth server with code + PKCE ([0002](spikes/0002-mcp-server.md), [0003](spikes/0003-oauth-server.md)) | A trial with Claude Code and with a client for Ollama-served models |
+| sevdesk | Done 2026-11-25: read-only export through the API, kept local ([0005](spikes/0005-sevdesk-export.md)) | |
+| FinanzOnline | File generation done 2026-11-25: U 30 XML for periods from 07/2026, valid against the BMF XSD ([0004](spikes/0004-finanzonline-uva.md)) | Test transmission by the first user |
+| Benchmark seed | Harness, 20 synthetic receipts, a private set with unverified labels, a review tool, a first Ollama extractor ([0006](spikes/0006-bench-seed.md) to [0009](spikes/0009-ollama-extractor.md)) | The hand check of the labels, dummy receipts derived from real layouts, OCR grounding for scans |
+| EBICS | Not started | Statement download from the first user's real bank, or a clear "not available" |
+| Tax advisor review | Not started; own research with sources done ([notes](spikes/0030-tax-advisor-research-notes.md)) | Sending the questions, the first user's tax classification |
 
 ## Phase 1 – MVP (Austria)
 
-Listed by EIRAM stage. "Not yet" lists what is deliberately left out.
-
 ### Foundation
-- **Started 2026-11-26:** persistence slice with tenancy, audit log, ledger
-  entries and pending actions on PostgreSQL ([ADR-0016](adr/0016-persistence.md),
-  [notes](spikes/0010-persistence-notes.md))
-- **Started 2026-11-26:** Austrian chart template for cash-basis accounting
-  (every category feeds one E 1a line), tax codes with their U 30 lines
-  (reverse charge, intra-community acquisition, services to EU businesses,
-  non-deductible input tax) and the command that installs a template
-  ([notes](spikes/0011-at-chart-tax-codes-notes.md)). Open: resolver, posting
-  form computation, review by the tax advisor
-- **Started 2026-11-26:** tax profile as dated history (commands, validated
-  against the country module) and the cash-basis posting policy: a paid
-  expense or received income becomes a balanced draft entry with its VAT
-  lines and tax point ([notes](spikes/0012-cash-basis-posting-notes.md)).
-  Tax codes are chosen by the supply date (§ 28 Abs 69 UStG). Open:
-  correcting a profile period, advance payments and service periods across
-  a rate change, guided switch
-- **Started 2026-11-26:** development server that serves the real ledger
-  commands over MCP with OAuth against PostgreSQL; business-rule failures
-  reach agents as rejections with a stable code
-  ([notes](spikes/0013-dev-server-notes.md)). A preview: one user from the
-  environment, approvals through a loopback stand-in, grants in memory
-- **Started 2026-11-26:** UVA (U 30) computed per month or quarter from the
-  posted ledger, with drill-down to the journal lines, an estimate of the
-  payable amount and the FinanzOnline XML for periods from 07/2026
-  ([notes](spikes/0014-uva-report-notes.md)). Stored filings with a period
-  lock: a prepared return is a snapshot, a submitted one locks its period
-  against postings and reversals until a correction is started
-  ([notes](spikes/0015-filings-notes.md)). Tax points after the research
-  of 2026-11-29: input tax at the later of invoice and payment,
-  intra-community acquisitions at the invoice date (at the latest the 15th of
-  the next month), credit notes and refunds in the period of the change,
-  errors in the original period
-  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). Due date of each
-  period (§ 21 Abs 1 und 2 UStG, moved by § 108 Abs 3 BAO) in the list of
-  periods, overdue periods marked. Open: a reminder, whether filing is
-  mandatory, tax number on the organization
-- **Started 2026-11-26:** web app, first slice ([ADR-0018](adr/0018-web-app-first-slice.md)).
-  Step 1a done: HTTP API generated from the command registry, sign-in with
-  password and mandatory TOTP, server-side sessions, first-run setup, upload
-  and download with an access log for every document read
-  ([notes](spikes/0018-http-api-sign-in-notes.md)). Step 1b done: the React
-  app with first-run setup, sign-in, shell with command palette, journal and
-  settings, in German (Austria) and English, light and dark, tested in a
-  real browser ([notes](spikes/0019-web-shell-notes.md)). Step 2 done:
-  receipt inbox with upload, review screen with the document beside the
-  fields and the amount block computed on the server, booking with a preview
-  ([notes](spikes/0020-web-receipts-notes.md)). MCP and OAuth for agents
-  now run in the real server on the human sign-in, with stored, revocable
-  grants; TOTP secrets and signing keys are encrypted at rest; the
-  development server is retired
-  ([notes](spikes/0022-mcp-on-real-sign-in-notes.md)). VAT screens done:
-  periods of the year with their state, figures with drill-down to entries
-  and receipts, prepare, export, mark as submitted, start a correction
-  ([notes](spikes/0021-web-vat-notes.md)). Approvals with previews,
-  connected agents with activity and revocation, and bilingual sign-in and
-  consent pages for agents ([notes](spikes/0023-web-approvals-notes.md)).
-  The six screens of the first slice exist. Open: passkeys, a real trial
-  with an MCP host against the real server, HTTPS and reverse-proxy trial
-- Organizations, users, sign-in (passkey or password with second factor)
-- Read-only role for the tax advisor with an export package
-- Tax profile as dated history; Kleinunternehmer and standard VAT; guided
-  switch between them
-- Command layer, audit log, immutability, complete export, backup and restore
-- German (Austria) and English UI; command palette; keyboard navigation
-- Docker Compose deployment, supported and tested on two targets: x86-64
-  Linux (as a VM or container on Proxmox, or as an app on TrueNAS) and macOS
-  on Apple silicon (arm64 images). **Done 2026-11-30** for Docker on macOS and
-  a Debian VM on Proxmox, with backup, restore and optional HTTPS
-  ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md)).
-  Open: a trial on a real Proxmox VM, TrueNAS, images from a registry
-- Encrypted backups: the archive of `deploy/marie backup` is encrypted, so
-  that it can be stored away from the installation; restore reads it with a
-  key kept apart from the archive. Today the archives are not encrypted
 
-### I – Invoices (started ahead of the list below)
-- **Started 2026-11-26:** server side of outgoing invoices: organization
-  profile, contacts, drafts with server-computed totals, issuing with the
-  mandatory contents of § 11 UStG checked by the country module, gapless
-  numbers, frozen snapshot, PDF/A-3 with embedded EN 16931 XML stored
-  write-once, cancellation documents, payments booked under cash basis with
-  the invoice linked ([notes](spikes/0024-invoices-notes.md)). The screens:
-  organization profile, contacts, invoice list, draft editor with live PDF
-  preview and server-side validation, issuing, payments, cancellation
-  ([notes](spikes/0025-web-invoices-notes.md)). Issued invoices can be
-  reopened under a policy the organization chooses, every revision is kept,
-  and views are logged separately from downloads
-  ([ADR-0019](adr/0019-reopening-issued-invoices.md),
-  [notes](spikes/0026-invoice-reopen-notes.md)), with the screens: reopen,
-  revision history, per-invoice protocol, the policy setting and an access
-  log page ([notes](spikes/0027-web-reopen-notes.md)). The editor follows
-  the layout of the printed document, with a toggleable preview. Company
-  logo on the page and sending issued documents by e-mail from the
-  organization's own mail server, with a delivery record
-  ([notes](spikes/0029-logo-mail-notes.md)). Refunds to customers in the
-  period of the refund, and cancelling a fully refunded invoice
-  ([ADR-0021](adr/0021-tax-period-of-corrections.md)). **Done 2026-11-30:** advance invoices and
-  final invoices: a final invoice names its advance invoices, deducts what
-  was received on them per tax rate, settles them, and its payments book the
-  rest only; PDF with the deduction block, e-invoice data (type code 386,
-  prepaid amount, preceding invoices), and the screens
-  ([ADR-0023](adr/0023-advance-and-final-invoices.md),
-  [notes](spikes/0024-invoices-notes.md)). For taxation by received payments
-  only; a change of the tax rate between advance and supply is refused; open
-  legal points in Q-52
+Built:
+- Persistence on PostgreSQL with tenancy, audit log, ledger entries and
+  pending actions ([ADR-0016](adr/0016-persistence.md),
+  [notes](spikes/0010-persistence-notes.md))
+- One command layer for the web app, the HTTP API and MCP; the HTTP API and
+  its client are generated from the command registry
+  ([notes](spikes/0018-http-api-sign-in-notes.md))
+- Sign-in with password and mandatory TOTP, server-side sessions, first-run
+  setup; TOTP secrets and signing keys encrypted at rest
+- Write-once file store, upload and download, an access log for every
+  document read ([notes](spikes/0016-receipts-files-notes.md))
+- The web app ([ADR-0018](adr/0018-web-app-first-slice.md),
+  [notes](spikes/0019-web-shell-notes.md)): shell with command palette,
+  German (Austria) and English, light and dark, tested in a real browser
+- Tax profile as dated history, validated against the country module;
+  rules are chosen by date ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md),
+  [notes](spikes/0012-cash-basis-posting-notes.md))
+- Docker Compose deployment for macOS on Apple silicon and a Debian VM on
+  Proxmox, with backup, restore, update and optional HTTPS
+  ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md))
+
+Open:
+- Passkeys
+- More than one person per organization; the read-only role for the tax
+  advisor with an export package
+- The guided switch between Kleinunternehmer and standard VAT; correcting a
+  period of the tax profile
+- The complete export of an organization
+- Encrypted backups: the archive of `deploy/marie backup` is not encrypted
+  today; it should be, with a key kept apart from the archive, so that it
+  can be stored away from the installation
+- A trial on a real Proxmox VM, HTTPS behind a reverse proxy, TrueNAS,
+  images from a registry
 
 ### E – Estimates
-- **Done 2026-11-28:** estimates with their own number
-  series and PDF, a valid-until date, accepted or declined, converted to an
-  invoice draft that links back, duplicated into a new draft; commands with
-  their own scopes for agents, and the screens: list, editor with live
-  preview, the issued estimate ([notes](spikes/0028-estimates-notes.md)).
-  Sending by e-mail came with 0029. Open: the non-binding clause and the
-  warning for estimates to consumers
-- Create, edit, send as PDF, mark accepted or declined, valid-until date
-- Convert to invoice draft
-- Not yet: online acceptance by the customer, e-signature
+
+Built ([notes](spikes/0028-estimates-notes.md)):
+- Estimates with their own number series and PDF, a valid-until date,
+  accepted or declined
+- Converted to an invoice draft that links back; duplicated into a new draft
+- Sending by e-mail ([notes](spikes/0029-logo-mail-notes.md))
+- Screens: list, editor with live preview, the issued estimate
+
+Open: the non-binding clause and the warning for estimates to consumers.
+
+Not in this phase: online acceptance by the customer, e-signature.
 
 ### I – Invoices
-- Draft → issue with numbering, mandatory-contents check from the Austrian
-  module, simplified invoice rule, Kleinunternehmer and reverse-charge notes
-- Hybrid PDF with embedded EN 16931 data; send by e-mail; consent note
-- Cancellation and correction documents
-- Reverse-charge invoices to EU business customers (customer VAT ID with
-  check, mandatory note, correct UVA lines)
-- Open items, due dates, manual "paid" marking
-- Contacts with VAT-ID check; items catalogue
-- Not yet: recurring invoices, dunning, foreign
-  currency ([ADR-0026](adr/0026-foreign-currency.md): incoming receipts without tax on the document are built, [notes](spikes/0034-foreign-currency-receipts-notes.md); issued invoices are not), Peppol,
-  invoices to federal agencies
 
-### Migration
-- **Started 2026-11-26:** import of closed sevdesk years as booked
-  ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md),
-  [notes](spikes/0017-import-sevdesk-notes.md)): archived accounts, receipts
-  with their original files, entries reconstructed per payment, imported
-  years closed and excluded from filings; dry run with a report of reason
-  codes. Open: the real run, carry-over into the first MARIE year (assets, last
-  VAT period; decided in
-  [ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md); opening balances of
-  bank accounts and the cash box, and the VAT of the old time by period, built
-  2026-12-01 with a page in the settings; assets taken over built 2026-12-02 in
-  the asset register, ADR-0028 slice 4)
-- **Decided 2026-11-29:** years come in closed or open by the person's
-  choice, open years as ordinary years with mapped accounts, the old
-  system's bank transactions on MARIE's bank accounts with a seam date, a
-  manifest that seals the export
-  ([ADR-0022](adr/0022-open-years-from-another-system.md)). Built so far: the
-  manifest, and the choice per year (`--closed-through`, open years counted but
-  not imported yet). **Done 2026-11-30:** periods filed in the old system are
-  recorded as filed elsewhere (no figures, locked like a submitted period,
-  withdrawable); a correction of such a period is open
-  ([notes](spikes/0015-filings-notes.md)). **Done 2026-11-30:** the contacts of
-  the export are imported as ordinary contacts in every real run, whatever the
-  years (`contact.import`; country and links between contacts are not
-  carried; [notes](spikes/0017-import-sevdesk-notes.md), "Contacts").
-  **Done 2026-11-30:** the issued invoices of open years are applied as issued
-  documents with their original PDF and their payments booked the ordinary way
-  (`invoice.import_issued`). **Done 2026-11-30:** a cancellation invoice and
-  the unpaid invoice it cancels come in as a cancelled invoice with an imported
-  cancellation document (`invoice.import_cancellation`), an advance invoice as
-  an ordinary invoice marked as such; partial and final invoices, cancellations
-  of paid invoices, credits and the opening entry are not imported
-  ([notes](spikes/0017-import-sevdesk-notes.md), rules 73 to 92).
-- **Open:** the import in the web app. Today it runs from the command line
-  only (`pnpm import:sevdesk`), with the mappings as JSON files; the screens
-  show what a run left behind, nothing starts one. **Decided 2026-12-01**
-  ([ADR-0024](adr/0024-import-in-the-web-app.md)): an import draft on the
-  server, everything through commands, the export from a directory on the
-  server first and fetched with a token later, a list of the documents that
-  fall out with a screen where a person decides each of them, and no real
-  run while one is undecided. Built: the list and the decisions in the plan,
-  and the whole server side (2026-12-01): the draft with its commands, the
-  run as a background job (`import_draft.start_run`, `run_status`), the gate
-  that refuses a run while a document is undecided, and `--decisions` and
-  `--leave-out-undecided` on the command line. Screens built (step 3a,
-  `/settings/import`): source and seal, years, report, run; step 3b: the
-  three mapping screens (bank accounts, booking accounts, issued invoices);
-  step 3c: the documents that fall out (grouped by reason, decided one by
-  one or as a group, original file beside the row). All screens of step 3
-  are built. **Step 4a built 2026-12-01:** the server fetches the export with
-  a token a person types in (`import_draft.fetch_export`, `fetch_status`,
-  `cancel_fetch`; [notes](spikes/0035-import-fetch-notes.md)), the import folder
-  is a volume of the deployment. **Step 4b built 2026-12-01:** the screen for
-  it in the source step; open: a real fetch and a real run on real data. **Company data built 2026-12-01:** the company page can take the company record of the
-  old system (from the chosen export or fetched with a token) as a proposal for "Meine Firma", looked at field by field and saved by the person
-  ([notes](spikes/0035-import-fetch-notes.md), "Company data"). Order: the screens after the first real run from the command line, so
-  that they follow what that run shows.
+Built ([notes](spikes/0024-invoices-notes.md),
+[screens](spikes/0025-web-invoices-notes.md)):
+- Organization profile with logo, contacts
+- Drafts with totals computed on the server, an editor that follows the
+  layout of the printed document, live PDF preview
+- Issuing: mandatory contents of § 11 UStG checked by the country module,
+  gapless numbers, a frozen snapshot, PDF/A-3 with embedded EN 16931 XML,
+  stored write-once
+- Cancellation documents; payments booked under cash basis with the invoice
+  linked; refunds in the period of the refund
+  ([ADR-0021](adr/0021-tax-period-of-corrections.md))
+- Reopening an issued invoice under a policy the organization chooses, with
+  every revision kept and a protocol per invoice
+  ([ADR-0019](adr/0019-reopening-issued-invoices.md),
+  [notes](spikes/0026-invoice-reopen-notes.md))
+- Advance and final invoices: the final invoice deducts what was received
+  per tax rate and settles its advance invoices
+  ([ADR-0023](adr/0023-advance-and-final-invoices.md)). For taxation by
+  received payments only
+- Sending by e-mail from the organization's own mail server, with a
+  delivery record
+- Open and overdue invoices on the overview
+
+Open:
+- An items catalogue
+- The VAT-ID check against the EU service (today the format only)
+- A change of the tax rate between advance and supply (refused today); the
+  cancellation document of a final invoice; the legal points of Q-52
+- Invoices in a foreign currency
+  ([ADR-0026](adr/0026-foreign-currency.md) covers incoming receipts only)
+
+Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
+agencies.
 
 ### R – Receipts
-- **Started 2026-11-26:** write-once file store (local disk, typed by
-  content), receipt records with lines, duplicate detection by hash, and
-  booking from a receipt so the journal entry points back to it; separate
-  scope for reading document contents
-  ([notes](spikes/0016-receipts-files-notes.md)). Open: extraction, intake
-  channels, access log for document reads, backup of files with the database
-- Intake: upload, drag and drop, phone camera (PWA),
-  IMAP mailbox, MCP
-- Structured e-invoices read without OCR (CII, UBL, ZUGFeRD/Factur-X,
-  XRechnung, ebInterface). **First slice built 2026-12-02**
+
+Built:
+- Inbox with upload and drag and drop, duplicate detection by file hash, a
+  review screen with the document beside the fields and the amounts
+  computed on the server, booking with a preview; the journal entry points
+  back to the receipt ([notes](spikes/0020-web-receipts-notes.md))
+- Structured e-invoices read without OCR: CII, UBL 2.1 and ebInterface 4.0
+  to 6.1, as XML or as the attachment of a PDF
   ([ADR-0029](adr/0029-structured-e-invoices-as-receipts.md),
-  [notes](spikes/0036-e-invoice-reader-notes.md)): a reader for CII, UBL 2.1
-  and ebInterface 4.0 to 6.1, as XML or as the attachment of a PDF;
-  `receipt.capture` proposes header, payment hints and one line per VAT
-  breakdown row and keeps the run (`extraction_run`); the review page says
-  where the values come from. Open: a readable view of a plain XML invoice,
-  a check of the buyer, suggestions for category and tax code, a real
-  e-invoice of a supplier
-- OCR and extraction through provider interfaces; one local and one cloud
-  profile; "no AI" mode. **Local profile built 2026-12-02**
+  [notes](spikes/0036-e-invoice-reader-notes.md))
+- Extraction by a local model through Ollama, turned on by a setting of the
+  installation and run as a job after the capture; a mark per field in
+  three levels with the reason in words
   ([ADR-0030](adr/0030-model-extraction-and-confidence-on-review.md),
-  [notes](spikes/0037-model-extraction-notes.md)): the Ollama extractor of
-  spike 0009 in its own package, turned on by a setting of the
-  installation, run by a job after the capture; the run and every proposed
-  field are kept. Open: a first run against a real model in the product,
-  OCR, a cloud provider, the choice per organization, a first run with
-  Ollama on another machine and in the Docker installation
-- Confidence per field, plausibility checks, duplicate detection, review
-  screen with the document beside the fields. **Marks per field built
-  2026-12-02** (same ADR): three levels with the reason in words, no
-  number. Open: calibration, a threshold that drives anything, the place of
-  a value on the document, duplicate detection by supplier and number
-- Supplier rules learned from corrections
-- Bank: EBICS statement retrieval; camt.053/CSV file import. **Server
-  side done 2026-11-28:** bank accounts, statement upload and import
-  (camt.053 and CSV), stored transactions, matching to invoices, receipts
-  and entries, booking without a document, suggestions by fixed rules
-  ([ADR-0020](adr/0020-bank-statements-and-matching.md),
-  [notes](spikes/0030-bank-notes.md)). **Screens done 2026-11-29:** bank
-  accounts, statement import with preview, transactions, matching
-  ([notes](spikes/0031-web-bank-notes.md)). **Done 2026-11-29:** payments to and
-  refunds from the tax office (kind `tax_office`, ADR-0020), a tax code for
-  purchases without input tax (§ 12 Abs 1 Z 1 lit a UStG). Open: a real
-  statement of the first user, EBICS
-- Matching suggestions between bank transactions, invoices and receipts
-- Not yet: watched folder, inbound mail address, card and PayPal connectors
+  [notes](spikes/0037-model-extraction-notes.md))
+- Receipts in a foreign currency without tax on the document, with stored
+  exchange rates ([ADR-0026](adr/0026-foreign-currency.md),
+  [notes](spikes/0034-foreign-currency-receipts-notes.md))
+
+Open:
+- OCR for scans; a cloud provider; the choice of the provider per
+  organization
+- A first run of the extraction through the server with a real model
+- Calibrated confidence, the place of a value on the document, duplicate
+  detection by supplier and number
+- Suggestions for category and tax code; supplier rules learned from
+  corrections
+- Intake by phone camera, IMAP mailbox and MCP upload
+- A readable view of a plain XML invoice; a real e-invoice of a supplier
+
+Not in this phase: watched folder, inbound mail address.
+
+### Bank
+
+Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
+[notes](spikes/0030-bank-notes.md), [screens](spikes/0031-web-bank-notes.md)):
+- Bank accounts; statement import from camt.053 and CSV with a preview
+- Matching of transactions to invoices, receipts and entries, with
+  suggestions by fixed rules; booking without a document
+- Payments to and refunds from the tax office
+- Several documents on one transaction, as a command
+  ([ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
+
+Open:
+- EBICS statement retrieval
+- A screen for settlements; one transaction for several invoices
+- A real statement of the first user
+
+Not in this phase: card and PayPal connectors.
 
 ### A – Accounting
-- Cash-basis posting from confirmed matches; categories from the Austrian
-  template; tax codes with resolver suggestions
-- Reverse charge on purchased foreign services
-- Asset register with straight-line depreciation and low-value assets
-  (decided in [ADR-0028](adr/0028-asset-register.md); slice 1 built
-  2026-12-02: capitalising a receipt line in the review, the register page
-  `/assets` with planned depreciation; slice 2 built 2026-12-02: depreciation
-  posted by year from the register, the close check, the planned
-  depreciation on the overview; slice 3 built 2026-12-02: selling and
-  scrapping with the disposal-year depreciation and the book value on 9210,
-  undo; slice 4 built 2026-12-02: assets taken over with the remaining
-  value at the carry-over date and the proposals of the import; open:
-  private withdrawal (Q-56); the register as PDF and CSV built 2026-12-02
-  (`asset.register_export`); asset positions of open imported years stay in
-  review with a hint, built 2026-12-02)
+
+Built:
+- The Austrian chart for cash-basis accounting (every category feeds one
+  E 1a line) and tax codes with their U 30 lines, among them reverse
+  charge, intra-community acquisition and non-deductible input tax
+  ([notes](spikes/0011-at-chart-tax-codes-notes.md))
+- Cash-basis posting: a paid expense or received income becomes a balanced
+  entry with its VAT lines and tax point
+- Reversal instead of edit; closing a fiscal year as a command
+- The asset register ([ADR-0028](adr/0028-asset-register.md)):
+  capitalising a receipt line, straight-line depreciation posted by year,
+  low-value assets, selling and scrapping, assets taken over from the old
+  system, the register as PDF and CSV
+
+Open:
 - Private share and partly deductible expenses
-- Reversal instead of edit; period closing and locks
-- Not yet: flat-rate schemes, goods-received book, declining-balance
-  depreciation, double-entry
+- Private withdrawal of an asset (waits for Q-56)
+- Screens for closing a year and for reversing an entry
+- The review of chart, tax codes and tax points by the tax advisor
+
+Not in this phase: flat-rate schemes, goods-received book,
+declining-balance depreciation, double-entry.
 
 ### M – Money
-- **Done 2026-11-29:** the overview as the first page: what waits, the VAT
-  position with the unsubmitted periods and their due dates, open and
-  overdue invoices, the year so far ([notes](spikes/0032-overview-notes.md)).
-  Open: the position counts imported years, which have no payments to the
-  tax office (comes with the carry-over); the gross method
-- Dashboard: profit so far, VAT position, open items, "what belongs to the
-  tax office"
-- UVA per period with drill-down, internal UVA record, due-date reminder,
-  XML export for FinanzOnline upload
-- E 1a figures as a report with drill-down
-- Monitors: Kleinunternehmer threshold, UVA frequency threshold,
-  cash-register thresholds, bookkeeping threshold
-- Recapitulative statement (ZM) figures as a list for manual entry in
-  FinanzOnline
-- Not yet: web-service submission, annual VAT return, ZM file and
-  submission, income tax estimate, cash-flow forecast
+
+Built:
+- The overview as the first page: what waits, the VAT position with the
+  unsubmitted periods and their due dates, open and overdue invoices, the
+  year so far ([notes](spikes/0032-overview-notes.md))
+- The VAT return (U 30) per month or quarter from the posted ledger, with
+  drill-down to entries and receipts and the XML file for FinanzOnline for
+  periods from 07/2026 ([notes](spikes/0014-uva-report-notes.md),
+  [screens](spikes/0021-web-vat-notes.md))
+- Stored filings: a prepared return is a snapshot, a submitted one locks
+  its period until a correction is started
+  ([notes](spikes/0015-filings-notes.md)); due dates per period, overdue
+  periods marked
+
+Open:
+- The E 1a figures as a report with drill-down
+- Monitors: Kleinunternehmer threshold, UVA frequency, cash-register and
+  bookkeeping thresholds
+- The recapitulative statement (ZM) as a list for manual entry
+- A reminder before a due date; the tax number on the organization
+- The test transmission in FinanzOnline
+
+Not in this phase: submission by web service, annual VAT return, ZM file,
+income tax estimate, cash-flow forecast.
 
 ### Agents
-- MCP server with the MVP tool surface, scopes, propose-and-confirm,
-  agent activity view, undo of agent sessions
-- Interop tested with Claude Code and with a local agent running on models
-  served by Ollama (which MCP-capable client that is, is settled in the
-  Phase 0 spike)
+
+Built ([notes](spikes/0022-mcp-on-real-sign-in-notes.md),
+[screens](spikes/0023-web-approvals-notes.md)):
+- The MCP endpoint and the OAuth server in the real server, on the human
+  sign-in, with stored, revocable grants and scopes per command
+- Propose and confirm: approvals with previews in the web app
+- Connected agents with their activity; sign-in and consent pages in
+  German and English
+
+Open:
+- A trial with Claude Code against the server with real sign-in, and with
+  a local agent on Ollama-served models
+- Undo of an agent session
+
+### Migration from sevdesk
+
+Built ([notes](spikes/0017-import-sevdesk-notes.md)):
+- A manifest that seals the export; a dry run with a report of reason codes
+- Closed years as booked: archived accounts, receipts with their original
+  files, entries reconstructed per payment; the years are closed and
+  excluded from filings
+  ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md))
+- Open years as ordinary years with mapped accounts
+  ([ADR-0022](adr/0022-open-years-from-another-system.md)): issued
+  invoices with their original PDF and their payments, cancellations of
+  unpaid invoices, advance invoices
+- Contacts; periods filed in the old system recorded as filed elsewhere
+- The carry-over into the first MARIE year
+  ([ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md)): opening
+  balances of bank accounts and the cash box, the VAT of the old time by
+  period, assets with their remaining value
+- The import in the web app ([ADR-0024](adr/0024-import-in-the-web-app.md)):
+  a draft on the server, source and years, the three mapping screens, the
+  documents that fall out decided one by one, the run as a background job;
+  the server can fetch the export with a token a person types in
+  ([notes](spikes/0035-import-fetch-notes.md))
+- The company record of the old system as a proposal for the company page
+
+Open:
+- The real run, and the comparison of its totals with the filed figures
+- A real fetch of the export
+- Partial and final invoices, cancellations of paid invoices, credits and
+  the opening entry of the old system
+- Settlements with part payments or fees; receipts in a foreign currency
+- The country of a contact
+- The correction of a period filed in the old system
 
 ### Mobile
-- PWA for everything, including receipt capture with the browser camera
-- Not yet: native apps
 
-### Migration
-- sevdesk import: contacts, invoices, offers, vouchers with files,
-  transactions, category mapping
+Open: the PWA, with receipt capture through the browser camera.
+
+Not in this phase: native apps.
 
 ### Tone
-- Microcopy pass in German; receipt inbox-zero state; streak for weeks with
-  nothing unbooked; period progress ring. No points, no leaderboards
+
+Open: a microcopy pass in German; the inbox-zero state of the receipt
+inbox; a streak for weeks with nothing unbooked; a progress ring per
+period. No points, no leaderboards.
 
 ### Exit criteria
+
+None is met yet.
+
 1. The first user's previous year, imported from sevdesk, reproduces the
    VAT returns and the E 1a figures actually filed (differences explained).
 2. He runs the current year in MARIE alone for at least one full VAT period
