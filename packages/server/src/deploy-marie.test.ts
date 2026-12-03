@@ -128,4 +128,47 @@ describe('deploy/marie file swap script', () => {
     expect(existsSync(join(root, oldDir))).toBe(false);
     expect(existsSync(join(root, newDir))).toBe(false);
   });
+
+  it('ship.sh rejects unsafe MARIE_TARGET_DIR injection payloads and ships valid targets safely', () => {
+    const shipScript = join(REPO_ROOT, 'deploy/proxmox/ship.sh');
+    const fakeDir = mkdtempSync(join(tmpdir(), 'marie-fake-ssh-'));
+    const remoteRoot = mkdtempSync(join(tmpdir(), 'marie-ship-target-'));
+    const logFile = join(fakeDir, 'ssh-calls');
+    tempDirs.push(fakeDir, remoteRoot);
+
+    const fakeSsh = join(fakeDir, 'ssh');
+    writeFileSync(
+      fakeSsh,
+      `#!/usr/bin/env bash
+set -euo pipefail
+host="$1"
+script="$2"
+printf '%s\\n' "$host" >> "${logFile}"
+exec sh -c "$script"
+`,
+    );
+    chmodSync(fakeSsh, 0o755);
+
+    const targetDir = join(remoteRoot, 'opt-marie');
+    // Injection attempt must fail before invoking ssh at all
+    let rejected = false;
+    try {
+      execFileSync('bash', [shipScript, 'root@vm', 'HEAD'], {
+        env: { ...process.env, MARIE_TARGET_DIR: "/tmp/evil';id;'", MARIE_SSH: fakeSsh },
+        stdio: 'pipe',
+      });
+    } catch {
+      rejected = true;
+    }
+    expect(rejected).toBe(true);
+    expect(existsSync(logFile)).toBe(false);
+
+    // Valid absolute path ships git archive cleanly
+    const out = execFileSync('bash', [shipScript, 'root@vm', 'HEAD'], {
+      env: { ...process.env, MARIE_TARGET_DIR: targetDir, MARIE_SSH: fakeSsh },
+      encoding: 'utf8',
+    });
+    expect(out).toContain('Source is in place.');
+    expect(existsSync(join(targetDir, 'current', 'deploy', 'compose.yaml'))).toBe(true);
+  });
 });

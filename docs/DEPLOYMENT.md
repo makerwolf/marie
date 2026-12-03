@@ -27,14 +27,20 @@ An installation is separate from the development setup
 (`docker-compose.dev.yml`, port 54329, `pnpm server` on 3940). Both can run
 on one machine.
 
-## The configuration file and the secret key
+## The configuration file and the secret keys
 
 `deploy/setup.sh` writes `deploy/.env` (on a VM: `/opt/marie/marie.env`) with
-random passwords and `MARIE_SECRET_KEY`.
+random passwords, `MARIE_SECRET_KEY`, and `MARIE_BACKUP_KEY`.
 
 **The backups do not contain this file.** Copy it to a password manager right
-after the setup. Without the key, the stored authenticator secrets, signing
-keys and the other encrypted values cannot be read after a restore.
+after the setup. Without `MARIE_BACKUP_KEY` encrypted backups (`.tar.enc`)
+cannot be decrypted, and without `MARIE_SECRET_KEY` the stored authenticator
+secrets, signing keys, and other encrypted database values cannot be read
+after a restore. `MARIE_BACKUP_KEY` is only used by `deploy/marie backup` /
+`restore` and is not exposed to the running `marie` container. To rotate
+`MARIE_BACKUP_KEY`, place the previous key in `MARIE_BACKUP_KEY_PREVIOUS` until
+old backups age out. `deploy/marie backup --unencrypted` writes a plain `.tar`
+for local debugging when explicitly requested.
 
 ## macOS (Apple silicon)
 

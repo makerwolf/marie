@@ -16,8 +16,8 @@ deploy/marie <command>
   status              state of the services
   logs [service]      follow the logs
   setup-token         the one-time token of the first-run setup
-  backup [directory]  database and files into one archive
-  restore <archive>   replace database and files with a backup (--yes: do not ask)
+  backup [dir] [--unencrypted]  database and files into an encrypted archive
+  restore <archive> [--yes]     replace database and files with a backup
   reset-user <email>  new password, authenticator key and recovery codes
 USAGE
 }
@@ -69,9 +69,21 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 backup() {
-  target="${1:-$(setting MARIE_BACKUP_DIR)}"
+  target= unencrypted=
+  for argument in "$@"; do
+    case "$argument" in
+      --unencrypted) unencrypted=1 ;;
+      -*) die "Usage: deploy/marie backup [directory] [--unencrypted]" ;;
+      *) target="$argument" ;;
+    esac
+  done
+  target="${target:-$(setting MARIE_BACKUP_DIR)}"
   target="${target:-$here/../backups}"
   has_image || die "No MARIE image yet. Run deploy/marie up first."
+  backup_key="${MARIE_BACKUP_KEY:-$(setting MARIE_BACKUP_KEY)}"
+  if [ -z "$unencrypted" ]; then
+    [ -n "$backup_key" ] || die "MARIE_BACKUP_KEY is not set in $env_file. Generate one (openssl rand -base64 32) or pass --unencrypted."
+  fi
   umask 077
   mkdir -p "$target"
   target="$(cd "$target" && pwd)"
@@ -91,9 +103,20 @@ backup() {
   [ -s "$work/files.tar" ] || die "The file archive is empty."
   tar -tf "$work/files.tar" | grep -q . || die "The file archive cannot be read back or is empty."
   (cd "$work" && sha database.dump files.tar > SHA256SUMS)
-  archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar"
-  tar -C "$work" -cf "$archive.partial" database.dump files.tar SHA256SUMS
-  mv "$archive.partial" "$archive"
+  if [ -n "$unencrypted" ]; then
+    archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar"
+    tar -C "$work" -cf "$archive.partial" database.dump files.tar SHA256SUMS
+    mv "$archive.partial" "$archive"
+  else
+    archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar.enc"
+    tar -C "$work" -cf - database.dump files.tar SHA256SUMS | \
+      MARIE_BACKUP_KEY="$backup_key" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie \
+        packages/server/dist/backup-crypto.js encrypt > "$archive.partial"
+    MARIE_BACKUP_KEY="$backup_key" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie \
+      packages/server/dist/backup-crypto.js decrypt < "$archive.partial" | tar -tf - >/dev/null \
+      || die "The encrypted backup archive could not be verified."
+    mv "$archive.partial" "$archive"
+  fi
   rm -rf "$work"; work=
   echo "$archive"
 }
@@ -106,7 +129,19 @@ restore() {
   [ -n "$archive" ] && [ -f "$archive" ] || die "Usage: deploy/marie restore <archive> [--yes]"
   umask 077
   work="$(mktemp -d "${TMPDIR:-/tmp}/marie-restore-XXXXXX")"
-  tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
+  magic="$(LC_ALL=C head -c 8 "$archive" 2>/dev/null || true)"
+  if [ "$magic" = "MARIEBK1" ] || case "$archive" in *.enc) true ;; *) false ;; esac; then
+    has_image || build
+    backup_key="${MARIE_BACKUP_KEY:-$(setting MARIE_BACKUP_KEY)}"
+    backup_prev="${MARIE_BACKUP_KEY_PREVIOUS:-$(setting MARIE_BACKUP_KEY_PREVIOUS)}"
+    [ -n "$backup_key" ] || [ -n "$backup_prev" ] || die "MARIE_BACKUP_KEY is not set; required to decrypt $archive."
+    MARIE_BACKUP_KEY="$backup_key" MARIE_BACKUP_KEY_PREVIOUS="$backup_prev" \
+      compose run --rm --no-deps -T -e MARIE_BACKUP_KEY -e MARIE_BACKUP_KEY_PREVIOUS --entrypoint node marie \
+        packages/server/dist/backup-crypto.js decrypt < "$archive" \
+      | tar -C "$work" -xf - database.dump files.tar SHA256SUMS
+  else
+    tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
+  fi
   (cd "$work" && sha -c SHA256SUMS >/dev/null) || die "The archive is damaged (checksum mismatch). Nothing was changed."
   tar -tf "$work/files.tar" | awk '/^\// || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' \
     || die "The file archive cannot be read or contains unsafe paths. Nothing was changed."
@@ -261,7 +296,7 @@ case "$command" in
   setup-token)
     compose logs --no-log-prefix marie | awk '/Setup token/ { getline; token=$1 } END { if (token == "") exit 1; print token }' \
       || die "No setup token in the log: the first user probably exists already." ;;
-  backup) backup "${1:-}" ;;
+  backup) backup "$@" ;;
   restore) restore "$@" ;;
   reset-user)
     [ $# -eq 1 ] || die "Usage: deploy/marie reset-user <email>"

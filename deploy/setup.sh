@@ -36,8 +36,9 @@ command -v openssl >/dev/null || { echo "openssl is required." >&2; exit 1; }
 umask 077
 {
   echo "# Created by deploy/setup.sh. Contains secrets: never commit it."
-  echo "# MARIE_SECRET_KEY is NOT part of the backups. Keep a copy of this file somewhere else (password manager)."
+  echo "# MARIE_SECRET_KEY and MARIE_BACKUP_KEY are NOT part of the backups. Keep a copy of this file somewhere else (password manager)."
   echo "MARIE_SECRET_KEY=$(openssl rand -base64 32)"
+  echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)"
   echo "MARIE_DB_ADMIN_PASSWORD=$(openssl rand -hex 24)"
   echo "MARIE_DB_OWNER_PASSWORD=$(openssl rand -hex 24)"
   echo "MARIE_DB_APP_PASSWORD=$(openssl rand -hex 24)"

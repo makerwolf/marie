@@ -45,6 +45,7 @@ in_app 'mkdir -p /data/files/smoke && echo before > /data/files/smoke/marker && 
 step "backup"
 archive="$("$here/marie" backup "$tmp/backups")"
 [ -f "$archive" ] || fail "no archive"
+case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.tar.enc), got $archive" ;; esac
 
 step "the nightly backup of the VM"
 nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup"
@@ -53,6 +54,7 @@ nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly back
 step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
+if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive" --yes >/dev/null 2>&1; then fail "wrong backup key accepted"; fi
 "$here/marie" restore "$archive" --yes >/dev/null
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "database not restored"
 [ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "file not restored"

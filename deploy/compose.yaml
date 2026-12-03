@@ -6,10 +6,27 @@ name: marie-app
 x-image: &image
   image: ${MARIE_IMAGE:-marie:local}
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:18.7
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     environment:
       POSTGRES_USER: marie_admin
       POSTGRES_PASSWORD: ${MARIE_DB_ADMIN_PASSWORD:?run deploy/setup.sh first}
@@ -30,6 +47,11 @@ services:
   # Runs on every start and applies new migrations; the only long-lived service never sees the owner role.
   migrate:
     <<: *image
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -46,6 +68,11 @@ services:
   marie:
     <<: *image
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       MARIE_DATABASE_URL: postgres://marie_app:${MARIE_DB_APP_PASSWORD}@postgres:5432/marie
       MARIE_SECRET_KEY: ${MARIE_SECRET_KEY:?run deploy/setup.sh first}
@@ -80,6 +107,13 @@ services:
     profiles: ["https"]
     image: caddy:2.11
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     environment:
       MARIE_DOMAIN: ${MARIE_DOMAIN:-localhost}
     ports:
