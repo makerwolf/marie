@@ -58,6 +58,7 @@ describe('command catalog', () => {
     expect(first.version).toMatch(/^[0-9a-f]{16}$/u);
     const names = first.commands.map((command) => command.name);
     expect(names).toEqual([...names].sort());
+    expect(names).not.toContain('receipt.store_extraction');
     const capture = first.commands.find((command) => command.name === 'receipt.capture');
     expect(capture).toMatchObject({ scope: 'receipts:write', risk: 'draft', inverse: 'receipt.reject' });
     expect(capture?.input).toMatchObject({ type: 'object', required: expect.arrayContaining(['fileName', 'contentBase64']) });

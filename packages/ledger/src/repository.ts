@@ -241,7 +241,8 @@ export type LedgerErrorCode =
   | 'asset_not_taken_over'
   | 'candidate_not_found'
   | 'candidate_taken_over'
-  | 'candidate_dismissed';
+  | 'candidate_dismissed'
+  | 'outside_knowledge';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

@@ -181,6 +181,25 @@ export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
   return { lines: result, problems, summary };
 }
 
+function viennaTimestamp(createdAt: Date): { readonly month: string; readonly date: string; readonly time: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Vienna',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(createdAt)
+      .map((part) => [part.type, part.value]),
+  );
+  const date = `${parts['year']}-${parts['month']}-${parts['day']}`;
+  return { month: date.slice(0, 7), date, time: `${parts['hour']}:${parts['minute']}:${parts['second']}` };
+}
+
 export function exportU30(input: ExportFormInput): FormExport {
   if (input.formKey !== U30_FORM_KEY || input.formVersion !== '2026') {
     throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
@@ -198,9 +217,16 @@ export function exportU30(input: ExportFormInput): FormExport {
   for (const { lineKey, amount } of input.lines) {
     if (isKz(lineKey)) lines[lineKey] = (lines[lineKey] ?? 0) + amount;
   }
-  const ret: U30Return = { period: input.period, taxNumber, lines };
-  const now = input.createdAt.toISOString();
-  const problems = checkU30(ret, { now: now.slice(0, 7) });
+  if (lines['000'] === undefined) lines['000'] = 0;
+  const exemptSection = input.parameters['exemptSection'];
+  const ret: U30Return = {
+    period: input.period,
+    taxNumber,
+    lines,
+    ...(exemptSection !== undefined && exemptSection !== '' && { exemptSection }),
+  };
+  const vienna = viennaTimestamp(input.createdAt);
+  const problems = checkU30(ret, { now: vienna.month });
   if (problems.some((p) => p.rule === 'xsd:FASTNR')) {
     throw new FormError('invalid_parameters', 'taxNumber must be nine digits between 010000010 and 989999999.');
   }
@@ -209,7 +235,7 @@ export function exportU30(input: ExportFormInput): FormExport {
   }
   let content: string;
   try {
-    content = writeU30(ret, { createdAt: { date: now.slice(0, 10), time: now.slice(11, 19) } });
+    content = writeU30(ret, { createdAt: { date: vienna.date, time: vienna.time } });
   } catch (error) {
     if (error instanceof UvaValidationError) throw new FormError('checks_failed', error.message);
     throw error;

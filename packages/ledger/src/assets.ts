@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto';
 import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import type { AssetClassRule, AssetRules, HalfYearRule } from '@marie/country-api';
+import { OutsideKnowledgeError, type AssetClassRule, type AssetRules, type HalfYearRule } from '@marie/country-api';
 import { z } from 'zod';
 import { LEDGER_STORE, LedgerError, type Account } from './repository.js';
 import { ensureSystemAccount, ensureTemplateCategory } from './system-account.js';
@@ -439,14 +439,30 @@ export function assetPlan(
 // ---------------------------------------------------------------------------------------------------------------------
 // Rules of the country, and the check of an asset choice
 
-/** The asset rules of the organization's country; `assets_not_supported` where the module has none. */
-export async function assetRulesOf(context: HandlerContext, countries: CountryRegistry): Promise<AssetRules> {
+/** The asset rules of the organization's country on `on`; `assets_not_supported` where none, `outside_knowledge` outside the module's range. */
+export async function assetRulesOf(context: HandlerContext, countries: CountryRegistry, on: string): Promise<AssetRules> {
   const organization = await organizationOf(context);
-  const rules = countries.get(organization.country).assets;
-  if (rules === undefined) {
+  const assets = countries.get(organization.country).assets;
+  if (assets === undefined) {
     throw new LedgerError('assets_not_supported', `The country module of ${organization.country} has no asset rules: purchases cannot be capitalised.`);
   }
-  return rules;
+  try {
+    return assets.rules(on);
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new LedgerError('outside_knowledge', error.message);
+    throw error;
+  }
+}
+
+/** Asset rules clamped to the module's knowledge range, for read-only multi-year register views. */
+async function assetRulesForDisplay(context: HandlerContext, countries: CountryRegistry, on: string): Promise<AssetRules> {
+  const organization = await organizationOf(context);
+  const module = countries.get(organization.country);
+  if (module.assets === undefined) {
+    throw new LedgerError('assets_not_supported', `The country module of ${organization.country} has no asset rules: purchases cannot be capitalised.`);
+  }
+  const clamped = on < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : on > module.meta.knowledgeUntil ? module.meta.knowledgeUntil : on;
+  return module.assets.rules(clamped);
 }
 
 /** Refuses an asset choice the rules do not allow: unknown class, a life below the minimum of the class, a malformed date. */
@@ -512,8 +528,11 @@ export async function unpostedDepreciation(
   on: string,
 ): Promise<{ readonly amount: number; readonly assets: number; readonly notYetInProfit: number }> {
   const organization = await organizationOf(context);
-  const rules = countries.get(organization.country).assets;
-  if (rules === undefined) return { amount: 0, assets: 0, notYetInProfit: 0 };
+  const module = countries.get(organization.country);
+  if (module.assets === undefined) return { amount: 0, assets: 0, notYetInProfit: 0 };
+  const active = await context.tx.get(ASSET_STORE).list({ states: ['active'] });
+  if (active.length === 0) return { amount: 0, assets: 0, notYetInProfit: 0 };
+  const rules = await assetRulesForDisplay(context, countries, on);
   const due = await depreciationDue(context, rules, year);
   const open = due.filter((entry) => entry.posted === null);
   const counted = due.reduce((sum, entry) => sum + (entry.posted !== null && entry.posted.entryDate <= on ? entry.posted.amount : 0), 0);
@@ -867,10 +886,10 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       handler: async ({ year }, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
         await ledger.lockLedger();
-        const rules = await assetRulesOf(context, countries);
         await checkYearPostable(context, year);
-        const due = await depreciationDue(context, rules, year);
         const entryDate = `${year}-12-31`;
+        const rules = await assetRulesOf(context, countries, entryDate);
+        const due = await depreciationDue(context, rules, year);
         const entries: z.output<typeof postedEntry>[] = [];
         const open = due.filter((item) => item.posted === null);
         const organization = await organizationOf(context);
@@ -899,8 +918,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       },
       // Read-only: what a run would post now. Throws what the run would refuse.
       preview: async ({ year }, context) => {
-        const rules = await assetRulesOf(context, countries);
         await checkYearPostable(context, year);
+        const rules = await assetRulesOf(context, countries, `${year}-12-31`);
         const due = await depreciationDue(context, rules, year);
         const open = due.filter((item) => item.posted === null);
         if (open.length > 0) await depreciationAccount(context, rules);
@@ -939,7 +958,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         /** The depreciation of the disposal year posted by this disposal (0: none). */
         depreciation: z.int(),
         depreciationEntryId: id.nullable(),
-        /** The book value expensed on line 9210 (0: none). */
+        /** The remaining book value expensed on disposal (0: none). */
         bookValue: z.int(),
         bookValueEntryId: id.nullable(),
       }),
@@ -949,7 +968,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       handler: async (input, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
         await ledger.lockLedger();
-        const rules = await assetRulesOf(context, countries);
+        const rules = await assetRulesOf(context, countries, input.date);
         const proceeds = input.proceeds ?? 0;
         const plan = await planDisposal(context, rules, { id: input.id, date: input.date, kind: input.kind, proceeds });
         const organization = await organizationOf(context);
@@ -1003,7 +1022,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       },
       // Read-only: what a disposal would post now. Throws what it would refuse.
       preview: async (input, context) => {
-        const rules = await assetRulesOf(context, countries);
+        const rules = await assetRulesOf(context, countries, input.date);
         const plan = await planDisposal(context, rules, { id: input.id, date: input.date, kind: input.kind, proceeds: input.proceeds ?? 0 });
         if (plan.depreciation > 0) await depreciationAccount(context, rules);
         return {
@@ -1035,7 +1054,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
-        const rules = await assetRulesOf(context, countries);
+        const rules = await assetRulesOf(context, countries, input.date);
         const plan = await planDisposal(context, rules, {
           id: input.id,
           date: input.date,
@@ -1138,7 +1157,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         'The remaining life is, unless `remainingLifeYears` (multiple of 0.5) is given, the number of years (full or half) that the plan of the original cost (cost, in service date, useful life) still has from the carry-over year on. ' +
         '`asset.list` and `asset.get` show the remaining value as filed beside the one MARIE\'s own plan of the cost gives at that date. Posting depreciation, disposal, closing a year and the overview treat it like any asset. ' +
         'Refused: carry_over_date_missing, take_over_date_invalid (acquisition or in-service date not before the carry-over date), remaining_value_invalid (above the cost or negative), ' +
-        'unknown_asset_class, asset_life_too_short (the minimum of the class, a car 8 years), remaining_life_missing (value above 0, nothing left of the own plan and no remainingLifeYears), ' +
+        'unknown_asset_class, asset_life_too_short (below the minimum of the class), remaining_life_missing (value above 0, nothing left of the own plan and no remainingLifeYears), ' +
         'period_closed (the year of the carry-over date), candidate_not_found / candidate_taken_over / candidate_dismissed (candidateKey), not_found (supplier contact). ' +
         'Undo with asset.remove_taken_over. The preview shows the plan and the entry.',
       input: takeOverInput,
@@ -1159,7 +1178,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       handler: async (input, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
         await ledger.lockLedger();
-        const rules = await assetRulesOf(context, countries);
+        const carryOverDate = (await carryOverDateOf(context)) ?? context.now.toISOString().slice(0, 10);
+        const rules = await assetRulesOf(context, countries, carryOverDate);
         const planned = await planTakeOver(context, rules, input);
         const assetId = crypto.randomUUID();
         let entryId: string | null = null;
@@ -1212,7 +1232,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       },
       // Read-only: the plan and the entry a taking over would make. Throws what it would refuse.
       preview: async (input, context) => {
-        const rules = await assetRulesOf(context, countries);
+        const carryOverDate = (await carryOverDateOf(context)) ?? context.now.toISOString().slice(0, 10);
+        const rules = await assetRulesOf(context, countries, carryOverDate);
         const planned = await planTakeOver(context, rules, input);
         return {
           designation: input.designation,
@@ -1290,9 +1311,10 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       scope: 'ledger:read',
       risk: 'read',
       handler: async (_input, context) => {
-        await assetRulesOf(context, countries);
+        const carryOverDate = await carryOverDateOf(context);
+        await assetRulesOf(context, countries, carryOverDate ?? context.now.toISOString().slice(0, 10));
         const repository = context.tx.get(ASSET_STORE);
-        const [rows, taken, dismissed, carryOverDate] = await Promise.all([repository.candidates(), takenOverKeys(context), repository.dismissedCandidates(), carryOverDateOf(context)]);
+        const [rows, taken, dismissed] = await Promise.all([repository.candidates(), takenOverKeys(context), repository.dismissedCandidates()]);
         return { carryOverDate, candidates: rows.map((row) => ({ ...row, ...candidateStatus(row.key, taken, dismissed) })) };
       },
     }),
@@ -1344,7 +1366,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         'The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; ' +
         'up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. ' +
         'The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules.',
-      input: z.object({}),
+      input: z.object({ on: isoDate.optional() }),
       output: z.object({
         lowValueLimit: z.int(),
         lowValueCitation: z.string(),
@@ -1354,8 +1376,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       }),
       scope: 'ledger:read',
       risk: 'read',
-      handler: async (_input, context) => {
-        const rules = await assetRulesOf(context, countries);
+      handler: async (input, context) => {
+        const rules = await assetRulesOf(context, countries, input.on ?? context.now.toISOString().slice(0, 10));
         return {
           lowValueLimit: rules.lowValueLimit,
           lowValueCitation: rules.lowValueSource.citation,
@@ -1389,7 +1411,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       }),
       scope: 'ledger:read',
       risk: 'read',
-      handler: async (input, context) => registerOf(context, await assetRulesOf(context, countries), input),
+      handler: async (input, context) => registerOf(context, await assetRulesForDisplay(context, countries, `${input.year}-12-31`), input),
     }),
   );
 
@@ -1414,10 +1436,12 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
-        const rules = await assetRulesOf(context, countries);
+        const rules = await assetRulesForDisplay(context, countries, `${input.year}-12-31`);
         if (input.format === 'pdf' && options.registerPdf === undefined) throw new LedgerError('pdf_not_available', 'This server cannot draw the register as a PDF.');
         const data = await registerOf(context, rules, { year: input.year, includeDrafts: false, includeVoid: false });
-        const language = input.locale === 'de' ? 'de-AT' : 'en';
+        const organization = await organizationOf(context);
+        const locales = countries.get(organization.country).meta.locales;
+        const language = locales.find((locale) => locale === input.locale || locale.startsWith(`${input.locale}-`)) ?? locales[0] ?? input.locale;
         const className = (key: string): string => {
           const found = rules.classes.find((candidate) => candidate.key === key);
           return found?.labels[language] ?? found?.labels['en'] ?? key;
@@ -1426,7 +1450,6 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         if (input.format === 'csv') {
           bytes = new TextEncoder().encode(registerCsv(data, { locale: input.locale, className }));
         } else {
-          const organization = await organizationOf(context);
           const document = registerPdfDocument(data, { locale: input.locale, className, organizationName: organization.name ?? '', createdAt: context.now });
           try {
             bytes = await (options.registerPdf as RegisterPdfRenderer).render(document);
@@ -1454,7 +1477,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       scope: 'ledger:read',
       risk: 'read',
       handler: async ({ id: assetId }, context) => {
-        const rules = await assetRulesOf(context, countries);
+        const rules = await assetRulesForDisplay(context, countries, context.now.toISOString().slice(0, 10));
         const asset = await context.tx.get(ASSET_STORE).get(assetId);
         if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
         const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();

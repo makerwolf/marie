@@ -166,4 +166,57 @@ describe('conformance of chart templates and tax-code lines', () => {
       'expected rate null for XX:vat.std, got 1000',
     ]);
   });
+
+  it('checks dated AssetRules bounds and chart template category integrity', async () => {
+    const base = moduleWith({
+      accounts: [
+        account('XX:low'),
+        account('XX:dep'),
+        account('XX:disp'),
+        account('XX:proc'),
+      ],
+    });
+    const assetRules = {
+      lowValueLimit: 100_000,
+      lowValueSource: source,
+      lowValueCategoryKey: 'XX:low',
+      depreciationCategoryKey: 'XX:dep',
+      bookValueDisposedCategoryKey: 'XX:disp',
+      saleProceedsCategoryKey: 'XX:proc',
+      classes: [{ key: 'XX:other', labels: { en: 'Other' }, proposedLifeYears: 5 }],
+      halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, source },
+      suggestCapitalise: () => ({ suggestion: 'choice' as const, limit: 100_000, basis: 'net' as const }),
+    };
+    const good: CountryModule = {
+      ...base,
+      assets: {
+        rules: (on) => {
+          if (on < '2026-01-01' || on > '2026-12-31') {
+            throw Object.assign(new Error('outside'), { name: 'OutsideKnowledgeError' });
+          }
+          return assetRules;
+        },
+      },
+    };
+    // Real OutsideKnowledgeError required, not plain Error
+    expect(problems(good)).toContainEqual(expect.stringContaining('OutsideKnowledgeError'));
+
+    const { OutsideKnowledgeError } = await import('./index.js');
+    const valid: CountryModule = {
+      ...base,
+      assets: {
+        rules: (on) => {
+          if (on < '2026-01-01' || on > '2026-12-31') throw new OutsideKnowledgeError('XX', on, '2026-01-01', '2026-12-31');
+          return assetRules;
+        },
+      },
+    };
+    expect(problems(valid)).toEqual([]);
+
+    const missingCategory: CountryModule = {
+      ...valid,
+      chart: { template: () => [account('XX:low')], systemAccounts: () => ({}) as never },
+    };
+    expect(problems(missingCategory)).toContainEqual(expect.stringContaining('missing from chart template'));
+  });
 });

@@ -418,8 +418,67 @@ describe('audit log', () => {
     expect(findBrokenLink(tampered)).toBe(1);
   });
 
+  it('enforces channel, actor, and HUMAN_ONLY_SCOPES restrictions in listFor and execute', async () => {
+    const { registry, executor, pending } = setup();
+    registry.register(
+      defineCommand({
+        name: 'jobs.store',
+        description: 'Job only',
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        scope: 'notes:write',
+        risk: 'draft',
+        inverse: 'notes.reverse',
+        channels: ['job'],
+        handler: () => ({ ok: true }),
+      }),
+    );
+    registry.register(
+      defineCommand({
+        name: 'admin.manage_agents',
+        description: 'Human only scope',
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        scope: 'agents:write',
+        risk: 'irreversible',
+        handler: () => ({ ok: true }),
+      }),
+    );
+    const scopes = new Set(['notes:read', 'notes:write', 'agents:write']);
+    expect(registry.listFor(scopes, { channel: 'ui', actorType: 'user' }).map((c) => c.name)).not.toContain('jobs.store');
+    expect(registry.listFor(scopes, { channel: 'job', actorType: 'user' }).map((c) => c.name)).toContain('jobs.store');
+    expect(registry.listFor(scopes, { channel: 'mcp', actorType: 'agent' }).map((c) => c.name)).not.toContain('admin.manage_agents');
+
+    const actorWithScopes: Actor = { type: 'user', id: 'u1', scopes };
+    const agentWithHumanScope: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes };
+    expect(await executor.execute('jobs.store', {}, { actor: actorWithScopes, channel: 'api', organizationId: ORG, now: NOW })).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(await executor.execute('jobs.store', {}, { actor: actorWithScopes, channel: 'job', organizationId: ORG, now: NOW })).toMatchObject({ status: 'executed', output: { ok: true } });
+    expect(await executor.execute('admin.manage_agents', {}, { actor: agentWithHumanScope, channel: 'mcp', organizationId: ORG, now: NOW })).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(pending.list(ORG)).toHaveLength(0);
+  });
+
   it('serialises objects independently of key order', () => {
     expect(canonicalJson({ b: 1, a: [2, { d: 3, c: 4 }] })).toBe(canonicalJson({ a: [2, { c: 4, d: 3 }], b: 1 }));
+  });
+
+  it('serialises Date and custom toJSON values identically to JSON.stringify', () => {
+    const timestamp = new Date('2026-12-03T10:15:30.000Z');
+    const custom = { toJSON: () => ({ z: 2, a: timestamp }) };
+    expect(canonicalJson({ when: timestamp, custom })).toBe(canonicalJson(JSON.parse(JSON.stringify({ when: timestamp, custom }))));
+
+    const { audit } = setup();
+    const event = audit.append({
+      organizationId: ORG,
+      actorType: user.type,
+      actorId: user.id,
+      channel: 'api',
+      command: 'notes.post',
+      input: { when: timestamp },
+      output: { ok: true },
+      occurredAt: timestamp.toISOString(),
+    });
+    const reloaded = JSON.parse(JSON.stringify(event)) as typeof event;
+    expect(findBrokenLink([reloaded])).toBeNull();
   });
 });
 

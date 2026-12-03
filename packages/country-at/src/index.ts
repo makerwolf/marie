@@ -1067,7 +1067,12 @@ export const austria: CountryModule = {
     resolve: resolveTax,
   },
 
-  assets: assetRules,
+  assets: {
+    rules(on) {
+      assertKnown(on);
+      return assetRules;
+    },
+  },
 
   invoiceRules,
 

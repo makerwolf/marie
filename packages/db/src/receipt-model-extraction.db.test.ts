@@ -160,7 +160,7 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
   it('is refused from any channel but the job', async () => {
     const receipt = (await capture('main', 'six'))['receipt'];
     const text = await refusal('main', 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, ...run, result: { status: 'read', prediction } });
-    expect(text).toContain('job_only');
+    expect(text).toContain('forbidden');
   });
 
   it('refuses receipt.extract while a job works, for a receipt that is not in the inbox, and for one with a structured run', async () => {

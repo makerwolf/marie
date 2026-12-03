@@ -687,8 +687,11 @@ export interface CountryModule {
     systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>>;
   };
 
-  /** The asset register rules; absent in a module that does not support capitalising (ADR-0028). */
-  readonly assets?: AssetRules;
+  /** The asset register rules on a given date; absent in a module that does not support capitalising (ADR-0028). */
+  readonly assets?: {
+    /** Asset rules valid on the given date. Throws `OutsideKnowledgeError` outside the knowledge range. */
+    rules(on: IsoDate): AssetRules;
+  };
 
   readonly retention: {
     /** The last day on which the record must still be kept. */
@@ -865,15 +868,49 @@ export function isIsoDate(value: string): value is IsoDate {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function shiftIsoDay(iso: IsoDate, days: number): IsoDate {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 function checkAssets(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
-  const rules = module.assets;
-  if (rules === undefined) return;
+  const assets = module.assets;
+  if (assets === undefined) return;
+  const { knowledgeFrom, knowledgeUntil } = module.meta;
+  if (!isIsoDate(knowledgeFrom) || !isIsoDate(knowledgeUntil)) return;
+
+  let rules: AssetRules;
+  try {
+    rules = assets.rules(knowledgeFrom);
+    assets.rules(knowledgeUntil);
+  } catch (error) {
+    fail('assets', `assets.rules failed inside the knowledge range: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+
+  for (const out of [shiftIsoDay(knowledgeFrom, -1), shiftIsoDay(knowledgeUntil, 1)]) {
+    let threwOutside = false;
+    try {
+      assets.rules(out);
+    } catch (error) {
+      threwOutside = error instanceof OutsideKnowledgeError;
+    }
+    if (!threwOutside) fail('assets', `assets.rules(${out}) must throw OutsideKnowledgeError outside the knowledge range`);
+  }
+
   if (!Number.isInteger(rules.lowValueLimit) || rules.lowValueLimit < 0) fail('assets', 'the low-value limit must be a non-negative integer');
   if (!rules.lowValueSource.citation || !rules.lowValueSource.url) fail('assets', 'the low-value limit has no source');
   if (!rules.lowValueCategoryKey.startsWith(prefix)) fail('assets', `low-value category key "${rules.lowValueCategoryKey}" lacks the "${prefix}" prefix`);
   if (!rules.depreciationCategoryKey.startsWith(prefix)) fail('assets', `depreciation category key "${rules.depreciationCategoryKey}" lacks the "${prefix}" prefix`);
   if (!rules.bookValueDisposedCategoryKey.startsWith(prefix)) fail('assets', `book value category key "${rules.bookValueDisposedCategoryKey}" lacks the "${prefix}" prefix`);
   if (!rules.saleProceedsCategoryKey.startsWith(prefix)) fail('assets', `sale proceeds category key "${rules.saleProceedsCategoryKey}" lacks the "${prefix}" prefix`);
+
+  for (const scheme of module.taxProfile.schemes()) {
+    const keys = new Set(module.chart.template(scheme.key, knowledgeFrom).map((account) => account.key));
+    for (const requiredKey of [rules.lowValueCategoryKey, rules.depreciationCategoryKey, rules.bookValueDisposedCategoryKey, rules.saleProceedsCategoryKey]) {
+      if (!keys.has(requiredKey)) fail('assets', `asset category "${requiredKey}" is missing from chart template "${scheme.key}"`);
+    }
+  }
   const { fullYearUpToMonth: month, fullYearUpToDay: day } = rules.halfYear;
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) fail('assets', 'the half-year rule names no valid day');
   if (rules.classes.length === 0) fail('assets', 'the module has no asset classes');

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ba4bf73919c1612e";
+export const GENERATED_COMMANDS_VERSION = "befe1f6d32811510";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -130,7 +130,9 @@ export interface CommandTypes {
   };
   /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
   "asset.classes": {
-    input: Record<string, unknown>;
+    input: {
+      on?: string;
+    };
     output: {
       lowValueLimit: number;
       lowValueCitation: string;
@@ -345,7 +347,7 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Take over an asset of the old system into the register (ADR-0027 section 4, ADR-0028 slice 4) with its remaining value on the carry-over date, as filed. Posts one opening entry dated on the carry-over date (source type opening, source id the asset): debit `fixed_assets`, credit `opening_balance`, no tax code: it is no expense and changes no profit. A remaining value of 0 posts nothing: the asset is listed as active (fully depreciated, still used). Nothing is depreciated before the year of the carry-over; from it on the remaining value is spread straight-line over the remaining life, by the half-year rule of the country, in cents, the last year takes the rest. The remaining life is, unless `remainingLifeYears` (multiple of 0.5) is given, the number of years (full or half) that the plan of the original cost (cost, in service date, useful life) still has from the carry-over year on. `asset.list` and `asset.get` show the remaining value as filed beside the one MARIE's own plan of the cost gives at that date. Posting depreciation, disposal, closing a year and the overview treat it like any asset. Refused: carry_over_date_missing, take_over_date_invalid (acquisition or in-service date not before the carry-over date), remaining_value_invalid (above the cost or negative), unknown_asset_class, asset_life_too_short (the minimum of the class, a car 8 years), remaining_life_missing (value above 0, nothing left of the own plan and no remainingLifeYears), period_closed (the year of the carry-over date), candidate_not_found / candidate_taken_over / candidate_dismissed (candidateKey), not_found (supplier contact). Undo with asset.remove_taken_over. The preview shows the plan and the entry. */
+  /** Take over an asset of the old system into the register (ADR-0027 section 4, ADR-0028 slice 4) with its remaining value on the carry-over date, as filed. Posts one opening entry dated on the carry-over date (source type opening, source id the asset): debit `fixed_assets`, credit `opening_balance`, no tax code: it is no expense and changes no profit. A remaining value of 0 posts nothing: the asset is listed as active (fully depreciated, still used). Nothing is depreciated before the year of the carry-over; from it on the remaining value is spread straight-line over the remaining life, by the half-year rule of the country, in cents, the last year takes the rest. The remaining life is, unless `remainingLifeYears` (multiple of 0.5) is given, the number of years (full or half) that the plan of the original cost (cost, in service date, useful life) still has from the carry-over year on. `asset.list` and `asset.get` show the remaining value as filed beside the one MARIE's own plan of the cost gives at that date. Posting depreciation, disposal, closing a year and the overview treat it like any asset. Refused: carry_over_date_missing, take_over_date_invalid (acquisition or in-service date not before the carry-over date), remaining_value_invalid (above the cost or negative), unknown_asset_class, asset_life_too_short (below the minimum of the class), remaining_life_missing (value above 0, nothing left of the own plan and no remainingLifeYears), period_closed (the year of the carry-over date), candidate_not_found / candidate_taken_over / candidate_dismissed (candidateKey), not_found (supplier contact). Undo with asset.remove_taken_over. The preview shows the plan and the entry. */
   "asset.take_over": {
     input: {
       designation: string;
@@ -7888,7 +7890,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed (gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; a printed total in override is only compared). Amounts are read in the Austrian way ("1.234,56"); a bare "1.234" is refused as ambiguous. Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code's is reported as a warning. */
+  /** Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed (gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; a printed total in override is only compared). Accepts common decimal/thousands formats and currency symbols/codes; a bare "1.234" or "1,234" is refused as ambiguous. Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code's is reported as a warning. */
   "receipt.derive_amounts": {
     input: {
       on?: string;
@@ -8743,109 +8745,6 @@ export interface CommandTypes {
         model: string | null;
         jobRunning: boolean;
       };
-    };
-  };
-  /** For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get. */
-  "receipt.store_extraction": {
-    input: {
-      receiptId: string;
-      fileId: string;
-      provider: string;
-      model: string;
-      modelDigest: string | null;
-      pipelineVersion: string;
-      durationMs: number;
-      result: {
-        status: "read";
-        prediction: {
-          fields: {
-            supplierName?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            supplierVatId?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            documentNumber?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            issueDate?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            serviceDate?: {
-              value: {
-                from: string;
-                to: string;
-              } | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            dueDate?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            currency?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            net?: {
-              value: number | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            tax?: {
-              value: number | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            gross?: {
-              value: number | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            taxBreakdown?: {
-              value: {
-                rateBp: number;
-                base: number;
-                tax: number;
-              }[] | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            iban?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            paymentReference?: {
-              value: string | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-            documentKind?: {
-              value: ("invoice" | "till_receipt" | "credit_note" | "other") | null;
-              confidence?: number;
-              reasons?: string[];
-            };
-          };
-        };
-      } | {
-        status: "failed";
-        failure: "provider_unreachable" | "timeout" | "provider_refused" | "provider_error" | "invalid_output" | "file_unreadable" | "extraction_error";
-      };
-    };
-    output: {
-      outcome: "applied" | "not_applied" | "failed";
-      fieldsStored: number;
     };
   };
   /** Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. */
@@ -9866,7 +9765,6 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.mark_ready": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
-  "receipt.store_extraction": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "tax_code.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.get": { scope: "ledger:read", risk: "read", inverse: null },

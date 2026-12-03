@@ -15,6 +15,9 @@ describe('amounts as typed in Austria', () => {
     ['-3,5', -350],
     ['12 €', 1200],
     ['12,50 EUR', 1250],
+    ['$12.50', 1250],
+    ['USD 12.50', 1250],
+    ['CHF 1,234.56', 123_456],
     ['0,05', 5],
   ])('%s is %i minor units', (text, cents) => {
     expect(parseAmount(text)).toEqual({ ok: true, value: cents });

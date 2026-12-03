@@ -78,7 +78,11 @@ function finishAmount(negative: boolean, integerText: string, fraction: string, 
  * hundred thirty-four, or one euro and a quarter?) and is refused with `ambiguousAmount`: the person writes "1234" or "1,23".
  */
 export function parseAmount(text: string): Parsed {
-  const cleaned = text.replace(/[\s €]/gu, '').replace(/EUR$/iu, '');
+  const cleaned = text
+    .trim()
+    .replace(/^[A-Za-z]{3}(?=[\s\u00a0\p{Sc}]*[+-]?\d)/u, '')
+    .replace(/(?<=\d)[\s\u00a0\p{Sc}]*[A-Za-z]{3}$/u, '')
+    .replace(/[\s\u00a0\p{Sc}]/gu, '');
   const match = /^([+-])?(\d[\d.,]*)$/u.exec(cleaned);
   if (match === null) return fail('invalidAmount');
   const negative = match[1] === '-';

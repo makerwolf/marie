@@ -360,6 +360,36 @@ function retainUntil(countries: CountryRegistry, country: string, date: string):
   return countries.get(country).retention.retainUntil('receipt', date);
 }
 
+/** Retention date for `date`, falling back to `fallbackDate` when `date` lies outside the country module's knowledge range. */
+function retainUntilSafe(countries: CountryRegistry, country: string, date: string, fallbackDate: string): string {
+  try {
+    return retainUntil(countries, country, date);
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    return retainUntil(countries, country, fallbackDate);
+  }
+}
+
+/** Non-content receipt metadata for audit outputs on capture/extract (ADR-0030). */
+function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateOutput>) {
+  return {
+    id: receipt.id,
+    status: receipt.status,
+    kind: receipt.kind,
+    origin: receipt.origin,
+    currency: receipt.currency,
+    fileIds: receipt.files.map((file) => file.id),
+    lineCount: receipt.lines.length,
+    extraction:
+      receipt.extraction === null
+        ? null
+        : receipt.extraction.method === 'structured'
+          ? { method: receipt.extraction.method, syntax: receipt.extraction.syntax, container: receipt.extraction.container }
+          : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
+    extractionState: receipt.extractionState,
+  };
+}
+
 export interface BookReceiptInput {
   readonly id: string;
   readonly paymentDate: string;
@@ -397,10 +427,17 @@ export interface ReceiptBookingPlan {
  * A line that is not capitalised may not sit on the low-value category above the limit of the country (ADR-0028). The cost the limit
  * is compared with is what the booking puts on the category: net where the input tax is deductible, gross otherwise.
  */
-async function assertLowValueWithinLimit(context: HandlerContext, countries: CountryRegistry, receipt: ReceiptDetail, plan: BookingPlan): Promise<void> {
+async function assertLowValueWithinLimit(context: HandlerContext, countries: CountryRegistry, receipt: ReceiptDetail, plan: BookingPlan, on: string): Promise<void> {
   const organization = await organizationOf(context);
-  const rules = countries.get(organization.country).assets;
-  if (rules === undefined) return;
+  const assets = countries.get(organization.country).assets;
+  if (assets === undefined) return;
+  let rules;
+  try {
+    rules = assets.rules(on);
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new LedgerError('outside_knowledge', error.message);
+    throw error;
+  }
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   receipt.lines.forEach((line, index) => {
     if (line.asset !== null) return;
@@ -461,7 +498,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   const capitalised = receipt.lines.some((line) => line.asset !== null);
   if (capitalised) {
     // The country must support it, a credit note cannot be capitalised, and an organization whose chart predates the account gets it now.
-    await assetRulesOf(context, countries);
+    await assetRulesOf(context, countries, input.paymentDate);
     if (receipt.kind === 'credit_note') throw new LedgerError('asset_on_credit_note', 'A credit note cannot be capitalised.');
     await ensureSystemAccount(context, countries, 'fixed_assets', input.paymentDate, 'asset_account_missing');
   }
@@ -497,7 +534,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     },
     input.bankAccountId,
   );
-  await assertLowValueWithinLimit(context, countries, receipt, plan);
+  await assertLowValueWithinLimit(context, countries, receipt, plan, input.paymentDate);
   return { receipt, plan, input, fx };
 }
 
@@ -537,7 +574,7 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
   // Retention runs from the end of the year of the record: the later of the dates this receipt relates to.
   const dates = [input.paymentDate, receipt.issueDate, receipt.serviceDateTo].filter((date): date is string => date !== null);
   const latest = dates.reduce((a, b) => (a > b ? a : b));
-  await repo.extendRetention(receipt.id, retainUntil(countries, organization.country, latest));
+  await repo.extendRetention(receipt.id, retainUntilSafe(countries, organization.country, latest, today(context)));
 
   return {
     receipt: await toDetailOutput(context, await requireReceipt(context, receipt.id)),
@@ -701,6 +738,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const bytes = Buffer.from(input.contentBase64, 'base64');
         return { fileName: input.fileName, source: input.source ?? null, kind: input.kind, size: bytes.length, sha256: sha256Hex(bytes) };
       },
+      auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
         const bytes = decodeBase64(input.contentBase64, maxFileBytes);
         const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
@@ -770,7 +808,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         });
         if (!duplicate && proposal?.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
           // As receipt.update does: the file is kept for the period that follows the date of the document.
-          await repo.extendRetention(receipt.id, retainUntil(countries, organization.country, proposal.patch.issueDate));
+          await repo.extendRetention(receipt.id, retainUntilSafe(countries, organization.country, proposal.patch.issueDate, today(context)));
         }
         // No structured values and a model is on: it reads the document after this command has committed, never inside it.
         let asking = false;
@@ -804,6 +842,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reject',
+      auditOutput: (output) => redactReceiptForAudit(output),
       handler: async ({ id: receiptId }, context) => {
         if (extraction === undefined || extraction.provider() === undefined) throw new ReceiptError('no_provider', 'No extraction provider is on in this installation.');
         const receipt = await requireReceipt(context, receiptId);
@@ -851,6 +890,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
+      channels: ['job'],
       // What was offered, not what was read: the audit log is kept for good and the proposed values are document content.
       auditInput: (input) => ({
         receiptId: input.receiptId,
@@ -887,7 +927,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         await repo.addModelRun({ ...run, outcome: 'applied', problems: proposal.problems, fields: proposal.fields });
         if (proposal.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
           const organization = await organizationOf(context);
-          await repo.extendRetention(input.receiptId, retainUntil(countries, organization.country, proposal.patch.issueDate));
+          await repo.extendRetention(input.receiptId, retainUntilSafe(countries, organization.country, proposal.patch.issueDate, today(context)));
         }
         return { outcome: 'applied' as const, fieldsStored: proposal.fields.length };
       },
@@ -937,7 +977,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
           if (lines.some((line) => line.asset !== null)) {
             const kindNow = fields.kind ?? receipt.kind;
-            const rules = await assetRulesOf(context, countries);
+            const rules = await assetRulesOf(context, countries, fields.issueDate ?? receipt.issueDate ?? today(context));
             lines.forEach((line, index) => {
               if (line.asset === null) return;
               if (kindNow === 'credit_note') throw new LedgerError('asset_on_credit_note', `Line ${index + 1}: a credit note cannot be capitalised.`);
@@ -963,7 +1003,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         await repo.setStatus(receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
         if (fields.issueDate !== undefined && fields.issueDate !== null) {
           const organization = await organizationOf(context);
-          await repo.extendRetention(receiptId, retainUntil(countries, organization.country, fields.issueDate));
+          await repo.extendRetention(receiptId, retainUntilSafe(countries, organization.country, fields.issueDate, today(context)));
         }
         return withState(context, await requireReceipt(context, receiptId));
       },
@@ -1344,7 +1384,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed ' +
         '(gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; ' +
-        'a printed total in override is only compared). Amounts are read in the Austrian way ("1.234,56"); a bare "1.234" is refused as ambiguous. ' +
+        'a printed total in override is only compared). Accepts common decimal/thousands formats and currency symbols/codes; a bare "1.234" or "1,234" is refused as ambiguous. ' +
         'Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code\'s is reported as a warning.',
       input: z.object({
         on: isoDate.optional(),

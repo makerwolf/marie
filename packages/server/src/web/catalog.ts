@@ -78,7 +78,7 @@ export interface Catalog {
 
 /** The commands a caller with these scopes may call, with their JSON Schemas; sorted by name, deterministic. */
 export function buildCatalog(registry: CommandRegistry, scopes: ReadonlySet<string>): Catalog {
-  const commands = registry.listFor(scopes).map(
+  const commands = registry.listFor(scopes, { channel: 'ui', actorType: 'user' }).map(
     (command): CatalogEntry => ({
       name: command.name,
       description: command.description,
