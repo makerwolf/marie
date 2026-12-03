@@ -17,6 +17,8 @@ describe('type sniffing', () => {
     // BOM and leading whitespace before the XML declaration are fine
     expect(sniffMimeType(concatBytes(Uint8Array.from([0xef, 0xbb, 0xbf]), textBytes('\n  <invoice/>')))).toBe('application/xml');
     expect(sniffMimeType(textBytes('<Invoice xmlns="urn:x">\u00e4\u00f6</Invoice>'))).toBe('application/xml');
+    expect(sniffMimeType(textBytes('<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"/>'))).toBe('application/xml');
+    expect(sniffMimeType(textBytes('<ubl:Invoice xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'))).toBe('application/xml');
   });
 
   it('recognises delimited text (bank statements), in UTF-8 and in a single-byte encoding, and nothing that only looks like it', () => {
@@ -48,8 +50,16 @@ describe('type sniffing', () => {
       ['shell script', textBytes('#!/bin/sh\nrm -rf /\n')],
       ['HTML', textBytes('<!DOCTYPE html><html><script>alert(1)</script></html>')],
       ['HTML without doctype', textBytes('<html><body>hi</body></html>')],
+      ['HTML with namespace prefix', textBytes('<h:html xmlns:h="http://www.w3.org/1999/xhtml"><h:script>alert(1)</h:script></h:html>')],
+      ['XHTML with namespace prefix', textBytes('<x:xhtml xmlns:x="http://www.w3.org/1999/xhtml"/>')],
       ['SVG (XML, but active content)', textBytes('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')],
+      ['SVG with namespace prefix', textBytes('<?xml version="1.0"?><svg:svg xmlns:svg="http://www.w3.org/2000/svg" onload="alert(1)"/>')],
+      ['SVG with uppercase namespace prefix', textBytes('<SVG:SVG xmlns:SVG="http://www.w3.org/2000/svg"/>')],
+      ['Script with namespace prefix', textBytes('<s:script xmlns:s="urn:x">alert(1)</s:script>')],
       ['XSLT stylesheet', textBytes('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"/>')],
+      ['XSLT stylesheet with arbitrary prefix', textBytes('<t:stylesheet version="1.0" xmlns:t="http://www.w3.org/1999/XSL/Transform"/>')],
+      ['XSLT transform with arbitrary prefix', textBytes('<t:transform version="1.0" xmlns:t="http://www.w3.org/1999/XSL/Transform"/>')],
+      ['XSD schema with arbitrary prefix', textBytes('<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"/>')],
       ['XML with a style sheet instruction', textBytes('<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?><a/>')],
       ['XML with a document type', textBytes('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>')],
       ['plain text', textBytes('hello')],
