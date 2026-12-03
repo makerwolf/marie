@@ -54,6 +54,8 @@ export interface AuthorizationServerOptions {
   readonly excludeScopes?: ReadonlySet<string>;
   /** Keys for the library's signed cookies; random per start if absent. */
   readonly cookieKeys?: readonly string[];
+  /** Keys for the interaction form CSRF HMAC (newest first: signs with the first, verifies against all); random per start if absent. */
+  readonly csrfKeys?: readonly Buffer[];
   /**
    * Dynamic Client Registration (RFC 7591). OFF unless set. Open registration
    * lets anyone create clients; set `initialAccessToken` to require a bearer token.
@@ -147,12 +149,17 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
 
   const dcr = options.dynamicClientRegistration;
   const cimd = options.clientIdMetadataDocuments;
+  const secureIssuer = issuerUrl.protocol === 'https:';
 
   const configuration: Configuration = {
     adapter: options.adapter ?? memoryAdapter,
     clients,
     jwks: { keys: privateKeys as never[] },
-    cookies: { keys: options.cookieKeys !== undefined ? [...options.cookieKeys] : [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')] },
+    cookies: {
+      keys: options.cookieKeys !== undefined && options.cookieKeys.length > 0 ? [...options.cookieKeys] : [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')],
+      long: { httpOnly: true, sameSite: 'lax', ...(secureIssuer && { secure: true }) },
+      short: { httpOnly: true, sameSite: 'lax', ...(secureIssuer && { secure: true }) },
+    },
 
     // "responseTypes": code only. No implicit, no hybrid. The library has no
     // password grant at all (FAQ "Password Grant Type, ROPC"), and
@@ -258,6 +265,23 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
   if (options.trustProxy === true) provider.proxy = true;
   const callback = provider.callback();
 
+  const isSecureRequest = (req: IncomingMessage): boolean => {
+    if (secureIssuer) return true;
+    if ((req.socket as { encrypted?: boolean } | undefined)?.encrypted === true) return true;
+    if (options.trustProxy === true) {
+      const proto = first(req.headers['x-forwarded-proto']);
+      const last = proto
+        ?.split(',')
+        .map((part) => part.trim())
+        .filter((part) => part !== '')
+        .at(-1);
+      return last?.toLowerCase() === 'https';
+    }
+    return false;
+  };
+
+  const csrfKeys = options.csrfKeys !== undefined && options.csrfKeys.length > 0 ? [...options.csrfKeys] : [randomBytes(32)];
+
   const interactions = createInteractionHandler(
     {
       provider,
@@ -266,18 +290,16 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
       catalog,
       ...(options.user !== undefined && { user: options.user }),
       ...(options.login !== undefined && { login: options.login }),
-      csrfKey: randomBytes(32),
+      csrfKeys,
+      isSecure: isSecureRequest,
       isOperatorClient: (clientId) => operatorClientIds.has(clientId),
     },
     mountPath,
   );
 
-  // Koa builds absolute URLs from the Host header. Without this check a forged
-  // Host would end up in the metadata document's endpoint URLs.
+  // Koa builds absolute URLs from the Host header (or X-Forwarded-Host when provider.proxy is true).
+  // Without checking the effective host, a forged header would poison discovery URLs and redirects.
   const expectedHost = issuerUrl.host;
-  const hostOk = (req: IncomingMessage): boolean =>
-    (options.trustProxy === true ? first(req.headers['x-forwarded-host']) : undefined) === expectedHost ||
-    req.headers.host === expectedHost;
 
   const discoveryPaths = new Map<string, string>([
     [`/.well-known/oauth-authorization-server${mountPath}`, '/.well-known/oauth-authorization-server'],
@@ -292,14 +314,15 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
     }
     if (inner === undefined) return false;
 
-    if (!hostOk(req)) {
-      res.writeHead(421, { 'Content-Type': 'text/plain', ...securityHeaders() });
+    const secure = isSecureRequest(req);
+    if (!isRequestHostAllowed(req, expectedHost, options.trustProxy === true)) {
+      res.writeHead(421, { 'Content-Type': 'text/plain', ...securityHeaders(false, secure) });
       res.end('Misdirected request');
       return true;
     }
 
     // Headers first, so error pages and redirects of the library carry them too.
-    for (const [name, value] of Object.entries(securityHeaders())) res.setHeader(name, value);
+    for (const [name, value] of Object.entries(securityHeaders(false, secure))) res.setHeader(name, value);
 
     if (await interactions(req, res, inner)) return true;
 
@@ -327,4 +350,26 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Checks that the host Koa uses to build absolute URLs matches `expectedHost`.
+ * When `trustProxy` is true, Koa uses `X-Forwarded-Host` if present, so a forged `X-Forwarded-Host`
+ * cannot be masked by a valid `Host` header, and multi-hop/conflicting `X-Forwarded-Host` values are rejected.
+ */
+export function isRequestHostAllowed(req: Pick<IncomingMessage, 'headers'>, expectedHost: string, trustProxy: boolean): boolean {
+  const expected = expectedHost.toLowerCase();
+  if (trustProxy) {
+    const rawForwarded = req.headers['x-forwarded-host'];
+    if (rawForwarded !== undefined) {
+      if (Array.isArray(rawForwarded) && rawForwarded.length !== 1) return false;
+      const value = Array.isArray(rawForwarded) ? rawForwarded[0] : rawForwarded;
+      if (typeof value !== 'string') return false;
+      const parts = value.split(',').map((part) => part.trim().toLowerCase());
+      if (parts.length === 0 || parts.some((part) => part === '' || part !== expected)) return false;
+      return true;
+    }
+  }
+  const host = req.headers.host;
+  return typeof host === 'string' && host.trim().toLowerCase() === expected;
 }

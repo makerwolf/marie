@@ -919,5 +919,52 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await blank.drop();
       }
     });
+
+    it('keeps OAuth interaction cookies and CSRF tokens valid across restarts and key rotation', async () => {
+      const blank = await createTestDatabase();
+      try {
+        const first = await start({}, blank);
+        const api = new Api(first.origin);
+        const setup = await api.post('/api/setup', { setupToken: first.setupToken, email: 'oauth-rot@example.test', displayName: 'OAuth Rot', password: PASSWORD, organizationName: 'OAuth Rot', country: 'AT' });
+        expect(setup.status).toBe(201);
+        const secret = base32Decode(setup.json.totp.secret);
+        expect((await api.post('/api/setup/confirm', { setupToken: first.setupToken, code: freshCode(secret) })).status).toBe(200);
+
+        const browser = new Browser();
+        const { challenge } = pkcePair();
+        const authUrl = new URL(`${first.issuer}/auth`);
+        for (const [k, v] of Object.entries({
+          response_type: 'code',
+          client_id: CLIENT_ID,
+          redirect_uri: REDIRECT,
+          scope: 'ledger:read',
+          resource: first.resourceUrl,
+          state: 'restart-state',
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        })) authUrl.searchParams.set(k, v);
+        const step = await browser.follow(authUrl.href, REDIRECT);
+        const html = await (step.response as Response).text();
+        const action = new URL(attr(html, /<form method="post" action="([^"]+)"/u), step.url);
+        const csrf = attr(html, /name="csrf" value="([^"]+)"/u);
+        await first.stop();
+
+        // Restart with a rotated secret key (with the old key configured as previous) on a fixed port matching the issuer.
+        const port = Number(new URL(first.origin).port);
+        const rotated = new SecretBox(randomBytes(32), [KEY_BYTES]);
+        const second = await start({ secrets: rotated, port }, blank);
+        cleanups.push(() => second.stop());
+
+        const nextStep = await browser.follow(`${second.origin}${action.pathname}`, REDIRECT, {
+          method: 'POST',
+          ...formBody({ csrf, email: 'oauth-rot@example.test', password: PASSWORD }),
+        });
+        expect(nextStep.response?.status).toBe(200);
+        const secondHtml = await (nextStep.response as Response).text();
+        expect(secondHtml).toContain('name="pending"');
+      } finally {
+        await blank.drop();
+      }
+    });
   });
 });

@@ -91,7 +91,11 @@ export interface InteractionContext {
   /** Spike stand-in (the protocol demo). Exactly one of `user` and `login`. */
   readonly user?: DemoUser;
   readonly login?: SessionLogin;
-  readonly csrfKey: Buffer;
+  readonly csrfKey?: Buffer;
+  /** Keys for the form CSRF HMAC (newest first: signs with the first, verifies against all). */
+  readonly csrfKeys?: readonly Buffer[];
+  /** Whether the request reached the server (or trusted proxy) over HTTPS. */
+  readonly isSecure?: (req: IncomingMessage) => boolean;
   /** Client ids that were registered by the operator, as opposed to dynamically or by metadata document. */
   readonly isOperatorClient: (clientId: string) => boolean;
 }
@@ -114,7 +118,7 @@ export function escapeHtml(value: unknown): string {
  * Anti-framing, anti-sniffing and no-cache headers, plus a CSP that allows no script and, for our own pages (`styles`),
  * only stylesheets from this origin. Pages written by the library get no style at all.
  */
-export function securityHeaders(styles = false): Record<string, string> {
+export function securityHeaders(styles = false, secure = false): Record<string, string> {
   return {
     'Cache-Control': 'no-store',
     Pragma: 'no-cache',
@@ -128,6 +132,7 @@ export function securityHeaders(styles = false): Record<string, string> {
     // redirects that follow a form post, and those end at the client's own
     // redirect URI, which is by design on another origin.
     'Content-Security-Policy': `default-src 'none'; style-src ${styles ? "'self'" : "'none'"}; frame-ancestors 'none'; base-uri 'none'`,
+    ...(secure && { 'Strict-Transport-Security': 'max-age=31536000' }),
   };
 }
 
@@ -140,8 +145,14 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return timingSafeEqual(digest(a), digest(b));
 }
 
-function csrfToken(context: InteractionContext, uid: string): string {
-  return createHmac('sha256', context.csrfKey).update(`interaction:${uid}`).digest('base64url');
+function csrfTokenForKey(key: Buffer, uid: string): string {
+  return createHmac('sha256', key).update(`interaction:${uid}`).digest('base64url');
+}
+
+function resolveCsrfKeys(context: InteractionContext): readonly Buffer[] {
+  const keys = context.csrfKeys !== undefined && context.csrfKeys.length > 0 ? context.csrfKeys : context.csrfKey !== undefined ? [context.csrfKey] : [];
+  if (keys.length === 0) throw new Error('InteractionContext requires at least one CSRF key.');
+  return keys;
 }
 
 /** What a page needs to speak: the language, the translator and where the page's own files live. */
@@ -149,6 +160,7 @@ interface View {
   readonly locale: Locale;
   readonly t: Translate;
   readonly mountPath: string;
+  readonly secure: boolean;
   /** The interaction the page belongs to, for the language links; absent on pages without one. */
   readonly uid?: string;
 }
@@ -169,9 +181,9 @@ export function localeOfRequest(req: IncomingMessage): Locale {
   return negotiateLocale(Array.isArray(header) ? header.join(',') : header);
 }
 
-function viewOf(req: IncomingMessage, mountPath: string, uid?: string, locale?: Locale): View {
+function viewOf(req: IncomingMessage, mountPath: string, secure: boolean, uid?: string, locale?: Locale): View {
   const chosen = locale ?? localeOfRequest(req);
-  return { locale: chosen, t: translator(chosen), mountPath, ...(uid !== undefined && { uid }) };
+  return { locale: chosen, t: translator(chosen), mountPath, secure, ...(uid !== undefined && { uid }) };
 }
 
 function languageLinks(v: View): string {
@@ -206,7 +218,7 @@ ${body}
 }
 
 function send(res: ServerResponse, status: number, v: View, titleKey: PageMessageKey, body: string): void {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...securityHeaders(true) });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...securityHeaders(true, v.secure) });
   res.end(page(v, titleKey, body));
 }
 
@@ -321,8 +333,17 @@ function loginProblem(v: View, result: { readonly message: string; readonly reas
 export function createInteractionHandler(context: InteractionContext, mountPath: string) {
   const { login: sessionLogin, user: demoUser } = context;
   if ((sessionLogin === undefined) === (demoUser === undefined)) throw new Error('Give the interaction handler exactly one of `user` and `login`.');
+  const csrfKeys = resolveCsrfKeys(context);
+  const primaryCsrfKey = csrfKeys[0] as Buffer;
+  const verifyCsrf = (submitted: string, uid: string): boolean => {
+    let ok = false;
+    for (const key of csrfKeys) {
+      if (constantTimeEqual(submitted, csrfTokenForKey(key, uid))) ok = true;
+    }
+    return ok;
+  };
   const formAction = (uid: string, step: 'login' | 'second-factor' | 'consent') => `${mountPath}/interaction/${encodeURIComponent(uid)}/${step}`;
-  const csrfField = (uid: string): string => `<input type="hidden" name="csrf" value="${escapeHtml(csrfToken(context, uid))}">`;
+  const csrfField = (uid: string): string => `<input type="hidden" name="csrf" value="${escapeHtml(csrfTokenForKey(primaryCsrfKey, uid))}">`;
   const problem = (text: string): string => `<p class="notice err" role="alert"><strong>${escapeHtml(text)}</strong></p>`;
 
   function renderLogin(res: ServerResponse, v: View, d: Details, clientName: string | undefined, error?: string, status?: number): void {
@@ -439,14 +460,14 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
     ].map(([name, body]) => [name as string, { body: body as string, etag: `"${createHash('sha256').update(body as string).digest('base64url').slice(0, 22)}"` }]),
   );
 
-  function serveAsset(req: IncomingMessage, res: ServerResponse, name: string): void {
+  function serveAsset(res: ServerResponse, req: IncomingMessage, name: string, secure: boolean): void {
     const asset = assets.get(name);
     if (asset === undefined) {
-      res.writeHead(404, securityHeaders()).end();
+      res.writeHead(404, securityHeaders(false, secure)).end();
       return;
     }
     // A stylesheet holds nothing private: it may be cached, but must be revalidated (it changes with a release).
-    const headers = { ...securityHeaders(), 'Cache-Control': 'no-cache', ETag: asset.etag, 'Content-Type': 'text/css; charset=utf-8' };
+    const headers = { ...securityHeaders(false, secure), 'Cache-Control': 'no-cache', ETag: asset.etag, 'Content-Type': 'text/css; charset=utf-8' };
     if (req.headers['if-none-match'] === asset.etag) {
       res.writeHead(304, headers).end();
       return;
@@ -457,22 +478,23 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
 
   /** Returns true when the request was for an interaction route. `path` has the mount path removed. */
   return async function handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
+    const secure = context.isSecure?.(req) ?? context.origin.startsWith('https://');
     if (path.startsWith('/assets/') && (req.method === 'GET' || req.method === 'HEAD')) {
-      serveAsset(req, res, path);
+      serveAsset(res, req, path, secure);
       return true;
     }
     const match = PATH.exec(path);
     if (match === null) return false;
     const [, uid = '', step] = match;
-    let v = viewOf(req, mountPath, uid);
+    let v = viewOf(req, mountPath, secure, uid);
 
     try {
       if (req.method === 'GET' && step === undefined) {
         // The language links: remember the choice for the rest of this sign-in and the next ones.
         const requested = new URL(req.url ?? '/', 'http://x').searchParams.get('lang');
         if (isLocale(requested)) {
-          v = viewOf(req, mountPath, uid, requested);
-          res.setHeader('Set-Cookie', `${LANG_COOKIE}=${requested}; Path=${mountPath}; Max-Age=31536000; SameSite=Lax; HttpOnly`);
+          v = viewOf(req, mountPath, secure, uid, requested);
+          res.setHeader('Set-Cookie', `${LANG_COOKIE}=${requested}; Path=${mountPath}; Max-Age=31536000; SameSite=Lax; HttpOnly${secure ? '; Secure' : ''}`);
         }
         const loaded = await load(req, res, v, uid);
         if (loaded === undefined) return true;
@@ -504,7 +526,7 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
         const loaded = await load(req, res, v, uid);
         if (loaded === undefined) return true;
         const { d, clientName } = loaded;
-        if (!constantTimeEqual(form.get('csrf') ?? '', csrfToken(context, uid))) {
+        if (!verifyCsrf(form.get('csrf') ?? '', uid)) {
           errorPage(res, 403, v, 'error.csrf');
           return true;
         }
@@ -619,7 +641,7 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
         return true;
       }
 
-      res.writeHead(405, { Allow: 'GET, POST', ...securityHeaders() });
+      res.writeHead(405, { Allow: 'GET, POST', ...securityHeaders(false, secure) });
       res.end();
       return true;
     } catch (error) {

@@ -7,7 +7,7 @@
  * bytes of the SHA-256 of the key: it says which key sealed the value, so a new key can be introduced while the old one is
  * still configured (`MARIE_SECRET_KEY_PREVIOUS`), and the values are re-sealed at start.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
 const VERSION = 1;
 const KEY_ID_BYTES = 4;
@@ -35,12 +35,14 @@ const keyIdOf = (key: Buffer): Buffer => createHash('sha256').update(key).digest
 
 export class SecretBox {
   readonly #current: Buffer;
+  readonly #previous: readonly Buffer[];
   readonly #keys = new Map<string, Buffer>();
 
   /** `previous`: keys that sealed values earlier and may still be found in the database. */
   constructor(current: Buffer, previous: readonly Buffer[] = []) {
     if (current.length !== 32) throw new SecretBoxError('The secret key must be 32 bytes.');
     this.#current = current;
+    this.#previous = [...previous];
     for (const key of [current, ...previous]) this.#keys.set(keyIdOf(key).toString('hex'), key);
   }
 
@@ -93,6 +95,28 @@ export class SecretBox {
   isCurrent(sealed: Uint8Array): boolean {
     const buffer = Buffer.from(sealed);
     return SecretBox.isSealed(buffer) && buffer.subarray(1, 1 + KEY_ID_BYTES).equals(keyIdOf(this.#current));
+  }
+
+  /** Derives a deterministic subkey from the current secret key for a distinct purpose (e.g. cookie or CSRF signing). */
+  deriveKey(purpose: string, length = 32): Buffer {
+    return Buffer.from(hkdfSync('sha256', this.#current, Buffer.alloc(0), Buffer.from(purpose, 'utf8'), length));
+  }
+
+  /**
+   * Derives subkeys from the current key followed by any configured previous keys (deduplicated by key id),
+   * so cookies and CSRF tokens stay valid across restarts and key rotation.
+   */
+  deriveKeys(purpose: string, length = 32): Buffer[] {
+    const out: Buffer[] = [];
+    const seen = new Set<string>();
+    const info = Buffer.from(purpose, 'utf8');
+    for (const key of [this.#current, ...this.#previous]) {
+      const id = keyIdOf(key).toString('hex');
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), info, length)));
+    }
+    return out;
   }
 
   static isSealed(value: Uint8Array): boolean {

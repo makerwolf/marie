@@ -1,10 +1,13 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer, request as httpRequest } from 'node:http';
 import { CommandRegistry, defineCommand } from '@marie/core';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { constantTimeEqual, escapeHtml } from './interactions.js';
 import { createInMemoryAdapter } from './memory-adapter.js';
 import { scopeCatalog } from './scopes.js';
+import { createAuthorizationServer, isRequestHostAllowed } from './server.js';
 import { createTokenAuthenticator } from './tokens.js';
 
 type PrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
@@ -165,5 +168,251 @@ describe('helpers', () => {
       ['x:read', ['x.list', 'x.read']],
       ['x:write', ['x.write']],
     ]);
+  });
+});
+
+describe('host validation and HTTPS cookie/HSTS hardening', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    while (cleanups.length > 0) await cleanups.pop()?.();
+  });
+
+  it('rejects a forged X-Forwarded-Host even when Host matches expectedHost', () => {
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example' } }, 'marie.example', true)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example, marie.example' } }, 'marie.example', true)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'marie.example, evil.example' } }, 'marie.example', true)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': '' } }, 'marie.example', true)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': ['marie.example', 'evil.example'] } }, 'marie.example', true)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: '127.0.0.1:3940', 'x-forwarded-host': 'MARIE.EXAMPLE' } }, 'marie.example', true)).toBe(true);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example' } }, 'marie.example', true)).toBe(true);
+    expect(isRequestHostAllowed({ headers: { host: 'evil.example' } }, 'marie.example', true)).toBe(false);
+
+    // Without trustProxy, X-Forwarded-Host is ignored by Koa so Host is authoritative.
+    expect(isRequestHostAllowed({ headers: { host: 'evil.example', 'x-forwarded-host': 'marie.example' } }, 'marie.example', false)).toBe(false);
+    expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example' } }, 'marie.example', false)).toBe(true);
+  });
+
+  async function startHttpAuth(issuer: string, extra: { trustProxy?: boolean; cookieKeys?: string[]; csrfKeys?: Buffer[]; adapter?: ReturnType<typeof createInMemoryAdapter>['factory'] } = {}) {
+    const registry = new CommandRegistry();
+    registry.register(
+      defineCommand({
+        name: 'demo.read',
+        description: 'Read demo',
+        input: z.object({}),
+        output: z.object({}),
+        scope: 'demo:read',
+        risk: 'read',
+        handler: () => ({}),
+      }),
+    );
+    const auth = await createAuthorizationServer({
+      issuer,
+      resource: `${new URL(issuer).origin}/mcp`,
+      registry,
+      staticClients: [{ clientId: 'c1', clientName: 'Test Client', redirectUris: ['http://127.0.0.1:43111/cb'] }],
+      user: { id: 'u1', displayName: 'User', password: 'secret-password' },
+      organizationIdFor: () => 'org-1',
+      ...extra,
+    });
+    const server = createServer((req, res) => {
+      void auth.handle(req, res).then((handled) => {
+        if (!handled) {
+          res.writeHead(404).end();
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
+    return { auth, baseUrl: `http://127.0.0.1:${port}` };
+  }
+
+  function pkce() {
+    const verifier = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    return { verifier, challenge };
+  }
+
+  async function sendHttp(
+    urlString: string,
+    options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  ): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; setCookies: string[]; text: string }> {
+    const url = new URL(urlString);
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        {
+          hostname: url.hostname,
+          port: url.port,
+          path: url.pathname + url.search,
+          method: options.method ?? 'GET',
+          headers: options.headers,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => {
+            const setCookies = Array.isArray(res.headers['set-cookie'])
+              ? res.headers['set-cookie']
+              : res.headers['set-cookie'] !== undefined
+                ? [res.headers['set-cookie']]
+                : [];
+            resolve({
+              status: res.statusCode ?? 0,
+              headers: res.headers,
+              setCookies,
+              text: Buffer.concat(chunks).toString('utf8'),
+            });
+          });
+        },
+      );
+      req.on('error', reject);
+      if (options.body !== undefined) req.write(options.body);
+      req.end();
+    });
+  }
+
+  it('rejects forged X-Forwarded-Host on discovery, sets Secure cookies and HSTS over HTTPS', async () => {
+    const cookieKeys = [randomBytes(32).toString('hex')];
+    const csrfKeys = [randomBytes(32)];
+    const { baseUrl } = await startHttpAuth('https://marie.example/oauth', { trustProxy: true, cookieKeys, csrfKeys });
+
+    const forged = await sendHttp(`${baseUrl}/.well-known/oauth-authorization-server/oauth`, {
+      headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
+    });
+    expect(forged.status).toBe(421);
+    expect(forged.headers['strict-transport-security']).toBe('max-age=31536000');
+
+    const discovery = await sendHttp(`${baseUrl}/.well-known/oauth-authorization-server/oauth`, {
+      headers: { host: '127.0.0.1:3940', 'x-forwarded-host': 'marie.example', 'x-forwarded-proto': 'https' },
+    });
+    expect(discovery.status).toBe(200);
+    expect(discovery.headers['strict-transport-security']).toBe('max-age=31536000');
+    const metadata = JSON.parse(discovery.text) as { issuer: string; authorization_endpoint: string };
+    expect(metadata.issuer).toBe('https://marie.example/oauth');
+    expect(metadata.authorization_endpoint).toBe('https://marie.example/oauth/auth');
+
+    const { challenge } = pkce();
+    const authParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'c1',
+      redirect_uri: 'http://127.0.0.1:43111/cb',
+      scope: 'demo:read',
+      resource: 'https://marie.example/mcp',
+      state: 'st1',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    });
+    const authRes = await sendHttp(`${baseUrl}/oauth/auth?${authParams.toString()}`, {
+      headers: { host: 'marie.example', 'x-forwarded-host': 'marie.example', 'x-forwarded-proto': 'https' },
+    });
+    expect(authRes.status).toBe(303);
+    expect(authRes.headers['strict-transport-security']).toBe('max-age=31536000');
+    const authCookies = authRes.setCookies;
+    const interactionCookie = authCookies.find((c) => c.startsWith('_interaction='));
+    const resumeCookie = authCookies.find((c) => c.startsWith('_interaction_resume='));
+    expect(interactionCookie).toMatch(/;\s*secure\b/iu);
+    expect(resumeCookie).toMatch(/;\s*secure\b/iu);
+
+    const interactionLocation = authRes.headers['location'] as string;
+    const interactionPath = new URL(interactionLocation, 'https://marie.example').pathname;
+    const cookieHeader = authCookies.map((c) => c.split(';')[0]).join('; ');
+
+    const langRes = await sendHttp(`${baseUrl}${interactionPath}?lang=en`, {
+      headers: { host: 'marie.example', 'x-forwarded-host': 'marie.example', 'x-forwarded-proto': 'https', cookie: cookieHeader },
+    });
+    expect(langRes.status).toBe(200);
+    expect(langRes.headers['strict-transport-security']).toBe('max-age=31536000');
+    const langCookie = langRes.setCookies.find((c) => c.startsWith('marie_lang='));
+    expect(langCookie).toMatch(/;\s*Secure\b/u);
+
+    const csrf = /name="csrf" value="([^"]+)"/.exec(langRes.text)?.[1] as string;
+    const loginBody = new URLSearchParams({ csrf, username: 'u1', password: 'secret-password' }).toString();
+    const loginRes = await sendHttp(`${baseUrl}${interactionPath}/login`, {
+      method: 'POST',
+      headers: {
+        host: 'marie.example',
+        'x-forwarded-host': 'marie.example',
+        'x-forwarded-proto': 'https',
+        origin: 'https://marie.example',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+        'content-length': String(Buffer.byteLength(loginBody)),
+        cookie: cookieHeader,
+      },
+      body: loginBody,
+    });
+    expect(loginRes.status).toBe(303);
+
+    const resumeLocation = loginRes.headers['location'] as string;
+    const resumePath = new URL(resumeLocation, 'https://marie.example').pathname;
+    const updatedCookieHeader = [
+      ...new Map([...authCookies, ...loginRes.setCookies].map((c) => [c.split('=')[0], c.split(';')[0]])).values(),
+    ].join('; ');
+    const resumeRes = await sendHttp(`${baseUrl}${resumePath}`, {
+      headers: { host: 'marie.example', 'x-forwarded-host': 'marie.example', 'x-forwarded-proto': 'https', cookie: updatedCookieHeader },
+    });
+    expect(resumeRes.status).toBe(303);
+    const sessionCookie = resumeRes.setCookies.find((c) => c.startsWith('_session='));
+    expect(sessionCookie).toMatch(/;\s*secure\b/iu);
+  });
+
+  it('keeps cookies without Secure and omits HSTS on http://localhost dev issuers, and supports CSRF key rotation', async () => {
+    const adapter = createInMemoryAdapter().factory;
+    const oldCookieKey = randomBytes(32).toString('hex');
+    const oldCsrfKey = randomBytes(32);
+    const first = await startHttpAuth('http://localhost:3940/oauth', { cookieKeys: [oldCookieKey], csrfKeys: [oldCsrfKey], adapter });
+
+    const { challenge } = pkce();
+    const authParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'c1',
+      redirect_uri: 'http://127.0.0.1:43111/cb',
+      scope: 'demo:read',
+      resource: 'http://localhost:3940/mcp',
+      state: 'st2',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    });
+    const authRes = await sendHttp(`${first.baseUrl}/oauth/auth?${authParams.toString()}`, {
+      headers: { host: 'localhost:3940' },
+    });
+    expect(authRes.status).toBe(303);
+    expect(authRes.headers['strict-transport-security']).toBeUndefined();
+    const authCookies = authRes.setCookies;
+    for (const c of authCookies) expect(c).not.toMatch(/;\s*secure\b/iu);
+
+    const interactionPath = new URL(authRes.headers['location'] as string, 'http://localhost:3940').pathname;
+    const cookieHeader = authCookies.map((c) => c.split(';')[0]).join('; ');
+    const loginPage = await sendHttp(`${first.baseUrl}${interactionPath}?lang=de-AT`, {
+      headers: { host: 'localhost:3940', cookie: cookieHeader },
+    });
+    expect(loginPage.headers['strict-transport-security']).toBeUndefined();
+    expect(loginPage.setCookies.find((c) => c.startsWith('marie_lang='))).not.toMatch(/;\s*Secure\b/u);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(loginPage.text)?.[1] as string;
+
+    // Rotate both cookie and CSRF keys while preserving the old keys as fallbacks.
+    const newCookieKey = randomBytes(32).toString('hex');
+    const newCsrfKey = randomBytes(32);
+    const rotated = await startHttpAuth('http://localhost:3940/oauth', {
+      cookieKeys: [newCookieKey, oldCookieKey],
+      csrfKeys: [newCsrfKey, oldCsrfKey],
+      adapter,
+    });
+
+    const loginBody = new URLSearchParams({ csrf, username: 'u1', password: 'secret-password' }).toString();
+    const loginPost = await sendHttp(`${rotated.baseUrl}${interactionPath}/login`, {
+      method: 'POST',
+      headers: {
+        host: 'localhost:3940',
+        origin: 'http://localhost:3940',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+        'content-length': String(Buffer.byteLength(loginBody)),
+        cookie: cookieHeader,
+      },
+      body: loginBody,
+    });
+    expect(loginPost.status).toBe(303);
   });
 });

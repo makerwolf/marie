@@ -52,4 +52,19 @@ describe('secret box (AES-256-GCM)', () => {
     expect(withPrevious).toBeInstanceOf(SecretBox);
     expect(() => SecretBox.fromEnvironment({ MARIE_SECRET_KEY: text, MARIE_SECRET_KEY_PREVIOUS: 'nope' })).toThrow(/MARIE_SECRET_KEY_PREVIOUS/);
   });
+
+  it('derives deterministic domain-separated subkeys including previous keys for rotation', () => {
+    const k1 = key();
+    const k2 = key();
+    const box1 = new SecretBox(k1);
+    const box2 = new SecretBox(k2, [k1]);
+    expect(box1.deriveKey('marie:oauth:cookie:v1').equals(new SecretBox(k1).deriveKey('marie:oauth:cookie:v1'))).toBe(true);
+    expect(box1.deriveKey('marie:oauth:cookie:v1').equals(box1.deriveKey('marie:oauth:csrf:v1'))).toBe(false);
+    expect(box1.deriveKey('marie:oauth:cookie:v1')).toHaveLength(32);
+
+    const rotatedCookies = box2.deriveKeys('marie:oauth:cookie:v1');
+    expect(rotatedCookies).toHaveLength(2);
+    expect(rotatedCookies[0]?.equals(box2.deriveKey('marie:oauth:cookie:v1'))).toBe(true);
+    expect(rotatedCookies[1]?.equals(box1.deriveKey('marie:oauth:cookie:v1'))).toBe(true);
+  });
 });

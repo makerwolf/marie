@@ -203,6 +203,8 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     login,
     resolveGrant,
     signingKeys: keys.privateKeys,
+    cookieKeys: options.secrets.deriveKeys('marie:oauth:cookie:v1').map((key) => key.toString('hex')),
+    csrfKeys: options.secrets.deriveKeys('marie:oauth:csrf:v1'),
     excludeScopes: HUMAN_ONLY_SCOPES,
     adapter: createPgOAuthAdapter(options.db, clock) as never,
     dynamicClientRegistration: agents.dynamicClientRegistration,
