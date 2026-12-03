@@ -297,6 +297,28 @@ describe('command layer', () => {
     expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'executed' });
     expect(actAsOrder).toEqual(['agent-1', 'user-1']);
     expect(saveSeenActorId).toBe('user-1');
+
+    // Agent pending action without grantId or blank grantId: refused fail-closed even without store lookup
+    const noGrantActor: Actor = { type: 'agent', id: 'agent-no-grant', onBehalfOfUserId: 'user-1', scopes: new Set(['notes:post']) };
+    const heldNoGrant = await executor.execute('notes.post', { text: 'no grant' }, as(noGrantActor));
+    if (heldNoGrant.status !== 'confirmation_required') throw new Error('unreachable');
+    expect(await executor.approve(heldNoGrant.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+
+    const blankGrantActor: Actor = { type: 'agent', id: 'agent-blank-grant', onBehalfOfUserId: 'user-1', grantId: '   ', scopes: new Set(['notes:post']) };
+    const heldBlankGrant = await executor.execute('notes.post', { text: 'blank grant' }, as(blankGrantActor));
+    if (heldBlankGrant.status !== 'confirmation_required') throw new Error('unreachable');
+    expect(await executor.approve(heldBlankGrant.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+  });
+
+  it('refuses approval when an agent pending action lacks grantId even when AGENT_GRANT_STORE is absent', async () => {
+    const { executor, notes, pending } = setup();
+    const noGrantAgent: Actor = { type: 'agent', id: 'agent-no-grant', onBehalfOfUserId: 'user-1', scopes: new Set(['notes:post']) };
+    const held = await executor.execute('notes.post', { text: 'no grant' }, as(noGrantAgent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(notes).toEqual([]);
+    expect(pending.get(held.pendingActionId)?.status).toBe('pending');
   });
 
   it('lists only the commands a token may call', () => {

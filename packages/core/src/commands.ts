@@ -382,7 +382,10 @@ export class CommandExecutor {
       if (!context.actor.scopes.has(command.scope)) {
         return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
       }
-      if (action.requestedBy.type === 'agent' && action.requestedBy.grantId !== undefined) {
+      if (action.requestedBy.type === 'agent') {
+        if (action.requestedBy.grantId === undefined || action.requestedBy.grantId.trim() === '') {
+          return { status: 'rejected', reason: 'forbidden', details: 'agent pending action has no grantId' };
+        }
         const grants = scope.tx.tryGet?.(AGENT_GRANT_STORE);
         if (grants !== undefined) {
           const grant = await grants.get(action.requestedBy.grantId);
