@@ -287,7 +287,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
-        contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
+        contentBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
         bankAccountId: id,
         /** Only 'sevdesk': the transaction file of the old system's export. Left out: camt.053 or CSV, decided from the content. */
         format: z.literal('sevdesk').optional(),
@@ -299,8 +299,13 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       risk: 'draft',
       inverse: 'bank_statement.discard',
       // The audit log says what was offered, not the statement again.
-      auditInput: (input) => {
-        const bytes = Buffer.from(input.contentBase64, 'base64');
+      auditInput: (input, context) => {
+        const bytes =
+          context?.rawUpload !== undefined
+            ? context.rawUpload
+            : input.contentBase64 !== undefined
+              ? Buffer.from(input.contentBase64, 'base64')
+              : new Uint8Array();
         return {
           fileName: input.fileName,
           bankAccountId: input.bankAccountId,
@@ -311,7 +316,14 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         };
       },
       handler: async (input, context) => {
-        const bytes = decodeBase64(input.contentBase64, maxFileBytes);
+        if (context.rawUpload !== undefined && context.rawUpload.length > maxFileBytes) {
+          throw new FileError('file_too_large', `The file is larger than the limit of ${maxFileBytes} bytes.`);
+        }
+        const bytes =
+          context.rawUpload ?? (input.contentBase64 !== undefined ? decodeBase64(input.contentBase64, maxFileBytes) : undefined);
+        if (bytes === undefined || bytes.length === 0) {
+          throw new FileError('empty_file', 'Either contentBase64 or a raw upload is required.');
+        }
         const oldSystem = input.format === 'sevdesk';
         if (oldSystem !== (input.checkAccountId !== undefined)) {
           throw new BankError('statement_option_mismatch', 'The format sevdesk needs checkAccountId (the id of the check account), and checkAccountId is for the format sevdesk only.');

@@ -5,7 +5,7 @@
  * `invoices:issue` for changing a number sequence (it decides what legal numbers look like).
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FILE_STORE, FileError, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
+import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -160,7 +160,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       description:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
         'it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day.',
-      input: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1) }),
+      input: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(MAX_LOGO_BYTES)) }),
       output: z.object({ fileId: id }),
       scope: 'invoices:write',
       risk: 'draft',

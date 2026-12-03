@@ -239,13 +239,20 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   handler = async (req, res) => {
     if (await api(req, res)) return;
     if (await authorizationServer.handle(req, res)) return;
-    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    const headers = apiSecurityHeaders({ secure: isSecureRequest(req, transport) });
+    let path: string;
+    try {
+      path = new URL(req.url ?? '/', 'http://x').pathname;
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+      res.end(JSON.stringify({ error: { reason: 'invalid_input', message: 'Malformed request URL.' } }));
+      return;
+    }
     if (path === '/mcp' || path.startsWith('/.well-known/oauth-protected-resource')) {
       mcp.listener(req, res);
       return;
     }
     if (serveStatic !== undefined && (await serveStatic(req, res))) return;
-    const headers = apiSecurityHeaders({ secure: isSecureRequest(req, transport) });
     res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
     res.end(JSON.stringify({ error: { reason: 'not_found', message: 'No web app is served here; the API is under /api.' } }));
   };
@@ -275,10 +282,10 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     setupToken,
     stop: async () => {
       for (const timer of timers) clearInterval(timer);
-      options.extraction?.stop();
       await mcp.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      await Promise.allSettled([options.extraction?.stop(), importFetch?.stop(), importRun?.stop()]);
     },
   };
 }

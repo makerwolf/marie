@@ -22,6 +22,7 @@ import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry
 import {
   FILE_ACCESS_LOG,
   FILE_STORE,
+  FileError,
   base64Length,
   checkUpload,
   decodeBase64,
@@ -718,7 +719,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
-        contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
+        contentBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
         /** Defaults from the channel the call came in on. */
         source: z.enum(FILE_SOURCES).optional(),
         kind: kind.default('invoice'),
@@ -734,13 +735,25 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.reject',
       // The audit log says what was offered, not the document again.
-      auditInput: (input) => {
-        const bytes = Buffer.from(input.contentBase64, 'base64');
+      auditInput: (input, context) => {
+        const bytes =
+          context?.rawUpload !== undefined
+            ? context.rawUpload
+            : input.contentBase64 !== undefined
+              ? Buffer.from(input.contentBase64, 'base64')
+              : new Uint8Array();
         return { fileName: input.fileName, source: input.source ?? null, kind: input.kind, size: bytes.length, sha256: sha256Hex(bytes) };
       },
       auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
-        const bytes = decodeBase64(input.contentBase64, maxFileBytes);
+        if (context.rawUpload !== undefined && context.rawUpload.length > maxFileBytes) {
+          throw new FileError('file_too_large', `The file is larger than the limit of ${maxFileBytes} bytes.`);
+        }
+        const bytes =
+          context.rawUpload ?? (input.contentBase64 !== undefined ? decodeBase64(input.contentBase64, maxFileBytes) : undefined);
+        if (bytes === undefined || bytes.length === 0) {
+          throw new FileError('empty_file', 'Either contentBase64 or a raw upload is required.');
+        }
         const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
         const sha256 = sha256Hex(bytes);
         const repo = repository(context);

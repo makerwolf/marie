@@ -7,13 +7,14 @@
  * An unauthenticated caller never makes the server read a large body.
  */
 import { CommandExecutor, DomainError, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
-import { FileError, base64Length, decodeBase64, readFileContent } from '@marie/files';
+import { FileError, base64Length, decodeBase64, readFileStream, sniffMimeType } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
 type Db = ReturnType<typeof createDatabase>;
-import { sniffMimeType } from '@marie/files';
 import { MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
+import { RECEIPT_KINDS } from '@marie/receipts';
+import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import type { ImportDraftService } from '../import-draft-service.js';
@@ -382,6 +383,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   // Bytes ----------------------------------------------------------------------------------------
   route('POST', '/api/files/receipts', async (req, res, info) => {
     const signed = await authenticate(req);
+    if (!signed.scopes.has('receipts:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
     const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
     if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
       throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
@@ -393,15 +395,18 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
     }
     if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
+    const kind = info.url.searchParams.get('kind');
+    if (kind !== null && !(RECEIPT_KINDS as readonly string[]).includes(kind)) {
+      throw new HttpError(400, 'invalid_input', `Invalid receipt kind: ${kind}.`);
+    }
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
-    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
-    const kind = info.url.searchParams.get('kind');
+    const input: Record<string, unknown> = { fileName, source: 'upload' };
     if (kind !== null) input['kind'] = kind;
     let result;
     try {
-      result = await executor.execute('receipt.capture', input, commandContext(signed));
+      result = await executor.execute('receipt.capture', input, { ...commandContext(signed), rawUpload: bytes });
     } catch (error) {
       return internalError(res, 'receipt.capture', error);
     }
@@ -411,6 +416,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   });
   route('POST', '/api/files/bank-statements', async (req, res, info) => {
     const signed = await authenticate(req);
+    if (!signed.scopes.has('bank:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
     const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
     if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
       throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
@@ -422,15 +428,17 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
     }
     if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
+    const bankAccountId = info.url.searchParams.get('bankAccountId');
+    if (bankAccountId === null || !UUID.test(bankAccountId)) {
+      throw new HttpError(400, 'invalid_input', 'Name the bank account in the query: ?bankAccountId=<uuid>');
+    }
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
-    const bankAccountId = info.url.searchParams.get('bankAccountId');
-    if (bankAccountId === null) throw new HttpError(400, 'invalid_input', 'Name the bank account in the query: ?bankAccountId=...');
-    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), bankAccountId };
+    const input: Record<string, unknown> = { fileName, bankAccountId };
     let result;
     try {
-      result = await executor.execute('bank_statement.upload', input, commandContext(signed));
+      result = await executor.execute('bank_statement.upload', input, { ...commandContext(signed), rawUpload: bytes });
     } catch (error) {
       return internalError(res, 'bank_statement.upload', error);
     }
@@ -449,20 +457,20 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const download = info.url.searchParams.get('download') === '1';
     let content;
     try {
-      // Authorised, read and logged in one transaction: no bytes leave without an entry in the file access log.
-      content = await unitOfWork.run(context, (scope) => readFileContent({ ...context, tx: scope.tx }, fileId, { kind: download ? 'download' : 'view' }));
+      // Authorised, verified and logged in one transaction: no bytes leave without an entry in the file access log.
+      content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, fileId, { kind: download ? 'download' : 'view' }));
     } catch (error) {
       if (error instanceof FileError && error.code === 'file_not_found') throw new HttpError(404, 'file_not_found', 'No such file.');
       return internalError(res, 'GET /api/files', error instanceof FileError ? new Error(`${error.code}: ${error.message}`) : error);
     }
-    // The type was decided from the bytes when the file came in; decide again from the bytes, and serve anything
+    // The type was decided from the bytes when the file came in; decide again from the head bytes, and serve anything
     // that no longer agrees as an opaque download.
-    const sniffed = sniffMimeType(content.bytes);
+    const sniffed = sniffMimeType(content.head);
     const type = sniffed !== undefined && sniffed === content.file.mimeType ? sniffed : 'application/octet-stream';
     const inline = !download && INLINE_TYPES.has(type);
     res.writeHead(200, {
       'Content-Type': type,
-      'Content-Length': content.bytes.length,
+      'Content-Length': content.file.size,
       'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', content.file.originalName),
       'X-Content-Type-Options': 'nosniff',
       // A file can never run script in this origin: no script, no network, a sandbox without any allowance.
@@ -473,7 +481,11 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       // Private data: never stored by a shared cache; the browser may keep it for this session only.
       'Cache-Control': 'private, no-store',
     });
-    res.end(Buffer.from(content.bytes));
+    for await (const chunk of content.openStream()) {
+      if (res.destroyed) return;
+      if (!res.write(chunk)) await once(res, 'drain');
+    }
+    res.end();
   });
 
   // The original file of a document of the export that falls out of the import (ADR-0024, section 4). The document must be on the list of the
@@ -529,6 +541,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   // The company logo: stored by `organization_logo.store` (the command checks type, size and colour model), shown from the Company page.
   route('POST', '/api/files/logo', async (req, res) => {
     const signed = await authenticate(req);
+    if (!signed.scopes.has('invoices:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
     const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
     if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' || type === 'text/plain' || type === 'application/json') {
       throw new HttpError(415, 'unsupported_media_type', 'Send the file itself as the request body (not a form, not JSON), with its name in X-Marie-File-Name.');
@@ -637,10 +650,21 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   // --- dispatch -----------------------------------------------------------------------------------
 
   return async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://x');
+    const rawUrl = req.url ?? '/';
+    const secure = isSecureRequest(req, transport);
+    let url: URL;
+    try {
+      url = new URL(rawUrl, 'http://x');
+    } catch {
+      if (rawUrl === '/api' || rawUrl.startsWith('/api/')) {
+        for (const [name, value] of Object.entries(apiSecurityHeaders({ secure }))) res.setHeader(name, value);
+        sendJson(res, 400, { error: { reason: 'invalid_input', message: 'Malformed request URL.' } });
+        return true;
+      }
+      return false;
+    }
     if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return false;
     const method = (req.method ?? 'GET').toUpperCase();
-    const secure = isSecureRequest(req, transport);
     for (const [name, value] of Object.entries(apiSecurityHeaders({ secure }))) res.setHeader(name, value);
     try {
       const verdict = checkCrossSite({

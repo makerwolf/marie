@@ -55,6 +55,7 @@ export class ExtractionJob implements ExtractionPort {
   readonly #queue: ExtractionRequest[] = [];
   #working = false;
   #stopped = false;
+  #drainPromise: Promise<void> | undefined;
   #executor: CommandExecutor | undefined;
   #files: FileStore | undefined;
 
@@ -68,10 +69,22 @@ export class ExtractionJob implements ExtractionPort {
     this.#files = parts.files;
   }
 
-  /** No new work is started and nothing more is stored. A receipt that waits stays in the inbox. */
-  stop(): void {
+  /** Stops accepting/starting new work and waits up to `timeoutMs` for an active extraction to finish cleanly. */
+  async stop(timeoutMs = 10_000): Promise<void> {
     this.#stopped = true;
-    this.#queue.length = 0;
+    const queued = this.#queue.splice(0);
+    for (const item of queued) this.release(item.organizationId, item.receiptId);
+    const draining = this.#drainPromise;
+    if (draining === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      draining,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer !== undefined) clearTimeout(timer);
   }
 
   #log(line: string): void {
@@ -109,22 +122,27 @@ export class ExtractionJob implements ExtractionPort {
     while (this.#working || this.#queue.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
-  async #drain(): Promise<void> {
-    if (this.#working) return;
+  #drain(): Promise<void> {
+    if (this.#working) return this.#drainPromise ?? Promise.resolve();
     this.#working = true;
-    try {
-      for (let request = this.#queue.shift(); request !== undefined && !this.#stopped; request = this.#queue.shift()) {
-        try {
-          await this.#process(request);
-        } catch {
-          this.#log('[extraction] a run could not be stored');
-        } finally {
-          this.release(request.organizationId, request.receiptId);
+    const run = (async () => {
+      try {
+        for (let request = this.#queue.shift(); request !== undefined && !this.#stopped; request = this.#queue.shift()) {
+          try {
+            await this.#process(request);
+          } catch {
+            this.#log('[extraction] a run could not be stored');
+          } finally {
+            this.release(request.organizationId, request.receiptId);
+          }
         }
+      } finally {
+        this.#working = false;
+        this.#drainPromise = undefined;
       }
-    } finally {
-      this.#working = false;
-    }
+    })();
+    this.#drainPromise = run;
+    return run;
   }
 
   async #process(request: ExtractionRequest): Promise<void> {

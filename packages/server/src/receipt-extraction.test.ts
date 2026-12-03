@@ -300,4 +300,45 @@ describe('the settings of the provider', () => {
     expect(classifyFailure(named('ZodError', 'x'))).toBe('invalid_output');
     expect(classifyFailure(new Error('canvas broke'))).toBe('extraction_error');
   });
+
+  it('stop() rejects new reservations, clears queued items, and awaits an in-flight extraction', async () => {
+    let finishExtract!: () => void;
+    const extractDone = new Promise<void>((resolve) => {
+      finishExtract = resolve;
+    });
+    let started = false;
+    const job = new ExtractionJob({
+      provider: 'ollama',
+      model: 'test:1b',
+      extractor: {
+        version: '1',
+        extract: async () => {
+          started = true;
+          await extractDone;
+          return { fields: {} } as never;
+        },
+      },
+    });
+    const env = setup();
+    job.attach({ executor: env.executor, files: env.files });
+    const blob = await env.files.put(ORG, samplePdf('drain'));
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
+    while (!started) await new Promise((r) => setTimeout(r, 5));
+
+    let stopped = false;
+    const stopPromise = job.stop(5000).then(() => {
+      stopped = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stopped).toBe(false);
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000003')).toBe(false);
+    expect(job.isBusy(ORG, '00000000-0000-7000-8000-000000000002')).toBe(false);
+
+    finishExtract();
+    await stopPromise;
+    expect(stopped).toBe(true);
+  });
 });

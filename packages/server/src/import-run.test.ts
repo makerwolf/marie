@@ -315,4 +315,21 @@ describe('import_draft.start_run and run_status', () => {
     for (const secret of FIXTURE_SECRETS) expect(text, secret).not.toContain(secret);
     expect(text).toContain('import_draft.start_run');
   });
+
+  it('stop() rejects new reservations and waits for an active import run to settle', async () => {
+    await prepare(env);
+    gate.hold = true;
+    await env.run('import_draft.start_run', { confirmClosedThroughYear: 2025 });
+    let drained = false;
+    const stopPromise = env.job.stop(5000).then(() => {
+      drained = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(drained).toBe(false);
+    expect(env.job.reserve(ORG)).toBe(false);
+    gate.release();
+    await stopPromise;
+    expect(drained).toBe(true);
+    expect(env.job.status(ORG)?.state).toBe('finished');
+  });
 });

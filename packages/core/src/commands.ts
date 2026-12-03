@@ -49,6 +49,8 @@ export interface CommandContext {
   readonly channel: Channel;
   readonly organizationId: string;
   readonly now: Date;
+  /** Binary payload supplied directly by an HTTP streaming upload endpoint (avoids base64 inflation). */
+  readonly rawUpload?: Uint8Array | undefined;
 }
 
 /** What a handler or preview receives: the caller's context plus its transaction-scoped stores. */
@@ -79,7 +81,7 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    * it should say what was offered (a hash, a size), not hold it again. Absent:
    * the validated input is recorded as it is. Must be a pure function of the input.
    */
-  auditInput?(input: I): unknown;
+  auditInput?(input: I, context?: CommandContext): unknown;
   /**
    * What the audit log records as the output, for commands whose output holds
    * what `auditInput` keeps out (the name and IBAN of a bank account, for
@@ -478,7 +480,7 @@ export class CommandExecutor {
       ...(actor.grantId !== undefined && { grantId: actor.grantId }),
       channel: context.channel,
       command: command.name,
-      input: command.auditInput === undefined ? input : command.auditInput(input),
+      input: command.auditInput === undefined ? input : command.auditInput(input, context),
       output: command.auditOutput === undefined ? output : command.auditOutput(output),
       ...confirmation,
     });

@@ -235,4 +235,19 @@ describe('the fetch of the export from the web app', () => {
     const restarted = new ImportFetchJob({ importDraft: env.service });
     expect(restarted.status(ORG).state).toBe('idle');
   });
+
+  it('stop() prevents new fetches, aborts an active fetch, and waits for it to settle', async () => {
+    held = gate();
+    await env.run('import_draft.fetch_export', { token: TOKEN });
+    let drained = false;
+    const stopPromise = env.fetchJob.stop(5000).then(() => {
+      drained = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(env.fetchJob.reserve(ORG)).toBe(false);
+    held.open();
+    await stopPromise;
+    expect(drained).toBe(true);
+    expect(env.fetchJob.isRunning(ORG)).toBe(false);
+  });
 });

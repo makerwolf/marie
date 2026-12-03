@@ -95,7 +95,10 @@ if (app.setupToken !== undefined) {
   console.log('');
 }
 
+let stopping = false;
 function shutdown(): void {
+  if (stopping) return;
+  stopping = true;
   void app
     .stop()
     .then(() => pool.end())

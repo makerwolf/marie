@@ -23,9 +23,9 @@
  * no replication: backups are the operator's job and must cover this directory
  * together with the database.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { chmod, link, lstat, mkdir, open, readFile, stat, unlink } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, open, stat, unlink, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import {
   FileError,
@@ -34,12 +34,15 @@ import {
   sha256Hex,
   storageKeyFor,
   type FileStore,
+  type OpenedBlob,
   type StoredBlob,
 } from '@marie/files';
 
 const DIRECTORY_MODE = 0o700;
 const FILE_MODE = 0o400;
 const TEMP_MODE = 0o600;
+const STREAM_CHUNK_BYTES = 64 * 1024;
+const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 
 function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && (error as NodeJS.ErrnoException).code === code;
@@ -125,22 +128,50 @@ export class DiskFileStore implements FileStore {
     return blob;
   }
 
-  /** True when the file exists and holds exactly these bytes. A file of the same name with other content is a conflict. */
-  async #sameBytesStored(file: string, sha256: string, size: number): Promise<boolean> {
-    let info;
+  /** Opens an existing blob without following symlinks and asserts it is a regular file. */
+  async #openRegularNoFollow(file: string): Promise<{ readonly handle: FileHandle; readonly size: number }> {
+    let handle: FileHandle;
     try {
-      info = await lstat(file);
+      handle = await open(file, constants.O_RDONLY | O_NOFOLLOW);
     } catch (error) {
-      if (isNodeError(error, 'ENOENT')) return false;
+      if (isNodeError(error, 'ENOENT')) throw new FileError('blob_missing', 'The stored file is missing.');
+      if (isNodeError(error, 'ELOOP')) throw new FileError('blob_corrupt', 'The stored file is not a regular file.');
       throw error;
     }
-    if (!info.isFile() || info.size !== size) {
-      throw new FileError('blob_conflict', 'The store holds different bytes under the key of this file; it was not overwritten.');
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) throw new FileError('blob_corrupt', 'The stored file is not a regular file.');
+      return { handle, size: info.size };
+    } catch (error) {
+      await handle.close().catch(() => undefined);
+      throw error;
     }
-    if (sha256Hex(await readFile(file)) !== sha256) {
-      throw new FileError('blob_conflict', 'The store holds different bytes under the key of this file; it was not overwritten.');
+  }
+
+  /** True when the file exists and holds exactly these bytes. A file of the same name with other content is a conflict. */
+  async #sameBytesStored(file: string, sha256: string, size: number): Promise<boolean> {
+    let opened: { readonly handle: FileHandle; readonly size: number };
+    try {
+      opened = await this.#openRegularNoFollow(file);
+    } catch (error) {
+      if (error instanceof FileError && error.code === 'blob_missing') return false;
+      if (error instanceof FileError && error.code === 'blob_corrupt') {
+        throw new FileError('blob_conflict', 'The store holds different bytes under the key of this file; it was not overwritten.');
+      }
+      throw error;
     }
-    return true;
+    try {
+      if (opened.size !== size) {
+        throw new FileError('blob_conflict', 'The store holds different bytes under the key of this file; it was not overwritten.');
+      }
+      const bytes = await opened.handle.readFile();
+      if (sha256Hex(bytes) !== sha256) {
+        throw new FileError('blob_conflict', 'The store holds different bytes under the key of this file; it was not overwritten.');
+      }
+      return true;
+    } finally {
+      await opened.handle.close().catch(() => undefined);
+    }
   }
 
   async #syncDirectory(directory: string): Promise<void> {
@@ -156,17 +187,62 @@ export class DiskFileStore implements FileStore {
 
   async read(organizationId: string, storageKey: string): Promise<Uint8Array> {
     const { file, sha256 } = this.#path(organizationId, storageKey);
+    const { handle } = await this.#openRegularNoFollow(file);
     let bytes: Buffer;
     try {
-      const info = await lstat(file);
-      if (!info.isFile()) throw new FileError('blob_corrupt', 'The stored file is not a regular file.');
-      bytes = await readFile(file);
-    } catch (error) {
-      if (isNodeError(error, 'ENOENT')) throw new FileError('blob_missing', 'The stored file is missing.');
-      throw error;
+      bytes = await handle.readFile();
+    } finally {
+      await handle.close().catch(() => undefined);
     }
     if (sha256Hex(bytes) !== sha256) throw new FileError('blob_corrupt', 'The stored file does not match its hash.');
     return new Uint8Array(bytes);
+  }
+
+  async openRead(organizationId: string, storageKey: string, headBytes = STREAM_CHUNK_BYTES): Promise<OpenedBlob> {
+    const { file, sha256 } = this.#path(organizationId, storageKey);
+    const { handle } = await this.#openRegularNoFollow(file);
+    const hash = createHash('sha256');
+    const headParts: Buffer[] = [];
+    let headCollected = 0;
+    let totalSize = 0;
+    const buffer = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+    try {
+      for (;;) {
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+        if (bytesRead === 0) break;
+        const slice = buffer.subarray(0, bytesRead);
+        hash.update(slice);
+        totalSize += bytesRead;
+        if (headCollected < headBytes) {
+          const take = Math.min(bytesRead, headBytes - headCollected);
+          headParts.push(Buffer.from(slice.subarray(0, take)));
+          headCollected += take;
+        }
+      }
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+    if (hash.digest('hex') !== sha256) throw new FileError('blob_corrupt', 'The stored file does not match its hash.');
+    const head = new Uint8Array(Buffer.concat(headParts));
+    const openRegular = () => this.#openRegularNoFollow(file);
+    return {
+      sha256,
+      size: totalSize,
+      head,
+      async *openStream() {
+        const { handle: streamHandle } = await openRegular();
+        const chunk = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+        try {
+          for (;;) {
+            const { bytesRead } = await streamHandle.read(chunk, 0, chunk.length, null);
+            if (bytesRead === 0) break;
+            yield new Uint8Array(chunk.subarray(0, bytesRead));
+          }
+        } finally {
+          await streamHandle.close().catch(() => undefined);
+        }
+      },
+    };
   }
 
   async exists(organizationId: string, storageKey: string): Promise<boolean> {
