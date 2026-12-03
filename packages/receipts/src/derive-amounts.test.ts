@@ -13,14 +13,36 @@ describe('amounts as typed in Austria', () => {
     ['1,234.56', 123_456],
     ['1.234.567', 123_456_700],
     ['-3,5', -350],
-    ['12 €', 1200],
-    ['12,50 EUR', 1250],
-    ['$12.50', 1250],
-    ['USD 12.50', 1250],
-    ['CHF 1,234.56', 123_456],
     ['0,05', 5],
   ])('%s is %i minor units', (text, cents) => {
     expect(parseAmount(text)).toEqual({ ok: true, value: cents });
+  });
+
+  it('refuses currency symbols and codes unless the matching receipt currency is given', () => {
+    for (const sample of ['12 €', '€ 12,50', '12,50 EUR', '$12.50', 'USD 12.50', 'CHF 1,234.56']) {
+      expect(parseAmount(sample)).toEqual({ ok: false, code: 'invalidAmount' });
+    }
+    expect(parseAmount('12 €', 'EUR')).toEqual({ ok: true, value: 1200 });
+    expect(parseAmount('€ 12,50', 'EUR')).toEqual({ ok: true, value: 1250 });
+    expect(parseAmount('-€ 12,50', 'EUR')).toEqual({ ok: true, value: -1250 });
+    expect(parseAmount('€ -12,50', 'EUR')).toEqual({ ok: true, value: -1250 });
+    expect(parseAmount('12,50 EUR', 'EUR')).toEqual({ ok: true, value: 1250 });
+    expect(parseAmount('EUR 12,50', 'EUR')).toEqual({ ok: true, value: 1250 });
+    expect(parseAmount('12,50 eur', 'EUR')).toEqual({ ok: true, value: 1250 });
+    for (const wrongForEur of ['$12.50', 'USD 12.50', 'CHF 1,234.56', '£12.50', 'EUR 12,50 EUR', '€ 12,50 EUR']) {
+      expect(parseAmount(wrongForEur, 'EUR')).toEqual({ ok: false, code: 'invalidAmount' });
+    }
+    expect(parseAmount('$12.50', 'USD')).toEqual({ ok: true, value: 1250 });
+    expect(parseAmount('-$12.50', 'USD')).toEqual({ ok: true, value: -1250 });
+    expect(parseAmount('USD 12.50', 'USD')).toEqual({ ok: true, value: 1250 });
+    expect(parseAmount('12.50 USD', 'USD')).toEqual({ ok: true, value: 1250 });
+    for (const wrongForUsd of ['12,50 €', '12,50 EUR', 'CHF 12.50']) {
+      expect(parseAmount(wrongForUsd, 'USD')).toEqual({ ok: false, code: 'invalidAmount' });
+    }
+    expect(parseAmount('CHF 1,234.56', 'CHF')).toEqual({ ok: true, value: 123_456 });
+    expect(parseAmount('1,234.56 CHF', 'CHF')).toEqual({ ok: true, value: 123_456 });
+    expect(parseAmount('$12.50', 'CHF')).toEqual({ ok: false, code: 'invalidAmount' });
+    expect(parseAmount('12,50 €', 'CHF')).toEqual({ ok: false, code: 'invalidAmount' });
   });
 
   it('refuses a bare 1.234 as ambiguous, and 1,234 too', () => {
@@ -115,5 +137,24 @@ describe('the block', () => {
 
   it('no complete line: no totals', () => {
     expect(evalBlock({ lines: [line({})] })).toMatchObject({ sums: null, totals: null, ok: false });
+  });
+
+  it('passes receipt currency into line and override parsing', () => {
+    const okBlock = evalBlock({
+      currency: 'EUR',
+      lines: [line({ amount: '12,00 €', rate: '20', rateTyped: true, tax: '2,00 €', taxTyped: false })],
+      override: { net: '', tax: '', gross: '12,00 EUR' },
+    });
+    expect(okBlock.ok).toBe(true);
+    expect(okBlock.totals).toEqual({ net: 1000, tax: 200, gross: 1200 });
+
+    const mismatch = evalBlock({
+      currency: 'EUR',
+      lines: [line({ amount: '$12.00', rate: '20', rateTyped: true })],
+      override: { net: '', tax: '', gross: 'USD 12.00' },
+    });
+    expect(mismatch.ok).toBe(false);
+    expect(mismatch.lines[0]?.errors).toEqual({ amount: 'invalidAmount' });
+    expect(mismatch.overrideErrors).toEqual({ gross: 'invalidAmount' });
   });
 });

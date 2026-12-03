@@ -143,7 +143,7 @@ export function ReviewFields({
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
   const taxCodes = useTaxCodes(on).codes;
-  const deriveText = JSON.stringify(toDeriveInput(form, on));
+  const deriveText = JSON.stringify(toDeriveInput(form, on, currency));
   const debounced = useDebounced(deriveText, 300);
   const derive = useQuery({
     queryKey: ['command', 'receipt.derive_amounts', debounced],

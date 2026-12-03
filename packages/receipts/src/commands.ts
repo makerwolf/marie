@@ -1384,10 +1384,17 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description:
         'Calculate the amount block of a receipt from what a person typed, without changing anything: one entry per tax rate with the amount as printed ' +
         '(gross or net) and one side of the linked pair tax rate / tax. Returns net, tax and gross per line and the totals (always the sums of the lines; ' +
-        'a printed total in override is only compared). Accepts common decimal/thousands formats and currency symbols/codes; a bare "1.234" or "1,234" is refused as ambiguous. ' +
+        'a printed total in override is only compared). Accepts plain numbers with optional leading sign, spaces, dot or comma decimal separator ' +
+        '(1 to 2 decimal places), optional opposite-character 3-digit thousands grouping, and—when currency is given—at most one leading or trailing ' +
+        'matching ISO 4217 code or currency symbol (other currencies are refused); a bare "1.234" or "1,234" is refused as ambiguous. ' +
         'Rounding: half away from zero on integer minor units. With on (a date) and a taxCodeKey per line, a rate that differs from the code\'s is reported as a warning.',
       input: z.object({
         on: isoDate.optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional()
+          .describe('Three-letter ISO 4217 currency code of the receipt; when given, a single leading or trailing matching code or symbol is accepted, while other currencies are refused.'),
         lines: z
           .array(
             z.object({
@@ -1429,7 +1436,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'receipts:read',
       risk: 'read',
       handler: async (input, context) => {
-        const block = evalBlock({ lines: input.lines, override: input.override });
+        const block = evalBlock({ lines: input.lines, override: input.override, currency: input.currency });
         let codes = new Map<string, number>();
         if (input.on !== undefined) {
           const organization = await organizationOf(context);

@@ -145,7 +145,7 @@ export function referenceDate(header: HeaderForm, today: string): string {
   return today;
 }
 
-export function toDeriveInput(form: ReviewForm, on: string): DeriveInput {
+export function toDeriveInput(form: ReviewForm, on: string, currency?: string): DeriveInput {
   const lines = form.lines.map((line) => ({
     amount: line.amount,
     mode: line.mode,
@@ -157,7 +157,7 @@ export function toDeriveInput(form: ReviewForm, on: string): DeriveInput {
   }));
   const { override } = form;
   const printed = override.open && (override.net.trim() !== '' || override.tax.trim() !== '' || override.gross.trim() !== '');
-  return { on, lines, ...(printed && { override: { net: override.net, tax: override.tax, gross: override.gross } }) };
+  return { on, ...(currency !== undefined && { currency }), lines, ...(printed && { override: { net: override.net, tax: override.tax, gross: override.gross } }) };
 }
 
 export type FieldErrors = Record<string, string>;
