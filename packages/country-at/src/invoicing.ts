@@ -40,6 +40,7 @@ export const AT_TAX_CODES = {
   special19: 'AT:vat.special_19',
   smallBusiness: 'AT:vat.exempt.small_business',
   euB2bService: 'AT:vat.out_of_scope.eu_b2b_service',
+  thirdCountryService: 'AT:vat.out_of_scope.third_country_service',
 } as const;
 
 export const NOTE_SMALL_BUSINESS = 'AT:invoice_note.small_business';
@@ -96,7 +97,8 @@ function assertKnown(on: IsoDate): void {
 }
 
 const isSmallBusiness = (context: InvoiceContext): boolean => context.sellerScheme === 'AT:small_business';
-const hasEuReverseCharge = (document: InvoiceFacts): boolean => document.lines.some((line) => line.category === 'outside_scope');
+const hasEuReverseCharge = (document: InvoiceFacts): boolean =>
+  document.lines.some((line) => line.taxCodeKey === AT_TAX_CODES.euB2bService);
 
 function addMonthsEnd(date: IsoDate, months: number): IsoDate {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -208,10 +210,13 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
       }
     }
   }
-  if (document.serviceFrom === undefined || document.serviceTo === undefined) {
+  const servicePeriodRequired = !(advance && document.expectedSupply === 'none_agreed');
+  if (document.serviceFrom !== undefined && document.serviceTo !== undefined) {
+    if (document.serviceTo < document.serviceFrom) {
+      add('error', 'service', 'service_period_reversed', text('Das Leistungsende liegt vor dem Leistungsbeginn.', 'The service period ends before it starts.'), SRC.serviceDate);
+    }
+  } else if (servicePeriodRequired || document.serviceFrom !== undefined || document.serviceTo !== undefined) {
     add('error', 'service', 'service_date_missing', text('Leistungsdatum oder Leistungszeitraum fehlt.', 'The date or period of the supply is missing.'), SRC.serviceDate);
-  } else if (document.serviceTo < document.serviceFrom) {
-    add('error', 'service', 'service_period_reversed', text('Das Leistungsende liegt vor dem Leistungsbeginn.', 'The service period ends before it starts.'), SRC.serviceDate);
   }
   if (document.issueDate === undefined) {
     add('error', 'issueDate', 'issue_date_missing', text('Das Ausstellungsdatum fehlt.', 'The issue date is missing.'), SRC.issueDate);
@@ -291,18 +296,26 @@ export function resolveTax(context: SupplyContext): TaxResolution {
     source,
   });
 
+  if (context.sellerScheme !== 'AT:standard' && context.sellerScheme !== 'AT:small_business') {
+    return noSuggestion(`Das Steuerschema „${context.sellerScheme}“ ist dem Modul unbekannt.`, `the VAT scheme "${context.sellerScheme}" is unknown to the module.`);
+  }
+  if (context.buyerCountry === undefined) {
+    return noSuggestion('Das Land des Empfängers ist nicht erfasst.', 'the recipient\'s country is not recorded.');
+  }
   if (context.sellerScheme === 'AT:small_business') {
+    if (context.buyerCountry !== 'AT') {
+      if (context.kind === 'goods') {
+        return noSuggestion('Lieferungen von Gegenständen ins Ausland durch Kleinunternehmer.', 'cross-border supply of goods under the small-business scheme.');
+      }
+      if (context.buyerIsBusiness) {
+        return noSuggestion('Sonstige Leistung an einen ausländischen Unternehmer: der Leistungsort liegt am Sitz des Empfängers; Kleinunternehmerbefreiung greift nicht pauschal.', 'service to a foreign business: the place of supply is the recipient\'s seat; the small-business exemption does not apply unconditionally.');
+      }
+    }
     return {
       suggestions: [
         suggestion(AT_TAX_CODES.smallBusiness, text('Kleinunternehmerregelung: die Umsätze sind steuerfrei, es wird keine Umsatzsteuer ausgewiesen.', 'Small-business scheme: the supplies are exempt, no VAT is shown.'), SRC.smallBusiness, true, [NOTE_SMALL_BUSINESS]),
       ],
     };
-  }
-  if (context.sellerScheme !== 'AT:standard') {
-    return noSuggestion(`Das Steuerschema „${context.sellerScheme}“ ist dem Modul unbekannt.`, `the VAT scheme "${context.sellerScheme}" is unknown to the module.`);
-  }
-  if (context.buyerCountry === undefined) {
-    return noSuggestion('Das Land des Empfängers ist nicht erfasst.', 'the recipient\'s country is not recorded.');
   }
   if (context.buyerCountry === 'AT') {
     const rates = RATE_CODES.filter((code) => code.from <= context.supplyDate);

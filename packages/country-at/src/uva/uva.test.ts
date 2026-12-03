@@ -165,6 +165,13 @@ describe('checkU30', () => {
     expect(rules(base, '2026-08')).toContain('ZRBIS > lfd. Monat');
     expect(rules({ ...base, period: { kind: 'month', year: 2020, month: 9 } }, '2026-11')).toContain('>= lfd. Jahr minus 5 und <= lfd. Jahr');
   });
+  it('only complains about KZ124/125 before 07/2026 when KZ 124 or KZ 125 is non-zero', () => {
+    const june = { ...base, period: month(6) };
+    expect(rules(june)).toEqual([]);
+    expect(rules({ ...june, lines: { ...june.lines, '124': 0, '125': 0 } })).toEqual([]);
+    expect(rules({ ...june, lines: { ...june.lines, '124': 50_00 } })).toContain('KZ124/125 erst ab 07/2026');
+    expect(rules({ ...june, lines: { ...june.lines, '125': 50_00 } })).toContain('KZ124/125 erst ab 07/2026');
+  });
 });
 
 describe('writer', () => {

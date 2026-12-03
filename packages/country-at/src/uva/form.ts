@@ -147,8 +147,6 @@ export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
   const ret: U30Return = { period: input.period, taxNumber: PLACEHOLDER_TAX_NUMBER, lines };
   for (const check of checkU30(ret)) {
     if (check.rule === 'xsd:FASTNR') continue;
-    // The rule that bars lines 124 and 125 before 07/2026 is about those lines only.
-    if (check.rule === 'KZ124/125 erst ab 07/2026' && (lines['124'] ?? 0) === 0 && (lines['125'] ?? 0) === 0) continue;
     problems.push(problem('error', check.rule, check.message, check.lines));
   }
 

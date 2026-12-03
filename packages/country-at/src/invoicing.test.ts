@@ -120,9 +120,34 @@ describe('country module AT: invoicing', () => {
       for (const expectedSupply of ['dated', 'none_agreed'] as const) {
         expect(austria.invoiceRules.validate(facts({ kind: 'advance', expectedSupply }), cash).map((issue) => issue.messageKey)).not.toContain('AT:invoice.advance_supply_missing');
       }
+      const noSupplyAgreed = facts({ kind: 'advance', expectedSupply: 'none_agreed', serviceFrom: undefined, serviceTo: undefined });
+      expect(austria.invoiceRules.validate(noSupplyAgreed, cash).map((issue) => issue.messageKey)).not.toContain('AT:invoice.service_date_missing');
+      const partialPeriod = facts({ kind: 'advance', expectedSupply: 'none_agreed', serviceFrom: '2026-05-02', serviceTo: undefined });
+      expect(austria.invoiceRules.validate(partialPeriod, cash).map((issue) => issue.messageKey)).toContain('AT:invoice.service_date_missing');
       const late = facts({ kind: 'advance', expectedSupply: 'dated', serviceFrom: '2025-09-01', serviceTo: '2025-09-02' });
       expect(austria.invoiceRules.validate(late, cash).map((issue) => issue.messageKey)).not.toContain('AT:invoice.late_invoice');
       expect(austria.invoiceRules.validate({ ...late, kind: 'regular' }, cash).map((issue) => issue.messageKey)).toContain('AT:invoice.late_invoice');
+    });
+
+    it('third-country services outside scope are not treated as EU reverse charge', () => {
+      const usBuyer = { name: 'US Corp', address: { line1: '1 Main St', postCode: '10001', city: 'New York', countryCode: 'US' }, isBusiness: true };
+      const thirdCountry = facts({
+        buyer: usBuyer,
+        lines: [{ ...line, taxCodeKey: 'AT:vat.out_of_scope.third_country_service', category: 'outside_scope' as const, rateBp: 0, tax: 0 }],
+        netTotal: 300_00,
+        taxTotal: 0,
+        grossTotal: 300_00,
+      });
+      const issues = austria.invoiceRules.validate(thirdCountry, standard).map((issue) => issue.messageKey);
+      expect(issues).not.toContain('AT:invoice.buyer_vat_id_missing_reverse_charge');
+      expect(austria.invoiceRules.requiredNotes(thirdCountry, standard)).toEqual([]);
+      expect(austria.invoiceRules.simplified(thirdCountry, standard)).toBe(true);
+    });
+
+    it('small-business tax resolution rejects missing buyer country and cross-border B2B services', () => {
+      expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: undefined, buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' }).suggestions).toEqual([]);
+      expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'US', buyerIsBusiness: true, buyerHasVatId: false, kind: 'service' }).suggestions).toEqual([]);
+      expect(austria.tax.resolve({ sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' }).suggestions[0]?.taxCodeKey).toBe('AT:vat.exempt.small_business');
     });
 
     it('a final invoice warns once for every advance invoice on which nothing was received', () => {

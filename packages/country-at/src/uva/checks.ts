@@ -103,7 +103,7 @@ export function checkU30(ret: U30Return, options: CheckOptions = {}): UvaProblem
   if ((ret.customerInfo ?? '').length > 50) add('xsd:KUNDENINFO', 'KUNDENINFO must not be longer than 50 characters.', ['KUNDENINFO']);
 
   const { from, to } = periodRange(ret.period);
-  if (from < '2026-07') {
+  if (from < '2026-07' && (has('124') || has('125'))) {
     add('KZ124/125 erst ab 07/2026', 'Die Kennzahlen 124 und 125 sind erst für Zeiträume ab 07/2026 bzw. 07-09/2026 zulässig.', ['124', '125']);
   }
   if (options.now !== undefined) {

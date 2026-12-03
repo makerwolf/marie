@@ -181,10 +181,24 @@ export const invoiceFixtures: readonly ConformanceFixture[] = [
   },
   {
     kind: 'tax_resolution',
-    name: 'small-business scheme: the exemption code whoever the buyer is',
+    name: 'small-business scheme: the exemption code for domestic and foreign B2C services',
     context: { sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: false, buyerHasVatId: false, kind: 'service' },
     expectDefault: AT_TAX_CODES.smallBusiness,
     expectNoteKeys: [NOTE_SMALL_BUSINESS],
+    source: invoiceSources.smallBusiness,
+  },
+  {
+    kind: 'tax_resolution',
+    name: 'small-business scheme: cross-border B2B service in EU has no unconditional exemption suggestion',
+    context: { sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' },
+    expectDefault: null,
+    source: invoiceSources.placeOfService,
+  },
+  {
+    kind: 'tax_resolution',
+    name: 'small-business scheme: cross-border goods have no automatic suggestion',
+    context: { sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: false, buyerHasVatId: false, kind: 'goods' },
+    expectDefault: null,
     source: invoiceSources.smallBusiness,
   },
   {
