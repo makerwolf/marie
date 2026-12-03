@@ -65,6 +65,7 @@ export const COMMIT_HOOKS = storeKey<CommitHooks>('commitHooks');
 /** Opaque, transaction-scoped access to stores. Handlers ask for the store they need by key. */
 export interface TransactionHandle {
   get<T>(key: StoreKey<T>): T;
+  tryGet?<T>(key: StoreKey<T>): T | undefined;
 }
 
 /** A handle over a fixed set of stores. The in-memory unit of work uses an empty one. */
@@ -80,6 +81,10 @@ export class StoreRegistryHandle implements TransactionHandle {
       throw new Error(`The store "${key.name}" is not available in this unit of work.`);
     }
     return this.#stores.get(key.name) as T;
+  }
+
+  tryGet<T>(key: StoreKey<T>): T | undefined {
+    return this.#stores.get(key.name) as T | undefined;
   }
 }
 

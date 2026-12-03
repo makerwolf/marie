@@ -5,5 +5,7 @@
 -- validation read it. Existing rows get the value the old rule gave them.
 
 ALTER TABLE contact ADD COLUMN is_business boolean;
+ALTER TABLE contact NO FORCE ROW LEVEL SECURITY;
 UPDATE contact SET is_business = (kind = 'company');
+ALTER TABLE contact FORCE ROW LEVEL SECURITY;
 ALTER TABLE contact ALTER COLUMN is_business SET NOT NULL;

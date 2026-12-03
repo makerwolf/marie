@@ -8,6 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { AGENT_GRANT_STORE } from './agent-grants.js';
 import type { ActorType, AuditSink, Channel } from './audit.js';
 import { DomainError } from './errors.js';
 import {
@@ -290,6 +291,9 @@ export class CommandExecutor {
     const input = parsed.data;
 
     if (needsConfirmation(command, context.actor)) {
+      if (context.actor.onBehalfOfUserId === undefined) {
+        return { status: 'rejected', reason: 'forbidden', details: 'agent actor has no granting user' };
+      }
       return this.#unit.run(context, async (scope): Promise<ExecutionResult> => {
         let preview: unknown;
         if (command.preview !== undefined) {
@@ -350,16 +354,41 @@ export class CommandExecutor {
       if ('status' in checked) return checked;
       const { action, command } = checked;
 
+      if (!context.actor.scopes.has(command.scope)) {
+        return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
+      }
+      if (action.requestedBy.type === 'agent' && action.requestedBy.grantId !== undefined) {
+        const grants = scope.tx.tryGet?.(AGENT_GRANT_STORE);
+        if (grants !== undefined) {
+          const grant = await grants.get(action.requestedBy.grantId);
+          const expired = grant?.expiresAt !== null && grant?.expiresAt !== undefined && new Date(grant.expiresAt).getTime() <= context.now.getTime();
+          if (
+            grant === undefined ||
+            grant.grantedByUserId !== context.actor.id ||
+            grant.revokedAt !== null ||
+            expired ||
+            !grant.scopes.includes(command.scope)
+          ) {
+            return { status: 'rejected', reason: 'forbidden', details: 'agent grant is no longer active' };
+          }
+        }
+      }
+      const parsed = command.input.safeParse(action.input);
+      if (!parsed.success) {
+        return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
+      }
+
       // The action is marked approved only together with the command's effect,
       // so a failing handler rolls everything back and the action stays pending.
       await scope.actAs(action.requestedBy);
       const result = await this.#run(
         scope,
         command,
-        action.input,
+        parsed.data,
         { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
         { confirmedByUserId: context.actor.id, pendingActionId: action.id },
       );
+      await scope.actAs(context.actor);
       await scope.pending.save({ ...action, status: 'approved', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
       return result;
     });

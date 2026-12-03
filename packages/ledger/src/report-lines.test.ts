@@ -118,6 +118,34 @@ describe('aggregateReportLines', () => {
     expect(noProfile.issues[0]?.code).toBe('deductibility_unclear');
   });
 
+  it('accepts foreign-currency reverse-charge lines where payment share differs from VAT base (ADR-0026)', () => {
+    const fxDeductible = record('expense', 'TT:rc', 90_91, 18_18, { amount: 92_00, originalCurrency: 'USD', entryHasInputVat: true });
+    const resDeductible = run([fxDeductible]);
+    expect(resDeductible.issues).toEqual([]);
+    expect(amounts(resDeductible)).toEqual({ I2: 18_18, R1: 18_18, R2: 90_91 });
+
+    // Even if paidBase coincidentally equals vatBase + taxAmount, entryHasInputVat is the evidence.
+    const fxCoincidental = record('expense', 'TT:rc', 100_00, 20_00, { amount: 120_00, originalCurrency: 'USD', entryHasInputVat: true });
+    const resCoincidental = run([fxCoincidental]);
+    expect(resCoincidental.issues).toEqual([]);
+    expect(amounts(resCoincidental)).toEqual({ I2: 20_00, R1: 20_00, R2: 100_00 });
+
+    const fxNonDeductible = record('expense', 'TT:rc', 90_91, 18_18, { amount: 92_00, originalCurrency: 'USD', entryHasInputVat: false });
+    const resNonDeductible = run([fxNonDeductible], { mayDeductInputTax: () => false });
+    expect(resNonDeductible.issues).toEqual([]);
+    expect(amounts(resNonDeductible)).toEqual({ R1: 18_18, R2: 90_91 });
+
+    // Mismatches between booked vat_input and scheme are still caught.
+    expect(run([fxNonDeductible], { mayDeductInputTax: () => true }).issues).toEqual([expect.objectContaining({ severity: 'error', code: 'deductibility_mismatch' })]);
+    expect(run([fxDeductible], { mayDeductInputTax: () => false }).issues).toEqual([expect.objectContaining({ severity: 'error', code: 'deductibility_mismatch' })]);
+
+    // Reversal cancels cleanly.
+    const reversed = reversal(fxDeductible);
+    const resReversed = run([fxDeductible, reversed]);
+    expect(resReversed.issues).toEqual([]);
+    expect(amounts(resReversed)).toEqual({ I2: 0, R1: 0, R2: 0 });
+  });
+
   it('nets a reversal against its original and still lists both journal lines', () => {
     const original = record('income', 'TT:std', 100_00, 20_00);
     const result = run([original, reversal(original), record('expense', 'TT:std', 50_00, 10_00)]);

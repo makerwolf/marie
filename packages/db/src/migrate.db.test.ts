@@ -1,10 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MIGRATIONS_DIRECTORY, MigrationError, migrate } from './migrate.js';
-import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
+import { LEGACY_MIGRATION_CHECKSUMS, MIGRATIONS_DIRECTORY, MigrationError, migrate } from './migrate.js';
+import { checkSchemaVersion } from './schema-version.js';
+import { createTestDatabase, databaseTestsEnabled, seedOrganization, type TestDatabase } from './testing.js';
 
 describe.skipIf(!databaseTestsEnabled)('migration runner', () => {
   // Every test gets a blank database and an empty migrations folder of its own.
@@ -98,6 +99,56 @@ describe.skipIf(!databaseTestsEnabled)('migration runner', () => {
       await client.connect();
       await expect(client.query('CREATE TABLE sneaky (id int)')).rejects.toThrow(/permission denied/);
       await client.end();
+    } finally {
+      await fresh.drop();
+    }
+  });
+
+  it('backfills existing contact rows across 0012 under FORCE ROW LEVEL SECURITY and keeps RLS forced', async () => {
+    const fresh = await createTestDatabase({ migrations: false });
+    const stageDir = await mkdtemp(join(tmpdir(), 'marie-migrations-pre0012-'));
+    try {
+      const pre0012 = (await readdir(MIGRATIONS_DIRECTORY)).filter((name) => /^\d{4}_/.test(name) && name < '0012_').sort();
+      for (const name of pre0012) await copyFile(join(MIGRATIONS_DIRECTORY, name), join(stageDir, name));
+      await migrate({ connectionString: fresh.ownerUrl, directory: stageDir });
+
+      const orgId = await seedOrganization(fresh.admin, 'Pre-0012');
+      await fresh.admin.query(
+        `INSERT INTO contact (organization_id, kind, name, address_line1, postal_code, city, country)
+         VALUES ($1, 'company', 'Firma GmbH', 'Weg 1', '1010', 'Wien', 'AT'),
+                ($1, 'person', 'Max Muster', 'Weg 2', '1010', 'Wien', 'AT')`,
+        [orgId],
+      );
+
+      await migrate({ connectionString: fresh.ownerUrl });
+      const rows = (await fresh.admin.query<{ name: string; is_business: boolean }>(`SELECT name, is_business FROM contact WHERE organization_id = $1 ORDER BY name`, [orgId])).rows;
+      expect(rows).toEqual([
+        { name: 'Firma GmbH', is_business: true },
+        { name: 'Max Muster', is_business: false },
+      ]);
+      const rls = (
+        await fresh.admin.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+          `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = 'contact'`,
+        )
+      ).rows[0];
+      expect(rls).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+    } finally {
+      await rm(stageDir, { recursive: true, force: true });
+      await fresh.drop();
+    }
+  });
+
+  it('accepts the legacy 0012 checksum on already-migrated databases while rejecting forged checksums', async () => {
+    const fresh = await createTestDatabase();
+    try {
+      const legacy = [...(LEGACY_MIGRATION_CHECKSUMS.get('0012_contact_business.sql') ?? [])][0] as string;
+      await fresh.admin.query(`UPDATE schema_migration SET checksum = $1 WHERE name = '0012_contact_business.sql'`, [legacy]);
+      expect((await migrate({ connectionString: fresh.ownerUrl })).applied).toEqual([]);
+      expect((await checkSchemaVersion(fresh.db)).status).toBe('up_to_date');
+
+      await fresh.admin.query(`UPDATE schema_migration SET checksum = $1 WHERE name = '0012_contact_business.sql'`, ['0'.repeat(64)]);
+      await expect(migrate({ connectionString: fresh.ownerUrl })).rejects.toThrow(/checksum mismatch/);
+      expect(await checkSchemaVersion(fresh.db)).toEqual({ status: 'checksum_mismatch', mismatched: ['0012_contact_business.sql'] });
     } finally {
       await fresh.drop();
     }

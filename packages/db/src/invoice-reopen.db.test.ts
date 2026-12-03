@@ -22,7 +22,7 @@ import { PgUnitOfWork } from './unit-of-work.js';
 
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'file_access:read', 'audit:read']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
-const agentOf = (userId: string): Actor => ({ type: 'agent', id: 'agent-1', onBehalfOfUserId: userId, grantId: 'g1', scopes: SCOPES });
+const agentOf = (userId: string, grantId = 'g1'): Actor => ({ type: 'agent', id: 'agent-1', onBehalfOfUserId: userId, grantId, scopes: SCOPES });
 
 type Org = { id: string; user: string };
 const PROFILE = {
@@ -160,10 +160,12 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
 
     it('names the agent behind a revision by the client name of its grant, as it names a person', async () => {
       const org = orgs.main;
-      await rows(`INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'agent-1', 'Claude Code', $2, '{}')`, [org.id, org.user]);
+      const grantId = (
+        await rows(`INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'agent-1', 'Claude Code', $2, $3) RETURNING id`, [org.id, org.user, [...SCOPES]])
+      )[0]?.id as string;
       const draft = await run(org, 'invoice.draft.create', { contactId: await contactFor('main'), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
       // An agent's issue waits for the person's approval, then runs as the agent.
-      const held = await executor.execute('invoice.issue', { id: draft['id'] }, ctx(org, undefined, agentOf(org.user)));
+      const held = await executor.execute('invoice.issue', { id: draft['id'] }, ctx(org, undefined, agentOf(org.user, grantId)));
       if (held.status !== 'confirmation_required') throw new Error(`not held: ${JSON.stringify(held)}`);
       const approved = await executor.approve(held.pendingActionId, ctx(org));
       if (approved.status !== 'executed') throw new Error(`not approved: ${JSON.stringify(approved)}`);

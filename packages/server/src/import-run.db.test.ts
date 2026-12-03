@@ -61,7 +61,6 @@ describe.skipIf(!databaseTestsEnabled)('the run from the import draft on Postgre
   beforeAll(async () => {
     t = await createTestDatabase();
     work = await mkdtemp(join(tmpdir(), 'marie-import-run-db-'));
-    await writeExport(join(work, 'open-year'), openYearExport());
     const service = new ImportDraftService({ root: work, today: () => '2026-11-29' });
     job = new ImportRunJob({ importDraft: service, log: (line) => jobLog.push(line) });
     const { registry } = createCommandRegistry({ importDraft: service, importRun: job });
@@ -70,6 +69,7 @@ describe.skipIf(!databaseTestsEnabled)('the run from the import draft on Postgre
     job.attach(executor, scopes);
     const created = await createOrganization(t.db, { name: 'Run Org', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'run@example.test', ownerName: 'Run' });
     org = { id: created.organizationId, user: created.ownerUserId };
+    await writeExport(join(work, org.id, 'open-year'), openYearExport());
     await run('chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-03-15' });
     await run('tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
   });

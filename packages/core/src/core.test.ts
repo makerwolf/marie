@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  AGENT_GRANT_STORE,
   CommandExecutor,
   CommandRegistry,
   CountryRegistry,
   InMemoryAuditLog,
   InMemoryPendingActionStore,
+  StoreRegistryHandle,
   add,
   applyBasisPoints,
   canonicalJson,
@@ -15,7 +17,10 @@ import {
   isBalanced,
   money,
   type Actor,
+  type AgentGrantRecord,
+  type AgentGrantStore,
   type CommandContext,
+  type UnitOfWork,
 } from './index.js';
 
 const ORG = 'org-1';
@@ -184,6 +189,114 @@ describe('command layer', () => {
     const trusted: Actor = { ...agent, autoApprove: new Set(['notes.post', 'notes.seal']) };
     expect(await executor.execute('notes.post', { text: 'x' }, as(trusted))).toMatchObject({ status: 'executed' });
     expect(await executor.execute('notes.seal', {}, as(trusted))).toMatchObject({ status: 'confirmation_required' });
+  });
+
+  it('refuses to queue an agent action that has no granting user', async () => {
+    const { executor, pending } = setup();
+    const orphan: Actor = { type: 'agent', id: 'agent-orphan', scopes: new Set(['notes:post']) };
+    expect(await executor.execute('notes.post', { text: 'x' }, as(orphan))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(pending.list(ORG)).toEqual([]);
+  });
+
+  it('refuses approval when the user no longer holds the command scope, while still allowing decline', async () => {
+    const { executor, pending } = setup();
+    const held = await executor.execute('notes.post', { text: 'x' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+
+    const downgraded: Actor = { ...user, scopes: new Set(['notes:read']) };
+    expect(await executor.approve(held.pendingActionId, as(downgraded))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(pending.get(held.pendingActionId)?.status).toBe('pending');
+    expect(await executor.decline(held.pendingActionId, as(downgraded))).toMatchObject({ status: 'declined' });
+  });
+
+  it('re-validates the stored input on approval and refuses stale shapes', async () => {
+    const { executor, pending } = setup();
+    const held = await executor.execute('notes.post', { text: 'x' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+
+    const stored = pending.get(held.pendingActionId);
+    if (stored === undefined) throw new Error('unreachable');
+    pending.save({ ...stored, input: { text: '' } });
+
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+    expect(pending.get(held.pendingActionId)?.status).toBe('pending');
+  });
+
+  it('checks the agent grant on approval and restores the approving actor before saving the pending action', async () => {
+    const { registry } = setup();
+    const audit = new InMemoryAuditLog();
+    const pending = new InMemoryPendingActionStore();
+    const actAsOrder: string[] = [];
+    let currentActorId = '';
+    let saveSeenActorId = '';
+    const grantsById = new Map<string, AgentGrantRecord>();
+    const grantStore: AgentGrantStore = {
+      list: async () => [],
+      get: async (id) => grantsById.get(id),
+      revoke: async () => false,
+      activity: async () => [],
+    };
+    const unitOfWork: UnitOfWork = {
+      run: async (context, work) => {
+        currentActorId = context.actor.id;
+        return work({
+          audit,
+          pending: {
+            save: (action) => {
+              saveSeenActorId = currentActorId;
+              pending.save(action);
+            },
+            get: (id) => pending.get(id),
+            list: (org, filter) => pending.list(org, filter),
+          },
+          tx: new StoreRegistryHandle([[AGENT_GRANT_STORE, grantStore]]),
+          newId: () => crypto.randomUUID(),
+          actAs: (actor) => {
+            currentActorId = actor.id;
+            actAsOrder.push(actor.id);
+          },
+        });
+      },
+    };
+    const executor = new CommandExecutor({ registry, unitOfWork });
+
+    const baseGrant: AgentGrantRecord = {
+      id: 'grant-1',
+      clientId: 'c1',
+      clientName: 'Client',
+      scopes: ['notes:post'],
+      grantedByUserId: 'user-1',
+      grantedByName: 'User 1',
+      createdAt: '2026-11-25T09:00:00.000Z',
+      lastUsedAt: null,
+      expiresAt: '2026-12-01T00:00:00.000Z',
+      revokedAt: null,
+      autoApprove: [],
+    };
+
+    const held = await executor.execute('notes.post', { text: 'checked' }, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('unreachable');
+
+    // Missing grant
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+
+    // Revoked grant
+    grantsById.set('grant-1', { ...baseGrant, revokedAt: '2026-11-25T09:30:00.000Z' });
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+
+    // Expired grant
+    grantsById.set('grant-1', { ...baseGrant, expiresAt: NOW.toISOString() });
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+
+    // Grant without command scope
+    grantsById.set('grant-1', { ...baseGrant, scopes: ['notes:read'] });
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+
+    // Active grant: succeeds and saves pending action as the approving user
+    grantsById.set('grant-1', baseGrant);
+    expect(await executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'executed' });
+    expect(actAsOrder).toEqual(['agent-1', 'user-1']);
+    expect(saveSeenActorId).toBe('user-1');
   });
 
   it('lists only the commands a token may call', () => {

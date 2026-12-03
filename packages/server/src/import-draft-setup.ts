@@ -67,6 +67,7 @@ export class InMemoryImportDraftRepository implements ImportDraftRepository {
 export interface ImportDraftEnv {
   readonly work: string;
   readonly root: string;
+  readonly orgRoot: string;
   readonly service: ImportDraftService;
   readonly job: ImportRunJob;
   readonly fetchJob: ImportFetchJob;
@@ -87,10 +88,11 @@ export interface ImportDraftEnv {
 export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly taxProfile?: boolean } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
-  await mkdir(root, { recursive: true });
-  await writeExport(join(root, 'open-year'), openYearExport());
-  await writeExport(join(root, 'plain'), syntheticExport());
-  await writeExport(join(root, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
+  const orgRoot = join(root, ORG);
+  await mkdir(orgRoot, { recursive: true });
+  await writeExport(join(orgRoot, 'open-year'), openYearExport());
+  await writeExport(join(orgRoot, 'plain'), syntheticExport());
+  await writeExport(join(orgRoot, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
   const service = new ImportDraftService({ root, today: () => TODAY });
   const job = new ImportRunJob({ importDraft: service, ...(options.apply !== undefined && { apply: options.apply }), ...(options.log !== undefined && { log: options.log }) });
   const fetchJob = new ImportFetchJob({ importDraft: service, clock: () => new Date('2026-11-29T10:15:00Z'), delayMs: 0, sleep: async () => undefined, ...(options.log !== undefined && { log: options.log }), ...options.fetching });
@@ -131,6 +133,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   return {
     work,
     root,
+    orgRoot,
     service,
     job,
     fetchJob,

@@ -5,6 +5,7 @@
 import type { Harness } from './harness.ts';
 
 export interface Owner {
+  readonly organizationId: string;
   readonly email: string;
   readonly password: string;
   readonly secret: string;
@@ -30,6 +31,7 @@ export async function bootstrapOwner(harness: Harness, email = 'inhaber@example.
   await post('/api/setup/confirm', { setupToken: harness.setupToken, code: harness.freshCode(secret) });
   const pending = (await (await post('/api/auth/sign-in', { email, password })).json()) as { pendingToken: string };
   const session = await post('/api/auth/second-factor', { pendingToken: pending.pendingToken, code: harness.freshCode(secret) });
+  const sessionBody = (await session.json()) as { organization: { id: string } };
   const setCookie = session.headers.getSetCookie().find((value) => value.startsWith('marie_session=')) as string;
   const value = (setCookie.split(';')[0] as string).slice('marie_session='.length);
 
@@ -49,5 +51,5 @@ export async function bootstrapOwner(harness: Harness, email = 'inhaber@example.
   const standard = options.schemes.find((scheme) => scheme.key === 'AT:standard') as { key: string; defaults: Record<string, unknown> };
   await command('chart.install_country_template', { vatScheme: standard.key, on: options.knowledgeFrom });
   await command('tax_profile.set', { validFrom: options.knowledgeFrom, vatScheme: standard.key, ...standard.defaults });
-  return { email, password, secret, cookie: { name: 'marie_session', value }, command, attempt };
+  return { organizationId: sessionBody.organization.id, email, password, secret, cookie: { name: 'marie_session', value }, command, attempt };
 }

@@ -202,16 +202,17 @@ data.
 ### The import folder
 
 The import from another system in the web app (ADR-0024) works on exports in
-the folder named in `MARIE_IMPORT_DIR`: one directory per export, as
+the folder named in `MARIE_IMPORT_DIR`: one directory per organization
+(`<MARIE_IMPORT_DIR>/<organization-id>/<export-name>`), as
 `scripts/sevdesk-export.mjs` writes it, with its `manifest.json`. In a Docker
 installation the folder is the volume `marie-app_import`, mounted at
 `/data/import` (`deploy/compose.yaml` sets `MARIE_IMPORT_DIR` there; the image
 makes the folder owner-only). Two ways put an export in:
 
-- **By hand**: copy a sealed export directory into the folder.
+- **By hand**: copy a sealed export directory into `<MARIE_IMPORT_DIR>/<organization-id>/`.
 - **From the web app**: a person types the API token of the old system in, and
   the server fetches the export itself into a new directory named
-  `sevdesk-YYYY-MM-DD-HHMM` (spike notes 0035). The token is used for that
+  `<organization-id>/sevdesk-YYYY-MM-DD-HHMM` (spike notes 0035). The token is used for that
   fetch only and is stored nowhere. Type it only when you reach MARIE over
   HTTPS (`--domain`) or on the machine itself: over plain HTTP on a network it
   travels in the clear. The server connects to `my.sevdesk.de` only, with GET

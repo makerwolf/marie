@@ -105,7 +105,7 @@ export async function startDemoApp(options: DemoAppOptions): Promise<DemoApp> {
     const approve = /^\/demo\/approve\/([0-9a-f-]{36})$/.exec(path);
     if (req.method === 'POST' && approve?.[1] !== undefined) {
       const result = await notes.executor.approve(approve[1], {
-        actor: { type: 'user', id: DEMO_USER, scopes: new Set() },
+        actor: { type: 'user', id: DEMO_USER, scopes: new Set(notes.registry.list().map((command) => command.scope)) },
         channel: 'ui',
         organizationId: DEMO_ORG,
         now: new Date(),

@@ -248,9 +248,11 @@ export class InMemoryLedgerRepository implements LedgerRepository {
 
   async listTaxLines(range: { from: string; to: string }): Promise<readonly TaxLineRecord[]> {
     const records: TaxLineRecord[] = [];
+    const vatInputId = this.#accounts.find((candidate) => candidate.systemRole === 'vat_input')?.id;
     for (const entry of this.#entries) {
       // Imported entries keep their original tax information but never feed a filing.
       if (entry.status !== 'posted' || entry.sequenceNo === null || entry.sourceType === 'import') continue;
+      const entryHasInputVat = vatInputId !== undefined && entry.lines.some((candidate) => candidate.accountId === vatInputId && candidate.amount !== 0);
       entry.lines.forEach((line, index) => {
         if (line.tax === undefined) return;
         const date = line.tax.pointDate ?? entry.entryDate;
@@ -273,6 +275,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
           baseAmount: line.tax.baseAmount,
           taxAmount: line.tax.amount,
           taxPointDate: line.tax.pointDate ?? null,
+          originalCurrency: line.original?.currency ?? null,
+          entryHasInputVat,
         });
       });
     }

@@ -124,6 +124,10 @@ export interface TaxLineRecord {
   readonly taxAmount: number;
   /** Null for a line that was stored without one (it cannot be placed in a period). */
   readonly taxPointDate: string | null;
+  /** Present when the line was booked from a foreign-currency document (ADR-0026): `amount` is the payment share, not `baseAmount`. */
+  readonly originalCurrency?: string | null | undefined;
+  /** Whether the posted entry carries a non-zero line on the `vat_input` system account (evidence of input-tax deduction for foreign-currency lines). */
+  readonly entryHasInputVat?: boolean | undefined;
 }
 
 export type JournalEntrySummary = Omit<JournalEntry, 'lines'>;

@@ -114,16 +114,33 @@ function resolve(
 
 /**
  * Whether the input tax of an expense line was deducted. What was posted is the
- * evidence: a deductible line carries the net on the category account, one that
- * is not carries net plus tax (`posting.ts`), so the stored amount tells. The
- * scheme of the entry date and the code's flag are the rule that produced it;
- * where the two disagree the stored amount wins and the entry is reported.
+ * evidence: a deductible line in the base currency carries the net on the category
+ * account, one that is not carries net plus tax (`posting.ts`), so the stored amount
+ * tells. On a foreign-currency line (ADR-0026) the category amount is the payment
+ * share rather than the VAT base, so evidence comes from whether the entry moved
+ * the `vat_input` account (`entryHasInputVat`). The scheme of the entry date and the
+ * code's flag are the rule that produced it; where the two disagree the stored
+ * evidence wins and the entry is reported.
  */
 function deductible(record: TaxLineRecord, code: TaxCode, input: AggregationInput): { value: boolean; issue?: AggregationIssue } {
   const scheme = input.mayDeductInputTax(record.entryDate);
   const byRule = scheme === undefined ? undefined : scheme && (code.inputDeductible ?? true);
-  const stored =
-    record.taxAmount === 0 ? undefined : record.amount === record.baseAmount ? true : record.amount === record.baseAmount + record.taxAmount ? false : undefined;
+  const foreign = record.originalCurrency !== undefined && record.originalCurrency !== null;
+  let stored: boolean | undefined;
+  if (foreign) {
+    if (record.taxAmount === 0) {
+      stored = undefined;
+    } else if (record.entryHasInputVat === false) {
+      stored = false;
+    } else if (record.entryHasInputVat === true) {
+      stored = scheme === false ? true : (byRule ?? true);
+    } else {
+      return { value: byRule ?? false };
+    }
+  } else {
+    stored =
+      record.taxAmount === 0 ? undefined : record.amount === record.baseAmount ? true : record.amount === record.baseAmount + record.taxAmount ? false : undefined;
+  }
   const where = { entryId: record.entryId, sequenceNo: record.sequenceNo, lineId: record.lineId };
   if (stored !== undefined) {
     if (byRule !== undefined && byRule !== stored) {

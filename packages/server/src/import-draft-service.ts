@@ -7,7 +7,7 @@
  * What it holds in memory are names and amounts of documents (the plan's list of exceptions): one entry per organization, replaced
  * when the draft changes, never written anywhere.
  */
-import { readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { austria } from '@marie/country-at';
 import { DEFAULT_MAX_FILE_BYTES } from '@marie/files';
@@ -102,6 +102,9 @@ const COMPANY_RECORD_MAX_BYTES = 1024 * 1024;
 
 /** A directory name below the import folder; never a path. */
 export const EXPORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+/** Each organization's exports live under `<root>/<organizationId>` (ADR-0002). */
+export const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type MappingState = 'missing' | 'incomplete' | 'ok' | 'unchecked';
 
@@ -218,17 +221,64 @@ export class ImportDraftService {
     }
   }
 
-  /** The directories below the root that look like an export. No hashing. */
-  async listSources(): Promise<SourceListing[]> {
+  async #orgRoot(organizationId: string, options: { readonly create?: boolean } = {}): Promise<string | undefined> {
+    if (!ORGANIZATION_ID.test(organizationId)) {
+      throw new ImportDraftError('import_source_invalid', 'Invalid organization identifier.');
+    }
     const root = await this.#realRoot();
+    const candidate = join(root, organizationId);
+    if (options.create === true) {
+      let existing: Awaited<ReturnType<typeof lstat>> | undefined;
+      try {
+        existing = await lstat(candidate);
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== 'ENOENT') {
+          throw new ImportDraftError('import_directory_unavailable', 'The organization import folder cannot be read.');
+        }
+      }
+      if (existing === undefined) {
+        try {
+          await mkdir(candidate, { mode: 0o700 });
+        } catch (error) {
+          if ((error as { code?: unknown }).code !== 'EEXIST') throw error;
+          const concurrent = await lstat(candidate);
+          if (concurrent.isSymbolicLink() || !concurrent.isDirectory()) {
+            throw new ImportDraftError('import_source_invalid', 'The organization import folder must be a real directory.');
+          }
+        }
+      } else if (existing.isSymbolicLink() || !existing.isDirectory()) {
+        throw new ImportDraftError('import_source_invalid', 'The organization import folder must be a real directory.');
+      }
+    }
+    let real: string;
+    try {
+      real = await realpath(candidate);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 'ENOENT' && options.create !== true) return undefined;
+      throw new ImportDraftError('import_directory_unavailable', 'The organization import folder cannot be read.');
+    }
+    if (!real.startsWith(`${root}${sep}`)) throw new ImportDraftError('import_source_invalid', 'The organization import folder lies outside the import folder.');
+    if (!(await stat(real)).isDirectory()) throw new ImportDraftError('import_source_invalid', 'The organization import folder is not a directory.');
+    return real;
+  }
+
+  /** Ensures `<root>/<organizationId>` exists as a real directory inside the import folder. */
+  async ensureOrgRoot(organizationId: string): Promise<string> {
+    return (await this.#orgRoot(organizationId, { create: true })) as string;
+  }
+
+  /** The directories below the organization's folder that look like an export. No hashing. */
+  async listSources(organizationId: string): Promise<SourceListing[]> {
+    const orgDir = await this.#orgRoot(organizationId);
+    if (orgDir === undefined) return [];
     const found: SourceListing[] = [];
-    for (const entry of await readdir(root, { withFileTypes: true })) {
+    for (const entry of await readdir(orgDir, { withFileTypes: true })) {
       if (!EXPORT_NAME.test(entry.name)) continue;
       let directory: string;
       try {
-        directory = await this.exportDirectory(entry.name);
+        directory = await this.exportDirectory(organizationId, entry.name);
       } catch {
-        continue; // not a directory, or it leaves the root
+        continue; // not a directory, or it leaves the organization's folder
       }
       const names = new Set(await readdir(directory));
       const hasManifest = names.has('manifest.json');
@@ -237,24 +287,25 @@ export class ImportDraftService {
     return found.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
-  /** The real path of an export directory; refuses a name that is not one, one that does not exist and one that leaves the root (also through a symbolic link). */
-  async exportDirectory(exportName: string): Promise<string> {
+  /** The real path of an export directory for one organization; refuses a name that is not one, one that does not exist and one that leaves the organization's folder (also through a symbolic link). */
+  async exportDirectory(organizationId: string, exportName: string): Promise<string> {
     if (!EXPORT_NAME.test(exportName)) throw new ImportDraftError('import_source_invalid', 'The name of an export is the name of a directory in the import folder: letters, digits, ".", "_" and "-".');
-    const root = await this.#realRoot();
+    const orgDir = await this.#orgRoot(organizationId);
+    if (orgDir === undefined) throw new ImportDraftError('import_source_unknown', 'There is no such export in the import folder.');
     let real: string;
     try {
-      real = await realpath(join(root, exportName));
+      real = await realpath(join(orgDir, exportName));
     } catch {
       throw new ImportDraftError('import_source_unknown', 'There is no such export in the import folder.');
     }
-    if (!real.startsWith(`${root}${sep}`)) throw new ImportDraftError('import_source_invalid', 'The export lies outside the import folder.');
+    if (!real.startsWith(`${orgDir}${sep}`)) throw new ImportDraftError('import_source_invalid', 'The export lies outside the organization import folder.');
     if (!(await stat(real)).isDirectory()) throw new ImportDraftError('import_source_unknown', 'There is no such export in the import folder.');
     return real;
   }
 
   /** The seal of an export against its manifest; reads and hashes every file. */
-  async verifySeal(exportName: string): Promise<SealCheck> {
-    const check = await verifyManifest(await this.exportDirectory(exportName));
+  async verifySeal(organizationId: string, exportName: string): Promise<SealCheck> {
+    const check = await verifyManifest(await this.exportDirectory(organizationId, exportName));
     if (check.status === 'missing') return { state: 'missing', manifestSha256: null, problems: [] };
     if (check.status === 'mismatch') return { state: 'mismatch', manifestSha256: null, problems: Object.entries(check.problems).map(([code, count]) => ({ code, count: count as number })) };
     return { state: 'ok', manifestSha256: check.manifestSha256, problems: [] };
@@ -273,7 +324,7 @@ export class ImportDraftService {
     const key = [draft.exportName, draft.manifestSha256 ?? 'none', draft.version, today].join('|');
     const cached = this.#cache.get(organizationId);
     if (cached !== undefined && cached.key === key) return cached.built;
-    const built = this.#build(draft, decisions, today);
+    const built = this.#build(organizationId, draft, decisions, today);
     this.#cache.set(organizationId, { key, built });
     try {
       return await built;
@@ -293,10 +344,10 @@ export class ImportDraftService {
     this.#cache.delete(organizationId);
   }
 
-  async #build(draft: ImportDraft, stored: readonly StoredImportDecision[], today: string): Promise<DraftPlan> {
+  async #build(organizationId: string, draft: ImportDraft, stored: readonly StoredImportDecision[], today: string): Promise<DraftPlan> {
     const exportName = draft.exportName as string;
     const cutover = draft.cutoverDate as string;
-    const directory = await this.exportDirectory(exportName);
+    const directory = await this.exportDirectory(organizationId, exportName);
 
     const seal = await verifyManifest(directory);
     if (seal.status === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
@@ -387,9 +438,9 @@ export class ImportDraftService {
    * chosen one is refused (`import_source_changed`), the file is read from inside the export's real path only and only when it is a plain,
    * small file. `undefined`: the export has no such file (an export fetched before the endpoint was part of it, or the old system refused it).
    */
-  async readCompanyRecord(draft: ImportDraft): Promise<unknown | undefined> {
+  async readCompanyRecord(organizationId: string, draft: ImportDraft): Promise<unknown | undefined> {
     if (draft.exportName === null) throw new ImportDraftError('import_source_missing', 'Choose the export first.');
-    const directory = await this.exportDirectory(draft.exportName);
+    const directory = await this.exportDirectory(organizationId, draft.exportName);
     const seal = await verifyManifest(directory);
     if (seal.status === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
     if ((seal.status === 'ok' ? seal.manifestSha256 : null) !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
@@ -414,8 +465,8 @@ export class ImportDraftService {
    * given, found by the document's id in the `files` folder of the export (the way the plan found it), and only from inside the export's
    * real path. `undefined`: there is no usable file.
    */
-  async readSourceFile(exportName: string, kind: 'voucher' | 'invoice', sourceId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly name: string } | undefined> {
-    const directory = await this.exportDirectory(exportName);
+  async readSourceFile(organizationId: string, exportName: string, kind: 'voucher' | 'invoice', sourceId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly name: string } | undefined> {
+    const directory = await this.exportDirectory(organizationId, exportName);
     const pattern = new RegExp(`^${kind}-${sourceId.replace(/[^A-Za-z0-9_-]/g, '\\$&')}\\.[A-Za-z0-9]+$`);
     let names: string[];
     try {

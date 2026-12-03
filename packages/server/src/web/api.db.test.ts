@@ -810,7 +810,13 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
           lines: [{ accountId: ((await call('account.list')).json().accounts as Array<{ id: string; templateKey: string | null }>).find((a) => a.templateKey === 'AT:ea.office_supplies')?.id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }],
         })
       ).json().entry.id as string;
-      const agent = { type: 'agent' as const, id: 'agent-1', onBehalfOfUserId: owner.userId, grantId: '00000000-0000-7000-8000-0000000000a1', scopes: new Set(['ledger:post', 'ledger:read']) };
+      const grantId = '00000000-0000-7000-8000-0000000000a1';
+      await t.admin.query(
+        `INSERT INTO agent_grant (id, organization_id, client_id, client_name, granted_by_user_id, scopes)
+         VALUES ($1, $2, 'agent-1', 'Agent 1', $3, $4)`,
+        [grantId, orgA, owner.userId, ['ledger:post', 'ledger:read']],
+      );
+      const agent = { type: 'agent' as const, id: 'agent-1', onBehalfOfUserId: owner.userId, grantId, scopes: new Set(['ledger:post', 'ledger:read']) };
       const held = await app.executor.execute('journal.post', { id: entryId }, { actor: agent, channel: 'mcp', organizationId: orgA, now });
       expect(held.status).toBe('confirmation_required');
       const pendingId = (held as { pendingActionId: string }).pendingActionId;
@@ -1160,7 +1166,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       exported.files.set('voucher-5555.pdf', samplePdf('orphan')); // a file for a document that is not in the export at all
       exported.files.set('voucher-7002.txt', Buffer.from('not a document')); // another type under a voucher name is never served
       exported.files.delete('voucher-7002.pdf');
-      await writeExport(join(work, 'open-year'), exported);
+      await writeExport(join(work, orgA, 'open-year'), exported);
       importApp = await startWebServer({ secrets: KEY, db: t.db, fileStore: files, port: 0, trustedProxies: 1, maxFileBytes: MAX_FILE, clock: () => now, importDirectory: work, auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600 }, log: () => undefined });
       client = newClient(importApp);
       expect((await signIn(client, owner)).status).toBe(200);
@@ -1211,9 +1217,12 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await file('voucher', '5555')).json().error.reason).toBe('file_not_found');
     });
 
-    it('serves nothing to another organization, whose draft is its own', async () => {
+    it('serves nothing to another organization, whose draft and export directory are its own', async () => {
       const other = newClient(importApp);
       expect((await signIn(other, ownerB)).status).toBe(200);
+      expect((await other.post('/api/commands/import_draft.list_sources')).json().sources).toEqual([]);
+      const foreignSet = await other.post('/api/commands/import_draft.set_source', { exportName: 'open-year' });
+      expect([foreignSet.status, foreignSet.json().error.code]).toEqual([422, 'import_source_unknown']);
       expect((await file('voucher', '7001', other)).status).toBe(404);
     });
 

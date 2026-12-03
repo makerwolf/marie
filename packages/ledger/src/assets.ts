@@ -377,8 +377,12 @@ export function startingValue(asset: { readonly cost: number; readonly carriedOv
 export function planAt(plan: readonly DepreciationYear[], cost: number, year: number): { readonly depreciation: number; readonly remainingValue: number } {
   const row = plan.find((candidate) => candidate.year === year);
   if (row !== undefined) return { depreciation: row.amount, remainingValue: row.remainingValue };
-  const last = plan.at(-1);
-  if (last !== undefined && year > last.year) return { depreciation: 0, remainingValue: last.remainingValue };
+  let previous: DepreciationYear | undefined;
+  for (const candidate of plan) {
+    if (candidate.year < year) previous = candidate;
+    else break;
+  }
+  if (previous !== undefined) return { depreciation: 0, remainingValue: previous.remainingValue };
   return { depreciation: 0, remainingValue: cost };
 }
 

@@ -195,4 +195,23 @@ describe('takenOverPlan (ADR-0027 section 4, ADR-0028 slice 4)', () => {
     // disposed on 1 March 2027: half a yearly amount of the remaining plan
     expect(rows(assetPlan({ ...asset, disposal: { date: '2027-03-01' } }, rules))).toEqual([[2026, 600_00, 1_200_00], [2027, 300_00, 0]]);
   });
+
+  it('keeps remainingValue at 0 in intermediate years when a fully-depreciated asset is disposed years later', () => {
+    const ordinary = assetPlan({ cost: 300_000, inServiceDate: '2021-01-10', usefulLifeYears: 3, disposal: { date: '2026-05-01' } }, rules);
+    expect(planAt(ordinary, 300_000, 2020)).toEqual({ depreciation: 0, remainingValue: 300_000 });
+    expect(planAt(ordinary, 300_000, 2023)).toEqual({ depreciation: 100_000, remainingValue: 0 });
+    expect(planAt(ordinary, 300_000, 2024)).toEqual({ depreciation: 0, remainingValue: 0 });
+    expect(planAt(ordinary, 300_000, 2025)).toEqual({ depreciation: 0, remainingValue: 0 });
+    expect(planAt(ordinary, 300_000, 2026)).toEqual({ depreciation: 0, remainingValue: 0 });
+    expect(planAt(ordinary, 300_000, 2027)).toEqual({ depreciation: 0, remainingValue: 0 });
+
+    const takenOver = assetPlan(
+      { cost: 200_000, inServiceDate: '2020-01-10', usefulLifeYears: 5, carriedOver: { on: '2024-01-01', value: 50_000, remainingLifeHalfYears: 2 }, disposal: { date: '2027-03-01' } },
+      rules,
+    );
+    expect(planAt(takenOver, 50_000, 2024)).toEqual({ depreciation: 50_000, remainingValue: 0 });
+    expect(planAt(takenOver, 50_000, 2025)).toEqual({ depreciation: 0, remainingValue: 0 });
+    expect(planAt(takenOver, 50_000, 2026)).toEqual({ depreciation: 0, remainingValue: 0 });
+    expect(planAt(takenOver, 50_000, 2027)).toEqual({ depreciation: 0, remainingValue: 0 });
+  });
 });

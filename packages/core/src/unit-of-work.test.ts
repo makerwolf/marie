@@ -170,7 +170,7 @@ describe('unit of work', () => {
     expect(saved).toMatchObject({ id: held.pendingActionId, status: 'pending' });
     expect(await t.executor.approve(held.pendingActionId, as(user))).toMatchObject({ status: 'executed' });
     expect(t.pending.lockedGets).toBe(1);
-    expect(t.calls.actAs).toEqual(['a1']);
+    expect(t.calls.actAs).toEqual(['a1', 'u1']);
     expect(t.counter.value).toBe(1);
   });
 

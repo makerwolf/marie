@@ -508,7 +508,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (found === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
     let file;
     try {
-      file = await importer.readSourceFile(found.exportName, kind, sourceId);
+      file = await importer.readSourceFile(context.organizationId, found.exportName, kind, sourceId);
     } catch (error) {
       return internalError(res, 'GET /api/import/sevdesk/files', error);
     }

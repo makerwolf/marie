@@ -17,6 +17,8 @@ interface GrantRow {
   auto_approve: string[];
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const iso = (date: Date | null): string | null => (date === null ? null : date.toISOString());
 
 /** The grants of one organization, in the transaction of the unit of work (row-level security binds the tenant). */
@@ -57,6 +59,7 @@ export class PgAgentGrantStore implements AgentGrantStore {
   }
 
   async get(id: string): Promise<AgentGrantRecord | undefined> {
+    if (!UUID.test(id)) return undefined;
     const row = (
       await sql<GrantRow>`
         SELECT g.id, g.client_id, g.client_name, g.scopes, g.granted_by_user_id, u.display_name AS granted_by_name, g.created_at,

@@ -31,7 +31,7 @@ describe('the company proposal from the old system', () => {
     env = await importDraftEnv({ log: (line) => serverLog.push(line), fetching: { fetch: fake.fetch } });
     const withCompany = syntheticExport();
     withCompany.sevClient = { ...SYNTHETIC_SEV_CLIENT };
-    await writeExport(join(env.root, 'with-company'), withCompany);
+    await writeExport(join(env.orgRoot, 'with-company'), withCompany);
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -59,7 +59,7 @@ describe('the company proposal from the old system', () => {
 
     it('refuses an export whose seal does not hold, and one that is not the chosen one any more', async () => {
       await env.run('import_draft.set_source', { exportName: 'with-company' });
-      const file = join(env.root, 'with-company', 'undocumented_SevClient.json');
+      const file = join(env.orgRoot, 'with-company', 'undocumented_SevClient.json');
       await writeFile(file, JSON.stringify({ total: 1, objects: [{ name: 'Garply changed after the seal' }] }));
       expect(await codeOf(env.attempt('import_draft.company_proposal'))).toBe('import_seal_mismatch');
     });
@@ -69,17 +69,17 @@ describe('the company proposal from the old system', () => {
       // sealed again with other content: the seal holds, but it is not the export that was chosen
       const other = syntheticExport();
       other.sevClient = { name: 'Garply' };
-      await rm(join(env.root, 'with-company'), { recursive: true });
-      await writeExport(join(env.root, 'with-company'), other);
+      await rm(join(env.orgRoot, 'with-company'), { recursive: true });
+      await writeExport(join(env.orgRoot, 'with-company'), other);
       expect(await codeOf(env.attempt('import_draft.company_proposal'))).toBe('import_source_changed');
     }, 20_000);
 
     it('refuses a company file that is not JSON, even when it is sealed', async () => {
       const broken = syntheticExport();
       broken.sevClient = {};
-      await writeExport(join(env.root, 'broken'), broken);
-      await writeFile(join(env.root, 'broken', 'undocumented_SevClient.json'), 'not json Zzyzx');
-      await writeManifestFor(join(env.root, 'broken'));
+      await writeExport(join(env.orgRoot, 'broken'), broken);
+      await writeFile(join(env.orgRoot, 'broken', 'undocumented_SevClient.json'), 'not json Zzyzx');
+      await writeManifestFor(join(env.orgRoot, 'broken'));
       await env.run('import_draft.set_source', { exportName: 'broken' });
       expect(await codeOf(env.attempt('import_draft.company_proposal'))).toBe('import_company_record_unreadable');
     });
@@ -97,8 +97,8 @@ describe('the company proposal from the old system', () => {
       const outside = join(env.work, 'outside.json');
       await writeFile(outside, JSON.stringify({ total: 1, objects: [{ name: 'Garply outside' }] }));
       const linked = syntheticExport();
-      await writeExport(join(env.root, 'linked'), linked);
-      await symlink(outside, join(env.root, 'linked', 'undocumented_SevClient.json'));
+      await writeExport(join(env.orgRoot, 'linked'), linked);
+      await symlink(outside, join(env.orgRoot, 'linked', 'undocumented_SevClient.json'));
       // an unlisted link breaks the seal: the export is refused before the file is looked at
       await expect(env.run('import_draft.set_source', { exportName: 'linked' })).rejects.toThrow(/import_seal_mismatch/);
     });
@@ -106,12 +106,12 @@ describe('the company proposal from the old system', () => {
 
   describe('with a token', () => {
     it('fetches the one record, answers the proposal, writes nothing and changes nothing', async () => {
-      const filesBefore = (await readdir(env.root)).sort();
+      const filesBefore = (await readdir(env.orgRoot)).sort();
       const answer = await env.run('import_draft.fetch_company_proposal', { token: TOKEN });
       expect(answer['proposal']).toMatchObject({ legalName: 'Zzyzx Beispiel Werkstatt', vatId: 'ATU00000000', invoiceFooterText: 'Zzyzx Fusszeile: Danke für Ihren Auftrag.' });
       expect(answer['notTaken']).toContainEqual({ field: 'smallSettlement', code: 'tax_treatment_not_taken' });
       expect(env.transaction.open).toBe(false);
-      expect((await readdir(env.root)).sort()).toEqual(filesBefore);
+      expect((await readdir(env.orgRoot)).sort()).toEqual(filesBefore);
       expect(await env.repository.find()).toBeUndefined();
       expect(fake.requests).toHaveLength(1);
       expect(fake.requests[0]).toMatchObject({ method: 'GET', redirect: 'error', authorized: true, hasBody: false });

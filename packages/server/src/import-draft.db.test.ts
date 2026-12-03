@@ -41,7 +41,6 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
   beforeAll(async () => {
     t = await createTestDatabase();
     work = await mkdtemp(join(tmpdir(), 'marie-import-draft-db-'));
-    await writeExport(join(work, 'open-year'), openYearExport());
     service = new ImportDraftService({ root: work, today: () => '2026-11-29' });
     const { registry } = createCommandRegistry({ importDraft: service });
     scopes = new Set(registry.list().map((command) => command.scope));
@@ -52,6 +51,7 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
     };
     orgA = await make('Alpha');
     orgB = await make('Beta');
+    await writeExport(join(work, orgA.id, 'open-year'), openYearExport());
   });
   afterAll(async () => {
     await rm(work, { recursive: true, force: true });
@@ -104,11 +104,14 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
     expect(who).toMatchObject({ decided_by_actor_type: 'user', decided_by_actor_id: orgA.user });
   });
 
-  it('keeps one organization out of the other one\'s draft', async () => {
+  it('keeps one organization out of the other one\'s draft and exports', async () => {
     expect(await run(orgB, 'import_draft.get')).toMatchObject({ draft: null, plan: { state: 'source_missing' } });
+    expect((await run(orgB, 'import_draft.list_sources'))['sources']).toEqual([]);
+    expect(await attempt(orgB, 'import_draft.set_source', { exportName: 'open-year' })).toMatchObject({ status: 'rejected', code: 'import_source_unknown' });
     const result = await attempt(orgB, 'import_draft.list_exceptions');
     expect(result).toMatchObject({ status: 'rejected', code: 'import_source_missing' });
-    // its own draft is a different one, and the plan of A is not served to B
+    // Organization B only sees exports placed in its own subfolder.
+    await writeExport(join(work, orgB.id, 'open-year'), openYearExport());
     await run(orgB, 'import_draft.set_source', { exportName: 'open-year' });
     expect(await run(orgB, 'import_draft.get')).toMatchObject({ decisions: { stored: 0 }, mappings: { bank: { state: 'missing' } }, plan: { state: 'scope_missing' } });
     expect(Number((await t.admin.query(`SELECT count(*)::int AS n FROM import_draft`)).rows[0]?.n)).toBe(2);

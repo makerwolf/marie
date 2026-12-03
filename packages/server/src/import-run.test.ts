@@ -115,16 +115,16 @@ describe('import_draft.start_run and run_status', () => {
     it('when the seal does not hold now, although the plan is cached', async () => {
       await prepare(env);
       await env.run('import_draft.preview'); // the plan is in the cache
-      const files = await readdir(join(env.root, 'plain'));
+      const files = await readdir(join(env.orgRoot, 'plain'));
       const resource = files.find((name) => name.endsWith('.json') && name !== 'manifest.json') as string;
-      await appendFile(join(env.root, 'plain', resource), ' ');
+      await appendFile(join(env.orgRoot, 'plain', resource), ' ');
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_seal_mismatch');
       expect(gate.calls).toBe(0);
     });
 
     it('when the export has no manifest and allowUnsealed is not true; with it the run starts and says so in the report', async () => {
-      await writeExport(join(env.root, 'unsealed'), syntheticExport());
-      await rm(join(env.root, 'unsealed', 'manifest.json'));
+      await writeExport(join(env.orgRoot, 'unsealed'), syntheticExport());
+      await rm(join(env.orgRoot, 'unsealed', 'manifest.json'));
       await prepare(env, 'unsealed');
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_run_unsealed');
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025, allowUnsealed: false }))).toBe('import_run_unsealed');
@@ -144,9 +144,9 @@ describe('import_draft.start_run and run_status', () => {
     });
 
     it('when essential resources are missing', async () => {
-      await writeExport(join(env.root, 'broken'), syntheticExport());
-      await rm(join(env.root, 'broken', 'vouchers.json'));
-      await writeManifestFor(join(env.root, 'broken')); // sealed again without it
+      await writeExport(join(env.orgRoot, 'broken'), syntheticExport());
+      await rm(join(env.orgRoot, 'broken', 'vouchers.json'));
+      await writeManifestFor(join(env.orgRoot, 'broken')); // sealed again without it
       await prepare(env, 'broken').catch(() => undefined);
       await env.run('import_draft.set_source', { exportName: 'broken' });
       await env.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });

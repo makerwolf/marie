@@ -14,6 +14,20 @@ import pg from 'pg';
 /** Where the checked-in migrations of this package live. */
 export const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../migrations', import.meta.url));
 
+/**
+ * Checksums of earlier revisions of a migration that could only have succeeded when the patched bug did not trigger
+ * (`0012_contact_business.sql` lacked `NO FORCE ROW LEVEL SECURITY` around its backfill `UPDATE`, so it only succeeded
+ * on databases with zero `contact` rows and produced an identical schema). Accepting the legacy checksum keeps
+ * already-migrated databases working while fixing upgrades from `0011` with existing contacts.
+ */
+export const LEGACY_MIGRATION_CHECKSUMS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['0012_contact_business.sql', new Set(['5214137b8ce73f2b3c26864e248774d1cebbe06504b5831f21b113a969fa949d'])],
+]);
+
+export function migrationChecksumMatches(file: MigrationFile, recordedChecksum: string): boolean {
+  return recordedChecksum === file.checksum || (LEGACY_MIGRATION_CHECKSUMS.get(file.name)?.has(recordedChecksum) ?? false);
+}
+
 /** Arbitrary constant that identifies MARIE's migration lock among advisory locks. */
 const ADVISORY_LOCK_KEY = 7_340_011_220n;
 
@@ -107,7 +121,7 @@ async function applyAll(client: pg.Client, files: readonly MigrationFile[], log:
   for (const file of files) {
     const known = appliedByName.get(file.name);
     if (known !== undefined) {
-      if (known !== file.checksum) {
+      if (!migrationChecksumMatches(file, known)) {
         throw new MigrationError(`Migration "${file.name}" was changed after it was applied (checksum mismatch).`);
       }
       alreadyApplied.push(file.name);

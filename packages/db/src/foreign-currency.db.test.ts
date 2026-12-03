@@ -8,14 +8,14 @@ import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type Com
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
-import { FX_RATE_SOURCE, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerLedgerCommands, registerTaxProfileCommands, type FxRateSource } from '@marie/ledger';
+import { FX_RATE_SOURCE, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands, type FxRateSource } from '@marie/ledger';
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:read', 'filings:write', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const RC = 'AT:vat.reverse_charge.foreign_service';
@@ -60,14 +60,14 @@ describe.skipIf(!databaseTestsEnabled)('foreign-currency receipts on PostgreSQL'
   const receiptFx = async (id: string) =>
     (await rows('SELECT status, journal_entry_id, fx_vat_rate::text AS rate, fx_vat_rate_date::text AS day, fx_vat_rate_source AS source, fx_paid_base_amount::int AS paid FROM receipt WHERE id = $1', [id]))[0] as Record<string, unknown>;
 
-  async function readyUsdReceipt(): Promise<string> {
+  async function readyUsdReceipt(issueDate = '2026-05-03'): Promise<string> {
     const salt = `fx-${(counter += 1)}`;
     const id = (await run('receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf(salt)) }))['receipt'].id as string;
     await run('receipt.update', {
       id,
       supplierName: 'Cloud Tools Inc.',
       documentNumber: 'INV-4711',
-      issueDate: '2026-05-03',
+      issueDate,
       currency: 'USD',
       netTotal: 100_00,
       taxTotal: 0,
@@ -88,6 +88,7 @@ describe.skipIf(!databaseTestsEnabled)('foreign-currency receipts on PostgreSQL'
     registerBankAccountCommands(registry);
     registerBookingCommands(registry, countries);
     registerFxRateCommands(registry);
+    registerVatReturnCommands(registry, countries);
     registerReceiptCommands(registry, countries);
     registerBankStatementCommands(registry, countries);
     registerBankMatchingCommands(registry, countries);
@@ -175,6 +176,22 @@ describe.skipIf(!databaseTestsEnabled)('foreign-currency receipts on PostgreSQL'
     await expect(rows('UPDATE receipt SET fx_vat_rate = 1.5 WHERE id = $1', [id])).rejects.toThrow(/receipt_fx_all_or_none/);
     await expect(rows(`UPDATE receipt SET fx_vat_rate = 1.5, fx_vat_rate_date = '2026-05-01', fx_vat_rate_source = 'ecb', fx_paid_base_amount = 5 WHERE id = $1`, [id])).rejects.toThrow(/receipt_fx_needs_entry/);
     await expect(rows(`UPDATE journal_line SET original_currency = 'USD' WHERE id = (SELECT id FROM journal_line LIMIT 1)`)).rejects.toThrow(/journal_line_original_all_or_none|immutable/);
+  });
+
+  it('computes and prepares a VAT return for a period with a foreign-currency reverse-charge receipt where paidBase differs from vatBase', async () => {
+    const id = await readyUsdReceipt('2026-06-03');
+    const booked = await run('receipt.book', { id, paymentDate: '2026-06-20', paymentAccount: 'bank', baseAmount: 92_00, vatRate: '1.1' });
+    await run('journal.post', { id: booked['entry'].id });
+
+    const period = { kind: 'month', year: 2026, month: 6 };
+    const computed = await run('vat_return.compute', { period });
+    expect(computed['problems']).toEqual([]);
+    const byLine = Object.fromEntries((computed['lines'] as Array<{ lineKey: string; amount: number }>).map((l) => [l.lineKey, l.amount]));
+    expect(byLine['057']).toBe(18_18);
+    expect(byLine['066']).toBe(18_18);
+
+    const prepared = await run('vat_return.prepare', { period });
+    expect(prepared['status']).toBe('prepared');
   });
 
   it('the commands refuse what the rules refuse', async () => {

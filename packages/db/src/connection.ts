@@ -45,17 +45,30 @@ export function createDatabase(pool: pg.Pool): Kysely<Database> {
 }
 
 /**
- * Refuses a connection that is not the application role: a superuser or a role
- * with BYPASSRLS would silently disable tenant isolation. The product connects
- * as `marie_app` (packages/db/bootstrap/roles.sql).
+ * Refuses a connection that is not the application role: a superuser, a role
+ * with BYPASSRLS, or a table-owning role (`marie_owner`) would silently weaken
+ * or bypass tenant isolation. The product connects as `marie_app`
+ * (packages/db/bootstrap/roles.sql).
  */
 export async function assertApplicationRole(db: Kysely<Database>): Promise<void> {
   const row = (
-    await sql<{ name: string; super: boolean; bypass: boolean }>`
-      SELECT current_user::text AS name, rolsuper AS super, rolbypassrls AS bypass
+    await sql<{ name: string; super: boolean; bypass: boolean; owns_tables: boolean; is_owner_role: boolean }>`
+      SELECT current_user::text AS name,
+             rolsuper AS super,
+             rolbypassrls AS bypass,
+             EXISTS (
+               SELECT 1 FROM pg_tables
+               WHERE schemaname = 'public' AND pg_has_role(current_user, tableowner, 'MEMBER')
+             ) AS owns_tables,
+             EXISTS (
+               SELECT 1 FROM pg_roles
+               WHERE rolname = 'marie_owner' AND pg_has_role(current_user, 'marie_owner', 'MEMBER')
+             ) AS is_owner_role
       FROM pg_roles WHERE rolname = current_user`.execute(db)
   ).rows[0];
-  if (row === undefined || row.super || row.bypass) {
-    throw new Error(`The database role "${row?.name ?? 'unknown'}" is a superuser or bypasses row-level security. Connect as marie_app.`);
+  if (row === undefined || row.super || row.bypass || row.owns_tables || row.is_owner_role) {
+    throw new Error(
+      `The database role "${row?.name ?? 'unknown'}" is a superuser, bypasses row-level security, or owns tables. Connect as marie_app.`,
+    );
   }
 }

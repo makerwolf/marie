@@ -38,7 +38,8 @@ async function settle(env: ImportDraftEnv, wanted: readonly string[] = ['finishe
   throw new Error('the fetch did not settle');
 }
 
-const entries = async (env: ImportDraftEnv): Promise<string[]> => (await readdir(env.root)).sort();
+const entries = async (env: ImportDraftEnv): Promise<string[]> => (await readdir(env.orgRoot)).sort();
+const OTHER_ORG = '00000000-0000-7000-8000-000000000002';
 
 describe('the fetch of the export from the web app', () => {
   const consoleLines: string[] = [];
@@ -98,6 +99,9 @@ describe('the fetch of the export from the web app', () => {
     expect((await entries(env)).filter((name) => name.startsWith('.'))).toEqual([]);
     expect((await env.run('import_draft.list_sources'))['sources']).toContainEqual({ name: EXPECTED_NAME, hasManifest: true });
     expect(await env.run('import_draft.set_source', { exportName: EXPECTED_NAME })).toMatchObject({ exportName: EXPECTED_NAME, seal: 'ok' });
+    // another organization never sees this organization's fetched export
+    expect(await env.service.listSources(OTHER_ORG)).toEqual([]);
+    await expect(env.service.exportDirectory(OTHER_ORG, EXPECTED_NAME)).rejects.toMatchObject({ code: 'import_source_unknown' });
     // it did not choose the export by itself: the draft was empty before and holds the chosen one only now
     expect(serverLog.filter((line) => line.startsWith('[import] fetch'))).toEqual(['[import] fetch started', '[import] fetch finished']);
   });
@@ -171,7 +175,7 @@ describe('the fetch of the export from the web app', () => {
       await plain.dispose();
     }
     const missing = new ImportFetchJob({ importDraft: new ImportDraftService({ root: join(env.work, 'no-such-folder') }) });
-    await expect(missing.checkWritable()).rejects.toMatchObject({ code: 'import_fetch_disk' });
+    await expect(missing.checkWritable(ORG)).rejects.toMatchObject({ code: 'import_fetch_disk' });
     if (process.getuid?.() !== 0) {
       await chmod(env.root, 0o555);
       try {
@@ -210,17 +214,19 @@ describe('the fetch of the export from the web app', () => {
   });
 
   it('removes the partial directories of a dead process at the start, and only those', async () => {
-    await mkdir(join(env.root, '.partial-sevdesk-2026-01-01-0000', 'files'), { recursive: true });
-    await writeFile(join(env.root, '.partial-sevdesk-2026-01-01-0000', 'vouchers.json'), '{}');
-    await writeFile(join(env.root, '.partial-a-file'), 'x');
-    await mkdir(join(env.root, '.other-hidden-folder'));
-    expect(await env.fetchJob.cleanupPartials()).toBe(1);
+    await mkdir(join(env.orgRoot, '.partial-sevdesk-2026-01-01-0000', 'files'), { recursive: true });
+    await writeFile(join(env.orgRoot, '.partial-sevdesk-2026-01-01-0000', 'vouchers.json'), '{}');
+    await mkdir(join(env.root, '.partial-legacy'), { recursive: true });
+    await writeFile(join(env.orgRoot, '.partial-a-file'), 'x');
+    await mkdir(join(env.orgRoot, '.other-hidden-folder'));
+    expect(await env.fetchJob.cleanupPartials()).toBe(2);
     const left = await entries(env);
     expect(left).not.toContain('.partial-sevdesk-2026-01-01-0000');
+    expect(await readdir(env.root)).not.toContain('.partial-legacy');
     expect(left).toContain('.partial-a-file');
     expect(left).toContain('.other-hidden-folder');
     expect(left).toContain('plain');
-    expect((await stat(join(env.root, 'plain'))).isDirectory()).toBe(true);
+    expect((await stat(join(env.orgRoot, 'plain'))).isDirectory()).toBe(true);
   });
 
   it('is idle after a restart (a new job knows of no fetch)', async () => {

@@ -228,7 +228,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         let sealProblems: { code: string; count: number }[] = [];
         if (input.checkSeal && importer !== undefined && draft?.exportName != null) {
           try {
-            const checked = await importer.verifySeal(draft.exportName);
+            const checked = await importer.verifySeal(context.organizationId, draft.exportName);
             seal = checked.state;
             sealProblems = [...checked.problems];
             if (checked.state !== 'mismatch' && checked.manifestSha256 !== draft.manifestSha256) {
@@ -264,7 +264,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       output: z.object({ sources: z.array(z.object({ name: z.string(), hasManifest: z.boolean() })) }),
       scope: 'import:read',
       risk: 'read',
-      handler: async () => ({ sources: await service(importer).listSources() }),
+      handler: async (_input, context) => ({ sources: await service(importer).listSources(context.organizationId) }),
     }),
   );
 
@@ -280,7 +280,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       risk: 'draft',
       inverse: 'import_draft.set_source',
       handler: async (input, context) => {
-        const checked = await service(importer).verifySeal(input.exportName);
+        const checked = await service(importer).verifySeal(context.organizationId, input.exportName);
         if (checked.state === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
         const saved = await context.tx.get(IMPORT_DRAFT_STORE).save(SOURCE_SYSTEM, { exportName: input.exportName, manifestSha256: checked.manifestSha256 });
         return { exportName: input.exportName, seal: checked.state, manifestSha256: checked.manifestSha256, version: saved.version };
@@ -718,7 +718,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         const { draft, built } = await needPlan(source, context);
         const exportName = draft.exportName as string;
         // the seal, read from the files now and never from the cache
-        const checked = await source.verifySeal(exportName);
+        const checked = await source.verifySeal(context.organizationId, exportName);
         if (checked.state === 'mismatch') throw new ImportDraftError('import_seal_mismatch', 'The files of the export are not what the manifest sealed. Fetch the export again.');
         if (checked.manifestSha256 !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
         if (checked.state === 'missing' && input.allowUnsealed !== true) {
@@ -823,7 +823,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not start the fetch.');
         const organizationId = context.organizationId;
         if (job?.isRunning(organizationId) === true) throw new ImportDraftError('import_fetch_busy', 'An import run of this organization is working. Wait for it to finish.');
-        await fetching.checkWritable();
+        await fetching.checkWritable(organizationId);
         const previous = fetching.status(organizationId);
         if (!fetching.reserve(organizationId)) throw new ImportDraftError('import_fetch_busy', 'A fetch of this organization is working. Wait for it to finish.');
         const box: TokenBox = { token: input.token };
@@ -901,7 +901,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         if (importer === undefined) return none('import_not_configured', null);
         const { draft } = await readDraft(context);
         if (draft === undefined || draft.exportName === null) return none('import_source_missing', null);
-        const record = await importer.readCompanyRecord(draft);
+        const record = await importer.readCompanyRecord(context.organizationId, draft);
         if (record === undefined) return none('company_record_missing', draft.exportName);
         return { available: true, code: null, exportName: draft.exportName, ...companyProposal(record) };
       },

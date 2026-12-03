@@ -164,7 +164,7 @@ export class ImportRunJob {
   async #execute(request: RunRequest, memory: Memory): Promise<void> {
     const executor = this.#executor;
     if (executor === undefined) throw new RunnerError('The import job has no executor.');
-    const exportDir = await this.#options.importDraft.exportDirectory(request.exportName);
+    const exportDir = await this.#options.importDraft.exportDirectory(request.organizationId, request.exportName);
     const actor = { type: 'user' as const, id: request.userId, scopes: this.#scopes };
     const apply: Apply = this.#options.apply ?? applyPlan;
     const applied = await apply(

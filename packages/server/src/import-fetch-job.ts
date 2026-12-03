@@ -19,7 +19,7 @@ import { access, constants, lstat, mkdir, readdir, rename, rm } from 'node:fs/pr
 import { join } from 'node:path';
 import { DomainError } from '@marie/core';
 import { FetchExportError, fetchExport, type FetchProgress } from '@marie/import-sevdesk';
-import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
+import { ImportDraftError, ORGANIZATION_ID, type ImportDraftService } from './import-draft-service.js';
 
 export type FetchState = 'idle' | 'running' | 'finished' | 'failed' | 'cancelled';
 
@@ -103,11 +103,27 @@ export class ImportFetchJob {
     return this.#memory.get(organizationId)?.state === 'running';
   }
 
-  /** The import folder exists and the server may write in it; throws `import_fetch_disk`. */
-  async checkWritable(): Promise<void> {
+  /** The import folder (and any existing organization subfolder) exists and the server may write in it; throws `import_fetch_disk`. */
+  async checkWritable(organizationId: string): Promise<void> {
+    if (!ORGANIZATION_ID.test(organizationId)) {
+      throw new ImportDraftError('import_source_invalid', 'Invalid organization identifier.');
+    }
     try {
-      await access(await this.#options.importDraft.realRoot(), constants.W_OK);
-    } catch {
+      const root = await this.#options.importDraft.realRoot();
+      await access(root, constants.W_OK);
+      const orgDir = join(root, organizationId);
+      let info: Awaited<ReturnType<typeof lstat>> | undefined;
+      try {
+        info = await lstat(orgDir);
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== 'ENOENT') throw error;
+      }
+      if (info !== undefined) {
+        if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('not a directory');
+        await access(orgDir, constants.W_OK);
+      }
+    } catch (error) {
+      if (error instanceof ImportDraftError && error.code === 'import_source_invalid') throw error;
       throw new ImportDraftError('import_fetch_disk', 'The server cannot write to the import folder (MARIE_IMPORT_DIR).');
     }
   }
@@ -145,7 +161,7 @@ export class ImportFetchJob {
     }
     log('[import] fetch started');
     const controller = memory.controller;
-    return this.#execute(box, memory, controller.signal).then(
+    return this.#execute(organizationId, box, memory, controller.signal).then(
       (name) => {
         memory.exportName = name;
         memory.state = 'finished';
@@ -187,10 +203,16 @@ export class ImportFetchJob {
     throw new ImportDraftError('import_fetch_disk', 'No free name for the export in the import folder.');
   }
 
-  async #execute(box: TokenBox, memory: Memory, signal: AbortSignal): Promise<string> {
+  async #execute(organizationId: string, box: TokenBox, memory: Memory, signal: AbortSignal): Promise<string> {
     const options = this.#options;
-    const root = await options.importDraft.realRoot();
-    const { name, partial, final } = await this.#claim(root);
+    let orgRoot: string;
+    try {
+      orgRoot = await options.importDraft.ensureOrgRoot(organizationId);
+    } catch (error) {
+      if (error instanceof ImportDraftError && error.code === 'import_source_invalid') throw error;
+      throw new ImportDraftError('import_fetch_disk', 'The server cannot write to the import folder (MARIE_IMPORT_DIR).');
+    }
+    const { name, partial, final } = await this.#claim(orgRoot);
     try {
       await fetchExport({
         token: box.token,
@@ -225,13 +247,23 @@ export class ImportFetchJob {
   async cleanupPartials(): Promise<number> {
     const root = await this.#options.importDraft.realRoot();
     let removed = 0;
+    const cleanDir = async (dir: string): Promise<void> => {
+      for (const entry of await readdir(dir)) {
+        if (!entry.startsWith(PARTIAL_PREFIX)) continue;
+        const path = join(dir, entry);
+        const info = await lstat(path);
+        if (!info.isDirectory()) continue; // a link or a file with that name is not ours
+        await rm(path, { recursive: true, force: true });
+        removed += 1;
+      }
+    };
+    await cleanDir(root);
     for (const entry of await readdir(root)) {
-      if (!entry.startsWith(PARTIAL_PREFIX)) continue;
-      const path = join(root, entry);
-      const info = await lstat(path);
-      if (!info.isDirectory()) continue; // a link or a file with that name is not ours
-      await rm(path, { recursive: true, force: true });
-      removed += 1;
+      if (!ORGANIZATION_ID.test(entry)) continue;
+      const orgDir = join(root, entry);
+      const info = await lstat(orgDir);
+      if (!info.isDirectory() || info.isSymbolicLink()) continue;
+      await cleanDir(orgDir);
     }
     return removed;
   }

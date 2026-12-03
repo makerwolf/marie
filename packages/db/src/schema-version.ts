@@ -5,7 +5,7 @@
  * SELECT on `schema_migration`, granted by the migration runner).
  */
 import { sql, type Kysely } from 'kysely';
-import { MIGRATIONS_DIRECTORY, readMigrationFiles } from './migrate.js';
+import { MIGRATIONS_DIRECTORY, migrationChecksumMatches, readMigrationFiles } from './migrate.js';
 import type { Database } from './schema.js';
 
 export type SchemaCheck =
@@ -51,7 +51,7 @@ export async function checkSchemaVersion(db: Kysely<Database>, options: SchemaCh
 
   const mismatched = files.filter((file) => {
     const known = recorded.get(file.name);
-    return known !== undefined && known !== file.checksum;
+    return known !== undefined && !migrationChecksumMatches(file, known);
   });
   if (mismatched.length > 0) return { status: 'checksum_mismatch', mismatched: mismatched.map((file) => file.name) };
   const unknown = [...recorded.keys()].filter((name) => !shipped.has(name));

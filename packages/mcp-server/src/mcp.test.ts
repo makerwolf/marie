@@ -208,7 +208,7 @@ describe('tool calls', () => {
     expect(h.demo.audit.events(DEMO_ORG).map((event) => event.command)).toEqual(['demo.notes.add']);
 
     const approved = await h.demo.executor.approve(pendingActionId, {
-      actor: { type: 'user', id: DEMO_USER, scopes: new Set() },
+      actor: { type: 'user', id: DEMO_USER, scopes: new Set(h.demo.registry.list().map((command) => command.scope)) },
       channel: 'ui',
       organizationId: DEMO_ORG,
       now: new Date(),

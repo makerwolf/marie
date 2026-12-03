@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
+import { assertApplicationRole, createDatabase } from './connection.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
 describe.skipIf(!databaseTestsEnabled)('tenant isolation (row-level security)', () => {
@@ -33,6 +34,12 @@ describe.skipIf(!databaseTestsEnabled)('tenant isolation (row-level security)', 
       `SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'`,
     );
     expect(owners.rows).toEqual([{ tableowner: 'marie_owner' }]);
+  });
+
+  it('assertApplicationRole accepts marie_app and rejects marie_owner and superuser', async () => {
+    await expect(assertApplicationRole(t.db)).resolves.toBeUndefined();
+    await expect(assertApplicationRole(createDatabase(t.ownerPool()))).rejects.toThrow(/Connect as marie_app/);
+    await expect(assertApplicationRole(createDatabase(t.admin))).rejects.toThrow(/Connect as marie_app/);
   });
 
   it('enables and forces row-level security on every table except the migration log', async () => {

@@ -36,15 +36,15 @@ const capture = (name: string): Promise<void> => captureScreen(page, name, { set
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
   folder = await mkdtemp(join(tmpdir(), 'marie-e2e-import-'));
-  // One sealed export, one whose file was changed after it was sealed, and one without a manifest.
-  await writeExport(join(folder, 'export-sealed'), openYearExport());
-  await writeExport(join(folder, 'export-tampered'), openYearExport());
-  await appendFile(join(folder, 'export-tampered', 'vouchers.json'), ' ');
-  await writeExport(join(folder, 'export-unsealed'), openYearExport());
-  await rm(join(folder, 'export-unsealed', 'manifest.json'));
-
   harness = await startHarness({ importDirectory: folder, importFetchTesting: { fetch: fakeOldSystem.fetch, delayMs: 0, sleep: async () => undefined } });
   owner = await bootstrapOwner(harness);
+  // One sealed export, one whose file was changed after it was sealed, and one without a manifest, in the organization's folder.
+  const orgFolder = join(folder, owner.organizationId);
+  await writeExport(join(orgFolder, 'export-sealed'), openYearExport());
+  await writeExport(join(orgFolder, 'export-tampered'), openYearExport());
+  await appendFile(join(orgFolder, 'export-tampered', 'vouchers.json'), ' ');
+  await writeExport(join(orgFolder, 'export-unsealed'), openYearExport());
+  await rm(join(orgFolder, 'export-unsealed', 'manifest.json'));
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
 });

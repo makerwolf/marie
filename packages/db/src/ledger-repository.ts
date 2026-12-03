@@ -318,7 +318,13 @@ export class PgLedgerRepository implements LedgerRepository {
         'l.tax_base_amount',
         'l.tax_amount',
         'l.tax_point_date',
+        'l.original_currency',
       ])
+      .select(
+        sql<boolean>`exists(select 1 from journal_line vl join account va on va.id = vl.account_id where vl.entry_id = e.id and va.system_role = 'vat_input' and vl.amount <> 0)`.as(
+          'entry_has_input_vat',
+        ),
+      )
       .where('e.status', '=', 'posted')
       // Imported entries keep their original tax information but never take part in a filing.
       .where('e.source_type', '<>', 'import')
@@ -348,6 +354,8 @@ export class PgLedgerRepository implements LedgerRepository {
       baseAmount: row.tax_base_amount ?? 0,
       taxAmount: row.tax_amount ?? 0,
       taxPointDate: row.tax_point_date,
+      originalCurrency: row.original_currency === null ? null : row.original_currency.trim(),
+      entryHasInputVat: row.entry_has_input_vat,
     }));
   }
 

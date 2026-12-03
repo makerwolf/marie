@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import { FIXTURE_SECRETS, openYearExport, writeExport } from '@marie/import-sevdesk/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXPORT_NAME, ImportDraftError } from './import-draft-service.js';
-import { importDraftEnv, type ImportDraftEnv } from './import-draft-setup.js';
+import { ORG, importDraftEnv, type ImportDraftEnv } from './import-draft-setup.js';
+
+const OTHER_ORG = '00000000-0000-7000-8000-000000000002';
 
 const reasonOf = async (result: ReturnType<ImportDraftEnv['attempt']>): Promise<string | undefined> => {
   const outcome = await result;
@@ -338,9 +340,9 @@ describe('an export that fails', () => {
 
   it('is refused when its files do not match the manifest, at the choice and later when it changed under the draft', async () => {
     // a copy that is tampered with
-    const broken = join(env.root, 'broken');
+    const broken = join(env.orgRoot, 'broken');
     await mkdir(join(broken, 'files'), { recursive: true });
-    for (const name of await readdir(join(env.root, 'plain'))) if (name !== 'files') await copyFile(join(env.root, 'plain', name), join(broken, name));
+    for (const name of await readdir(join(env.orgRoot, 'plain'))) if (name !== 'files') await copyFile(join(env.orgRoot, 'plain', name), join(broken, name));
     await writeFile(join(broken, 'vouchers.json'), '{"total":0,"objects":[]}');
     expect(await reasonOf(env.attempt('import_draft.set_source', { exportName: 'broken' }))).toBe('import_seal_mismatch');
     expect((await env.run('import_draft.get'))['draft']).toBeNull();
@@ -352,7 +354,7 @@ describe('an export that fails', () => {
     const first = await env.run('import_draft.preview');
     expect(first['report'].planned.receipts).toBeGreaterThan(0);
 
-    await rm(join(env.root, 'plain', 'files'), { recursive: true });
+    await rm(join(env.orgRoot, 'plain', 'files'), { recursive: true });
     // the plan is cached for this version of the draft; a change of the draft builds it again and the seal is checked
     await env.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2024, assumeBaseCurrency: false });
     expect((await env.run('import_draft.get'))['plan']).toEqual({ state: 'failed', code: 'import_seal_mismatch' });
@@ -366,8 +368,8 @@ describe('an export that fails', () => {
       await other.run('import_draft.set_source', { exportName: 'open-year' });
       await other.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
       expect((await other.run('import_draft.get'))['plan']).toEqual({ state: 'ready', code: null });
-      await rm(join(other.root, 'open-year'), { recursive: true });
-      await writeExport(join(other.root, 'open-year'), openYearExport((b) => b.voucher({ id: 7999, date: '2026-09-01', positions: [{ account: 101, rate: 20, net: 100 }], file: null })));
+      await rm(join(other.orgRoot, 'open-year'), { recursive: true });
+      await writeExport(join(other.orgRoot, 'open-year'), openYearExport((b) => b.voucher({ id: 7999, date: '2026-09-01', positions: [{ account: 101, rate: 20, net: 100 }], file: null })));
       await other.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: true });
       expect((await other.run('import_draft.get'))['plan']).toEqual({ state: 'failed', code: 'import_source_changed' });
       expect((await other.run('import_draft.get', { checkSeal: true }))['source']).toMatchObject({ seal: 'mismatch', sealProblems: [{ code: 'manifest_changed', count: 1 }] });
@@ -379,7 +381,7 @@ describe('an export that fails', () => {
   it('accepts an export without a manifest and says so; the report carries manifest_missing', async () => {
     const env2 = await importDraftEnv();
     try {
-      await rm(join(env2.root, 'plain', 'manifest.json'));
+      await rm(join(env2.orgRoot, 'plain', 'manifest.json'));
       expect((await env2.run('import_draft.list_sources'))['sources']).toContainEqual({ name: 'plain', hasManifest: false });
       expect(await env2.run('import_draft.set_source', { exportName: 'plain' })).toMatchObject({ seal: 'missing', manifestSha256: null });
       await env2.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
@@ -429,10 +431,12 @@ describe('the folder of exports', () => {
     env = await importDraftEnv();
     outside = join(env.work, 'outside');
     await writeExport(outside, openYearExport());
-    await symlink(outside, join(env.root, 'linked'));
-    await symlink(join(env.root, 'plain'), join(env.root, 'alias'));
-    await writeFile(join(env.root, 'a-file'), 'not a directory');
-    await mkdir(join(env.root, 'empty-dir'));
+    await symlink(outside, join(env.orgRoot, 'linked'));
+    await symlink(join(env.orgRoot, 'plain'), join(env.orgRoot, 'alias'));
+    await writeFile(join(env.orgRoot, 'a-file'), 'not a directory');
+    await mkdir(join(env.orgRoot, 'empty-dir'));
+    await mkdir(join(env.root, OTHER_ORG), { recursive: true });
+    await symlink(join(env.orgRoot, 'open-year'), join(env.root, OTHER_ORG, 'escape-to-org-a'));
   });
   afterAll(() => env.dispose());
 
@@ -443,18 +447,27 @@ describe('the folder of exports', () => {
 
   it('refuses a path, a link that leaves the folder and what is no directory', async () => {
     for (const name of ['../outside', 'plain/../../outside', join(env.work, 'outside'), '..']) {
-      await expect(env.service.exportDirectory(name), name).rejects.toMatchObject({ code: 'import_source_invalid' });
+      await expect(env.service.exportDirectory(ORG, name), name).rejects.toMatchObject({ code: 'import_source_invalid' });
     }
-    await expect(env.service.exportDirectory('linked')).rejects.toMatchObject({ code: 'import_source_invalid' });
-    await expect(env.service.exportDirectory('a-file')).rejects.toBeInstanceOf(ImportDraftError);
-    await expect(env.service.exportDirectory('missing')).rejects.toMatchObject({ code: 'import_source_unknown' });
+    await expect(env.service.exportDirectory(ORG, 'linked')).rejects.toMatchObject({ code: 'import_source_invalid' });
+    await expect(env.service.exportDirectory(ORG, 'a-file')).rejects.toBeInstanceOf(ImportDraftError);
+    await expect(env.service.exportDirectory(ORG, 'missing')).rejects.toMatchObject({ code: 'import_source_unknown' });
     expect(await reasonOf(env.attempt('import_draft.set_source', { exportName: 'linked' }))).toBe('import_source_invalid');
-    // a link to another export inside the folder stays inside
-    await expect(env.service.exportDirectory('alias')).resolves.toMatch(/plain$/);
+    // a link to another export inside the same organization's folder stays inside
+    await expect(env.service.exportDirectory(ORG, 'alias')).resolves.toMatch(/plain$/);
+  });
+
+  it('isolates exports per organization and blocks cross-organization symlinks', async () => {
+    const thirdOrg = '00000000-0000-7000-8000-000000000003';
+    expect(await env.service.listSources(thirdOrg)).toEqual([]);
+    await expect(env.service.exportDirectory(thirdOrg, 'open-year')).rejects.toMatchObject({ code: 'import_source_unknown' });
+    expect(await env.service.listSources(OTHER_ORG)).toEqual([]);
+    await expect(env.service.exportDirectory(OTHER_ORG, 'open-year')).rejects.toMatchObject({ code: 'import_source_unknown' });
+    await expect(env.service.exportDirectory(OTHER_ORG, 'escape-to-org-a')).rejects.toMatchObject({ code: 'import_source_invalid' });
   });
 
   it('lists neither a link that leaves the folder, nor a file, nor a directory that is no export', async () => {
-    const names = (await env.service.listSources()).map((source) => source.name);
+    const names = (await env.service.listSources(ORG)).map((source) => source.name);
     expect(names).toContain('plain');
     expect(names).not.toContain('linked');
     expect(names).not.toContain('a-file');
@@ -462,20 +475,20 @@ describe('the folder of exports', () => {
   });
 
   it('serves the file of a document only for a PDF, a JPEG, a PNG or an XML file, found by the id, from inside the export', async () => {
-    const pdf = await env.service.readSourceFile('open-year', 'voucher', '7001');
+    const pdf = await env.service.readSourceFile(ORG, 'open-year', 'voucher', '7001');
     expect(pdf?.mimeType).toBe('application/pdf');
-    expect(await env.service.readSourceFile('open-year', 'voucher', '7015')).toBeUndefined(); // no file in the export
-    expect(await env.service.readSourceFile('open-year', 'invoice', '7001')).toBeUndefined(); // the other kind
-    expect(await env.service.readSourceFile('open-year', 'voucher', '../manifest')).toBeUndefined();
-    expect(await env.service.readSourceFile('open-year', 'voucher', '7*')).toBeUndefined();
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'voucher', '7015')).toBeUndefined(); // no file in the export
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'invoice', '7001')).toBeUndefined(); // the other kind
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'voucher', '../manifest')).toBeUndefined();
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'voucher', '7*')).toBeUndefined();
     // a link inside files/ that leaves the export is not followed
-    await symlink(join(outside, 'vouchers.json'), join(env.root, 'open-year', 'files', 'voucher-9001.pdf'));
-    expect(await env.service.readSourceFile('open-year', 'voucher', '9001')).toBeUndefined();
+    await symlink(join(outside, 'vouchers.json'), join(env.orgRoot, 'open-year', 'files', 'voucher-9001.pdf'));
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'voucher', '9001')).toBeUndefined();
     // a file of another type under a voucher name
-    await writeFile(join(env.root, 'open-year', 'files', 'voucher-9002.txt'), 'just text, no document');
-    expect(await env.service.readSourceFile('open-year', 'voucher', '9002')).toBeUndefined();
-    await writeFile(join(env.root, 'open-year', 'files', 'voucher-9003.xml'), '<?xml version="1.0"?><Invoice><ID>1</ID></Invoice>');
-    expect((await env.service.readSourceFile('open-year', 'voucher', '9003'))?.mimeType).toBe('application/xml');
+    await writeFile(join(env.orgRoot, 'open-year', 'files', 'voucher-9002.txt'), 'just text, no document');
+    expect(await env.service.readSourceFile(ORG, 'open-year', 'voucher', '9002')).toBeUndefined();
+    await writeFile(join(env.orgRoot, 'open-year', 'files', 'voucher-9003.xml'), '<?xml version="1.0"?><Invoice><ID>1</ID></Invoice>');
+    expect((await env.service.readSourceFile(ORG, 'open-year', 'voucher', '9003'))?.mimeType).toBe('application/xml');
   });
 });
 
@@ -483,14 +496,15 @@ describe('the plan cache', () => {
   it('builds the plan once per version of the draft and once more after a change', async () => {
     const env = await importDraftEnv();
     try {
+      await writeExport(join(env.root, OTHER_ORG, 'open-year'), openYearExport());
       await env.run('import_draft.set_source', { exportName: 'open-year' });
       await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
       const draft = (await env.repository.find()) as NonNullable<Awaited<ReturnType<typeof env.repository.find>>>;
-      const first = await env.service.planFor('org', draft, []);
-      expect(await env.service.planFor('org', draft, [])).toBe(first);
+      const first = await env.service.planFor(ORG, draft, []);
+      expect(await env.service.planFor(ORG, draft, [])).toBe(first);
       // another organization has its own entry
-      expect(await env.service.planFor('other', draft, [])).not.toBe(first);
-      expect(await env.service.planFor('org', { ...draft, version: draft.version + 1 }, [])).not.toBe(first);
+      expect(await env.service.planFor(OTHER_ORG, draft, [])).not.toBe(first);
+      expect(await env.service.planFor(ORG, { ...draft, version: draft.version + 1 }, [])).not.toBe(first);
     } finally {
       await env.dispose();
     }
