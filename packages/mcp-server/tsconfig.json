@@ -5,8 +5,7 @@
     "outDir": "dist"
   },
   "include": [
-    "src",
-    "demo"
+    "src"
   ],
   "references": [
     {

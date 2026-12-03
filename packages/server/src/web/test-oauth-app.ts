@@ -1,27 +1,145 @@
 /**
- * One process, one port: the MCP endpoint at /mcp, the embedded authorization
- * server under /oauth, and Protected Resource Metadata that points at it.
- * DEMO ONLY (toy commands, one demo user, in-memory state).
+ * In-memory OAuth + MCP protocol test harness (no bookkeeping), extracted from the retired spike demo.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createAuthorizationServer, type AuthorizationServer, type AuthorizationServerOptions, type StaticClient } from '@marie/auth-server';
-import { InMemoryPendingActionStore } from '@marie/core';
+import { CommandExecutor, CommandRegistry, DomainError, InMemoryAuditLog, InMemoryPendingActionStore, defineCommand } from '@marie/core';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
-import { DEMO_ORG, DEMO_USER, createDemoNotes } from '@marie/mcp-server/demo/notes';
+import { z } from 'zod';
+
+export const DEMO_ORG = 'demo-org';
+export const DEMO_USER = 'demo-user';
 
 export const DEMO_CLIENT: StaticClient = {
   clientId: 'marie-demo-client',
   clientName: 'MARIE demo client',
-  // Native client: loopback redirects may use any port (RFC 8252, honoured by oidc-provider).
   redirectUris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
 };
 
+interface Note {
+  id: number;
+  text: string;
+  state: 'draft' | 'posted' | 'reversed';
+}
+
+const noteId = z.object({ id: z.number().int().min(1) });
+
+function createTestNotes(pending = new InMemoryPendingActionStore()) {
+  const notes: Note[] = [];
+  const registry = new CommandRegistry();
+  const audit = new InMemoryAuditLog();
+
+  const find = (id: number): Note => {
+    const note = notes.find((candidate) => candidate.id === id);
+    if (note === undefined) throw new DomainError('not_found', `No note ${id}`);
+    return note;
+  };
+
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.list',
+      description: 'List all notes with their state.',
+      input: z.object({}),
+      output: z.object({ notes: z.array(z.object({ id: z.number(), text: z.string(), state: z.string() })) }),
+      scope: 'notes:read',
+      risk: 'read',
+      handler: () => ({ notes: notes.map((note) => ({ ...note })) }),
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.add',
+      description: 'Add a draft note.',
+      input: z.object({ text: z.string().min(1).max(200) }),
+      output: noteId,
+      scope: 'notes:write',
+      risk: 'draft',
+      inverse: 'demo.notes.remove',
+      handler: ({ text }) => {
+        const note: Note = { id: notes.length + 1, text, state: 'draft' };
+        notes.push(note);
+        return { id: note.id };
+      },
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.remove',
+      description: 'Remove a draft note.',
+      input: noteId,
+      output: noteId,
+      scope: 'notes:write',
+      risk: 'draft',
+      inverse: 'demo.notes.add',
+      handler: ({ id }) => {
+        const note = find(id);
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be removed');
+        notes.splice(notes.indexOf(note), 1);
+        return { id };
+      },
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.post',
+      description: 'Post a draft note. Needs approval by a human.',
+      input: noteId,
+      output: z.object({ id: z.number(), state: z.literal('posted') }),
+      scope: 'notes:post',
+      risk: 'book',
+      inverse: 'demo.notes.reverse',
+      handler: ({ id }) => {
+        const note = find(id);
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be posted');
+        note.state = 'posted';
+        return { id, state: 'posted' as const };
+      },
+      preview: ({ id }) => {
+        const note = find(id);
+        if (note.state !== 'draft') throw new DomainError('not_a_draft', 'Only drafts can be posted');
+        return { wouldPost: { id, text: note.text }, stateBefore: note.state, stateAfter: 'posted' };
+      },
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.reverse',
+      description: 'Reverse a posted note. Needs approval by a human.',
+      input: noteId,
+      output: z.object({ id: z.number(), state: z.literal('reversed') }),
+      scope: 'notes:post',
+      risk: 'book',
+      inverse: 'demo.notes.post',
+      handler: ({ id }) => {
+        const note = find(id);
+        if (note.state !== 'posted') throw new DomainError('not_posted', 'Only posted notes can be reversed');
+        note.state = 'reversed';
+        return { id, state: 'reversed' as const };
+      },
+    }),
+  );
+  registry.register(
+    defineCommand({
+      name: 'demo.notes.seal',
+      description: 'Seal the notebook for good. Always needs approval by a human.',
+      input: z.object({}),
+      output: z.object({ sealed: z.literal(true) }),
+      scope: 'notes:post',
+      risk: 'irreversible',
+      handler: () => ({ sealed: true as const }),
+    }),
+  );
+
+  const problems = registry.problems();
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+
+  return { registry, audit, pending, notes, executor: new CommandExecutor({ registry, audit, pending }) };
+}
+
 export interface DemoAppOptions {
   readonly host?: string;
-  /** 0 picks a free port (tests). */
   readonly port?: number;
-  /** Password of the single demo user. The caller supplies it; nothing is hard-coded. */
   readonly userPassword: string;
   readonly dynamicClientRegistration?: AuthorizationServerOptions['dynamicClientRegistration'];
   readonly clientIdMetadataDocuments?: AuthorizationServerOptions['clientIdMetadataDocuments'];
@@ -36,7 +154,7 @@ export interface DemoApp {
   readonly origin: string;
   readonly resourceUrl: string;
   readonly issuer: string;
-  readonly notes: ReturnType<typeof createDemoNotes>;
+  readonly notes: ReturnType<typeof createTestNotes>;
   readonly auth: AuthorizationServer;
   readonly mcp: McpHttpEndpoint;
   readonly stop: () => Promise<void>;
@@ -46,7 +164,6 @@ export async function startDemoApp(options: DemoAppOptions): Promise<DemoApp> {
   const host = options.host ?? '127.0.0.1';
   const log = options.log ?? (() => undefined);
 
-  // Bind first so the real port is known before the issuer URL is fixed.
   let handler: (req: IncomingMessage, res: ServerResponse) => void = (_req, res) => {
     res.writeHead(503).end();
   };
@@ -57,15 +174,7 @@ export async function startDemoApp(options: DemoAppOptions): Promise<DemoApp> {
   const resourceUrl = `${origin}/mcp`;
   const issuer = `${origin}/oauth`;
 
-  class AnnouncingPendingStore extends InMemoryPendingActionStore {
-    override save(action: Parameters<InMemoryPendingActionStore['save']>[0]): void {
-      super.save(action);
-      if (action.status === 'pending') {
-        log(`[pending] ${action.command} ${JSON.stringify(action.input)} preview=${JSON.stringify(action.preview)} -> curl -X POST -H 'X-Demo-Approve: yes' ${origin}/demo/approve/${action.id}`);
-      }
-    }
-  }
-  const notes = createDemoNotes(new AnnouncingPendingStore());
+  const notes = createTestNotes(new InMemoryPendingActionStore());
 
   const auth = await createAuthorizationServer({
     issuer,
@@ -97,7 +206,6 @@ export async function startDemoApp(options: DemoAppOptions): Promise<DemoApp> {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
-    // Stand-in for MARIE's review UI. Not reachable from a browser page: no Origin allowed, custom header required.
     if (!isLoopback(req) || req.headers.origin !== undefined || req.headers['x-demo-approve'] !== 'yes') {
       send(403, { error: 'forbidden' });
       return;

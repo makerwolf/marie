@@ -8,7 +8,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { austria } from '@marie/country-at';
-import { Browser, formBody, pkcePair, tokenRequest } from '@marie/demo/browser';
+import { Browser, formBody, pkcePair, tokenRequest } from './test-browser.js';
 import { createOrganization } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
