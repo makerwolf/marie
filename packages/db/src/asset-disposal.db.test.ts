@@ -349,5 +349,81 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
       const disposed = await run(org, 'asset.dispose', { id: taken['id'], date: '2026-09-30', kind: 'sold', proceeds: 600_00 });
       expect(disposed).toMatchObject({ depreciation: 750_00, bookValue: 750_00 });
     });
+
+    it('blocks reversing prior-year depreciation or opening/cost entry of a disposed asset and enforces fixed_asset_guard state/entry checks', async () => {
+      const created = await createOrganization(t.db, { name: 'dispose-guard-hardening', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'dispose-guard@example.test', ownerName: 'Guard' });
+      const org: Org = { id: created.organizationId, user: created.ownerUserId };
+      const early = new Date('2026-03-15T09:00:00Z');
+      await executor.execute(
+        'chart.install_template',
+        { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') },
+        { ...ctx(org), now: early },
+      );
+      await run(org, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      const started = await run(org, 'import.start_run', { sourceSystem: 'sevdesk', cutoverDate: '2026-01-01', closedThroughYear: 2025 });
+      await run(org, 'import.finish_run', { id: started['id'], status: 'completed', counts: {} });
+
+      // Taken-over asset depreciated in 2026, then disposed in 2027 -> prior-year (2026) depreciation cannot be reversed directly.
+      const taken = await run(org, 'asset.take_over', {
+        designation: 'Kamera 2026',
+        assetClass: 'AT:asset.camera',
+        acquisitionDate: '2023-02-01',
+        inServiceDate: '2023-02-01',
+        cost: 4_000_00,
+        usefulLifeYears: 5,
+        remainingValue: 1_500_00,
+      });
+      const dep2026 = await run(org, 'asset.post_depreciation', { year: 2026 });
+      const depEntryId = (dep2026['entries'] as Array<Record<string, any>>).find((e) => e['assetId'] === taken['id'])?.['entryId'] as string;
+      await run(org, 'asset.dispose', { id: taken['id'], date: '2027-03-01', kind: 'scrapped' });
+      expect(await refused(org, 'journal.reverse', { id: depEntryId })).toMatchObject({ code: 'asset_disposed' });
+
+      // Taken-over asset whose depreciation for 2026 was already posted (1,500.00 / 1 year = 1,500.00 -> book value 0 -> no disposal entries):
+      // wait: use an asset with 0 depreciation and 0 book value? Remaining value > 0 with full depreciation in 2026 leaves 0 book value at 2027 disposal;
+      // its opening entry still has dep2026; test a direct SQL attempt to void a disposed asset or insert/promote with wrong entry status.
+      await expect(
+        rows(`UPDATE fixed_asset SET state = 'void', disposal_date = NULL, disposal_kind = NULL, disposal_proceeds = NULL, disposal_book_value = NULL, disposal_depreciation_entry_id = NULL, disposal_book_value_entry_id = NULL WHERE id = $1`, [taken['id']]),
+      ).rejects.toThrow(/fixed_asset_kept/);
+
+      // Direct SQL: active asset cannot be inserted pointing at a draft entry, and draft asset cannot be inserted pointing at a posted entry.
+      const accounts = (await run(org, 'account.list', {}))['accounts'] as Array<Record<string, any>>;
+      const bankAcc = accounts.find((a) => a['systemRole'] === 'bank')?.['id'] as string;
+      const assetAcc = accounts.find((a) => a['systemRole'] === 'fixed_assets')?.['id'] as string;
+      const draftId = (
+        await run(org, 'journal.draft.create', {
+          entryDate: '2026-06-01',
+          description: 'draft asset test',
+          lines: [
+            { accountId: assetAcc, amount: 100, currency: 'EUR' },
+            { accountId: bankAcc, amount: -100, currency: 'EUR' },
+          ],
+        })
+      )['id'] as string;
+
+      await expect(
+        rows(
+          `INSERT INTO fixed_asset (organization_id, designation, asset_class, acquisition_date, in_service_date, cost, useful_life_years, journal_entry_id, state, carried_over_on, carried_over_value, created_by_actor_type, created_by_actor_id)
+           VALUES ($1, 'Bad active', 'AT:asset.camera', '2023-01-01', '2023-01-01', 100, 3, $2, 'active', '2026-01-01', 100, 'user', $3)`,
+          [org.id, draftId, org.user],
+        ),
+      ).rejects.toThrow(/fixed_asset_transition/);
+
+      await expect(
+        rows(
+          `INSERT INTO fixed_asset (organization_id, designation, asset_class, acquisition_date, in_service_date, cost, useful_life_years, journal_entry_id, state, carried_over_on, carried_over_value, created_by_actor_type, created_by_actor_id)
+           VALUES ($1, 'Bad draft', 'AT:asset.camera', '2023-01-01', '2023-01-01', 100, 3, $2, 'draft', '2026-01-01', 100, 'user', $3)`,
+          [org.id, taken['entryId'], org.user],
+        ),
+      ).rejects.toThrow(/fixed_asset_transition/);
+
+      const insertedDraft = await rows(
+        `INSERT INTO fixed_asset (organization_id, designation, asset_class, acquisition_date, in_service_date, cost, useful_life_years, journal_entry_id, state, carried_over_on, carried_over_value, created_by_actor_type, created_by_actor_id)
+         VALUES ($1, 'Ok draft', 'AT:asset.camera', '2023-01-01', '2023-01-01', 100, 3, $2, 'draft', '2026-01-01', 100, 'user', $3) RETURNING id`,
+        [org.id, draftId, org.user],
+      );
+      await expect(
+        rows(`UPDATE fixed_asset SET state = 'active' WHERE id = $1`, [insertedDraft[0]?.id]),
+      ).rejects.toThrow(/fixed_asset_transition/);
+    });
   });
 });

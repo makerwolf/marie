@@ -865,13 +865,14 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       risk: 'book',
       inverse: 'journal.reverse',
       handler: async ({ year }, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const rules = await assetRulesOf(context, countries);
         await checkYearPostable(context, year);
         const due = await depreciationDue(context, rules, year);
         const entryDate = `${year}-12-31`;
         const entries: z.output<typeof postedEntry>[] = [];
         const open = due.filter((item) => item.posted === null);
-        const ledger = context.tx.get(LEDGER_STORE);
         const organization = await organizationOf(context);
         const expense = open.length > 0 ? await depreciationAccount(context, rules) : undefined;
         const assetAccount = open.length > 0 ? await ensureSystemAccount(context, countries, 'fixed_assets', entryDate, 'asset_account_missing') : undefined;
@@ -946,10 +947,11 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       risk: 'book',
       inverse: 'asset.undo_disposal',
       handler: async (input, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const rules = await assetRulesOf(context, countries);
         const proceeds = input.proceeds ?? 0;
         const plan = await planDisposal(context, rules, { id: input.id, date: input.date, kind: input.kind, proceeds });
-        const ledger = context.tx.get(LEDGER_STORE);
         const organization = await organizationOf(context);
         const asset = plan.asset;
         const assetAccount = plan.depreciation > 0 || plan.bookValue > 0 ? await ensureSystemAccount(context, countries, 'fixed_assets', input.date, 'asset_account_missing') : undefined;
@@ -1064,6 +1066,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       risk: 'book',
       inverse: 'asset.dispose',
       handler: async ({ id: assetId }, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const repository = context.tx.get(ASSET_STORE);
         const asset = await repository.get(assetId);
         if (asset === undefined) throw new LedgerError('asset_not_found', `No asset ${assetId}.`);
@@ -1072,7 +1076,6 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         await checkYearOpen(context, yearOfDate(disposal.date));
         // the disposal is cleared first: the database lets the entries of a disposal be reversed only once it is gone
         await repository.clearDisposal(asset.id);
-        const ledger = context.tx.get(LEDGER_STORE);
         const reversed: string[] = [];
         for (const entryId of [disposal.bookValueEntryId, disposal.depreciationEntryId]) {
           if (entryId === null) continue;
@@ -1154,13 +1157,14 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       risk: 'book',
       inverse: 'asset.remove_taken_over',
       handler: async (input, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const rules = await assetRulesOf(context, countries);
         const planned = await planTakeOver(context, rules, input);
         const assetId = crypto.randomUUID();
         let entryId: string | null = null;
         let sequenceNo: number | null = null;
         if (input.remainingValue > 0) {
-          const ledger = context.tx.get(LEDGER_STORE);
           const organization = await organizationOf(context);
           const assetAccount = await ensureSystemAccount(context, countries, 'fixed_assets', planned.carryOverDate, 'asset_account_missing');
           const counter = await ensureSystemAccount(context, countries, 'opening_balance', planned.carryOverDate, 'opening_account_missing');
@@ -1236,6 +1240,8 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
       risk: 'book',
       inverse: 'asset.take_over',
       handler: async ({ id: assetId }, context) => {
+        const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const repository = context.tx.get(ASSET_STORE);
         const asset = await checkRemovable(context, assetId);
         let reversedEntryId: string | null = null;
@@ -1243,7 +1249,7 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
           await repository.voidWithoutEntry(asset.id);
         } else {
           // the database voids the asset along with the reversal (and refuses it while a depreciation entry stands)
-          reversedEntryId = (await context.tx.get(LEDGER_STORE).reverseEntry(asset.journalEntryId, { description: `Taking over taken back: ${asset.designation}` })).id;
+          reversedEntryId = (await ledger.reverseEntry(asset.journalEntryId, { description: `Taking over taken back: ${asset.designation}` })).id;
         }
         return { id: asset.id, reversedEntryId };
       },

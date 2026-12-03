@@ -223,6 +223,13 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     const cancelled = await run('invoice.cancel', { id: final['id'] });
     expect(cancelled['original']).toMatchObject({ status: 'cancelled' });
     expect(await statusOf(advance['id'])).toBe('paid');
+
+    // Reopening and cancelling the reopen of a 100%-covered final invoice restores status 'paid'.
+    const secondFinal = await issueFinal(customer, [advance['id']], [supply(1000_00)]);
+    expect(secondFinal['status']).toBe('paid');
+    await run('invoice.reopen', { id: secondFinal['id'] });
+    const restored = await run('invoice.reopen.cancel', { id: secondFinal['id'] });
+    expect(restored['document']).toMatchObject({ status: 'paid', openAmount: 0, deductedAmount: 1200_00 });
   });
 
   it('(xiii) the stored PDF of an advance invoice embeds type 386; of a final invoice type 380 with the advance invoices, the prepaid amount and the amount due', async () => {

@@ -151,7 +151,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     for (const line of input.lines) {
       const account = this.#accounts.find((candidate) => candidate.id === line.accountId);
       if (account === undefined) throw new LedgerError('unknown_account', `No account ${line.accountId}.`);
-      if (!account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
+      // Reversals must mirror the original entry account-for-account even if an account was archived since posting.
+      if (reversesEntryId === null && !account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
     }
     if (!balancedPerCurrency(input.lines)) throw new LedgerError('unbalanced', 'Lines must sum to zero per currency.');
     const entry: JournalEntry = {
@@ -320,6 +321,10 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       id,
     );
     return this.postEntry(draft.id);
+  }
+
+  async lockLedger(): Promise<void> {
+    // In-memory store runs sequentially within a single event-loop turn.
   }
 }
 

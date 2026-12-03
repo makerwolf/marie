@@ -140,4 +140,19 @@ describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
     ).rejects.toThrow(/refund is recorded on a partly paid or paid invoice/);
     expect(await status(unpaid['id'])).toBe('issued');
   });
+
+  it('serializes concurrent payment reversal and draft refund so net paid never goes negative', async () => {
+    const { invoice, payment, gross } = await paidInvoice();
+    const results = await Promise.allSettled([
+      run('journal.reverse', { id: payment['entry'].id }),
+      refund(invoice['id'], gross),
+    ]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    expect(fulfilled.length).toBe(1);
+    const [sumRow] = (await t.admin.query(
+      `SELECT COALESCE(sum(amount), 0)::int AS total FROM document_payment WHERE document_id = $1 AND (state = 'posted' OR (state = 'draft' AND amount < 0))`,
+      [invoice['id']],
+    )).rows;
+    expect(sumRow?.total).toBeGreaterThanOrEqual(0);
+  });
 });

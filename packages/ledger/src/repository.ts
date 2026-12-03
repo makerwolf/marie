@@ -299,6 +299,8 @@ export interface LedgerRepository {
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */
   reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry>;
+  /** Takes the organization's ledger lock for this transaction so concurrent postings and checks queue up. */
+  lockLedger(): Promise<void>;
 }
 
 export interface AuditVerification {

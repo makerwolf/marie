@@ -244,6 +244,15 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       expect(reloaded?.lines).toEqual(reversal.lines);
     });
 
+    it('reverses a posted entry even after one of its accounts has been archived', async () => {
+      const posted = await run(async (repo) => repo.postEntry((await repo.createDraft({ entryDate: '2027-02-05', description: 'before archive', sourceType: 'manual', lines: lines(750) })).id));
+      await run((repo) => repo.setAccountActive(sales, false));
+      const reversal = await run((repo) => repo.reverseEntry(posted.id, {}));
+      expect(reversal.status).toBe('posted');
+      expect(reversal.reversesEntryId).toBe(posted.id);
+      await run((repo) => repo.setAccountActive(sales, true));
+    });
+
     it('translates database refusals to ledger errors', async () => {
       await expect(run((repo) => repo.createAccount({ key: 'bank', name: 'again', kind: 'asset' }))).rejects.toMatchObject({ code: 'duplicate_account_key' });
       await expect(

@@ -1080,6 +1080,9 @@ export class PgDocumentRepository implements DocumentRepository {
         FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
         WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`UPDATE document SET status = 'issued' WHERE organization_id = ${org} AND id = ${documentId} AND status = 'reopened'`.execute(this.#db);
+      await sql`
+        UPDATE document SET status = document_expected_status(organization_id, id)
+        WHERE organization_id = ${org} AND id = ${documentId} AND status <> document_expected_status(organization_id, id)`.execute(this.#db);
       return (await this.get(documentId)) as DocumentDetail;
     });
   }

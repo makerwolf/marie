@@ -130,6 +130,7 @@ describe('ledger commands (in memory)', () => {
     expect((await exec('account.list', {}))['accounts']).toHaveLength(1);
     expect((await exec('account.list', { activeOnly: false }))['accounts']).toHaveLength(2);
     expect(await s.executor.execute('journal.draft.create', draftInput(), context(user))).toMatchObject({ reason: 'domain_error', code: 'inactive_account' });
+    expect(await s.executor.execute('journal.reverse', { id: kept['id'] }, context(user))).toMatchObject({ status: 'executed', output: { reversesEntryId: kept['id'] } });
     expect(await s.executor.execute('account.create', { key: 'bank', name: 'again', kind: 'asset' }, context(user))).toMatchObject({ reason: 'domain_error', code: 'duplicate_account_key' });
   });
 
