@@ -346,6 +346,44 @@ describe('the draft editor', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Ausstellen als 2026-0001' }));
     await waitFor(() => expect(issued).toEqual([{ id: 'inv-1', acknowledgedWarnings: ['w@x'] }]));
   });
+
+  it('stops autosave retrying on server failure until manual retry or a new edit', async () => {
+    let attempts = 0;
+    let shouldFail = true;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/invoice.draft.update': () => {
+          attempts += 1;
+          if (shouldFail) return fail(500, 'internal', 'boom');
+          return ok(DRAFT({ headerText: 'Kopf 2' }));
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/invoices/inv-1');
+    const headField = await screen.findByLabelText('Einleitungstext');
+    await user.type(headField, 'Kopf 1');
+    await waitFor(() => expect(attempts).toBe(1), { timeout: 4000 });
+    expect(await screen.findByTestId('save-state')).toHaveAttribute('data-state', 'error');
+    const retry = screen.getByTestId('save-retry');
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(api.callsTo('POST /api/commands/invoice.draft.update')).toHaveLength(1);
+
+    shouldFail = false;
+    await user.click(retry);
+    await waitFor(() => expect(attempts).toBe(2), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveAttribute('data-state', 'saved'));
+
+    // Next error can also be cleared by a new edit after failure.
+    shouldFail = true;
+    await user.type(headField, '!');
+    await waitFor(() => expect(attempts).toBe(3), { timeout: 4000 });
+    expect(await screen.findByTestId('save-state')).toHaveAttribute('data-state', 'error');
+    shouldFail = false;
+    await user.type(headField, '!');
+    await waitFor(() => expect(attempts).toBe(4), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveAttribute('data-state', 'saved'));
+  }, 15_000);
 });
 
 describe('the invoice list search', () => {

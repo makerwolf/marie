@@ -157,10 +157,12 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const [dragFrom, setDragFrom] = useState<number | undefined>(undefined);
   const version = useRef(0);
   const savedVersion = useRef(0);
-  const [, force] = useState(0);
+  const failedVersion = useRef<number | null>(null);
+  const [changeTick, setChangeTick] = useState(0);
   const touch = useCallback(() => {
     version.current += 1;
-    force((n) => n + 1);
+    failedVersion.current = null;
+    setChangeTick((n) => n + 1);
     setSaveState((state) => (state === 'saving' ? state : 'dirty'));
   }, []);
 
@@ -208,6 +210,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     const read = current.map((row) => ({ row, read: readRow(row, code) }));
     const sendable = read.filter((entry) => entry.read.input !== undefined);
     const started = version.current;
+    failedVersion.current = null;
     saving.current = true;
     setSaveState('saving');
     try {
@@ -235,14 +238,17 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       setComputed(map);
       setSentKeys(sendable.map((entry) => entry.row.key));
       savedVersion.current = started;
+      failedVersion.current = null;
       setSaveError(undefined);
       setSaveState(version.current === started ? 'saved' : 'dirty');
+      if (version.current > started) setChangeTick((n) => n + 1);
       setPreviewVersion((value) => value + 1);
       await client.invalidateQueries({ queryKey: ['command', 'invoice.validate'] });
       await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
       // The deductions a final invoice would freeze come with `invoice.get`: asked again after each save (the lines, the list or the payments may have changed).
       if (result.kind === 'final') await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
     } catch (error) {
+      failedVersion.current = started;
       setSaveError(error);
       setSaveState('error');
     } finally {
@@ -254,12 +260,12 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     }
   }, [client, id]);
 
-  // Autosave: shortly after the last change.
+  // Autosave: shortly after the last change, skipping the current version once it failed until another change or explicit retry.
   useEffect(() => {
-    if (version.current === savedVersion.current || !canWrite) return;
+    if (version.current === savedVersion.current || failedVersion.current === version.current || !canWrite) return;
     const timer = setTimeout(() => void save(), 800);
     return () => clearTimeout(timer);
-  });
+  }, [changeTick, canWrite, save]);
 
   // A suggestion that arrives later makes rows saveable that were waiting for it.
   useEffect(() => {
@@ -430,6 +436,9 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         <div className="stack-sm">
           <Alert kind="error" title={t('invoice.save.error.title')}>
             <span>{t('invoice.save.error.body')}</span>
+            <button type="button" className="btn" data-testid="save-retry" onClick={() => void save()}>
+              {t('invoice.save.retry')}
+            </button>
           </Alert>
           <ErrorNotice error={saveError} />
         </div>

@@ -11,7 +11,6 @@ import { parseMoneyText } from '../../lib/moneyInput';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
-import { disposalPreview } from './assetModel';
 import styles from './Assets.module.css';
 
 type Asset = CommandOutput<'asset.get'>;
@@ -23,7 +22,7 @@ export async function invalidateAfterDisposal(client: ReturnType<typeof useQuery
 
 /**
  * Disposing of an asset (ADR-0028, section 4): date, sold or scrapped, the net proceeds of a sale. Before the person confirms,
- * the figures of what would be posted, read from the plan (the server has no preview call for the web, and decides at booking).
+ * the figures of what would be posted come from `asset.dispose_preview` on the server (including carried-over assets).
  * Afterwards the result with links to the entries. A withdrawal into private assets is not built (Q-56) and says so.
  */
 export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) {
@@ -31,7 +30,6 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
   const titleId = useId();
   const client = useQueryClient();
   const { baseCurrency } = useSession().organization;
-  const classes = useCommandQuery('asset.classes', {}, { staleTime: 10 * 60_000 });
   const [dateText, setDateText] = useState(isoToInput(todayIso()));
   const [kind, setKind] = useState<'sold' | 'scrapped'>('sold');
   const [proceedsText, setProceedsText] = useState('');
@@ -43,8 +41,13 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
   const dateBeforeService = isoDate !== undefined && isoDate < asset.inServiceDate;
   const proceeds = proceedsText.trim() === '' ? undefined : parseMoneyText(proceedsText);
   const proceedsBad = kind === 'sold' && proceeds !== undefined && !proceeds.ok;
-  const preview = isoDate === undefined || classes.data === undefined ? null : disposalPreview(asset, isoDate, classes.data.halfYear);
-  const year = isoDate?.slice(0, 4) ?? '';
+  const previewQuery = useCommandQuery(
+    'asset.dispose_preview',
+    { id: asset.id, date: isoDate ?? asset.inServiceDate, kind },
+    { enabled: isoDate !== undefined && !dateBeforeService },
+  );
+  const preview = isoDate !== undefined && !dateBeforeService ? (previewQuery.data ?? null) : null;
+  const year = preview !== null ? String(preview.year) : (isoDate?.slice(0, 4) ?? '');
   const result = dispose.data;
 
   const submit = (): void => {

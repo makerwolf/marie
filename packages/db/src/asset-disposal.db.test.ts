@@ -14,7 +14,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'bank:read', 'bank:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'bank:read', 'bank:write', 'import:write']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 
 type Org = { id: string; user: string };
@@ -108,6 +108,7 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
     registerAssetCommands(registry, new CountryRegistry());
     expect(registry.get('asset.dispose')).toMatchObject({ scope: 'ledger:post', risk: 'book', inverse: 'asset.undo_disposal' });
     expect(registry.get('asset.dispose')?.preview).toBeTypeOf('function');
+    expect(registry.get('asset.dispose_preview')).toMatchObject({ scope: 'ledger:read', risk: 'read' });
     expect(registry.get('asset.undo_disposal')).toMatchObject({ scope: 'ledger:post', risk: 'book', inverse: 'asset.dispose' });
   });
 
@@ -131,6 +132,8 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
         registry.get('asset.dispose')?.preview?.({ id: sold.assetId, date: '2026-09-30', kind: 'sold', proceeds: 500_00 }, { ...ctx(orgs.main), tx: scope.tx }),
       );
       expect(shown).toMatchObject({ depreciation: 300_00, bookValue: 900_00 });
+      const queryPreview = await run(orgs.main, 'asset.dispose_preview', { id: sold.assetId, date: '2026-09-30', kind: 'sold' });
+      expect(queryPreview).toEqual({ id: sold.assetId, year: 2026, depreciation: 300_00, depreciationPosted: false, bookValue: 900_00 });
       expect(await countEntries(orgs.main)).toBe(before);
 
       const out = await run(orgs.main, 'asset.dispose', { id: sold.assetId, date: '2026-09-30', kind: 'sold', proceeds: 500_00 });
@@ -314,6 +317,37 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
       const install = await run(org, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-12-05'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
       expect(install['created']).toEqual([]);
       expect((await names()).length).toBe(2);
+    });
+  });
+
+  describe('taken-over assets', () => {
+    it('asset.dispose_preview computes remaining book value from carriedOver rather than cost', async () => {
+      const created = await createOrganization(t.db, { name: 'carry-dispose-preview', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'carry-preview@example.test', ownerName: 'Carry' });
+      const org: Org = { id: created.organizationId, user: created.ownerUserId };
+      const early = new Date('2026-03-15T09:00:00Z');
+      await executor.execute(
+        'chart.install_template',
+        { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') },
+        { ...ctx(org), now: early },
+      );
+      await run(org, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      const started = await run(org, 'import.start_run', { sourceSystem: 'sevdesk', cutoverDate: '2026-01-01', closedThroughYear: 2025 });
+      await run(org, 'import.finish_run', { id: started['id'], status: 'completed', counts: {} });
+
+      // Put into service in 2023 (5-year life, cost 4,000.00), carried over on 2026-01-01 with remaining value 1,500.00 across 2 remaining years (750.00/year).
+      const taken = await run(org, 'asset.take_over', {
+        designation: 'Objektiv Alt',
+        assetClass: 'AT:asset.camera',
+        acquisitionDate: '2023-02-01',
+        inServiceDate: '2023-02-01',
+        cost: 4_000_00,
+        usefulLifeYears: 5,
+        remainingValue: 1_500_00,
+      });
+      const preview = await run(org, 'asset.dispose_preview', { id: taken['id'], date: '2026-09-30', kind: 'sold' });
+      expect(preview).toEqual({ id: taken['id'], year: 2026, depreciation: 750_00, depreciationPosted: false, bookValue: 750_00 });
+      const disposed = await run(org, 'asset.dispose', { id: taken['id'], date: '2026-09-30', kind: 'sold', proceeds: 600_00 });
+      expect(disposed).toMatchObject({ depreciation: 750_00, bookValue: 750_00 });
     });
   });
 });

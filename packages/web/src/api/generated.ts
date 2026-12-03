@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "5c2223b2a073fcca";
+export const GENERATED_COMMANDS_VERSION = "ba4bf73919c1612e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -178,6 +178,22 @@ export interface CommandTypes {
       depreciationEntryId: string | null;
       bookValue: number;
       bookValueEntryId: string | null;
+    };
+  };
+  /** Read-only preview of what `asset.dispose` would post for an active asset on the given date, calculated by the domain disposal plan (including taken-over assets and already-posted disposal-year depreciation). */
+  "asset.dispose_preview": {
+    input: {
+      id: string;
+      date: string;
+      kind?: "sold" | "scrapped" | "withdrawn";
+      proceeds?: number;
+    };
+    output: {
+      id: string;
+      year: number;
+      depreciation: number;
+      depreciationPosted: boolean;
+      bookValue: number;
     };
   };
   /** One asset, with its disposal if there is one, and its whole straight-line plan (ending with the disposal year for a disposed asset): for every year the planned amount, the remaining value at the end of it and the depreciation entry that stands on the books for it (`posted`, null until asset.post_depreciation ran). */
@@ -9709,6 +9725,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.dismiss_candidate": { scope: "ledger:post", risk: "draft", inverse: "asset.undo_dismiss_candidate" },
   "asset.dispose": { scope: "ledger:post", risk: "book", inverse: "asset.undo_disposal" },
+  "asset.dispose_preview": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.get": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.list": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.post_depreciation": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },

@@ -87,9 +87,27 @@ export function BookDialog({
     const draft = draftAtOpen.current;
     setStep(draft === undefined ? 'form' : 'preview');
     setWarnings([]);
+    setTriedForm(false);
     if (draft !== undefined) void callCommand('journal.get', { id: draft }).then(setEntry);
     else setEntry(undefined);
   }, [open]);
+
+  const previousReceiptId = useRef(receipt.id);
+  useEffect(() => {
+    if (previousReceiptId.current === receipt.id) return;
+    previousReceiptId.current = receipt.id;
+    const draft = draftAtOpen.current;
+    setStep(draft === undefined ? 'form' : 'preview');
+    setEntry(undefined);
+    setWarnings([]);
+    setPaidText('');
+    setRateText('');
+    setRateOpen(false);
+    setTriedForm(false);
+    setAccount('bank');
+    setPaymentText(isoToInput(paidOnDocument && receipt.issueDate !== null ? receipt.issueDate : today));
+    setSupplyText(isoToInput(receipt.serviceDateTo ?? receipt.issueDate ?? today));
+  }, [receipt.id, paidOnDocument, receipt.issueDate, receipt.serviceDateTo, today]);
 
   const refresh = async (): Promise<void> => {
     await client.invalidateQueries({ queryKey: ['command', 'receipt.get'] });

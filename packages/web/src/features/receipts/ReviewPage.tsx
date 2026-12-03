@@ -253,7 +253,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
         </div>
       </section>
 
-      <BookDialog open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">

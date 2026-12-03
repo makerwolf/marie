@@ -558,6 +558,8 @@ export interface DisposalPlan {
   readonly year: number;
   /** The depreciation of the disposal year that the disposal posts (0: none is due). */
   readonly depreciation: number;
+  /** True when the disposal year already has a depreciation entry in force. */
+  readonly depreciationPosted: boolean;
   /** What the cost has left after it: the amount on the expense category of line 9210 (0: no entry). */
   readonly bookValue: number;
 }
@@ -600,8 +602,9 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   }
   const bookBefore = startingValue(asset) - own.reduce((sum, entry) => sum + entry.amount, 0);
   const amounts = asset.carriedOver === null ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
-  const depreciation = postedIn(own, asset.id, year) !== null ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);
-  return { asset, year, depreciation, bookValue: Math.max(0, bookBefore - depreciation) };
+  const depreciationPosted = postedIn(own, asset.id, year) !== null;
+  const depreciation = depreciationPosted ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);
+  return { asset, year, depreciation, depreciationPosted, bookValue: Math.max(0, bookBefore - depreciation) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1008,6 +1011,40 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
           kind: input.kind,
           proceeds: input.proceeds ?? 0,
           depreciation: plan.depreciation,
+          bookValue: plan.bookValue,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'asset.dispose_preview',
+      description:
+        'Read-only preview of what `asset.dispose` would post for an active asset on the given date, calculated by the domain disposal plan (including taken-over assets and already-posted disposal-year depreciation).',
+      input: z.object({ id, date: isoDate, kind: z.enum(DISPOSAL_KINDS).optional(), proceeds: z.int().min(0).optional() }),
+      output: z.object({
+        id,
+        year: z.int(),
+        depreciation: z.int(),
+        depreciationPosted: z.boolean(),
+        bookValue: z.int(),
+      }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const rules = await assetRulesOf(context, countries);
+        const plan = await planDisposal(context, rules, {
+          id: input.id,
+          date: input.date,
+          kind: input.kind ?? 'sold',
+          proceeds: input.proceeds ?? 0,
+        });
+        return {
+          id: plan.asset.id,
+          year: plan.year,
+          depreciation: plan.depreciation,
+          depreciationPosted: plan.depreciationPosted,
           bookValue: plan.bookValue,
         };
       },

@@ -1,0 +1,84 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockApi, ok, signedInRoutes } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  globalThis.sessionStorage.clear();
+  globalThis.localStorage.clear();
+});
+
+function receipt(id: string, issueDate: string, supplierName: string, currency = 'EUR') {
+  return {
+    id,
+    origin: 'capture',
+    kind: 'till_receipt',
+    status: 'ready',
+    supplierName,
+    supplierVatId: null,
+    documentNumber: `DOC-${id}`,
+    issueDate,
+    serviceDateFrom: issueDate,
+    serviceDateTo: issueDate,
+    dueDate: null,
+    currency,
+    netTotal: 100_00,
+    taxTotal: 20_00,
+    grossTotal: 120_00,
+    paymentHints: { alreadyPaid: true },
+    rejectedReason: null,
+    reviewedAt: '2026-12-02T10:05:00Z',
+    reviewedBy: 'u-1',
+    createdAt: '2026-12-02T10:00:00Z',
+    createdBy: { type: 'user', id: 'u-1' },
+    journalEntryId: null,
+    fx: currency === 'EUR' ? null : { rate: null, source: null },
+    files: [],
+    entries: [],
+    checks: [],
+    lines: [],
+    extraction: null,
+    extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  };
+}
+
+describe('BookDialog across receipt changes', () => {
+  it('resets payment date, supply date, account, and form state when switching to the next receipt', async () => {
+    const r1 = receipt('r-1', '2026-04-01', 'Alpha GmbH');
+    const r2 = receipt('r-2', '2026-05-15', 'Beta GmbH');
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(call.body.id === 'r-2' ? r2 : r1),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [r1, r2] }),
+        'POST /api/commands/receipt.derive_amounts': () =>
+          ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      }),
+    );
+
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+
+    await user.click(await screen.findByTestId('book'));
+    const dialog1 = await screen.findByRole('dialog');
+    const paidOn1 = within(dialog1).getByLabelText(/Bezahlt am/u);
+    expect(paidOn1).toHaveValue('01.04.2026');
+    await user.clear(paidOn1);
+    await user.type(paidOn1, '09.04.2026');
+    await user.click(within(dialog1).getByRole('radio', { name: /Privat/u }));
+    expect(within(dialog1).getByRole('radio', { name: /Privat/u })).toBeChecked();
+
+    await user.click(within(dialog1).getByRole('button', { name: 'Abbrechen' }));
+    await user.click(screen.getByRole('button', { name: /Nächster Beleg/u }));
+    await screen.findByDisplayValue('Beta GmbH');
+    expect(history.location.pathname).toBe('/receipts/r-2');
+
+    await user.click(await screen.findByTestId('book'));
+    const dialog2 = await screen.findByRole('dialog');
+    expect(within(dialog2).getByLabelText(/Bezahlt am/u)).toHaveValue('15.05.2026');
+    expect(within(dialog2).getByRole('radio', { name: /Privat/u })).not.toBeChecked();
+    expect(within(dialog2).getByRole('radio', { name: /Bank/u })).toBeChecked();
+  });
+});

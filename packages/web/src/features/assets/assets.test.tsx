@@ -271,7 +271,10 @@ describe('disposing of an asset', () => {
   const DETAIL = { ...ASSET(), plan: PLAN };
   const DISPOSAL = { date: '2026-06-30', kind: 'sold', proceeds: 200_000, bookValue: 270_000, depreciationEntryId: 'e-20', bookValueEntryId: 'e-21' };
   const CLASSES_WITH_RULE = { ...CLASSES, halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' } };
-  const withRule = { 'POST /api/commands/asset.classes': () => ok(CLASSES_WITH_RULE) };
+  const withRule = {
+    'POST /api/commands/asset.classes': () => ok(CLASSES_WITH_RULE),
+    'POST /api/commands/asset.dispose_preview': () => ok({ id: 'as-1', year: 2026, depreciation: 30_000, depreciationPosted: false, bookValue: 270_000 }),
+  };
 
   it('offers "Ausscheiden" only with the right to post', async () => {
     mockApi(routes({ ...withRule, 'POST /api/commands/asset.get': () => ok(DETAIL), 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read'] })) }));
@@ -298,6 +301,7 @@ describe('disposing of an asset', () => {
     // in service 20 March: half of 600,00 is 300,00; 3 000 - 300 = 2 700
     expect(await within(dialog).findByTestId('dispose-preview-depreciation')).toHaveTextContent(/^300,00\s€/u);
     expect(within(dialog).getByTestId('dispose-preview-book-value')).toHaveTextContent(/^2\.700,00\s€/u);
+    expect(api.callsTo('POST /api/commands/asset.dispose_preview').map((c) => c.body)).toContainEqual({ id: 'as-1', date: '2026-06-30', kind: 'sold' });
     expect(within(dialog).getByText(/Annahme/u)).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText('Verkaufserlös, netto'), '2.000,00');
     await user.click(within(dialog).getByRole('radio', { name: /Verschrottet/u }));
@@ -387,6 +391,19 @@ describe('disposing of an asset', () => {
     const hint = await within(dialog).findByTestId('dispose-hint');
     expect(hint).toHaveTextContent('Buchen Sie zuerst die Abschreibung der früheren Jahre');
     expect(within(hint).getByRole('link', { name: 'Anlageverzeichnis öffnen' })).toHaveAttribute('href', expect.stringContaining('/assets'));
+  });
+
+  it('uses server-side asset.dispose_preview values (e.g. for carried-over assets or already posted depreciation)', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({
+      'POST /api/commands/asset.get': () => ok({ ...DETAIL, carriedOver: { on: '2026-01-01', value: 150_000, computedValue: 150_000, remainingLifeYears: 2, remainingLifeTyped: true } }),
+      'POST /api/commands/asset.dispose_preview': () => ok({ id: 'as-1', year: 2026, depreciation: 0, depreciationPosted: true, bookValue: 75_000 }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByTestId('dispose-preview-depreciation')).toHaveTextContent('–');
+    expect(within(dialog).getByTestId('dispose-preview-book-value')).toHaveTextContent(/^750,00\s€/u);
   });
 
   it('shows a disposed asset with its block, links, the plan ending at the disposal year, and takes the disposal back after a confirmation', async () => {

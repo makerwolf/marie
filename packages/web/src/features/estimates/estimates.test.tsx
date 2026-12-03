@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => {
@@ -122,6 +122,34 @@ describe('the draft editor', () => {
     expect(last).not.toHaveProperty('serviceFrom');
     expect(await screen.findByTestId('save-state')).toHaveTextContent('Gespeichert');
     expect((await screen.findByTestId('total-gross')).textContent).toMatch(/60,00/);
+  }, 15_000);
+
+  it('stops autosave retrying on server failure until manual retry or a new edit', async () => {
+    let attempts = 0;
+    let shouldFail = true;
+    const api = mockApi(
+      editorRoutes({
+        'POST /api/commands/estimate.draft.update': () => {
+          attempts += 1;
+          if (shouldFail) return fail(500, 'internal', 'boom');
+          return ok(DOC({ headerText: 'Angebot Kopf' }));
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/estimates/est-1');
+    const headField = await screen.findByLabelText('Einleitungstext');
+    await user.type(headField, 'Test');
+    await waitFor(() => expect(attempts).toBe(1), { timeout: 4000 });
+    expect(await screen.findByTestId('save-state')).toHaveAttribute('data-state', 'error');
+    const retry = screen.getByTestId('save-retry');
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(api.callsTo('POST /api/commands/estimate.draft.update')).toHaveLength(1);
+
+    shouldFail = false;
+    await user.click(retry);
+    await waitFor(() => expect(attempts).toBe(2), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveAttribute('data-state', 'saved'));
   }, 15_000);
 
   it('issues through a dialog with the number, the recipient, the total and the acknowledged warnings', async () => {
