@@ -126,38 +126,53 @@ restore() {
 
   if ! compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
     set -eu
-    rm -rf "/data/files/$RESTORE_OLD"
-    mkdir -p "/data/files/$RESTORE_OLD"
-    for p in /data/files/* /data/files/.*; do
+    root="${FILES_ROOT:-/data/files}"
+    rm -rf "$root/$RESTORE_OLD"
+    mkdir -p "$root/$RESTORE_OLD"
+    rollback_old() {
+      for q in "$root/$RESTORE_OLD"/* "$root/$RESTORE_OLD"/.*; do
+        qbase="${q##*/}"
+        case "$qbase" in .|..) continue ;; esac
+        [ -e "$q" ] || [ -L "$q" ] || continue
+        mv "$q" "$root/$qbase" || true
+      done
+      rm -rf "$root/$RESTORE_OLD" "$root/$RESTORE_NEW"
+    }
+    failed=0
+    for p in "$root"/* "$root"/.*; do
       base="${p##*/}"
       case "$base" in .|..|"$RESTORE_NEW"|"$RESTORE_OLD") continue ;; esac
       [ -e "$p" ] || [ -L "$p" ] || continue
-      mv "$p" "/data/files/$RESTORE_OLD/$base"
+      if ! mv "$p" "$root/$RESTORE_OLD/$base"; then
+        failed=1
+        break
+      fi
     done
-    if ! (
-      for p in "/data/files/$RESTORE_NEW"/* "/data/files/$RESTORE_NEW"/.*; do
-        base="${p##*/}"
-        case "$base" in .|..) continue ;; esac
-        [ -e "$p" ] || [ -L "$p" ] || continue
-        mv "$p" "/data/files/$base"
-      done
-    ); then
-      for p in /data/files/* /data/files/.*; do
+    if [ "$failed" -ne 0 ]; then
+      rollback_old
+      exit 1
+    fi
+    failed=0
+    for p in "$root/$RESTORE_NEW"/* "$root/$RESTORE_NEW"/.*; do
+      base="${p##*/}"
+      case "$base" in .|..) continue ;; esac
+      [ -e "$p" ] || [ -L "$p" ] || continue
+      if ! mv "$p" "$root/$base"; then
+        failed=1
+        break
+      fi
+    done
+    if [ "$failed" -ne 0 ]; then
+      for p in "$root"/* "$root"/.*; do
         base="${p##*/}"
         case "$base" in .|..|"$RESTORE_NEW"|"$RESTORE_OLD") continue ;; esac
         [ -e "$p" ] || [ -L "$p" ] || continue
         rm -rf "$p"
       done
-      for p in "/data/files/$RESTORE_OLD"/* "/data/files/$RESTORE_OLD"/.*; do
-        base="${p##*/}"
-        case "$base" in .|..) continue ;; esac
-        [ -e "$p" ] || [ -L "$p" ] || continue
-        mv "$p" "/data/files/$base"
-      done
-      rm -rf "/data/files/$RESTORE_OLD" "/data/files/$RESTORE_NEW"
+      rollback_old
       exit 1
     fi
-    rmdir "/data/files/$RESTORE_NEW"
+    rmdir "$root/$RESTORE_NEW"
   '; then
     as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
     die "Failed to swap restored files into /data/files. Rolled back."

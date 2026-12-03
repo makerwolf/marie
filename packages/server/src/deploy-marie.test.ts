@@ -1,0 +1,131 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const MARIE_SCRIPT = join(REPO_ROOT, 'deploy/marie');
+
+function extractSwapScript(): string {
+  const source = readFileSync(MARIE_SCRIPT, 'utf8');
+  const match = /-e RESTORE_NEW="\$new_dir" -e RESTORE_OLD="\$old_dir" --entrypoint sh marie -c '\n([\s\S]*?)\n  '; then/.exec(source);
+  if (match === null || match[1] === undefined) {
+    throw new Error('Could not locate file-swap sh snippet in deploy/marie');
+  }
+  return match[1];
+}
+
+function makeFakeMvBin(failOnSourcePattern: string): { binDir: string; countFile: string } {
+  const binDir = mkdtempSync(join(tmpdir(), 'marie-fake-mv-'));
+  const countFile = join(binDir, 'calls');
+  const realMv = '/bin/mv';
+  const script = `#!/usr/bin/env sh
+src="$1"
+echo "$src" >> "${countFile}"
+case "$src" in
+  ${failOnSourcePattern}) exit 1 ;;
+esac
+exec "${realMv}" "$@"
+`;
+  const target = join(binDir, 'mv');
+  writeFileSync(target, script, 'utf8');
+  chmodSync(target, 0o755);
+  return { binDir, countFile };
+}
+
+describe('deploy/marie file swap script', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop() as string;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function setupFilesRoot(): { root: string; newDir: string; oldDir: string } {
+    const root = mkdtempSync(join(tmpdir(), 'marie-swap-test-'));
+    tempDirs.push(root);
+    const newDir = '.restore-new-123';
+    const oldDir = '.restore-old-123';
+    writeFileSync(join(root, 'live-a.txt'), 'old-a', 'utf8');
+    writeFileSync(join(root, 'live-b.txt'), 'old-b', 'utf8');
+    writeFileSync(join(root, '.live-hidden'), 'old-hidden', 'utf8');
+    mkdirSync(join(root, newDir), { recursive: true });
+    writeFileSync(join(root, newDir, 'live-a.txt'), 'new-a', 'utf8');
+    writeFileSync(join(root, newDir, 'new-c.txt'), 'new-c', 'utf8');
+    writeFileSync(join(root, newDir, '.new-hidden'), 'new-hidden', 'utf8');
+    return { root, newDir, oldDir };
+  }
+
+  it('passes bash -n syntax validation', () => {
+    expect(() => execFileSync('bash', ['-n', MARIE_SCRIPT], { encoding: 'utf8' })).not.toThrow();
+  });
+
+  it('swaps live files into RESTORE_OLD and staged files into FILES_ROOT on success', () => {
+    const { root, newDir, oldDir } = setupFilesRoot();
+    execFileSync('sh', ['-c', extractSwapScript()], {
+      env: { ...process.env, FILES_ROOT: root, RESTORE_NEW: newDir, RESTORE_OLD: oldDir },
+      encoding: 'utf8',
+    });
+    expect(existsSync(join(root, newDir))).toBe(false);
+    expect(readFileSync(join(root, 'live-a.txt'), 'utf8')).toBe('new-a');
+    expect(readFileSync(join(root, 'new-c.txt'), 'utf8')).toBe('new-c');
+    expect(readFileSync(join(root, '.new-hidden'), 'utf8')).toBe('new-hidden');
+    expect(existsSync(join(root, 'live-b.txt'))).toBe(false);
+    expect(readFileSync(join(root, oldDir, 'live-a.txt'), 'utf8')).toBe('old-a');
+    expect(readFileSync(join(root, oldDir, 'live-b.txt'), 'utf8')).toBe('old-b');
+    expect(readFileSync(join(root, oldDir, '.live-hidden'), 'utf8')).toBe('old-hidden');
+  });
+
+  it('rolls back already-moved live files and cleans up staging dirs if loop 1 mv fails', () => {
+    const { root, newDir, oldDir } = setupFilesRoot();
+    const { binDir } = makeFakeMvBin('*/live-b.txt');
+    tempDirs.push(binDir);
+
+    let failed = false;
+    try {
+      execFileSync('sh', ['-c', extractSwapScript()], {
+        env: { ...process.env, PATH: `${binDir}:${process.env['PATH'] ?? ''}`, FILES_ROOT: root, RESTORE_NEW: newDir, RESTORE_OLD: oldDir },
+        encoding: 'utf8',
+      });
+    } catch {
+      failed = true;
+    }
+
+    expect(failed).toBe(true);
+    expect(readFileSync(join(root, 'live-a.txt'), 'utf8')).toBe('old-a');
+    expect(readFileSync(join(root, 'live-b.txt'), 'utf8')).toBe('old-b');
+    expect(readFileSync(join(root, '.live-hidden'), 'utf8')).toBe('old-hidden');
+    expect(existsSync(join(root, oldDir))).toBe(false);
+    expect(existsSync(join(root, newDir))).toBe(false);
+  });
+
+  it('exits non-zero, discards partial new files, and rolls back all old files if loop 2 mv fails before another succeeds', () => {
+    const { root, newDir, oldDir } = setupFilesRoot();
+    // Fail on the middle entry of RESTORE_NEW while other moves succeed (catches `if ! ( ... )` ignoring loop-2 errors).
+    const { binDir } = makeFakeMvBin(`*/${newDir}/live-a.txt`);
+    tempDirs.push(binDir);
+
+    let failed = false;
+    try {
+      execFileSync('sh', ['-c', extractSwapScript()], {
+        env: { ...process.env, PATH: `${binDir}:${process.env['PATH'] ?? ''}`, FILES_ROOT: root, RESTORE_NEW: newDir, RESTORE_OLD: oldDir },
+        encoding: 'utf8',
+      });
+    } catch {
+      failed = true;
+    }
+
+    expect(failed).toBe(true);
+    expect(readFileSync(join(root, 'live-a.txt'), 'utf8')).toBe('old-a');
+    expect(readFileSync(join(root, 'live-b.txt'), 'utf8')).toBe('old-b');
+    expect(readFileSync(join(root, '.live-hidden'), 'utf8')).toBe('old-hidden');
+    expect(existsSync(join(root, 'new-c.txt'))).toBe(false);
+    expect(existsSync(join(root, '.new-hidden'))).toBe(false);
+    expect(existsSync(join(root, oldDir))).toBe(false);
+    expect(existsSync(join(root, newDir))).toBe(false);
+  });
+});
