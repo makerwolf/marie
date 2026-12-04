@@ -191,6 +191,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
       }
       const record: Mutable<BankTransactionRecord> = {
         ...input,
+        entryReference: input.entryReference ?? null,
         id: randomUUID(),
         details: structuredClone(input.details),
         ignoredReason: null,
@@ -202,6 +203,14 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
       created.push({ ...record });
     }
     return created;
+  }
+
+  async transactionsBooked(bankAccountId: string, from: string, to: string): Promise<readonly BankTransactionRecord[]> {
+    return this.#transactions.filter((transaction) => transaction.bankAccountId === bankAccountId && transaction.bookingDate >= from && transaction.bookingDate <= to).map((transaction) => ({ ...transaction }));
+  }
+
+  async sumBookedAfter(bankAccountId: string, date: string): Promise<number> {
+    return this.#transactions.filter((transaction) => transaction.bankAccountId === bankAccountId && transaction.bookingDate > date).reduce((sum, transaction) => sum + transaction.amount, 0);
   }
 
   async findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined> {

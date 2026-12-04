@@ -66,6 +66,7 @@ function toTransaction(row: Selectable<BankTransactionTable>): BankTransactionRe
     remittance: row.remittance,
     endToEndId: row.end_to_end_id,
     bankReference: row.bank_reference,
+    entryReference: row.entry_reference,
     details: row.details as ParsedEntryDetail[],
     ignoredReason: row.ignored_reason,
     ignoredAt: row.ignored_at === null ? null : row.ignored_at.toISOString(),
@@ -276,6 +277,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
               remittance: input.remittance,
               end_to_end_id: input.endToEndId,
               bank_reference: input.bankReference,
+              entry_reference: input.entryReference ?? null,
               details: JSON.stringify(input.details),
               ignored_reason: null,
               ignored_at: null,
@@ -291,6 +293,16 @@ export class PgBankStatementRepository implements BankStatementRepository {
       throw translateDbError(error);
     }
     return created;
+  }
+
+  async transactionsBooked(bankAccountId: string, from: string, to: string): Promise<readonly BankTransactionRecord[]> {
+    const rows = await this.#db.selectFrom('bank_transaction').selectAll().where('bank_account_id', '=', bankAccountId).where('booking_date', '>=', from).where('booking_date', '<=', to).execute();
+    return rows.map(toTransaction);
+  }
+
+  async sumBookedAfter(bankAccountId: string, date: string): Promise<number> {
+    const row = await sql<{ total: string }>`SELECT coalesce(sum(amount), 0)::text AS total FROM bank_transaction WHERE bank_account_id = ${bankAccountId} AND booking_date > ${date}`.execute(this.#db);
+    return parseSafeInteger(row.rows[0]?.total ?? '0');
   }
 
   async findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined> {

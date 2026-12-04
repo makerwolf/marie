@@ -1,4 +1,4 @@
-import { BankError, type BankConnectionRecord, type BankConnectionRepository, type NewBankConnection } from '@marie/bank';
+import { BankError, type BankConnectionRecord, type BankConnectionRepository, type BankFetchRecord, type NewBankConnection } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { BankConnectionTable, Database } from './schema.js';
@@ -18,6 +18,9 @@ const toRecord = (row: Row): BankConnectionRecord => ({
   fetchedFrom: row.fetched_from,
   consentUntil: row.consent_until,
   lastDay: row.last_day,
+  lastFetchAt: row.last_fetch_at === null ? null : row.last_fetch_at.toISOString(),
+  lastFetchResult: row.last_fetch_result,
+  lastBookingDate: row.last_booking_date,
   createdAt: row.created_at.toISOString(),
   createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
   updatedAt: row.updated_at.toISOString(),
@@ -63,6 +66,39 @@ export class PgBankConnectionRepository implements BankConnectionRepository {
         })
         .returningAll()
         .executeTakeFirstOrThrow();
+      return toRecord(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async recordFetch(id: string, fetch: BankFetchRecord): Promise<BankConnectionRecord> {
+    try {
+      const row = await this.#db
+        .updateTable('bank_connection')
+        .set({
+          last_fetch_at: fetch.at,
+          last_fetch_result: fetch.result,
+          ...(fetch.connectionSealed !== undefined && { connection_sealed: Buffer.from(fetch.connectionSealed) }),
+          ...(fetch.status !== undefined && { status: fetch.status }),
+          // forward only: a fetch never moves the newest booking date back
+          ...(fetch.lastBookingDate !== undefined && { last_booking_date: sql<string>`greatest(last_booking_date, ${fetch.lastBookingDate}::date)` }),
+        })
+        .where('id', '=', id)
+        .where('status', '<>', 'ended')
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) throw new BankError('unknown_bank_connection', 'There is no open connection.');
+      return toRecord(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
+  async setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord> {
+    try {
+      const row = await this.#db.updateTable('bank_connection').set({ last_booking_date: date }).where('id', '=', id).where('status', '<>', 'ended').returningAll().executeTakeFirst();
+      if (row === undefined) throw new BankError('unknown_bank_connection', 'There is no open connection.');
       return toRecord(row);
     } catch (error) {
       throw translateDbError(error);

@@ -79,4 +79,6 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'error.domain.bank_connection_exists': 'This bank account has a connection already. End it before connecting again.',
   'error.domain.unknown_bank_connection': 'This bank account has no existing connection.',
   'error.domain.bank_account_iban_missing': 'This bank account has no IBAN. Enter it in the bank accounts before connecting the bank.',
+  'error.domain.bank_connection_needs_person': 'The bank asks for your consent again. Renew the connection on the bank page.',
+  'error.domain.bank_statement_fetch_followed': 'The bank was fetched again after this. Discard the later fetched statement first.',
 };

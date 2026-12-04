@@ -52,3 +52,27 @@ export function dedupeKey(accountId: string, entry: ParsedEntry, positionAmongId
 export function identityOf(entry: ParsedEntry): string {
   return JSON.stringify([entry.bookingDate, entry.amount, entry.counterpartyIban, entry.remittance, entry.bankReference]);
 }
+
+/** A text with everything but letters and digits removed, lower-cased: two spellings of one remittance text are the same (ADR-0032, section 3). */
+export function squashText(text: string | null): string {
+  return (text ?? '').normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+}
+
+/** The key of a fetched transaction that has the provider's reference: over the bank account and the reference only, apart from every other key. */
+export function fetchedReferenceKey(accountId: string, entryReference: string): string {
+  return createHash('sha256').update(JSON.stringify([accountId, 'ref', entryReference])).digest('hex');
+}
+
+/**
+ * The key of a fetched transaction without a reference: account, booking date, amount, counterparty IBAN, the remittance squashed and the
+ * position among identical entries of the same fetch. No bank reference: the bank's own may be missing or not stable.
+ */
+export function fetchedContentKey(accountId: string, entry: ParsedEntry, positionAmongIdentical: number): string {
+  const parts = [accountId, 'content', entry.bookingDate, String(entry.amount), entry.counterpartyIban ?? '', squashText(entry.remittance), String(positionAmongIdentical)];
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** What makes two fetched entries without a reference "identical" for `fetchedContentKey`'s position. */
+export function fetchedIdentityOf(entry: ParsedEntry): string {
+  return JSON.stringify([entry.bookingDate, entry.amount, entry.counterpartyIban, squashText(entry.remittance)]);
+}

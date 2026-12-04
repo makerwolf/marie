@@ -7,7 +7,7 @@ import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
 import { PgAuditLog } from './audit-log.js';
-import { BANK_CONNECTION_STORE, BANK_STATEMENT_STORE } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_STATEMENT_STORE, SAVEPOINTS, type Savepoints } from '@marie/bank';
 import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgBankConnectionRepository } from './bank-connection-repository.js';
 import { PgBankStatementRepository } from './bank-statement-repository.js';
@@ -95,6 +95,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [BANK_CONNECTION_STORE, new PgBankConnectionRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
           [COMMIT_HOOKS, hooks],
+          [SAVEPOINTS, savepointsOf(trx)],
           ...this.#extraStores,
         ]),
         // Pending actions get database-generated UUIDv7 ids.
@@ -107,4 +108,28 @@ export class PgUnitOfWork implements UnitOfWork {
       return work(scope);
     });
   }
+}
+
+/**
+ * A part of a command that may fail without ending the transaction: a failed statement leaves PostgreSQL's transaction unusable until
+ * it is rolled back, so the part runs under a savepoint that is rolled back when it throws (the error is rethrown for the caller).
+ */
+function savepointsOf(trx: Transaction<Database>): Savepoints {
+  let depth = 0;
+  return {
+    async attempt<T>(work: () => Promise<T>): Promise<T> {
+      const name = `marie_sp_${++depth}`;
+      await sql.raw(`SAVEPOINT ${name}`).execute(trx);
+      try {
+        const value = await work();
+        await sql.raw(`RELEASE SAVEPOINT ${name}`).execute(trx);
+        return value;
+      } catch (error) {
+        await sql.raw(`ROLLBACK TO SAVEPOINT ${name}`).execute(trx);
+        throw error;
+      } finally {
+        depth -= 1;
+      }
+    },
+  };
 }

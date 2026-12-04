@@ -60,6 +60,7 @@ function setup(over: Partial<BankConnectionCommandOptions> | 'off' = {}, steps: 
         sealed.push({ data, scope });
         return new TextEncoder().encode(`sealed:${data}`);
       },
+      open: (sealed) => new TextDecoder().decode(sealed).replace(/^sealed:/u, ''),
     },
     external: { run: (call) => call() },
     origin: () => 'https://marie.example/',
@@ -130,6 +131,9 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
       fetchedFrom: '2026-12-05',
       consentUntil: '2027-06-02',
       lastDay: null,
+      lastFetchAt: null,
+      lastFetchResult: null,
+      lastBookingDate: null,
     });
     // the account as the bank wrote it, and the data sealed for this organization and bank account
     const stored = env.connections.all()[0];

@@ -68,7 +68,7 @@ describe.skipIf(!databaseTestsEnabled)('bank connections on PostgreSQL', () => {
     registerBankConnectionCommands(registry, {
       provider: 'yaxi',
       connection,
-      sealer: { seal: (data) => seal(data) },
+      sealer: { seal: (data) => seal(data), open: () => SECRET_DATA },
       external: { run: (call) => call() },
       origin: () => 'https://marie.example',
     });

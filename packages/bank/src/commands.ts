@@ -16,6 +16,9 @@ import { z } from 'zod';
 import { parseCamt053 } from './camt.js';
 import { parseCsv, previewCsv } from './csv.js';
 import { parseSevdeskTransactions, unreadableCounts } from './sevdesk.js';
+import { fetchCoverage } from './commands-fetch.js';
+import { addDays } from './commands-connection.js';
+import { BANK_CONNECTION_STORE } from './connection-repository.js';
 import { checkBalance, dedupeKey, detectFormat, identityOf } from './helpers.js';
 import { matchedAmountOf } from './state.js';
 import {
@@ -57,9 +60,9 @@ export const csvMappingSchema = z.object({
   }),
 });
 
-const statementFormatOutput = z.enum(['camt.053.001.02', 'camt.053.001.08', 'csv', 'sevdesk']);
+const statementFormatOutput = z.enum(['camt.053.001.02', 'camt.053.001.08', 'csv', 'sevdesk', 'fetched']);
 
-const warningOutput = z.object({ code: z.enum(['statement_gap', 'nothing_new']), message: z.string() });
+const warningOutput = z.object({ code: z.enum(['statement_gap', 'nothing_new', 'covered_by_fetch', 'possible_duplicate', 'balance_differs']), message: z.string() });
 
 export const statementOutput = z.object({
   id,
@@ -170,6 +173,8 @@ const previewOutput = z.object({
       /** What an import would skip for the seam of the bank account now: bank file entries on or before it, old system rows after it. */
       skippedBeforeSeam: z.int(),
       skippedAfterSeam: z.int(),
+      /** Entries of a bank file dated on a day the fetch of a connection covers (an import would not store them; ADR-0032, section 4). */
+      coveredByFetch: z.int(),
       /** Rows of an old system's file that cannot be read, by reason (no_id, no_date, bad_date, bad_amount, zero_amount, wrong_currency). */
       unreadable: z.record(z.string(), z.int()),
       /** ok: it adds up; failed: it does not (balanceDifference says by how much); not_checked: the file states no balances. */
@@ -190,7 +195,7 @@ const previewOutput = z.object({
     .nullable(),
 });
 
-function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount, reading: { separator?: ';' | ',' | '\t' | undefined; encoding?: 'utf-8' | 'windows-1252' | undefined } = {}): z.output<typeof previewOutput> {
+function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount, covered: (bookingDate: string) => boolean, reading: { separator?: ';' | ',' | '\t' | undefined; encoding?: 'utf-8' | 'windows-1252' | undefined } = {}): z.output<typeof previewOutput> {
   if (sniffed.format === 'csv') {
     const preview = previewCsv(bytes, { ...(reading.separator !== undefined && { separator: reading.separator }), ...(reading.encoding !== undefined && { encoding: reading.encoding }) });
     return {
@@ -222,6 +227,7 @@ function buildPreview(bytes: Uint8Array, sniffed: Sniffed, account: BankAccount,
         skippedPending: statement.skippedPending,
         skippedBeforeSeam: seamSplit.skippedBeforeSeam,
         skippedAfterSeam: seamSplit.skippedAfterSeam,
+        coveredByFetch: sniffed.format === 'sevdesk' ? 0 : seamSplit.entries.filter((entry) => covered(entry.bookingDate)).length,
         unreadable: unreadableCounts(statement),
         balanceCheck: balance.ok === null ? ('not_checked' as const) : balance.ok ? ('ok' as const) : ('failed' as const),
         balanceDifference: balance.ok === false ? balance.difference : null,
@@ -338,7 +344,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
             throw new BankError('file_not_supported', `The file holds no transaction of the check account ${input.checkAccountId}. Nothing was stored; check the id.`);
           }
         }
-        const preview = buildPreview(bytes, sniffed, account);
+        const preview = buildPreview(bytes, sniffed, account, await fetchCoverage(context, account.id));
 
         const store = repo(context);
         const sha256 = sha256Hex(bytes);
@@ -405,9 +411,12 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       risk: 'read',
       handler: async (input, context) => {
         const statement = await requireStatement(context, input.id);
+        // A fetched statement holds what the provider delivered (JSON): there is no file preview of it; its entries are the transactions.
+        if (statement.format === 'fetched') return { statement: toStatement(statement), preview: { format: 'fetched' as const, statements: [], csv: null } };
         const account = await requireBankAccount(context, statement.bankAccountId);
         const { bytes } = await readFileContent(context, statement.fileId, { kind: 'download' });
-        return { statement: toStatement(statement), preview: buildPreview(bytes, readStatementFile(bytes, statement, account), account, { separator: input.separator, encoding: input.encoding }) };
+        const covered = await fetchCoverage(context, account.id);
+        return { statement: toStatement(statement), preview: buildPreview(bytes, readStatementFile(bytes, statement, account), account, covered, { separator: input.separator, encoding: input.encoding }) };
       },
     }),
   );
@@ -441,6 +450,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           skippedBeforeSeam: z.int(),
           /** Rows of the old system after the seam (not stored). */
           skippedAfterSeam: z.int(),
+          /** Entries of a bank file dated on a day the fetch of a connection covers (not stored; ADR-0032, section 4). */
+          coveredByFetch: z.int(),
           /** Rows of the old system that could not be read, by reason; reasons with no row are left out. Zero amounts are in skippedZero. */
           unreadable: z.record(z.string(), z.int()),
         }),
@@ -490,6 +501,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         // The balance check above was made over every entry of the file; the seam only decides what is stored.
         let skippedBeforeSeam = 0;
         let skippedAfterSeam = 0;
+        let coveredByFetch = 0;
+        const covered = oldSystem ? () => false : await fetchCoverage(context, account.id);
         let skippedZero = 0;
         let entryCount = 0;
         const unreadable: Record<string, number> = {};
@@ -507,7 +520,12 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
               unreadable[reason] = count;
             }
           }
-          if (!oldSystem) return { ...part, entries: split.entries };
+          if (!oldSystem) {
+            // The days a connection fetches belong to the fetch: the file stores the others only.
+            const entries = split.entries.filter((entry) => !covered(entry.bookingDate));
+            coveredByFetch += split.entries.length - entries.length;
+            return { ...part, entries };
+          }
           const dates = split.entries.map((entry) => entry.bookingDate).sort();
           return { ...part, entries: split.entries, from: dates[0] ?? null, to: dates.at(-1) ?? null };
         });
@@ -563,6 +581,15 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
             });
           }
         }
+        if (coveredByFetch > 0) {
+          warnings.push({
+            code: 'covered_by_fetch',
+            message:
+              keyed.length === 0
+                ? `Every entry of this file (${coveredByFetch}) is dated on a day the fetch of the bank connection covers. Nothing was imported.`
+                : `${coveredByFetch} ${coveredByFetch === 1 ? 'entry is' : 'entries are'} dated on a day the fetch of the bank connection covers and ${coveredByFetch === 1 ? 'was' : 'were'} not stored.`,
+          });
+        }
         if (keyed.length > 0 && fresh.length === 0) {
           warnings.push({ code: 'nothing_new', message: 'Every entry of this statement was stored already; nothing was added.' });
         }
@@ -597,7 +624,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         if (mappingToSave !== undefined) await context.tx.get(BANK_ACCOUNT_STORE).setCsvMapping(account.id, mappingToSave as unknown as Record<string, unknown>);
         return {
           statement: toStatement(imported),
-          counts: { added: fresh.length, duplicates, skippedPending, skippedZero, beforeStartDate: fresh.filter(({ entry }) => entry.bookingDate < account.startDate).length, skippedBeforeSeam, skippedAfterSeam, unreadable },
+          counts: { added: fresh.length, duplicates, skippedPending, skippedZero, beforeStartDate: fresh.filter(({ entry }) => entry.bookingDate < account.startDate).length, skippedBeforeSeam, skippedAfterSeam, coveredByFetch, unreadable },
           csvMappingSaved: mappingToSave !== undefined,
         };
       },
@@ -632,7 +659,9 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         const statement = await requireStatement(context, input.id);
         if (statement.status === 'discarded') throw new BankError('statement_discarded', 'This statement is discarded already.');
         await assertCanDiscard(context, statement);
+        await assertNoLaterFetch(context, statement);
         const { statement: discarded, deleted } = await repo(context).discardStatement(statement.id);
+        await takeBackFetchedDays(context, statement);
         return { statement: toStatement(discarded), deletedTransactions: deleted };
       },
     }),
@@ -763,4 +792,27 @@ async function assertCanDiscard(context: HandlerContext, statement: BankStatemen
       `${linked} transaction${linked === 1 ? '' : 's'} of this statement ${linked === 1 ? 'is' : 'are'} linked to journal entries. Remove the links first (bank_transaction.unmatch), then discard the statement.`,
     );
   }
+}
+
+/** A fetched statement is the base of the next fetch (it asks from the newest booking date stored): it cannot be discarded once a later fetch stored a statement of its own (ADR-0032, section 3). */
+async function assertNoLaterFetch(context: HandlerContext, statement: BankStatementRecord): Promise<void> {
+  if (statement.format !== 'fetched') return;
+  // Newest first: what comes before this statement in the list is later.
+  const list = await repo(context).listStatements({ bankAccountId: statement.bankAccountId });
+  const position = list.findIndex((candidate) => candidate.id === statement.id);
+  if (list.slice(0, Math.max(position, 0)).some((candidate) => candidate.format === 'fetched' && candidate.status !== 'discarded')) {
+    throw new BankError('bank_statement_fetch_followed', 'A later fetch stored a statement for this bank account. Discard the later fetched statement first.');
+  }
+}
+
+/**
+ * The next fetch asks from a few days before the newest booking date it fetched. When the newest fetched statement is discarded, its days
+ * are gone, so the date goes back to the day before the statement's first one: the next fetch fetches them again.
+ */
+async function takeBackFetchedDays(context: HandlerContext, statement: BankStatementRecord): Promise<void> {
+  if (statement.format !== 'fetched' || statement.periodFrom === null) return;
+  const connections = context.tx.tryGet?.(BANK_CONNECTION_STORE);
+  const open = connections === undefined ? undefined : await connections.findOpen(statement.bankAccountId);
+  if (connections === undefined || open === undefined || open.lastBookingDate === null || open.lastBookingDate < statement.periodFrom) return;
+  await connections.setLastBookingDate(open.id, addDays(statement.periodFrom, -1));
 }

@@ -77,4 +77,6 @@ export const bankConnectionDe = {
   'error.domain.bank_connection_exists': 'Dieses Bankkonto hat schon eine Verbindung. Beenden Sie sie, bevor Sie neu verbinden.',
   'error.domain.unknown_bank_connection': 'Dieses Bankkonto hat keine bestehende Verbindung.',
   'error.domain.bank_account_iban_missing': 'Dieses Bankkonto hat keine IBAN. Tragen Sie sie bei den Bankkonten ein, bevor Sie die Bank verbinden.',
+  'error.domain.bank_connection_needs_person': 'Die Bank verlangt wieder Ihre Zustimmung. Erneuern Sie die Verbindung auf der Bankseite.',
+  'error.domain.bank_statement_fetch_followed': 'Danach wurde schon wieder von der Bank abgerufen. Verwerfen Sie zuerst den späteren abgerufenen Kontoauszug.',
 } as const;

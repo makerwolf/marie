@@ -1,4 +1,4 @@
-import { registerBankConnectionCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankFetchCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
@@ -66,6 +66,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBankMatchingCommands(registry, countries);
   registerBankImportCommands(registry);
   registerBankConnectionCommands(registry, options.bankConnection);
+  registerBankFetchCommands(registry, countries, options.bankConnection);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);

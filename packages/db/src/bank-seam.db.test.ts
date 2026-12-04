@@ -99,7 +99,7 @@ describe.skipIf(!databaseTestsEnabled)('the seam on PostgreSQL', () => {
 
   it('imports the old system up to the seam: counts are stored on the statement, keys are sevdesk:<id>, the first import is idempotent', async () => {
     const out = await importOld([oldRow('1', '2025-01-10', '200.00'), oldRow('2', '2025-01-20', '-62.50'), oldRow('3', '2025-02-10', -10), oldRow('4', '2025-02-11', 7), oldRow('5', '2025-02-12', 1, '78'), oldRow('6', '2025-01-12', 0), oldRow('7', '2025-01-13', '1.005')]);
-    expect(out['counts']).toEqual({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 1, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 1, unreadable: { bad_amount: 1 } });
+    expect(out['counts']).toEqual({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 1, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 1, coveredByFetch: 0, unreadable: { bad_amount: 1 } });
     expect(out['statement']).toMatchObject({ format: 'sevdesk', sourceAccountRef: '77', entryCount: 5, addedCount: 3, skippedBeforeSeam: 0, skippedAfterSeam: 1, periodFrom: '2025-01-10', periodTo: '2025-02-10', status: 'imported' });
     expect(await rows(`SELECT dedupe_key, bank_reference, booking_date::text AS d, amount::int AS a FROM bank_transaction WHERE bank_account_id = $1 ORDER BY dedupe_key`, [account])).toEqual([
       { dedupe_key: 'sevdesk:1', bank_reference: 'sevdesk:1', d: '2025-01-10', a: 20000 },

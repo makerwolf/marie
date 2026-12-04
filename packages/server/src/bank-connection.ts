@@ -20,6 +20,10 @@ export class SecretBoxBankConnectionSealer implements BankConnectionSealer {
   seal(connectionData: string, scope: { readonly organizationId: string; readonly bankAccountId: string }): Uint8Array {
     return this.#secrets.seal(Buffer.from(connectionData, 'utf8'), bankConnectionAad(scope.organizationId, scope.bankAccountId));
   }
+
+  open(sealed: Uint8Array, scope: { readonly organizationId: string; readonly bankAccountId: string }): string {
+    return this.#secrets.open(sealed, bankConnectionAad(scope.organizationId, scope.bankAccountId)).toString('utf8');
+  }
 }
 
 /** Runs a call of the provider in a slot of the gate with the deadline; `busy` and `deadline` reach the command as errors with a `code`. */
