@@ -9,7 +9,13 @@ import { computeTotals, formatAmount, formatQuantity, formatRate, type Invoice, 
 export const EN16931_GUIDELINE = 'urn:cen.eu:en16931:2017';
 
 function escapeXml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // XML 1.0 forbids control characters other than tab (0x09), LF (0x0A), and CR (0x0D), plus 0xFFFE/0xFFFF.
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function el(name: string, content: string | undefined, attributes = ''): string {
@@ -20,9 +26,9 @@ function el(name: string, content: string | undefined, attributes = ''): string 
 const text = (name: string, value: string | undefined, attributes = '') =>
   el(name, value === undefined ? undefined : escapeXml(value), attributes);
 
-function date(value: IsoDate): string {
+function date(value: IsoDate, prefix: 'udt' | 'qdt' = 'udt'): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new RangeError(`Not an ISO date: ${value}`);
-  return `<udt:DateTimeString format="102">${value.replace(/-/g, '')}</udt:DateTimeString>`;
+  return `<${prefix}:DateTimeString format="102">${value.replace(/-/g, '')}</${prefix}:DateTimeString>`;
 }
 
 function party(name: string, p: Party): string {
@@ -162,8 +168,7 @@ export function writeCii(invoice: Invoice): string {
               .map((preceding) =>
                 el(
                   'ram:InvoiceReferencedDocument',
-                  text('ram:IssuerAssignedID', preceding.number) +
-                    el('ram:FormattedIssueDateTime', `<qdt:DateTimeString format="102">${preceding.issueDate.replace(/-/g, '')}</qdt:DateTimeString>`),
+                  text('ram:IssuerAssignedID', preceding.number) + el('ram:FormattedIssueDateTime', date(preceding.issueDate, 'qdt')),
                 ),
               )
               .join(''),
