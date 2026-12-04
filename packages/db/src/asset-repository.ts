@@ -1,5 +1,6 @@
 import type { AssetCandidateRow, AssetDisposal, AssetFilter, AssetRepository, AssetSupplier, DepreciationInForce, FixedAsset, NewFixedAsset, NewTakenOverAsset } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
+import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
 import type { Database, FixedAssetTable } from './schema.js';
 
@@ -13,7 +14,7 @@ function toAsset(row: Selectable<FixedAssetTable>): FixedAsset {
     acquisitionDate: row.acquisition_date,
     inServiceDate: row.in_service_date,
     // bigint comes back as a number here, as everywhere else (the amounts stay far below 2^53)
-    cost: Number(row.cost),
+    cost: parseSafeInteger(row.cost),
     usefulLifeYears: row.useful_life_years,
     method: row.method,
     receiptId: row.receipt_id,
@@ -26,15 +27,15 @@ function toAsset(row: Selectable<FixedAssetTable>): FixedAsset {
         : {
             date: row.disposal_date,
             kind: row.disposal_kind,
-            proceeds: Number(row.disposal_proceeds),
-            bookValue: Number(row.disposal_book_value),
+            proceeds: parseSafeInteger(row.disposal_proceeds),
+            bookValue: parseSafeInteger(row.disposal_book_value),
             depreciationEntryId: row.disposal_depreciation_entry_id,
             bookValueEntryId: row.disposal_book_value_entry_id,
           },
     carriedOver:
       row.carried_over_on === null || row.carried_over_value === null
         ? null
-        : { on: row.carried_over_on, value: Number(row.carried_over_value), remainingLifeHalfYears: row.remaining_life_half_years },
+        : { on: row.carried_over_on, value: parseSafeInteger(row.carried_over_value), remainingLifeHalfYears: row.remaining_life_half_years },
     importCandidateKey: row.import_candidate_key,
     createdAt: row.created_at.toISOString(),
   };
@@ -148,7 +149,7 @@ export class PgAssetRepository implements AssetRepository {
       receiptId: row.receipt_id,
       position: row.position,
       description: row.description,
-      net: Number(row.net),
+      net: parseSafeInteger(row.net),
       currency: row.currency,
       date: row.issue_date,
       supplierName: row.supplier_name,
@@ -186,7 +187,7 @@ export class PgAssetRepository implements AssetRepository {
          AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')
        GROUP BY e.id
        ORDER BY e.entry_date, e.sequence_no`.execute(this.#db);
-    return result.rows.map((row) => ({ assetId: row.asset_id, entryId: row.entry_id, entryDate: row.entry_date, sequenceNo: Number(row.sequence_no), amount: Number(row.amount) }));
+    return result.rows.map((row) => ({ assetId: row.asset_id, entryId: row.entry_id, entryDate: row.entry_date, sequenceNo: parseSafeInteger(row.sequence_no), amount: parseSafeInteger(row.amount) }));
   }
 
   async setDisposal(id: string, disposal: AssetDisposal): Promise<FixedAsset> {
