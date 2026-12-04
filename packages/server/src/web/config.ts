@@ -10,6 +10,15 @@ export type ExtractionSetting =
   | { readonly state: 'ollama'; readonly model: string; /** Absent: the default address of Ollama on this machine (loopback). */ readonly url: string | undefined }
   | { readonly state: 'invalid'; readonly reason: string };
 
+/**
+ * The fetch of bank transactions of this installation (ADR-0032 section 1). Off by default. A wrong setting never stops the server: it is
+ * `invalid`, with a reason that never contains the secret, and the fetch stays off.
+ */
+export type BankFetchSetting =
+  | { readonly state: 'off' }
+  | { readonly state: 'yaxi'; readonly keyId: string; /** Base64, as the operator's YAXI account shows it. Never log it. */ readonly secret: string; readonly environment: 'production' | 'integration' }
+  | { readonly state: 'invalid'; readonly reason: string };
+
 export interface ServeConfig {
   readonly databaseUrl: string;
   readonly publicOrigin: string | undefined;
@@ -36,6 +45,8 @@ export interface ServeConfig {
   readonly fxFetch: boolean;
   /** MARIE_EXTRACTION, MARIE_OLLAMA_MODEL, MARIE_OLLAMA_URL: whether a local model reads documents. Off by default. */
   readonly extraction: ExtractionSetting;
+  /** MARIE_BANK_FETCH, MARIE_YAXI_KEY_ID, MARIE_YAXI_SECRET, MARIE_YAXI_ENVIRONMENT: whether bank transactions are fetched through YAXI. Off by default. */
+  readonly bankFetch: BankFetchSetting;
 }
 
 export class ConfigError extends Error {
@@ -74,6 +85,25 @@ export function readExtractionSetting(env: NodeJS.ProcessEnv): ExtractionSetting
   return { state: 'ollama', model, url: url === undefined || url === '' ? undefined : url };
 }
 
+export function readBankFetchSetting(env: NodeJS.ProcessEnv): BankFetchSetting {
+  const provider = env['MARIE_BANK_FETCH']?.trim().toLowerCase();
+  if (provider === undefined || provider === '' || provider === 'off') return { state: 'off' };
+  if (provider !== 'yaxi') return { state: 'invalid', reason: `MARIE_BANK_FETCH=${env['MARIE_BANK_FETCH']} is not known (use yaxi, or leave it unset or off).` };
+  const keyId = env['MARIE_YAXI_KEY_ID']?.trim();
+  if (keyId === undefined || keyId === '') return { state: 'invalid', reason: 'MARIE_BANK_FETCH=yaxi needs MARIE_YAXI_KEY_ID, the id of the key of your own YAXI account.' };
+  const secret = env['MARIE_YAXI_SECRET']?.trim();
+  if (secret === undefined || secret === '') return { state: 'invalid', reason: 'MARIE_BANK_FETCH=yaxi needs MARIE_YAXI_SECRET, the secret of that key (base64).' };
+  // The reason names the variable only, never its value.
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/u.test(secret) || Buffer.from(secret, 'base64').length === 0) {
+    return { state: 'invalid', reason: 'MARIE_YAXI_SECRET is not usable (the secret is base64 text, as the YAXI portal shows it).' };
+  }
+  const environment = env['MARIE_YAXI_ENVIRONMENT']?.trim().toLowerCase();
+  if (environment !== undefined && environment !== '' && environment !== 'production' && environment !== 'integration') {
+    return { state: 'invalid', reason: 'MARIE_YAXI_ENVIRONMENT is not known (use production, or integration for development).' };
+  }
+  return { state: 'yaxi', keyId, secret, environment: environment === 'integration' ? 'integration' : 'production' };
+}
+
 /** `repositoryRoot` is where `.data/files` lives by default (the `MARIE_FILE_DIR` default). */
 export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string): ServeConfig {
   const databaseUrl = env['MARIE_DATABASE_URL'];
@@ -107,6 +137,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     extraction: readExtractionSetting(env),
+    bankFetch: readBankFetchSetting(env),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

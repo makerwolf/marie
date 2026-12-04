@@ -60,6 +60,19 @@ describe('governance scripts', () => {
     expect(checkSource('packages/import-sevdesk/src/a.test.ts', "import { pool } from '@marie/db';")).toEqual([]);
   });
 
+  it('check-boundaries lets only packages/bank-yaxi import the YAXI libraries', async () => {
+    const { checkRoutexImports } = await importScript<{ checkRoutexImports: (relFile: string, source: string) => string[] }>('check-boundaries.mjs');
+    // Built from parts: the check scans this file too.
+    const lib = ['routex', 'client'].join('-');
+    const models = ['routex', 'models'].join('-');
+
+    expect(checkRoutexImports('packages/server/src/a.ts', `import { RoutexClient } from '${lib}';`)).toHaveLength(1);
+    expect(checkRoutexImports('packages/bank/src/a.ts', `const mod = await import('${models}');`)).toHaveLength(1);
+    expect(checkRoutexImports('packages/web/src/a.tsx', `import {\n  x\n} from '${lib}/models';`)).toHaveLength(1);
+    expect(checkRoutexImports('packages/bank-yaxi/src/api.ts', `import { RoutexClient } from '${lib}';`)).toEqual([]);
+    expect(checkRoutexImports('packages/server/src/a.ts', "import { x } from './routex-notes.js';")).toEqual([]);
+  });
+
   it('check-files flags xml/csv outside allowed folders and any file under private/ or bench-private/', async () => {
     const { findOffenders } = await importScript<{ findOffenders: (files: string[]) => string[] }>('check-files.mjs');
 

@@ -156,6 +156,32 @@ What this means for the draft of ADR-0032, if the second day confirms it:
   the check itself runs over them once a workspace package depends on
   them.
 
+## Built: interface and adapter (ADR-0032, slice 1, 2026-12-04)
+
+`BankConnection` in `@marie/bank` (types only) and the package
+`@marie/bank-yaxi`; the setting `MARIE_BANK_FETCH` is read, nothing uses
+it yet. Tried by hand with `packages/bank-yaxi/scripts/demo.mjs` against
+the demo redirect bank: search, connect through the redirect, 30 days of
+transactions, balance. Known limits:
+
+- The result token writes the status "Booked"; the library's types say
+  "BOOKED". The first hand run counted every entry as not booked; the
+  mapping takes both spellings now. Other values of the token may differ
+  from the types in the same way.
+- Every currency is read with two decimals.
+- `bankReference` stays empty and `entryReference` travels beside the
+  entry, until the second day of the trial.
+- A fetch always uses the ordinary client with the stored connection
+  data. Whether a scheduled fetch must use `routex-refresh-client`, so
+  that the bank does not count it as a call with the person present, is
+  open (slice 4).
+- A result token without `exp` is accepted; the `to` of a date range and
+  the details of a batch entry follow the types and were not seen.
+- The wrapper around the library (`api.ts`) has no test in the suite; the
+  hand run is its only check. Not run against the real bank.
+- The connect flow lives in the memory of the process for at most 15
+  minutes.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.

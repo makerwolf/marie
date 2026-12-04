@@ -36,6 +36,11 @@ const guardedLineRules = [
   { pattern: /\b(UVA|U30|E1a|E 1a|Kleinunternehmer|FinanzOnline|UStG|EStG|BAO|ELSTER)\b/, why: 'contains country-specific vocabulary' },
 ];
 
+// The YAXI client libraries (routex-client, routex-models, ...) belong to the adapter package only (ADR-0032): everything else reaches a
+// bank through the `BankConnection` interface of @marie/bank.
+const ROUTEX_OWNER = 'bank-yaxi';
+const routexImportRule = specifierRule('routex-[A-Za-z0-9_-]+', 'imports a YAXI library (only packages/bank-yaxi may)');
+
 function lineNumberAt(text, index) {
   return text.slice(0, index).split('\n').length;
 }
@@ -76,6 +81,19 @@ export function checkSource(relFile, source) {
         problems.push(`${relFile}:${line} ${rule.why}: ${match[0].replace(/\s+/g, ' ').trim()}`);
       }
     }
+  }
+  return problems;
+}
+
+/** A source file outside packages/bank-yaxi that imports a `routex-*` package. */
+export function checkRoutexImports(relFile, source) {
+  const parts = relFile.split(/[\\/]/);
+  const pkgIndex = parts.indexOf('packages');
+  if (pkgIndex < 0 || parts[pkgIndex + 1] === ROUTEX_OWNER) return [];
+  const problems = [];
+  routexImportRule.pattern.lastIndex = 0;
+  for (const match of source.matchAll(routexImportRule.pattern)) {
+    problems.push(`${relFile}:${lineNumberAt(source, match.index)} ${routexImportRule.why}: ${match[0].replace(/\s+/g, ' ').trim()}`);
   }
   return problems;
 }
@@ -121,6 +139,19 @@ function main() {
   const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
   if ('@marie/ledger' in { ...coreManifest.dependencies, ...coreManifest.devDependencies }) {
     problems.push('packages/core/package.json depends on @marie/ledger');
+  }
+
+  // The YAXI client libraries: the adapter package only (every package, @marie/server included).
+  for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === ROUTEX_OWNER) continue;
+    const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
+    const routexDependencies = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies }).filter((name) => name.startsWith('routex-'));
+    if (routexDependencies.length > 0) {
+      problems.push(`packages/${entry.name}/package.json depends on ${routexDependencies.join(', ')}: only packages/${ROUTEX_OWNER} uses the YAXI libraries`);
+    }
+    for (const file of sourceFiles(join(root, 'packages', entry.name))) {
+      if (/\.(ts|tsx)$/.test(file)) problems.push(...checkRoutexImports(relative(root, file), readFileSync(file, 'utf8')));
+    }
   }
 
   // The composition root: only @marie/server wires the database package and a
