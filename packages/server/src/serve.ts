@@ -13,6 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import { createDatabase, createPool } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
+import { startBankFetch } from './bank-connection.js';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { startExtraction } from './extraction-job.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
@@ -49,6 +50,7 @@ try {
 }
 
 const extraction = await startExtraction(settings.extraction, { log: (line) => console.log(line) });
+const bankFetch = startBankFetch(settings.bankFetch);
 const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie-server' });
 const app = await startWebServer({
   db: createDatabase(pool),
@@ -64,6 +66,7 @@ const app = await startWebServer({
   mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
   ...(extraction.job !== undefined && { extraction: extraction.job }),
+  ...(bankFetch.connection !== undefined && { bankFetch: bankFetch.connection }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ log: (line) => console.warn(line) }) }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
@@ -85,6 +88,7 @@ if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MA
 if (settings.mailAllowPrivateAddresses) console.warn('Mail: private/local SMTP addresses are allowed (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1).');
 console.log(settings.fxFetch ? 'Exchange rates: fetched from the ECB reference rates when needed (MARIE_FX_FETCH=off switches this off)' : 'Exchange rates: fetching is off (MARIE_FX_FETCH=off); enter them with fx_rate.set');
 (extraction.warning ? console.warn : console.log)(extraction.warning ? `WARNING: ${extraction.line}` : extraction.line);
+(bankFetch.warning ? console.warn : console.log)(bankFetch.warning ? `WARNING: ${bankFetch.line}` : bankFetch.line);
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);
 if (settings.publicOrigin === undefined && settings.host !== '127.0.0.1' && settings.host !== '::1') {
   console.warn('WARNING: MARIE_PUBLIC_ORIGIN is not set although the server listens beyond loopback. Without TLS, session cookies and passwords travel in the clear.');

@@ -154,6 +154,15 @@ function main() {
     }
   }
 
+  // The YAXI adapter is composed by @marie/server and nobody else (ADR-0032): `@marie/bank` and the other packages reach a bank through the interface.
+  for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'server' || entry.name === ROUTEX_OWNER) continue;
+    const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
+    if ('@marie/bank-yaxi' in { ...manifest.dependencies, ...manifest.devDependencies }) {
+      problems.push(`packages/${entry.name}/package.json depends on @marie/bank-yaxi: only @marie/server composes the YAXI adapter`);
+    }
+  }
+
   // The composition root: only @marie/server wires the database package and a
   // country module to the ledger (production dependencies and non-test sources).
   // Tests of other packages may do so through devDependencies.

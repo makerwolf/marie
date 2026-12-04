@@ -16,6 +16,8 @@ export type {
   FetchedEntry,
 } from './connection.js';
 export * from './commands.js';
+export * from './commands-connection.js';
+export * from './connection-repository.js';
 export * from './memory.js';
 export * from './repository.js';
 export * from './imports.js';

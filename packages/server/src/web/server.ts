@@ -15,7 +15,10 @@ import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { BankConnection } from '@marie/bank';
+import { bankConnectionOptions } from '../bank-connection.js';
 import { createCommandRegistry } from '../commands.js';
+import type { ExternalCallGate } from '../external-calls.js';
 import type { ExtractionJob } from '../extraction-job.js';
 import { ImportDraftService } from '../import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
@@ -74,6 +77,10 @@ export interface WebServerOptions {
   readonly fxRateSource?: FxRateSource;
   /** The job that reads documents with a local model (ADR-0030; `startExtraction`); absent: no provider is on. */
   readonly extraction?: ExtractionJob;
+  /** The provider of the automatic bank fetch (ADR-0032; `startBankFetch`, or a fake in tests); absent: the fetch is off. */
+  readonly bankFetch?: BankConnection;
+  /** The gate of its calls; default: the one of this process. Tests pass their own. */
+  readonly bankFetchGate?: ExternalCallGate;
   readonly auth?: Partial<AuthConfig>;
   readonly agents?: AgentOptions;
   readonly clock?: () => Date;
@@ -115,7 +122,9 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
   const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  // The return address of a bank connection is built from the origin the server is reached at; the port is known after it listens.
+  let reachedAt = options.publicOrigin ?? '';
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor);
@@ -182,6 +191,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const { port } = server.address() as AddressInfo;
   const listenOrigin = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
   const origin = options.publicOrigin ?? listenOrigin;
+  reachedAt = origin;
   const resourceUrl = `${origin}/mcp`;
   const issuer = `${origin}/oauth`;
 

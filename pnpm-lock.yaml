@@ -532,6 +532,9 @@ importers:
       '@marie/bank':
         specifier: workspace:*
         version: link:../bank
+      '@marie/bank-yaxi':
+        specifier: workspace:*
+        version: link:../bank-yaxi
       '@marie/core':
         specifier: workspace:*
         version: link:../core

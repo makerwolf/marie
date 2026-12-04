@@ -850,7 +850,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         const untouched = await start({}, blank);
         await untouched.stop();
         expect((await blank.admin.query<{ n: number }>(`SELECT octet_length(totp_secret) AS n FROM user_credential`)).rows[0]?.n).toBe(20);
-        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 1, totpResealed: 0, mailResealed: 0 });
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 1, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0 });
         const upgraded = await start({}, blank);
         cleanups.push(() => upgraded.stop());
         const stored = (await blank.admin.query<{ totp_secret: Buffer }>(`SELECT totp_secret FROM user_credential`)).rows[0]?.totp_secret as Buffer;
@@ -861,7 +861,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         expect((await api.get('/api/auth/session')).status).toBe(200);
 
         // second run: nothing left to do
-        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 0, totpResealed: 0, mailResealed: 0 });
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 0, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0 });
       } finally {
         await blank.drop();
       }

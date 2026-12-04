@@ -9,7 +9,7 @@
  * them change the password and re-enrol the authenticator at once. This is how a locked-out single user recovers when the
  * recovery codes are gone: there is no e-mail yet.
  *
- * reseal: opens every stored authenticator secret and mail password with the configured key(s), seals plain-text
+ * reseal: opens every stored authenticator secret, mail password and bank connection data with the configured key(s), seals plain-text
  * authenticator secrets and re-seals values of an older key with the current one. Run it after every change of
  * MARIE_SECRET_KEY (put the old key into MARIE_SECRET_KEY_PREVIOUS first); the deployment runs it on every start.
  * Idempotent. Prints counts only. Exits with 1 if a value cannot be opened with the configured keys.
@@ -37,6 +37,7 @@ try {
     const report = await resealSecrets(pool, box);
     console.log(`Authenticator secrets: ${report.totpSealed} sealed (were plain text), ${report.totpResealed} re-sealed with the current key.`);
     console.log(`Mail passwords: ${report.mailResealed} re-sealed with the current key.`);
+    console.log(`Bank connection data: ${report.bankConnectionsResealed} re-sealed with the current key.`);
   } else {
     const reset = await resetCredentials(pool, email ?? '', { box });
     console.log(`Credentials of ${reset.email} were reset. All their sessions ended. Shown once:`);
