@@ -178,7 +178,8 @@ Not in this phase: watched folder, inbound mail address.
 
 Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
 [notes](spikes/0030-bank-notes.md), [screens](spikes/0031-web-bank-notes.md)):
-- Bank accounts; statement import from camt.053 and CSV with a preview
+- Bank accounts; statement import from camt.053 and CSV with a preview;
+  several camt.053 files at once, imported oldest period first (2026-12-04)
 - Matching of transactions to invoices, receipts and entries, with
   suggestions by fixed rules; booking without a document
 - Payments to and refunds from the tax office
@@ -189,7 +190,6 @@ Open:
 - A screen for settlements; one transaction for several invoices
 - A real statement of the first user through the import (the parser read
   one camt.053 file of the real account on 2026-12-04)
-- Comfort of the upload when the bank gives one file per booking day
 
 Not in this phase: card and PayPal connectors.
 

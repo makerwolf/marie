@@ -138,6 +138,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Bank: re-reading the CSV preview keeps the header-row count and the
   mapping (the owner decides what should happen instead); one transaction
   for several invoices.
+- Several camt.053 files at once (2026-12-04, web app only): a batch is
+  recognised by file names ending in `.xml`; a mix with CSV takes the first
+  file only; no discard for the whole batch; a failed file in the middle
+  lets the later ones warn of a gap; the table was not looked at on a
+  phone; not tried with the real daily files.
 - Advance and final invoices (ADR-0023): the editor does not explain a
   refused expected supply date beyond the module's knowledge (from January
   2027 this hits every advance invoice for a later supply); taking back a
