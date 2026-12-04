@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f97f0c855b8e6a0e";
+export const GENERATED_COMMANDS_VERSION = "149e908c6ad27c51";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -715,7 +715,7 @@ export interface CommandTypes {
   "bank_statement.upload": {
     input: {
       fileName: string;
-      contentBase64?: string;
+      contentBase64: string;
       bankAccountId: string;
       format?: "sevdesk";
       checkAccountId?: string;
@@ -7792,7 +7792,7 @@ export interface CommandTypes {
   "receipt.capture": {
     input: {
       fileName: string;
-      contentBase64?: string;
+      contentBase64: string;
       source?: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       kind?: "invoice" | "till_receipt" | "credit_note" | "other";
     };

@@ -402,11 +402,11 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
-    const input: Record<string, unknown> = { fileName, source: 'upload' };
+    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
     if (kind !== null) input['kind'] = kind;
     let result;
     try {
-      result = await executor.execute('receipt.capture', input, { ...commandContext(signed), rawUpload: bytes });
+      result = await executor.execute('receipt.capture', input, commandContext(signed));
     } catch (error) {
       return internalError(res, 'receipt.capture', error);
     }
@@ -435,10 +435,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
-    const input: Record<string, unknown> = { fileName, bankAccountId };
+    const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), bankAccountId };
     let result;
     try {
-      result = await executor.execute('bank_statement.upload', input, { ...commandContext(signed), rawUpload: bytes });
+      result = await executor.execute('bank_statement.upload', input, commandContext(signed));
     } catch (error) {
       return internalError(res, 'bank_statement.upload', error);
     }

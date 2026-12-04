@@ -799,4 +799,10 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
     const upd = await exec.execute('receipt.update', { id: capOut['receipt']['id'], issueDate: '2019-06-01' }, context(user));
     expect(upd).toMatchObject({ status: 'executed' });
   });
+
+  it('rejects receipt.capture at schema validation when contentBase64 is omitted', async () => {
+    const env = setup();
+    const missing = await env.executor.execute('receipt.capture', { fileName: 'missing.pdf' }, context(agent, 'mcp'));
+    expect(missing).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+  });
 });
