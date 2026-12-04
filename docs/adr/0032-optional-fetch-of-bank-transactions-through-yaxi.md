@@ -1,11 +1,11 @@
 # ADR-0032: An optional fetch of bank transactions through YAXI
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
-- Decided by: nobody yet (draft of the main session for the project owner;
-  revised the same day after the trial with a real account)
+- Decided by: project owner (2026-12-04, after the trial with a real
+  account; section 0 names what is still open)
 
-Would add to [ADR-0031](0031-no-ebics-file-import-is-the-bank-connection.md)
+Adds to [ADR-0031](0031-no-ebics-file-import-is-the-bank-connection.md)
 (point 3: "no aggregator is built now") and to
 [ADR-0020](0020-bank-statements-and-matching.md) (section 2, import). The
 file import stays as it is and stays the default.
@@ -20,7 +20,7 @@ MARIE is no contract party and holds no shared key.
 
 [Spike 0040](../spikes/0040-yaxi-notes.md) read YAXI's pages and tried the
 service against its integration environment with demo banks. What this
-draft builds on (sources and limits are in the notes):
+ADR builds on (sources and limits are in the notes):
 
 - Each operator registers alone and gets a key; up to 1 000 service calls a
   month are free. The terms do not exclude business use; they do not name
@@ -241,7 +241,7 @@ is withdrawn and ADR-0031 stands unchanged.
 
 - **Leave it at ADR-0031:** nothing to build and no third party. The
   price is an upload per booking day. Stays the default whatever happens
-  to this draft.
+  to this ADR.
 - **open-banking.io (Enable Banking):** terms that name business use, a
   small monthly price, but two third parties and no confirmation for
   Austria (ADR-0031). To be looked at if YAXI's answer on business use
