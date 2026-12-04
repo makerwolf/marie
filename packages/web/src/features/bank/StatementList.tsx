@@ -109,7 +109,7 @@ export function StatementList({ bankAccountId, onResume }: { bankAccountId: stri
                 <dd>{statement.format === 'csv' ? 'CSV' : statement.format === 'sevdesk' ? t('statements.format.sevdesk') : statement.format === 'fetched' ? t('statements.format.fetched') : statement.format}</dd>
                 <dt>{t('statements.period')}</dt>
                 <dd>{statement.periodFrom !== null && statement.periodTo !== null ? `${date(statement.periodFrom)} – ${date(statement.periodTo)}` : '–'}</dd>
-                <dt>{t('statements.uploaded')}</dt>
+                <dt>{statement.format === 'fetched' ? t('statements.fetchedAt') : t('statements.uploaded')}</dt>
                 <dd>{dateTime(statement.createdAt)}</dd>
                 {statement.status === 'imported' && (
                   <>

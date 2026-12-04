@@ -103,6 +103,7 @@ export const bankConnectionDe = {
 
   // --- statements of the fetch
   'statements.format.fetched': 'Abruf',
+  'statements.fetchedAt': 'Abgerufen',
   'statements.name.fetched': 'Abruf von der Bank',
   'statements.discard.fetchedFile': 'Die abgerufenen Daten der Bank bleiben unveränderlich im Speicher, wie jeder Beleg.',
   'bank.warning.possible_duplicate': 'Mindestens eine Bewegung gleicht einer gespeicherten in Datum, Betrag, IBAN der Gegenseite und Verwendungszweck. Sie wurde trotzdem gespeichert. Prüfen Sie die Bewegungen in der Liste.',

@@ -211,6 +211,55 @@ limits:
   ended at the bank, a bank that answers "waiting" for long, the real
   bank.
 
+## The references on a second run (2026-12-05, shortly after midnight)
+
+The owner ran the trial again, some hours after the first run and with a
+new consent and connection: every booked entry of the first run was there
+again with the same `entryReference` (all of them), none was missing.
+No new entry had been booked in between, and the script, which counts in
+UTC, called it the same day. So: the reference does not depend on the
+consent or the session; whether it stays when new entries arrive is seen
+with the first fetches of real use, where a moved reference shows as the
+warning `possible_duplicate`. The owner decided to build on it. The
+comparison with a camt.053 file of several entries is still open.
+
+## Built: fetching and storing (ADR-0032, slice 3, 2026-12-05)
+
+Migration 0049 (statement format `fetched`, `entry_reference` on a
+transaction, the last fetch on the connection), the command
+`bank_connection.fetch`, the rule of section 4 in the file import
+(`coveredByFetch`), and on the bank page "Jetzt abrufen", the last fetch,
+the statement "Abruf von der Bank". Tried by hand once in a browser with
+the real adapter against the demo bank: connect, a fetch that stored the
+entries of three weeks, a second fetch that knew the overlap and stored
+nothing. Known limits:
+
+- The key is a hash over account and `entryReference`; an entry without
+  one gets a key over its content with the remittance reduced to letters
+  and digits.
+- The call to the provider runs inside the transaction of the command,
+  through the gate, as in slice 2. Once the provider has answered the
+  command does not fail any more: the newest connection data is stored
+  and the outcome is in the output. If storing that record itself fails,
+  rotated connection data is lost.
+- A fetch asks from five days before the newest booking date fetched and
+  at most 89 days back; a longer pause leaves a gap that nothing reports
+  (ADR section 4 names the way out: end, import files, connect again).
+- The balance warning takes the closing balance of the newest statement
+  that has one, plus everything stored after its last day; with daily
+  files and a fetch on the same day it can be wrong by that day's
+  entries. It is a warning and refuses nothing.
+- Days are counted in UTC on the server and in local time in the
+  dialog: a connection made between local and UTC midnight proposes a
+  first day the server calls tomorrow, and its first fetch says "nothing
+  new".
+- Discarding the newest fetched statement moves the newest booking date
+  back, so the next fetch brings those days again.
+- The CSV preview does not show `coveredByFetch`; the stored JSON of a
+  fetch is not offered for download; nothing renews a connection in the
+  state `needs_person` except ending and connecting again.
+- Not tried: the real bank, an agent calling the fetch, a failed store.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.

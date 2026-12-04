@@ -105,6 +105,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
 
   // --- statements of the fetch
   'statements.format.fetched': 'Fetch',
+  'statements.fetchedAt': 'Fetched',
   'statements.name.fetched': 'Fetch from the bank',
   'statements.discard.fetchedFile': 'The data fetched from the bank stays unchanged in storage, like every receipt.',
   'bank.warning.possible_duplicate': 'At least one transaction equals a stored one in date, amount, counterparty IBAN and remittance text. It was stored all the same. Check the transactions in the list.',
