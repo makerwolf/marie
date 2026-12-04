@@ -1,9 +1,10 @@
 # Notes: YAXI as a way to fetch bank transactions (spike)
 
-2026-12-04. A spike, no decision. [ADR-0006](../adr/0006-bank-connection-ebics.md) chose EBICS and the file import and set
-aggregators aside; [ADR-0020](../adr/0020-bank-statements-and-matching.md) says what happens after a statement arrives. The question
-here: could YAXI (<https://yaxi.tech>, YAXI GmbH, Nürnberg) be a further, optional way to fetch transactions. Everything below was
-tried against YAXI's **integration** environment and its demo banks only. No real bank, no Austrian bank and no real account was used.
+2026-12-04. A spike, no decision. [ADR-0031](../adr/0031-no-ebics-file-import-is-the-bank-connection.md) (same day) dropped EBICS,
+made the file import the bank connection and left YAXI as a lead whose terms and Austrian coverage "were not read"; its point 4 names
+what a later automatic fetch has to meet. [ADR-0020](../adr/0020-bank-statements-and-matching.md) says what happens after a
+statement arrives. This note reads those two things and tries the service. Everything below was tried against YAXI's **integration**
+environment and its demo banks only. No real bank, no Austrian bank and no real account was used.
 The script: [0040-yaxi-spike.mjs](0040-yaxi-spike.mjs).
 
 ## What YAXI is (read on its pages on 2026-12-04, not verified further)
@@ -92,8 +93,9 @@ Nothing of this is decided or built.
   (<https://docs.yaxi.tech/credentials.html>); such banks would need the library in the browser, or would be left out.
 - **Rhythm**: a fetch every few hours by the server from the last known reference; a person renews the consent at the latest every
   180 days; history older than 90 days only with the person present (or by file import).
-- **Against ADR-0006**: its consequence "no aggregator, no third-party contract; bank data flows directly from the bank to the
-  user's server" would no longer hold for an installation that turns this on. That needs an ADR of its own, and the file import
-  stays the way that depends on nobody.
+- **Against ADR-0031, point 4**: every installation would hold its own account and key with YAXI, and MARIE would be no contract
+  party; the terms read here do not exclude business use (they say nothing about it either way). Its consequence "bank data keeps
+  flowing from the bank to the user's server only" would no longer hold for an installation that turns this on. Taking it up needs
+  an ADR of its own, and the file import stays the way that depends on nobody.
 - **Tests**: the demo banks need a key and the network, so the suites would use a fake client; the script here is the only thing
   that talks to YAXI.
