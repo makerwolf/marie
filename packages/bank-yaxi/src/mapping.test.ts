@@ -166,3 +166,20 @@ describe('mapBookedBalance', () => {
     expect(() => mapBookedBalance(null, account)).toThrow(MappingError);
   });
 });
+
+describe('the status as the result token writes it', () => {
+  it('takes "Booked" for a transaction and for a balance', () => {
+    const { entries, pending } = mapTransactions([
+      { status: 'Booked', bookingDate: '2026-11-03', amount: { amount: '-1.00', currency: 'EUR' } },
+      { status: 'Pending', bookingDate: '2026-11-03', amount: { amount: '-2.00', currency: 'EUR' } },
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(pending).toBe(1);
+    expect(
+      mapBookedBalance({ balances: [{ account: { iban: 'AT611904300234573201' }, balances: [{ amount: '7.00', currency: 'EUR', balanceType: 'Booked' }] }] }, {
+        iban: 'AT611904300234573201',
+        currency: 'EUR',
+      }),
+    ).toEqual({ booked: 700, currency: 'EUR' });
+  });
+});

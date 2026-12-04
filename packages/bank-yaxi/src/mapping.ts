@@ -55,7 +55,11 @@ function endToEnd(value: unknown): string | null {
 }
 
 /** The statuses that count as booked. Pending, invoiced, paid (card) and canceled entries are counted, not stored (ADR-0032 section 0). */
-const BOOKED = 'BOOKED';
+/**
+ * The result token carries "Booked" (seen at the demo bank and a real bank, 2026-12-04); the types of routex-models name the value
+ * "BOOKED", which is what the library makes of it. Both are accepted.
+ */
+const isBooked = (value: unknown): boolean => typeof value === 'string' && value.toUpperCase() === 'BOOKED';
 
 function mapDetails(batch: unknown, counterparty: (source: Json) => { name: string | null; iban: string | null }): ParsedEntryDetail[] {
   if (!isObject(batch) || !Array.isArray(batch['transactions']) || batch['transactions'].length < 2) return [];
@@ -82,7 +86,7 @@ export function mapTransactions(payload: unknown): { entries: FetchedEntry[]; pe
   let pending = 0;
   for (const item of payload) {
     if (!isObject(item)) throw new MappingError('bad_shape');
-    if (item['status'] !== BOOKED) {
+    if (!isBooked(item['status'])) {
       pending += 1;
       continue;
     }
@@ -142,7 +146,7 @@ export function mapBookedBalance(payload: unknown, account: { iban: string; curr
   const perAccount = payload['balances'].filter(isObject);
   const own = perAccount.find((candidate) => isObject(candidate['account']) && iban(candidate['account']['iban']) === wanted) ?? perAccount[0];
   const list = own !== undefined && Array.isArray(own['balances']) ? own['balances'].filter(isObject) : [];
-  const booked = list.find((balance) => balance['balanceType'] === BOOKED);
+  const booked = list.find((balance) => isBooked(balance['balanceType']));
   if (booked === undefined) return { booked: null, currency: account.currency };
   const currency = text(booked['currency'])?.toUpperCase() ?? null;
   if (currency === null) throw new MappingError('bad_currency');
