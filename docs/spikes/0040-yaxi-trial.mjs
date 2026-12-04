@@ -15,7 +15,10 @@
 //     --state-dir ../../private/yaxi-trial [--camt <camt.053 file> ...] [--days 30]
 // Further options: --connection <id> (when the search finds several), --account-last4 <NNNN>,
 // --marie <repository root> (for --camt; default ../..), --integration (demo bank, no real data),
-// --no-browser (follow the redirect without a browser; works for the demo bank only).
+// --no-browser (follow the redirect without a browser; works for the demo bank only),
+// --recurring (ask the bank ONCE for a recurring consent and use it for the two further calls, as a
+// server would; the consent stays at the bank for up to 180 days or until you revoke it in the online
+// banking, but this script throws its connection data away when it ends, so nothing can use it).
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { createHmac, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -31,13 +34,13 @@ import {
 const args = { camt: [] };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
-  if (a === "--integration" || a === "--no-browser") args[a.slice(2)] = true;
+  if (a === "--integration" || a === "--no-browser" || a === "--recurring") args[a.slice(2)] = true;
   else if (a === "--camt") args.camt.push(process.argv[++i]);
   else if (a.startsWith("--")) args[a.slice(2)] = process.argv[++i];
   else { console.error("unknown argument", a); process.exit(2); }
 }
 if (!args.env || (!args.bank && !args.connection)) {
-  console.error("usage: node 0040-yaxi-trial.mjs --env <file> --bank <name> [--connection <id>] [--account-last4 NNNN] [--days 30] [--camt <file>]... [--state-dir <dir>] [--marie <repo>] [--integration] [--no-browser]");
+  console.error("usage: node 0040-yaxi-trial.mjs --env <file> --bank <name> [--connection <id>] [--account-last4 NNNN] [--days 30] [--camt <file>]... [--state-dir <dir>] [--marie <repo>] [--recurring] [--integration] [--no-browser]");
   process.exit(2);
 }
 const DAYS = Number(args.days ?? 30);
@@ -104,30 +107,41 @@ async function sendToBank(url) {
   await new Promise((done) => execFile("open", [url.toString()], () => done()));
 }
 
+/** Says where and when a service failed; the trace id means something to YAXI's support only. */
+function failed(e, svc, steps, started) {
+  const trace = client.traceId();
+  say(`  ${svc}: ${steps.join(" > ") || "first call"} > FAILED after ${Math.round((Date.now() - started) / 1000)} s${e?.userMessage ? `; the bank says: ${e.userMessage}` : ""}${trace ? `; trace ${Buffer.from(trace).toString("hex")}` : ""}`);
+  return e;
+}
+
 /** Runs one service to its result: redirect, confirmation, selection and input are handled; 12 minutes at most. */
 async function run(svc, options) {
   const Svc = svc[0].toUpperCase() + svc.slice(1);
   const steps = [];
   const deadline = Date.now() + 12 * 60 * 1000;
-  let r = await client[svc](options);
+  const started = Date.now();
+  let r;
+  try { r = await client[svc](options); } catch (e) { throw failed(e, svc, steps, started); }
+  const next = async (method, opts) => { try { return await client[method](opts); } catch (e) { throw failed(e, svc, steps, started); } };
   for (;;) {
-    if (r instanceof Result) { say(`  ${svc}: ${steps.join(" > ") || "no step needed"} > result`); return r; }
+    if (r instanceof Result) { say(`  ${svc}: ${steps.join(" > ") || "no step needed"} > result (${Math.round((Date.now() - started) / 1000)} s)`); return r; }
     if (Date.now() > deadline) throw new Error(`${svc}: gave up after 12 minutes (${steps.join(" > ")})`);
     if (r instanceof RedirectHandle) {
       steps.push("redirect");
       const url = await client.registerRedirectUri({ ticket: options.ticket, handle: r.handle, redirectUri: RETURN });
       returned = false; await sendToBank(url);
-      r = await client[`confirm${Svc}`]({ ticket: options.ticket, context: r.context });
+      r = await next(`confirm${Svc}`, { ticket: options.ticket, context: r.context });
     } else if (r instanceof Redirect) {
       steps.push("redirect");
       returned = false; await sendToBank(r.url);
-      r = await client[`confirm${Svc}`]({ ticket: options.ticket, context: r.context });
+      r = await next(`confirm${Svc}`, { ticket: options.ticket, context: r.context });
     } else if (r instanceof Dialog && r.input instanceof Confirmation) {
-      if (steps.at(-1) !== "wait") { steps.push("wait"); if (r.message) say(`  The bank says: ${r.message}`); }
+      if (steps.at(-1)?.startsWith("wait")) steps[steps.length - 1] = `wait x${Number(steps.at(-1).split("x")[1] ?? 1) + 1}`;
+      else { steps.push("wait"); if (r.message) say(`  The bank says: ${r.message}`); }
       if (r.input.pollingDelaySecs) await sleep(Math.max(1, r.input.pollingDelaySecs) * 1000);
       else if (r.context === "REDIRECT") { while (!returned && Date.now() < deadline) await sleep(1000); returned = false; }
       else await rl.question("  Press Enter when you have confirmed at the bank. ");
-      r = await client[`confirm${Svc}`]({ ticket: options.ticket, context: r.input.context });
+      r = await next(`confirm${Svc}`, { ticket: options.ticket, context: r.input.context });
     } else if (r instanceof Dialog && r.input instanceof Selection) {
       steps.push("selection");
       if (r.message) say(`  The bank says: ${r.message}`);
@@ -135,18 +149,29 @@ async function run(svc, options) {
       const n = Number(await rl.question("  Number of your choice: "));
       const choice = r.input.options[n - 1];
       if (!choice) throw new Error("no such choice");
-      r = await client[`respond${Svc}`]({ ticket: options.ticket, context: r.input.context, response: choice.key });
+      r = await next(`respond${Svc}`, { ticket: options.ticket, context: r.input.context, response: choice.key });
     } else if (r instanceof Dialog && r.input instanceof Field) {
       steps.push("input");
       if (r.message) say(`  The bank says: ${r.message}`);
       if (r.image) say("  (The bank also sent an image, which this script cannot show.)");
       const value = await rl.question("  Your input (it goes to the bank through the encrypted channel, nowhere else): ");
-      r = await client[`respond${Svc}`]({ ticket: options.ticket, context: r.input.context, response: value });
+      r = await next(`respond${Svc}`, { ticket: options.ticket, context: r.input.context, response: value });
     } else throw new Error(`${svc}: a response this script does not know`);
   }
 }
 
 try {
+  // ---- the camt files, read with MARIE's own parser, before anything goes to the bank ----
+  const camtEntries = [];
+  let camtIban = null;
+  if (args.camt.length) {
+    const marie = resolve(args.marie ?? "../..");
+    const { parseCamt053 } = await import(pathToFileURL(join(marie, "packages/bank/dist/index.js")).href);
+    for (const file of args.camt) for (const st of parseCamt053(readFileSync(file))) { camtIban ??= st.accountIban; camtEntries.push(...st.entries); }
+    say(`camt file(s) read: ${camtEntries.length} entries on ${new Set(camtEntries.map((e) => e.bookingDate)).size} booking day(s)`);
+  }
+  if (args["state-dir"]) mkdirSync(args["state-dir"], { recursive: true });
+
   // ---- 1. the bank ----
   let connectionId = args.connection;
   if (!connectionId) {
@@ -172,20 +197,25 @@ try {
   // ---- 2. accounts ----
   say("\n2. Accounts");
   const tA = issueTicket("Accounts");
-  const rA = await run("accounts", { credentials, ticket: tA.jwt, fields: Object.values(AccountField) });
+  const rA = await run("accounts", { credentials, ticket: tA.jwt, fields: Object.values(AccountField), ...(args.recurring ? { recurringConsents: true } : {}) });
   let session = rA.session;
+  // with --recurring the further calls use the connection data of the consent instead of asking the bank again
+  let connectionData = args.recurring ? rA.connectionData : undefined;
+  if (args.recurring) say(`   recurring consent asked for; connection data ${connectionData ? "received" : "NOT received"}`);
+  const access = () => (connectionData ? { connectionData, session } : { credentials, session, ...(args.recurring ? { recurringConsents: true } : {}) });
+  const call = async (svc, options) => {
+    try { const r = await run(svc, { ...access(), ...options }); if (args.recurring && r.connectionData) connectionData = r.connectionData; session = r.session ?? session; return r; }
+    catch (e) {
+      if (!connectionData || !["InterruptErrorException", "UnauthorizedException"].includes(e?.constructor?.name)) throw e;
+      say(`   ${svc}: the consent did not carry this call (${e.constructor.name}); asking the bank again`);
+      connectionData = undefined;
+      const r = await run(svc, { ...access(), ...options }); if (args.recurring && r.connectionData) connectionData = r.connectionData; session = r.session ?? session; return r;
+    }
+  };
   const accounts = verifyResult(rA.jwt, tA.id);
   say(`   ${accounts.length} account(s); fields: ${[...new Set(accounts.flatMap((a) => Object.keys(a)))].sort().join(", ")}`);
   accounts.forEach((a, i) => say(`   ${i + 1}) IBAN ...${String(a.iban ?? "").slice(-4)} ${a.currency ?? "(no currency)"}${a.type ? ` type ${a.type}` : ""}`));
 
-  // ---- the camt files, read with MARIE's own parser ----
-  const camtEntries = [];
-  let camtIban = null;
-  if (args.camt.length) {
-    const marie = resolve(args.marie ?? "../..");
-    const { parseCamt053 } = await import(pathToFileURL(join(marie, "packages/bank/dist/index.js")).href);
-    for (const file of args.camt) for (const st of parseCamt053(readFileSync(file))) { camtIban ??= st.accountIban; camtEntries.push(...st.entries); }
-  }
   let account = accounts.length === 1 ? accounts[0] : undefined;
   if (args["account-last4"]) account = accounts.find((a) => String(a.iban ?? "").endsWith(args["account-last4"]));
   else if (camtIban) account = accounts.find((a) => squash(a.iban) === squash(camtIban)) ?? account;
@@ -196,8 +226,7 @@ try {
   // ---- 3. transactions ----
   say(`\n3. Transactions of the last ${DAYS} days`);
   const tT = issueTicket("Transactions", { account: acct, range: { from: isoDaysAgo(DAYS) } });
-  const rT = await run("transactions", { credentials, session, ticket: tT.jwt });
-  session = rT.session ?? session;
+  const rT = await call("transactions", { ticket: tT.jwt });
   const tx = verifyResult(rT.jwt, tT.id);
   const n = tx.length;
   say(`   ${n} entries`);
@@ -226,7 +255,6 @@ try {
   // ---- 4. references on another day ----
   if (args["state-dir"]) {
     say("\n4. References compared with earlier runs");
-    mkdirSync(args["state-dir"], { recursive: true });
     const seen = new Map();
     const mine = tx.filter((x) => x.status === "Booked" || x.status === "BOOKED").map((x) => {
       const c = content(x), pos = seen.get(c) ?? 0; seen.set(c, pos + 1);
@@ -287,7 +315,7 @@ try {
   // ---- 6. balances ----
   say("\n6. Balances");
   const tB = issueTicket("Balances");
-  const rB = await run("balances", { credentials, session, ticket: tB.jwt, account: acct });
+  const rB = await call("balances", { ticket: tB.jwt, account: acct });
   const bal = verifyResult(rB.jwt, tB.id);
   for (const a of bal.balances ?? []) say(`   types: ${(a.balances ?? []).map((b) => b.balanceType).join(", ") || "-"}; fields: ${[...new Set((a.balances ?? []).flatMap((b) => Object.keys(b)))].sort().join(", ")}`);
   say("\nDone. Three service calls were made (accounts, transactions, balances).");
