@@ -12,11 +12,11 @@ import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import type { BankAccount } from './bankModel';
 import { useRefreshBank } from './bankQueries';
-import { consentState, failureKey, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, type BankConnectionInfo, type BankListing, type ConnectFailure } from './connectionModel';
+import { consentState, failureKey, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, fetchParts, type BankConnectionInfo, type BankListing, type ConnectFailure, type FetchResult } from './connectionModel';
 import styles from './Bank.module.css';
 
 /** What went wrong in a step of connecting: MARIE's sentence, and the bank's own words below it where there are some. */
-export function FailureNotice({ failure }: { failure: ConnectFailure }) {
+export function FailureNotice({ failure }: { failure: { reason: Parameters<typeof failureKey>[0]; message: string | null } }) {
   const { t } = useI18n();
   const words = failure.message !== null && failure.message.trim() !== '' && !OWN_MESSAGE_REASONS.includes(failure.reason) ? failure.message : undefined;
   return (
@@ -243,6 +243,76 @@ function EndForm({ account, connection, titleId, onClose }: { account: BankAccou
   );
 }
 
+/** The result of a fetch as one plain sentence, and the notices that belong to it. */
+function FetchOutcome({ result, currency }: { result: FetchResult; currency: string }) {
+  const { t, money } = useI18n();
+  const parts = fetchParts(result.counts).map((part) => t(part.key, { count: part.count }));
+  const tail = parts.length === 0 ? '' : ` (${parts.join(', ')})`;
+  const failure = result.failure;
+  const sentence =
+    result.status === 'fetched' ? `${t('bankFetch.fetched', { count: result.counts.new })}${tail}.` : result.status === 'nothing_new' ? `${t('bankFetch.nothingNew')}${tail}.` : failure === null ? '' : t('bankFetch.failed', { reason: t(failureKey(failure.reason)) });
+  const words = failure !== null && failure.message !== null && failure.message.trim() !== '' && !OWN_MESSAGE_REASONS.includes(failure.reason) ? failure.message : undefined;
+  const difference = result.balance.status === 'differs' ? result.balance.difference : null;
+  const notices = result.warnings.filter((warning) => warning.code === 'possible_duplicate' || (warning.code === 'balance_differs' && difference !== null));
+  return (
+    <>
+      <p data-testid="fetch-result" data-status={result.status}>
+        {sentence}
+      </p>
+      {words !== undefined && (
+        <small>
+          {t('bankFetch.bankSays')}: <q>{words}</q>
+        </small>
+      )}
+      {notices.map((warning) => (
+        <Alert key={warning.code} kind="warn" live={false}>
+          <span data-testid={`fetch-warning-${warning.code}`}>{warning.code === 'balance_differs' ? t('bankFetch.warning.balance_differs', { amount: money(difference ?? 0, currency) }) : t('bankFetch.warning.possible_duplicate')}</span>
+        </Alert>
+      ))}
+    </>
+  );
+}
+
+/** "Jetzt abrufen" with its result. The result sits in a live region that is on the page before the first fetch, so it is announced. */
+function FetchAction({ account, active }: { account: BankAccount; active: boolean }) {
+  const { t } = useI18n();
+  const refresh = useRefreshBank();
+  const fetchNow = useMutation({
+    mutationFn: () => callCommand('bank_connection.fetch', { bankAccountId: account.id }),
+    // Also after a refusal: the connection may have changed (needs the person), and the lists show what the bank gave.
+    onSettled: async () => {
+      await refresh();
+    },
+  });
+  return (
+    <div className="stack-sm">
+      {active && (
+        <div className="cluster">
+          <button type="button" className="btn btn-primary" disabled={fetchNow.isPending} aria-busy={fetchNow.isPending} onClick={() => !fetchNow.isPending && fetchNow.mutate()} data-testid="connection-fetch">
+            {fetchNow.isPending ? t('bankFetch.running') : t('bankFetch.now')}
+          </button>
+        </div>
+      )}
+      <div role="status" aria-live="polite" className="stack-sm">
+        {fetchNow.data !== undefined && !fetchNow.isPending && <FetchOutcome result={fetchNow.data} currency={account.currency} />}
+      </div>
+      {fetchNow.error !== null && <ErrorNotice error={fetchNow.error} />}
+    </div>
+  );
+}
+
+/** "Letzter Abruf: <when> – <result in words>"; nothing before the first fetch. */
+function LastFetch({ connection }: { connection: BankConnectionInfo }) {
+  const { t, dateTime, has } = useI18n();
+  if (connection.lastFetchAt === null || connection.lastFetchResult === null) return null;
+  const key = `bankConn.lastFetch.result.${connection.lastFetchResult}`;
+  return (
+    <p className="muted" data-testid="connection-last-fetch">
+      {t('bankConn.lastFetch', { when: dateTime(connection.lastFetchAt), result: has(key) ? t(key) : connection.lastFetchResult })}
+    </p>
+  );
+}
+
 /**
  * The connection of one bank account to its bank, on the bank page. It shows nothing where the installation has no fetch
  * set up and the account never had a connection, so the page stays as it was.
@@ -286,6 +356,8 @@ export function BankConnectionPanel({ account, statements }: { account: BankAcco
           <span>{t('bankConn.needsPerson.body')}</span>
         </Alert>
       )}
+      {open && connection !== null && <LastFetch connection={connection} />}
+      {open && canWrite && <FetchAction account={account} active={connection.status === 'active'} />}
       {consent.kind === 'soon' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-soon">{t('bankConn.consent.soon', { days: consent.days })}</span>

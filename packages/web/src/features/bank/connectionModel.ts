@@ -7,6 +7,8 @@ type ConnectionList = CommandOutput<'bank_connection.list'>;
 export type BankConnectionInfo = NonNullable<ConnectionList['accounts'][number]['connection']>;
 export type ConnectStepResult = CommandOutput<'bank_connection.start'>;
 export type ConnectFailure = NonNullable<ConnectStepResult['failure']>;
+export type FetchResult = CommandOutput<'bank_connection.fetch'>;
+export type FetchFailureReason = NonNullable<FetchResult['failure']>['reason'];
 export type BankListing = CommandOutput<'bank_connection.search_banks'>['banks'][number];
 
 /** From this many days before the consent ends the page says so (ADR-0032, section 5). */
@@ -37,7 +39,17 @@ export function consentState(connection: Pick<BankConnectionInfo, 'consentUntil'
 }
 
 /** MARIE's sentence for a failed step. */
-export const failureKey = (reason: ConnectFailure['reason']): MessageKey => `bankConn.failure.${reason}`;
+export const failureKey = (reason: ConnectFailure['reason'] | FetchFailureReason): MessageKey => `bankConn.failure.${reason}` as MessageKey;
 
 /** The text of these reasons is written by MARIE's server in English: the sentence of the app replaces it. */
-export const OWN_MESSAGE_REASONS: readonly ConnectFailure['reason'][] = ['busy', 'deadline', 'account_not_found'];
+export const OWN_MESSAGE_REASONS: readonly (ConnectFailure['reason'] | FetchFailureReason)[] = ['busy', 'deadline', 'account_not_found', 'store_failed', 'connection_unreadable'];
+
+/** The parts of a fetch that are not new, in the order the sentence names them; a part of zero is left out. */
+export function fetchParts(counts: FetchResult['counts']): readonly { readonly key: MessageKey; readonly count: number }[] {
+  const parts: { key: MessageKey; count: number }[] = [
+    { key: 'bankFetch.part.known', count: counts.known },
+    { key: 'bankFetch.part.pending', count: counts.pending },
+    { key: 'bankFetch.part.beforeFirstDay', count: counts.beforeFirstDay },
+  ];
+  return parts.filter((part) => part.count > 0);
+}

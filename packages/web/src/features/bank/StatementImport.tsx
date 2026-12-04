@@ -64,6 +64,12 @@ function CamtPreview({ preview, currency }: { preview: Preview; currency: string
                 <dd>{t('bankImport.camt.pending.value', { count: entry.skippedPending })}</dd>
               </>
             )}
+            {entry.coveredByFetch > 0 && (
+              <>
+                <dt>{t('bankImport.camt.covered')}</dt>
+                <dd data-testid="preview-covered">{t('bankImport.camt.covered.value', { count: entry.coveredByFetch })}</dd>
+              </>
+            )}
             {entry.skippedBeforeSeam > 0 && (
               <>
                 <dt>{t('bankImport.camt.beforeSeam')}</dt>
@@ -89,6 +95,11 @@ function CamtPreview({ preview, currency }: { preview: Preview; currency: string
               {entry.balanceCheck === 'failed' && t('bankImport.camt.check.failed', { difference: entry.balanceDifference === null ? '?' : money(entry.balanceDifference, entry.currency ?? currency) })}
             </dd>
           </dl>
+          {entry.coveredByFetch > 0 && entry.coveredByFetch + entry.skippedBeforeSeam + entry.skippedAfterSeam >= entry.entryCount && (
+            <p className="hint" data-testid="preview-all-covered">
+              {t('bankImport.camt.allCovered')}
+            </p>
+          )}
         </section>
       ))}
     </div>
@@ -342,9 +353,15 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
 
       {state.step === 'done' && (
         <div className="stack" data-testid="import-result">
-          <Alert kind="ok" title={t('bankImport.done.title')}>
-            <span>{t('bankImport.done.added', { count: state.result.counts.added })}</span>
-          </Alert>
+          {state.result.counts.added === 0 && state.result.counts.duplicates === 0 && state.result.counts.coveredByFetch > 0 ? (
+            <Alert kind="info" title={t('bankImport.done.allCovered.title')}>
+              <span data-testid="import-all-covered">{t('bankImport.done.allCovered.body')}</span>
+            </Alert>
+          ) : (
+            <Alert kind="ok" title={t('bankImport.done.title')}>
+              <span>{t('bankImport.done.added', { count: state.result.counts.added })}</span>
+            </Alert>
+          )}
           <dl className={styles['facts']}>
             <dt>{t('bankImport.count.added')}</dt>
             <dd data-testid="count-added">{state.result.counts.added}</dd>
@@ -354,6 +371,12 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
             <dd data-testid="count-skipped">{state.result.counts.skippedPending + state.result.counts.skippedZero}</dd>
             <dt>{t('bankImport.count.beforeStart')}</dt>
             <dd data-testid="count-before-start">{state.result.counts.beforeStartDate}</dd>
+            {state.result.counts.coveredByFetch > 0 && (
+              <>
+                <dt>{t('bankImport.count.covered')}</dt>
+                <dd data-testid="count-covered">{state.result.counts.coveredByFetch}</dd>
+              </>
+            )}
             {state.result.counts.skippedBeforeSeam + state.result.counts.skippedAfterSeam > 0 && (
               <>
                 <dt>{t('bankImport.count.seam')}</dt>
@@ -361,15 +384,20 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
               </>
             )}
           </dl>
+          {state.result.counts.coveredByFetch > 0 && (
+            <p className="hint" data-testid="covered-hint">
+              {t('bankImport.count.covered.hint', { count: state.result.counts.coveredByFetch })}
+            </p>
+          )}
           {state.result.counts.skippedBeforeSeam > 0 && <p className="hint">{t('bankImport.count.seam.before', { count: state.result.counts.skippedBeforeSeam })}</p>}
           {state.result.counts.skippedAfterSeam > 0 && <p className="hint">{t('bankImport.count.seam.after', { count: state.result.counts.skippedAfterSeam })}</p>}
           {Object.keys(state.result.counts.unreadable).length > 0 && <p className="hint">{t('bankImport.count.unreadable', { count: Object.values(state.result.counts.unreadable).reduce((sum, count) => sum + count, 0) })}</p>}
           {state.result.counts.skippedPending > 0 && <p className="hint">{t('bankImport.count.skipped.pending', { count: state.result.counts.skippedPending })}</p>}
           {state.result.counts.skippedZero > 0 && <p className="hint">{t('bankImport.count.skipped.zero', { count: state.result.counts.skippedZero })}</p>}
           {state.result.csvMappingSaved && <p data-testid="mapping-saved">{t('bankImport.mappingSaved', { name: account.name })}</p>}
-          {state.result.statement.warnings.length > 0 && (
+          {state.result.statement.warnings.some((warning) => warning.code !== 'covered_by_fetch') && (
             <Alert kind="warn" title={t('bankImport.warnings')}>
-              <WarningList warnings={state.result.statement.warnings} testId="import-warnings" />
+              <WarningList warnings={state.result.statement.warnings.filter((warning) => warning.code !== 'covered_by_fetch')} testId="import-warnings" />
             </Alert>
           )}
           <div className="cluster">

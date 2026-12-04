@@ -8,7 +8,7 @@ import { hardNavigation } from '../../lib/navigation';
 import { createTranslator } from '../../i18n/translator';
 import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { consentState, failureKey, proposeFetchFrom, todayIso, type ConnectFailure } from './connectionModel';
+import { consentState, failureKey, proposeFetchFrom, todayIso, type ConnectFailure, type FetchFailureReason } from './connectionModel';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -22,7 +22,7 @@ const SUMMARY = { bankAccountId: 'ba-1', openCredits: { count: 0, sum: 0 }, open
 const STATEMENT = { id: 'st-1', bankAccountId: 'ba-1', fileId: 'f-1', fileName: 'auszug.xml', format: 'camt.053.001.02', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 0, entryCount: 0, addedCount: 0, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, sourceAccountRef: null, status: 'imported', warnings: [], createdAt: '2026-04-01T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } };
 
 function connection(overrides: Record<string, unknown> = {}) {
-  return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, ...overrides };
+  return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, lastFetchAt: null, lastFetchResult: null, lastBookingDate: null, ...overrides };
 }
 
 const step = (overrides: Record<string, unknown>) => ({ status: 'failed', redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
@@ -55,11 +55,11 @@ describe('connection model', () => {
   });
 
   it('has a sentence in both languages for every reason and command error', () => {
-    const reasons: ConnectFailure['reason'][] = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found'];
+    const reasons: (ConnectFailure['reason'] | FetchFailureReason)[] = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found', 'store_failed', 'connection_unreadable'];
     for (const locale of ['de-AT', 'en'] as const) {
       const translator = createTranslator(locale);
       for (const reason of reasons) expect(translator.has(failureKey(reason)), `${locale} ${reason}`).toBe(true);
-      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
+      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
     }
   });
 });
@@ -97,7 +97,7 @@ describe('the connection on the bank page', () => {
     expect(facts).toHaveTextContent('Abruf ab');
     expect(facts).toHaveTextContent('Zustimmung bis');
     expect(screen.queryByTestId('consent-soon')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Verbindung zu Muster Bank beenden' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Verbindung beenden: Muster Bank' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });
 
@@ -116,7 +116,7 @@ describe('the connection on the bank page', () => {
     renderApp('/bank');
     expect(await screen.findByText('Die Verbindung muss erneuert werden')).toBeInTheDocument();
     expect(screen.getByText(/beenden Sie die Verbindung und verbinden die Bank danach neu/u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Verbindung zu Muster Bank beenden/u })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verbindung beenden: Muster Bank/u })).toBeInTheDocument();
   });
 
   it('shows an ended connection as one quiet line and offers to connect again', async () => {
@@ -130,7 +130,7 @@ describe('the connection on the bank page', () => {
     mockApi(routes({ available: false, connection: connection({ consentUntil: '2099-01-01' }) }));
     renderApp('/bank');
     expect(await screen.findByTestId('connection-facts')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Verbindung zu Muster Bank beenden/u })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verbindung beenden: Muster Bank/u })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });
 
@@ -269,7 +269,7 @@ describe('ending a connection', () => {
     );
     const user = userEvent.setup();
     renderApp('/bank');
-    await user.click(await screen.findByRole('button', { name: /Verbindung zu Muster Bank beenden/u }));
+    await user.click(await screen.findByRole('button', { name: /Verbindung beenden: Muster Bank/u }));
     const dialog = await screen.findByTestId('end-dialog');
     expect(within(dialog).getByText(/lässt sich nicht rückgängig machen/u)).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/^Letzter Tag des Abrufs/u)).toBeInTheDocument();
@@ -395,5 +395,209 @@ describe('the return page', () => {
     mockApi(routes({ available: true }));
     renderApp('/bank/connection/return');
     expect(await screen.findByText('Es wurde kein Bankkonto angegeben.')).toBeInTheDocument();
+  });
+});
+
+const COUNTS = { new: 3, known: 0, pending: 0, beforeFirstDay: 0, skippedBeforeSeam: 0, skippedZero: 0 };
+const BALANCE = { status: 'equal', difference: 0, note: null };
+const fetched = (overrides: Record<string, unknown> = {}) => ({ status: 'fetched', statementId: 'st-f', counts: COUNTS, warnings: [], balance: BALANCE, failure: null, ...overrides });
+
+describe('fetching now', () => {
+  const active = (overrides: Record<string, unknown> = {}) => connection({ consentUntil: '2099-01-01', ...overrides });
+
+  async function fetchOnce(result: unknown, extra: Record<string, Handler> = {}) {
+    const api = mockApi(routes({ available: true, connection: active() }, { 'POST /api/commands/bank_connection.fetch': () => ok(result), ...extra }));
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: 'Jetzt abrufen' }));
+    return { api, user, panel: await screen.findByTestId('bank-connection') };
+  }
+
+  it('says how many new movements came and leaves a part of zero out', async () => {
+    const { api, panel } = await fetchOnce(fetched());
+    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\.$/u);
+    expect(api.callsTo('POST /api/commands/bank_connection.fetch')[0]?.body).toEqual({ bankAccountId: 'ba-1' });
+  });
+
+  it('names the parts that were not new, one movement in the singular', async () => {
+    const { panel } = await fetchOnce(fetched({ counts: { ...COUNTS, new: 1, known: 4, pending: 2, beforeFirstDay: 1 } }));
+    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('1 neue Bewegung (4 schon bekannt, 2 noch nicht gebucht, 1 vor dem ersten Tag).');
+  });
+
+  it('says there is nothing new', async () => {
+    const { panel } = await fetchOnce(fetched({ status: 'nothing_new', statementId: null, counts: { ...COUNTS, new: 0, known: 5 } }));
+    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('Keine neuen Bewegungen (5 schon bekannt).');
+  });
+
+  it("puts the reason of a failed fetch into words and shows the bank's own words below", async () => {
+    const { panel } = await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'limit_reached', message: 'Daily limit.' } }));
+    const result = await within(panel).findByTestId('fetch-result');
+    expect(result).toHaveTextContent('Der Abruf ist fehlgeschlagen. Die Bank erlaubt heute keine weiteren Abrufe');
+    expect(within(panel).getByText('Daily limit.')).toBeInTheDocument();
+  });
+
+  it("does not print MARIE's English text of its own reasons", async () => {
+    const { panel } = await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'store_failed', message: 'The entries could not be stored.' } }));
+    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('Die Bewegungen konnten nicht gespeichert werden');
+    expect(panel).not.toHaveTextContent('The entries could not');
+  });
+
+  it("shows the warning of a possible duplicate in MARIE's own sentence", async () => {
+    const { panel } = await fetchOnce(fetched({ warnings: [{ code: 'possible_duplicate', message: '1 new entry equals a stored transaction' }] }));
+    const warning = await within(panel).findByTestId('fetch-warning-possible_duplicate');
+    expect(warning).toHaveTextContent('Mindestens eine neue Bewegung gleicht einer gespeicherten');
+    expect(panel).not.toHaveTextContent('equals a stored');
+  });
+
+  it('shows the difference of the balance as money', async () => {
+    const { panel } = await fetchOnce(fetched({ warnings: [{ code: 'balance_differs', message: "The bank's booked balance differs by 12.50 EUR" }], balance: { status: 'differs', difference: 1250, note: null } }));
+    const warning = await within(panel).findByTestId('fetch-warning-balance_differs');
+    expect(warning).toHaveTextContent(/weicht um\s+12,50\s*€ von dem Saldo ab/u);
+    expect(panel).not.toHaveTextContent('booked balance');
+  });
+
+  it('cannot be pressed twice while it runs', async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const api = mockApi(
+      routes({ available: true, connection: active() }, {
+        'POST /api/commands/bank_connection.fetch': async () => {
+          await held;
+          return ok(fetched());
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    const button = await screen.findByRole('button', { name: 'Jetzt abrufen' });
+    await user.click(button);
+    const busy = await screen.findByRole('button', { name: 'Wird abgerufen …' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    await user.click(busy);
+    expect(api.callsTo('POST /api/commands/bank_connection.fetch')).toHaveLength(1);
+    release?.();
+    expect(await screen.findByTestId('fetch-result')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Jetzt abrufen' })).toBeEnabled();
+    expect(api.callsTo('POST /api/commands/bank_connection.fetch')).toHaveLength(1);
+  });
+
+  it('asks again for the lists, the head figures and the statements afterwards', async () => {
+    const { api } = await fetchOnce(fetched());
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_statement.list').length).toBeGreaterThanOrEqual(2));
+    expect(api.callsTo('POST /api/commands/bank_transaction.list').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('puts a refusal into words', async () => {
+    const { panel } = await fetchOnce(null, { 'POST /api/commands/bank_connection.fetch': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_connection_needs_person', message: 'needs' } } }) });
+    expect(await within(panel).findByText(/verlangt wieder Ihre Zustimmung/u)).toBeInTheDocument();
+  });
+
+  it('offers no fetch while the connection needs the person, and keeps the notice', async () => {
+    mockApi(routes({ available: true, connection: active({ status: 'needs_person' }) }));
+    renderApp('/bank');
+    expect(await screen.findByText('Die Verbindung muss erneuert werden')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
+  });
+
+  it('offers no fetch to a person who may only read', async () => {
+    mockApi(routes({ available: true, connection: active() }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
+    renderApp('/bank');
+    await screen.findByTestId('connection-facts');
+    expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
+  });
+
+  it('shows the last fetch with date, time and result', async () => {
+    mockApi(routes({ available: true, connection: active({ lastFetchAt: '2026-12-04T09:30:00.000Z', lastFetchResult: 'nothing_new' }) }));
+    renderApp('/bank');
+    const line = await screen.findByTestId('connection-last-fetch');
+    expect(line).toHaveTextContent(/^Letzter Abruf: .*2026.* – nichts Neues$/u);
+  });
+
+  it('shows no last-fetch line before the first fetch', async () => {
+    mockApi(routes({ available: true, connection: active() }));
+    renderApp('/bank');
+    await screen.findByTestId('connection-facts');
+    expect(screen.queryByTestId('connection-last-fetch')).not.toBeInTheDocument();
+  });
+});
+
+describe('statements of a fetch', () => {
+  const FETCHED = { ...STATEMENT, id: 'st-f', fileName: 'fetch-ba-1-2026-12-04T09-30-00-000Z.json', format: 'fetched', openingBalance: null, closingBalance: null, addedCount: 3, duplicateCount: 1, skippedPending: 0 };
+
+  it('is called "Abruf", names no file and shows no balances', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_statement.list': () => ok({ statements: [FETCHED] }) }));
+    renderApp('/bank?view=statements');
+    const row = await screen.findByTestId('statement-row');
+    expect(within(row).getByText('Abruf von der Bank')).toBeInTheDocument();
+    expect(within(row).getByText('Abruf')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('fetch-ba-1');
+    expect(row).not.toHaveTextContent('Saldo');
+    expect(within(row).getByRole('button', { name: 'Abruf von der Bank verwerfen' })).toBeInTheDocument();
+  });
+
+  it('explains a refused discard because a later fetch builds on it', async () => {
+    mockApi(
+      routes({ available: true }, {
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [FETCHED] }),
+        'POST /api/commands/bank_statement.discard': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_statement_fetch_followed', message: 'followed' } } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'Abruf von der Bank verwerfen' }));
+    const dialog = await screen.findByTestId('discard-dialog');
+    await user.click(within(dialog).getByTestId('discard-confirm'));
+    expect(await within(dialog).findByText(/Ein späterer Abruf baut darauf auf/u)).toBeInTheDocument();
+  });
+});
+
+describe('a statement file next to a fetch', () => {
+  const UP = { ...STATEMENT, id: 'st-up', status: 'uploaded', addedCount: null, entryCount: null, skippedPending: null, skippedBeforeSeam: null, skippedAfterSeam: null };
+  const camt = (overrides: Record<string, unknown>) => ({ format: 'camt.053.001.02', csv: null, statements: [{ accountIban: 'AT611904300234573201', currency: 'EUR', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 0, entryCount: 5, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, coveredByFetch: 0, unreadable: {}, balanceCheck: 'ok', balanceDifference: null, ibanMatches: true, ...overrides }] });
+  const counts = (overrides: Record<string, unknown>) => ({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, coveredByFetch: 0, unreadable: {}, ...overrides });
+
+  async function resume(preview: unknown, resultCounts: unknown, warnings: unknown[] = []) {
+    mockApi(
+      routes({ available: true }, {
+        'POST /api/commands/bank_statement.list': () => ok({ statements: [UP] }),
+        'POST /api/commands/bank_statement.preview': () => ok({ statement: UP, preview }),
+        'POST /api/commands/bank_statement.import': () => ok({ statement: { ...STATEMENT, warnings }, counts: resultCounts, csvMappingSaved: false }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?view=statements');
+    await user.click(await screen.findByRole('button', { name: 'auszug.xml fortsetzen' }));
+    return { user, preview: await screen.findByTestId('camt-preview') };
+  }
+
+  it('shows how many movements lie on days the fetch covers, in the preview and in the result', async () => {
+    const { user, preview } = await resume(camt({ coveredByFetch: 2 }), counts({ added: 3, coveredByFetch: 2 }), [{ code: 'covered_by_fetch', message: 'English text' }]);
+    expect(within(preview).getByTestId('preview-covered')).toHaveTextContent('2 Bewegungen liegen an Tagen, die der Abruf abdeckt, und werden nicht übernommen');
+    expect(within(preview).queryByTestId('preview-all-covered')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('import-run'));
+    const result = await screen.findByTestId('import-result');
+    expect(within(result).getByTestId('count-covered')).toHaveTextContent('2');
+    expect(within(result).getByTestId('covered-hint')).toHaveTextContent('2 Bewegungen liegen an Tagen, die der Abruf abdeckt, und wurden nicht übernommen.');
+    expect(result).not.toHaveTextContent('English text');
+  });
+
+  it('shows nothing about the fetch where no movement is covered', async () => {
+    const { user, preview } = await resume(camt({}), counts({}));
+    expect(within(preview).queryByTestId('preview-covered')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('import-run'));
+    const result = await screen.findByTestId('import-result');
+    expect(within(result).queryByTestId('count-covered')).not.toBeInTheDocument();
+    expect(within(result).queryByTestId('covered-hint')).not.toBeInTheDocument();
+  });
+
+  it('says that nothing is imported when the fetch covers every movement', async () => {
+    const { user, preview } = await resume(camt({ entryCount: 4, coveredByFetch: 4 }), counts({ added: 0, coveredByFetch: 4 }));
+    expect(within(preview).getByTestId('preview-all-covered')).toHaveTextContent('Es würde nichts übernommen');
+    await user.click(screen.getByTestId('import-run'));
+    const result = await screen.findByTestId('import-result');
+    expect(within(result).getByTestId('import-all-covered')).toHaveTextContent('Alle Bewegungen dieser Datei liegen an Tagen, die der Abruf bei der Bank abdeckt.');
   });
 });
