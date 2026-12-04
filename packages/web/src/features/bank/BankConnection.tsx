@@ -190,10 +190,67 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
   );
 }
 
+/**
+ * "Verbindung erneuern": goes to the bank like connecting does, for the connection that exists (ADR-0032, section 5). The bank sends the person
+ * back to the return page, which finishes it. A refusal or a failed start is shown next to the button.
+ */
+function RenewAction({ account }: { account: BankAccount }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const refresh = useRefreshBank();
+  const [failure, setFailure] = useState<ConnectFailure | undefined>(undefined);
+  const renew = useMutation({
+    mutationFn: () => callCommand('bank_connection.renew', { bankAccountId: account.id }),
+    onSuccess: async (step) => {
+      if (step.status === 'redirect' && step.redirectUrl !== null) {
+        hardNavigation.go(step.redirectUrl);
+        return;
+      }
+      if (step.status === 'waiting') {
+        await navigate({ to: '/bank/connection/return', search: { account: account.id } });
+        return;
+      }
+      if (step.status === 'connected') {
+        await refresh();
+        return;
+      }
+      setFailure(step.failure ?? { reason: 'provider_error', message: null });
+    },
+  });
+  return (
+    <div className="stack-sm">
+      <div className="cluster">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={renew.isPending}
+          aria-busy={renew.isPending}
+          onClick={() => {
+            if (renew.isPending) return;
+            setFailure(undefined);
+            renew.mutate();
+          }}
+          data-testid="connection-renew"
+        >
+          {renew.isPending ? t('bankConn.renewing') : t('bankConn.renew')}
+        </button>
+      </div>
+      {renew.error !== null && <ErrorNotice error={renew.error} />}
+      {failure !== undefined && <FailureNotice failure={failure} />}
+    </div>
+  );
+}
+
 /** "ABC Bank is connected, the fetch starts on …". */
 export function ConnectedNote({ connection }: { connection: BankConnectionInfo }) {
   const { t, date } = useI18n();
   return <p data-testid="connected-note">{t('bankReturn.connected.body', { bank: connection.bankName, date: date(connection.fetchedFrom) })}</p>;
+}
+
+/** "The connection to ABC Bank is renewed, the consent runs until …". */
+export function RenewedNote({ connection }: { connection: BankConnectionInfo }) {
+  const { t, date } = useI18n();
+  return <p data-testid="renewed-note">{t('bankReturn.renewed.body', { bank: connection.bankName, date: date(connection.consentUntil) })}</p>;
 }
 
 /** Dialog "Verbindung beenden": the last day, and that it cannot be undone. */
@@ -354,6 +411,7 @@ export function BankConnectionPanel({ account, statements }: { account: BankAcco
       {connection !== null && connection.status === 'needs_person' && (
         <Alert kind="warn" title={t('bankConn.needsPerson.title')}>
           <span>{t('bankConn.needsPerson.body')}</span>
+          {canWrite && <RenewAction account={account} />}
         </Alert>
       )}
       {open && connection !== null && <LastFetch connection={connection} />}
@@ -361,11 +419,13 @@ export function BankConnectionPanel({ account, statements }: { account: BankAcco
       {consent.kind === 'soon' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-soon">{t('bankConn.consent.soon', { days: consent.days })}</span>
+          {canWrite && <RenewAction account={account} />}
         </Alert>
       )}
       {consent.kind === 'over' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-over">{t('bankConn.consent.over')}</span>
+          {canWrite && <RenewAction account={account} />}
         </Alert>
       )}
       {!open && available && account.iban === null && (

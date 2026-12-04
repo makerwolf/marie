@@ -11,9 +11,10 @@
  * token (once, never again; a restart before the first user exists prints a new one).
  */
 import { fileURLToPath } from 'node:url';
-import { createDatabase, createPool } from '@marie/db';
+import { createDatabase, createPool, listBankFetchSchedule } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
 import { startBankFetch } from './bank-connection.js';
+import { BankFetchSchedule } from './bank-fetch-schedule.js';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { startExtraction } from './extraction-job.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
@@ -52,8 +53,9 @@ try {
 const extraction = await startExtraction(settings.extraction, { log: (line) => console.log(line) });
 const bankFetch = startBankFetch(settings.bankFetch);
 const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie-server' });
+const db = createDatabase(pool);
 const app = await startWebServer({
-  db: createDatabase(pool),
+  db,
   fileStore,
   secrets,
   host: settings.host,
@@ -80,6 +82,13 @@ const app = await startWebServer({
   return fail(`Start-up failed: ${error instanceof Error ? error.message : String(error)}`);
 });
 
+// The scheduled fetch of bank transactions (ADR-0032, section 5): only where the fetch is on.
+const bankFetchSchedule =
+  bankFetch.connection === undefined
+    ? undefined
+    : new BankFetchSchedule({ executor: app.executor, list: () => listBankFetchSchedule(db), log: (line) => console.log(line) });
+bankFetchSchedule?.start();
+
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
 console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
 console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
@@ -104,8 +113,8 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
-  void app
-    .stop()
+  void (bankFetchSchedule?.stop() ?? Promise.resolve())
+    .then(() => app.stop())
     .then(() => stopPdfIsolation())
     .then(() => pool.end())
     .finally(() => process.exit(0));

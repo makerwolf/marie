@@ -22,6 +22,7 @@ let requests: string[] = [];
 let searches = 0;
 let continues = 0;
 let fetches = 0;
+let bankAsksForPerson = false;
 
 /** Days by the server's clock (UTC): the browser's local day can already be the next one, and the fetch asks no later day than the server's today. */
 const daysAgo = (count: number): string => new Date(Date.now() - count * 86_400_000).toISOString().slice(0, 10);
@@ -53,6 +54,7 @@ const fakeBank: NonNullable<WebServerOptions['bankFetch']> = {
   },
   async fetchTransactions({ connectionData }) {
     fetches += 1;
+    if (bankAsksForPerson) return { kind: 'failed', reason: 'needs_person', message: null, connectionData };
     // The same answer every time: the second fetch finds everything known. One entry lies before the first day, one is not booked yet.
     const entries = [entry('Kunde Abruf Eins', 12_000, TODAY, 'ref-1'), entry('Lieferant Abruf Zwei', -4_500, TODAY, 'ref-2'), entry('Kunde Abruf Drei', 3_000, TODAY, 'ref-3'), entry('Kunde Vortag', 999, BEFORE_FIRST_DAY, 'ref-0')];
     return { kind: 'fetched', entries, pending: 1, raw: new TextEncoder().encode(JSON.stringify({ fake: true })), connectionData };
@@ -136,6 +138,29 @@ test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a sec
   await page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' }).click();
   await expect(page.getByTestId('fetch-result')).toHaveText('Keine neuen Bewegungen (3 schon bekannt, 1 noch nicht gebucht, 1 vor dem ersten Tag).');
   expect(fetches).toBe(2);
+});
+
+test('renew: the bank asks for the person again, "Verbindung erneuern" goes to the bank and back, the connection stays', async () => {
+  bankAsksForPerson = true;
+  await page.goto('/bank');
+  const panel = page.getByTestId('bank-connection');
+  await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await expect(panel.getByText('Die Verbindung muss erneuert werden')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
+  await expectAccessible(page, 'connection panel that needs the person');
+
+  bankAsksForPerson = false;
+  await panel.getByRole('button', { name: 'Verbindung erneuern' }).click();
+  // The fake bank sends the person straight back; the connection is finished on the return page.
+  await expect(page).toHaveURL(/\/bank\/connection\/return\?account=/u);
+  await expect(page.getByTestId('renewed-note')).toContainText('Die Verbindung zu Muster Bank ist erneuert', { timeout: 15_000 });
+  await expectAccessible(page, 'return page after renewing');
+
+  await page.getByTestId('return-back').click();
+  await expect(page.getByTestId('bank-connection').getByText('Die Verbindung muss erneuert werden')).toHaveCount(0);
+  await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
+  await expect(page.getByTestId('connection-last-fetch')).toContainText('Verbindung erneuert');
+  await expect(page.getByTestId('connection-facts')).toContainText('Muster Bank');
 });
 
 test('end: the last day, the confirmation, a quiet line and "Bank verbinden" again', async () => {

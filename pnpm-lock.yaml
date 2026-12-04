@@ -259,6 +259,9 @@ importers:
       routex-client:
         specifier: 0.9.0
         version: 0.9.0
+      routex-refresh-client:
+        specifier: 0.3.0
+        version: 0.3.0
     devDependencies:
       vitest:
         specifier: ^5.1.1
@@ -2006,6 +2009,9 @@ packages:
   routex-models@0.3.0:
     resolution: {integrity: sha512-DQVpaLZx3ZgQchh68o5+kefuEERMkQ2gfhMJolHIBChPYXc8kDWpjwHmjiV+J0wL/kj6KcbszGHZvXJqRzVUcg==}
 
+  routex-refresh-client@0.3.0:
+    resolution: {integrity: sha512-hree762N9coHsLhSXEqa71sW6lRLru92l6OQWyKUcJ9Er4uMZsCocxmODBsjuH+DmOlz9XIjR2p4mO5NofTPag==}
+
   routex-settlement@0.5.0:
     resolution: {integrity: sha512-Bg50n7C18uD2gt66WHbNFLqso7ZgKwUTMz12MwB4aXmjnF1qdZ+uDyTPKGqzc6RDXqV+NDGVhbAHB/kuG3R1Cw==}
 
@@ -3428,6 +3434,11 @@ snapshots:
       routex-settlement: 0.5.0
 
   routex-models@0.3.0: {}
+
+  routex-refresh-client@0.3.0:
+    dependencies:
+      routex-models: 0.3.0
+      routex-settlement: 0.5.0
 
   routex-settlement@0.5.0:
     dependencies:

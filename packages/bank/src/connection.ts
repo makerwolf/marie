@@ -67,7 +67,7 @@ export type FetchOutcome =
       entries: FetchedEntry[];
       /** Entries that were not booked (pending, invoiced, canceled, ...) and were left out. */
       pending: number;
-      /** UTF-8 JSON of what the provider delivered for this fetch (the verified payload, not the signed token). Personal data. */
+      /** UTF-8 JSON of what the provider delivered for this fetch (the decoded result; the refresh path has no signed token). Personal data. */
       raw: Uint8Array;
       /** The newest connection data the provider returned, else the one passed in. */
       connectionData: string;
@@ -98,7 +98,15 @@ export interface BankConnection {
     account: { iban: string; currency: string };
     from: string;
     to?: string;
+    /** A person triggered this fetch and is in session (the bank's limit for fetches without the person does not apply). */
+    userPresent: boolean;
   }): Promise<FetchOutcome>;
   /** The booked balance at the time of the call. */
-  fetchBalance(input: { bankId: string; connectionData: string; account: { iban: string; currency: string } }): Promise<BalanceOutcome>;
+  fetchBalance(input: {
+    bankId: string;
+    connectionData: string;
+    account: { iban: string; currency: string };
+    /** See `fetchTransactions`. */
+    userPresent: boolean;
+  }): Promise<BalanceOutcome>;
 }

@@ -16,7 +16,8 @@
   ],
   "dependencies": {
     "@marie/bank": "workspace:*",
-    "routex-client": "0.9.0"
+    "routex-client": "0.9.0",
+    "routex-refresh-client": "0.3.0"
   },
   "devDependencies": {
     "vitest": "^5.1.1"

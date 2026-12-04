@@ -53,6 +53,12 @@ export interface BankFetchRecord {
   readonly lastBookingDate?: string;
 }
 
+export interface BankRenewal {
+  readonly at: Date;
+  readonly connectionSealed: Uint8Array;
+  readonly consentUntil: string;
+}
+
 export interface NewBankConnection {
   readonly bankAccountId: string;
   readonly provider: BankProvider;
@@ -75,6 +81,11 @@ export interface BankConnectionRepository {
   insert(input: NewBankConnection): Promise<BankConnectionRecord>;
   /** Records what a fetch did (and the newest connection data). The connection must not be ended. */
   recordFetch(id: string, fetch: BankFetchRecord): Promise<BankConnectionRecord>;
+  /**
+   * Replaces the connection data of the connection after the person confirmed again at the bank (ADR-0032, section 5): status `active`, the new end of
+   * the consent, and the result `renewed` (so that the schedule asks at once). The first day and everything else stay. The connection must not be ended.
+   */
+  renew(id: string, renewal: BankRenewal): Promise<BankConnectionRecord>;
   /** Sets the newest fetched booking date (also back: the discard of the newest fetched statement). The connection must not be ended. */
   setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord>;
   /** Ends the connection (final) with its last day and clears the connection data. */
@@ -121,6 +132,23 @@ export class InMemoryBankConnectionRepository implements BankConnectionRepositor
       lastBookingDate: later,
       ...(fetch.connectionSealed !== undefined && { connectionSealed: fetch.connectionSealed }),
       ...(fetch.status !== undefined && { status: fetch.status }),
+      updatedAt: this.now().toISOString(),
+    };
+    this.#records[index] = updated;
+    return updated;
+  }
+
+  async renew(id: string, renewal: BankRenewal): Promise<BankConnectionRecord> {
+    const index = this.#records.findIndex((record) => record.id === id);
+    const found = this.#records[index];
+    if (found === undefined || found.status === 'ended') throw new BankError('unknown_bank_connection', 'There is no open connection.');
+    const updated: BankConnectionRecord = {
+      ...found,
+      connectionSealed: renewal.connectionSealed,
+      status: 'active',
+      consentUntil: renewal.consentUntil,
+      lastFetchAt: renewal.at.toISOString(),
+      lastFetchResult: 'renewed',
       updatedAt: this.now().toISOString(),
     };
     this.#records[index] = updated;

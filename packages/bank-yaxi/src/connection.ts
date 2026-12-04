@@ -1,6 +1,7 @@
 /**
  * The YAXI adapter of the `BankConnection` port (ADR-0032). The operator's own key signs short-lived tickets for the services Accounts,
- * Balances and Transactions; every result token is verified before its data is read. Nothing is logged: no secret, ticket, token,
+ * Balances and Transactions; the result token of the connect flow is verified before its data is read (transactions and balances come
+ * through the refresh client as plain data). Nothing is logged: no secret, ticket, token,
  * connection data, IBAN or name appears in a log line or an error message.
  */
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,7 @@ import type {
   ConnectStep,
   FetchOutcome,
 } from '@marie/bank';
-import { createRoutexApi, type YaxiApi, type YaxiEnvironment, type YaxiStep } from './api.js';
+import { createRoutexApi, type YaxiApi, type YaxiEnvironment, type YaxiRefresh, type YaxiStep } from './api.js';
 import { classifyError } from './errors.js';
 import { mapAccounts, mapBookedBalance, mapTransactions } from './mapping.js';
 import { issueTicket, verifyResult, type IssuedTicket, type TicketService } from './ticket.js';
@@ -101,15 +102,16 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
     }
   }
 
-  /** Runs one call to a result; anything else needs the person. */
-  async function callToResult(
-    ticket: IssuedTicket,
-    call: (api: YaxiApi) => Promise<YaxiStep>,
+  /**
+   * Runs one call of the refresh client. It returns decoded plain data without a signed token, so nothing is verified here; a bank that
+   * wants the person again comes as an exception (InterruptError, Unauthorized), which `classifyError` maps to `needs_person`.
+   */
+  async function callRefresh(
+    call: (api: YaxiApi) => Promise<YaxiRefresh>,
   ): Promise<{ kind: 'ok'; payload: unknown; connectionData: Uint8Array | undefined } | ReturnType<typeof failure>> {
     try {
       const answer = await call(newApi());
-      if (answer.kind !== 'result') return failure('needs_person');
-      return { kind: 'ok', payload: verified(answer.jwt, ticket), connectionData: answer.connectionData };
+      return { kind: 'ok', payload: answer.result, connectionData: answer.connectionData };
     } catch (error) {
       const { reason, message } = classifyError(error);
       return failure(reason, message);
@@ -167,27 +169,29 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
       }
     },
 
-    async fetchTransactions({ connectionData, account, from, to }): Promise<FetchOutcome> {
+    async fetchTransactions({ connectionData, account, from, to, userPresent }): Promise<FetchOutcome> {
       const ticket = ticketFor(
         'Transactions',
         { account: { iban: account.iban, currency: account.currency }, range: to === undefined ? { from } : { from, to } },
         CALL_TICKET_SECONDS,
       );
-      const outcome = await callToResult(ticket, (api) => api.transactions({ ticket: ticket.jwt, connectionData: decode(connectionData) }));
+      const outcome = await callRefresh((api) => api.transactions({ ticket: ticket.jwt, connectionData: decode(connectionData), userPresent }));
       if (outcome.kind !== 'ok') return { ...outcome, connectionData };
       const newest = outcome.connectionData === undefined ? connectionData : encode(outcome.connectionData);
       try {
-        const { entries, pending } = mapTransactions(outcome.payload);
-        return { kind: 'fetched', entries, pending, raw: new TextEncoder().encode(JSON.stringify(outcome.payload)), connectionData: newest };
+        // `null` is a legal answer of the library (no transactions); it is stored as an empty list.
+        const payload = outcome.payload ?? [];
+        const { entries, pending } = mapTransactions(payload);
+        return { kind: 'fetched', entries, pending, raw: new TextEncoder().encode(JSON.stringify(payload)), connectionData: newest };
       } catch {
         return { ...failure('provider_error'), connectionData: newest };
       }
     },
 
-    async fetchBalance({ connectionData, account }): Promise<BalanceOutcome> {
+    async fetchBalance({ connectionData, account, userPresent }): Promise<BalanceOutcome> {
       const ticket = ticketFor('Balances', null, CALL_TICKET_SECONDS);
-      const outcome = await callToResult(ticket, (api) =>
-        api.balances({ ticket: ticket.jwt, connectionData: decode(connectionData), account: { iban: account.iban, currency: account.currency } }),
+      const outcome = await callRefresh((api) =>
+        api.balances({ ticket: ticket.jwt, connectionData: decode(connectionData), account: { iban: account.iban, currency: account.currency }, userPresent }),
       );
       if (outcome.kind !== 'ok') return { ...outcome, connectionData };
       const newest = outcome.connectionData === undefined ? connectionData : encode(outcome.connectionData);

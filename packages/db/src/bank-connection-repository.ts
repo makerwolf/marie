@@ -1,4 +1,4 @@
-import { BankError, type BankConnectionRecord, type BankConnectionRepository, type BankFetchRecord, type NewBankConnection } from '@marie/bank';
+import { BankError, type BankConnectionRecord, type BankConnectionRepository, type BankFetchRecord, type BankRenewal, type NewBankConnection } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { translateDbError } from './errors.js';
 import type { BankConnectionTable, Database } from './schema.js';
@@ -95,6 +95,22 @@ export class PgBankConnectionRepository implements BankConnectionRepository {
     }
   }
 
+  async renew(id: string, renewal: BankRenewal): Promise<BankConnectionRecord> {
+    try {
+      const row = await this.#db
+        .updateTable('bank_connection')
+        .set({ connection_sealed: Buffer.from(renewal.connectionSealed), status: 'active', consent_until: renewal.consentUntil, last_fetch_at: renewal.at, last_fetch_result: 'renewed' })
+        .where('id', '=', id)
+        .where('status', '<>', 'ended')
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) throw new BankError('unknown_bank_connection', 'There is no open connection.');
+      return toRecord(row);
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
   async setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord> {
     try {
       const row = await this.#db.updateTable('bank_connection').set({ last_booking_date: date }).where('id', '=', id).where('status', '<>', 'ended').returningAll().executeTakeFirst();
@@ -134,4 +150,33 @@ export async function listBankConnectionSecrets(db: Kysely<Database>): Promise<A
 /** Replaces sealed connection data in place only while it still equals `oldSealed` (`bank_connection_reseal`, owner role). */
 export async function resealBankConnection(db: Kysely<Database>, organizationId: string, bankAccountId: string, oldSealed: Buffer, newSealed: Buffer): Promise<void> {
   await sql`SELECT bank_connection_reseal(${organizationId}, ${bankAccountId}, ${oldSealed}, ${newSealed})`.execute(db);
+}
+
+/** A connection the schedule looks at: no secret, no IBAN. */
+export interface BankFetchScheduleEntry {
+  readonly organizationId: string;
+  readonly bankAccountId: string;
+  /** The first booking day of the fetch (ISO date). */
+  readonly fetchedFrom: string;
+  /** ISO time of the last fetch that was recorded, or null before the first. */
+  readonly lastFetchAt: string | null;
+  /** A short code: `fetched`, `nothing_new`, `renewed` or the reason a fetch failed. */
+  readonly lastFetchResult: string | null;
+}
+
+/**
+ * The active connections of all organizations with when their last fetch ended (`bank_connection_schedule`, migration 0050): what the scheduled
+ * fetch of the server decides on. The application role may run it; it returns no connection data and no IBAN.
+ */
+export async function listBankFetchSchedule(db: Kysely<Database>): Promise<BankFetchScheduleEntry[]> {
+  const rows = (
+    await sql<{ organization_id: string; bank_account_id: string; fetched_from: string | Date; last_fetch_at: Date | null; last_fetch_result: string | null }>`SELECT * FROM bank_connection_schedule()`.execute(db)
+  ).rows;
+  return rows.map((row) => ({
+    organizationId: row.organization_id,
+    bankAccountId: row.bank_account_id,
+    fetchedFrom: typeof row.fetched_from === 'string' ? row.fetched_from : row.fetched_from.toISOString().slice(0, 10),
+    lastFetchAt: row.last_fetch_at === null ? null : row.last_fetch_at.toISOString(),
+    lastFetchResult: row.last_fetch_result,
+  }));
 }

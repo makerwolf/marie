@@ -42,6 +42,8 @@ type BalanceAnswer = BalanceOutcome | Error;
 function setup(options: { off?: boolean; external?: BankConnectionCommandOptions['external'] } = {}) {
   const asked: Array<{ from: string; connectionData: string; account: { iban: string; currency: string }; bankId: string }> = [];
   const balanceAsked: string[] = [];
+  /** Whether the person was said to be present, per call of the provider. */
+  const presence: Array<{ service: 'transactions' | 'balance'; userPresent: boolean }> = [];
   const fetches: FetchAnswer[] = [];
   const balances: BalanceAnswer[] = [];
   const provider: BankConnection = {
@@ -49,6 +51,7 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
     startConnection: async () => ({ kind: 'failed', reason: 'provider_error', message: null }),
     continueConnection: async () => ({ kind: 'failed', reason: 'provider_error', message: null }),
     fetchTransactions: async (input) => {
+      presence.push({ service: 'transactions', userPresent: input.userPresent });
       asked.push({ from: input.from, connectionData: input.connectionData, account: input.account, bankId: input.bankId });
       const next = fetches.shift();
       if (next === undefined) throw new Error('no answer queued');
@@ -56,6 +59,7 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
       return next;
     },
     fetchBalance: async (input) => {
+      presence.push({ service: 'balance', userPresent: input.userPresent });
       balanceAsked.push(input.connectionData);
       const next = balances.shift() ?? { kind: 'failed' as const, reason: 'provider_error' as const, message: null, connectionData: null };
       if (next instanceof Error) throw next;
@@ -102,7 +106,7 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
     banks.insert({ name: 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: '2025-01-01', seamDate: extra.seamDate ?? null });
   const connect = (bankAccountId: string, extra: { fetchedFrom?: string; data?: string } = {}): Promise<BankConnectionRecord> =>
     connections.insert({ bankAccountId, provider: 'yaxi', providerBankId: 'bank-1', bankName: 'Banque Exemple', iban: IBAN, currency: 'EUR', connectionSealed: enc(`sealed:${extra.data ?? 'data-0'}`), fetchedFrom: extra.fetchedFrom ?? '2026-11-01', consentUntil: '2027-06-02' });
-  return { asked, balanceAsked, fetches, balances, statements, banks, connections, files, audit, sealedWith, executor, addAccount, connect };
+  return { asked, balanceAsked, presence, fetches, balances, statements, banks, connections, files, audit, sealedWith, executor, addAccount, connect };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -174,6 +178,23 @@ describe('bank_connection.fetch (in memory)', () => {
     expect((await list(env)).map((t) => t['bookingDate'])).toEqual(['2026-11-03', '2026-11-20', '2026-11-25']);
     expect(env.connections.all()[0]?.connectionSealed).toEqual(enc('sealed:data-3'));
     expect(await connectionOf(env, account.id)).toMatchObject({ lastBookingDate: '2026-11-25' });
+  });
+
+  it('tells the provider a person is present only when a person fetches (an agent and the schedule are not)', async () => {
+    const system: Actor = { type: 'system', id: 'bank-fetch-schedule', scopes: new Set(['bank:read', 'bank:write']) };
+    for (const actor of [user, agent, system]) {
+      env.fetches.push(delivered([]));
+      env.balances.push(balanceOf(null));
+      await fetch(actor);
+    }
+    expect(env.presence).toEqual([
+      { service: 'transactions', userPresent: true },
+      { service: 'balance', userPresent: true },
+      { service: 'transactions', userPresent: false },
+      { service: 'balance', userPresent: false },
+      { service: 'transactions', userPresent: false },
+      { service: 'balance', userPresent: false },
+    ]);
   });
 
   it('never asks for more than 89 days back', async () => {
@@ -427,5 +448,40 @@ describe('a statement file next to a fetch (in memory)', () => {
   it('is unchanged without any connection', async () => {
     const { out } = await importFile(file());
     expect(out['counts']).toMatchObject({ added: 5, coveredByFetch: 0 });
+  });
+});
+
+describe('bank_connection.fetch, one at a time', () => {
+  it('refuses a second fetch of the same account while one runs, and takes the place back afterwards', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let waiting = false;
+    const env = setup({ external: { run: async (call) => { if (!waiting) { waiting = true; await gate; } return call(); } } });
+    const account = await env.addAccount();
+    await env.connect(account.id);
+    const other = await env.addAccount({ iban: 'DE89370400440532013000' });
+    await env.connect(other.id);
+    env.fetches.push(delivered([]), delivered([]));
+    const first = exec(env, 'bank_connection.fetch', { bankAccountId: account.id });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // the same account is refused with a clear code, another account is not
+    expect(await refusedWith(env, 'bank_connection.fetch', { bankAccountId: account.id }, agent)).toBe('bank_fetch_running');
+    expect(await run(env, 'bank_connection.fetch', { bankAccountId: other.id })).toMatchObject({ status: 'nothing_new' });
+    release();
+    expect(await first).toMatchObject({ status: 'executed' });
+    // after the end of the first fetch the place is free again
+    env.fetches.push(delivered([]));
+    expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'nothing_new' });
+  });
+
+  it('gives the place back when the fetch is refused or fails', async () => {
+    const env = setup();
+    const account = await env.addAccount();
+    expect(await refusedWith(env, 'bank_connection.fetch', { bankAccountId: account.id })).toBe('unknown_bank_connection');
+    await env.connect(account.id);
+    env.fetches.push(new Error('boom'));
+    expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'failed' });
+    env.fetches.push(delivered([]));
+    expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'nothing_new' });
   });
 });

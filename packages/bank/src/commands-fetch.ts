@@ -36,6 +36,9 @@ export const FETCH_MAX_DAYS_BACK = 89;
 
 export type FetchFailureReason = BankConnectionFailure | 'busy' | 'deadline' | 'store_failed' | 'connection_unreadable';
 
+/** Only one fetch of a connection runs at a time in this process (the schedule, a person, an agent). */
+const FETCH_RUNNING_MESSAGE = 'A fetch of this bank account is running already. Try again in a minute.';
+
 const fetchFailureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'store_failed', 'connection_unreadable'] as const satisfies readonly FetchFailureReason[];
 
 const failureOutput = z.object({ reason: z.enum(fetchFailureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
@@ -108,6 +111,14 @@ type Called<T> = { ok: true; value: T } | { ok: false; reason: 'busy' | 'deadlin
 const today = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
 
 export function registerBankFetchCommands(registry: CommandRegistry, countries: CountryRegistry, options?: BankConnectionCommandOptions): void {
+  /**
+   * The connections a fetch is working on, by organization and bank account (this process only). The place is taken before the first read
+   * of the connection and given back when the handler ends; a second fetch of the same connection is refused with `bank_fetch_running`.
+   * The commit of the transaction follows the end of the handler, so a fetch that starts in that instant could read the connection data
+   * the first one has just replaced: not covered here (one server process, a person who fetches at the moment the schedule does).
+   */
+  const running = new Set<string>();
+
   /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a result, never an exception. */
   async function call<T>(on: BankConnectionCommandOptions, work: () => Promise<T>): Promise<Called<T>> {
     try {
@@ -125,7 +136,8 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
       description:
         'Fetch the booked transactions of a connected bank account from the bank now (people and agents). It asks from five days before the newest booking date fetched so far (from the first day of the connection the first time; never more than 89 days back) ' +
         'and stores what is new as a statement of the format fetched; an entry whose key is stored already is only counted (known). Entries dated before the first day of the connection are left out and counted (beforeFirstDay: statement files cover those days). ' +
-        'Refused with bank_fetch_off where the installation has no fetch, unknown_bank_connection without a connection that is not ended, and bank_connection_needs_person while the bank asks for the person again (renew the connection on the bank page). ' +
+        'Refused with bank_fetch_off where the installation has no fetch, unknown_bank_connection without a connection that is not ended, bank_connection_needs_person while the bank asks for the person again (renew the connection on the bank page) and bank_fetch_running while another fetch of the same account runs. ' +
+        'A fetch by a person tells the bank the person is present; one by an agent or by the schedule does not, and counts against the bank\'s limit for fetches without the person (typically four a day: failure.reason limit_reached). ' +
         'Once the bank has answered the command never fails: a problem is the status failed with failure.reason and failure.message, the newest connection data is kept all the same, and the result is recorded on the connection (bank_connection.list). ' +
         'A failed result with reason needs_person puts the connection into the state needs_person; busy and deadline mean nothing was asked. Without new entries nothing is stored (status nothing_new). ' +
         'A new entry that equals a stored transaction in date, amount, counterparty IBAN and remittance text (letters and digits only) is stored all the same, and the statement carries the warning possible_duplicate with the count. ' +
@@ -144,76 +156,89 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
         }
         const on = options;
         const account = await requireBankAccount(context, input.bankAccountId);
-        const connections = context.tx.get(BANK_CONNECTION_STORE);
-        const connection = await connections.findOpen(account.id);
-        if (connection === undefined) throw new BankError('unknown_bank_connection', 'This bank account has no connection that is not ended.');
-        if (connection.status === 'needs_person') {
-          throw new BankError('bank_connection_needs_person', 'The bank asks for the person again. Renew the connection on the bank page first.');
-        }
-        const scope = { organizationId: context.organizationId, bankAccountId: account.id };
-        const now = today(context);
-
-        let opened = '';
-        /** What this fetch leaves on the connection. Nothing in here may throw: the provider may have rotated the connection data. */
-        const settle = async (result: string, extra: { data?: string | null; status?: 'needs_person'; lastBookingDate?: string } = {}): Promise<void> => {
-          let sealed: Uint8Array | undefined;
-          try {
-            if (extra.data !== undefined && extra.data !== null && extra.data !== opened) sealed = on.sealer.seal(extra.data, scope);
-          } catch {
-            sealed = undefined;
-          }
-          const record = { at: context.now, result, ...(sealed !== undefined && { connectionSealed: sealed }), ...(extra.status !== undefined && { status: extra.status }), ...(extra.lastBookingDate !== undefined && { lastBookingDate: extra.lastBookingDate }) };
-          try {
-            await attempt(context, () => connections.recordFetch(connection.id, record));
-          } catch {
-            // Nothing more can be done here; the outcome of the fetch is still returned.
-          }
-        };
-
+        const lockKey = `${context.organizationId}:${account.id}`;
+        if (running.has(lockKey)) throw new BankError('bank_fetch_running', FETCH_RUNNING_MESSAGE);
+        running.add(lockKey);
         try {
-          if (connection.connectionSealed === null) throw new Error('no data');
-          opened = on.sealer.open(connection.connectionSealed, scope);
-        } catch {
-          await settle('connection_unreadable');
-          return failedOutput('connection_unreadable', 'The stored connection data cannot be opened (another MARIE_SECRET_KEY?). End the connection and connect again.');
+          return await fetchOne(on, context, account);
+        } finally {
+          running.delete(lockKey);
         }
-
-        const from = fetchFrom(connection, now);
-        if (from > now) {
-          // The connection starts after today: there is nothing to ask for yet.
-          await settle('nothing_new');
-          return { status: 'nothing_new', statementId: null, counts: noCounts(), warnings: [], balance: notCompared('nothing_fetched'), failure: null };
-        }
-
-        const asked = await call(on, () => on.connection.fetchTransactions({ bankId: connection.providerBankId, connectionData: opened, account: { iban: connection.iban, currency: connection.currency }, from }));
-        if (!asked.ok) {
-          // busy and deadline: nothing was asked or the answer is lost; nothing changes but the record of the attempt.
-          await settle(asked.reason);
-          return failedOutput(asked.reason, asked.message);
-        }
-
-        // From here on the provider has answered: nothing below may throw.
-        const outcome: FetchOutcome = asked.value;
-        if (outcome.kind === 'failed') {
-          await settle(outcome.reason, { data: outcome.connectionData, ...(outcome.reason === 'needs_person' && { status: 'needs_person' as const }) });
-          return failedOutput(outcome.reason, outcome.message);
-        }
-
-        let latest = outcome.connectionData;
-        let result: FetchOutput;
-        let newest: string | undefined;
-        try {
-          const processed = await storeFetch({ on, context, countries, account, connection, outcome, data: () => latest, update: (data) => (latest = data), attemptStore: (work) => attempt(context, work) });
-          result = processed.output;
-          newest = processed.newest;
-        } catch {
-          result = failedOutput('store_failed', 'The entries could not be stored. The next fetch asks again from the same days.');
-        }
-        await settle(result.status === 'failed' ? (result.failure?.reason ?? 'store_failed') : result.status, { data: latest, ...(newest !== undefined && { lastBookingDate: newest }) });
-        return result;
       },
     }),
   );
+
+  async function fetchOne(on: BankConnectionCommandOptions, context: HandlerContext, account: BankAccount): Promise<FetchOutput> {
+    // Only a person who triggers the fetch is "in session" for the bank; an agent and the schedule are not.
+    const userPresent = context.actor.type === 'user';
+    const connections = context.tx.get(BANK_CONNECTION_STORE);
+    const connection = await connections.findOpen(account.id);
+    if (connection === undefined) throw new BankError('unknown_bank_connection', 'This bank account has no connection that is not ended.');
+    if (connection.status === 'needs_person') {
+      throw new BankError('bank_connection_needs_person', 'The bank asks for the person again. Renew the connection on the bank page first.');
+    }
+    const scope = { organizationId: context.organizationId, bankAccountId: account.id };
+    const now = today(context);
+
+    let opened = '';
+    /** What this fetch leaves on the connection. Nothing in here may throw: the provider may have rotated the connection data. */
+    const settle = async (result: string, extra: { data?: string | null; status?: 'needs_person'; lastBookingDate?: string } = {}): Promise<void> => {
+      let sealed: Uint8Array | undefined;
+      try {
+        if (extra.data !== undefined && extra.data !== null && extra.data !== opened) sealed = on.sealer.seal(extra.data, scope);
+      } catch {
+        sealed = undefined;
+      }
+      const record = { at: context.now, result, ...(sealed !== undefined && { connectionSealed: sealed }), ...(extra.status !== undefined && { status: extra.status }), ...(extra.lastBookingDate !== undefined && { lastBookingDate: extra.lastBookingDate }) };
+      try {
+        await attempt(context, () => connections.recordFetch(connection.id, record));
+      } catch {
+        // Nothing more can be done here; the outcome of the fetch is still returned.
+      }
+    };
+
+    try {
+      if (connection.connectionSealed === null) throw new Error('no data');
+      opened = on.sealer.open(connection.connectionSealed, scope);
+    } catch {
+      await settle('connection_unreadable');
+      return failedOutput('connection_unreadable', 'The stored connection data cannot be opened (another MARIE_SECRET_KEY?). End the connection and connect again.');
+    }
+
+    const from = fetchFrom(connection, now);
+    if (from > now) {
+      // The connection starts after today: there is nothing to ask for yet.
+      await settle('nothing_new');
+      return { status: 'nothing_new', statementId: null, counts: noCounts(), warnings: [], balance: notCompared('nothing_fetched'), failure: null };
+    }
+
+    const asked = await call(on, () => on.connection.fetchTransactions({ bankId: connection.providerBankId, connectionData: opened, account: { iban: connection.iban, currency: connection.currency }, from, userPresent }));
+    if (!asked.ok) {
+      // busy and deadline: nothing was asked or the answer is lost; nothing changes but the record of the attempt.
+      await settle(asked.reason);
+      return failedOutput(asked.reason, asked.message);
+    }
+
+    // From here on the provider has answered: nothing below may throw.
+    const outcome: FetchOutcome = asked.value;
+    if (outcome.kind === 'failed') {
+      await settle(outcome.reason, { data: outcome.connectionData, ...(outcome.reason === 'needs_person' && { status: 'needs_person' as const }) });
+      return failedOutput(outcome.reason, outcome.message);
+    }
+
+    let latest = outcome.connectionData;
+    let result: FetchOutput;
+    let newest: string | undefined;
+    try {
+      const processed = await storeFetch({ on, context, countries, account, connection, outcome, userPresent, data: () => latest, update: (data) => (latest = data), attemptStore: (work) => attempt(context, work) });
+      result = processed.output;
+      newest = processed.newest;
+    } catch {
+      result = failedOutput('store_failed', 'The entries could not be stored. The next fetch asks again from the same days.');
+    }
+    await settle(result.status === 'failed' ? (result.failure?.reason ?? 'store_failed') : result.status, { data: latest, ...(newest !== undefined && { lastBookingDate: newest }) });
+    return result;
+  }
 
   /** Everything after a successful answer: classify, count, ask the balance, store. May throw: the caller turns it into `store_failed`. */
   async function storeFetch(input: {
@@ -223,6 +248,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
     account: BankAccount;
     connection: BankConnectionRecord;
     outcome: Extract<FetchOutcome, { kind: 'fetched' }>;
+    userPresent: boolean;
     /** The newest connection data known now, and the way to replace it. */
     data: () => string;
     update: (data: string) => void;
@@ -363,7 +389,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
 
   /** Asks the booked balance and compares it (ADR-0032, section 6). Never throws and never fails the fetch. */
   async function compareBalance(
-    input: { on: BankConnectionCommandOptions; account: BankAccount; connection: BankConnectionRecord; data: () => string; update: (data: string) => void },
+    input: { on: BankConnectionCommandOptions; account: BankAccount; connection: BankConnectionRecord; userPresent: boolean; data: () => string; update: (data: string) => void },
     statements: BankStatementRepository,
     fresh: ReadonlyArray<FetchedEntry['entry']>,
   ): Promise<Balance> {
@@ -371,7 +397,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
     let answer: Called<BalanceOutcome>;
     try {
       // The newest connection data goes in: the first answer may have rotated it.
-      answer = await call(on, () => on.connection.fetchBalance({ bankId: connection.providerBankId, connectionData: input.data(), account: { iban: connection.iban, currency: connection.currency } }));
+      answer = await call(on, () => on.connection.fetchBalance({ bankId: connection.providerBankId, connectionData: input.data(), account: { iban: connection.iban, currency: connection.currency }, userPresent: input.userPresent }));
     } catch {
       return { status: 'unavailable', difference: null, note: 'provider_error' };
     }

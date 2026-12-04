@@ -14,6 +14,7 @@ import {
   Selection,
   type OBResponse,
 } from 'routex-client';
+import { RoutexRefreshClient, UserInSession } from 'routex-refresh-client';
 
 export type YaxiEnvironment = 'production' | 'integration';
 
@@ -25,6 +26,17 @@ export type YaxiStep =
   | { kind: 'confirmation'; context: Uint8Array; pollingDelaySeconds: number | undefined }
   /** A dialog that asks for a choice or an input (TAN method, user id, TAN): MARIE never answers those. */
   | { kind: 'input' };
+
+/**
+ * What the refresh client answered. The library returns the decoded payload as plain data, with no signed token around it: there is nothing
+ * to verify here (the connection itself is TLS to YAXI; the ticket id binding that the interactive path checks has no counterpart).
+ * `result` is whatever the library decoded; the mapping reads it tolerantly.
+ */
+export interface YaxiRefresh {
+  result: unknown;
+  /** The refreshed connection data, when the bank or YAXI rotated it. */
+  connectionData: Uint8Array | undefined;
+}
 
 export interface YaxiBankInfo {
   id: string;
@@ -44,8 +56,9 @@ export interface YaxiApi {
   /** Accounts with all fields and a recurring consent. */
   accounts(input: { ticket: string; bankId: string }): Promise<YaxiStep>;
   confirmAccounts(input: { ticket: string; context: Uint8Array }): Promise<YaxiStep>;
-  transactions(input: { ticket: string; connectionData: Uint8Array }): Promise<YaxiStep>;
-  balances(input: { ticket: string; connectionData: Uint8Array; account: { iban: string; currency: string } }): Promise<YaxiStep>;
+  /** Non-interactive (refresh client). `userPresent` tells YAXI that a person triggered the call, which lifts the bank's limit for calls without one. */
+  transactions(input: { ticket: string; connectionData: Uint8Array; userPresent: boolean }): Promise<YaxiRefresh>;
+  balances(input: { ticket: string; connectionData: Uint8Array; account: { iban: string; currency: string }; userPresent: boolean }): Promise<YaxiRefresh>;
 }
 
 const INTEGRATION_URL = 'https://integration.yaxi.tech/';
@@ -76,6 +89,13 @@ const info = (found: { id: string; displayName: string; countries: string[]; cre
 /** One client per flow or call: the redirect address is a property of the client. */
 export function createRoutexApi(environment: YaxiEnvironment): YaxiApi {
   const client = environment === 'integration' ? new RoutexClient({ url: new URL(INTEGRATION_URL) }) : new RoutexClient();
+  /** The refresh client's `userInSession` is a property of the client, so one per call. */
+  const refreshClient = (userPresent: boolean): RoutexRefreshClient => {
+    const options: { url?: URL; userInSession?: UserInSession } = {};
+    if (environment === 'integration') options.url = new URL(INTEGRATION_URL);
+    if (userPresent) options.userInSession = UserInSession.OnThisConnection;
+    return new RoutexRefreshClient(options);
+  };
   return {
     async search(ticket, term) {
       const found = await client.search({
@@ -101,11 +121,13 @@ export function createRoutexApi(environment: YaxiEnvironment): YaxiApi {
     async confirmAccounts({ ticket, context }) {
       return step(await client.confirmAccounts({ ticket, context }));
     },
-    async transactions({ ticket, connectionData }) {
-      return step(await client.transactions({ ticket, connectionData }));
+    async transactions({ ticket, connectionData, userPresent }) {
+      const { result, connectionData: rotated } = await refreshClient(userPresent).transactions({ ticket, connectionData });
+      return { result, connectionData: rotated };
     },
-    async balances({ ticket, connectionData, account }) {
-      return step(await client.balances({ ticket, connectionData, account }));
+    async balances({ ticket, connectionData, account, userPresent }) {
+      const { result, connectionData: rotated } = await refreshClient(userPresent).balances({ ticket, connectionData, account });
+      return { result, connectionData: rotated };
     },
   };
 }

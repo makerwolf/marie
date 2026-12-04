@@ -6,13 +6,13 @@ import { hardNavigation } from '../../lib/navigation';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from './bankQueries';
-import { ConnectedNote, FailureNotice } from './BankConnection';
+import { ConnectedNote, FailureNotice, RenewedNote } from './BankConnection';
 import { RETURN_POLL_LIMIT_MS, type BankConnectionInfo, type ConnectFailure } from './connectionModel';
 
 type FlowState =
   | { readonly kind: 'waiting' }
   | { readonly kind: 'redirect'; readonly url: string }
-  | { readonly kind: 'connected'; readonly connection: BankConnectionInfo }
+  | { readonly kind: 'connected'; readonly connection: BankConnectionInfo; readonly renewed: boolean }
   | { readonly kind: 'failed'; readonly failure: ConnectFailure }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'error'; readonly error: unknown };
@@ -44,7 +44,7 @@ function useFinishConnection(bankAccountId: string): FlowState {
         retryMs = Math.max(1, step.retryAfterSeconds ?? 2) * 1000;
         next = Date.now() - first + retryMs > RETURN_POLL_LIMIT_MS ? { kind: 'timeout' } : undefined;
       } else if (step.status === 'redirect' && step.redirectUrl !== null) next = { kind: 'redirect', url: step.redirectUrl };
-      else if (step.status === 'connected' && step.connection !== null) next = { kind: 'connected', connection: step.connection };
+      else if (step.status === 'connected' && step.connection !== null) next = { kind: 'connected', connection: step.connection, renewed: step.renewed };
       else next = { kind: 'failed', failure: step.failure ?? { reason: 'provider_error', message: null } };
     } catch (error) {
       next = { kind: 'error', error };
@@ -93,8 +93,8 @@ function ReturnBody({ bankAccountId }: { bankAccountId: string }) {
           </>
         )}
         {state.kind === 'connected' && (
-          <Alert kind="ok" title={t('bankReturn.connected.title')}>
-            <ConnectedNote connection={state.connection} />
+          <Alert kind="ok" title={t(state.renewed ? 'bankReturn.renewed.title' : 'bankReturn.connected.title')}>
+            {state.renewed ? <RenewedNote connection={state.connection} /> : <ConnectedNote connection={state.connection} />}
           </Alert>
         )}
       </div>

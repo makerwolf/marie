@@ -24,7 +24,16 @@ const iban = (value: unknown): string | null => {
   const raw = text(value);
   return raw === null ? null : raw.replace(/\s+/g, '').toUpperCase();
 };
-const isoDate = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+/**
+ * A date as `YYYY-MM-DD`. The token path gives strings; the refresh client's types say string too, but a decoded value could be a `Date`
+ * (read as its UTC day) or a string with a time part (the date part counts).
+ */
+const isoDate = (value: unknown): string | null => {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/.exec(value.trim());
+  return match === null ? null : (match[1] as string);
+};
 
 /**
  * A decimal string such as "-19.99" as signed minor units, without floating point. Every currency is treated as having 2 decimals
@@ -32,6 +41,7 @@ const isoDate = (value: unknown): string | null => (typeof value === 'string' &&
  * More than 2 decimals is refused, except zeros after the second.
  */
 export function parseMinorUnits(value: unknown): number {
+  // Numbers stay refused on purpose: a float cannot be trusted with an amount.
   const match = typeof value === 'string' ? /^([+-]?)(\d+)(?:\.(\d{1,2})0*)?$/.exec(value.trim()) : null;
   if (match === null) throw new MappingError('bad_amount');
   const [, sign, whole, fraction] = match as unknown as [string, string, string, string | undefined];
@@ -46,6 +56,7 @@ function party(value: unknown): { name: string | null; iban: string | null } {
 }
 
 function remittance(value: unknown): string | null {
+  if (typeof value === 'string') return collapse(value);
   return Array.isArray(value) ? collapse(value.filter((part): part is string => typeof part === 'string').join(' ')) : null;
 }
 
