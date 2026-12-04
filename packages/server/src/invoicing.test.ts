@@ -84,7 +84,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
     expect(byName).toEqual({
       'organization_profile.get': ['invoices:read', 'read'],
-      'organization_profile.set': ['invoices:write', 'draft'],
+      'organization_profile.set': ['invoices:write', 'irreversible'],
       'contact.create': ['contacts:write', 'draft'],
       'contact.update': ['contacts:write', 'draft'],
       'contact.archive': ['contacts:write', 'draft'],

@@ -415,10 +415,10 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(names).not.toContain('invoice.record_payment'); // ledger:write was not granted
       expect(names).not.toContain('invoice.get_file'); // files:read was not granted
 
-      await client.callTool({
-        name: 'organization_profile.set',
-        arguments: { legalName: 'Alpha GmbH', addressLine1: 'Hauptplatz 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', iban: 'AT611904300234573201' },
-      });
+      // The profile is the person's: an agent's `organization_profile.set` waits for approval (risk `irreversible`).
+      const api = new Api(app.origin);
+      await signIn(api, owner);
+      expect((await api.command('organization_profile.set', { legalName: 'Alpha GmbH', addressLine1: 'Hauptplatz 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', iban: 'AT611904300234573201' })).status).toBe(200);
       const contact = structured(
         await client.callTool({ name: 'contact.create', arguments: { name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' } }),
       )['contact'];
@@ -441,8 +441,6 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(held['preview'].wouldIssue.requiredNotes[0].key).toBe('AT:invoice_note.recipient_liable');
       expect(structured(await client.callTool({ name: 'invoice.get', arguments: { id: drafted['id'] } }))['document'].status).toBe('draft');
 
-      const api = new Api(app.origin);
-      await signIn(api, owner);
       const pending = (await api.get('/api/pending-actions')).json.pendingActions;
       expect(pending.find((action: { id: string }) => action.id === held['pendingActionId'])).toMatchObject({ command: 'invoice.issue', preview: { wouldIssue: { recipient: { name: 'Client SARL' } } } });
       const approved = await api.post(`/api/pending-actions/${held['pendingActionId']}/approve`);
