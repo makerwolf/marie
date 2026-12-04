@@ -74,7 +74,7 @@ The script: [0040-yaxi-spike.mjs](0040-yaxi-spike.mjs).
   unknown.
 - The claim that no licence is needed for the operator of a MARIE installation.
 
-## The trial with a real account (begun 2026-12-04, not complete)
+## The trial with a real account (begun 2026-12-04; the second day is open)
 
 [0040-yaxi-trial.mjs](0040-yaxi-trial.mjs) is the trial that
 [ADR-0032](../adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md), section 0, asks for. The account holder runs it in
@@ -104,6 +104,37 @@ First run by the owner (2026-12-04, production key, one-time consents):
   which step a call failed (with the trace id for YAXI's support), and with `--recurring` asks the bank once for a recurring
   consent and makes the two further calls with its connection data, as a server would under ADR-0032. Tried against the demo bank
   only, where the two further calls then needed no step.
+
+Second run by the owner (2026-12-04, production key, `--recurring`, the last 30 days, one camt.053 file of one booking day):
+
+- **One confirmation was enough.** Accounts with a recurring consent: redirect, about half a minute of waiting, result, and
+  connection data. Transactions and balances then ran with the connection data without any step, in one or two seconds each. So
+  the failed call of the first run belongs to the one-time consents, not to the bank in general.
+- With the recurring consent an account carries more: BIC, name, display name, owner name and type beside IBAN and currency.
+- **Transactions.** Every entry carried booking date, value date, amount, status, remittance text and `entryReference`. All were
+  `Booked`. The counterparty came with name and IBAN for about seven in ten entries; the account holder's own side is left out
+  (`creditor` on about nine in ten, `debtor` on about one in ten). Mandate and creditor id on a bit under half, an end-to-end id
+  on about half. No bank transaction codes and no purpose code, which the demo bank had on every entry.
+  `accountServicerReference` was never there. No batch, no reversal, no foreign currency in the period.
+- **`entryReference` is not YAXI's own format here** (the demo had `v1:<date>:<token>`): twelve digits, letters and a dash. It
+  was unique. Whether it stays the same on another day is the open point; the hashes of this run are kept for that.
+- **Against the camt.053 file** (two entries, so a hint and no measure): the same amounts on the same day; value date,
+  counterparty name and IBAN and end-to-end id equal; the remittance text equal for one and equal only without spaces and
+  punctuation for the other; and the file's bank reference (`AcctSvcrRef`) was found inside the fetched entry for both. In which
+  field, and whether as the whole value, the script did not say then; it does now.
+- **Balances**: two balances, both of the type `Booked`.
+
+What this means for the draft of ADR-0032, if the second day confirms it:
+
+- Its context says a fetched entry has no bank reference. At this bank it seems to have one. Then the same movement could be
+  recognised across file and fetch by the bank reference, and "one source per booking day" (section 4) would be a choice, not
+  a need.
+- MARIE's key hashes the remittance text, and that text differs between the two sources in spaces or punctuation. A shared key
+  would have to leave the text out or squash it; the key of ADR-0020 would not do it as it is.
+- Three in ten entries without a counterparty are a matter for the matching suggestions; how the same entries look in a camt
+  file is not known (the two compared entries had what the file had).
+- Still open from section 0: the references on another day, pending entries (none seen), the privacy policy, the licences of the
+  indirect dependencies.
 
 ## What it would mean for MARIE
 
