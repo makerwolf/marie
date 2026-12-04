@@ -1,0 +1,99 @@
+# Notes: YAXI as a way to fetch bank transactions (spike)
+
+2026-12-04. A spike, no decision. [ADR-0006](../adr/0006-bank-connection-ebics.md) chose EBICS and the file import and set
+aggregators aside; [ADR-0020](../adr/0020-bank-statements-and-matching.md) says what happens after a statement arrives. The question
+here: could YAXI (<https://yaxi.tech>, YAXI GmbH, Nürnberg) be a further, optional way to fetch transactions. Everything below was
+tried against YAXI's **integration** environment and its demo banks only. No real bank, no Austrian bank and no real account was used.
+The script: [0040-yaxi-spike.mjs](0040-yaxi-spike.mjs).
+
+## What YAXI is (read on its pages on 2026-12-04, not verified further)
+
+- An open-banking service without a brand of its own in the flow. A backend signs a "service ticket" (JWT, HS256, with a secret per
+  API key); a client library opens an attested, encrypted channel to YAXI's enclaves, which talk to the bank (PSD2 API, FinTS or the
+  bank's own interface); the result comes back as a JWT signed with the same secret.
+  <https://docs.yaxi.tech/getting-started.html>, <https://docs.yaxi.tech/verify.html>
+- YAXI states that it cannot read credentials or bank data and holds no state, and that it therefore needs no licence as a payment
+  service provider. For some banks it uses certificates of DaoPay GmbH, a payment service provider licensed in Austria. Both are
+  YAXI's own statements (<https://yaxi.tech/de/>, FAQ); nobody checked them for MARIE.
+- Prices (<https://yaxi.tech/de/>, "Preise"): free up to 1 000 service calls a month with real banks, open-source and personal
+  projects named as welcome; above that EUR 0.15 a call with a minimum of EUR 500 a month. A service call is a transfer, a balance
+  request or a transaction request.
+- Terms of use (<https://yaxi.tech/terms/>, effective 2025-05-12): provided "as is", revocable, may change with 30 days to object,
+  German law. No clause excludes business use. The privacy policy was not read.
+- What YAXI keeps (<https://docs.yaxi.tech/diagnostics.html>): per call the bank, the connection, the time and its own id, for up to
+  seven years; traces with tenant name, key id, ticket id and a masked address for 90 days; all of it in Germany.
+- Limits of recurring access (<https://docs.yaxi.tech/sessions.html>): a consent lasts at most 180 days; transactions older than 90
+  days always need a fresh strong authentication; banks typically allow four fetches a day without the person present.
+- Austrian banks: the bank search on the website lists Erste Bank, Raiffeisen Bank, Sparkasse Oberösterreich and Sparkasse
+  Niederösterreich Mitte West, all marked "Beta", all with the credentials model "redirect". Other Sparkassen were not found by that
+  search.
+- Licences: `routex-client` 0.9.0, `routex-refresh-client` 0.3.0, `routex-models`, `routex-settlement` are Apache-2.0 (npm registry);
+  their further dependencies were looked at by name only (`@noble/*` MIT, `@peculiar/*`, `asn1js`, `jwt-decode` not checked).
+
+## Tried (integration environment, demo banks)
+
+- **The client runs in plain Node 24**, without a browser and without polyfills. So does the refresh client.
+- **Keys are bound to an environment.** A production key is unknown to the integration environment and the other way round
+  (`TicketException`, code `UNKNOWN_KEY`). The key id goes into the ticket header as the Hub shows it, with its `api-key-` prefix.
+- **Search and info** take a ticket of any service. A demo bank is found by its search IBAN.
+- **Accounts** returns IBAN, BIC, currency and owner name. The account's IBAN is not the IBAN the bank is found by.
+- **Balances and Transactions need IBAN and currency** of an account exactly as Accounts returned them; without the currency, or with
+  another IBAN, the answer is `NotFoundException`.
+- **Balances**: one entry per account with a list of balances; the demo gives `Booked` and `Available`, each with amount (string),
+  currency, `creditLimitIncluded` and a timestamp of the request. There is no balance "as of a statement".
+- **Transactions**, 120 days back: 68 entries. Every entry carried `entryReference`, booking date, value date, status, amount,
+  creditor, debtor, remittance text and bank transaction codes; about four in five an end-to-end id and a purpose code; about one in
+  five a mandate and a creditor id. `accountServicerReference` was never there.
+  - The amount is a decimal string with a sign, negative for money leaving the account.
+  - All entries were `Booked`. The library's type also knows `Pending`, `Invoiced`, `Paid` and `Canceled`.
+  - `entryReference` was unique, and a second fetch returned the same references. Its form (`v1:<date>:<token>`) suggests that YAXI
+    makes it, not the bank.
+  - No two entries were identical in date, amount, parties and text; the demo data cannot show how such rows would be told apart.
+- **Strong authentication in an app**: a confirmation dialog that names a polling delay of one second; confirming before the step is
+  done returns the same dialog, afterwards the result. The same ticket is used through the whole flow.
+- **Redirect**: with a return address set before the call, the service answers with a redirect to `bankconnection.eu`, which sends
+  the browser on (HTTP 303) to the return address. `http://127.0.0.1:3940/bank/return` was accepted, and no query parameter was
+  added to it. Until the redirect page was called, confirming returned a pollable dialog; afterwards the result.
+- **Fetching without the person**: an interactive call with `recurringConsents: true` returns "connection data" (an opaque text of
+  about 150 bytes). The refresh client fetched transactions with it six times in a row; every answer carried new connection data.
+  Its result is plain data, not a signed JWT. A fetch 120 days back was refused with `InterruptErrorException` ("not possible
+  without user interaction"), as documented. Connection data was also returned without the flag.
+- **Delta**: a range `{ reference: <entryReference> }` returned the entries from that reference on (34 of the 68 for the reference
+  in the middle; whether the named entry itself is included was not looked at).
+
+## Not tried, not known
+
+- Any real bank. In particular the Austrian "Beta" connections, a business account (George Business), which data such a bank
+  delivers, and whether its references are stable.
+- The redirect at a real bank, and a return address that is a private host name instead of `127.0.0.1`.
+- The limit of four fetches a day (the demo allowed six), the end of a consent after 180 days, `Unauthorized` and `AccessExceeded`.
+- Pending entries, batches, reversals, foreign currency.
+- The webhook (a self-hosted server is usually not reachable from outside).
+- Whether a bank search counts as a service call. Two were sent to the production environment while finding out why a key was
+  unknown.
+- The claim that no licence is needed for the operator of a MARIE installation.
+
+## What it would mean for MARIE
+
+Nothing of this is decided or built.
+
+- **A third source beside the two file formats**, not a `ParsedStatement`: there is no statement, no period and no opening or
+  closing balance, so the balance check and the gap warning of ADR-0020 have nothing to work on. A comparison of the booked balance
+  with the sum of what MARIE holds would be a new, weaker check.
+- **The key of a transaction** (ADR-0020: the bank's reference where there is one) would be `entryReference`, as long as real banks
+  keep it stable. Only `Booked` entries would be taken, as today.
+- **Per installation one API key** (id and secret) from the operator's own YAXI account: a setting of the installation like the
+  extraction provider, and a contract between each operator and YAXI. MARIE would ship no key.
+- **Per bank account**: the connection id, the account's IBAN and currency as the bank states them, and the newest connection data,
+  sealed like the mail secrets and replaced after every call.
+- **Where the interactive step runs.** With a redirect bank no credentials pass through MARIE, and because the library runs in
+  Node, the server could run the whole flow and hand the browser only the redirect. For a bank with user id and password the YAXI
+  documentation says credentials must never reach the backend
+  (<https://docs.yaxi.tech/credentials.html>); such banks would need the library in the browser, or would be left out.
+- **Rhythm**: a fetch every few hours by the server from the last known reference; a person renews the consent at the latest every
+  180 days; history older than 90 days only with the person present (or by file import).
+- **Against ADR-0006**: its consequence "no aggregator, no third-party contract; bank data flows directly from the bank to the
+  user's server" would no longer hold for an installation that turns this on. That needs an ADR of its own, and the file import
+  stays the way that depends on nobody.
+- **Tests**: the demo banks need a key and the network, so the suites would use a fake client; the script here is the only thing
+  that talks to YAXI.
