@@ -1,0 +1,399 @@
+import { createMemoryHistory } from '@tanstack/react-router';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App, createAppQueryClient } from '../../app/App';
+import { hardNavigation } from '../../lib/navigation';
+import { createTranslator } from '../../i18n/translator';
+import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+import { consentState, failureKey, proposeFetchFrom, todayIso, type ConnectFailure } from './connectionModel';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const BANK_SCOPES = ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'contacts:read', 'bank:read', 'bank:write'];
+const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', seamDate: null, csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
+const SUMMARY = { bankAccountId: 'ba-1', openCredits: { count: 0, sum: 0 }, openDebits: { count: 0, sum: 0 }, draftedCredits: { count: 0, sum: 0 }, draftedDebits: { count: 0, sum: 0 }, firstBookingDate: null, lastBookingDate: null };
+const STATEMENT = { id: 'st-1', bankAccountId: 'ba-1', fileId: 'f-1', fileName: 'auszug.xml', format: 'camt.053.001.02', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 0, entryCount: 0, addedCount: 0, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, sourceAccountRef: null, status: 'imported', warnings: [], createdAt: '2026-04-01T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } };
+
+function connection(overrides: Record<string, unknown> = {}) {
+  return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, ...overrides };
+}
+
+const step = (overrides: Record<string, unknown>) => ({ status: 'failed', redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
+
+function routes(list: { available: boolean; connection?: Record<string, unknown> | null }, overrides: Record<string, Handler> = {}): Record<string, Handler> {
+  return signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView({ scopes: BANK_SCOPES })),
+    'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT] }),
+    'POST /api/commands/bank_statement.list': () => ok({ statements: [STATEMENT] }),
+    'POST /api/commands/bank_transaction.list': () => ok({ transactions: [], nextAfterId: null, accounts: [SUMMARY] }),
+    'POST /api/commands/bank_connection.list': () => ok({ available: list.available, accounts: [{ bankAccountId: 'ba-1', connection: list.connection ?? null }] }),
+    ...overrides,
+  });
+}
+
+describe('connection model', () => {
+  it('proposes the day after the newest imported statement, else today', () => {
+    const statement = (periodTo: string | null, status = 'imported') => ({ ...STATEMENT, periodTo, status }) as never;
+    expect(proposeFetchFrom([statement('2026-03-31'), statement('2026-05-31'), statement('2026-06-30', 'discarded')], '2026-12-04')).toBe('2026-06-01');
+    expect(proposeFetchFrom([statement('2026-12-31')], '2026-12-04')).toBe('2027-01-01');
+    expect(proposeFetchFrom([], '2026-12-04')).toBe('2026-12-04');
+    expect(proposeFetchFrom(undefined, '2026-12-04')).toBe('2026-12-04');
+  });
+
+  it('warns from 14 days before the consent ends', () => {
+    expect(consentState({ consentUntil: '2026-12-19' }, '2026-12-04')).toEqual({ kind: 'ok' });
+    expect(consentState({ consentUntil: '2026-12-18' }, '2026-12-04')).toEqual({ kind: 'soon', days: 14 });
+    expect(consentState({ consentUntil: '2026-12-04' }, '2026-12-04')).toEqual({ kind: 'soon', days: 0 });
+    expect(consentState({ consentUntil: '2026-12-03' }, '2026-12-04')).toEqual({ kind: 'over' });
+  });
+
+  it('has a sentence in both languages for every reason and command error', () => {
+    const reasons: ConnectFailure['reason'][] = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found'];
+    for (const locale of ['de-AT', 'en'] as const) {
+      const translator = createTranslator(locale);
+      for (const reason of reasons) expect(translator.has(failureKey(reason)), `${locale} ${reason}`).toBe(true);
+      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
+    }
+  });
+});
+
+describe('the connection on the bank page', () => {
+  it('looks as before where the fetch is not set up and there is no connection', async () => {
+    mockApi(routes({ available: false }));
+    renderApp('/bank');
+    await screen.findByTestId('bank-strip');
+    await waitFor(() => expect(screen.queryByTestId('bank-connection')).not.toBeInTheDocument());
+    expect(screen.queryByText('Bank verbinden')).not.toBeInTheDocument();
+  });
+
+  it('offers to connect a bank where the fetch is set up', async () => {
+    mockApi(routes({ available: true }));
+    renderApp('/bank');
+    const panel = await screen.findByTestId('bank-connection');
+    expect(within(panel).getByText(/nicht mit der Bank verbunden/u)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Bank verbinden' })).toBeInTheDocument();
+  });
+
+  it('says why an account without IBAN cannot be connected', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [{ ...ACCOUNT, iban: null }] }) }));
+    renderApp('/bank');
+    const panel = await screen.findByTestId('bank-connection');
+    expect(await within(panel).findByTestId('connection-no-iban')).toHaveTextContent('Ohne IBAN');
+    expect(within(panel).queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
+  });
+
+  it('shows an active connection with bank, first day and consent, and no notice far from the end', async () => {
+    mockApi(routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }));
+    renderApp('/bank');
+    const facts = await screen.findByTestId('connection-facts');
+    expect(facts).toHaveTextContent('Muster Bank');
+    expect(facts).toHaveTextContent('Abruf ab');
+    expect(facts).toHaveTextContent('Zustimmung bis');
+    expect(screen.queryByTestId('consent-soon')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Verbindung zu Muster Bank beenden' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
+  });
+
+  it('warns 14 days before the consent ends and says how to renew', async () => {
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 10);
+    mockApi(routes({ available: true, connection: connection({ consentUntil: todayIso(soon) }) }));
+    renderApp('/bank');
+    const notice = await screen.findByTestId('consent-soon');
+    expect(notice).toHaveTextContent('in 10 Tagen');
+    expect(notice).toHaveTextContent('beenden Sie die Verbindung');
+  });
+
+  it('asks to renew a connection that needs the person', async () => {
+    mockApi(routes({ available: true, connection: connection({ status: 'needs_person' }) }));
+    renderApp('/bank');
+    expect(await screen.findByText('Die Verbindung muss erneuert werden')).toBeInTheDocument();
+    expect(screen.getByText(/beenden Sie die Verbindung und verbinden die Bank danach neu/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verbindung zu Muster Bank beenden/u })).toBeInTheDocument();
+  });
+
+  it('shows an ended connection as one quiet line and offers to connect again', async () => {
+    mockApi(routes({ available: true, connection: connection({ status: 'ended', lastDay: '2026-09-30' }) }));
+    renderApp('/bank');
+    expect(await screen.findByTestId('connection-ended')).toHaveTextContent('Verbindung beendet, Abruf bis');
+    expect(screen.getByRole('button', { name: 'Bank verbinden' })).toBeInTheDocument();
+  });
+
+  it('keeps an active connection and its end action where the fetch is switched off, without the connect action', async () => {
+    mockApi(routes({ available: false, connection: connection({ consentUntil: '2099-01-01' }) }));
+    renderApp('/bank');
+    expect(await screen.findByTestId('connection-facts')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verbindung zu Muster Bank beenden/u })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
+  });
+
+  it('shows an ended connection without the connect action where the fetch is switched off', async () => {
+    mockApi(routes({ available: false, connection: connection({ status: 'ended', lastDay: '2026-09-30' }) }));
+    renderApp('/bank');
+    expect(await screen.findByTestId('connection-ended')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
+  });
+
+  it('shows no action to a person who may only read', async () => {
+    mockApi(routes({ available: true }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
+    renderApp('/bank');
+    await screen.findByTestId('bank-connection');
+    expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the dialog "Bank verbinden"', () => {
+  const banks = [
+    { id: 'b-1', name: 'Muster Bank', country: 'AT', redirect: true, beta: false },
+    { id: 'b-2', name: 'Beta Bank', country: 'DE', redirect: true, beta: true },
+    { id: 'b-3', name: 'Passwort Bank', country: 'AT', redirect: false, beta: false },
+  ];
+
+  async function openDialog(extra: Record<string, Handler> = {}) {
+    const api = mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.search_banks': () => ok({ banks, failure: null }), ...extra }));
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: 'Bank verbinden' }));
+    return { api, user, dialog: await screen.findByTestId('connect-dialog') };
+  }
+
+  it('searches only on submit and only from two characters', async () => {
+    const { api, user, dialog } = await openDialog();
+    const submit = within(dialog).getByTestId('bank-search-submit');
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'M');
+    expect(submit).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'us');
+    expect(api.callsTo('POST /api/commands/bank_connection.search_banks')).toHaveLength(0);
+    await user.click(submit);
+    expect(await within(dialog).findByText('Muster Bank')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/bank_connection.search_banks')).toHaveLength(1);
+    expect(api.callsTo('POST /api/commands/bank_connection.search_banks')[0]?.body).toEqual({ term: 'Mus' });
+    expect(within(dialog).getByText('3 Banken gefunden')).toBeInTheDocument();
+  });
+
+  it('marks a beta bank and lists a bank that wants credentials as not connectable', async () => {
+    const { user, dialog } = await openDialog();
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Bank{Enter}');
+    await within(dialog).findByText('Beta Bank');
+    expect(within(dialog).getByText('Beta')).toBeInTheDocument();
+    const credentialBank = within(dialog).getByRole('radio', { name: /Passwort Bank/u });
+    expect(credentialBank).toBeDisabled();
+    expect(credentialBank).toHaveAccessibleDescription(/Nicht verbindbar: Diese Bank verlangt die Anmeldedaten/u);
+    expect(within(dialog).getByRole('radio', { name: /Muster Bank/u })).toBeEnabled();
+  });
+
+  it('proposes the day after the newest statement and explains the split between files and fetch', async () => {
+    const { dialog } = await openDialog();
+    expect(within(dialog).getByLabelText(/^Abruf ab/u)).toHaveValue('01.04.2026');
+    expect(within(dialog).getByText(/Kontoauszugsdateien gelten für die Tage vor diesem Datum/u)).toBeInTheDocument();
+    expect(within(dialog).getByText(/laufen über den Anbieter YAXI/u)).toBeInTheDocument();
+  });
+
+  it('asks for a bank before it starts', async () => {
+    const { api, user, dialog } = await openDialog();
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    expect(await within(dialog).findByText('Wählen Sie zuerst eine Bank.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/bank_connection.start')).toHaveLength(0);
+  });
+
+  it('goes to the address of the bank in the same tab', async () => {
+    const go = vi.spyOn(hardNavigation, 'go').mockImplementation(() => undefined);
+    const { api, user, dialog } = await openDialog({ 'POST /api/commands/bank_connection.start': () => ok(step({ status: 'redirect', redirectUrl: 'https://bank.example/consent?s=1' })) });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('https://bank.example/consent?s=1'));
+    expect(api.callsTo('POST /api/commands/bank_connection.start')[0]?.body).toEqual({ bankAccountId: 'ba-1', bankId: 'b-1', fetchedFrom: '2026-04-01' });
+  });
+
+  it('goes to the return page when the provider says waiting', async () => {
+    const { api, user, dialog } = await openDialog({
+      'POST /api/commands/bank_connection.start': () => ok(step({ status: 'waiting', retryAfterSeconds: 2 })),
+      'POST /api/commands/bank_connection.continue': () => ok(step({ status: 'waiting', retryAfterSeconds: 60 })),
+    });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    expect(await screen.findByTestId('return-waiting')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')[0]?.body).toEqual({ bankAccountId: 'ba-1' });
+  });
+
+  it('shows the reason of a failed start, with the bank\'s words below', async () => {
+    const { user, dialog } = await openDialog({
+      'POST /api/commands/bank_connection.start': () => ok(step({ failure: { reason: 'period_out_of_bounds', message: 'Max 90 days.' } })),
+    });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    expect(await within(dialog).findByText(/liefert Bewegungen nicht so weit zurück/u)).toBeInTheDocument();
+    expect(within(dialog).getByText('Max 90 days.')).toBeInTheDocument();
+  });
+
+  it('puts a command error into words', async () => {
+    const { user, dialog } = await openDialog({
+      'POST /api/commands/bank_connection.start': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_connection_exists', message: 'exists' } } }),
+    });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    expect(await within(dialog).findByText(/hat schon eine Verbindung/u)).toBeInTheDocument();
+  });
+
+  it('shows the connection when it is made at once', async () => {
+    const { user, dialog } = await openDialog({ 'POST /api/commands/bank_connection.start': () => ok(step({ status: 'connected', connection: connection() })) });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    expect(await screen.findByTestId('connected-note')).toHaveTextContent('Muster Bank ist mit dem Bankkonto verbunden');
+  });
+});
+
+describe('ending a connection', () => {
+  it('asks for the last day, explains it cannot be undone and ends the connection', async () => {
+    let ended = false;
+    const api = mockApi(
+      routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }, {
+        'POST /api/commands/bank_connection.list': () => ok({ available: true, accounts: [{ bankAccountId: 'ba-1', connection: ended ? connection({ status: 'ended', lastDay: todayIso() }) : connection({ consentUntil: '2099-01-01' }) }] }),
+        'POST /api/commands/bank_connection.end': () => {
+          ended = true;
+          return ok({ connection: connection({ status: 'ended', lastDay: todayIso() }) });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: /Verbindung zu Muster Bank beenden/u }));
+    const dialog = await screen.findByTestId('end-dialog');
+    expect(within(dialog).getByText(/lässt sich nicht rückgängig machen/u)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Letzter Tag des Abrufs/u)).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('end-confirm'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_connection.end')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_connection.end')[0]?.body).toEqual({ bankAccountId: 'ba-1', lastDay: todayIso() });
+    expect(await screen.findByTestId('connection-ended')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bank verbinden' })).toBeInTheDocument();
+  });
+});
+
+describe('the return page', () => {
+  const RETURN = '/bank/connection/return?account=ba-1';
+
+  it('waits, asks again after the time the server names, and shows the connection', async () => {
+    vi.useFakeTimers();
+    const answers = [step({ status: 'waiting', retryAfterSeconds: 3 }), step({ status: 'connected', connection: connection() })];
+    const api = mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(answers.shift()) }));
+    renderApp(RETURN);
+    await vi.waitFor(() => expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1), { timeout: 5000 });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(screen.getByTestId('return-waiting')).toHaveTextContent('Die Bank wird abgefragt');
+    expect(screen.getByTestId('bank-return').querySelector('[role="status"]')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(screen.getByTestId('connected-note')).toHaveTextContent('Muster Bank ist mit dem Bankkonto verbunden');
+    expect(screen.getByTestId('return-back')).toHaveAttribute('href', expect.stringContaining('/bank'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(2);
+  });
+
+  it('never calls twice at once', async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const api = mockApi(
+      routes({ available: true }, {
+        'POST /api/commands/bank_connection.continue': async () => {
+          await held;
+          return ok(step({ status: 'connected', connection: connection() }));
+        },
+      }),
+    );
+    // React's strict mode runs every effect twice: the second run must not start a second call.
+    render(
+      <StrictMode>
+        <App history={createMemoryHistory({ initialEntries: [RETURN] })} queryClient={createAppQueryClient()} locale="de-AT" />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+    release?.();
+    expect(await screen.findByTestId('connected-note')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+  });
+
+  it('shows a button to the bank and does not navigate by itself', async () => {
+    const go = vi.spyOn(hardNavigation, 'go').mockImplementation(() => undefined);
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ status: 'redirect', redirectUrl: 'https://bank.example/again' })) }));
+    const user = userEvent.setup();
+    renderApp(RETURN);
+    const button = await screen.findByTestId('return-to-bank');
+    expect(go).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(go).toHaveBeenCalledWith('https://bank.example/again');
+  });
+
+  it('says why it failed, with the bank\'s words, and links back', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ failure: { reason: 'canceled', message: 'Customer aborted.' } })) }));
+    renderApp(RETURN);
+    const failed = await screen.findByTestId('return-failed');
+    expect(failed).toHaveTextContent('Die Verbindung wurde abgebrochen.');
+    expect(failed).toHaveTextContent('Customer aborted.');
+    expect(screen.getByTestId('return-back')).toBeInTheDocument();
+  });
+
+  it('does not repeat the English text of MARIE\'s own reasons', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ failure: { reason: 'busy', message: 'Too many calls to the bank provider' } })) }));
+    renderApp(RETURN);
+    const failed = await screen.findByTestId('return-failed');
+    expect(failed).toHaveTextContent('Der Anbieter wird gerade zu oft angefragt');
+    expect(failed).not.toHaveTextContent('Too many calls');
+  });
+
+  it('puts a refused call into words', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_fetch_off', message: 'off' } } }) }));
+    renderApp(RETURN);
+    expect(await screen.findByText(/nicht eingerichtet/u)).toBeInTheDocument();
+  });
+
+  it('stops after three minutes', async () => {
+    vi.useFakeTimers();
+    const api = mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ status: 'waiting', retryAfterSeconds: 30 })) }));
+    renderApp(RETURN);
+    await vi.waitFor(() => expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1), { timeout: 5000 });
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(screen.getByTestId('return-timeout')).toBeInTheDocument();
+    const calls = api.callsTo('POST /api/commands/bank_connection.continue').length;
+    expect(calls).toBeGreaterThanOrEqual(5);
+    expect(calls).toBeLessThanOrEqual(7);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(calls);
+  });
+
+  it('stops asking when the page is left', async () => {
+    vi.useFakeTimers();
+    const api = mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ status: 'waiting', retryAfterSeconds: 5 })) }));
+    const view = renderApp(RETURN);
+    await vi.waitFor(() => expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1), { timeout: 5000 });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+  });
+
+  it('names a missing account', async () => {
+    mockApi(routes({ available: true }));
+    renderApp('/bank/connection/return');
+    expect(await screen.findByText('Es wurde kein Bankkonto angegeben.')).toBeInTheDocument();
+  });
+});

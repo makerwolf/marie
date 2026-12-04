@@ -6,9 +6,10 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankView, type TxFilter } from './bankModel';
+import { BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
 import { isBatchOfXml } from './batchModel';
+import { BankConnectionPanel } from './BankConnection';
 import { StatementBatchImport } from './StatementBatchImport';
 import { StatementImport, WarningList, type ImportSource } from './StatementImport';
 import { StatementList } from './StatementList';
@@ -97,6 +98,12 @@ function HeadStrip({ bankAccountId, currency }: { bankAccountId: string; currenc
       )}
     </section>
   );
+}
+
+/** The connection to the bank of one account; it reads the statements for the proposal of the first day. */
+function ConnectionSection({ account }: { account: BankAccount }) {
+  const statements = useQuery(commandQuery('bank_statement.list', { bankAccountId: account.id }, 10_000));
+  return <BankConnectionPanel account={account} statements={statements.data?.statements} />;
 }
 
 /** "Bank": statements in, transactions to work through, one transaction beside the list. */
@@ -330,6 +337,7 @@ export function BankPage({ search }: { search: BankSearch }) {
           </Alert>
         )}
         <HeadStrip bankAccountId={account.id} currency={account.currency} />
+        <ConnectionSection account={account} />
         {note === 'one' && (
           <Alert kind="info" live={false}>
             <span>{t('bankImport.oneAtATime')}</span>

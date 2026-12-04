@@ -1,0 +1,322 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useId, useState, type FormEvent } from 'react';
+import { callCommand } from '../../api/client';
+import { commandQuery, useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { hardNavigation } from '../../lib/navigation';
+import { Alert, ErrorNotice } from '../../ui/Alert';
+import { DateField } from '../../ui/DateField';
+import { Dialog } from '../../ui/Dialog';
+import { TextField } from '../../ui/Field';
+import type { BankAccount } from './bankModel';
+import { useRefreshBank } from './bankQueries';
+import { consentState, failureKey, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, type BankConnectionInfo, type BankListing, type ConnectFailure } from './connectionModel';
+import styles from './Bank.module.css';
+
+/** What went wrong in a step of connecting: MARIE's sentence, and the bank's own words below it where there are some. */
+export function FailureNotice({ failure }: { failure: ConnectFailure }) {
+  const { t } = useI18n();
+  const words = failure.message !== null && failure.message.trim() !== '' && !OWN_MESSAGE_REASONS.includes(failure.reason) ? failure.message : undefined;
+  return (
+    <Alert kind="error">
+      <span>{t(failureKey(failure.reason))}</span>
+      {words !== undefined && (
+        <small>
+          {t('bankReturn.bankSays')}: <q>{words}</q>
+        </small>
+      )}
+    </Alert>
+  );
+}
+
+/** Dialog "Bank verbinden": search, choose, from which day, then on to the bank. */
+function ConnectDialog({ account, statements, onClose }: { account: BankAccount | undefined; statements: Parameters<typeof proposeFetchFrom>[0]; onClose: () => void }) {
+  const titleId = useId();
+  return (
+    <Dialog open={account !== undefined} onClose={onClose} labelledBy={titleId} wide>
+      {account !== undefined && <ConnectForm key={account.id} account={account} statements={statements} titleId={titleId} onClose={onClose} />}
+    </Dialog>
+  );
+}
+
+function ConnectForm({ account, statements, titleId, onClose }: { account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0]; titleId: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const refresh = useRefreshBank();
+  const [term, setTerm] = useState('');
+  const [chosen, setChosen] = useState<BankListing | undefined>(undefined);
+  const [fromText, setFromText] = useState(() => isoToInput(proposeFetchFrom(statements, todayIso())));
+  const [showMissing, setShowMissing] = useState(false);
+  const [failure, setFailure] = useState<ConnectFailure | undefined>(undefined);
+  const [done, setDone] = useState<BankConnectionInfo | undefined>(undefined);
+  const from = parseDateText(fromText);
+  const legend = useId();
+
+  const search = useMutation({
+    mutationFn: (text: string) => callCommand('bank_connection.search_banks', { term: text }),
+    onSuccess: () => setChosen(undefined),
+  });
+  const start = useMutation({
+    mutationFn: (input: { bank: BankListing; fetchedFrom: string }) => callCommand('bank_connection.start', { bankAccountId: account.id, bankId: input.bank.id, fetchedFrom: input.fetchedFrom }),
+    onSuccess: async (step) => {
+      if (step.status === 'redirect' && step.redirectUrl !== null) {
+        hardNavigation.go(step.redirectUrl);
+        return;
+      }
+      if (step.status === 'waiting') {
+        await navigate({ to: '/bank/connection/return', search: { account: account.id } });
+        return;
+      }
+      if (step.status === 'connected' && step.connection !== null) {
+        setDone(step.connection);
+        await refresh();
+        return;
+      }
+      setFailure(step.failure ?? { reason: 'provider_error', message: null });
+    },
+  });
+
+  const trimmed = term.trim();
+  const runSearch = (event: FormEvent): void => {
+    event.preventDefault();
+    if (trimmed.length < MIN_SEARCH_CHARACTERS || search.isPending) return;
+    search.mutate(trimmed);
+  };
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setShowMissing(true);
+    setFailure(undefined);
+    if (chosen === undefined || !from.ok || start.isPending) return;
+    start.mutate({ bank: chosen, fetchedFrom: from.iso });
+  };
+
+  if (done !== undefined) {
+    return (
+      <div className="stack" data-testid="connect-done">
+        <h2 id={titleId}>{t('bankReturn.connected.title')}</h2>
+        <ConnectedNote connection={done} />
+        <div className="cluster">
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            {t('common.close')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const banks = search.data?.banks ?? [];
+  return (
+    <div className="stack" data-testid="connect-dialog">
+      <h2 id={titleId}>{t('bankConn.connect.title', { name: account.name })}</h2>
+      <p>{t('bankConn.privacy')}</p>
+      <form className="stack" onSubmit={runSearch} noValidate>
+        <TextField
+          label={t('bankConn.search')}
+          hint={t('bankConn.search.hint')}
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          data-testid="bank-search-term"
+        />
+        <div className="cluster">
+          <button type="submit" className="btn" disabled={trimmed.length < MIN_SEARCH_CHARACTERS || search.isPending} data-testid="bank-search-submit">
+            {t('bankConn.search.button')}
+          </button>
+        </div>
+      </form>
+      <div role="status" aria-live="polite" className="stack-sm">
+        {search.isPending && <p className="muted">{t('bankConn.search.searching')}</p>}
+        {search.data !== undefined && search.data.failure === null && <p className={banks.length === 0 ? undefined : 'muted'}>{banks.length === 0 ? t('bankConn.search.none') : t('bankConn.search.count', { count: banks.length })}</p>}
+      </div>
+      {search.error !== null && <ErrorNotice error={search.error} />}
+      {search.data?.failure != null && <FailureNotice failure={search.data.failure} />}
+      {banks.length > 0 && (
+        <fieldset className="stack-sm">
+          <legend id={legend}>{t('bankConn.results')}</legend>
+          <ul className={styles['bankResults']} aria-labelledby={legend} data-testid="bank-results">
+            {banks.map((bank) => {
+              const noteId = `${legend}-${bank.id}-note`;
+              return (
+                <li key={bank.id} className={styles['bankResult']}>
+                  <label className="check">
+                    <input
+                      type="radio"
+                      name="bank"
+                      checked={chosen?.id === bank.id}
+                      disabled={!bank.redirect}
+                      onChange={() => setChosen(bank)}
+                      {...(!bank.redirect && { 'aria-describedby': noteId })}
+                    />
+                    <span>
+                      <strong>{bank.name}</strong>
+                      {bank.country !== null && <span className="muted"> · {bank.country}</span>}
+                      {bank.beta && <span className={styles['betaMark']}>{t('bankConn.beta')}</span>}
+                    </span>
+                  </label>
+                  {!bank.redirect && (
+                    <span id={noteId} className={styles['bankResultNote']}>
+                      {t('bankConn.noRedirect')}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
+      )}
+      <form className="stack" onSubmit={submit} noValidate data-testid="connect-form">
+        {chosen !== undefined && <p data-testid="bank-chosen">{t('bankConn.picked', { name: chosen.name })}</p>}
+        <DateField label={t('bankConn.fetchFrom')} text={fromText} onTextChange={setFromText} hint={t('bankConn.fetchFrom.hint')} required error={showMissing && !from.ok && from.code === 'empty' ? t('form.required') : undefined} />
+        {showMissing && chosen === undefined && (
+          <p className="field-error" role="alert">
+            {t('bankConn.pickFirst')}
+          </p>
+        )}
+        {start.error !== null && <ErrorNotice error={start.error} />}
+        {failure !== undefined && <FailureNotice failure={failure} />}
+        <div className="cluster">
+          <button type="submit" className="btn btn-primary" disabled={start.isPending} data-testid="connect-confirm">
+            {start.isPending ? t('bankConn.starting') : t('bankConn.confirm')}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** "ABC Bank is connected, the fetch starts on …". */
+export function ConnectedNote({ connection }: { connection: BankConnectionInfo }) {
+  const { t, date } = useI18n();
+  return <p data-testid="connected-note">{t('bankReturn.connected.body', { bank: connection.bankName, date: date(connection.fetchedFrom) })}</p>;
+}
+
+/** Dialog "Verbindung beenden": the last day, and that it cannot be undone. */
+function EndDialog({ account, connection, onClose }: { account: BankAccount | undefined; connection: BankConnectionInfo | undefined; onClose: () => void }) {
+  const titleId = useId();
+  return (
+    <Dialog open={account !== undefined && connection !== undefined} onClose={onClose} labelledBy={titleId}>
+      {account !== undefined && connection !== undefined && <EndForm key={connection.id} account={account} connection={connection} titleId={titleId} onClose={onClose} />}
+    </Dialog>
+  );
+}
+
+function EndForm({ account, connection, titleId, onClose }: { account: BankAccount; connection: BankConnectionInfo; titleId: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const refresh = useRefreshBank();
+  const [dayText, setDayText] = useState(() => isoToInput(todayIso()));
+  const [showMissing, setShowMissing] = useState(false);
+  const day = parseDateText(dayText);
+  const end = useMutation({
+    mutationFn: (lastDay: string) => callCommand('bank_connection.end', { bankAccountId: account.id, lastDay }),
+    onSuccess: async () => {
+      await refresh();
+      onClose();
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setShowMissing(true);
+    if (!day.ok || end.isPending) return;
+    end.mutate(day.iso);
+  };
+  return (
+    <form className="stack" onSubmit={submit} noValidate data-testid="end-dialog">
+      <h2 id={titleId}>{t('bankConn.end.title', { bank: connection.bankName })}</h2>
+      <p>{t('bankConn.end.body')}</p>
+      {end.error !== null && <ErrorNotice error={end.error} />}
+      <DateField label={t('bankConn.end.lastDay')} text={dayText} onTextChange={setDayText} hint={t('bankConn.end.lastDay.hint')} required error={showMissing && !day.ok && day.code === 'empty' ? t('form.required') : undefined} />
+      <div className="cluster">
+        <button type="submit" className="btn btn-danger" disabled={end.isPending} data-testid="end-confirm">
+          {t('bankConn.end.confirm')}
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The connection of one bank account to its bank, on the bank page. It shows nothing where the installation has no fetch
+ * set up and the account never had a connection, so the page stays as it was.
+ */
+export function BankConnectionPanel({ account, statements }: { account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
+  const { t, date } = useI18n();
+  const canWrite = useCan('bank:write');
+  const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
+  const [connecting, setConnecting] = useState<BankAccount | undefined>(undefined);
+  const [ending, setEnding] = useState<BankAccount | undefined>(undefined);
+  const headingId = useId();
+  // The connection is a side feature: a failed read leaves the page as it was.
+  if (list.data === undefined) return null;
+  const connection = list.data.accounts.find((entry) => entry.bankAccountId === account.id)?.connection ?? null;
+  const available = list.data.available;
+  if (!available && connection === null) return null;
+
+  const open = connection !== null && connection.status !== 'ended';
+  const consent = connection !== null && connection.status === 'active' ? consentState(connection, todayIso()) : ({ kind: 'ok' } as const);
+  const canConnect = available && canWrite && !open;
+
+  return (
+    <section className="card stack" aria-labelledby={headingId} data-testid="bank-connection">
+      <h2 id={headingId} className="h3">
+        {t('bankConn.title')}
+      </h2>
+      {connection === null && <p>{t('bankConn.none')}</p>}
+      {connection !== null && connection.status === 'ended' && <p className="muted" data-testid="connection-ended">{t('bankConn.ended', { date: connection.lastDay === null ? '' : date(connection.lastDay) })}</p>}
+      {open && (
+        <dl className={styles['facts']} data-testid="connection-facts">
+          <dt>{t('bankConn.bank')}</dt>
+          <dd>{connection.bankName}</dd>
+          <dt>{t('bankConn.from')}</dt>
+          <dd>{date(connection.fetchedFrom)}</dd>
+          <dt>{t('bankConn.until')}</dt>
+          <dd>{date(connection.consentUntil)}</dd>
+        </dl>
+      )}
+      {connection !== null && connection.status === 'needs_person' && (
+        <Alert kind="warn" title={t('bankConn.needsPerson.title')}>
+          <span>{t('bankConn.needsPerson.body')}</span>
+        </Alert>
+      )}
+      {consent.kind === 'soon' && (
+        <Alert kind="warn" live={false}>
+          <span data-testid="consent-soon">{t('bankConn.consent.soon', { days: consent.days })}</span>
+        </Alert>
+      )}
+      {consent.kind === 'over' && (
+        <Alert kind="warn" live={false}>
+          <span data-testid="consent-over">{t('bankConn.consent.over')}</span>
+        </Alert>
+      )}
+      {!open && available && account.iban === null && (
+        <p data-testid="connection-no-iban">
+          {t('bankConn.noIban')} <Link to="/settings/bank-accounts">{t('bankAccounts.open')}</Link>
+        </p>
+      )}
+      {(open && canWrite) || (canConnect && account.iban !== null) ? (
+        <div className="cluster">
+          {open && canWrite && connection !== null && (
+            <button type="button" className="btn" onClick={() => setEnding(account)} aria-label={t('bankConn.endLabel', { bank: connection.bankName })} data-testid="connection-end">
+              {t('bankConn.end')}
+            </button>
+          )}
+          {canConnect && account.iban !== null && (
+            <button type="button" className="btn btn-primary" onClick={() => setConnecting(account)} data-testid="connection-connect">
+              {t('bankConn.connect')}
+            </button>
+          )}
+        </div>
+      ) : null}
+      <ConnectDialog account={connecting} statements={statements} onClose={() => setConnecting(undefined)} />
+      <EndDialog account={ending} connection={connection ?? undefined} onClose={() => setEnding(undefined)} />
+    </section>
+  );
+}
