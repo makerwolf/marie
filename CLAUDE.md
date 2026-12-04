@@ -319,6 +319,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   in `compose.yaml` was tried on Docker Desktop only; the suggestion of
   `euB2bService` for a small business with an EU business customer has
   the law as its source and no tax advisor's review.
+- Functional findings of the code review (merged 2026-12-04): the server
+  refuses to email a `settled` advance invoice while the page offers the
+  button (the owner decides which side changes); two identical rows in
+  two statements of one camt file count as one transaction, also when
+  they carry no bank reference; a stored bank statement in UTF-16 is
+  served as an opaque download; the import run labels its entries with
+  the organization's base currency and does not refuse a plan built for
+  another one; a received e-invoice whose net plus tax misses the gross
+  by one cent gets `gross_differs` (BR-CO-15 was not read at the source).
 
 ## Waiting for the owner
 
