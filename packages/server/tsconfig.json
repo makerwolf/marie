@@ -33,6 +33,9 @@
       "path": "../files"
     },
     {
+      "path": "../isolate"
+    },
+    {
       "path": "../storage-disk"
     },
     {

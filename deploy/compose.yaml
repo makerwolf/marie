@@ -73,6 +73,9 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The backstop of the PDF isolation (docs/DEPLOYMENT.md): the server polls the memory of its PDF child processes and kills one above
+    # MARIE_PDF_MEMORY_MB; this limit is for what that misses. The child marks itself as the first victim of the kernel's out-of-memory killer.
+    mem_limit: ${MARIE_MEMORY_LIMIT:-2g}
     environment:
       MARIE_DATABASE_URL: postgres://marie_app:${MARIE_DB_APP_PASSWORD}@postgres:5432/marie
       MARIE_SECRET_KEY: ${MARIE_SECRET_KEY:?run deploy/setup.sh first}
@@ -83,6 +86,7 @@ services:
       MARIE_SESSION_IDLE_MINUTES: ${MARIE_SESSION_IDLE_MINUTES:-}
       MARIE_SESSION_MAX_DAYS: ${MARIE_SESSION_MAX_DAYS:-}
       MARIE_TOTP_ISSUER: ${MARIE_TOTP_ISSUER:-}
+      MARIE_PDF_MEMORY_MB: ${MARIE_PDF_MEMORY_MB:-}
       MARIE_EXTRACTION: ${MARIE_EXTRACTION:-}
       MARIE_OLLAMA_MODEL: ${MARIE_OLLAMA_MODEL:-}
       MARIE_OLLAMA_URL: ${MARIE_OLLAMA_URL:-}

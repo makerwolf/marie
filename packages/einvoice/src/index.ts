@@ -6,3 +6,4 @@ export * from './printable.js';
 export * from './table-pdf.js';
 export * from './table-pdf.js';
 export * from './read.js';
+export { readPdfAttachments, type PdfAttachment } from './read-pdf.js';

@@ -1,9 +1,14 @@
 /**
  * The embedded files of a PDF (ZUGFeRD, Factur-X, XRechnung hybrids), read
  * with pdfjs-dist (legacy build, no canvas needed for attachments).
+ *
+ * A PDF is hostile input: an embedded stream can inflate a thousandfold, and
+ * `getAttachmentContent` inflates it before this code sees a byte. The server
+ * therefore calls this function in a single-use child process with a memory
+ * limit (`@marie/isolate`, docs/spikes/0039). The limits below apply to what
+ * comes out; they do not bound the memory used on the way.
  */
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { verifyPdfEmbeddedFiles } from './pdf-streams.js';
 
 export interface PdfAttachment {
   readonly name: string;
@@ -41,8 +46,7 @@ export async function readPdfAttachments(bytes: Uint8Array): Promise<PdfAttachme
   });
   try {
     const document = await task.promise;
-    // Attachments come as a map of id to metadata; the bytes are fetched one by one, and only for XML files
-    // whose compressed stream passed bounded pre-inflation verification.
+    // Attachments come as a map of id to metadata (this does not inflate anything); the bytes are fetched one by one, only for XML files.
     const listed = await document.getAttachments();
     const candidates = orderNames(
       [...(listed ?? new Map()).entries()].map(([id, meta]) => ({
@@ -51,13 +55,9 @@ export async function readPdfAttachments(bytes: Uint8Array): Promise<PdfAttachme
       })),
     );
     if (candidates.length === 0) return [];
-    const verified = verifyPdfEmbeddedFiles(bytes, { maxAttachmentBytes: MAX_ATTACHMENT_BYTES });
     const found: PdfAttachment[] = [];
     let totalBytes = 0;
     for (const { id, name } of candidates.slice(0, MAX_XML_ATTACHMENTS)) {
-      const check = verified.get(name) ?? verified.get(id);
-      if (check === undefined || !check.ok || check.byteLength === undefined) continue;
-      if (totalBytes + check.byteLength > MAX_TOTAL_ATTACHMENT_BYTES) break;
       const content = await document.getAttachmentContent(id);
       if (!(content instanceof Uint8Array)) continue;
       if (content.byteLength > MAX_ATTACHMENT_BYTES) continue;
