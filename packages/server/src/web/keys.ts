@@ -1,8 +1,9 @@
 /**
- * Secrets at rest, handled at start-up: the signing keys of the authorization server (generated once, stored sealed,
- * rotated on a schedule) and the TOTP secrets (sealed in place if they are still plain text, re-sealed after a key change).
- * Every step opens what it finds with the configured key first, so a wrong or missing key stops the server here, before
- * it serves anything.
+ * Secrets at rest. At start-up the server handles the signing keys of the authorization server (generated once, stored
+ * sealed, rotated on a schedule); it opens them with the configured key first, so a wrong or missing key stops it here,
+ * before it serves anything. The TOTP secrets and mail passwords of all users and organizations are sealed (if they are
+ * still plain text) and re-sealed after a key change by the operator command `pnpm secrets:reseal` (`reseal` in
+ * admin-main.ts) over the owner role: the long-lived application role cannot read them in bulk (migration 0047).
  */
 import { PgAuthStore, PgSigningKeyStore, listMailSettingsSecrets, resealMailSettingsPassword } from '@marie/db';
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
@@ -75,9 +76,9 @@ export interface SealReport {
 }
 
 /**
- * Seals TOTP secrets that are still plain text (20 bytes: what the first version of the sign-in stored) and re-seals
+ * Needs an owner connection (`PgAuthStore` over the owner pool). Seals TOTP secrets that are still plain text (20 bytes: what the first version of the sign-in stored) and re-seals
  * those of an older key, in place. Idempotent; a value is replaced only while it still is what was read (compare and set),
- * so two servers starting together cannot clash. A value sealed with a key that is not configured stops the start.
+ * so two runs at once cannot clash. A value sealed with a key that is not configured throws `SecretBoxError`.
  */
 export async function sealTotpSecrets(store: PgAuthStore, box: SecretBox): Promise<SealReport> {
   let sealed = 0;
@@ -103,7 +104,7 @@ export async function sealTotpSecrets(store: PgAuthStore, box: SecretBox): Promi
 }
 
 /**
- * Verifies every stored `mail_settings.password_sealed` against the configured key(s) and re-seals any value
+ * Needs an owner connection. Verifies every stored `mail_settings.password_sealed` against the configured key(s) and re-seals any value
  * sealed with an older key under the current key. Throws `SecretBoxError` if a value does not open.
  */
 export async function resealMailSettings(db: Db, box: SecretBox): Promise<{ readonly resealed: number }> {

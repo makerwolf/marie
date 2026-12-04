@@ -14,6 +14,7 @@ tested and what was not is listed in
 |---|---|
 | `postgres` | PostgreSQL 18 |
 | `migrate` | applies new migrations at every start, then ends |
+| `reseal` | at every start after `migrate`: checks the stored authenticator secrets and mail passwords against the secret keys and seals or re-seals them, then ends; `marie` starts only after it succeeded |
 | `marie` | web app, API, MCP endpoint; port 3950 on this host only (inside: 3940) |
 | `caddy` | HTTPS, only when set up with `--domain` |
 
@@ -21,7 +22,9 @@ The data lives in two Docker volumes, `marie-app_db` and `marie-app_files`. A
 third one, `marie-app_import`, holds the exports of another system for the
 import (see "The import folder"); it is not data of MARIE.
 The server connects as the application role only; the owner role of the
-database is known to `migrate` and to the password reset.
+database is known to `migrate`, to `reseal` (both end before `marie` starts) and
+to the password reset. The application role cannot read the sealed secrets of
+all users in bulk (migration 0047).
 
 An installation is separate from the development setup
 (`docker-compose.dev.yml`, port 54329, `pnpm server` on 3940). Both can run
@@ -41,6 +44,18 @@ after a restore. `MARIE_BACKUP_KEY` is only used by `deploy/marie backup` /
 `MARIE_BACKUP_KEY`, place the previous key in `MARIE_BACKUP_KEY_PREVIOUS` until
 old backups age out. `deploy/marie backup --unencrypted` writes a plain `.tar`
 for local debugging when explicitly requested.
+
+**Changing `MARIE_SECRET_KEY`.** Put the new key into `MARIE_SECRET_KEY` and the
+old one into `MARIE_SECRET_KEY_PREVIOUS` (several old keys: comma-separated),
+then run `deploy/marie up` (an update does the same). The `reseal` service
+opens every stored authenticator secret and mail password with these keys and
+seals them again with the new one; the server does the same for its signing keys
+at start. If a value does not open with any configured key, `reseal` ends with
+an error (counts only, no values), `marie` does not start, and the log of
+`reseal` (`deploy/marie logs reseal`) says so. Remove
+`MARIE_SECRET_KEY_PREVIOUS` after one successful start. In a development setup
+run `pnpm secrets:reseal` after changing the key (needs
+`MARIE_DATABASE_OWNER_URL`, the owner role, as `pnpm db:migrate` does).
 
 ## macOS (Apple silicon)
 

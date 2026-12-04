@@ -5,6 +5,7 @@ import { createOrganization } from './bootstrap.js';
 import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
+const BULK_SECRET_FUNCTIONS = ['auth_totp_secrets', 'auth_totp_reseal'];
 const CREDENTIAL_TABLES = ['user_credential', 'recovery_code', 'user_session', 'pending_sign_in', 'sign_in_throttle', 'setup_token'];
 const T0 = new Date('2026-03-01T10:00:00Z');
 const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
@@ -61,8 +62,29 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
         expect(fn.proconfig, fn.proname).toEqual(['search_path=pg_catalog, pg_temp']);
         // no grant to PUBLIC (an empty grantee), one to the application role
         expect(fn.acl?.some((entry) => entry.startsWith('=')), fn.proname).toBe(false);
-        expect(fn.acl?.some((entry) => entry.startsWith('marie_app=X')), fn.proname).toBe(true);
+        // the two start-up functions work across all users (migration 0047): the owner only
+        if (BULK_SECRET_FUNCTIONS.includes(fn.proname)) expect(fn.acl?.some((entry) => entry.startsWith('marie_app=')), fn.proname).toBe(false);
+        else expect(fn.acl?.some((entry) => entry.startsWith('marie_app=X')), fn.proname).toBe(true);
       }
+    });
+
+    it('refuses the application role on the four functions that work across all organizations, and the owner can run them (migration 0047)', async () => {
+      const calls = [
+        `SELECT * FROM auth_totp_secrets()`,
+        `SELECT auth_totp_reseal('${alice.ownerUserId}'::uuid, NULL, NULL, NULL, NULL)`,
+        `SELECT * FROM mail_settings_secrets()`,
+        `SELECT mail_settings_reseal('${alice.organizationId}'::uuid, '\\x00'::bytea, '\\x01'::bytea)`,
+      ];
+      for (const statement of calls) {
+        await expect(t.app.query(statement), statement).rejects.toThrow(/permission denied for function/);
+        await t.ownerPool().query(statement);
+      }
+      const acl = await t.admin.query<{ proname: string; acl: string[] | null }>(
+        `SELECT proname, proacl::text[] AS acl FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = ANY($1)`,
+        [['auth_totp_secrets', 'auth_totp_reseal', 'mail_settings_secrets', 'mail_settings_reseal']],
+      );
+      expect(acl.rows).toHaveLength(4);
+      for (const row of acl.rows) expect(row.acl?.every((entry) => entry.startsWith('marie_owner=')), row.proname).toBe(true);
     });
   });
 
