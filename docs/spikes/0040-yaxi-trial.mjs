@@ -241,6 +241,7 @@ try {
     for (const f of fields) say(`     ${f}: ${pct(tx.filter((x) => x[f] != null && !(Array.isArray(x[f]) && !x[f].length)).length, n)}`);
     const count = (list) => Object.entries(list.reduce((m, v) => ({ ...m, [v]: (m[v] ?? 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(", ");
     say(`   status: ${count(tx.map((x) => String(x.status)))}`);
+    say(`   entries booked today: ${tx.filter((x) => x.bookingDate === new Date().toLocaleDateString("sv")).length}; value date after booking date: ${tx.filter((x) => x.valueDate && x.bookingDate && x.valueDate > x.bookingDate).length}`);
     say(`   currencies: ${count(tx.map((x) => String(x.amount?.currency)))}; amounts that are not a decimal with two places: ${tx.filter((x) => Number.isNaN(minor(x.amount?.amount))).length}`);
     say(`   money in ${tx.filter((x) => minor(x.amount?.amount) > 0).length}, money out ${tx.filter((x) => minor(x.amount?.amount) < 0).length}, zero ${tx.filter((x) => minor(x.amount?.amount) === 0).length}`);
     const refs = tx.map((x) => x.entryReference).filter((v) => v != null);
@@ -308,6 +309,17 @@ try {
       const withE2e = pairs.filter(({ e }) => e.endToEndId);
       say(`     end-to-end id equal, where the file has one: ${pct(withE2e.filter(({ e, x }) => e.endToEndId === x.endToEndId).length, withE2e.length)}`);
       say(`     the file's bank reference appears somewhere in the fetched entry: ${pct(pairs.filter(({ e, x }) => e.bankReference && strings(x).some((s) => s.includes(e.bankReference))).length, p)} (file has one: ${pairs.filter(({ e }) => e.bankReference).length})`);
+      // which fetched field holds the file's bank reference, and is it the whole value or a part of it
+      const where = {};
+      const walk = (o, path, ref) => {
+        if (o == null) return;
+        if (typeof o === "object") { for (const [k, v] of Object.entries(o)) walk(v, Array.isArray(o) ? `${path}[]` : path ? `${path}.${k}` : k, ref); return; }
+        const v = String(o);
+        if (v === ref) (where[path] ??= { equal: 0, part: 0 }).equal++;
+        else if (v.includes(ref)) (where[path] ??= { equal: 0, part: 0 }).part++;
+      };
+      for (const { e, x } of pairs) if (e.bankReference) walk(x, "", e.bankReference);
+      for (const [path, c] of Object.entries(where)) say(`       in ${path}: equal ${c.equal}, as a part ${c.part}`);
       say(`     batches in the file among the pairs: ${pairs.filter(({ e }) => e.details.length > 1).length}`);
     }
   }
