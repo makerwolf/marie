@@ -3,6 +3,7 @@ import {
   applyDecisions,
   buildReport,
   companyProposal,
+  COMPANY_FETCH_TIMEOUT_MS,
   fetchCompanyRecord,
   FetchExportError,
   taxProfileGapMessage,
@@ -14,6 +15,7 @@ import {
 } from '@marie/import-sevdesk';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
 import { z } from 'zod';
+import { ExternalCallError, externalCalls } from './external-calls.js';
 import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
@@ -386,12 +388,17 @@ export function registerImportDraftExecutionCommands(
       },
       handler: async (input, context) => {
         if (context.actor.type !== 'user') throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
-        // One request inside the transaction of this command (there is no pattern here to leave it): the timeout bounds how long the connection is held.
+        // One request inside the transaction of this command, so it holds a database connection. It runs through the gate of `external-calls.ts`: at most
+        // three such calls at once in the process (a fourth fails at once with import_fetch_busy), and the gate ends the call a little after the request's own timeout.
+        const timeoutMs = companyFetch.timeoutMs ?? COMPANY_FETCH_TIMEOUT_MS;
         let record: unknown;
         try {
-          record = await fetchCompanyRecord({ token: input.token, fetch: companyFetch.fetch ?? globalThis.fetch, ...(companyFetch.timeoutMs !== undefined && { timeoutMs: companyFetch.timeoutMs }) });
+          record = await (companyFetch.gate ?? externalCalls).run(timeoutMs + (companyFetch.deadlineMarginMs ?? 2000), (signal) =>
+            fetchCompanyRecord({ token: input.token, fetch: companyFetch.fetch ?? globalThis.fetch, timeoutMs, signal }),
+          );
         } catch (error) {
           if (error instanceof FetchExportError) throw new ImportDraftError(error.code, error.message);
+          if (error instanceof ExternalCallError && error.code === 'busy') throw new ImportDraftError('import_fetch_busy', 'Other requests to outside servers are running. Try again in a moment.');
           throw new ImportDraftError('import_fetch_network', 'The old system could not be reached.');
         }
         return companyProposal(record);

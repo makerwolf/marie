@@ -8,6 +8,7 @@ import {
 } from '@marie/import-sevdesk';
 import { IMPORT_DRAFT_STORE, type ImportDraft, type StoredImportDecision } from '@marie/ledger';
 import { z } from 'zod';
+import type { ExternalCallGate } from './external-calls.js';
 import { ImportDraftError, type DraftPlan, type ImportDraftService, type MappingStatus } from './import-draft-service.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -130,6 +131,10 @@ export function undecidedOf(plan: { readonly exceptions: readonly PlanException[
 export interface CompanyFetchOptions {
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
+  /** How long after the request's own timeout the gate ends the call (default 2 s). */
+  readonly deadlineMarginMs?: number;
+  /** A gate of its own instead of the one of the process. */
+  readonly gate?: ExternalCallGate;
 }
 
 const companyFieldSchemas = {

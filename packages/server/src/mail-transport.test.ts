@@ -4,11 +4,12 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MailMessage } from '@marie/invoicing';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ExternalCallGate } from './external-calls.js';
 import { createMail, SecretBoxMailSealer, SmtpMailSender, isBlockedSmtpIp } from './mail.js';
 import { SecretBox } from './web/secret-box.js';
 
@@ -226,5 +227,66 @@ describe('the SMTP transport', () => {
     const allowed = createMail(secrets, { timeoutMs: 5000, allowPrivateAddresses: true });
     await allowed.sender.send(message(stub.port));
     expect(stub.received).toHaveLength(1);
+  });
+
+  describe('the overall deadline and the cap', () => {
+    /** A server that takes the connection and then says nothing (`trickle`: one byte of a greeting every 30 ms, never a full line). */
+    async function slowServer(trickle: boolean): Promise<{ server: Server; port: number; sockets: Socket[] }> {
+      const sockets: Socket[] = [];
+      const server = createServer((socket) => {
+        sockets.push(socket);
+        socket.on('error', () => undefined);
+        if (trickle) {
+          const timer = setInterval(() => socket.write('2'), 30);
+          socket.on('close', () => clearInterval(timer));
+        }
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      return { server, port: (server.address() as { port: number }).port, sockets };
+    }
+    const closed = (socket: Socket): Promise<void> => (socket.destroyed ? Promise.resolve() : new Promise<void>((resolve) => socket.once('close', () => resolve())));
+    const stop = async (slow: Awaited<ReturnType<typeof slowServer>>): Promise<void> => {
+      slow.sockets.forEach((socket) => socket.destroy());
+      await new Promise<void>((resolve) => slow.server.close(() => resolve()));
+    };
+
+    it.each([false, true])('cuts a server that stays silent or trickles (trickle: %s) at the deadline and closes the socket', async (trickle) => {
+      const slow = await slowServer(trickle);
+      try {
+        // the per-phase timeouts are long, so only the overall deadline can end it
+        const sender = new SmtpMailSender(secrets, { timeoutMs: 30_000, deadlineMs: 300, allowPrivateAddresses: true, gate: new ExternalCallGate(3) });
+        const started = Date.now();
+        const err = await sender.send(message(slow.port)).catch((error: unknown) => error);
+        expect((err as Error).message).toMatch(/took too long/u);
+        expect(Date.now() - started).toBeLessThan(3000);
+        await Promise.race([Promise.all(slow.sockets.map(closed)), new Promise((resolve) => setTimeout(resolve, 2000))]);
+        expect(slow.sockets).toHaveLength(1);
+        expect(slow.sockets.every((socket) => socket.destroyed)).toBe(true); // the server side saw the connection end
+      } finally {
+        await stop(slow);
+      }
+    });
+
+    it('refuses a fourth send at once while three are running, and frees the slots at the deadline', async () => {
+      const slow = await slowServer(false);
+      try {
+        const gate = new ExternalCallGate(3);
+        const sender = new SmtpMailSender(secrets, { timeoutMs: 30_000, deadlineMs: 800, allowPrivateAddresses: true, gate });
+        const running = [1, 2, 3].map(() => sender.send(message(slow.port)).catch((error: unknown) => error));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(gate.active).toBe(3);
+        const started = Date.now();
+        const fourth = await sender.send(message(slow.port)).catch((error: unknown) => error);
+        expect((fourth as Error).message).toMatch(/Other e-mails are being sent/u);
+        expect(Date.now() - started).toBeLessThan(200);
+        const results = await Promise.all(running);
+        results.forEach((result) => expect((result as Error).message).toMatch(/took too long/u));
+        expect(gate.active).toBe(0);
+        stub = await smtpStub();
+        expect(await sender.send(message(stub.port))).toEqual({ messageId: '<abc-123@muster.example>' });
+      } finally {
+        await stop(slow);
+      }
+    });
   });
 });

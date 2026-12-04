@@ -1,6 +1,9 @@
 /**
  * The real mail transport: SMTP through nodemailer, built per message from the organization's settings (the password is
- * opened with the secret box just for that message). Certificates are verified, every step times out after about 20 seconds.
+ * opened with the secret box just for that message). Certificates are verified, every step times out after about 20 seconds, and the
+ * whole send ends after 45 seconds at the latest (the connection to the mail server is closed then). A send runs through the gate of
+ * `external-calls.ts`: at most three at once in the process, a fourth fails at once, because the command that sends holds a database
+ * connection while it waits for the mail server.
  *
  * For tests and e2e runs: with a capture directory every message is written there as an `.eml` file and nothing connects
  * anywhere (`MARIE_MAIL_CAPTURE_DIR`).
@@ -8,14 +11,18 @@
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { isIP, isIPv4, isIPv6 } from 'node:net';
+import { connect as netConnect, isIP, isIPv4, isIPv6, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { connect as tlsConnect } from 'node:tls';
 import type { MailCommandOptions, MailMessage, MailPasswordSealer, MailSender } from '@marie/invoicing';
 import nodemailer from 'nodemailer';
+import { ExternalCallError, externalCalls, type ExternalCallGate } from './external-calls.js';
 import { mailSettingsAad } from './web/keys.js';
 import type { SecretBox } from './web/secret-box.js';
 
 const TIMEOUT_MS = 20_000;
+/** The whole send (connect, greeting, login, data, answer) ends after this long, however slowly the server answers byte by byte. */
+export const SEND_DEADLINE_MS = 45_000;
 
 export class SecretBoxMailSealer implements MailPasswordSealer {
   readonly #secrets: SecretBox;
@@ -34,6 +41,10 @@ export interface SmtpMailSenderOptions {
   readonly captureDirectory?: string | undefined;
   /** For tests: a different timeout in milliseconds. */
   readonly timeoutMs?: number | undefined;
+  /** For tests: a different overall deadline of one send in milliseconds (default 45 s). */
+  readonly deadlineMs?: number | undefined;
+  /** For tests: a gate of its own instead of the one of the process. */
+  readonly gate?: ExternalCallGate | undefined;
   /** Allow loopback, private (RFC 1918 / ULA), link-local, and CGNAT (100.64.0.0/10) SMTP targets (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1). Off by default to block SSRF. */
   readonly allowPrivateAddresses?: boolean | undefined;
   /** For tests: custom DNS lookup returning resolved addresses. */
@@ -149,10 +160,51 @@ function sanitizeSmtpError(error: unknown): Error {
   return new Error('The mail server request failed.');
 }
 
+/** Opens the connection to the mail server (with TLS right away when `implicitTls`) and closes it when `signal` aborts. */
+function openSocket(target: { readonly host: string; readonly port: number; readonly implicitTls: boolean; readonly servername: string | undefined; readonly timeoutMs: number }, signal: AbortSignal): Promise<Socket> {
+  return new Promise<Socket>((resolve, reject) => {
+    const socket: Socket = target.implicitTls
+      ? tlsConnect({ host: target.host, port: target.port, rejectUnauthorized: true, ...(target.servername !== undefined && { servername: target.servername }) })
+      : netConnect({ host: target.host, port: target.port });
+    const timer = setTimeout(() => fail(Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' })), target.timeoutMs);
+    const onAbort = (): void => fail(new Error('aborted'));
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      socket.off(target.implicitTls ? 'secureConnect' : 'connect', onConnect);
+      socket.off('error', fail);
+    };
+    const fail = (error: Error): void => {
+      cleanup();
+      signal.removeEventListener('abort', onAbort);
+      socket.destroy();
+      reject(error);
+    };
+    const onConnect = (): void => {
+      cleanup();
+      socket.setKeepAlive(true);
+      resolve(socket);
+    };
+    socket.once(target.implicitTls ? 'secureConnect' : 'connect', onConnect);
+    socket.once('error', fail);
+    // after this, nodemailer owns the socket; the deadline still closes it
+    signal.addEventListener('abort', onAbort, { once: true });
+    socket.once('close', () => signal.removeEventListener('abort', onAbort));
+    if (signal.aborted) onAbort();
+  }).then((socket) => {
+    const close = (): void => void socket.destroy();
+    signal.addEventListener('abort', close, { once: true });
+    socket.once('close', () => signal.removeEventListener('abort', close));
+    if (signal.aborted) close();
+    return socket;
+  });
+}
+
 export class SmtpMailSender implements MailSender {
   readonly #secrets: SecretBox;
   readonly #captureDirectory: string | undefined;
   readonly #timeoutMs: number;
+  readonly #deadlineMs: number;
+  readonly #gate: ExternalCallGate;
   readonly #allowPrivateAddresses: boolean;
   readonly #lookup: (hostname: string) => Promise<readonly { readonly address: string; readonly family: number }[]>;
 
@@ -160,6 +212,8 @@ export class SmtpMailSender implements MailSender {
     this.#secrets = secrets;
     this.#captureDirectory = options.captureDirectory;
     this.#timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+    this.#deadlineMs = options.deadlineMs ?? SEND_DEADLINE_MS;
+    this.#gate = options.gate ?? externalCalls;
     this.#allowPrivateAddresses = options.allowPrivateAddresses === true;
     this.#lookup = options.lookup ?? ((hostname) => dnsLookup(hostname, { all: true }));
   }
@@ -184,6 +238,17 @@ export class SmtpMailSender implements MailSender {
       await writeFile(join(this.#captureDirectory, `${new Date().toISOString().replaceAll(':', '-')}-${randomUUID().slice(0, 8)}.eml`), info.message);
       return { messageId: message.messageId };
     }
+    try {
+      return await this.#gate.run(this.#deadlineMs, (signal) => this.#sendOverSmtp(message, content, signal));
+    } catch (error) {
+      if (error instanceof ExternalCallError) {
+        throw new Error(error.code === 'busy' ? 'Other e-mails are being sent at the moment. Try again in a moment.' : 'The mail server took too long to answer. Nothing was recorded; check the mailbox before sending again, the message may have gone out.');
+      }
+      throw error;
+    }
+  }
+
+  async #sendOverSmtp(message: MailMessage, content: object, signal: AbortSignal): Promise<{ messageId: string }> {
     const { connection } = message;
     const bareHost = validateSmtpTarget(connection.host, connection.port);
     const isLiteral = isIP(bareHost) !== 0;
@@ -211,20 +276,30 @@ export class SmtpMailSender implements MailSender {
     }
 
     const password = connection.passwordSealed === null ? undefined : this.#secrets.open(connection.passwordSealed, mailSettingsAad(message.organizationId)).toString('utf8');
+    const implicitTls = connection.security === 'tls';
+    const servername = isLiteral ? undefined : bareHost;
+    // The connection is opened here, not by nodemailer, so that the deadline can close it.
+    let socket: Socket;
+    try {
+      socket = await openSocket({ host: connectHost, port: connection.port, implicitTls, servername, timeoutMs: this.#timeoutMs }, signal);
+    } catch (error) {
+      throw sanitizeSmtpError(error);
+    }
     const transport = nodemailer.createTransport({
       host: connectHost,
       port: connection.port,
-      secure: connection.security === 'tls',
+      secure: implicitTls,
       requireTLS: connection.security === 'starttls',
       ignoreTLS: connection.security === 'none',
-      ...(!isLiteral && { servername: bareHost }),
-      tls: { rejectUnauthorized: true, ...(!isLiteral && { servername: bareHost }) },
+      ...(servername !== undefined && { servername }),
+      tls: { rejectUnauthorized: true, ...(servername !== undefined && { servername }) },
       ...(connection.username !== null && password !== undefined && { auth: { user: connection.username, pass: password } }),
       connectionTimeout: this.#timeoutMs,
       greetingTimeout: this.#timeoutMs,
       socketTimeout: this.#timeoutMs,
       dnsTimeout: this.#timeoutMs,
-    });
+      getSocket: (_options: unknown, callback: (error: Error | null, socketOptions: { connection: Socket; secured: boolean }) => void) => callback(null, { connection: socket, secured: implicitTls }),
+    } as nodemailer.TransportOptions);
     try {
       const info = await transport.sendMail(content);
       return { messageId: info.messageId };
@@ -232,6 +307,7 @@ export class SmtpMailSender implements MailSender {
       throw sanitizeSmtpError(error);
     } finally {
       transport.close();
+      socket.destroy();
     }
   }
 }

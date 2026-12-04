@@ -8,6 +8,7 @@ import { readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SYNTHETIC_SEV_CLIENT, fakeSevdeskFetch, syntheticExport, writeExport, writeManifestFor } from '@marie/import-sevdesk/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ExternalCallGate } from './external-calls.js';
 import { ORG, importDraftEnv, type ImportDraftEnv } from './import-draft-setup.js';
 
 const TOKEN = 'tok-Zzyzx-company-9f8e7d-DISTINCT-VALUE';
@@ -116,6 +117,37 @@ describe('the company proposal from the old system', () => {
       expect(fake.requests).toHaveLength(1);
       expect(fake.requests[0]).toMatchObject({ method: 'GET', redirect: 'error', authorized: true, hasBody: false });
       expect(new URL(fake.requests[0]?.url ?? '').pathname).toBe('/api/v1/SevClient');
+    });
+
+    it('ends at the gate deadline when the network never answers and ignores the request timeout, and frees its slot', async () => {
+      const gate = new ExternalCallGate(3);
+      const hanging = await importDraftEnv({ fetching: { fetch: (() => new Promise<Response>(() => undefined)) as typeof fetch }, companyTimeoutMs: 50, companyDeadlineMarginMs: 100, companyGate: gate });
+      try {
+        const started = Date.now();
+        expect(await codeOf(hanging.attempt('import_draft.fetch_company_proposal', { token: TOKEN }))).toBe('import_fetch_network');
+        expect(Date.now() - started).toBeLessThan(2000);
+        expect(gate.active).toBe(0);
+      } finally {
+        await hanging.dispose();
+      }
+    });
+
+    it('refuses at once with import_fetch_busy when the gate is full', async () => {
+      const gate = new ExternalCallGate(1);
+      const release: { run?: () => void } = {};
+      const holding = gate.run(10_000, () => new Promise<void>((resolve) => (release.run = resolve)));
+      const busy = await importDraftEnv({ fetching: { fetch: fake.fetch }, companyGate: gate });
+      try {
+        const started = Date.now();
+        expect(await codeOf(busy.attempt('import_draft.fetch_company_proposal', { token: TOKEN }))).toBe('import_fetch_busy');
+        expect(Date.now() - started).toBeLessThan(500);
+        expect(fake.requests).toEqual([]); // nothing was sent
+        release.run?.();
+        await holding;
+        expect(await busy.run('import_draft.fetch_company_proposal', { token: TOKEN })).toMatchObject({ proposal: { legalName: 'Zzyzx Beispiel Werkstatt' } });
+      } finally {
+        await busy.dispose();
+      }
     });
 
     it('works without the import folder', async () => {
