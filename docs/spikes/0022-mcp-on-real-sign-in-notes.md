@@ -126,11 +126,13 @@ are random per start: an interaction in flight (10 minutes) does not survive a r
 **Encryption at rest** (`MARIE_SECRET_KEY`, 32 random bytes, base64). `pnpm server` refuses to start without it and prints
 `openssl rand -base64 32` (nothing is generated into a file). Sealed value: `0x01 | key id (4 bytes) | nonce (12) | ciphertext | tag (16)`;
 associated data names the row (`user_credential:totp:<user id>`, `oauth_signing_key:<kid>`), so a value moved to another
-row does not open. At start, before anything is served: every stored TOTP secret and signing key is opened with the
-configured key (a wrong key, a tampered value or a moved value stops the start with an error), plain-text TOTP secrets
-(20 bytes: the first version of the sign-in) are sealed in place, and values sealed with another configured key are
-re-sealed. All through definer functions and compare-and-set, so no owner connection is needed and two servers starting
-together cannot clash; a second start does nothing. Key change: put the new key in `MARIE_SECRET_KEY` and the old one in
+row does not open. At start, before anything is served: every stored signing key is opened with the
+configured key (a wrong key, a tampered value or a moved value stops the start with an error). Plain-text TOTP secrets
+(20 bytes: the first version of the sign-in) are sealed in place, values sealed with another configured key are
+re-sealed, and every TOTP secret and mail password is checked against the key by the operator command `pnpm secrets:reseal`
+(`reseal` in `admin-main.ts`, owner role; a one-shot `reseal` service in the Compose file runs it before `marie`). Until
+2026-12-04 the server did this at start through definer functions that handed all sealed values to the application role;
+migration 0047 took those functions away from it. Compare-and-set, so runs at once cannot clash; a second run does nothing. Key change: put the new key in `MARIE_SECRET_KEY` and the old one in
 `MARIE_SECRET_KEY_PREVIOUS`; remove the old one after one start. `pnpm auth:reset` needs the key too. The key is as
 sensitive as the database: **keep it with the database backups, and not in the same place as them unprotected**; without it
 the encrypted values are unreadable (users would enrol again; agents would have to be connected again).

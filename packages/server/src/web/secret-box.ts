@@ -5,7 +5,7 @@
  *
  * Layout of a sealed value: `0x01 | key id (4 bytes) | nonce (12) | ciphertext | tag (16)`. The key id is the first four
  * bytes of the SHA-256 of the key: it says which key sealed the value, so a new key can be introduced while the old one is
- * still configured (`MARIE_SECRET_KEY_PREVIOUS`), and the values are re-sealed at start.
+ * still configured (`MARIE_SECRET_KEY_PREVIOUS`), and `pnpm secrets:reseal` (owner role) re-seals the stored values.
  */
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 

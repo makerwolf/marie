@@ -26,7 +26,7 @@ import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
 import { portInUseError } from './port-in-use.js';
 import { roleScopes } from './catalog.js';
-import { ensureSigningKeys, resealMailSettings, sealTotpSecrets } from './keys.js';
+import { ensureSigningKeys } from './keys.js';
 import { formatCommandError } from './log.js';
 import type { SecretBox } from './secret-box.js';
 import { apiSecurityHeaders, isSecureRequest } from './security.js';
@@ -133,11 +133,8 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     ...(options.clock !== undefined && { clock: options.clock }),
   });
 
-  // Secrets at rest. All steps open what is stored with the configured key first: a wrong key stops the start here.
-  const sealed = await sealTotpSecrets(auth.store, options.secrets);
-  if (sealed.sealed > 0 || sealed.resealed > 0) log(`[secrets] sealed ${sealed.sealed} TOTP secret(s) that were plain text, re-sealed ${sealed.resealed} with the current key`);
-  const mailSealed = await resealMailSettings(options.db, options.secrets);
-  if (mailSealed.resealed > 0) log(`[secrets] re-sealed ${mailSealed.resealed} mail password(s) with the current key`);
+  // Secrets at rest: the signing keys are opened with the configured key first, so a wrong key stops the start here.
+  // TOTP secrets and mail passwords are sealed and re-sealed by `pnpm secrets:reseal` (owner role), not by the server.
   const keys = await ensureSigningKeys(options.db, options.secrets, clock(), agents.keyRotationDays === undefined ? {} : { rotationDays: agents.keyRotationDays });
   if (keys.created) log('[keys] created a signing key for the authorization server');
 

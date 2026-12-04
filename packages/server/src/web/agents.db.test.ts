@@ -6,19 +6,24 @@
  * Time is a variable the test moves (TOTP codes, session and grant lifetimes). The library's own token lifetimes use
  * real time; they are minutes, the test runs for seconds.
  */
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { austria } from '@marie/country-at';
 import { Browser, formBody, pkcePair, tokenRequest } from './test-browser.js';
-import { createOrganization } from '@marie/db';
+import { PgAuthStore, createOrganization } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { resealSecrets } from './admin.js';
 import { hashPassword } from './password.js';
 import { SecretBox } from './secret-box.js';
 import { startWebServer, type WebServer, type WebServerOptions } from './server.js';
 import { generateTotpSecret, timeStep, totp } from './totp.js';
 
+const execFileAsync = promisify(execFile);
 const FAST = { memory: 256, passes: 1, parallelism: 1 };
 const KEY_BYTES = randomBytes(32);
 const KEY = new SecretBox(KEY_BYTES);
@@ -825,10 +830,10 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     });
   });
 
-  describe('secrets at rest at start-up', () => {
+  describe('secrets at rest: sealed by the reseal command over the owner role, signing keys at start-up', () => {
     const plain = (): Buffer => randomBytes(20);
 
-    it('seals TOTP secrets that are still plain text, idempotently, and sign-in keeps working', async () => {
+    it('seals TOTP secrets that are still plain text (reseal, owner role), idempotently, and sign-in keeps working with the application role', async () => {
       const blank = await createTestDatabase();
       try {
         const legacyServer = await start({}, blank);
@@ -841,10 +846,13 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await legacyServer.stop();
         expect((await blank.admin.query<{ n: number }>(`SELECT octet_length(totp_secret) AS n FROM user_credential`)).rows[0]?.n).toBe(20);
 
-        const log: string[] = [];
-        const upgraded = await start({ log: (line) => log.push(line) }, blank);
+        // the server does not seal at start; the operator command does
+        const untouched = await start({}, blank);
+        await untouched.stop();
+        expect((await blank.admin.query<{ n: number }>(`SELECT octet_length(totp_secret) AS n FROM user_credential`)).rows[0]?.n).toBe(20);
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 1, totpResealed: 0, mailResealed: 0 });
+        const upgraded = await start({}, blank);
         cleanups.push(() => upgraded.stop());
-        expect(log.join('\n')).toContain('sealed 1 TOTP secret(s) that were plain text');
         const stored = (await blank.admin.query<{ totp_secret: Buffer }>(`SELECT totp_secret FROM user_credential`)).rows[0]?.totp_secret as Buffer;
         expect(SecretBox.isSealed(stored)).toBe(true);
         expect(KEY.open(stored, `user_credential:totp:${user.ownerUserId}`).equals(secret)).toBe(true);
@@ -852,17 +860,46 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await signIn(api, { email: 'legacy@example.test', password, secret, userId: user.ownerUserId, organizationId: user.organizationId });
         expect((await api.get('/api/auth/session')).status).toBe(200);
 
-        // second start: nothing left to do
-        const again: string[] = [];
-        const restarted = await start({ log: (line) => again.push(line) }, blank);
-        cleanups.push(() => restarted.stop());
-        expect(again.join('\n')).not.toContain('[secrets]');
+        // second run: nothing left to do
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 0, totpResealed: 0, mailResealed: 0 });
       } finally {
         await blank.drop();
       }
     });
 
-    it('refuses to start with the wrong key, with a tampered value, and with a value moved to another user', async () => {
+    it('the reseal command prints counts only, is idempotent and exits non-zero for a key that does not open a value', async () => {
+      const blank = await createTestDatabase();
+      try {
+        const user = await createOrganization(blank.db, { name: 'Cli', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'cli@example.test', ownerName: 'Cli' });
+        const secret = plain();
+        const store = new PgAuthStore(blank.db);
+        await store.replaceCredential(user.ownerUserId, await hashPassword('pw-cli-test-1234', FAST), secret, now);
+        const script = fileURLToPath(new URL('../../dist/admin-main.js', import.meta.url));
+        const run = async (keyText: string): Promise<{ code: number; out: string }> => {
+          try {
+            const { stdout, stderr } = await execFileAsync(process.execPath, [script, 'reseal'], {
+              env: { PATH: process.env['PATH'] ?? '', MARIE_DATABASE_OWNER_URL: blank.ownerUrl, MARIE_SECRET_KEY: keyText },
+            });
+            return { code: 0, out: stdout + stderr };
+          } catch (error) {
+            const failed = error as { code?: number; stdout?: string; stderr?: string };
+            return { code: failed.code ?? 1, out: (failed.stdout ?? '') + (failed.stderr ?? '') };
+          }
+        };
+        const first = await run(KEY_BYTES.toString('base64'));
+        expect(first.code).toBe(0);
+        expect(first.out).toContain('1 sealed');
+        expect(first.out).not.toContain(secret.toString('hex'));
+        expect((await run(KEY_BYTES.toString('base64'))).out).toContain('0 sealed');
+        const wrong = await run(randomBytes(32).toString('base64'));
+        expect(wrong.code).toBe(1);
+        expect(wrong.out).toContain('Reseal failed');
+      } finally {
+        await blank.drop();
+      }
+    });
+
+    it('refuses the wrong key, a tampered value and a value moved to another user (reseal), and the server refuses a wrong key at start', async () => {
       const blank = await createTestDatabase();
       try {
         const first = await start({}, blank);
@@ -872,19 +909,21 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await first.stop();
 
         await expect(start({ secrets: new SecretBox(randomBytes(32)) }, blank)).rejects.toThrow(/not configured|does not open/u);
+        await expect(resealSecrets(blank.ownerPool(), new SecretBox(randomBytes(32)))).rejects.toThrow(/not configured|does not open/u);
 
         const sealed = (await blank.admin.query<{ totp_pending_secret: Buffer }>(`SELECT totp_pending_secret FROM user_credential`)).rows[0]?.totp_pending_secret as Buffer;
         const damaged = Buffer.from(sealed);
         damaged[damaged.length - 3] = (damaged[damaged.length - 3] as number) ^ 1;
         await blank.admin.query(`UPDATE user_credential SET totp_pending_secret = $1`, [damaged]);
-        await expect(start({}, blank)).rejects.toThrow(/does not open/u);
+        await expect(resealSecrets(blank.ownerPool(), KEY)).rejects.toThrow(/does not open/u);
         await blank.admin.query(`UPDATE user_credential SET totp_pending_secret = $1`, [sealed]);
 
         // a valid ciphertext of somebody else's row does not open for this one
         const other = KEY.seal(randomBytes(20), 'user_credential:totp:00000000-0000-7000-8000-00000000dead');
         await blank.admin.query(`UPDATE user_credential SET totp_pending_secret = $1`, [other]);
-        await expect(start({}, blank)).rejects.toThrow(/does not open/u);
+        await expect(resealSecrets(blank.ownerPool(), KEY)).rejects.toThrow(/does not open/u);
         await blank.admin.query(`UPDATE user_credential SET totp_pending_secret = $1`, [sealed]);
+        await resealSecrets(blank.ownerPool(), KEY);
         const fine = await start({}, blank);
         await fine.stop();
       } finally {
@@ -892,7 +931,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       }
     });
 
-    it('re-seals with the new key when the old one is configured as previous, and refuses the old key alone afterwards', async () => {
+    it('re-seals (reseal command) with the new key when the old one is configured as previous, and refuses the old key alone afterwards', async () => {
       const blank = await createTestDatabase();
       try {
         const first = await start({}, blank);
@@ -901,16 +940,16 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await first.stop();
         const newBytes = randomBytes(32);
         const rotated = new SecretBox(newBytes, [KEY_BYTES]);
-        const log: string[] = [];
-        const second = await start({ secrets: rotated, log: (line) => log.push(line) }, blank);
+        expect((await resealSecrets(blank.ownerPool(), rotated)).totpResealed).toBe(1);
+        const second = await start({ secrets: rotated }, blank);
         await second.stop();
-        expect(log.join('\n')).toContain('re-sealed 1 with the current key');
         const stored = (await blank.admin.query<{ totp_pending_secret: Buffer }>(`SELECT totp_pending_secret FROM user_credential`)).rows[0]?.totp_pending_secret as Buffer;
         expect(rotated.isCurrent(stored)).toBe(true);
         const keyRow = (await blank.admin.query<{ private_jwk_sealed: Buffer }>(`SELECT private_jwk_sealed FROM oauth_signing_key`)).rows[0]?.private_jwk_sealed as Buffer;
         expect(rotated.isCurrent(keyRow)).toBe(true);
         // the old key alone does not open it any more; the new one alone does
         await expect(start({}, blank)).rejects.toThrow(/not configured/u);
+        await expect(resealSecrets(blank.ownerPool(), KEY)).rejects.toThrow(/not configured/u);
         const alone = await start({ secrets: new SecretBox(newBytes) }, blank);
         await alone.stop();
       } finally {
@@ -918,7 +957,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       }
     });
 
-    it('re-seals mail_settings.password_sealed on key rotation and stops startup if it cannot open', async () => {
+    it('re-seals mail_settings.password_sealed on key rotation (reseal command) and refuses a key that cannot open it', async () => {
       const blank = await createTestDatabase();
       try {
         const first = await start({}, blank);
@@ -945,10 +984,9 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
 
         const newBytes = randomBytes(32);
         const rotated = new SecretBox(newBytes, [KEY_BYTES]);
-        const log: string[] = [];
-        const second = await start({ secrets: rotated, log: (line) => log.push(line) }, blank);
+        expect((await resealSecrets(blank.ownerPool(), rotated)).mailResealed).toBe(1);
+        const second = await start({ secrets: rotated }, blank);
         await second.stop();
-        expect(log.join('\n')).toContain('re-sealed 1 mail password(s) with the current key');
         const sealedRow = (await blank.admin.query<{ password_sealed: Buffer }>(`SELECT password_sealed FROM mail_settings WHERE organization_id = $1`, [orgId])).rows[0]?.password_sealed as Buffer;
         expect(rotated.isCurrent(sealedRow)).toBe(true);
         expect(rotated.open(sealedRow, `mail_settings:${orgId}`).toString('utf8')).toBe('smtp-secret-password');
@@ -956,6 +994,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         // Old key alone can no longer open it; wrong key stops startup; new key alone succeeds.
         await expect(start({}, blank)).rejects.toThrow(/not configured/u);
         await expect(start({ secrets: new SecretBox(randomBytes(32)) }, blank)).rejects.toThrow(/not configured/u);
+        await expect(resealSecrets(blank.ownerPool(), new SecretBox(randomBytes(32)))).rejects.toThrow(/not configured/u);
         const alone = await start({ secrets: new SecretBox(newBytes) }, blank);
         await alone.stop();
       } finally {

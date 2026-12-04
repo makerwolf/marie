@@ -5,7 +5,8 @@
  * the tables; see migration 0009).
  */
 import { randomBytes } from 'node:crypto';
-import type { createPool } from '@marie/db';
+import { PgAuthStore, createDatabase, type createPool } from '@marie/db';
+import { resealMailSettings, sealTotpSecrets } from './keys.js';
 import { DEFAULT_PASSWORD_PARAMETERS, hashPassword } from './password.js';
 import type { SecretBox } from './secret-box.js';
 import { base32Encode, generateTotpSecret, otpauthUri, timeStep } from './totp.js';
@@ -71,4 +72,26 @@ export async function resetCredentials(
     otpauthUri: otpauthUri({ secret, account: clean, issuer: options.issuer ?? 'MARIE' }),
     recoveryCodes: codes,
   };
+}
+
+export interface ResealReport {
+  /** TOTP secrets that were plain text and are sealed now. */
+  readonly totpSealed: number;
+  /** TOTP secrets sealed with another configured key and sealed with the current one now. */
+  readonly totpResealed: number;
+  /** Mail passwords sealed with another configured key and sealed with the current one now. */
+  readonly mailResealed: number;
+}
+
+/**
+ * Opens every stored TOTP secret and mail password with the configured key(s), seals plain-text TOTP secrets and
+ * re-seals values of an older key with the current one. Idempotent. Throws `SecretBoxError` if a value cannot be opened
+ * (wrong or missing key). `pool` must be a connection of the owner role: the application role may not run the
+ * cross-organization functions (migration 0047). Counts only, never values.
+ */
+export async function resealSecrets(pool: ReturnType<typeof createPool>, box: SecretBox): Promise<ResealReport> {
+  const db = createDatabase(pool);
+  const totp = await sealTotpSecrets(new PgAuthStore(db), box);
+  const mail = await resealMailSettings(db, box);
+  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed };
 }
