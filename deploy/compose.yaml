@@ -14,7 +14,7 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:18.7
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
     logging: *logging
     security_opt:
@@ -105,7 +105,7 @@ services:
   # HTTPS, switched on by COMPOSE_PROFILES=https (deploy/setup.sh --domain).
   caddy:
     profiles: ["https"]
-    image: caddy:2.11
+    image: caddy:2.11@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
     logging: *logging
     security_opt:

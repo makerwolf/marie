@@ -295,6 +295,30 @@ update; **what was entered since is lost.**
 3. `docker image rm marie:local`, so that the older source is built.
 4. `deploy/marie restore <backup made before the update>`
 
+### Updating pinned base image digests
+
+Every third-party image in [deploy/compose.yaml](../deploy/compose.yaml) (`postgres`,
+`caddy`) and [deploy/Dockerfile](../deploy/Dockerfile) (`node`) is pinned by its
+multi-architecture OCI index digest (`name:tag@sha256:...`), so both `linux/amd64`
+(Proxmox) and `linux/arm64` (Apple silicon) resolve the exact same upstream release.
+
+To update a pinned digest (for example after a security release of the same tag or a
+tag bump):
+
+1. Inspect the multi-architecture index digest of the target tag:
+
+   ```bash
+   docker buildx imagetools inspect postgres:18.7
+   docker buildx imagetools inspect caddy:2.11
+   docker buildx imagetools inspect node:24-bookworm-slim
+   ```
+
+   Use the top-level `Digest:` line (whose `MediaType` is `application/vnd.oci.image.index.v1+json`
+   or `application/vnd.docker.distribution.manifest.list.v2+json`), **not** a single-architecture
+   manifest digest under `Manifests:`.
+2. Replace the `@sha256:...` digest in `deploy/compose.yaml` or `deploy/Dockerfile`.
+3. Verify the change with `deploy/smoke-test.sh` before committing.
+
 ## Checking the deployment itself
 
 ```bash
