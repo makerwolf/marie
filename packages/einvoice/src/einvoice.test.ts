@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
@@ -76,6 +77,31 @@ describe('CII XML', () => {
   it('escapes text', () => {
     const xml = writeCii({ ...domesticStandard, notes: ['A & B <C>'] });
     expect(xml).toContain('<ram:Content>A &amp; B &lt;C&gt;</ram:Content>');
+  });
+
+  it('strips illegal XML 1.0 control characters while preserving tab, LF and CR', () => {
+    const xml = writeCii({
+      ...domesticStandard,
+      currency: 'E\u0000UR',
+      notes: ['Line1\tTabbed\nNewline\rCR\u0000\u0008\u000B\u000C\u001F\uFFFE\uFFFFEnd'],
+      lines: [{ ...domesticStandard.lines[0]!, unitCode: 'HU\u0007R' }],
+    });
+    expect(xml).toContain('<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>');
+    expect(xml).toContain('<ram:BilledQuantity unitCode="HUR">');
+    expect(xml).toContain('<ram:Content>Line1\tTabbed\nNewline\rCREnd</ram:Content>');
+    expect(XMLValidator.validate(xml)).toBe(true);
+  });
+
+  it('validates preceding invoice issueDate and rejects malformed dates', () => {
+    const valid = writeCii({
+      ...domesticStandard,
+      precedingInvoice: { number: '2025-0001', issueDate: '2025-12-31' },
+    });
+    expect(valid).toContain('<ram:FormattedIssueDateTime><qdt:DateTimeString format="102">20251231</qdt:DateTimeString></ram:FormattedIssueDateTime>');
+    for (const bad of ['2026-01-01</qdt:DateTimeString><evil/>', '2026/01/01', 'not-a-date']) {
+      expect(() => writeCii({ ...domesticStandard, precedingInvoice: { number: '2026-0001', issueDate: bad } })).toThrow(RangeError);
+      expect(() => writeCii({ ...domesticStandard, precedingInvoices: [{ number: '2026-0001', issueDate: bad }] })).toThrow(RangeError);
+    }
   });
 
   it('writes the tax number of a seller without VAT ID', () => {

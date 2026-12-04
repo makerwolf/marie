@@ -34,6 +34,8 @@ export interface RunnerPorts {
   readTransactionFile?(): Promise<Uint8Array>;
   /** The country of the plan for open years (a port, as in the plan); needed when the plan has receipts of open years. */
   readonly openYearCountry?: OpenYearCountry;
+  /** The organization's base currency (ISO 4217); falls back to `plan.baseCurrency` when omitted. */
+  readonly baseCurrency?: string;
 }
 
 export interface RunnerOptions {
@@ -291,6 +293,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ['unlinked_payment', known.get('unlinked_payment') as Map<string, string>],
     ]);
     const kindOfEntry = (_entry: PlannedEntry): RecordKind => 'entry';
+    const entryCurrency = ports.baseCurrency ?? plan.baseCurrency;
     done = 0;
     for (const entry of plan.entries) {
       done += 1;
@@ -330,7 +333,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           lines: lines.map(({ line, accountId }) => ({
             accountId,
             amount: line.amount,
-            currency: 'EUR',
+            currency: entryCurrency,
             ...(line.tax !== undefined && { tax: line.tax }),
             ...(receiptId !== undefined && { receiptId }),
           })),

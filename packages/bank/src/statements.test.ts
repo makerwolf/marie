@@ -188,6 +188,17 @@ describe('bank statement commands (in memory)', () => {
     expect((await run(env, 'bank_statement.preview', { id: listed.id }, read))['preview']).toMatchObject({ format: 'camt.053.001.02' });
   });
 
+  it('takes a statement in UTF-16 with a byte order mark through upload and import', async () => {
+    const text = camt(january()).replace('encoding="UTF-8"', 'encoding="UTF-16"');
+    const utf16 = new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    const uploaded = (await upload(utf16))['statement'] as { id: string };
+    expect((await run(env, 'bank_statement.preview', { id: uploaded.id }))['preview']).toMatchObject({ format: 'camt.053.001.02' });
+    expect(await run(env, 'bank_statement.import', { id: uploaded.id })).toMatchObject({ statement: { addedCount: 2, duplicateCount: 0 } });
+    // the same statement in UTF-8 brings nothing new
+    const again = (await upload(camt(january())))['statement'] as { id: string };
+    expect(await run(env, 'bank_statement.import', { id: again.id })).toMatchObject({ statement: { addedCount: 0, duplicateCount: 2 } });
+  });
+
   it('adds only what is new when a statement overlaps an earlier one, and says so when nothing is new', async () => {
     await importFile(camt(january()));
     const overlap: S = {
@@ -222,6 +233,32 @@ describe('bank statement commands (in memory)', () => {
     expect((await importFile(`${camt(same(2))}\n`))['statements'][0].counts).toMatchObject({ added: 0, duplicates: 2 });
     expect((await importFile(`${camt(same(3))}\n\n`))['statements'][0].counts).toMatchObject({ added: 1, duplicates: 2 });
     expect(await listAll()).toHaveLength(3);
+  });
+
+  it('tracks identical-row positions per Stmt in multi-Stmt camt files without changing single-statement keys', async () => {
+    const coffee = { amount: '4.90', credit: false, date: '2025-03-04', name: 'Kaffeehaus Beispiel', text: 'Karte' };
+    const rent = { amount: '500.00', credit: false, date: '2025-03-05', name: 'Vermieter GmbH', text: 'Miete' };
+
+    // A single-statement file with two identical rows and one distinct row, then re-uploaded (with whitespace so it runs dedupe).
+    const single: S = { from: '2025-03-01', to: '2025-03-05', entries: [coffee, coffee, rent] };
+    expect((await importFile(camt(single)))['statements'][0].counts).toMatchObject({ added: 3, duplicates: 0 });
+    const reupload = await importFile(`${camt(single)}\n`);
+    expect(reupload['statements'][0].counts).toMatchObject({ added: 0, duplicates: 3 });
+    expect(reupload['statements'][0].statement.warnings.map((w: { code: string }) => w.code)).toContain('nothing_new');
+
+    // A multi-Stmt file holding that statement plus an overlapping second statement: the overlapping coffee is a duplicate, only the new one is added.
+    const tea = { amount: '3.20', credit: false, date: '2025-03-06', name: 'Teeladen', text: 'Karte' };
+    const secondStmt: S = { from: '2025-03-04', to: '2025-03-07', entries: [coffee, tea] };
+    const multi = await importFile(camt(single, secondStmt));
+    expect(multi['statements'][0].counts).toMatchObject({ added: 1, duplicates: 4 });
+
+    // On a fresh account, a single multi-Stmt file whose two Stmt overlap on an identical entry deduplicates across Stmt while keeping identical rows within one Stmt.
+    const other = await env.addAccount({ name: 'Zweitkonto', iban: OTHER_IBAN });
+    const s1: S = { from: '2025-04-01', to: '2025-04-04', entries: [coffee, coffee] };
+    const s2: S = { from: '2025-04-04', to: '2025-04-10', entries: [coffee, tea] };
+    const both = await importFile(camt(s1, s2).replaceAll(IBAN, OTHER_IBAN), {}, other.id);
+    expect(both['statements'][0].counts).toMatchObject({ added: 3, duplicates: 1 });
+    expect(await listAll({ bankAccountId: other.id })).toHaveLength(3);
   });
 
   it('refuses the whole file for another IBAN, and accepts any IBAN for an account without one', async () => {

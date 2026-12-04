@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { extractTextLines } from '../pdf-text.js';
 import { extractLayout } from './layout.js';
-import { MAX_IMAGE_DIMENSION, imageDimensions, imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage } from './render.js';
+import { MAX_IMAGE_DIMENSION, imageDimensions, imageKind, jpegOrientation, pdfPageCount, prepareImage, renderPages, renderPdf, renderPdfPage, renderPdfPageOf, type PdfDocument } from './render.js';
 
 const DOCS = join(import.meta.dirname, '..', '..', '..', 'bench', 'fixtures', 'synthetic', 'documents');
 const OPTIONS = { maxPages: 3, maxLongSide: 1600 };
@@ -76,6 +76,26 @@ describe('PDF rendering', () => {
     await expect(renderPages(new Uint8Array([1, 2, 3]), 'image/webp', OPTIONS)).rejects.toThrow(/unsupported/);
     await expect(renderPages(new Uint8Array([1, 2, 3]), 'image/jpeg', OPTIONS)).rejects.toThrow(/unsupported/);
   });
+
+  it('rejects PDF pages with zero width or zero height without dividing by zero', async () => {
+    for (const viewport of [
+      { width: 0, height: 0 },
+      { width: 0, height: 100 },
+      { width: 100, height: 0 },
+    ]) {
+      let cleaned = false;
+      const fakePdf = {
+        getPage: async () => ({
+          getViewport: () => viewport,
+          cleanup: () => {
+            cleaned = true;
+          },
+        }),
+      } as unknown as PdfDocument;
+      await expect(renderPdfPageOf(fakePdf, 1, 1600)).rejects.toThrow(/invalid PDF page dimensions/);
+      expect(cleaned).toBe(true);
+    }
+  });
 });
 
 describe('image preparation', () => {
@@ -96,6 +116,26 @@ describe('image preparation', () => {
     expect(jpegOrientation(withOrientation(sample(40, 20), 8, false))).toBe(8);
     expect(jpegOrientation(sample(40, 20))).toBe(1);
     expect(jpegOrientation(new Uint8Array([0xff, 0xd8]))).toBe(1);
+  });
+
+  it('returns 1 instead of throwing on truncated or malformed JPEG EXIF segments', () => {
+    const soi = [0xff, 0xd8];
+    const exifPrefix = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]; // "Exif\0\0"
+    // Truncated immediately after "Exif\0\0" (no TIFF header)
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x08, ...exifPrefix]))).toBe(1);
+    // Truncated mid-TIFF header (2 and 4 bytes)
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x0a, ...exifPrefix, 0x49, 0x49]))).toBe(1);
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x0c, ...exifPrefix, 0x49, 0x49, 0x2a, 0x00]))).toBe(1);
+    // Invalid byte order marker (neither II nor MM)
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x10, ...exifPrefix, 0x00, 0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08]))).toBe(1);
+    // IFD offset pointing past buffer end and past APP1 segment end
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x10, ...exifPrefix, 0x49, 0x49, 0x2a, 0x00, 0x7f, 0x00, 0x00, 0x00]))).toBe(1);
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x10, ...exifPrefix, 0x49, 0x49, 0x2a, 0x00, 0x0a, 0x00, 0x00, 0x00, 0xff, 0xd9]))).toBe(1);
+    // Truncated IFD entry list (claims 5 entries, buffer ends early)
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x12, ...exifPrefix, 0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x05, 0x00]))).toBe(1);
+    // APP1 length < 2 (would stall or walk backwards if unchecked)
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x00, 0xff, 0xd9]))).toBe(1);
+    expect(jpegOrientation(Uint8Array.from([...soi, 0xff, 0xe1, 0x00, 0x01, 0xff, 0xd9]))).toBe(1);
   });
 
   it.each([

@@ -479,6 +479,64 @@ describe('the rules one by one', () => {
     expect(count(plan, 'position_parent_missing', 'position')).toBeGreaterThanOrEqual(1);
   });
 
+  it('drops conflicting duplicate positions and reports the conflict on the document instead of doubling the line', () => {
+    // Voucher with two positions: one clean, one duplicated with conflicting amounts (and header totals omitted so sums_mismatch cannot mask it).
+    const exp = small((b) =>
+      b
+        .transaction(301, 201, '2024-02-01', { amount: -3600 })
+        .voucher({
+          id: 1,
+          date: '2024-01-10',
+          payDate: '2024-02-01',
+          positions: [
+            { account: 101, rate: 20, net: 1000 },
+            { account: 101, rate: 20, net: 2000 },
+          ],
+          extra: { sumNet: null, sumTax: null, sumGross: null },
+        })
+        .link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 3600, date: '2024-02-01' }),
+    );
+    const pos = exp.resources.voucherPositions[0] as Record<string, unknown>;
+    exp.resources.voucherPositions.push({ ...pos, sumNet: '15.00', sumTax: '3.00', sumGross: '18.00' });
+
+    const plan = planOf(exp);
+    expect(plan.receipts).toEqual([]);
+    expect(plan.entries).toEqual([]);
+    expect(count(plan, 'row_conflicting_duplicate', 'position')).toBe(2);
+    expect(count(plan, 'row_conflicting_duplicate', 'voucher')).toBe(1);
+    expect(plan.exceptions).toEqual([expect.objectContaining({ sourceKind: 'voucher', sourceId: '1', reason: 'row_conflicting_duplicate' })]);
+
+    // Identical duplicate position still merges and imports once.
+    const identical = small((b) =>
+      b
+        .transaction(301, 201, '2024-02-01', { amount: -1200 })
+        .voucher({ id: 2, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }] })
+        .link({ object: 'Voucher', documentId: 2, transaction: 301, amount: 1200, date: '2024-02-01' }),
+    );
+    identical.resources.voucherPositions.push({ ...(identical.resources.voucherPositions[0] as Record<string, unknown>) });
+    const mergedPlan = planOf(identical);
+    expect(mergedPlan.receipts).toHaveLength(1);
+    expect(mergedPlan.receipts[0]?.lines).toHaveLength(1);
+    expect(count(mergedPlan, 'row_duplicate_merged', 'position')).toBe(1);
+
+    // Conflicting duplicate invoice position is also reported on the invoice.
+    const invExp = small((b) =>
+      b.contact({ id: 33 }).invoice({
+        id: 10,
+        date: '2024-01-15',
+        status: '200',
+        positions: [{ rate: 20, net: 1000 }],
+        extra: { sumNet: null, sumTax: null, sumGross: null },
+      }),
+    );
+    const invPos = invExp.resources.invoicePositions[0] as Record<string, unknown>;
+    invExp.resources.invoicePositions.push({ ...invPos, sumNet: '20.00', sumTax: '4.00', sumGross: '24.00' });
+    const invPlan = planOf(invExp);
+    expect(count(invPlan, 'row_conflicting_duplicate', 'position')).toBe(2);
+    expect(count(invPlan, 'row_conflicting_duplicate', 'invoice')).toBe(1);
+    expect(invPlan.exceptions).toEqual([expect.objectContaining({ sourceKind: 'invoice', sourceId: '10', reason: 'row_conflicting_duplicate' })]);
+  });
+
   it('reports missing and unreadable resources; essential ones block applying the plan', () => {
     const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }] }));
     const plan = planOf(exp, {}, (data) => ({ ...data, missing: ['transactionLog'], unreadable: ['accountingTypes'] }));

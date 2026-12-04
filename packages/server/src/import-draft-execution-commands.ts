@@ -12,7 +12,7 @@ import {
   type PlanException,
   type ProblemCount,
 } from '@marie/import-sevdesk';
-import { IMPORT_DRAFT_STORE, IMPORT_STORE, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
 import { z } from 'zod';
 import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
@@ -195,6 +195,7 @@ export function registerImportDraftExecutionCommands(
         }
         const userId = context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
         if (userId === undefined) throw new ImportDraftError('import_run_needs_person', 'The import runs as a person; this caller acts for none.');
+        const baseCurrency = (await organizationOf(context)).baseCurrency;
         const organizationId = context.organizationId;
         const previous = job.status(organizationId);
         if (!job.reserve(organizationId)) throw new ImportDraftError('import_run_busy', 'A run of this organization is working. Wait for it to finish.');
@@ -204,7 +205,7 @@ export function registerImportDraftExecutionCommands(
         if (built.mappings.bank.state !== 'ok') extraProblems.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
         // the work starts when the transaction of this command is over, not inside it
         context.tx.get(COMMIT_HOOKS).add(
-          () => void job.launch({ organizationId, userId, exportName, manifestSha256: draft.manifestSha256 ?? null, plan: built.plan, country: built.country, extraProblems }),
+          () => void job.launch({ organizationId, userId, exportName, manifestSha256: draft.manifestSha256 ?? null, plan: built.plan, country: built.country, baseCurrency, extraProblems }),
           () => job.release(organizationId, previous),
         );
         return { started: true as const };

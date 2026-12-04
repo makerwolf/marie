@@ -2,13 +2,46 @@ import { describe, expect, it } from 'vitest';
 import type { ImportPlan } from './plan.js';
 import { bookingYearsOf, taxProfileGapMessage, taxProfileGapsOf, yearsWithoutTaxProfile } from './tax-profile-coverage.js';
 
-const open = (year: number, paid: number) => ({ year, insideKnowledge: true, unpaid: 0, paid, notPlanned: {} });
-const openInvoice = (year: number, paid: number, partlyPaid: number) => ({ year, insideKnowledge: true, unpaid: 0, partlyPaid, paid });
-const planOf = (receipts: ReturnType<typeof open>[], invoices: ReturnType<typeof openInvoice>[]) => ({ openYearPlans: receipts, openInvoiceYearPlans: invoices }) as unknown as ImportPlan;
+const openReceipt = (opts: { state: 'paid' | 'unpaid'; planYear: number; paymentDates?: readonly string[]; hasAsset?: boolean; settlement?: string }) => ({
+  state: opts.state,
+  planYear: opts.planYear,
+  ...(opts.hasAsset !== undefined && { hasAsset: opts.hasAsset }),
+  payments: (opts.paymentDates ?? []).map((date) => ({ date, amount: 100, transactionId: null, checkAccountId: null, ...(opts.settlement !== undefined && { settlement: opts.settlement }) })),
+});
+const openInvoice = (opts: { state: 'paid' | 'partly_paid' | 'unpaid' | 'cancelled'; planYear: number; paymentDates?: readonly string[]; settlement?: string }) => ({
+  state: opts.state,
+  planYear: opts.planYear,
+  payments: (opts.paymentDates ?? []).map((date) => ({ date, amount: 100, transactionId: null, checkAccountId: null, ...(opts.settlement !== undefined && { settlement: opts.settlement }) })),
+});
+const settlement = (status: 'planned' | 'part_not_planned' | 'dates_differ', paymentDate: string | null) => ({ status, paymentDate });
+
+const planOf = (
+  openReceipts: ReturnType<typeof openReceipt>[],
+  openInvoices: ReturnType<typeof openInvoice>[],
+  settlements: ReturnType<typeof settlement>[] = [],
+) => ({ openReceipts, openInvoices, settlements }) as unknown as ImportPlan;
 
 describe('the years a run books into', () => {
-  it('are the open years with a paid receipt or a paid or partly paid invoice', () => {
-    const plan = planOf([open(2026, 1), open(2027, 0)], [openInvoice(2025, 0, 1), openInvoice(2026, 2, 0), openInvoice(2028, 0, 0)]);
+  it('uses payment dates of paid receipts, paid or partly paid invoices, and planned settlements', () => {
+    const plan = planOf(
+      [
+        openReceipt({ state: 'paid', planYear: 2025, paymentDates: ['2026-01-10'] }), // document year 2025, booked in 2026
+        openReceipt({ state: 'unpaid', planYear: 2027, paymentDates: [] }),
+        openReceipt({ state: 'paid', planYear: 2024, paymentDates: ['2024-05-01'], hasAsset: true }), // asset receipts are left in review, never booked
+        openReceipt({ state: 'paid', planYear: 2023, paymentDates: ['2023-08-01'], settlement: 'tx-ignore' }), // booked via settlement, not standalone
+      ],
+      [
+        openInvoice({ state: 'partly_paid', planYear: 2024, paymentDates: ['2025-12-20', '2026-01-15'] }),
+        openInvoice({ state: 'paid', planYear: 2025, paymentDates: ['2026-02-01'] }),
+        openInvoice({ state: 'unpaid', planYear: 2028, paymentDates: [] }),
+        openInvoice({ state: 'cancelled', planYear: 2029, paymentDates: [] }),
+      ],
+      [
+        settlement('planned', '2026-03-15'),
+        settlement('part_not_planned', '2022-04-01'),
+        settlement('dates_differ', null),
+      ],
+    );
     expect(bookingYearsOf(plan)).toEqual([2025, 2026]);
   });
 });

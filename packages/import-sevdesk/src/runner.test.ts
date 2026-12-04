@@ -83,7 +83,7 @@ const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:wr
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
-function setup() {
+function setup(baseCurrency = 'EUR') {
   const filings = new InMemoryFilingRepository();
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
@@ -100,7 +100,7 @@ function setup() {
           [LEDGER_STORE, ledger],
           [FILING_STORE, filings],
           [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
-          [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
+          [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency })],
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
@@ -125,7 +125,7 @@ function setup() {
 }
 type Env = ReturnType<typeof setup>;
 
-const planOf = (exported: SyntheticExport, options: { cutover?: string; closedThroughYear?: number | null } = {}): ImportPlan =>
+const planOf = (exported: SyntheticExport, options: { cutover?: string; closedThroughYear?: number | null; baseCurrency?: string } = {}): ImportPlan =>
   buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: '2026-01-01', closedThroughYear: 2025, today: '2026-11-26', contactChecks: toyContactChecks, ...options });
 
 function portsOf(env: Env, exported: SyntheticExport, wrap: (name: string, run: () => Promise<ExecutionResult>) => Promise<ExecutionResult> = (_name, run) => run()): RunnerPorts {
@@ -409,6 +409,33 @@ describe('closed years and open years', () => {
     expect((await allEntries(env)).every((entry) => entry['entryDate'] < '2025-01-01')).toBe(true);
     const [run] = (await call(env, 'import.list_runs', {}))['runs'];
     expect(run.closedThroughYear).toBe(2024);
+  });
+
+  it('uses the organization base currency on imported entry lines instead of hardcoding EUR', async () => {
+    const buildChf = (voucherId: number) =>
+      new ExportBuilder()
+        .accountingType(101, 'Büromaterial', '5000')
+        .checkAccount(201, 'Bank CHF')
+        .transaction(voucherId + 1000, 201, '2024-06-12', { amount: -12000 })
+        .voucher({ id: voucherId, date: '2024-06-10', currency: 'CHF', positions: [{ account: 101, net: 10000, rate: 20 }], payDate: '2024-06-12', paidAmount: 12000 })
+        .link({ object: 'Voucher', documentId: voucherId, transaction: voucherId + 1000, amount: 12000, date: '2024-06-12' })
+        .build();
+
+    const envFromPorts = setup('CHF');
+    const exp1 = buildChf(1);
+    const plan1 = planOf(exp1, { baseCurrency: 'CHF' });
+    const applied1 = await applyPlan(plan1, { ...portsOf(envFromPorts, exp1), baseCurrency: 'CHF' } as RunnerPorts);
+    expect(applied1.entries).toEqual({ created: 1, existing: 0 });
+    const entries1 = await allEntries(envFromPorts);
+    expect(entries1[0]?.lines.every((line: { currency: string }) => line.currency === 'CHF')).toBe(true);
+
+    const envFromPlan = setup('CHF');
+    const exp2 = buildChf(2);
+    const plan2 = planOf(exp2, { baseCurrency: 'CHF' });
+    const applied2 = await applyPlan(plan2, portsOf(envFromPlan, exp2));
+    expect(applied2.entries).toEqual({ created: 1, existing: 0 });
+    const entries2 = await allEntries(envFromPlan);
+    expect(entries2[0]?.lines.every((line: { currency: string }) => line.currency === 'CHF')).toBe(true);
   });
 
   it('closes nothing when no year is closed', async () => {

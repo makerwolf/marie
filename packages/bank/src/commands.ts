@@ -317,7 +317,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           throw new BankError('statement_option_mismatch', 'The format sevdesk needs checkAccountId (the id of the check account), and checkAccountId is for the format sevdesk only.');
         }
         // JSON is accepted for the old system's format only; for the others the sniffer refuses it as before.
-        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: !oldSystem, allowJson: oldSystem });
+        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: !oldSystem, allowJson: oldSystem, allowUtf16: !oldSystem });
         if (oldSystem ? mimeType !== 'application/json' : mimeType !== 'application/xml' && mimeType !== 'text/csv') {
           throw new FileError(
             'unsupported_file_type',
@@ -514,15 +514,15 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         const overall = summarize(kept);
 
         const store = repo(context);
-        const positions = new Map<string, number>();
         const keyed: KeyedEntry[] = [];
         for (const part of kept) {
+          // Identical rows within one statement are told apart by their order; counting per statement keeps single-statement keys unchanged and lets overlapping statements deduplicate.
+          const positions = new Map<string, number>();
           for (const entry of part.entries) {
             if (entry.amount === 0) {
               skippedZero += 1;
               continue;
             }
-            // Identical rows of one file are told apart by their order; the same rows in another overlapping file get the same positions.
             const group = identityOf(entry);
             const position = positions.get(group) ?? 0;
             positions.set(group, position + 1);
