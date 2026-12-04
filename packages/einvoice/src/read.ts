@@ -7,7 +7,7 @@
  */
 import { readCii } from './read-cii.js';
 import { ebInterfaceVersion, hasOtherTaxes, readEbInterface } from './read-ebinterface.js';
-import { readPdfAttachments } from './read-pdf.js';
+import { readPdfAttachments, type PdfAttachment } from './read-pdf.js';
 import type { ReadEInvoiceResult, ReadInvoice } from './read-types.js';
 import { readUbl } from './read-ubl.js';
 import { checkTotals, Collector, decodeXml, hasDoctype, parseXml, rootInfo, type Draft } from './read-xml.js';
@@ -74,11 +74,19 @@ function readXml(bytes: Uint8Array): ReadInvoice | null {
   return { ...draft, container: 'xml', attachmentName: null, problems: problems.problems };
 }
 
-export async function readEInvoice(bytes: Uint8Array, mimeType: string): Promise<ReadEInvoiceResult> {
+export interface ReadEInvoiceOptions {
+  /**
+   * Where the attachments of a PDF are read; default: pdfjs in this process. The server passes a variant that runs it in a
+   * child process with a memory limit. When it throws, the result is "no e-invoice".
+   */
+  readonly readPdfAttachments?: (bytes: Uint8Array) => Promise<readonly PdfAttachment[]>;
+}
+
+export async function readEInvoice(bytes: Uint8Array, mimeType: string, options: ReadEInvoiceOptions = {}): Promise<ReadEInvoiceResult> {
   try {
     if (mimeType.toLowerCase().startsWith('image/')) return { found: false };
     if (isPdf(bytes)) {
-      for (const attachment of await readPdfAttachments(bytes)) {
+      for (const attachment of await (options.readPdfAttachments ?? readPdfAttachments)(bytes)) {
         const invoice = readXml(attachment.bytes);
         if (invoice !== null) return { found: true, invoice: { ...invoice, container: 'pdf', attachmentName: attachment.name } };
       }

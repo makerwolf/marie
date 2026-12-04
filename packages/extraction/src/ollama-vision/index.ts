@@ -5,12 +5,11 @@
  */
 import type { Extractor, ExtractorInput } from '../input.js';
 import { PredictionSchema, type Prediction } from '../schema.js';
-import { DEFAULT_MAX_PDF_PAGES, textLinesFromItems } from '../pdf-text.js';
-import { buildLines, layoutItemsFromContent, type LayoutLine } from './layout.js';
+import { inProcessPdf, type PdfProcessor } from './pdf-port.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
 import { convert } from './convert.js';
-import { DEFAULT_RENDER, openPdf, prepareImage, renderPdfPageOf, type RenderedPages } from './render.js';
+import { DEFAULT_RENDER, prepareImage, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
 export { DEFAULT_OLLAMA_URL } from './client.js';
@@ -30,6 +29,8 @@ export interface OllamaVisionOptions {
   readonly keepAlive?: string;
   /** Prompt version (spec.ts `PROMPTS`); default: the current one. Older versions exist to measure a prompt change on its own. */
   readonly promptVersion?: string;
+  /** Where PDFs are opened and rendered; default: pdfjs in this process. The server passes a child-process variant. */
+  readonly pdf?: PdfProcessor;
 }
 
 export const OLLAMA_DEFAULTS = {
@@ -71,6 +72,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
   const seed = options.seed ?? OLLAMA_DEFAULTS.seed;
   const keepAlive = options.keepAlive ?? OLLAMA_DEFAULTS.keepAlive;
   const promptVersion = options.promptVersion ?? PROMPT_VERSION;
+  const pdfProcessor = options.pdf ?? inProcessPdf;
   const systemPrompt = PROMPTS[promptVersion];
   if (systemPrompt === undefined) throw new Error(`unknown prompt version "${promptVersion}" (available: ${Object.keys(PROMPTS).join(', ')})`);
   if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
@@ -116,34 +118,12 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       let pages: RenderedPages;
       let evidence: TextEvidence | null = null;
       if (file.mimeType === 'application/pdf') {
-        const { pdf, destroy } = await openPdf(file.bytes);
+        pages = await pdfProcessor.render(file.bytes, { maxPages, maxLongSide });
         try {
-          const images: Buffer[] = [];
-          const renderCount = Math.min(pdf.numPages, maxPages);
-          for (let n = 1; n <= renderCount; n++) {
-            images.push(await renderPdfPageOf(pdf, n, maxLongSide));
-          }
-          pages = { images, totalPages: pdf.numPages };
-          try {
-            const textCount = Math.min(pdf.numPages, DEFAULT_MAX_PDF_PAGES);
-            const lines: string[] = [];
-            const layout: LayoutLine[] = [];
-            for (let n = 1; n <= textCount; n++) {
-              const page = await pdf.getPage(n);
-              try {
-                const content = await page.getTextContent();
-                lines.push(...textLinesFromItems(content.items));
-                layout.push(...buildLines(layoutItemsFromContent(content.items), n));
-              } finally {
-                page.cleanup();
-              }
-            }
-            evidence = buildEvidence(lines, layout);
-          } catch {
-            evidence = null;
-          }
-        } finally {
-          await destroy();
+          const text = await pdfProcessor.text(file.bytes);
+          evidence = buildEvidence(text.lines, text.layout);
+        } catch {
+          evidence = null;
         }
       } else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') {
         pages = await prepareImage(file.bytes, { maxPages, maxLongSide });

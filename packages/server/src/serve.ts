@@ -15,6 +15,7 @@ import { createDatabase, createPool } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { startExtraction } from './extraction-job.js';
+import { stopPdfIsolation } from './pdf-isolation.js';
 import { ConfigError, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
@@ -101,6 +102,7 @@ function shutdown(): void {
   stopping = true;
   void app
     .stop()
+    .then(() => stopPdfIsolation())
     .then(() => pool.end())
     .finally(() => process.exit(0));
 }

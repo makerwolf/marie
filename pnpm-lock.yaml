@@ -543,6 +543,9 @@ importers:
       '@marie/invoicing':
         specifier: workspace:*
         version: link:../invoicing
+      '@marie/isolate':
+        specifier: workspace:*
+        version: link:../isolate
       '@marie/ledger':
         specifier: workspace:*
         version: link:../ledger

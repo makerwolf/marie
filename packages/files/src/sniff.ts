@@ -15,8 +15,9 @@
  * an executable payload) and executables.
  *
  * This is a gate against disguise, not a proof of harmlessness: a file that
- * starts like a PDF can still be a malformed or malicious PDF. Parsers
- * for such files belong in isolated services (a later slice).
+ * starts like a PDF can still be a malformed or malicious PDF. The server
+ * parses PDFs only in a single-use child process with a memory limit
+ * (@marie/isolate, docs/spikes/0039); images are not covered by that.
  */
 import { FileError } from './errors.js';
 

@@ -4,6 +4,7 @@ import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { readPdfAttachmentsIsolated } from './pdf-isolation.js';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
@@ -17,9 +18,12 @@ export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssu
 /** The real renderer of the asset register: the table layout of @marie/einvoice. */
 export const registerPdfRenderer: RegisterPdfRenderer = { render: (document) => renderTablePdf({ ...document, producer: 'MARIE' }) };
 
-/** The real reader of structured e-invoices for `receipt.capture` (ADR-0029): CII, UBL and ebInterface, as XML or attached to a PDF. */
+/**
+ * The real reader of structured e-invoices for `receipt.capture` (ADR-0029): CII, UBL and ebInterface, as XML or attached to a PDF.
+ * A PDF is opened in a child process with a memory limit (docs/spikes/0039); when that fails the file counts as "no e-invoice".
+ */
 export const structuredReader: NonNullable<ReceiptCommandOptions['readStructured']> = async (bytes, mimeType) => {
-  const result = await readEInvoice(bytes, mimeType);
+  const result = await readEInvoice(bytes, mimeType, { readPdfAttachments: readPdfAttachmentsIsolated });
   return result.found ? result.invoice : undefined;
 };
 

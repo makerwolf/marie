@@ -25,6 +25,7 @@
     "@marie/files": "workspace:*",
     "@marie/import-sevdesk": "workspace:*",
     "@marie/invoicing": "workspace:*",
+    "@marie/isolate": "workspace:*",
     "@marie/ledger": "workspace:*",
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",

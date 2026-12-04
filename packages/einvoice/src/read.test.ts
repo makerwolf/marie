@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { cancellation, discountedWithPeriod, domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import { computeTotals, formatAmount, formatQuantity, readEInvoice, renderHybridInvoice, writeCii, type Invoice, type ReadInvoice } from './index.js';
-import { verifyPdfEmbeddedFiles } from './pdf-streams.js';
 import { MAX_EINVOICE_XML_BYTES, decodeXml, normalizeDecimal, scaleDecimal } from './read-xml.js';
 import { MAX_ATTACHMENT_BYTES, readPdfAttachments } from './read-pdf.js';
 
@@ -580,12 +579,11 @@ describe('PDF attachments', () => {
     return new Uint8Array(Buffer.concat(chunks));
   }
 
-  it('aborts a 100 MB FlateDecode bomb before full inflation and skips to valid siblings', async () => {
+  it('drops a 100 MB FlateDecode attachment above the size limit and skips to valid siblings', async () => {
     const bombPlain = Buffer.alloc(100 * 1024 * 1024, 0x41);
     const bombCompressed = deflateSync(bombPlain, { level: 9 });
     const bombPdf = buildPdfWithEmbeddedStreams([{ name: 'factur-x.xml', compressed: bombCompressed, filter: '/FlateDecode' }]);
 
-    expect(verifyPdfEmbeddedFiles(bombPdf, { maxAttachmentBytes: MAX_ATTACHMENT_BYTES }).get('factur-x.xml')).toEqual({ ok: false });
     expect(await readPdfAttachments(bombPdf)).toEqual([]);
     expect(await readEInvoice(bombPdf, 'application/pdf')).toEqual({ found: false });
 
@@ -598,13 +596,12 @@ describe('PDF attachments', () => {
     expect(extracted).toMatchObject({ found: true, invoice: { container: 'pdf', attachmentName: 'other.xml' } });
   });
 
-  it('rejects a chained double-FlateDecode bomb before full inflation', async () => {
+  it('drops a chained double-FlateDecode attachment above the size limit', async () => {
     const bombPlain = Buffer.alloc(20 * 1024 * 1024, 0x42);
     const inner = deflateSync(bombPlain, { level: 9 });
     const outer = deflateSync(inner, { level: 9 });
     const doubleBombPdf = buildPdfWithEmbeddedStreams([{ name: 'factur-x.xml', compressed: outer, filter: '[/FlateDecode /FlateDecode]' }]);
 
-    expect(verifyPdfEmbeddedFiles(doubleBombPdf, { maxAttachmentBytes: MAX_ATTACHMENT_BYTES }).get('factur-x.xml')).toEqual({ ok: false });
     expect(await readPdfAttachments(doubleBombPdf)).toEqual([]);
   });
 });

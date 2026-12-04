@@ -12,6 +12,7 @@ import type { FileStore } from '@marie/files';
 import type { ExtractionPort, ExtractionRequest, ModelFailureCode } from '@marie/receipts';
 import type { Prediction } from '@marie/extraction';
 import type { ExtractionSetting } from './web/config.js';
+import { isolatedPdf } from './pdf-isolation.js';
 
 /** What the job needs of an extractor (`@marie/extraction` `OllamaVisionExtractor` fits it). */
 export interface JobExtractor {
@@ -218,7 +219,7 @@ export async function startExtraction(setting: ExtractionSetting, options: { rea
   if (setting.state === 'invalid') return { job: undefined, line: `Extraction: off. ${setting.reason}`, warning: true };
   try {
     const { createOllamaVision } = await import('@marie/extraction');
-    const extractor = createOllamaVision({ model: setting.model, network: 'private', ...(setting.url !== undefined && { baseUrl: setting.url }) });
+    const extractor = createOllamaVision({ model: setting.model, network: 'private', pdf: isolatedPdf, ...(setting.url !== undefined && { baseUrl: setting.url }) });
     const where = (extractor.describe()['baseUrl'] as string | undefined) ?? 'the default address';
     return {
       job: new ExtractionJob({ provider: 'ollama', model: setting.model, extractor, ...(options.log !== undefined && { log: options.log }) }),
