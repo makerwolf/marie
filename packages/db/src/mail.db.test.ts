@@ -141,6 +141,23 @@ describe.skipIf(!databaseTestsEnabled)('sending documents by e-mail on PostgreSQ
       expect(state['reopen']).toMatchObject({ allowed: false, reasonCode: 'left_marie' });
     });
 
+    it('sends an advance invoice that a final invoice has settled, as a paid or cancelled invoice can be sent again', async () => {
+      const advance = await run('invoice.issue', {
+        id: (await run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ description: 'Anzahlung Fotoshooting', unitPrice: 1000_00 }] }))['id'],
+      });
+      const payment = await run('invoice.record_payment', { id: advance['id'], paymentDate: '2026-05-10', amount: 1200_00, account: 'bank' });
+      await run('journal.post', { id: payment['entry'].id });
+      await run('invoice.issue', {
+        id: (await run('invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-05-20', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ description: 'Fotoshooting', unitPrice: 3000_00 }] }))['id'],
+      });
+      expect((await run('invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled' });
+      const before = sent.length;
+      await run('document.send', { id: advance['id'], to: ['einkauf@beispiel.example'] });
+      expect(sent).toHaveLength(before + 1);
+      expect(sent.at(-1)).toMatchObject({ attachments: [{ filename: `invoice-${advance['number']}.pdf` }] });
+      expect(await rows(`SELECT count(*)::int AS n FROM document_delivery WHERE document_id = $1`, [advance['id']])).toEqual([{ n: 1 }]);
+    });
+
     it('records nothing when the mail server refuses: no delivery, no access log entry, the document has not left', async () => {
       const invoice = await issued();
       const failed = await exec(failingExecutor, orgs.main, 'document.send', { id: invoice['id'], to: ['einkauf@beispiel.example'] });

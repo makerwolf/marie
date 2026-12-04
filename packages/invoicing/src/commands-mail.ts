@@ -110,7 +110,8 @@ export async function deliveriesOf(context: HandlerContext, documentId: string):
 }
 
 const SENDABLE: Readonly<Record<string, readonly string[]>> = {
-  invoice: ['issued', 'partly_paid', 'paid', 'cancelled'],
+  // `settled`: an advance invoice a final invoice has deducted stays a document the customer may ask for again.
+  invoice: ['issued', 'partly_paid', 'paid', 'settled', 'cancelled'],
   cancellation: ['issued'],
   estimate: ['issued', 'accepted', 'declined'],
 };
