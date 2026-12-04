@@ -624,4 +624,128 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
       }
     });
   });
+
+  describe('migration 0045', () => {
+    it('backfills tax_code on existing document_deduction rows while keeping document_deduction_guard and FORCE RLS active', async () => {
+      const blank = await createTestDatabase({ migrations: false });
+      const directory = await mkdtemp(join(tmpdir(), 'marie-0045-'));
+      try {
+        for (const name of (await readdir(MIGRATIONS_DIRECTORY)).filter((file) => /^\d{4}_/.test(file) && file < '0045_').sort()) {
+          await cp(join(MIGRATIONS_DIRECTORY, name), join(directory, name));
+        }
+        const before = await migrate({ connectionString: blank.ownerUrl, directory });
+        expect(before.applied.at(-1)).toBe('0044_trigger_and_lock_hardening.sql');
+
+        const organization = await seedOrganization(blank.admin, 'Pre-0045');
+        const contact = (
+          await blank.admin.query<{ id: string }>(
+            `INSERT INTO contact (organization_id, kind, name, is_business) VALUES ($1, 'company', 'Kunde GmbH', true) RETURNING id`,
+            [organization],
+          )
+        ).rows[0]!.id;
+        const accountId = (
+          await blank.admin.query<{ id: string }>(
+            `INSERT INTO account (organization_id, key, name, kind) VALUES ($1, 'revenue', 'Erlöse', 'income') RETURNING id`,
+            [organization],
+          )
+        ).rows[0]!.id;
+        const sequence = (
+          await blank.admin.query<{ id: string }>(
+            `INSERT INTO number_sequence (organization_id, scope, pattern, reset, next_value, last_year) VALUES ($1, 'invoice', '{YYYY}-{seq:4}', 'yearly', 3, 2026) RETURNING id`,
+            [organization],
+          )
+        ).rows[0]!.id;
+        const file = async (letter: string) =>
+          (
+            await blank.admin.query<{ id: string }>(
+              `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until, created_by_actor_type, created_by_actor_id)
+               VALUES ($1, repeat($2, 64), 10, 'application/pdf', 'x.pdf', repeat($2, 2) || '/' || repeat($2, 64), 'generated', '2033-12-31', 'user', 'seed') RETURNING id`,
+              [organization, letter],
+            )
+          ).rows[0]!.id;
+
+        await blank.admin.query(`ALTER TABLE document DISABLE TRIGGER USER`);
+        await blank.admin.query(`ALTER TABLE document_line DISABLE TRIGGER USER`);
+        await blank.admin.query(`ALTER TABLE document_link DISABLE TRIGGER USER`);
+        await blank.admin.query(`ALTER TABLE document_deduction DISABLE TRIGGER USER`);
+        try {
+          const advanceId = (
+            await blank.admin.query<{ id: string }>(
+              `INSERT INTO document (organization_id, type, kind, expected_supply, status, number, number_sequence_id, sequence_value, sequence_year, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode,
+                 net_total, tax_total, gross_total, totals, organization_snapshot, contact_snapshot, tax_profile_snapshot, legal_notes, rendering, acknowledged_warnings, rendered_pdf_file_id, content_hash, issued_at, issued_by_actor_type, issued_by_actor_id,
+                 created_by_actor_type, created_by_actor_id)
+               VALUES ($1, 'invoice', 'advance', 'dated', 'settled', '2026-0001', $2, 1, 2026, $3, '2026-05-02', '2026-06-01', '2026-06-30', 'EUR', 'de-AT', 'net',
+                 50000, 10000, 60000, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, $4, repeat('a', 64), now(), 'user', 'seed', 'user', 'seed')
+               RETURNING id`,
+              [organization, sequence, contact, await file('a')],
+            )
+          ).rows[0]!.id;
+
+          const finalId = (
+            await blank.admin.query<{ id: string }>(
+              `INSERT INTO document (organization_id, type, kind, advance_invoice_ids, status, number, number_sequence_id, sequence_value, sequence_year, contact_id, issue_date, service_date_from, service_date_to, currency, language, price_mode,
+                 net_total, tax_total, gross_total, totals, organization_snapshot, contact_snapshot, tax_profile_snapshot, legal_notes, rendering, acknowledged_warnings, rendered_pdf_file_id, content_hash, issued_at, issued_by_actor_type, issued_by_actor_id,
+                 created_by_actor_type, created_by_actor_id)
+               VALUES ($1, 'invoice', 'final', ARRAY[$5::uuid], 'issued', '2026-0002', $2, 2, 2026, $3, '2026-06-15', '2026-06-01', '2026-06-30', 'EUR', 'de-AT', 'net',
+                 100000, 20000, 120000, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, $4, repeat('b', 64), now(), 'user', 'seed', 'user', 'seed')
+               RETURNING id`,
+              [organization, sequence, contact, await file('b'), advanceId],
+            )
+          ).rows[0]!.id;
+
+          await blank.admin.query(
+            `INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, account_id, tax_code, tax_rate_bp, unit_price_net, discount_net, net, tax, gross)
+             VALUES ($1, $2, 1, 'Anzahlung', 1000, 'flat', 50000, $4, 'AT:vat.standard', 2000, 50000, 0, 50000, 10000, 60000),
+                    ($1, $3, 1, 'Leistung', 1000, 'flat', 100000, $4, 'AT:vat.standard', 2000, 100000, 0, 100000, 20000, 120000)`,
+            [organization, advanceId, finalId, accountId],
+          );
+
+          await blank.admin.query(
+            `INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES ($1, $2, $3, 'final_for')`,
+            [organization, finalId, advanceId],
+          );
+
+          await blank.admin.query(
+            `INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, rate_bp, net, tax, allocation)
+             VALUES ($1, $2, $3, 2000, 50000, 10000, '[{"position":1,"net":50000,"tax":10000}]'::jsonb)`,
+            [organization, finalId, advanceId],
+          );
+        } finally {
+          await blank.admin.query(`ALTER TABLE document_deduction ENABLE TRIGGER USER`);
+          await blank.admin.query(`ALTER TABLE document_link ENABLE TRIGGER USER`);
+          await blank.admin.query(`ALTER TABLE document_line ENABLE TRIGGER USER`);
+          await blank.admin.query(`ALTER TABLE document ENABLE TRIGGER USER`);
+        }
+
+        // Before 0045: document_deduction_guard blocks direct updates.
+        await expect(blank.admin.query(`UPDATE document_deduction SET net = net`)).rejects.toThrow(/marie:document_frozen/);
+
+        await cp(join(MIGRATIONS_DIRECTORY, '0045_deduction_tax_code.sql'), join(directory, '0045_deduction_tax_code.sql'));
+        expect((await migrate({ connectionString: blank.ownerUrl, directory })).applied).toEqual(['0045_deduction_tax_code.sql']);
+
+        const rowsAfter = (
+          await blank.admin.query<{ tax_code: string; rate_bp: number }>(
+            `SELECT tax_code, rate_bp FROM document_deduction WHERE organization_id = $1`,
+            [organization],
+          )
+        ).rows;
+        expect(rowsAfter).toEqual([{ tax_code: 'AT:vat.standard', rate_bp: 2000 }]);
+
+        // After 0045: document_deduction_guard and FORCE RLS are re-enabled.
+        await expect(blank.admin.query(`UPDATE document_deduction SET tax_code = 'AT:vat.reduced_10'`)).rejects.toThrow(/marie:document_frozen/);
+        const rls = (
+          await blank.admin.query<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+            `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('document_deduction', 'document_line') ORDER BY relname`,
+          )
+        ).rows;
+        expect(rls).toEqual([
+          { relname: 'document_deduction', relrowsecurity: true, relforcerowsecurity: true },
+          { relname: 'document_line', relrowsecurity: true, relforcerowsecurity: true },
+        ]);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+        await blank.drop();
+      }
+    });
+  });
 });

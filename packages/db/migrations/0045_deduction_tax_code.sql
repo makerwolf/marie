@@ -5,6 +5,7 @@ ALTER TABLE document_deduction ADD COLUMN tax_code text;
 
 ALTER TABLE document_deduction NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE document_line NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE document_deduction DISABLE TRIGGER document_deduction_guard;
 
 UPDATE document_deduction d
 SET tax_code = coalesce(
@@ -20,9 +21,11 @@ SET tax_code = coalesce(
 )
 WHERE d.tax_code IS NULL;
 
+ALTER TABLE document_deduction ENABLE TRIGGER document_deduction_guard;
 ALTER TABLE document_deduction FORCE ROW LEVEL SECURITY;
 ALTER TABLE document_line FORCE ROW LEVEL SECURITY;
 
+-- Valid pre-0045 deductions always match a document_line (whose tax_code is NOT NULL); if none of the three look-ups finds one, NULL stays and SET NOT NULL fails closed, rolling back the migration.
 ALTER TABLE document_deduction ALTER COLUMN tax_code SET NOT NULL;
 
 DO $$
