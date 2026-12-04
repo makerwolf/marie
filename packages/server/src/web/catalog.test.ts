@@ -61,7 +61,7 @@ describe('command catalog', () => {
     expect(names).not.toContain('receipt.store_extraction');
     const capture = first.commands.find((command) => command.name === 'receipt.capture');
     expect(capture).toMatchObject({ scope: 'receipts:write', risk: 'draft', inverse: 'receipt.reject' });
-    expect(capture?.input).toMatchObject({ type: 'object', required: expect.arrayContaining(['fileName', 'contentBase64']) });
+    expect(capture?.input).toMatchObject({ type: 'object', required: expect.arrayContaining(['fileName']), properties: expect.objectContaining({ contentBase64: expect.objectContaining({ type: 'string' }) }) });
     expect(capture?.output).toMatchObject({ type: 'object' });
     expect(JSON.stringify(first)).not.toContain('$schema');
   });
