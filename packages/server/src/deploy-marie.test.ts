@@ -239,4 +239,31 @@ ${checkSnippet}
     execFileSync(tarBin, ['-C', dataDir, '-cf', join(workDir, 'files.tar'), '.']);
     expect(() => execFileSync('bash', ['-c', harness, '_', workDir], { stdio: 'pipe' })).not.toThrow();
   });
+
+  it('nightly-backup.sh fails with clear setup instructions when MARIE_BACKUP_KEY is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'marie-nightly-nokey-'));
+    tempDirs.push(dir);
+    const envFile = join(dir, 'marie.env');
+    writeFileSync(envFile, 'MARIE_PUBLIC_ORIGIN=https://marie.lan\n', 'utf8');
+
+    const script = join(REPO_ROOT, 'deploy/proxmox/nightly-backup.sh');
+    let exitStatus: number | undefined;
+    let stderr = '';
+    try {
+      execFileSync('bash', [script], {
+        env: { ...process.env, MARIE_ENV_FILE: envFile, MARIE_BACKUP_KEY: '' },
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (error) {
+      const err = error as { status?: number; stderr?: string };
+      exitStatus = err.status;
+      stderr = err.stderr ?? '';
+    }
+
+    expect(exitStatus).toBe(1);
+    expect(stderr).toContain('MARIE_BACKUP_KEY');
+    expect(stderr).toContain(envFile);
+    expect(stderr).toContain('openssl rand -base64 32');
+  });
 });

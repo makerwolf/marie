@@ -71,7 +71,13 @@ deploy/marie update
 ```
 
 Use `update` after every change of the source: `up` does not rebuild an
-existing image.
+existing image. Backups are encrypted by default (`MARIE_BACKUP_KEY`); for an
+installation created before encrypted backups existed, add a key to
+`deploy/.env` first (and copy it to your password manager):
+
+```bash
+echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> deploy/.env
+```
 
 Backups on macOS are **not scheduled**. Run `deploy/marie backup <directory>`
 and keep a copy away from this Mac.
@@ -142,6 +148,15 @@ Configuration (choose a way of HTTPS, see below):
 ```
 
 ### Updates
+
+If this installation was set up before encrypted backups existed, add
+`MARIE_BACKUP_KEY` to `/opt/marie/marie.env` on the VM **before** updating (so
+both the pre-update backup and the nightly job keep running), and copy the key
+to your password manager:
+
+```bash
+echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> /opt/marie/marie.env
+```
 
 The same command as in step 2. Where a configuration exists, it makes a
 backup, builds and restarts:
