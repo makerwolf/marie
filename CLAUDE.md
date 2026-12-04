@@ -309,10 +309,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `pnpm test:db` at a load average of 10 (2026-12-02) and passed three
   times alone.
 - Code review of 2026-12-03 (docs/CODE_REVIEW.md lists what is open; merged
-  2026-12-04): PDFs are parsed in the server process, and the pre-check in
-  `packages/einvoice/src/pdf-streams.ts` stops a plain bomb only (a worker
-  with a memory limit would replace it); a real e-invoice that scanner
-  cannot read, or one above 5 MB, counts as "no e-invoice" without a note;
+  2026-12-04): a PDF e-invoice the isolated reader gives up on (memory,
+  time), or one above 5 MB, counts as "no e-invoice" without a note to
+  the person (the server logs the code);
   `mail_settings_secrets()` and `auth_totp_secrets()` let `marie_app` read
   the sealed secrets of all organizations (solve both together); a pending
   action whose grant was revoked stays pending; for a foreign-currency
@@ -338,6 +337,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   calls today and must grow with it (not tried with a real import); the
   untyped queries in `invoicing-repository.ts` were not rewritten; the
   pinned image digests are updated by hand (docs/DEPLOYMENT.md).
+- PDF isolation (docs/spikes/0039, merged 2026-12-04): the memory poll
+  overshoots by 20 to 70 MB; outside Linux there is no kernel backstop;
+  images and XML are still read in the server process; `receipt.capture`
+  waits for a child (two at once) inside its transaction; a large scan
+  that needs more than `MARIE_PDF_MEMORY_MB` (512) fails its extraction;
+  `MARIE_MEMORY_LIMIT` (2g) is a guess until the size of the real VM is
+  known; a bomb was never tried in the built image, and not with a
+  server that is itself large.
 
 ## Waiting for the owner
 
