@@ -317,7 +317,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           throw new BankError('statement_option_mismatch', 'The format sevdesk needs checkAccountId (the id of the check account), and checkAccountId is for the format sevdesk only.');
         }
         // JSON is accepted for the old system's format only; for the others the sniffer refuses it as before.
-        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: !oldSystem, allowJson: oldSystem });
+        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes, allowCsv: !oldSystem, allowJson: oldSystem, allowUtf16: !oldSystem });
         if (oldSystem ? mimeType !== 'application/json' : mimeType !== 'application/xml' && mimeType !== 'text/csv') {
           throw new FileError(
             'unsupported_file_type',

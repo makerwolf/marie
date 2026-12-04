@@ -41,6 +41,42 @@ describe('type sniffing', () => {
     }
   });
 
+  it('accepts XML and CSV in UTF-16 with a byte order mark only where the caller asks, and checks the decoded text', () => {
+    const le = (text: string): Uint8Array => concatBytes(Uint8Array.from([0xff, 0xfe]), new Uint8Array(Buffer.from(text, 'utf16le')));
+    const be = (text: string): Uint8Array => concatBytes(Uint8Array.from([0xfe, 0xff]), new Uint8Array(Buffer.from(text, 'utf16le').swap16()));
+    const xml = '<?xml version="1.0" encoding="UTF-16"?><Document xmlns="urn:x">\u00e4</Document>';
+    const csv = 'Datum;Betrag;Text\n01.02.2025;-12,30;B\u00e4ckerei\n';
+    for (const encode of [le, be]) {
+      expect(sniffMimeType(encode(xml), { utf16: true })).toBe('application/xml');
+      expect(sniffMimeType(encode(csv), { utf16: true })).toBe('text/csv');
+      expect(checkUpload(encode(xml), { allowUtf16: true })).toBe('application/xml');
+      expect(checkUpload(encode(csv), { allowCsv: true, allowUtf16: true })).toBe('text/csv');
+      // not asked for: no allowed type (receipts, logos, and a stored file on its way out)
+      expect(sniffMimeType(encode(xml))).toBeUndefined();
+      expect(sniffMimeType(encode(csv))).toBeUndefined();
+      expect(() => checkUpload(encode(xml))).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+      expect(() => checkUpload(encode(csv), { allowCsv: true })).toThrowError(expect.objectContaining({ code: 'unsupported_file_type' }));
+      // the same refusals as in UTF-8
+      for (const [name, text] of [
+        ['HTML', '<html><body>hi</body></html>'],
+        ['SVG by namespace', '<x xmlns="http://www.w3.org/2000/svg"/>'],
+        ['a document type', '<!DOCTYPE a [<!ENTITY b "c">]><a/>'],
+        ['a stylesheet instruction', '<?xml-stylesheet href="a.xsl"?><a/>'],
+        ['markup in delimited text', 'a;b <script>x</script>\n'],
+        ['a control character', 'a;b\u0007\n1;2\n'],
+        ['a NUL character', 'a;b\u0000\n'],
+        ['no separator', 'just words\n'],
+      ] as const) {
+        expect(sniffMimeType(encode(text), { utf16: true }), name).toBeUndefined();
+      }
+    }
+    // a long file whose head ends inside a surrogate pair, and half a pair at the end of a short one
+    expect(sniffMimeType(le(`<a>${'x'.repeat(2043)}\u{1F600}${'y'.repeat(100)}</a>`), { utf16: true })).toBe('application/xml');
+    expect(sniffMimeType(concatBytes(le('<a/>'), Uint8Array.from([0x3d, 0xd8])), { utf16: true })).toBeUndefined();
+    // UTF-32 starts with the same two bytes
+    expect(sniffMimeType(concatBytes(Uint8Array.from([0xff, 0xfe, 0x00, 0x00]), new Uint8Array(Buffer.from('<a/>', 'utf16le'))), { utf16: true })).toBeUndefined();
+  });
+
   it('refuses executables, archives, scripts and web content, whatever they are called', () => {
     const refused: Array<[string, Uint8Array]> = [
       ['Windows executable', concatBytes(textBytes('MZ'), new Uint8Array(64))],

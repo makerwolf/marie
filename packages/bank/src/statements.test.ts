@@ -188,6 +188,17 @@ describe('bank statement commands (in memory)', () => {
     expect((await run(env, 'bank_statement.preview', { id: listed.id }, read))['preview']).toMatchObject({ format: 'camt.053.001.02' });
   });
 
+  it('takes a statement in UTF-16 with a byte order mark through upload and import', async () => {
+    const text = camt(january()).replace('encoding="UTF-8"', 'encoding="UTF-16"');
+    const utf16 = new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    const uploaded = (await upload(utf16))['statement'] as { id: string };
+    expect((await run(env, 'bank_statement.preview', { id: uploaded.id }))['preview']).toMatchObject({ format: 'camt.053.001.02' });
+    expect(await run(env, 'bank_statement.import', { id: uploaded.id })).toMatchObject({ statement: { addedCount: 2, duplicateCount: 0 } });
+    // the same statement in UTF-8 brings nothing new
+    const again = (await upload(camt(january())))['statement'] as { id: string };
+    expect(await run(env, 'bank_statement.import', { id: again.id })).toMatchObject({ statement: { addedCount: 0, duplicateCount: 2 } });
+  });
+
   it('adds only what is new when a statement overlaps an earlier one, and says so when nothing is new', async () => {
     await importFile(camt(january()));
     const overlap: S = {
