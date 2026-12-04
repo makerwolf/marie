@@ -182,6 +182,35 @@ transactions, balance. Known limits:
 - The connect flow lives in the memory of the process for at most 15
   minutes.
 
+## Built: connecting a bank account (ADR-0032, slice 2, 2026-12-04)
+
+Migration 0048 (`bank_connection`, the connection data sealed like the
+mail password and part of `pnpm secrets:reseal`), the commands
+`bank_connection.search_banks`, `start`, `continue`, `end` and `list`,
+the adapter composed by the server when `MARIE_BANK_FETCH=yaxi`, and on
+the bank page "Bank verbinden", "Verbindung beenden" and the return page
+`/bank/connection/return`. Tried by hand once: a temporary browser test
+with the real adapter against the demo redirect bank (search, redirect to
+the bank and back, connected, the active state on the page). Known
+limits:
+
+- Search, start, continue and end are for people only; the search too,
+  because every search is a call on the operator's account.
+- A call to the provider runs inside the transaction of its command,
+  through the gate of `external-calls.ts` with a deadline of 45 s (the
+  executor opens the transaction before the handler). ADR-0032 section 1
+  asks for calls outside transactions; the fetch of slice 3 has to solve
+  that for calls that are not started by a person.
+- A started connection lives in the memory of the server for 15 minutes
+  and belongs to the person who started it. The name of the bank comes
+  from the last search; after a restart in between it is the bank's id.
+- Nothing sets `needs_person` yet, and nothing fetches.
+- The connection panel shows for the selected account; a failed read of
+  the connections hides it without a word.
+- Not looked at: the English texts, the return page after the session
+  ended at the bank, a bank that answers "waiting" for long, the real
+  bank.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.
