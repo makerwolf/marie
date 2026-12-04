@@ -51,6 +51,8 @@ export function BookDialog({
   const titleId = useId();
   const [step, setStep] = useState<'form' | 'preview' | 'done'>('form');
   const [entry, setEntry] = useState<Entry | undefined>(undefined);
+  const [loadError, setLoadError] = useState<unknown>(undefined);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [warnings, setWarnings] = useState<readonly Warning[]>([]);
   const today = todayIso();
   const baseCurrency = useSession().organization.baseCurrency;
@@ -84,13 +86,29 @@ export function BookDialog({
   draftAtOpen.current = existingDraft;
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     const draft = draftAtOpen.current;
     setStep(draft === undefined ? 'form' : 'preview');
     setWarnings([]);
     setTriedForm(false);
-    if (draft !== undefined) void callCommand('journal.get', { id: draft }).then(setEntry);
-    else setEntry(undefined);
-  }, [open]);
+    setLoadError(undefined);
+    if (draft !== undefined) {
+      setEntry(undefined);
+      callCommand('journal.get', { id: draft }).then(
+        (loaded) => {
+          if (!cancelled) setEntry(loaded);
+        },
+        (error: unknown) => {
+          if (!cancelled) setLoadError(error);
+        },
+      );
+    } else {
+      setEntry(undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [open, loadAttempt]);
 
   const previousReceiptId = useRef(receipt.id);
   useEffect(() => {
@@ -99,6 +117,7 @@ export function BookDialog({
     const draft = draftAtOpen.current;
     setStep(draft === undefined ? 'form' : 'preview');
     setEntry(undefined);
+    setLoadError(undefined);
     setWarnings([]);
     setPaidText('');
     setRateText('');
@@ -202,6 +221,15 @@ export function BookDialog({
         </button>
         <button type="button" className="btn btn-quiet" onClick={onClose}>
           {t('book.later')}
+        </button>
+      </div>
+    ) : step === 'preview' && entry === undefined && loadError !== undefined ? (
+      <div className="cluster">
+        <button type="button" className="btn btn-primary" onClick={() => setLoadAttempt((value) => value + 1)}>
+          {t('book.draftLoadFailed.retry')}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('common.close')}
         </button>
       </div>
     ) : step === 'done' && draftId !== undefined ? (
@@ -340,7 +368,15 @@ export function BookDialog({
             {discard.error !== null && <ErrorNotice error={discard.error} />}
           </div>
         )}
-        {step === 'preview' && entry === undefined && (
+        {step === 'preview' && entry === undefined && loadError !== undefined && (
+          <div className="stack-sm">
+            <Alert kind="error" title={t('book.draftLoadFailed.title')}>
+              <span>{t('book.draftLoadFailed.body')}</span>
+            </Alert>
+            <ErrorNotice error={loadError} />
+          </div>
+        )}
+        {step === 'preview' && entry === undefined && loadError === undefined && (
           <p role="status" className="muted">
             {t('common.loading')}
           </p>

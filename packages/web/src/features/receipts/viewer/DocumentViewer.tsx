@@ -116,21 +116,24 @@ export function DocumentViewer({
     if (source.status !== 'ready') return;
     let cancelled = false;
     if (kind === 'pdf') {
-      openPdf(source.bytes).then(
-        async (opened) => {
+      void (async () => {
+        try {
+          const opened = await openPdf(source.bytes);
           if (cancelled) {
-            void opened.destroy();
+            void opened.destroy().catch(() => undefined);
             return;
           }
           doc.current = opened;
           setPageCount(opened.doc.numPages);
           const first = await opened.doc.getPage(1);
+          if (cancelled) return;
           const viewport = first.getViewport({ scale: 1, rotation: first.rotate });
           setNatural({ width: viewport.width, height: viewport.height });
           setDocVersion((value) => value + 1);
-        },
-        (error: unknown) => !cancelled && setRenderError(error),
-      );
+        } catch (error: unknown) {
+          if (!cancelled) setRenderError(error);
+        }
+      })();
     } else if (kind === 'image') {
       const url = URL.createObjectURL(new Blob([source.bytes], { type: mimeType }));
       setImageUrl(url);
@@ -144,7 +147,7 @@ export function DocumentViewer({
       cancelled = true;
       const opened = doc.current;
       doc.current = undefined;
-      if (opened !== undefined) void opened.destroy();
+      if (opened !== undefined) void opened.destroy().catch(() => undefined);
     };
   }, [source, kind, mimeType]);
 
@@ -291,6 +294,7 @@ export function DocumentViewer({
             <Icon name="download" />
             <span>{t('viewer.download')}</span>
           </button>
+          {saveError !== undefined && <ErrorNotice error={saveError} />}
         </div>
       </div>
     );
