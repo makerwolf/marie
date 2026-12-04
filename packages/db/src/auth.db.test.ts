@@ -187,6 +187,41 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
       expect((await store.resolveSession(token, T0, 100, 60))?.organizationId).toBe(second);
       expect(await store.setSessionOrganization(bob.ownerUserId, id, bob.organizationId)).toBe(false); // not their session
     });
+
+    it('stops resolving a session as soon as the membership in its organization is removed', async () => {
+      const temporaryOrg = await seedOrganization(t.admin, 'Temporary GmbH');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'member')`, [temporaryOrg, alice.ownerUserId]);
+      const tokenForTemp = hash();
+      const tokenForAlice = hash();
+      const tempSessionId = await store.createSession({
+        tokenHash: tokenForTemp,
+        userId: alice.ownerUserId,
+        organizationId: temporaryOrg,
+        now: T0,
+        absoluteSeconds: 1000,
+        clientAddress: null,
+        userAgent: null,
+      });
+      await store.createSession({
+        tokenHash: tokenForAlice,
+        userId: alice.ownerUserId,
+        organizationId: alice.organizationId,
+        now: T0,
+        absoluteSeconds: 1000,
+        clientAddress: null,
+        userAgent: null,
+      });
+
+      expect((await store.resolveSession(tokenForTemp, at(10), 100, 60))?.organizationId).toBe(temporaryOrg);
+      expect((await store.resolveSession(tokenForAlice, at(10), 100, 60))?.organizationId).toBe(alice.organizationId);
+
+      // Remove Alice's membership in Temporary GmbH: the session bound to Temporary GmbH stops resolving immediately,
+      // does not bump last_seen_at, while a session bound to Alice GmbH continues resolving.
+      await t.admin.query(`DELETE FROM membership WHERE organization_id = $1 AND user_id = $2`, [temporaryOrg, alice.ownerUserId]);
+      expect(await store.resolveSession(tokenForTemp, at(70), 100, 60)).toBeUndefined();
+      expect((await store.listSessions(alice.ownerUserId, at(70), 100)).find((s) => s.sessionId === tempSessionId)?.lastSeenAt).toEqual(T0);
+      expect((await store.resolveSession(tokenForAlice, at(70), 100, 60))?.organizationId).toBe(alice.organizationId);
+    });
   });
 
   describe('throttling', () => {
