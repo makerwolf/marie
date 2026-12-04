@@ -74,6 +74,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once (`MARIE_E2E_WORKERS`), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
+| `pnpm test:e2e:only receipts bank` | The named spec files only, without building first (after a change under `packages/web/src` or in a server package run `pnpm web:build` before). A file is the smallest unit: its tests build on each other, so `--grep` for single tests fails |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |

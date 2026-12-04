@@ -141,6 +141,7 @@ Further commands:
 | `pnpm db:migrate` | apply the migrations to the development database |
 | `pnpm test:db` | database tests, in throw-away databases; needs `pnpm db:up` |
 | `pnpm test:e2e` | build the web app and run Playwright against a real server (`MARIE_E2E_SCREENSHOTS=1` also writes screenshots to `.data/e2e-screenshots`) |
+| `pnpm test:e2e:only <file> …` | run the named end-to-end spec files without building first |
 | `pnpm web:build` | build the web app to `packages/web/dist` |
 | `MARIE_WEB_DIR=packages/web/dist pnpm server` | the server with the web app on port 3940 |
 | `deploy/smoke-test.sh` | install, backup, restore and update in an own Compose project |
