@@ -3,7 +3,7 @@
  * returns null instead of guessing when the input is ambiguous or invalid.
  */
 
-const CURRENCY_WORDS = /(?:EUR|USD|GBP|CHF|EURO|€|\$|£|¥|Fr\.|SFr\.?|Euro|Eur|Dollar|US\$)/gi;
+const CURRENCY_WORDS = /(?:EURO|EUR|USD|GBP|CHF|US\$|SFr\.?|Fr\.|Dollar|€|\$|£|¥)/gi;
 
 /**
  * "1.234,56", "1,234.56", "1 234,56", "1'234.56", "12,5", "-12,00", "12,00-",
@@ -81,7 +81,7 @@ export function parseAmount(input: string): number | null {
 }
 
 const MONTHS: Readonly<Record<string, number>> = {
-  jan: 1, januar: 1, january: 1, jaen: 1, jänner: 1, janner: 1,
+  jan: 1, januar: 1, january: 1, jaen: 1, jän: 1, jänner: 1, janner: 1,
   feb: 2, februar: 2, february: 2, feber: 2,
   mar: 3, mär: 3, maer: 3, märz: 3, marz: 3, maerz: 3, march: 3,
   apr: 4, april: 4,
@@ -130,7 +130,7 @@ export function parseDate(input: string): string | null {
       return isoDate(y < 100 ? 2000 + y : y, mo, Number(m[1]));
     }
   }
-  m = /([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/.exec(s);
+  m = /([A-Za-zÄÖÜäöü]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/.exec(s);
   if (m !== null) {
     const mo = month(m[1] as string);
     if (mo !== null) return isoDate(Number(m[3]), mo, Number(m[2]));

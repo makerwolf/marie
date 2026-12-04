@@ -66,9 +66,10 @@ export async function renderPdfPageOf(pdf: PdfDocument, pageNumber: number, maxL
   const page = await pdf.getPage(pageNumber);
   try {
     const base = page.getViewport({ scale: 1 });
-    const baseMax = Math.max(base.width, base.height);
-    if (!Number.isFinite(baseMax) || baseMax <= 0) throw new Error('invalid PDF page dimensions');
-    const scale = maxLongSide / baseMax;
+    if (!Number.isFinite(base.width) || !Number.isFinite(base.height) || base.width <= 0 || base.height <= 0) {
+      throw new Error('invalid PDF page dimensions');
+    }
+    const scale = maxLongSide / Math.max(base.width, base.height);
     const viewport = page.getViewport({ scale });
     const canvas = createCanvas(Math.max(1, Math.round(viewport.width)), Math.max(1, Math.round(viewport.height)));
     const context = canvas.getContext('2d');
@@ -124,15 +125,21 @@ export function jpegOrientation(bytes: Uint8Array): number {
     const marker = view.getUint8(offset + 1);
     if (marker === 0xda || marker === 0xd9) return 1; // start of scan / end: no EXIF before it
     const length = view.getUint16(offset + 2);
-    if (marker === 0xe1 && offset + 10 <= bytes.length && view.getUint32(offset + 4) === 0x45786966 /* Exif */) {
+    if (length < 2) return 1;
+    const segmentEnd = Math.min(bytes.length, offset + 2 + length);
+    if (marker === 0xe1 && offset + 10 <= segmentEnd && view.getUint32(offset + 4) === 0x45786966 /* Exif */) {
       const tiff = offset + 10;
-      const little = view.getUint16(tiff) === 0x4949;
-      const ifd = tiff + view.getUint32(tiff + 4, little);
-      if (ifd + 2 > bytes.length) return 1;
+      if (tiff + 8 > segmentEnd) return 1;
+      const byteOrder = view.getUint16(tiff);
+      if (byteOrder !== 0x4949 && byteOrder !== 0x4d4d) return 1;
+      const little = byteOrder === 0x4949;
+      const ifdOffset = view.getUint32(tiff + 4, little);
+      const ifd = tiff + ifdOffset;
+      if (ifd < tiff || ifd + 2 > segmentEnd) return 1;
       const entries = view.getUint16(ifd, little);
       for (let i = 0; i < entries; i++) {
         const entry = ifd + 2 + i * 12;
-        if (entry + 12 > bytes.length) return 1;
+        if (entry + 12 > segmentEnd) return 1;
         if (view.getUint16(entry, little) === 0x0112) {
           const value = view.getUint16(entry + 8, little);
           return value >= 1 && value <= 8 ? value : 1;
