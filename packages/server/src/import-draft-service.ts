@@ -100,6 +100,12 @@ export class ImportDraftError extends DomainError<ImportDraftErrorCode> {
 /** The company record is one object; anything bigger than this is not one. */
 const COMPANY_RECORD_MAX_BYTES = 1024 * 1024;
 
+/** Maximum number of organization import plans held in memory at once; least recently used entries are evicted first. */
+export const IMPORT_DRAFT_CACHE_MAX_ENTRIES = 16;
+
+/** Time to live (milliseconds) for a cached import plan before it is rebuilt and re-verified from disk. */
+export const IMPORT_DRAFT_CACHE_TTL_MS = 15 * 60_000;
+
 /** A directory name below the import folder; never a path. */
 export const EXPORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
@@ -166,6 +172,12 @@ export interface ImportDraftServiceOptions {
   readonly openYearCountry?: OpenYearCountry;
   readonly contactChecks?: ContactChecks;
   readonly maxFileBytes?: number;
+  /** Maximum cached plans kept in memory (LRU eviction). Defaults to `IMPORT_DRAFT_CACHE_MAX_ENTRIES`. */
+  readonly maxCacheEntries?: number;
+  /** Time to live for cached plans in milliseconds. Defaults to `IMPORT_DRAFT_CACHE_TTL_MS`. */
+  readonly cacheTtlMs?: number;
+  /** Clock in milliseconds for cache TTL; defaults to `Date.now`. */
+  readonly nowMs?: () => number;
 }
 
 const stateOf = (problems: readonly MappingProblem[], raw: unknown, rows: number): MappingStatus => (raw === null || raw === undefined ? { state: 'missing', problems: [], rows } : { state: problems.length === 0 ? 'ok' : 'incomplete', problems, rows });
@@ -194,12 +206,18 @@ export class ImportDraftService {
   readonly root: string;
   readonly #options: ImportDraftServiceOptions;
   readonly #country: OpenYearCountry;
-  readonly #cache = new Map<string, { readonly key: string; readonly built: Promise<DraftPlan> }>();
+  readonly #maxCacheEntries: number;
+  readonly #cacheTtlMs: number;
+  readonly #nowMs: () => number;
+  readonly #cache = new Map<string, { readonly key: string; readonly built: Promise<DraftPlan>; readonly expiresAt: number }>();
 
   constructor(options: ImportDraftServiceOptions) {
     this.root = options.root;
     this.#options = options;
     this.#country = options.openYearCountry ?? openYearCountryOf(austria);
+    this.#maxCacheEntries = options.maxCacheEntries ?? IMPORT_DRAFT_CACHE_MAX_ENTRIES;
+    this.#cacheTtlMs = options.cacheTtlMs ?? IMPORT_DRAFT_CACHE_TTL_MS;
+    this.#nowMs = options.nowMs ?? (() => Date.now());
   }
 
   today(): string {
@@ -321,11 +339,30 @@ export class ImportDraftService {
     if (blocker === 'source_missing') throw new ImportDraftError('import_source_missing', 'Choose the export first.');
     if (blocker === 'scope_missing') throw new ImportDraftError('import_scope_missing', 'Choose the cut-over date and the last closed year first.');
     const today = this.today();
+    const now = this.#nowMs();
     const key = [draft.exportName, draft.manifestSha256 ?? 'none', draft.version, today].join('|');
     const cached = this.#cache.get(organizationId);
-    if (cached !== undefined && cached.key === key) return cached.built;
+    if (cached !== undefined) {
+      if (cached.key === key && cached.expiresAt > now) {
+        // Refresh recency for LRU eviction.
+        this.#cache.delete(organizationId);
+        this.#cache.set(organizationId, cached);
+        return cached.built;
+      }
+      this.#cache.delete(organizationId);
+    }
     const built = this.#build(organizationId, draft, decisions, today);
-    this.#cache.set(organizationId, { key, built });
+    if (this.#maxCacheEntries > 0 && this.#cacheTtlMs > 0) {
+      for (const [id, entry] of this.#cache) {
+        if (entry.expiresAt <= now) this.#cache.delete(id);
+      }
+      while (this.#cache.size >= this.#maxCacheEntries) {
+        const oldest = this.#cache.keys().next().value;
+        if (oldest === undefined) break;
+        this.#cache.delete(oldest);
+      }
+      this.#cache.set(organizationId, { key, built, expiresAt: now + this.#cacheTtlMs });
+    }
     try {
       return await built;
     } catch (error) {

@@ -66,7 +66,7 @@ describe.skipIf(!databaseTestsEnabled)('the run from the import draft on Postgre
     const { registry } = createCommandRegistry({ importDraft: service, importRun: job });
     scopes = new Set(registry.list().map((command) => command.scope));
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
-    job.attach(executor, scopes);
+    job.attach(executor);
     const created = await createOrganization(t.db, { name: 'Run Org', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'run@example.test', ownerName: 'Run' });
     org = { id: created.organizationId, user: created.ownerUserId };
     await writeExport(join(work, org.id, 'open-year'), openYearExport());
