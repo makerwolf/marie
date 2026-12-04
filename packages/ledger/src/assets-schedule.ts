@@ -17,8 +17,21 @@ export interface PlanInput {
   readonly usefulLifeYears: number;
 }
 
-/** Rounded to the nearest unit, halves up; integers only. */
-const roundDiv = (a: number, b: number): number => Math.floor((2 * a + b) / (2 * b));
+/**
+ * Divides non-negative integer `numerator` by positive integer `denominator`,
+ * rounded to the nearest integer with halves rounded up
+ * (`floor((2 * numerator + denominator) / (2 * denominator))`).
+ * Computed in `BigInt` so large safe-integer amounts never lose precision in
+ * intermediate multiplications or float64 division.
+ */
+function roundDiv(numerator: bigint, denominator: bigint): number {
+  if (denominator <= 0n) throw new RangeError('Denominator must be positive.');
+  if (numerator < 0n) throw new RangeError('Numerator must be non-negative.');
+  const quotient = (2n * numerator + denominator) / (2n * denominator);
+  const result = Number(quotient);
+  if (!Number.isSafeInteger(result)) throw new RangeError(`Quotient ${quotient} does not fit a safe integer.`);
+  return result;
+}
 
 /** Whether an asset put into service on this day gets the full yearly amount in its first year (the half-year rule as data). */
 export function fullFirstYear(inServiceDate: string, rule: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'>): boolean {
@@ -41,8 +54,8 @@ export function depreciationPlan(asset: PlanInput, rules: { readonly halfYear: P
   const first = Number(asset.inServiceDate.slice(0, 4));
   const full = fullFirstYear(asset.inServiceDate, rules.halfYear);
   const life = asset.usefulLifeYears;
-  const yearly = roundDiv(asset.cost, life);
-  const half = roundDiv(asset.cost, 2 * life);
+  const yearly = roundDiv(BigInt(asset.cost), BigInt(life));
+  const half = roundDiv(BigInt(asset.cost), 2n * BigInt(life));
   const count = full ? life : life + 1;
   const years: DepreciationYear[] = [];
   let remaining = asset.cost;
@@ -120,7 +133,7 @@ export function takenOverPlan(asset: TakenOverPlanInput, rules: HalfYearData): r
   const plan: DepreciationYear[] = [];
   let remaining = value;
   for (const [index, year] of years.entries()) {
-    const amount = index === years.length - 1 ? remaining : Math.min(roundDiv(value * year.halfYears, total), remaining);
+    const amount = index === years.length - 1 ? remaining : Math.min(roundDiv(BigInt(value) * BigInt(year.halfYears), BigInt(total)), remaining);
     remaining -= amount;
     plan.push({ year: year.year, amount, remainingValue: remaining });
   }
@@ -130,7 +143,9 @@ export function takenOverPlan(asset: TakenOverPlanInput, rules: HalfYearData): r
 /** The full and the half yearly amount of a taken-over asset (for the disposal year); 0 where it has no remaining life. */
 export function takenOverYearlyAmounts(asset: TakenOverPlanInput, rules: HalfYearData): { readonly full: number; readonly half: number } {
   const total = remainingLifeYears(asset, rules).reduce((sum, year) => sum + year.halfYears, 0);
-  return total === 0 ? { full: 0, half: 0 } : { full: roundDiv(2 * asset.carriedOver.value, total), half: roundDiv(asset.carriedOver.value, total) };
+  return total === 0
+    ? { full: 0, half: 0 }
+    : { full: roundDiv(2n * BigInt(asset.carriedOver.value), BigInt(total)), half: roundDiv(BigInt(asset.carriedOver.value), BigInt(total)) };
 }
 
 /** The plan of an asset by its own rule: the plan of the cost, or, for a taken-over asset, the plan of the remaining value. */
@@ -185,7 +200,14 @@ export function disposalYearDepreciation(
   } else {
     full = !fullFirstYear(disposalDate, rules.halfYear);
   }
-  const amount = amounts !== undefined ? (full ? amounts.full : amounts.half) : full ? roundDiv(asset.cost, asset.usefulLifeYears) : roundDiv(asset.cost, 2 * asset.usefulLifeYears);
+  const amount =
+    amounts !== undefined
+      ? full
+        ? amounts.full
+        : amounts.half
+      : full
+        ? roundDiv(BigInt(asset.cost), BigInt(asset.usefulLifeYears))
+        : roundDiv(BigInt(asset.cost), 2n * BigInt(asset.usefulLifeYears));
   return Math.min(amount, remaining);
 }
 

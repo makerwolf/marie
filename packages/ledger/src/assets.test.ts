@@ -214,4 +214,29 @@ describe('takenOverPlan (ADR-0027 section 4, ADR-0028 slice 4)', () => {
     expect(planAt(takenOver, 50_000, 2026)).toEqual({ depreciation: 0, remainingValue: 0 });
     expect(planAt(takenOver, 50_000, 2027)).toEqual({ depreciation: 0, remainingValue: 0 });
   });
+
+  it('rounds large safe-integer costs without float64 precision loss (old float vs exact BigInt)', () => {
+    // cost = 9_007_199_254_740_976 (= 3 * 3_002_399_751_580_325 + 1), life = 3:
+    // true yearly share is 3_002_399_751_580_325.333..., rounded half-up = 3_002_399_751_580_325.
+    // The previous float formula Math.floor((2 * a + b) / (2 * b)) lost precision in 2 * a + b > MAX_SAFE_INTEGER
+    // and returned 3_002_399_751_580_326 instead.
+    const cost = 9_007_199_254_740_976;
+    const oldFloatYearly = Math.floor((2 * cost + 3) / 6);
+    expect(oldFloatYearly).toBe(3_002_399_751_580_326);
+    const plan = depreciationPlan({ cost, inServiceDate: '2026-01-10', usefulLifeYears: 3 }, rules);
+    expect(plan.map((row) => row.amount)).toEqual([3_002_399_751_580_325, 3_002_399_751_580_325, 3_002_399_751_580_326]);
+    expect(sum(plan)).toBe(cost);
+
+    // Taken-over asset: value = 9_007_199_254_740_971, remainingLifeHalfYears = 3 (total = 3):
+    // true full-year share 2 * value / 3 = 6_004_799_503_160_647.333..., rounded half-up = 6_004_799_503_160_647.
+    // The previous float formula roundDiv(2 * value, 3) returned 6_004_799_503_160_648.
+    const carriedValue = 9_007_199_254_740_971;
+    const oldFloatTakenOverFull = Math.floor((2 * (2 * carriedValue) + 3) / 6);
+    expect(oldFloatTakenOverFull).toBe(6_004_799_503_160_648);
+    const taken = takenOverYearlyAmounts(
+      { cost: carriedValue, inServiceDate: '2024-01-10', usefulLifeYears: 3, carriedOver: { on: '2026-01-01', value: carriedValue, remainingLifeHalfYears: 3 } },
+      rules,
+    );
+    expect(taken.full).toBe(6_004_799_503_160_647);
+  });
 });

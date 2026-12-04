@@ -6,7 +6,7 @@
  * assessed, active VAT signal) are not implemented.
  */
 import { type Kz, lineOf } from './lines.js';
-import { type U30Return, periodRange } from './u30.js';
+import { type U30Return, formatAmount, periodRange } from './u30.js';
 
 export interface UvaProblem {
   /** Which rule: the BMF condition in short form, or `xsd:...` for a schema range. */
@@ -43,7 +43,7 @@ export function checkU30(ret: U30Return, options: CheckOptions = {}): UvaProblem
     }
     const min = def.xsdType === 'kzvorz' ? -MAX_CENTS : def.xsdType === 'kznull' ? 0 : 1;
     if (value !== 0 && (value < min || value > MAX_CENTS)) {
-      add('xsd:range', `Line ${kz} must be between ${min / 100} and 9999999999999.99 (${def.xsdType}).`, [kz]);
+      add('xsd:range', `Line ${kz} must be between ${formatAmount(min)} and 9999999999999.99 (${def.xsdType}).`, [kz]);
     }
   }
 

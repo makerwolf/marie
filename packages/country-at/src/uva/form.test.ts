@@ -42,6 +42,9 @@ describe('forms.finalize for the U 30', () => {
     expect(lineOf(result)).toEqual({ '000': 700_00, '022': 700_00, '090': -10_00 });
     expect(result.lines.find((l) => l.lineKey === '090')?.origin).toBe('derived');
     expect(result.problems).toContainEqual(expect.objectContaining({ severity: 'warning', rule: 'negative_base', lineKeys: ['029', '090', '000'] }));
+    // Diagnostic text formats euro amounts via exact integer formatAmount (-100.00 / -10.00 instead of previous float -100 / -10).
+    expect(result.problems.find((p) => p.rule === 'negative_base')?.message).toContain('(-100.00)');
+    expect(result.problems.find((p) => p.rule === 'negative_base')?.message).toContain('(-10.00)');
     expect(errors(result)).toEqual([]);
     // A correction line makes the estimate unavailable (its effect on line 095 is not verified).
     expect(result.summary).toEqual([]);

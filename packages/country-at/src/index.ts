@@ -67,8 +67,8 @@ const SMALL_BUSINESS_MONITOR = 'AT:small_business_turnover';
 
 /** § 6 Abs 1 Z 27 UStG: "die Umsatzgrenze von 55 000 Euro (Kleinunternehmergrenze)". */
 const SMALL_BUSINESS_THRESHOLD: MinorUnits = 55_000_00;
-/** Same provision: exceeding "um nicht mehr als 10%" keeps the exemption until the end of the year. */
-const SMALL_BUSINESS_TOLERANCE_LIMIT: MinorUnits = SMALL_BUSINESS_THRESHOLD + SMALL_BUSINESS_THRESHOLD / 10;
+/** Same provision: exceeding "um nicht mehr als 10%" keeps the exemption until the end of the year (exact integer: 55,000 + 5,500 = 60,500 EUR). */
+const SMALL_BUSINESS_TOLERANCE_LIMIT: MinorUnits = Number((BigInt(SMALL_BUSINESS_THRESHOLD) * 110n) / 100n);
 
 /** § 132 Abs 1 BAO: seven years, counted from the end of the calendar year. */
 const RETENTION_YEARS = 7;
@@ -520,11 +520,19 @@ const ustg2025 = (citation: string): SourceRef => ({
   reviewedByTaxAdvisor: false,
 });
 
+function formatRatePercent(bp: number): string {
+  const value = BigInt(bp);
+  const whole = value / 100n;
+  const frac = value % 100n;
+  if (frac === 0n) return String(whole);
+  return `${whole}.${String(frac).padStart(2, '0').replace(/0+$/, '')}`;
+}
+
 function fixtures2025(): readonly ConformanceFixture[] {
   const on = '2025-06-15';
   const rate = (key: string, expectRate: number | null, citation: string): ConformanceFixture => ({
     kind: 'tax_code_rate',
-    name: `2025: ${key} ${expectRate === null ? 'does not exist' : `is ${expectRate / 100} %`}`,
+    name: `2025: ${key} ${expectRate === null ? 'does not exist' : `is ${formatRatePercent(expectRate)} %`}`,
     on,
     taxCodeKey: key,
     expectRate,
