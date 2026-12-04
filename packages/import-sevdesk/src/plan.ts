@@ -551,10 +551,15 @@ function byId(rows: readonly unknown[], kind: 'voucher' | 'invoice', problems: P
   return result;
 }
 
-/** Positions grouped by the id of their parent; positions without a usable parent are counted. */
-function positionsByParent(rows: readonly unknown[], parentField: 'voucher' | 'invoice', parents: ReadonlyMap<string, Row>, problems: Problems): Map<string, Row[]> {
-  const seen = new Map<string, string>();
-  const result = new Map<string, Row[]>();
+/** Positions grouped by the id of their parent; identical repeats merge, conflicting duplicates drop and mark their parent(s). */
+function positionsByParent(
+  rows: readonly unknown[],
+  parentField: 'voucher' | 'invoice',
+  parents: ReadonlyMap<string, Row>,
+  problems: Problems,
+): { readonly byParent: Map<string, Row[]>; readonly conflictedParents: Set<string> } {
+  const keyed = new Map<string, Array<{ readonly parent: string; readonly row: Row; readonly json: string }>>();
+  const unkeyed: Array<{ readonly parent: string; readonly row: Row }> = [];
   for (const raw of rows) {
     const row = asRow(raw);
     const parent = row === null ? null : idOf(row[parentField]);
@@ -567,18 +572,34 @@ function positionsByParent(rows: readonly unknown[], parentField: 'voucher' | 'i
       continue;
     }
     const id = idOf(row['id']);
-    if (id !== null) {
-      const json = JSON.stringify(row);
-      const earlier = seen.get(id);
-      if (earlier === json) {
-        problems.add('row_duplicate_merged', 'position');
-        continue;
-      }
-      seen.set(id, json);
+    if (id === null) {
+      unkeyed.push({ parent, row });
+    } else {
+      const entry = { parent, row, json: JSON.stringify(row) };
+      const group = keyed.get(id);
+      if (group === undefined) keyed.set(id, [entry]);
+      else group.push(entry);
     }
-    result.set(parent, [...(result.get(parent) ?? []), row]);
   }
-  return result;
+  const byParent = new Map<string, Row[]>();
+  const conflictedParents = new Set<string>();
+  const push = (parent: string, row: Row): void => {
+    const list = byParent.get(parent);
+    if (list === undefined) byParent.set(parent, [row]);
+    else list.push(row);
+  };
+  for (const group of keyed.values()) {
+    const first = group[0]!;
+    if (group.every((item) => item.json === first.json)) {
+      if (group.length > 1) problems.add('row_duplicate_merged', 'position', group.length - 1);
+      push(first.parent, first.row);
+    } else {
+      problems.add('row_conflicting_duplicate', 'position', group.length);
+      for (const item of group) conflictedParents.add(item.parent);
+    }
+  }
+  for (const item of unkeyed) push(item.parent, item.row);
+  return { byParent, conflictedParents };
 }
 
 interface ParsedPosition {
@@ -1088,6 +1109,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     kind: 'voucher' | 'invoice',
     row: Row,
     positionRows: readonly Row[] | undefined,
+    hasConflictingPosition: boolean,
     bucketOf: (row: Row, rateBp: number) => string | null,
   ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string } {
     const status = scalarText(row['status']);
@@ -1101,6 +1123,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       currency = baseCurrency;
     }
     if (currency !== baseCurrency) return { skip: 'currency_foreign' };
+    if (hasConflictingPosition) return { skip: 'row_conflicting_duplicate' };
     if (positionRows === undefined || positionRows.length === 0) return { skip: 'document_without_positions' };
     const parsed = parsePositions(positionRows, kind, bucketOf, problems);
     if ('skip' in parsed) return { skip: parsed.skip };
@@ -1230,7 +1253,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const direction = scalarText(row['creditDebit']);
     const typeIdOf = (position: Row): string | null => idOf(position['accountingType']);
     const dirName: Direction = direction === 'D' ? 'income' : 'expense';
-    const prepared = prepare('voucher', row, voucherPositions.get(id), (position) => {
+    const prepared = prepare('voucher', row, voucherPositions.byParent.get(id), voucherPositions.conflictedParents.has(id), (position) => {
       const typeId = typeIdOf(position);
       return typeId === null ? null : `${typeId}:${dirName}`;
     });
@@ -1357,7 +1380,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const row = invoices.get(id) as Row;
     invoicesConsidered += 1;
     const taxType = safe(scalarText(row['taxType']) ?? 'unspecified');
-    const prepared = prepare('invoice', row, invoicePositions.get(id), (_position, rateBp) => `invoice:${taxType}:${rateBp}`);
+    const prepared = prepare('invoice', row, invoicePositions.byParent.get(id), invoicePositions.conflictedParents.has(id), (_position, rateBp) => `invoice:${taxType}:${rateBp}`);
     if ('skip' in prepared) {
       exclude(prepared.skip, 'invoice', calendarDate(row['invoiceDate']), null);
       except('invoice', id, row, prepared.skip, contactNameOf(row));
