@@ -197,7 +197,10 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       input: profileFieldsInput,
       output: z.object({ profile: profileOutput, hints: z.array(hintOutput) }),
       scope: 'invoices:write',
-      risk: 'draft',
+      // The earlier version stays as history and the command is its own inverse, but what it sets (the IBAN, the VAT id, the address) is
+      // printed on every invoice issued from then on, and an issued invoice keeps its snapshot for good. So an agent never runs it
+      // without a person's approval, and no grant can exempt it (the owner's decision of 2026-12-04).
+      risk: 'irreversible',
       inverse: 'organization_profile.set',
       handler: async (input, context) => {
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);

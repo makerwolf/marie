@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "149e908c6ad27c51";
+export const GENERATED_COMMANDS_VERSION = "234531658a1fb8cc";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9782,7 +9782,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "opening.set_vat_carry_over": { scope: "filings:write", risk: "book", inverse: "opening.set_vat_carry_over" },
   "organization_logo.store": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
-  "organization_profile.set": { scope: "invoices:write", risk: "draft", inverse: "organization_profile.set" },
+  "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },

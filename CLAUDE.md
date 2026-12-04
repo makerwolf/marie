@@ -352,6 +352,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   recipient and is not recorded; STARTTLS and implicit TLS over the
   sender's own socket were tried by hand against a local server only
   (no test in the suite, no real mail server).
+- `organization_profile.set` is risk `irreversible` since 2026-12-04 (the
+  owner's decision: an agent changes the IBAN or the VAT id only with a
+  person's approval): the approval shows the raw input, there is no
+  preview that names what would change against the current profile.
 
 ## Waiting for the owner
 
