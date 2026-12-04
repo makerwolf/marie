@@ -186,6 +186,13 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
 - Several documents on one transaction, as a command
   ([ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
 
+- Optional, off by default: the fetch of booked transactions through
+  the operator's own YAXI account, for banks with a redirect: connect,
+  fetch by hand and twice a day, renew
+  ([ADR-0032](adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md),
+  [notes](spikes/0040-yaxi-notes.md)). Tried against YAXI's demo bank
+  only; never with a real account through MARIE
+
 Open:
 - A screen for settlements; one transaction for several invoices
 - A real statement of the first user through the import (the parser read
