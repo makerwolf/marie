@@ -136,6 +136,26 @@ What this means for the draft of ADR-0032, if the second day confirms it:
 - Still open from section 0: the references on another day, pending entries (none seen), the privacy policy, the licences of the
   indirect dependencies.
 
+## Read for ADR-0032 (2026-12-04)
+
+- **Privacy policy** (<https://yaxi.tech/privacy>, effective 2026-11-14,
+  read through a fetch tool, not word by word): it covers the website
+  (browser data for 90 days), the account portal (name, email) and
+  contact requests, names YAXI as controller for these, says all customer
+  data is stored in Germany and names three helpers for sign-in, support
+  and email. It does not mention bank accounts, transactions, credentials
+  or connection data, no role as processor and no data processing
+  agreement. That YAXI never sees or stores bank data, and that the
+  service keeps no state, stands on the home page only. No registration
+  with a supervisor is named on the pages read; the home page says YAXI
+  is infrastructure and uses certificates of DaoPay GmbH for some banks.
+- **Licences:** `routex-client` 0.9.0 and `routex-refresh-client` 0.3.0
+  bring 26 further packages; all 28 name a licence on the allow list of
+  `scripts/check-licenses.mjs` (MIT, Apache-2.0, BSD-3-Clause, 0BSD).
+  Read from the package files of an installation outside the workspace;
+  the check itself runs over them once a workspace package depends on
+  them.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.

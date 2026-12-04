@@ -2,7 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-04
-- Decided by: nobody yet (draft of the main session for the project owner)
+- Decided by: nobody yet (draft of the main session for the project owner;
+  revised the same day after the trial with a real account)
 
 Would add to [ADR-0031](0031-no-ebics-file-import-is-the-bank-connection.md)
 (point 3: "no aggregator is built now") and to
@@ -36,18 +37,51 @@ draft builds on (sources and limits are in the notes):
   the bank, so no user id or password passes through the application.
 - A return address on `127.0.0.1` was accepted by the demo bank.
 
-Nothing was tried with a real bank. YAXI's statement that it cannot read
-the data, and that the operator of an installation needs no licence, is
-its own.
+YAXI's statement that it cannot read the data, and that the operator of
+an installation needs no licence, is its own.
+
+The owner then ran a trial against the real business account at the
+Sparkasse (same notes, "The trial with a real account"). It showed:
+
+- The bank is found (YAXI lists it as "Beta", with the redirect) and the
+  business account is reached.
+- Two one-time consents in a row failed: the accounts came, the
+  transactions ended in a cancel without a reason. With one recurring
+  consent, one confirmation at the bank was enough; transactions and
+  balance then came without a further step.
+- Every entry of 30 days had booking date, value date, amount, remittance
+  text and a unique `entryReference`; all were booked. Name and IBAN of
+  the counterparty came with about seven of ten entries. No bank
+  transaction codes came.
+- `entryReference` has the bank's own shape here, not YAXI's. Whether it
+  is the same on another day is not known yet.
+- Two entries of one day were compared with the camt.053 file: amounts,
+  value date, counterparty and end-to-end id agree; the remittance text
+  agrees for one and differs in spaces and punctuation for the other; the
+  file's bank reference was found inside the fetched entry for both. Two
+  entries are a hint, not a result.
+
+Read for this ADR on 2026-12-04:
+
+- YAXI's privacy policy (<https://yaxi.tech/privacy>, effective
+  2026-11-14) covers the website, the account portal and contact
+  requests. It says nothing about bank data passing through the service,
+  names no role as processor and offers no data processing agreement.
+  That YAXI neither sees nor stores bank data is said on its home page
+  only.
+- The two client packages and their 26 indirect dependencies carry
+  licences on the allow list of `scripts/check-licenses.mjs` (MIT,
+  Apache-2.0, BSD-3-Clause, 0BSD), read from their package files.
 
 Three facts of MARIE's code shape the decision:
 
 - A transaction is stored under a key that is a hash over account, booking
   date, amount, counterparty IBAN, remittance text, the bank's reference
   and the position among identical rows (`dedupeKey` in
-  `packages/bank/src/helpers.ts`). A fetched entry has no bank reference
-  and maybe another remittance text than the same entry in a camt.053
-  file, so the same movement would get two keys and be stored twice.
+  `packages/bank/src/helpers.ts`). A fetched entry has no field for the
+  bank reference and, as the trial showed, not always the same remittance
+  text as the same entry in a camt.053 file, so the same movement would
+  get two keys and be stored twice.
 - A transaction belongs to a statement, and a statement owns a stored file
   (migration 0018).
 - The `BankConnection` interface that ADR-0006 and ADR-0031 name does not
@@ -55,27 +89,21 @@ Three facts of MARIE's code shape the decision:
 
 ## Decision
 
-### 0. Before anything is built
+### 0. What is still open, and what waits for it
 
-This ADR is accepted only after a trial with the owner's real account
-(the owner enters the bank's confirmation; a script fetches and prints
-structure and shares only):
+- **A second run of the trial on another day** shows whether
+  `entryReference` stays the same and which fetched field holds the
+  bank's reference. Sections 1 and 2 are built before it; the key of
+  section 3 is fixed after it.
+- **Business use.** ADR-0031 (point 4) asks for terms that allow it, and
+  YAXI's terms do not name it. The owner asks YAXI in writing whether
+  business bookkeeping on the free tier is welcome. Building does not
+  wait for the answer; a "no" withdraws this ADR.
+- **Pending entries** were not seen at the real bank. The adapter stores
+  an entry only when its status is booked and counts every other one.
 
-- the owner's Sparkasse is found in YAXI's production search, and a
-  business account can be reached;
-- `entryReference` is the same for the same entry on two different days;
-- the entries of one booking day are compared with the camt.053 file of
-  that day: the same number, the same amounts, and how far remittance text
-  and counterparty agree;
-- pending entries are told apart from booked ones.
-
-Also before it is accepted: YAXI's privacy policy is read, the licences of
-the indirect dependencies pass `scripts/check-licenses.mjs`, and the owner
-decides whether to ask YAXI in writing that business bookkeeping on the
-free tier is welcome.
-
-If the bank is not reachable or the data does not carry the matching, this
-ADR is withdrawn and ADR-0031 stands unchanged.
+If the second run shows data that does not carry the matching, this ADR
+is withdrawn and ADR-0031 stands unchanged.
 
 ### 1. Optional, per installation, off by default
 
@@ -92,7 +120,9 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   share the capped slots of the other external calls and have a deadline.
 - The documentation of the setting says what the operator agrees to: bank
   data passes through YAXI's enclaves, what YAXI records per call and for
-  how long, and that the terms are "as is" and may change.
+  how long, that the terms are "as is" and may change, and that YAXI's
+  privacy policy does not cover the bank data and no data processing
+  agreement is offered.
 
 ### 2. Redirect banks only, and the server runs the flow
 
@@ -105,6 +135,9 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   confirms and polls, and stops polling after a fixed time.
 - Only a signed-in person starts or renews a connection. An agent cannot:
   the step ends in the person's online banking.
+- A connection asks the bank for a recurring consent, so that one
+  confirmation covers accounts, transactions and balances. One-time
+  consents are not used.
 - After the confirmation the server reads the accounts. The connection is
   bound to the MARIE bank account whose IBAN and currency equal one of
   them; with no such account it is refused and nothing is kept.
@@ -126,8 +159,12 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   suggestions, links and the transaction list do not change.
 - Only booked entries are stored; pending ones are counted, as today.
 - The key of a fetched transaction is a hash over the bank account and
-  `entryReference`. Should the trial of section 0 show that the reference
-  moves, the key is the hash of ADR-0020 without the bank reference.
+  `entryReference`. Should the second run of section 0 show that the
+  reference moves, the key is the hash of ADR-0020 without the bank
+  reference and over the remittance text without spaces and punctuation.
+- `entryReference` and, where the entry carries it, the bank's reference
+  are stored with the transaction, so that a later decision can recognise
+  a movement across file and fetch without fetching again.
 - A fetch asks by date, from a few days before the last fetched booking
   date, and lets the key drop what is known. It does not use the
   "from this reference on" range, so one lost reference cannot open a gap.
@@ -145,7 +182,9 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   close a gap (a lapsed consent, more than 90 days), the person ends the
   connection, imports files up to a day and connects again from the next.
 - No attempt is made to recognise the same movement across the two
-  sources.
+  sources. The trial hints that the bank's reference would allow it at
+  this bank; two entries of one bank do not carry a rule for all, and the
+  rule of this section holds whatever a bank delivers.
 
 ### 5. Rhythm and renewal
 
@@ -178,6 +217,12 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   depends on YAXI.
 - A person still acts at least every 180 days, and for history older than
   90 days.
+- At the owner's bank about three of ten fetched entries name no
+  counterparty. Whether the file names one for the same entries is not
+  known; where it does, suggestions for fetched transactions are weaker
+  than for imported ones.
+- The operator, not MARIE, answers for passing bank data to a provider
+  whose privacy policy is silent on it.
 - Two new runtime dependencies with cryptography of their own enter the
   server image, also for installations that never use them.
 - Two more secrets exist: the API key in the environment and connection
@@ -199,15 +244,17 @@ ADR is withdrawn and ADR-0031 stands unchanged.
   to this draft.
 - **open-banking.io (Enable Banking):** terms that name business use, a
   small monthly price, but two third parties and no confirmation for
-  Austria (ADR-0031). To be looked at if the trial of section 0 fails at
-  the bank's coverage.
+  Austria (ADR-0031). To be looked at if YAXI's answer on business use
+  is "no".
 - **Run the client in the browser:** what YAXI's documentation describes,
   and needed for banks with user id and password. It puts the library and
   its attestation into the web app and still needs the server for the
   scheduled fetch. Not needed for redirect banks.
 - **Recognise one movement across file and fetch:** would allow both
-  sources for the same days, but needs a key without remittance text and
-  bank reference, which is too weak for identical rows.
+  sources for the same days. By content it needs a key without remittance
+  text and bank reference, which is too weak for identical rows; by the
+  bank's reference it rests on two entries so far. Left for a later
+  decision; section 3 keeps what it would need.
 - **Store fetched transactions without a file:** fewer rows, but then
   nothing shows what the provider delivered, and the statement table
   would need a second kind of parent.
