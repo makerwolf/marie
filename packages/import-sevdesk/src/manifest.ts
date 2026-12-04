@@ -166,9 +166,12 @@ function isMissing(error: unknown): boolean {
  * and no other file (a directory entry that is not a plain file counts as an unlisted file). No manifest: `missing`.
  */
 export async function verifyManifest(exportDir: string): Promise<ManifestCheck> {
+  const manifestPath = join(exportDir, MANIFEST_FILE_NAME);
   let bytes: Buffer;
   try {
-    bytes = await readFile(join(exportDir, MANIFEST_FILE_NAME));
+    const info = await lstat(manifestPath);
+    if (!info.isFile()) return { status: 'mismatch', problems: { manifest_unreadable: 1 } };
+    bytes = await readFile(manifestPath);
   } catch (error) {
     if (isMissing(error)) return { status: 'missing' };
     return { status: 'mismatch', problems: { manifest_unreadable: 1 } };

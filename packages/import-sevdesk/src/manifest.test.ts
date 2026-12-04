@@ -73,6 +73,24 @@ describe('verifying the manifest of an export', () => {
     expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { file_unlisted: 1 } });
   });
 
+  it('refuses manifest.json when it is a symbolic link', async () => {
+    const outsideDir = await mkdtemp(join(tmpdir(), 'marie-manifest-outside-'));
+    try {
+      const outsideManifest = join(outsideDir, MANIFEST_FILE_NAME);
+      const manifestPath = join(directory, MANIFEST_FILE_NAME);
+      await writeFile(outsideManifest, await readFile(manifestPath));
+      await rm(manifestPath);
+      await symlink(outsideManifest, manifestPath);
+      expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { manifest_unreadable: 1 } });
+
+      // A dangling symlink at manifest.json must also fail as unreadable rather than missing.
+      await rm(outsideManifest);
+      expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { manifest_unreadable: 1 } });
+    } finally {
+      await rm(outsideDir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a manifest that is not valid JSON', async () => {
     await writeFile(join(directory, MANIFEST_FILE_NAME), '{ not json');
     expect(await verifyManifest(directory)).toEqual({ status: 'mismatch', problems: { manifest_unreadable: 1 } });
