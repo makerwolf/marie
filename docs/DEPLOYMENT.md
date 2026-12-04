@@ -220,6 +220,25 @@ filtered by `ufw`; use the Proxmox firewall.
 Never run `docker compose down --volumes` on an installation: it deletes the
 data.
 
+### Memory and PDFs
+
+A PDF from outside is hostile input: a file of 1 MB can inflate to 1 GB. MARIE never parses one in its own process.
+Reading the e-invoice of a captured PDF and showing a PDF to the extraction model each start a fresh child process
+(`packages/server/src/pdf-child.ts`), at most two at once. The server reads the memory of each child every 25 ms
+and kills it above `MARIE_PDF_MEMORY_MB` (default 512), and after 30 s. What fails then:
+
+- a captured PDF counts as "no e-invoice" (the receipt stays in the inbox; the server log has one line,
+  `[pdf] a PDF could not be read in isolation (memory_limit)`, without a file name);
+- an extraction run fails like any other failed run.
+
+A PDF that is legitimate and needs more than 512 MB is very rare; raise `MARIE_PDF_MEMORY_MB` in the configuration
+file if the log shows `memory_limit` for a file you trust.
+
+`deploy/compose.yaml` also limits the whole `marie` container to `MARIE_MEMORY_LIMIT` (default `2g`). It is the
+backstop for what the polling misses (the child can grow 20 to 70 MB between two reads). On Linux the child sets its
+own `oom_score_adj` to 1000, so that the kernel's out-of-memory killer picks the child before the server. On macOS
+(development) there is no such backstop. Details and limits: [docs/spikes/0039](spikes/0039-pdf-isolation-notes.md).
+
 ### The import folder
 
 The import from another system in the web app (ADR-0024) works on exports in
