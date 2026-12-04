@@ -188,19 +188,29 @@ restore() {
     die "File archive restore failed. The existing database and files were not changed."
   fi
 
-  if ! compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
+  swap_status=0
+  compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
     set -eu
     root="${FILES_ROOT:-/data/files}"
     rm -rf "$root/$RESTORE_OLD"
     mkdir -p "$root/$RESTORE_OLD"
     rollback_old() {
+      rb_failed=0
       for q in "$root/$RESTORE_OLD"/* "$root/$RESTORE_OLD"/.*; do
         qbase="${q##*/}"
         case "$qbase" in .|..) continue ;; esac
         [ -e "$q" ] || [ -L "$q" ] || continue
-        mv "$q" "$root/$qbase" || true
+        if ! mv "$q" "$root/$qbase"; then
+          rb_failed=$((rb_failed + 1))
+        fi
       done
-      rm -rf "$root/$RESTORE_OLD" "$root/$RESTORE_NEW"
+      rm -rf "$root/$RESTORE_NEW"
+      if [ "$rb_failed" -eq 0 ]; then
+        rm -rf "$root/$RESTORE_OLD"
+        return 0
+      fi
+      echo "Rollback incomplete ($rb_failed entry/entries could not be moved back). Previous files remain in $root/$RESTORE_OLD." >&2
+      return 2
     }
     failed=0
     for p in "$root"/* "$root"/.*; do
@@ -213,8 +223,7 @@ restore() {
       fi
     done
     if [ "$failed" -ne 0 ]; then
-      rollback_old
-      exit 1
+      if rollback_old; then exit 1; else exit 2; fi
     fi
     failed=0
     for p in "$root/$RESTORE_NEW"/* "$root/$RESTORE_NEW"/.*; do
@@ -233,14 +242,18 @@ restore() {
         [ -e "$p" ] || [ -L "$p" ] || continue
         rm -rf "$p"
       done
-      rollback_old
-      exit 1
+      if rollback_old; then exit 1; else exit 2; fi
     fi
     rmdir "$root/$RESTORE_NEW"
-  '; then
+  ' || swap_status=$?
+  if [ "$swap_status" -ne 0 ]; then
     restore_new=
     as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
     restore_staging=
+    if [ "$swap_status" -eq 2 ]; then
+      restore_stopped=
+      die "Failed to swap restored files into /data/files; rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
+    fi
     die "Failed to swap restored files into /data/files. Rolled back."
   fi
   restore_new=
@@ -254,24 +267,39 @@ restore() {
       -c 'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '\''marie'\'') AND EXISTS (SELECT 1 FROM pg_database WHERE datname = '\''marie_restore_old'\'') THEN EXECUTE '\''ALTER DATABASE marie_restore_old RENAME TO marie'\''; END IF; END $$' \
       -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
     restore_staging=
+    db_rb_status=0
     compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
       set -eu
-      if [ -d "/data/files/$RESTORE_OLD" ]; then
-        for p in /data/files/* /data/files/.*; do
+      root="${FILES_ROOT:-/data/files}"
+      if [ -d "$root/$RESTORE_OLD" ]; then
+        for p in "$root"/* "$root"/.*; do
           base="${p##*/}"
           case "$base" in .|..|"$RESTORE_OLD"|"$RESTORE_NEW") continue ;; esac
           [ -e "$p" ] || [ -L "$p" ] || continue
           rm -rf "$p"
         done
-        for p in "/data/files/$RESTORE_OLD"/* "/data/files/$RESTORE_OLD"/.*; do
+        rb_failed=0
+        for p in "$root/$RESTORE_OLD"/* "$root/$RESTORE_OLD"/.*; do
           base="${p##*/}"
           case "$base" in .|..) continue ;; esac
           [ -e "$p" ] || [ -L "$p" ] || continue
-          mv "$p" "/data/files/$base"
+          if ! mv "$p" "$root/$base"; then
+            rb_failed=$((rb_failed + 1))
+          fi
         done
-        rm -rf "/data/files/$RESTORE_OLD" "/data/files/$RESTORE_NEW"
+        rm -rf "$root/$RESTORE_NEW"
+        if [ "$rb_failed" -eq 0 ]; then
+          rm -rf "$root/$RESTORE_OLD"
+          exit 0
+        fi
+        echo "File rollback incomplete ($rb_failed entry/entries could not be moved back). Previous files remain in $root/$RESTORE_OLD." >&2
+        exit 2
       fi
-    ' >/dev/null 2>&1 || true
+    ' || db_rb_status=$?
+    if [ "$db_rb_status" -ne 0 ]; then
+      restore_stopped=
+      die "Database swap failed; file rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
+    fi
     die "Database swap failed. Rolled back to previous installation."
   fi
   restore_staging=

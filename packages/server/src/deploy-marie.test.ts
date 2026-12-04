@@ -10,7 +10,7 @@ const MARIE_SCRIPT = join(REPO_ROOT, 'deploy/marie');
 
 function extractSwapScript(): string {
   const source = readFileSync(MARIE_SCRIPT, 'utf8');
-  const match = /-e RESTORE_NEW="\$new_dir" -e RESTORE_OLD="\$old_dir" --entrypoint sh marie -c '\n([\s\S]*?)\n  '; then/.exec(source);
+  const match = /-e RESTORE_NEW="\$new_dir" -e RESTORE_OLD="\$old_dir" --entrypoint sh marie -c '\n([\s\S]*?)\n  ' \|\| swap_status=\$\?/.exec(source);
   if (match === null || match[1] === undefined) {
     throw new Error('Could not locate file-swap sh snippet in deploy/marie');
   }
@@ -126,6 +126,35 @@ describe('deploy/marie file swap script', () => {
     expect(existsSync(join(root, 'new-c.txt'))).toBe(false);
     expect(existsSync(join(root, '.new-hidden'))).toBe(false);
     expect(existsSync(join(root, oldDir))).toBe(false);
+    expect(existsSync(join(root, newDir))).toBe(false);
+  });
+
+  it('keeps RESTORE_OLD and reports remaining files when rollback_old fails to move a file back', () => {
+    const { root, newDir, oldDir } = setupFilesRoot();
+    // Fail loop-1 move of live-b.txt, then fail moving live-a.txt back during rollback_old.
+    const { binDir } = makeFakeMvBin(`*/live-b.txt|*/${oldDir}/live-a.txt`);
+    tempDirs.push(binDir);
+
+    let exitStatus: number | undefined;
+    let stderr = '';
+    try {
+      execFileSync('sh', ['-c', extractSwapScript()], {
+        env: { ...process.env, PATH: `${binDir}:${process.env['PATH'] ?? ''}`, FILES_ROOT: root, RESTORE_NEW: newDir, RESTORE_OLD: oldDir },
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (error) {
+      const err = error as { status?: number; stderr?: string };
+      exitStatus = err.status;
+      stderr = err.stderr ?? '';
+    }
+
+    expect(exitStatus).toBe(2);
+    expect(stderr).toContain('Rollback incomplete (1 entry/entries could not be moved back)');
+    expect(stderr).toContain(join(root, oldDir));
+    expect(existsSync(join(root, oldDir))).toBe(true);
+    expect(readFileSync(join(root, oldDir, 'live-a.txt'), 'utf8')).toBe('old-a');
+    expect(readFileSync(join(root, '.live-hidden'), 'utf8')).toBe('old-hidden');
     expect(existsSync(join(root, newDir))).toBe(false);
   });
 
