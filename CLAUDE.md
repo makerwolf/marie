@@ -311,9 +311,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Code review of 2026-12-03 (docs/CODE_REVIEW.md lists what is open; merged
   2026-12-04): a PDF e-invoice the isolated reader gives up on (memory,
   time), or one above 5 MB, counts as "no e-invoice" without a note to
-  the person (the server logs the code);
-  `mail_settings_secrets()` and `auth_totp_secrets()` let `marie_app` read
-  the sealed secrets of all organizations (solve both together); a pending
+  the person (the server logs the code); a pending
   action whose grant was revoked stays pending; for a foreign-currency
   line "input tax was deducted" is read per entry, not per line; an export
   must lie under `<MARIE_IMPORT_DIR>/<organizationId>/`; `cap_drop: ALL`
@@ -356,6 +354,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   owner's decision: an agent changes the IBAN or the VAT id only with a
   person's approval): the approval shows the raw input, there is no
   preview that names what would change against the current profile.
+- Sealed secrets (migration 0047, merged 2026-12-04): the server no
+  longer checks or re-seals authenticator secrets and mail passwords at
+  start; after a change of `MARIE_SECRET_KEY` in development run
+  `pnpm secrets:reseal` (the deployment runs it in the `reseal`
+  container on every start); a failing `reseal` that keeps `marie` from
+  starting was not tried in a real stack, only the passing case.
 
 ## Waiting for the owner
 
