@@ -581,6 +581,19 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
   });
 
   describe('agents', () => {
+    it('cannot change the organization profile or the tax profile without a human: both wait for approval', async () => {
+      const before = await run(env, 'organization_profile.get', {});
+      const profile = await env.executor.execute('organization_profile.set', { ...PROFILE, iban: 'AT611904300234573201' }, context(agent, 'mcp'));
+      expect(profile.status).toBe('confirmation_required');
+      expect(await run(env, 'organization_profile.get', {})).toEqual(before);
+      const tax = await env.executor.execute(
+        'tax_profile.set',
+        { validFrom: '2027-01-01', vatScheme: 'AT:small_business', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'gross' },
+        context(agent, 'mcp'),
+      );
+      expect(tax.status).toBe('confirmation_required');
+    });
+
     it('may draft, but issuing waits for a human and shows the number to be, the recipient, the totals and the legal notes', async () => {
       const contact = await newContact({ name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' });
       const out = await run(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-05-10', lines: [{ description: 'Reportage', unitPrice: 950_00 }] }, agent);
