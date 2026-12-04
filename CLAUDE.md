@@ -330,6 +330,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the organization's base currency and does not refuse a plan built for
   another one; a received e-invoice whose net plus tax misses the gross
   by one cent gets `gross_differs` (BR-CO-15 was not read at the source).
+- Small findings of the code review (merged 2026-12-04): a session stops
+  resolving (401) once the membership in its organization is gone; the
+  invoice link in an expanded VAT line comes from the entry's source
+  (`sourceType` `document`), no longer from its lines, so an entry of
+  another source shows none; `IMPORT_RUN_SCOPES` lists what `applyPlan`
+  calls today and must grow with it (not tried with a real import); the
+  untyped queries in `invoicing-repository.ts` were not rewritten; the
+  pinned image digests are updated by hand (docs/DEPLOYMENT.md).
 
 ## Waiting for the owner
 
