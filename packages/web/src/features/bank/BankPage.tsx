@@ -8,6 +8,8 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
+import { isBatchOfXml } from './batchModel';
+import { StatementBatchImport } from './StatementBatchImport';
 import { StatementImport, WarningList, type ImportSource } from './StatementImport';
 import { StatementList } from './StatementList';
 import { TransactionDetail } from './TransactionDetail';
@@ -106,7 +108,7 @@ export function BankPage({ search }: { search: BankSearch }) {
   const { accounts, isPending, isError, error } = useBankAccounts();
   const picker = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
-  const [flow, setFlow] = useState<{ id: number; source: ImportSource } | undefined>(undefined);
+  const [flow, setFlow] = useState<{ id: number; source: ImportSource } | { id: number; files: readonly File[] } | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState<'one' | undefined>(undefined);
   const counter = useRef(0);
@@ -136,8 +138,14 @@ export function BankPage({ search }: { search: BankSearch }) {
     (files: readonly File[]): void => {
       const first = files[0];
       if (first === undefined) return;
-      setNote(files.length > 1 ? 'one' : undefined);
       counter.current += 1;
+      // Several camt.053 (XML) files: the batch flow. Any other mix: the first file, with a note.
+      if (isBatchOfXml(files)) {
+        setNote(undefined);
+        setFlow({ id: counter.current, files });
+        return;
+      }
+      setNote(files.length > 1 ? 'one' : undefined);
       setFlow({ id: counter.current, source: { kind: 'file', file: first } });
     },
     [],
@@ -280,6 +288,7 @@ export function BankPage({ search }: { search: BankSearch }) {
                 ref={picker}
                 type="file"
                 accept={ACCEPT}
+                multiple
                 className="visually-hidden"
                 tabIndex={-1}
                 aria-hidden="true"
@@ -326,7 +335,16 @@ export function BankPage({ search }: { search: BankSearch }) {
             <span>{t('bankImport.oneAtATime')}</span>
           </Alert>
         )}
-        {flow !== undefined && (
+        {flow !== undefined && 'files' in flow && (
+          <StatementBatchImport
+            key={flow.id}
+            account={account}
+            files={flow.files}
+            onClose={() => setFlow(undefined)}
+            onShowOpen={() => update({ view: null, state: null, q: null, tx: null })}
+          />
+        )}
+        {flow !== undefined && 'source' in flow && (
           <StatementImport
             key={flow.id}
             account={account}

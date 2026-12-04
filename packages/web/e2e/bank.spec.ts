@@ -467,3 +467,43 @@ test('the command palette reaches the bank, and the accessibility check passes o
   await page.getByRole('link', { name: 'Bank', exact: true }).first().click();
   await expect(page).toHaveURL(/\/bank$/u);
 });
+
+test('several camt files of consecutive days, dropped out of order: imported oldest first without a gap warning; the same files again are imported already', async () => {
+  const day = (date: string, opening: string, closing: string, credit: boolean, amount: string, reference: string): Buffer =>
+    camt({ from: date, to: date, opening, closing, entries: [{ amount, credit, date, name: 'Beispiel Kunde GmbH', iban: FAKE_IBAN_CUSTOMER, text: `Tagesauszug ${date}`, reference }] });
+  const files = [
+    { name: 'Tag 2026-07-03.xml', mimeType: 'application/xml', buffer: day('2026-07-03', '95.00', '102.00', true, '7.00', 'C3') },
+    { name: 'Tag 2026-07-01.xml', mimeType: 'application/xml', buffer: day('2026-07-01', '97.00', '100.00', true, '3.00', 'C1') },
+    { name: 'Tag 2026-07-02.xml', mimeType: 'application/xml', buffer: day('2026-07-02', '100.00', '95.00', false, '5.00', 'C2') },
+  ];
+  await page.goto('/bank');
+  await expect(page.getByTestId('bank-strip')).toBeVisible();
+  await page.getByTestId('statement-input').setInputFiles(files);
+
+  const table = page.getByTestId('batch-table');
+  const rows = table.getByTestId('batch-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).getByRole('rowheader')).toHaveText('Tag 2026-07-01.xml');
+  await expect(rows.nth(1).getByRole('rowheader')).toHaveText('Tag 2026-07-02.xml');
+  await expect(rows.nth(2).getByRole('rowheader')).toHaveText('Tag 2026-07-03.xml');
+  await expect(rows.nth(0).getByTestId('batch-state')).toHaveText('Neu');
+  await expect(page.getByRole('heading', { name: 'Mehrere Kontoauszüge einlesen' })).toBeFocused();
+  await expectAccessible(page, 'bank (batch table)');
+  await captureScreen(page, '120-bank-batch-table');
+  await page.getByTestId('batch-run').click();
+
+  const result = page.getByTestId('batch-result');
+  await expect(result.getByTestId('batch-result-row')).toHaveCount(3);
+  await expect(result.getByTestId('batch-total')).toContainText('3 Dateien eingelesen: 3 neue Bewegungen');
+  await expect(result).not.toContainText('fehlt ein Zeitraum');
+  await captureScreen(page, '121-bank-batch-result');
+  await result.getByRole('button', { name: 'Schließen' }).click();
+
+  // The same files again: every one is imported already, nothing is left to do.
+  await page.getByTestId('statement-input').setInputFiles(files);
+  await expect(rows).toHaveCount(3);
+  for (let index = 0; index < 3; index += 1) await expect(rows.nth(index).getByTestId('batch-state')).toHaveText('Schon eingelesen');
+  await expect(page.getByTestId('batch-run')).toBeDisabled();
+  await page.getByTestId('statement-batch').getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.getByTestId('statement-batch')).toBeHidden();
+});
