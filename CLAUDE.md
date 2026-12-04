@@ -380,3 +380,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Put a real camt.053 statement through the bank import on the local
   server (EBICS is closed, ADR-0031; the parser read one file on
   2026-12-04).
+- Bank fetch through YAXI (ADR-0032, built 2026-12-05, limits in
+  docs/spikes/0040-yaxi-notes.md): ask YAXI in writing whether business
+  bookkeeping on the free tier is welcome (and about the bank data and a
+  data processing agreement); try connecting and fetching with the real
+  account; compare a fetch with a camt.053 file of several entries.

@@ -9,7 +9,7 @@ import {
   UnauthorizedException,
 } from 'routex-client';
 import { describe, expect, it, vi } from 'vitest';
-import type { YaxiApi, YaxiBankInfo, YaxiStep } from './api.js';
+import type { YaxiApi, YaxiBankInfo, YaxiRefresh, YaxiStep } from './api.js';
 import { createYaxiConnection } from './connection.js';
 
 const SECRET_B64 = Buffer.from('a-test-secret-of-some-length').toString('base64');
@@ -35,6 +35,10 @@ interface Fake extends YaxiApi {
   calls: string[];
   tickets: string[];
   queue: Array<YaxiStep | Error>;
+  /** Answers of the refresh client (transactions and balances). */
+  refreshQueue: Array<YaxiRefresh | Error>;
+  /** What the refresh calls were asked, without the ticket. */
+  refreshCalls: Array<{ service: string; userPresent: boolean; connectionData: string }>;
 }
 
 function fakeApi(queue: Array<YaxiStep | Error> = [], banks: YaxiBankInfo[] = [redirectBank, credentialBank]): Fake {
@@ -50,6 +54,8 @@ function fakeApi(queue: Array<YaxiStep | Error> = [], banks: YaxiBankInfo[] = [r
     calls: [],
     tickets: [],
     queue,
+    refreshQueue: [],
+    refreshCalls: [],
     async search(ticket, term) {
       fake.calls.push(`search:${term}`);
       fake.tickets.push(ticket);
@@ -70,9 +76,22 @@ function fakeApi(queue: Array<YaxiStep | Error> = [], banks: YaxiBankInfo[] = [r
     },
     accounts: ({ ticket }) => next('accounts', ticket),
     confirmAccounts: ({ ticket }) => next('confirmAccounts', ticket),
-    transactions: ({ ticket }) => next('transactions', ticket),
-    balances: ({ ticket }) => next('balances', ticket),
+    async transactions({ ticket, connectionData, userPresent }) {
+      return refresh('transactions', ticket, connectionData, userPresent);
+    },
+    async balances({ ticket, connectionData, userPresent }) {
+      return refresh('balances', ticket, connectionData, userPresent);
+    },
   };
+  async function refresh(name: string, ticket: string, connectionData: Uint8Array, userPresent: boolean): Promise<YaxiRefresh> {
+    fake.calls.push(name);
+    fake.tickets.push(ticket);
+    fake.refreshCalls.push({ service: name, userPresent, connectionData: Buffer.from(connectionData).toString() });
+    const item = fake.refreshQueue.shift();
+    if (item === undefined) throw new Error('no answer queued');
+    if (item instanceof Error) throw item;
+    return item;
+  }
   return fake;
 }
 
@@ -125,8 +144,8 @@ describe('tickets', () => {
   it('carry the account and the range of a transactions fetch', async () => {
     const api = fakeApi();
     const { connection } = setup(api);
-    api.queue.push({ kind: 'result', jwt: 'x.y.z', connectionData: undefined });
-    await connection.fetchTransactions({ bankId: 'bank-1', connectionData: b64('cd'), account: { iban: 'AT00', currency: 'EUR' }, from: '2026-10-01', to: '2026-10-31' });
+    api.refreshQueue.push({ result: [], connectionData: undefined });
+    await connection.fetchTransactions({ bankId: 'bank-1', connectionData: b64('cd'), account: { iban: 'AT00', currency: 'EUR' }, from: '2026-10-01', to: '2026-10-31', userPresent: false });
     const ticket = ticketPayload(api.tickets[0] as string);
     expect(ticket.data.service).toBe('Transactions');
     expect(ticket.data.data).toEqual({ account: { iban: 'AT00', currency: 'EUR' }, range: { from: '2026-10-01', to: '2026-10-31' } });
@@ -245,26 +264,16 @@ describe('the connect flow', () => {
   });
 });
 
-describe('fetchTransactions', () => {
-  const input = { bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT611904300234573201', currency: 'EUR' }, from: '2026-10-01' };
+describe('fetchTransactions (refresh client)', () => {
+  const input = { bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT611904300234573201', currency: 'EUR' }, from: '2026-10-01', userPresent: false };
   const payload = [
     { status: 'BOOKED', bookingDate: '2026-10-05', amount: { amount: '-5.00', currency: 'EUR' }, creditor: { name: 'X' }, entryReference: 'r1' },
     { status: 'PENDING', amount: { amount: '-1.00', currency: 'EUR' } },
   ];
 
-  function answerWith(api: Fake, data: unknown, connectionData?: string): void {
-    api.queue.push({ kind: 'result', jwt: '', connectionData: connectionData === undefined ? undefined : bytes(connectionData) });
-    // the jwt needs the ticket id of the call: fill it in when the fake is asked
-    const original = api.transactions;
-    api.transactions = async (request) => {
-      const step = await original(request);
-      return step.kind === 'result' ? { ...step, jwt: resultFor(request.ticket, data) } : step;
-    };
-  }
-
-  it('returns booked entries, the pending count, the raw payload and the newest connection data', async () => {
+  it('returns booked entries, the pending count, the raw result and the rotated connection data', async () => {
     const api = fakeApi();
-    answerWith(api, payload, 'new');
+    api.refreshQueue.push({ result: payload, connectionData: bytes('new') });
     const { connection } = setup(api);
     const outcome = await connection.fetchTransactions(input);
     expect(outcome.kind).toBe('fetched');
@@ -276,37 +285,43 @@ describe('fetchTransactions', () => {
     expect(outcome.connectionData).toBe(b64('new'));
   });
 
-  it('falls back to the connection data passed in when none came back', async () => {
+  it('passes whether the person is present, and the connection data as bytes', async () => {
     const api = fakeApi();
-    answerWith(api, payload);
+    api.refreshQueue.push({ result: [], connectionData: undefined }, { result: [], connectionData: undefined });
+    const { connection } = setup(api);
+    await connection.fetchTransactions({ ...input, userPresent: true });
+    await connection.fetchTransactions({ ...input, userPresent: false });
+    expect(api.refreshCalls).toEqual([
+      { service: 'transactions', userPresent: true, connectionData: 'old' },
+      { service: 'transactions', userPresent: false, connectionData: 'old' },
+    ]);
+  });
+
+  it('keeps the connection data passed in when none rotated, and reads null as no entries', async () => {
+    const api = fakeApi();
+    api.refreshQueue.push({ result: null, connectionData: undefined });
     const { connection } = setup(api);
     const outcome = await connection.fetchTransactions(input);
-    expect(outcome).toMatchObject({ kind: 'fetched', connectionData: b64('old') });
+    expect(outcome).toMatchObject({ kind: 'fetched', entries: [], pending: 0, connectionData: b64('old') });
+    if (outcome.kind === 'fetched') expect(new TextDecoder().decode(outcome.raw)).toBe('[]');
+  });
+
+  it('reads the forms the library may hand out: decoded status, Date objects', async () => {
+    const api = fakeApi();
+    api.refreshQueue.push({
+      result: [{ status: 'BOOKED', bookingDate: new Date('2026-10-05T00:00:00Z'), valueDate: '2026-10-06', amount: { amount: '2.50', currency: 'EUR' } }],
+      connectionData: undefined,
+    });
+    const { connection } = setup(api);
+    const outcome = await connection.fetchTransactions(input);
+    expect(outcome).toMatchObject({ kind: 'fetched', entries: [{ entry: { bookingDate: '2026-10-05', valueDate: '2026-10-06', amount: 250 } }] });
   });
 
   it('is a provider error with the newest connection data when an entry cannot be read', async () => {
     const api = fakeApi();
-    answerWith(api, [{ status: 'BOOKED', bookingDate: '2026-10-05', amount: { amount: '1.001', currency: 'EUR' } }], 'new');
+    api.refreshQueue.push({ result: [{ status: 'BOOKED', bookingDate: '2026-10-05', amount: { amount: '1.001', currency: 'EUR' } }], connectionData: bytes('new') });
     const { connection } = setup(api);
     expect(await connection.fetchTransactions(input)).toEqual({ kind: 'failed', reason: 'provider_error', message: null, connectionData: b64('new') });
-  });
-
-  it('needs the person when the provider answers with a dialog or a redirect', async () => {
-    for (const step of [
-      { kind: 'confirmation', context: bytes('c'), pollingDelaySeconds: 1 },
-      { kind: 'redirect', url: 'https://b/x', context: bytes('c') },
-      { kind: 'input' },
-    ] as YaxiStep[]) {
-      const api = fakeApi([step]);
-      const { connection } = setup(api);
-      expect(await connection.fetchTransactions(input)).toEqual({ kind: 'failed', reason: 'needs_person', message: null, connectionData: b64('old') });
-    }
-  });
-
-  it('refuses a result that does not verify', async () => {
-    const api = fakeApi([{ kind: 'result', jwt: resultFor('a.eyJkYXRhIjp7ImlkIjoieCJ9fQ.c', [], { ticketId: 'wrong' }), connectionData: bytes('new') }]);
-    const { connection } = setup(api);
-    expect(await connection.fetchTransactions(input)).toMatchObject({ kind: 'failed', reason: 'provider_error', connectionData: b64('old') });
   });
 
   it.each([
@@ -319,7 +334,8 @@ describe('fetchTransactions', () => {
     [new ProviderErrorException('MAINTENANCE', 'The bank is down.'), 'provider_error'],
     [new Error('boom with AT611904300234573201'), 'provider_error'],
   ] as const)('maps %s to %s', async (error, reason) => {
-    const api = fakeApi([error]);
+    const api = fakeApi();
+    api.refreshQueue.push(error);
     const { connection } = setup(api);
     const outcome = await connection.fetchTransactions(input);
     expect(outcome).toMatchObject({ kind: 'failed', reason, connectionData: b64('old') });
@@ -330,24 +346,25 @@ describe('fetchTransactions', () => {
   });
 });
 
-describe('fetchBalance', () => {
-  const input = { bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT611904300234573201', currency: 'EUR' } };
+describe('fetchBalance (refresh client)', () => {
+  const input = { bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT611904300234573201', currency: 'EUR' }, userPresent: true };
 
   it('returns the booked balance in minor units and the newest connection data', async () => {
     const api = fakeApi();
-    api.balances = async ({ ticket }) => ({
-      kind: 'result',
-      jwt: resultFor(ticket, { balances: [{ account: { iban: 'AT611904300234573201' }, balances: [{ amount: '2500.10', currency: 'EUR', balanceType: 'BOOKED' }] }] }),
+    api.refreshQueue.push({
+      result: { balances: [{ account: { iban: 'AT611904300234573201' }, balances: [{ amount: '2500.10', currency: 'EUR', balanceType: 'BOOKED' }] }] },
       connectionData: bytes('new'),
     });
     const { connection } = setup(api);
     expect(await connection.fetchBalance(input)).toEqual({ kind: 'balance', booked: 250010, currency: 'EUR', connectionData: b64('new') });
+    expect(api.refreshCalls).toEqual([{ service: 'balances', userPresent: true, connectionData: 'old' }]);
   });
 
   it('maps failures like a transactions fetch', async () => {
-    const api = fakeApi([new AccessExceededException()]);
+    const api = fakeApi();
+    api.refreshQueue.push(new AccessExceededException());
     const { connection } = setup(api);
-    expect(await connection.fetchBalance(input)).toEqual({ kind: 'failed', reason: 'limit_reached', message: null, connectionData: b64('old') });
+    expect(await connection.fetchBalance({ ...input, userPresent: false })).toEqual({ kind: 'failed', reason: 'limit_reached', message: null, connectionData: b64('old') });
   });
 });
 
@@ -362,7 +379,8 @@ describe('the options', () => {
     const api = fakeApi([new Error('x')]);
     const { connection } = setup(api);
     await connection.searchBanks('x');
-    await connection.fetchBalance({ bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT00', currency: 'EUR' } });
+    api.refreshQueue.push(new Error('y'));
+    await connection.fetchBalance({ bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT00', currency: 'EUR' }, userPresent: false });
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });

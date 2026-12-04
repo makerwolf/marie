@@ -33,6 +33,25 @@ describe('parseMinorUnits', () => {
   });
 });
 
+describe('mapTransactions, tolerant forms', () => {
+  it('accepts the token spelling and the decoded spelling of the status', () => {
+    for (const status of ['Booked', 'BOOKED', 'booked']) expect(mapTransactions([booked({ status })]).entries).toHaveLength(1);
+    expect(mapTransactions([booked({ status: 'PENDING' })])).toMatchObject({ entries: [], pending: 1 });
+  });
+
+  it('accepts dates as strings, strings with a time part and Date objects', () => {
+    const dates = ['2026-11-03', '2026-11-03T00:00:00Z', new Date('2026-11-03T00:00:00Z')];
+    for (const bookingDate of dates) expect(mapTransactions([booked({ bookingDate })]).entries[0]?.entry.bookingDate).toBe('2026-11-03');
+    expect(mapTransactions([booked({ valueDate: new Date('2026-11-04T00:00:00Z') })]).entries[0]?.entry.valueDate).toBe('2026-11-04');
+    expect(() => mapTransactions([booked({ bookingDate: new Date('x') })])).toThrow(MappingError);
+  });
+
+  it('accepts the remittance text as a list or as one string', () => {
+    expect(mapTransactions([booked({ remittanceInformation: 'one  text' })]).entries[0]?.entry.remittance).toBe('one text');
+    expect(mapTransactions([booked({ remittanceInformation: ['a', 'b'] })]).entries[0]?.entry.remittance).toBe('a b');
+  });
+});
+
 describe('mapTransactions', () => {
   it('maps a debit: negative amount, the creditor is the counterparty', () => {
     const { entries, pending } = mapTransactions([booked()]);

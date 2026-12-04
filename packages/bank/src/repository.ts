@@ -47,6 +47,7 @@ export type BankErrorCode =
   | 'unknown_bank_connection'
   | 'bank_account_iban_missing'
   | 'bank_connection_needs_person'
+  | 'bank_fetch_running'
   | 'bank_statement_fetch_followed';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */

@@ -106,8 +106,10 @@ try {
   if (account === undefined) throw new Error('the bank returned no usable account');
   let connectionData = step.connectionData;
 
-  say('3. Transactions of the last 30 days');
-  const fetched = await connection.fetchTransactions({ bankId, connectionData, account, from: daysAgo(30) });
+  // Transactions and balance go through the refresh client (ADR-0032): once with a person in session, once without (the bank's limit for
+  // fetches without a person applies to the second kind only).
+  say('3. Transactions of the last 30 days, person present (userPresent: true)');
+  const fetched = await connection.fetchTransactions({ bankId, connectionData, account, from: daysAgo(30), userPresent: true });
   if (fetched.kind !== 'fetched') {
     say(`   failed: ${fetched.reason}${fetched.message ? ' (with a message)' : ''}`);
     process.exitCode = 1;
@@ -124,9 +126,22 @@ try {
     say(`   connection data changed: ${fetched.connectionData !== step.connectionData ? 'yes' : 'no'}`);
   }
 
-  say('4. Balance of the first account');
-  const balance = await connection.fetchBalance({ bankId, connectionData, account });
-  say(balance.kind === 'balance' ? `   booked balance: ${balance.booked === null ? 'none' : 'present'}, currency ${balance.currency}` : `   failed: ${balance.reason}`);
+  say('4. The same fetch without a person (userPresent: false), as the schedule does it');
+  const unattended = await connection.fetchTransactions({ bankId, connectionData, account, from: daysAgo(30), userPresent: false });
+  if (unattended.kind !== 'fetched') {
+    say(`   failed: ${unattended.reason}${unattended.message ? ' (with a message)' : ''}`);
+  } else {
+    say(`   booked entries: ${unattended.entries.length}; not booked: ${unattended.pending}; same count as with a person: ${fetched.kind === 'fetched' && fetched.entries.length === unattended.entries.length ? 'yes' : 'no'}`);
+    say(`   connection data changed: ${unattended.connectionData !== connectionData ? 'yes' : 'no'}`);
+  }
+  if (unattended.connectionData !== null && unattended.connectionData !== undefined) connectionData = unattended.connectionData;
+
+  for (const userPresent of [true, false]) {
+    say(`5. Balance of the first account (userPresent: ${userPresent})`);
+    const balance = await connection.fetchBalance({ bankId, connectionData, account, userPresent });
+    say(balance.kind === 'balance' ? `   booked balance: ${balance.booked === null ? 'none' : 'present'}, currency ${balance.currency}` : `   failed: ${balance.reason}`);
+    if (balance.connectionData !== null && balance.connectionData !== undefined) connectionData = balance.connectionData;
+  }
 } catch (error) {
   if (error !== null) {
     console.error(`Stopped: ${error?.constructor?.name ?? 'Error'}: ${String(error?.message ?? error).slice(0, 200)}`);

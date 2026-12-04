@@ -260,6 +260,42 @@ nothing. Known limits:
   state `needs_person` except ending and connecting again.
 - Not tried: the real bank, an agent calling the fetch, a failed store.
 
+## Built: the schedule and renewal (ADR-0032, slice 4, 2026-12-05)
+
+Fetches go through `routex-refresh-client` 0.3.0 now (connecting stays
+on `routex-client`), a job of the server fetches each active connection
+about every twelve hours, `bank_connection.renew` renews a connection
+without ending it, and `docs/DEPLOYMENT.md` has the operator's section.
+Read in YAXI's documentation and in the library's types on 2026-12-05:
+the refresh clients are the way for calls from a backend without the
+person; the ordinary client counts as interactive access; the bank's
+limit (typically four a day) applies to calls without the person; a
+client can say that the user is in session, and YAXI then forwards an IP
+address to the bank. Tried by hand: `packages/bank-yaxi/scripts/demo.mjs`
+against the demo bank, transactions and balance through the refresh
+client with and without the person. Known limits:
+
+- With a person the adapter says "on this connection": the address YAXI
+  forwards to the bank is the server's, not the one of the person's
+  browser.
+- The refresh client returns plain data without a signed token, so
+  nothing is verified beyond the TLS connection to YAXI.
+- The job finds the active connections of all organizations through the
+  function `bank_connection_schedule()` (migration 0050), which the
+  application role may run; it returns ids, the first day and the last
+  fetch, nothing secret.
+- Two fetches of one connection are kept apart by a lock in the process;
+  it is released a moment before the commit, and it does not hold across
+  two server processes.
+- After `limit_reached` the job waits for the next UTC day; after other
+  failures one hour. Twelve hours means two fetches a day without the
+  person; a person's or an agent's fetch moves the next scheduled one.
+- The call to the provider still runs inside the transaction of the
+  command (ADR-0032 section 1 says outside). The gate caps it at three
+  calls of 45 s at once, shared with mail and the company fetch.
+- Not tried: the renewal against a bank (tests and a fake only), the job
+  in a running server over days, the real bank.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.

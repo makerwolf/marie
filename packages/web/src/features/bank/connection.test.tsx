@@ -25,7 +25,7 @@ function connection(overrides: Record<string, unknown> = {}) {
   return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, lastFetchAt: null, lastFetchResult: null, lastBookingDate: null, ...overrides };
 }
 
-const step = (overrides: Record<string, unknown>) => ({ status: 'failed', redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
+const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
 
 function routes(list: { available: boolean; connection?: Record<string, unknown> | null }, overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return signedInRoutes({
@@ -59,7 +59,7 @@ describe('connection model', () => {
     for (const locale of ['de-AT', 'en'] as const) {
       const translator = createTranslator(locale);
       for (const reason of reasons) expect(translator.has(failureKey(reason)), `${locale} ${reason}`).toBe(true);
-      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
+      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_fetch_running', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
     }
   });
 });
@@ -101,22 +101,60 @@ describe('the connection on the bank page', () => {
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });
 
-  it('warns 14 days before the consent ends and says how to renew', async () => {
+  it('warns 14 days before the consent ends and offers to renew', async () => {
     const soon = new Date();
     soon.setDate(soon.getDate() + 10);
     mockApi(routes({ available: true, connection: connection({ consentUntil: todayIso(soon) }) }));
     renderApp('/bank');
     const notice = await screen.findByTestId('consent-soon');
     expect(notice).toHaveTextContent('in 10 Tagen');
-    expect(notice).toHaveTextContent('beenden Sie die Verbindung');
+    expect(notice).not.toHaveTextContent('beenden Sie die Verbindung');
+    expect(within(notice.closest('[role]') as HTMLElement).getByRole('button', { name: 'Verbindung erneuern' })).toBeInTheDocument();
   });
 
-  it('asks to renew a connection that needs the person', async () => {
+  it('offers to renew when the consent has ended', async () => {
+    mockApi(routes({ available: true, connection: connection({ consentUntil: '2020-01-01' }) }));
+    renderApp('/bank');
+    expect(await screen.findByTestId('consent-over')).toHaveTextContent('Erneuern Sie die Verbindung');
+    expect(screen.getByTestId('connection-renew')).toBeInTheDocument();
+  });
+
+  it('asks to renew a connection that needs the person, with the action on the notice', async () => {
     mockApi(routes({ available: true, connection: connection({ status: 'needs_person' }) }));
     renderApp('/bank');
     expect(await screen.findByText('Die Verbindung muss erneuert werden')).toBeInTheDocument();
-    expect(screen.getByText(/beenden Sie die Verbindung und verbinden die Bank danach neu/u)).toBeInTheDocument();
+    expect(screen.queryByText(/beenden Sie die Verbindung und verbinden/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Verbindung erneuern' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Verbindung beenden: Muster Bank/u })).toBeInTheDocument();
+  });
+
+  it('shows no renew action without the right to write', async () => {
+    mockApi(routes({ available: true, connection: connection({ status: 'needs_person' }) }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
+    renderApp('/bank');
+    await screen.findByText('Die Verbindung muss erneuert werden');
+    expect(screen.queryByTestId('connection-renew')).not.toBeInTheDocument();
+  });
+
+  it('goes to the bank when renewing, for this bank account', async () => {
+    const go = vi.spyOn(hardNavigation, 'go').mockImplementation(() => undefined);
+    const api = mockApi(
+      routes({ available: true, connection: connection({ status: 'needs_person' }) }, { 'POST /api/commands/bank_connection.renew': () => ok(step({ status: 'redirect', redirectUrl: 'https://bank.example/renew?s=1' })) }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: 'Verbindung erneuern' }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('https://bank.example/renew?s=1'));
+    expect(api.callsTo('POST /api/commands/bank_connection.renew')[0]?.body).toEqual({ bankAccountId: 'ba-1' });
+  });
+
+  it('says why renewing did not start', async () => {
+    mockApi(
+      routes({ available: true, connection: connection({ status: 'needs_person' }) }, { 'POST /api/commands/bank_connection.renew': () => ok(step({ failure: { reason: 'provider_error', message: null } })) }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: 'Verbindung erneuern' }));
+    expect(await screen.findByText('Der Anbieter hat einen Fehler gemeldet. Versuchen Sie es später noch einmal.')).toBeInTheDocument();
   });
 
   it('shows an ended connection as one quiet line and offers to connect again', async () => {
@@ -329,6 +367,15 @@ describe('the return page', () => {
     release?.();
     expect(await screen.findByTestId('connected-note')).toBeInTheDocument();
     expect(api.callsTo('POST /api/commands/bank_connection.continue')).toHaveLength(1);
+  });
+
+  it('says that the connection is renewed, with the new end of the consent', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.continue': () => ok(step({ status: 'connected', renewed: true, connection: connection({ consentUntil: '2027-07-09' }) })) }));
+    renderApp(RETURN);
+    expect(await screen.findByText('Verbindung erneuert')).toBeInTheDocument();
+    expect(screen.getByTestId('renewed-note')).toHaveTextContent('Die Verbindung zu Muster Bank ist erneuert. Die Zustimmung bei Ihrer Bank gilt bis');
+    expect(screen.getByTestId('renewed-note')).toHaveTextContent('2027');
+    expect(screen.queryByTestId('connected-note')).not.toBeInTheDocument();
   });
 
   it('shows a button to the bank and does not navigate by itself', async () => {
