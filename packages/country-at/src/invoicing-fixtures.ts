@@ -189,9 +189,10 @@ export const invoiceFixtures: readonly ConformanceFixture[] = [
   },
   {
     kind: 'tax_resolution',
-    name: 'small-business scheme: cross-border B2B service in EU has no unconditional exemption suggestion',
+    name: 'small-business scheme: cross-border B2B service in EU with VAT ID suggests EU reverse charge',
     context: { sellerScheme: 'AT:small_business', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' },
-    expectDefault: null,
+    expectDefault: AT_TAX_CODES.euB2bService,
+    expectNoteKeys: [NOTE_RECIPIENT_LIABLE],
     source: invoiceSources.placeOfService,
   },
   {

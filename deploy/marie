@@ -48,12 +48,18 @@ work=
 restore_new=
 restore_staging=
 restore_stopped=
+restore_swapping=
 cleaned=
 cleanup() {
   [ -z "$cleaned" ] || return 0
   cleaned=1
   trap '' EXIT INT TERM
   [ -z "$work" ] || rm -rf "$work"
+  if [ -n "$restore_swapping" ]; then
+    echo "Restore interrupted during swap; leaving service stopped and staging directories intact (/data/files/$restore_swapping${restore_new:+, /data/files/$restore_new}). Inspect /data/files before starting MARIE." >&2
+    restore_new=
+    restore_stopped=
+  fi
   if [ -n "$restore_new" ]; then
     compose run --rm --no-deps -T -e RESTORE_NEW="$restore_new" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW"' >/dev/null 2>&1 || true
   fi
@@ -188,6 +194,7 @@ restore() {
     die "File archive restore failed. The existing database and files were not changed."
   fi
 
+  restore_swapping="$old_dir"
   swap_status=0
   compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
     set -eu
@@ -250,6 +257,7 @@ restore() {
     restore_new=
     as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
     restore_staging=
+    restore_swapping=
     if [ "$swap_status" -eq 2 ]; then
       restore_stopped=
       die "Failed to swap restored files into /data/files; rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
@@ -298,11 +306,14 @@ restore() {
     ' || db_rb_status=$?
     if [ "$db_rb_status" -ne 0 ]; then
       restore_stopped=
+      restore_swapping=
       die "Database swap failed; file rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
     fi
+    restore_swapping=
     die "Database swap failed. Rolled back to previous installation."
   fi
   restore_staging=
+  restore_swapping=
 
   as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_old WITH (FORCE)' >/dev/null 2>&1 || true
   compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_OLD"' >/dev/null 2>&1 || true

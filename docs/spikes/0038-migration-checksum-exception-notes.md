@@ -4,7 +4,7 @@
 
 ## Rule and exception
 
-- **Baseline rule:** Released SQL migrations are immutable. Applied files are recorded in `_marie_migration` with their SHA-256 checksum; a checksum mismatch halts `migrate()` and `checkSchemaVersion()`. Fixes normally belong in a new forward migration.
+- **Baseline rule:** Released SQL migrations are immutable. Applied files are recorded in `schema_migration` with their SHA-256 checksum; a checksum mismatch halts `migrate()` and `checkSchemaVersion()`. Fixes normally belong in a new forward migration.
 - **Concrete case (`0012_contact_business.sql`):** Before `1b065d7`, `0012` backfilled `UPDATE contact SET is_business = (kind = 'company')` without temporarily disabling `FORCE ROW LEVEL SECURITY` (`NO FORCE ROW LEVEL SECURITY` / `FORCE ROW LEVEL SECURITY`). Because migrations run without `app.organization_id`, `0012` crashed on any database that already held at least one `contact` row, so a later forward migration could never unblock an upgrade through `0012`.
 - **Legacy checksum entry:** `0012_contact_business.sql` was patched in `1b065d7`, and the previous SHA-256 (`5214137b8ce73f2b3c26864e248774d1cebbe06504b5831f21b113a969fa949d`) was added to `LEGACY_MIGRATION_CHECKSUMS` in [migrate.ts](../../packages/db/src/migrate.ts#L23-L25) (checked by both `migrate()` and [schema-version.ts](../../packages/db/src/schema-version.ts)).
 

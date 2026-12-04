@@ -266,4 +266,32 @@ ${checkSnippet}
     expect(stderr).toContain(envFile);
     expect(stderr).toContain('openssl rand -base64 32');
   });
+
+  it('cleanup leaves service stopped and staging directories intact when interrupted during swap', () => {
+    const source = readFileSync(MARIE_SCRIPT, 'utf8');
+    const match = /\n(work=[\s\S]*?\ncleanup\(\) \{[\s\S]*?\n\})\n/.exec(source);
+    expect(match).not.toBeNull();
+    const cleanupDef = match![1]!;
+
+    const dir = mkdtempSync(join(tmpdir(), 'marie-cleanup-swap-'));
+    tempDirs.push(dir);
+    const composeCalls = join(dir, 'compose-calls');
+
+    const harness = `
+set -euo pipefail
+${cleanupDef}
+compose() { echo "$*" >> "${composeCalls}"; }
+as_admin() { :; }
+restore_new=".restore-new-99"
+restore_staging=1
+restore_stopped=1
+restore_swapping=".restore-old-99"
+cleanup
+`;
+    const stderr = execFileSync('bash', ['-c', harness], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    void stderr;
+    const calls = existsSync(composeCalls) ? readFileSync(composeCalls, 'utf8') : '';
+    expect(calls).not.toContain('rm -rf "/data/files/$RESTORE_NEW"');
+    expect(calls).not.toContain('up -d marie');
+  });
 });
