@@ -332,8 +332,47 @@ describe('csv', () => {
 
   it('knows binary from text', () => {
     expect(detectFormat(Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x00, 0x01]))).toBe('unknown');
+    expect(detectFormat(Uint8Array.from([0xff, 0xd8, 0xff, 0x00, 0x3b, 0x00]))).toBe('unknown');
+    expect(detectFormat(Uint8Array.from([0xff, 0xfe, 0x00, 0x00, 0x3b, 0x00, 0x00, 0x00]))).toBe('unknown');
     expect(detectFormat(enc('just a sentence'))).toBe('unknown');
     expect(detectFormat(new Uint8Array(0))).toBe('unknown');
+  });
+
+  it('detects and decodes UTF-16 LE and BE BOM files for camt.053 and CSV', () => {
+    const utf16le = (text: string): Uint8Array => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    const utf16be = (text: string): Uint8Array => {
+      const le = Buffer.from(text, 'utf16le');
+      le.swap16();
+      return Buffer.concat([Buffer.from([0xfe, 0xff]), le]);
+    };
+
+    for (const version of ['02', '08'] as const) {
+      const xml = wrap(version, statement(version, entry(version, { amount: '237.50', sign: 'CRDT', ref: 'U16' })));
+      for (const encoded of [utf16le(xml), utf16be(xml)]) {
+        expect(detectFormat(encoded)).toBe(`camt.053.001.${version}`);
+        const [parsed] = parseCamt053(encoded);
+        expect(parsed?.entries[0]?.amount).toBe(23750);
+      }
+    }
+
+    const unsupported = wrap('02', '', 'camt.052.001');
+    expect(detectFormat(utf16le(unsupported))).toEqual({ unsupported: 'camt.052.001.02' });
+    expect(detectFormat(utf16be(unsupported))).toEqual({ unsupported: 'camt.052.001.02' });
+
+    const csv = 'Buchungsdatum;Betrag;Partner\n15.01.2025;12,30;Bäckerei\n';
+    const mapping: CsvMapping = {
+      separator: ';',
+      encoding: 'utf-8',
+      headerRows: 1,
+      dateFormat: 'DD.MM.YYYY',
+      decimal: ',',
+      columns: { bookingDate: 0, amount: 1, counterpartyName: 2 },
+    };
+    for (const encoded of [utf16le(csv), utf16be(csv)]) {
+      expect(detectFormat(encoded)).toBe('csv');
+      expect(previewCsv(encoded).rows[1]).toEqual(['15.01.2025', '12,30', 'Bäckerei']);
+      expect(parseCsv(encoded, mapping, 'EUR').entries[0]).toMatchObject({ amount: 1230, counterpartyName: 'Bäckerei' });
+    }
   });
 });
 

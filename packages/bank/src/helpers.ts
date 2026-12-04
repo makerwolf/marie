@@ -6,9 +6,20 @@ import { MAX_FILE_BYTES } from './values.js';
 /** What a file is. A camt message of another type or version is `{ unsupported }`, naming it. Plain text with separators is 'csv'. */
 export function detectFormat(bytes: Uint8Array): StatementFormat | 'unknown' | { unsupported: string } {
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) return 'unknown';
-  const head = bytes.subarray(0, 4096);
-  if (head.includes(0) && !(head[0] === 0xff || head[0] === 0xfe)) return 'unknown';
-  const text = new TextDecoder('windows-1252').decode(head);
+  let text: string;
+  if (bytes.byteLength >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    const end = 2 + Math.floor((Math.min(bytes.byteLength, 8194) - 2) / 2) * 2;
+    text = new TextDecoder('utf-16le').decode(bytes.subarray(2, end));
+    if (text.includes('\u0000')) return 'unknown';
+  } else if (bytes.byteLength >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const end = 2 + Math.floor((Math.min(bytes.byteLength, 8194) - 2) / 2) * 2;
+    text = new TextDecoder('utf-16be').decode(bytes.subarray(2, end));
+    if (text.includes('\u0000')) return 'unknown';
+  } else {
+    const head = bytes.subarray(0, 4096);
+    if (head.includes(0)) return 'unknown';
+    text = new TextDecoder('windows-1252').decode(head);
+  }
   const { xml, id } = messageIdOf(text);
   if (xml) {
     if (id === 'camt.053.001.02' || id === 'camt.053.001.08') return id;
