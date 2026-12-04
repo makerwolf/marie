@@ -35,6 +35,8 @@ export const PROVIDER_DEADLINE_MS = 45_000;
 /** Seals the connection data for storage; the associated data names what it belongs to. */
 export interface BankConnectionSealer {
   seal(connectionData: string, scope: { readonly organizationId: string; readonly bankAccountId: string }): Uint8Array;
+  /** The counterpart of `seal` with the same associated data. Throws for a value that does not open (another key, another account). */
+  open(sealed: Uint8Array, scope: { readonly organizationId: string; readonly bankAccountId: string }): string;
 }
 
 /** Runs a call to the provider in a free slot with a deadline. Rejects with an `Error` whose `code` is `busy` or `deadline`; other errors pass through. */
@@ -56,9 +58,9 @@ export type ConnectFailureReason = BankConnectionFailure | 'busy' | 'deadline' |
 
 const failureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found'] as const satisfies readonly ConnectFailureReason[];
 
-const failureOutput = z.object({ reason: z.enum(failureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
+export const failureOutput = z.object({ reason: z.enum(failureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
 
-const connectionOutput = z.object({
+export const connectionOutput = z.object({
   id,
   bankAccountId: id,
   provider: z.enum(['yaxi']),
@@ -67,6 +69,11 @@ const connectionOutput = z.object({
   fetchedFrom: isoDate,
   consentUntil: isoDate,
   lastDay: isoDate.nullable(),
+  /** What the last fetch did: when and a short code (fetched, nothing_new, or the reason it failed); null before the first fetch. */
+  lastFetchAt: z.string().nullable(),
+  lastFetchResult: z.string().nullable(),
+  /** The newest booking date ever fetched; null before the first fetch that stored something. */
+  lastBookingDate: isoDate.nullable(),
 });
 
 /** What a connection shows: never the connection data and never the account as the bank names it. */
@@ -80,6 +87,9 @@ function toConnection(record: BankConnectionRecord): z.output<typeof connectionO
     fetchedFrom: record.fetchedFrom,
     consentUntil: record.consentUntil,
     lastDay: record.lastDay,
+    lastFetchAt: record.lastFetchAt,
+    lastFetchResult: record.lastFetchResult,
+    lastBookingDate: record.lastBookingDate,
   };
 }
 
@@ -100,7 +110,7 @@ const auditStep = (output: StepOutput): unknown => ({ ...output, redirectUrl: ou
 
 const normaliseIban = (iban: string): string => iban.replace(/\s+/gu, '').toUpperCase();
 
-function addDays(isoDay: string, days: number): string {
+export function addDays(isoDay: string, days: number): string {
   const date = new Date(`${isoDay}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
@@ -115,11 +125,11 @@ interface PendingFlow {
   readonly startedAt: number;
 }
 
-const isGateError = (error: unknown): error is Error & { code: 'busy' | 'deadline' } =>
+export const isGateError = (error: unknown): error is Error & { code: 'busy' | 'deadline' } =>
   error instanceof Error && ((error as { code?: unknown }).code === 'busy' || (error as { code?: unknown }).code === 'deadline');
 
-const BUSY_MESSAGE = 'Too many calls to the bank provider are running at the moment. Try again in a minute.';
-const DEADLINE_MESSAGE = 'The bank provider did not answer in time. Try again.';
+export const BUSY_MESSAGE = 'Too many calls to the bank provider are running at the moment. Try again in a minute.';
+export const DEADLINE_MESSAGE = 'The bank provider did not answer in time. Try again.';
 
 export function registerBankConnectionCommands(registry: CommandRegistry, options?: BankConnectionCommandOptions): void {
   /** Started connections wait here, by organization and bank account: in the memory of this process only. */
@@ -312,7 +322,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     defineCommand({
       name: 'bank_connection.list',
       description:
-        'Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay): the one that is not ended, else the newest ended one, else null. `available` says whether this installation has the fetch set up at all. ' +
+        'Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay, lastFetchAt, lastFetchResult, lastBookingDate): the one that is not ended, else the newest ended one, else null. `available` says whether this installation has the fetch set up at all. ' +
         'Never returns the connection data nor the IBAN as the bank names it.',
       input: z.object({}),
       output: z.object({ available: z.boolean(), accounts: z.array(z.object({ bankAccountId: id, connection: connectionOutput.nullable() })) }),

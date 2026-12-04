@@ -1,4 +1,4 @@
-export type StatementFormat = 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk';
+export type StatementFormat = 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk' | 'fetched';
 
 export interface ParsedEntryDetail {
   /** Signed minor units; null when the bank gives no amount per detail. */

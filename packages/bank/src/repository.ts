@@ -45,7 +45,9 @@ export type BankErrorCode =
   | 'bank_fetch_off'
   | 'bank_connection_exists'
   | 'unknown_bank_connection'
-  | 'bank_account_iban_missing';
+  | 'bank_account_iban_missing'
+  | 'bank_connection_needs_person'
+  | 'bank_statement_fetch_followed';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {
@@ -59,7 +61,7 @@ export class BankError extends DomainError<BankErrorCode> {
 export type StatementStatus = 'uploaded' | 'imported' | 'discarded';
 
 export interface StatementWarning {
-  readonly code: 'statement_gap' | 'nothing_new';
+  readonly code: 'statement_gap' | 'nothing_new' | 'covered_by_fetch' | 'possible_duplicate' | 'balance_differs';
   readonly message: string;
 }
 
@@ -154,6 +156,8 @@ export interface BankTransactionRecord {
   readonly remittance: string | null;
   readonly endToEndId: string | null;
   readonly bankReference: string | null;
+  /** The provider's reference of a fetched entry (ADR-0032); null for the transactions of a file. */
+  readonly entryReference: string | null;
   /** The parts of a batch the bank booked as one entry; empty otherwise. */
   readonly details: readonly ParsedEntryDetail[];
   readonly ignoredReason: string | null;
@@ -162,7 +166,7 @@ export interface BankTransactionRecord {
   readonly createdAt: string;
 }
 
-export type NewBankTransaction = Omit<BankTransactionRecord, 'id' | 'ignoredReason' | 'ignoredAt' | 'ignoredBy' | 'createdAt'>;
+export type NewBankTransaction = Omit<BankTransactionRecord, 'id' | 'ignoredReason' | 'ignoredAt' | 'ignoredBy' | 'createdAt' | 'entryReference'> & { readonly entryReference?: string | null };
 
 /**
  * open: nothing counted is linked, or the counted links do not add up to the amount yet; drafted: they add up and an entry is
@@ -260,6 +264,10 @@ export interface BankStatementRepository {
   /** Which of these dedupe keys the bank account has stored already. */
   existingKeys(bankAccountId: string, keys: readonly string[]): Promise<ReadonlySet<string>>;
   insertTransactions(inputs: readonly NewBankTransaction[]): Promise<readonly BankTransactionRecord[]>;
+  /** Transactions of the bank account booked from `from` to `to` (inclusive), in no particular order. */
+  transactionsBooked(bankAccountId: string, from: string, to: string): Promise<readonly BankTransactionRecord[]>;
+  /** What the stored transactions of the bank account booked after `date` add up to (signed minor units; 0 without any). */
+  sumBookedAfter(bankAccountId: string, date: string): Promise<number>;
   /** The transaction of the bank account stored under this dedupe key (the old system's `sevdesk:<id>`), if there is one. */
   findTransactionByKey(bankAccountId: string, key: string): Promise<BankTransactionRecord | undefined>;
   getTransaction(id: string): Promise<BankTransactionRecord | undefined>;

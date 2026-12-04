@@ -68,7 +68,7 @@ describe('the fetch of the export from the web app', () => {
   });
 
   it('declares the three commands with their scopes, risks and inverses', () => {
-    const table = Object.fromEntries(env.registry.list().filter((command) => command.name.includes('fetch')).map((command) => [command.name, [command.scope, command.risk, command.inverse ?? null]]));
+    const table = Object.fromEntries(env.registry.list().filter((command) => command.name.startsWith('import_draft.') && command.name.includes('fetch')).map((command) => [command.name, [command.scope, command.risk, command.inverse ?? null]]));
     expect(table).toEqual({
       'import_draft.fetch_export': ['import:write', 'draft', 'import_draft.cancel_fetch'],
       'import_draft.fetch_status': ['import:read', 'read', null],

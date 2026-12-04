@@ -567,7 +567,7 @@ describe('the seam and the old system format (in memory)', () => {
   it('imports the old system up to and including the seam, counts the later rows, and reads only its own check account', async () => {
     await setSeam('2025-02-10');
     const out = await importOld([...OLD, { id: '5', date: '2025-02-11', amount: '1.00' }, { id: '6', date: '2025-03-01', amount: '2.00' }]);
-    expect(out['counts']).toEqual({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 2, unreadable: {} });
+    expect(out['counts']).toEqual({ added: 3, duplicates: 0, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 2, coveredByFetch: 0, unreadable: {} });
     expect(out['statement']).toMatchObject({ format: 'sevdesk', entryCount: 5, addedCount: 3, skippedAfterSeam: 2, skippedBeforeSeam: 0, periodFrom: '2025-01-10', periodTo: '2025-02-10', openingBalance: null, closingBalance: null, warnings: [] });
     const rows = await listAll();
     expect(rows.map((t) => [t['bookingDate'], t['amount'], t['bankReference'], t['state']])).toEqual([

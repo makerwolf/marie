@@ -501,6 +501,9 @@ export interface BankConnectionTable {
   fetched_from: string;
   consent_until: string;
   last_day: string | null;
+  last_fetch_at: Date | null;
+  last_fetch_result: string | null;
+  last_booking_date: string | null;
   created_at: Created;
   created_by_actor_type: Derived<string>;
   created_by_actor_id: Derived<string>;
@@ -517,7 +520,7 @@ export interface BankStatementTable {
   organization_id: string;
   bank_account_id: string;
   file_id: string;
-  format: 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk';
+  format: 'camt.053.001.02' | 'camt.053.001.08' | 'csv' | 'sevdesk' | 'fetched';
   source_account_ref: string | null;
   period_from: string | null;
   period_to: string | null;
@@ -555,6 +558,7 @@ export interface BankTransactionTable {
   remittance: string | null;
   end_to_end_id: string | null;
   bank_reference: string | null;
+  entry_reference: string | null;
   details: unknown;
   ignored_reason: string | null;
   ignored_at: Date | null;
