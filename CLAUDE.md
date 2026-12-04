@@ -73,7 +73,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm check` | Type check, unit tests, API-client drift, boundary, file and licence checks |
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
-| `pnpm test:e2e` | Builds the web app and runs Playwright against a real server |
+| `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once (`MARIE_E2E_WORKERS`), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
@@ -169,7 +169,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   next to two full runs and twelve busy CPU processes); in that setting the
   test "changes nothing when it runs again" of
   `packages/server/src/import-sevdesk.invoices.db.test.ts` (about 1 s alone)
-  hit the 5 s limit once at a load average of 27.
+  hit the 5 s limit once at a load average of 27, and once more next to a
+  parallel `pnpm test:e2e` (2026-12-04; passed alone).
 - Settlements (ADR-0025; command and import built): no screen; a link to a
   settlement entry shows one of its documents only; the import applies no
   settlement with a part payment, with a fee without a document, with

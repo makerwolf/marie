@@ -34,7 +34,8 @@ the accepted request and a refused foreign origin.
 Tests: `pnpm check` (includes the web unit and component tests, the build check, the generated-client drift check),
 `pnpm test:e2e` (Chromium against the real server and a throw-away database; needs `MARIE_TEST_DATABASE_URL`, default is the
 dev container's superuser URL like `test:db`). Screenshots of every screen in both themes and languages:
-`.data/e2e-screenshots/<locale>-<theme>/` (git-ignored; override with `MARIE_E2E_SCREENSHOTS`). Chromium is installed with
+`.data/e2e-screenshots/<locale>-<theme>/` (git-ignored), written only with `MARIE_E2E_SCREENSHOTS=1` or
+`MARIE_E2E_SCREENSHOTS=<directory>` since 2026-12-04 (the checks of a run do not need them). Chromium is installed with
 `pnpm --filter @marie/web exec playwright install chromium`.
 
 ## Server changes (all of them)
