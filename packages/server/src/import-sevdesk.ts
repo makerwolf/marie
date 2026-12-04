@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createDatabase, createPool, describeSchemaCheck, organizationExists } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
+import { ORGANIZATION_STORE } from '@marie/ledger';
 import {
   AccountMappingError,
   BankMappingError,
@@ -626,9 +627,11 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     }
 
     const { registry } = createCommandRegistry({ maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024) });
-    const executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(db, [[FILE_STORE, fileStore]]) });
+    const unitOfWork = new PgUnitOfWork(db, [[FILE_STORE, fileStore]]);
+    const executor = new CommandExecutor({ registry, unitOfWork });
     const actor: Actor = { type: 'user', id: options.userId, scopes: new Set(registry.list().map((command) => command.scope)) };
     const context = (): CommandContext => ({ actor, channel: 'job', organizationId: options.organizationId, now: new Date() });
+    const organization = await unitOfWork.run(context(), (uow) => uow.tx.get(ORGANIZATION_STORE).get());
 
     const applied = await applyPlan(
       plan,
@@ -637,6 +640,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
         readFile: (name) => readVoucherFile(options.exportDir, name),
         readTransactionFile: () => readTransactionFile(options.exportDir),
         openYearCountry,
+        ...(organization !== undefined && { baseCurrency: organization.baseCurrency }),
       },
       { log: (line) => deps.out(`${line}\n`), manifestSha256, runCounts: { decisions: decisionCounts(plan) } },
     );

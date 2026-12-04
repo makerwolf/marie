@@ -472,6 +472,8 @@ export interface ImportPlan {
   readonly exceptions: readonly PlanException[];
   /** Documents without a currency were taken as the base currency. */
   readonly assumedBaseCurrency: boolean;
+  /** The base currency the plan was built for (ISO 4217). */
+  readonly baseCurrency: string;
   /** Resources that were not in the export; essential ones make a run that applies the plan refuse to start. */
   readonly missingResources: readonly ResourceName[];
   readonly blockingResources: readonly ResourceName[];
@@ -1552,6 +1554,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     excluded,
     exceptions: sortExceptions([...documentExceptions.values()]),
     assumedBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,
+    baseCurrency,
     missingResources: [...data.missing, ...data.unreadable],
     blockingResources,
     stats: {

@@ -7,7 +7,7 @@
 import { appendFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryPendingActionStore, StoreRegistryHandle } from '@marie/core';
-import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryTaxProfileRepository, TAX_PROFILE_STORE } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import type { AppliedSummary, ImportPlan, RunnerOptions, RunnerPorts } from '@marie/import-sevdesk';
 import { FIXTURE_SECRETS, syntheticExport, writeExport, writeManifestFor } from '@marie/import-sevdesk/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -215,7 +215,7 @@ describe('import_draft.start_run and run_status', () => {
         run: async (_context, work) => {
           const hooks = new CommitHookList();
           try {
-            await work({ audit: env.audit, pending: new InMemoryPendingActionStore(), tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, env.repository], [IMPORT_STORE, new InMemoryImportRepository()], [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()], [COMMIT_HOOKS, hooks]]), newId: () => 'x', actAs: () => undefined });
+            await work({ audit: env.audit, pending: new InMemoryPendingActionStore(), tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, env.repository], [IMPORT_STORE, new InMemoryImportRepository()], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()], [COMMIT_HOOKS, hooks]]), newId: () => 'x', actAs: () => undefined });
             throw new Error('commit failed');
           } catch (error) {
             hooks.rolledBack();

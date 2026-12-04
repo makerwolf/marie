@@ -54,6 +54,8 @@ export interface RunRequest {
   readonly manifestSha256: string | null;
   readonly plan: ImportPlan;
   readonly country: OpenYearCountry;
+  /** The organization's base currency (ISO 4217). */
+  readonly baseCurrency?: string;
   /** Added to the problems of the report, as the dry run adds them (`manifest_missing`, `bank_mapping_missing`). */
   readonly extraProblems: readonly ProblemCount[];
 }
@@ -197,6 +199,7 @@ export class ImportRunJob {
         readFile: (name) => readVoucherFile(exportDir, name),
         readTransactionFile: () => readTransactionFile(exportDir),
         openYearCountry: request.country,
+        ...(request.baseCurrency !== undefined && { baseCurrency: request.baseCurrency }),
       },
       {
         log: (line) => {
