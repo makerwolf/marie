@@ -3,7 +3,7 @@
  * The tests build on each other (serial): one server, one database.
  */
 import type { BrowserContext, Page } from '@playwright/test';
-import { api, captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, SCREENSHOT_DIR, test } from './fixtures.ts';
+import { api, captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, SCREENSHOT_DIR, SCREENSHOTS_ENABLED, test } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -23,7 +23,7 @@ test.beforeAll(async ({ browser, harness }) => {
 test.afterAll(async ({ harness }) => {
   expectNoForeignRequests(requests, harness.origin);
   await context.close();
-  console.log(`\nScreenshots: ${SCREENSHOT_DIR}`);
+  if (SCREENSHOTS_ENABLED) console.log(`\nScreenshots: ${SCREENSHOT_DIR}`);
 });
 
 test('first run: account, authenticator, recovery codes, first sign-in, tax settings', async ({ harness }) => {

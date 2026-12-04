@@ -11,7 +11,8 @@
  * file (`test-run.ts`): every DROP DATABASE makes PostgreSQL wait for an immediate
  * checkpoint of the whole cluster, and some fifty of them during the run queued up
  * for seconds and slowed every other file (hook and test timeouts on a busy
- * machine, 2026-12-01). Elsewhere (the end-to-end harness) `drop()` drops at once.
+ * machine, 2026-12-01). The end-to-end run does the same through `MARIE_TEST_RUN`
+ * (packages/web/e2e/global-setup.ts). Elsewhere `drop()` drops at once.
  */
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -49,12 +50,30 @@ declare module 'vitest' {
   }
 }
 
-/** The run id the vitest global setup provides, or null outside such a run (the end-to-end harness). */
+/** Environment variable through which a runner that is not vitest (the end-to-end run) names its run. */
+export const TEST_RUN_ENV = 'MARIE_TEST_RUN';
+
+/** The run id the global setup of the run provides (vitest: injected, Playwright: the environment), or null outside such a run. */
 async function testRunId(): Promise<string | null> {
-  if (process.env['VITEST'] === undefined) return null;
-  const { inject } = await import('vitest');
-  const run = inject('marieTestRun') ?? '';
+  let run = process.env[TEST_RUN_ENV] ?? '';
+  if (process.env['VITEST'] !== undefined) {
+    const { inject } = await import('vitest');
+    run = inject('marieTestRun') ?? '';
+  }
   return RUN_ID_PATTERN.test(run) ? run : null;
+}
+
+/** Drops every test database of a run: once, after its last test (see the note at the top of this file). */
+export async function dropTestDatabasesOfRun(run: string): Promise<void> {
+  if (!RUN_ID_PATTERN.test(run)) throw new Error('Not a test run id.');
+  const client = new pg.Client({ connectionString: testDatabaseUrl });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE starts_with(datname, $1)`, [`${TEST_DATABASE_PREFIX}${run}_`]);
+    for (const { datname } of rows) await client.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(datname)} WITH (FORCE)`);
+  } finally {
+    await client.end();
+  }
 }
 
 export interface TestDatabase {
@@ -120,7 +139,7 @@ export async function createTestDatabase(options: { migrations?: boolean } = {})
     },
     async drop() {
       await Promise.all([app.end(), admin.end(), ...extraPools.map((pool) => pool.end())]);
-      // In a vitest run the global teardown drops it with the others, after the last test.
+      // In a vitest or end-to-end run the global teardown drops it with the others, after the last test.
       if (run !== null) return;
       const cleanup = new pg.Client({ connectionString: testDatabaseUrl });
       await cleanup.connect();

@@ -11,10 +11,8 @@ import type { AddressInfo } from 'node:net';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { COMBOS, captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, SCREENSHOT_DIR, test } from './fixtures.ts';
+import { COMBOS, captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, painted, saveScreenshot, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -83,10 +81,8 @@ async function captureOauth(target: Page, name: string, options: { languages?: b
   for (const { locale, theme } of options.languages === false ? COMBOS.filter((combo) => combo.locale === 'de-AT') : COMBOS) {
     await target.emulateMedia({ colorScheme: theme });
     if (options.languages !== false) await select(locale);
-    const dir = join(SCREENSHOT_DIR, `${locale}-${theme}`);
-    mkdirSync(dir, { recursive: true });
-    await target.waitForTimeout(200);
-    await target.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+    await painted(target);
+    await saveScreenshot(target, `${locale}-${theme}`, name);
     await expectAccessible(target, `${name} (${locale}, ${theme})`);
   }
   await target.emulateMedia({ colorScheme: 'light' });
@@ -96,10 +92,8 @@ async function captureOauth(target: Page, name: string, options: { languages?: b
 /** One screenshot and the accessibility check of the page as it is now, without leaving the step (the second factor cannot change language). */
 async function captureNow(target: Page, name: string, locale: Locale, theme: 'light' | 'dark'): Promise<void> {
   await target.emulateMedia({ colorScheme: theme });
-  const dir = join(SCREENSHOT_DIR, `${locale}-${theme}`);
-  mkdirSync(dir, { recursive: true });
-  await target.waitForTimeout(200);
-  await target.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+  await painted(target);
+  await saveScreenshot(target, `${locale}-${theme}`, name);
   await expectAccessible(target, `${name} (${locale}, ${theme})`);
 }
 
@@ -233,7 +227,7 @@ test('the sign-in pages of the authorization server: German and English, light a
   // A phone: the page fits, and stays accessible.
   await oauth.setViewportSize({ width: 360, height: 740 });
   expect(await noOverflow(oauth)).toBe(true);
-  await oauth.screenshot({ path: join(SCREENSHOT_DIR, 'de-AT-light', 'phone-62-oauth-consent.png'), fullPage: true });
+  await saveScreenshot(oauth, 'de-AT-light', 'phone-62-oauth-consent');
   await expectAccessible(oauth, 'consent page on a phone');
   await oauth.setViewportSize({ width: 1280, height: 800 });
 

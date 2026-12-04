@@ -7,8 +7,30 @@ import { startHarness, type Harness } from './harness.ts';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/** Screenshots go outside everything git tracks (.data/ is ignored); the path is printed at the end of the run. */
-export const SCREENSHOT_DIR = process.env['MARIE_E2E_SCREENSHOTS'] ?? join(REPOSITORY_ROOT, '.data', 'e2e-screenshots');
+/**
+ * Screenshots are written only when asked for: MARIE_E2E_SCREENSHOTS=1 (to .data/e2e-screenshots, which git ignores) or
+ * MARIE_E2E_SCREENSHOTS=<directory>. The path is printed at the end of the run. The checks of a run do not need them.
+ */
+const SCREENSHOTS = process.env['MARIE_E2E_SCREENSHOTS'] ?? '';
+export const SCREENSHOTS_ENABLED = SCREENSHOTS !== '' && SCREENSHOTS !== '0';
+export const SCREENSHOT_DIR = SCREENSHOTS_ENABLED && SCREENSHOTS !== '1' ? resolve(SCREENSHOTS) : join(REPOSITORY_ROOT, '.data', 'e2e-screenshots');
+
+/** Writes `<folder>/<name>.png` under the screenshot directory, if screenshots were asked for. */
+export async function saveScreenshot(page: Page, folder: string, name: string, fullPage = true): Promise<void> {
+  if (!SCREENSHOTS_ENABLED) return;
+  const dir = join(SCREENSHOT_DIR, folder);
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage });
+}
+
+/**
+ * The page has drawn what it was just told. The tests run with `prefers-reduced-motion`, under which the app's colour
+ * fades end at once (styles/base.css), so two frames replace the fixed waits that used to sit here.
+ */
+export async function painted(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
 
 interface WorkerFixtures {
   readonly harness: Harness;
@@ -39,6 +61,7 @@ export async function openApp(browser: Browser, harness: Harness): Promise<{ con
     locale: 'de-AT',
     timezoneId: 'Europe/Vienna',
     colorScheme: 'light',
+    reducedMotion: 'reduce',
     viewport: { width: 1280, height: 800 },
   });
   const requests: string[] = [];
@@ -83,28 +106,24 @@ async function applyPreferences(page: Page, locale: Locale, theme: Theme): Promi
   );
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await painted(page);
 }
 
 /**
- * The page as it is now, in both languages and both themes: one screenshot each, and the accessibility check in each.
+ * The page as it is now, in both languages and both themes: the accessibility check in each, and a screenshot of each
+ * if screenshots were asked for.
  * Afterwards the page is back in German, light.
  */
 export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean; settle?: () => Promise<void> } = {}): Promise<void> {
   for (const { locale, theme } of COMBOS) {
     await applyPreferences(page, locale, theme);
-    const dir = join(SCREENSHOT_DIR, `${locale}-${theme}`);
-    mkdirSync(dir, { recursive: true });
-    // Let the colours settle (transitions are 120 ms) and the focus ring of a just-clicked control go away.
-    await page.waitForTimeout(250);
     // A language switch reflows the page; `settle` puts the part under test back into clear view
     // (sticky bars cover what scrolls under them, and a half-covered control fails the target-size check).
     if (options.settle !== undefined) await options.settle();
-    await page.screenshot({ path: join(dir, `${name}.png`), fullPage: options.fullPage ?? true });
+    await saveScreenshot(page, `${locale}-${theme}`, name, options.fullPage ?? true);
     if (options.accessibility !== false) await expectAccessible(page, `${name} (${locale}, ${theme})`);
   }
   await applyPreferences(page, 'de-AT', 'light');
-  // Colours fade for 120 ms; a check right after the switch would measure the middle of the fade.
-  await page.waitForTimeout(300);
 }
 
 /** A request with what the API requires of a client that is not the page itself (it holds the page's session cookie). */

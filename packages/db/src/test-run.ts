@@ -9,22 +9,14 @@
  * development container, hence the longer `teardownTimeout` in vitest.config.ts.
  */
 import { randomBytes } from 'node:crypto';
-import pg from 'pg';
 import type { TestProject } from 'vitest/node';
-import { TEST_DATABASE_PREFIX, databaseTestsEnabled, testDatabaseUrl } from './testing.js';
+import { databaseTestsEnabled, dropTestDatabasesOfRun } from './testing.js';
 
 export function setup(project: TestProject): () => Promise<void> {
   const run = randomBytes(4).toString('hex');
   project.provide('marieTestRun', run);
   return async () => {
     if (!databaseTestsEnabled) return;
-    const client = new pg.Client({ connectionString: testDatabaseUrl });
-    await client.connect();
-    try {
-      const { rows } = await client.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE starts_with(datname, $1)`, [`${TEST_DATABASE_PREFIX}${run}_`]);
-      for (const { datname } of rows) await client.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(datname)} WITH (FORCE)`);
-    } finally {
-      await client.end();
-    }
+    await dropTestDatabasesOfRun(run);
   };
 }
