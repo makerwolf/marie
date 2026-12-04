@@ -74,7 +74,7 @@ The script: [0040-yaxi-spike.mjs](0040-yaxi-spike.mjs).
   unknown.
 - The claim that no licence is needed for the operator of a MARIE installation.
 
-## The trial with a real account (prepared, not run)
+## The trial with a real account (begun 2026-12-04, not complete)
 
 [0040-yaxi-trial.mjs](0040-yaxi-trial.mjs) is the trial that
 [ADR-0032](../adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md), section 0, asks for. The account holder runs it in
@@ -89,7 +89,21 @@ their own terminal with a production key and confirms at the bank; set-up and op
   remittance text, end-to-end id, and whether the file's bank reference appears anywhere in the fetched entry.
 - Tried against the demo redirect bank of the integration environment, with a camt file made up from the demo entries. There every
   one of the three calls needed its own redirect; a real bank may ask as often.
-- Not tried: opening the bank's page in a browser (`open`, macOS only), a selection or input dialog, anything at a real bank.
+- Not tried: a selection or input dialog.
+
+First run by the owner (2026-12-04, production key, one-time consents):
+
+- The owner's Sparkasse is reached through the connection "Erste Bank" (Austria, label `beta`, redirect only); the bank's page is
+  on `login.sparkasse.at`. The search for "Erste Bank" also returned two German banks, so the connection id had to be named.
+- Accounts: redirect, a wait, then the result. Several accounts came back, the business account of the camt file among them;
+  an account carries IBAN and currency only (no owner name, no type).
+- Transactions: the bank's page opened a second time and the call ended with `CanceledException`, which carries no reason. Whether
+  the bank refused a second consent, the page timed out or the step was left is not known. No transaction of a real account has
+  been seen yet.
+- After that the script was changed: it reads the camt file before anything goes to the bank, says after how many seconds and at
+  which step a call failed (with the trace id for YAXI's support), and with `--recurring` asks the bank once for a recurring
+  consent and makes the two further calls with its connection data, as a server would under ADR-0032. Tried against the demo bank
+  only, where the two further calls then needed no step.
 
 ## What it would mean for MARIE
 
