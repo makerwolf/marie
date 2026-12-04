@@ -521,7 +521,7 @@ describe('the rules one by one', () => {
 
     // Conflicting duplicate invoice position is also reported on the invoice.
     const invExp = small((b) =>
-      b.contact(33).invoice({
+      b.contact({ id: 33 }).invoice({
         id: 10,
         date: '2024-01-15',
         status: '200',
