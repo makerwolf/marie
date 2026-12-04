@@ -55,3 +55,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 ## Alternatives considered
 ```
 | [0031](0031-no-ebics-file-import-is-the-bank-connection.md) | No EBICS; the file import is the bank connection | Accepted |
+| [0032](0032-optional-fetch-of-bank-transactions-through-yaxi.md) | An optional fetch of bank transactions through YAXI | Proposed (draft, not decided) |
