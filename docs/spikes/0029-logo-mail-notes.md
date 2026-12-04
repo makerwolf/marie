@@ -32,7 +32,7 @@ Open: the placement was checked by the automated PDF test only, not by eye on a 
 Known limits:
 - If the database commit fails after the mail server accepted the message, the mail is out and no delivery is recorded
   (rare; an outbox would close the gap).
-- The database transaction stays open while the mail is handed over (at most about 20 seconds per step).
+- The database transaction stays open while the mail is handed over (at most about 20 seconds per step). Since 2026-12-04 the whole send ends after 45 seconds at the latest (the connection is closed; a server that answers byte by byte no longer holds it on), and at most 3 such calls run at once in the process (`packages/server/src/external-calls.ts`; a fourth fails at once with a plain error, `document.send` then answers `mail_failed`). A send cut by the deadline may still have reached the recipient: MARIE records nothing, the text says so.
 - The consent warning's country-specific wording sits in the neutral invoicing package; it belongs in the country module
   (needs a `country-api` addition).
 - No HTML mail, no templates the organization can edit, no bounce handling, no sending of several documents at once.
