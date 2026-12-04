@@ -112,10 +112,11 @@ async function applyPreferences(page: Page, locale: Locale, theme: Theme): Promi
 /**
  * The page as it is now, in both languages and both themes: the accessibility check in each, and a screenshot of each
  * if screenshots were asked for.
- * Afterwards the page is back in German, light.
+ * Afterwards the page is back in German, light. `locales` limits the languages (a test about widths, not about words).
  */
-export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean; settle?: () => Promise<void> } = {}): Promise<void> {
+export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean; settle?: () => Promise<void>; locales?: readonly Locale[] } = {}): Promise<void> {
   for (const { locale, theme } of COMBOS) {
+    if (options.locales !== undefined && !options.locales.includes(locale)) continue;
     await applyPreferences(page, locale, theme);
     // A language switch reflows the page; `settle` puts the part under test back into clear view
     // (sticky bars cover what scrolls under them, and a half-covered control fails the target-size check).
