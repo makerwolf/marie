@@ -45,6 +45,9 @@ export function translateDbError(error: unknown): unknown {
     if (pgError.constraint === 'bank_match_unique') {
       return new BankError('already_linked', 'This transaction is linked to this entry already.');
     }
+    if (pgError.constraint === 'bank_connection_one_open') {
+      return new BankError('bank_connection_exists', 'This bank account has a connection already. End it first.');
+    }
     if (pgError.constraint === 'bank_account_organization_id_iban_key') {
       return new LedgerError('duplicate_iban', 'Another bank account has this IBAN.');
     }

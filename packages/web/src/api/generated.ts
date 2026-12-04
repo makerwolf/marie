@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "234531658a1fb8cc";
+export const GENERATED_COMMANDS_VERSION = "5cf0959a8d4fe237";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -498,6 +498,116 @@ export interface CommandTypes {
         active: boolean;
         createdAt: string;
       };
+    };
+  };
+  /** Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). With no matching account the reason is account_not_found and nothing is kept. A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired. */
+  "bank_connection.continue": {
+    input: {
+      bankAccountId: string;
+    };
+    output: {
+      status: "redirect" | "waiting" | "connected" | "failed";
+      redirectUrl: string | null;
+      retryAfterSeconds: number | null;
+      connection: {
+        id: string;
+        bankAccountId: string;
+        provider: "yaxi";
+        bankName: string;
+        status: "active" | "needs_person" | "ended";
+        fetchedFrom: string;
+        consentUntil: string;
+        lastDay: string | null;
+      } | null;
+      failure: {
+        reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "provider_error" | "busy" | "deadline" | "account_not_found";
+        message: string | null;
+      } | null;
+    };
+  };
+  /** End the connection of a bank account (people only): sets the last day the fetch was the source for (statement files take over after it) and clears the stored connection data. It cannot be taken back: connect again to fetch again. Works also where the fetch is switched off in this installation. Refused when the account has no connection that is not ended (unknown_bank_connection). */
+  "bank_connection.end": {
+    input: {
+      bankAccountId: string;
+      lastDay: string;
+    };
+    output: {
+      connection: {
+        id: string;
+        bankAccountId: string;
+        provider: "yaxi";
+        bankName: string;
+        status: "active" | "needs_person" | "ended";
+        fetchedFrom: string;
+        consentUntil: string;
+        lastDay: string | null;
+      };
+    };
+  };
+  /** Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay): the one that is not ended, else the newest ended one, else null. `available` says whether this installation has the fetch set up at all. Never returns the connection data nor the IBAN as the bank names it. */
+  "bank_connection.list": {
+    input: Record<string, unknown>;
+    output: {
+      available: boolean;
+      accounts: {
+        bankAccountId: string;
+        connection: {
+          id: string;
+          bankAccountId: string;
+          provider: "yaxi";
+          bankName: string;
+          status: "active" | "needs_person" | "ended";
+          fetchedFrom: string;
+          consentUntil: string;
+          lastDay: string | null;
+        } | null;
+      }[];
+    };
+  };
+  /** Search the banks the provider can connect to by name, BIC or bank code (people only). Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank's own page (redirect: only these can be connected) and whether the provider marks it as beta. Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error. */
+  "bank_connection.search_banks": {
+    input: {
+      term: string;
+    };
+    output: {
+      banks: {
+        id: string;
+        name: string;
+        country: string | null;
+        redirect: boolean;
+        beta: boolean;
+      }[];
+      failure: {
+        reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "provider_error" | "busy" | "deadline" | "account_not_found";
+        message: string | null;
+      } | null;
+    };
+  };
+  /** Start connecting a bank account to its bank (people only; the step ends in the person's online banking). bankId comes from bank_connection.search_banks, fetchedFrom is the first booking day the fetch is the source for (statement files then cover the days before it). Returns status redirect with the address to send the person to; the bank sends them back to <origin>/bank/connection/return?account=<bankAccountId>, where bank_connection.continue finishes it. Refused when the account already has a connection that is not ended (bank_connection_exists) or has no IBAN. A started connection waits 15 minutes in the memory of the server. */
+  "bank_connection.start": {
+    input: {
+      bankAccountId: string;
+      bankId: string;
+      fetchedFrom: string;
+    };
+    output: {
+      status: "redirect" | "waiting" | "connected" | "failed";
+      redirectUrl: string | null;
+      retryAfterSeconds: number | null;
+      connection: {
+        id: string;
+        bankAccountId: string;
+        provider: "yaxi";
+        bankName: string;
+        status: "active" | "needs_person" | "ended";
+        fetchedFrom: string;
+        consentUntil: string;
+        lastDay: string | null;
+      } | null;
+      failure: {
+        reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "provider_error" | "busy" | "deadline" | "account_not_found";
+        message: string | null;
+      } | null;
     };
   };
   /** Undo an upload or an import as a whole: the statement (uploaded or imported) is marked discarded and the transactions it added are deleted. Refused while one of them is ignored (unignore it first) or has any link to a journal entry (also one to a reversed entry; remove it with bank_transaction.unmatch). The file stays in the store; uploading it again makes a new statement. */
@@ -9669,6 +9779,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },
   "bank_account.update": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
+  "bank_connection.continue": { scope: "bank:write", risk: "draft", inverse: "bank_connection.end" },
+  "bank_connection.end": { scope: "bank:write", risk: "irreversible", inverse: null },
+  "bank_connection.list": { scope: "bank:read", risk: "read", inverse: null },
+  "bank_connection.search_banks": { scope: "bank:read", risk: "read", inverse: null },
+  "bank_connection.start": { scope: "bank:write", risk: "draft", inverse: "bank_connection.end" },
   "bank_statement.discard": { scope: "bank:write", risk: "draft", inverse: "bank_statement.upload" },
   "bank_statement.import": { scope: "bank:write", risk: "draft", inverse: "bank_statement.discard" },
   "bank_statement.list": { scope: "bank:read", risk: "read", inverse: null },

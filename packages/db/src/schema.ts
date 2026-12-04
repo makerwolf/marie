@@ -487,6 +487,31 @@ export interface BankAccountTable {
   updated_by_actor_id: Derived<string>;
 }
 
+export interface BankConnectionTable {
+  id: Generated<string>;
+  organization_id: string;
+  bank_account_id: string;
+  provider: 'yaxi';
+  provider_bank_id: string;
+  bank_name: string;
+  iban: string;
+  currency: string;
+  connection_sealed: Buffer | null;
+  status: 'active' | 'needs_person' | 'ended';
+  fetched_from: string;
+  consent_until: string;
+  last_day: string | null;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
+  ended_at: Derived<Date | null>;
+  ended_by_actor_type: Derived<string | null>;
+  ended_by_actor_id: Derived<string | null>;
+}
+
 export interface BankStatementTable {
   id: Generated<string>;
   organization_id: string;
@@ -947,6 +972,7 @@ export interface Database {
   invoice_policy_change: InvoicePolicyChangeTable;
   mail_settings: MailSettingsTable;
   bank_account: BankAccountTable;
+  bank_connection: BankConnectionTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

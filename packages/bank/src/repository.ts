@@ -41,7 +41,11 @@ export type BankErrorCode =
   | 'seam_needed'
   | 'transaction_seam'
   | 'statement_option_mismatch'
-  | 'not_supported_yet';
+  | 'not_supported_yet'
+  | 'bank_fetch_off'
+  | 'bank_connection_exists'
+  | 'unknown_bank_connection'
+  | 'bank_account_iban_missing';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {

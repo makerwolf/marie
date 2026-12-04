@@ -1,0 +1,338 @@
+/**
+ * Connecting a bank account to its bank through a provider (ADR-0032, sections 1, 2, 4 and 5; slice 2a: the server side of connecting).
+ * Country-neutral and free of network code: the provider arrives as a `BankConnection` through the options, and so does the sealer of the
+ * connection data and the runner that gates the calls to the provider.
+ *
+ * Scopes: `bank:read` (`bank_connection.search_banks`, `bank_connection.list`) and `bank:write` (`start`, `continue`, `end`). The search and the three
+ * writing commands are for people only: the step ends in the person's online banking, and an agent must not start or finish it.
+ *
+ * Where the installation has no fetch set up (`options` absent) every command but `bank_connection.list` and `bank_connection.end` is refused
+ * with `bank_fetch_off`. Ending needs no provider: it only clears the sealed connection data, so it works whatever the setting is now.
+ *
+ * The provider calls run inside the command's transaction (the executor opens it before the handler). `ExternalCallRunner` is the
+ * gate of the server (a capped number of slots, a deadline); `busy` and `deadline` become failure reasons, not exceptions. Connection
+ * data, flow handles and the redirect address never reach an output, the audit log or a log line: the redirect address goes to the
+ * browser only, and `auditOutput` leaves it out of the log.
+ */
+import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
+import { BANK_ACCOUNT_STORE, type BankAccount } from '@marie/ledger';
+import { z } from 'zod';
+import type { BankConnection, BankConnectionFailure, ConnectStep } from './connection.js';
+import { BANK_CONNECTION_STORE, type BankConnectionRecord, type BankConnectionRepository, type BankProvider } from './connection-repository.js';
+import { BankError } from './repository.js';
+import { requireBankAccount } from './transactions.js';
+
+const id = z.uuid();
+const isoDate = z.iso.date();
+
+/** How long the consent of the bank lasts at most (ADR-0032, section 5). */
+export const CONSENT_DAYS = 180;
+/** A started connection waits this long for the person to come back from the bank. */
+export const CONNECT_FLOW_MINUTES = 15;
+/** The longest a call to the provider may take. */
+export const PROVIDER_DEADLINE_MS = 45_000;
+
+/** Seals the connection data for storage; the associated data names what it belongs to. */
+export interface BankConnectionSealer {
+  seal(connectionData: string, scope: { readonly organizationId: string; readonly bankAccountId: string }): Uint8Array;
+}
+
+/** Runs a call to the provider in a free slot with a deadline. Rejects with an `Error` whose `code` is `busy` or `deadline`; other errors pass through. */
+export interface ExternalCallRunner {
+  run<T>(call: () => Promise<T>): Promise<T>;
+}
+
+export interface BankConnectionCommandOptions {
+  readonly provider: BankProvider;
+  readonly connection: BankConnection;
+  readonly sealer: BankConnectionSealer;
+  readonly external: ExternalCallRunner;
+  /** The public origin of this installation (`https://marie.example`, no path); read when a connection is started. */
+  readonly origin: () => string;
+}
+
+/** Why a step of connecting failed: the provider's reasons, and what the server adds. */
+export type ConnectFailureReason = BankConnectionFailure | 'busy' | 'deadline' | 'account_not_found';
+
+const failureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found'] as const satisfies readonly ConnectFailureReason[];
+
+const failureOutput = z.object({ reason: z.enum(failureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
+
+const connectionOutput = z.object({
+  id,
+  bankAccountId: id,
+  provider: z.enum(['yaxi']),
+  bankName: z.string(),
+  status: z.enum(['active', 'needs_person', 'ended']),
+  fetchedFrom: isoDate,
+  consentUntil: isoDate,
+  lastDay: isoDate.nullable(),
+});
+
+/** What a connection shows: never the connection data and never the account as the bank names it. */
+function toConnection(record: BankConnectionRecord): z.output<typeof connectionOutput> {
+  return {
+    id: record.id,
+    bankAccountId: record.bankAccountId,
+    provider: record.provider,
+    bankName: record.bankName,
+    status: record.status,
+    fetchedFrom: record.fetchedFrom,
+    consentUntil: record.consentUntil,
+    lastDay: record.lastDay,
+  };
+}
+
+const stepOutput = z.object({
+  /** redirect: send the person to `redirectUrl`; waiting: call `bank_connection.continue` after `retryAfterSeconds`; connected: done; failed: see `failure`. */
+  status: z.enum(['redirect', 'waiting', 'connected', 'failed']),
+  redirectUrl: z.string().nullable(),
+  retryAfterSeconds: z.int().nullable(),
+  connection: connectionOutput.nullable(),
+  failure: failureOutput.nullable(),
+});
+type StepOutput = z.output<typeof stepOutput>;
+
+const failed = (reason: ConnectFailureReason, message: string | null = null): StepOutput => ({ status: 'failed', redirectUrl: null, retryAfterSeconds: null, connection: null, failure: { reason, message } });
+
+/** The redirect address belongs to the browser: it can carry the bank's session, so the audit log does not keep it. */
+const auditStep = (output: StepOutput): unknown => ({ ...output, redirectUrl: output.redirectUrl === null ? null : '(not logged)' });
+
+const normaliseIban = (iban: string): string => iban.replace(/\s+/gu, '').toUpperCase();
+
+function addDays(isoDay: string, days: number): string {
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+interface PendingFlow {
+  flow: string;
+  readonly bankId: string;
+  readonly bankName: string;
+  readonly fetchedFrom: string;
+  readonly startedBy: string;
+  readonly startedAt: number;
+}
+
+const isGateError = (error: unknown): error is Error & { code: 'busy' | 'deadline' } =>
+  error instanceof Error && ((error as { code?: unknown }).code === 'busy' || (error as { code?: unknown }).code === 'deadline');
+
+const BUSY_MESSAGE = 'Too many calls to the bank provider are running at the moment. Try again in a minute.';
+const DEADLINE_MESSAGE = 'The bank provider did not answer in time. Try again.';
+
+export function registerBankConnectionCommands(registry: CommandRegistry, options?: BankConnectionCommandOptions): void {
+  /** Started connections wait here, by organization and bank account: in the memory of this process only. */
+  const flows = new Map<string, PendingFlow>();
+  /** The names of the banks the last searches listed, so that `start` can store the name next to the id. */
+  const names = new Map<string, string>();
+  const flowKey = (context: HandlerContext, bankAccountId: string): string => `${context.organizationId}:${bankAccountId}`;
+
+  const sweep = (now: number): void => {
+    for (const [key, flow] of flows) if (now - flow.startedAt > CONNECT_FLOW_MINUTES * 60_000) flows.delete(key);
+  };
+
+  function requireOn(): BankConnectionCommandOptions {
+    if (options === undefined) {
+      throw new BankError('bank_fetch_off', 'The automatic fetch of bank transactions is not set up in this installation (MARIE_BANK_FETCH). Import statement files instead.');
+    }
+    return options;
+  }
+
+  /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a failure, never an exception. */
+  async function callProvider<T>(on: BankConnectionCommandOptions, call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: ConnectFailureReason; message: string | null }> {
+    try {
+      return { ok: true, value: await on.external.run(call) };
+    } catch (error) {
+      if (isGateError(error)) return { ok: false, reason: error.code, message: error.code === 'busy' ? BUSY_MESSAGE : DEADLINE_MESSAGE };
+      // The text of an error of the provider is not passed on: it is not written for the person and may quote what was sent.
+      return { ok: false, reason: 'provider_error', message: null };
+    }
+  }
+
+  /** Turns a step of the provider into the output; keeps or drops the flow; stores the connection when it is done. */
+  async function handleStep(on: BankConnectionCommandOptions, step: ConnectStep, started: Omit<PendingFlow, 'flow'>, account: BankAccount, context: HandlerContext): Promise<StepOutput> {
+    const key = flowKey(context, account.id);
+    switch (step.kind) {
+      case 'redirect':
+        flows.set(key, { ...started, flow: step.flow });
+        return { status: 'redirect', redirectUrl: step.url, retryAfterSeconds: null, connection: null, failure: null };
+      case 'waiting':
+        flows.set(key, { ...started, flow: step.flow });
+        return { status: 'waiting', redirectUrl: null, retryAfterSeconds: step.retryAfterSeconds, connection: null, failure: null };
+      case 'failed':
+        flows.delete(key);
+        return failed(step.reason, step.message);
+      case 'connected': {
+        flows.delete(key);
+        const currency = account.currency.toUpperCase();
+        const found = account.iban === null ? undefined : step.accounts.find((candidate) => normaliseIban(candidate.iban) === normaliseIban(account.iban ?? '') && candidate.currency.toUpperCase() === currency);
+        if (found === undefined) {
+          return failed('account_not_found', `None of the accounts the bank reported has the IBAN and the currency of the bank account "${account.name}". Nothing was kept.`);
+        }
+        const store = context.tx.get(BANK_CONNECTION_STORE);
+        if ((await store.findOpen(account.id)) !== undefined) throw new BankError('bank_connection_exists', 'This bank account has a connection already. End it first.');
+        const record = await store.insert({
+          bankAccountId: account.id,
+          provider: on.provider,
+          providerBankId: started.bankId,
+          bankName: started.bankName,
+          iban: found.iban,
+          currency: found.currency,
+          connectionSealed: on.sealer.seal(step.connectionData, { organizationId: context.organizationId, bankAccountId: account.id }),
+          fetchedFrom: started.fetchedFrom,
+          consentUntil: addDays(context.now.toISOString().slice(0, 10), CONSENT_DAYS),
+        });
+        return { status: 'connected', redirectUrl: null, retryAfterSeconds: null, connection: toConnection(record), failure: null };
+      }
+    }
+  }
+
+  async function requireConnectable(context: HandlerContext, bankAccountId: string): Promise<BankAccount> {
+    const account = await requireBankAccount(context, bankAccountId);
+    if (account.iban === null) {
+      throw new BankError('bank_account_iban_missing', `The bank account "${account.name}" has no IBAN. Enter it (bank_account.update) before connecting the bank: the connection is bound to the account by its IBAN.`);
+    }
+    if ((await context.tx.get(BANK_CONNECTION_STORE).findOpen(bankAccountId)) !== undefined) {
+      throw new BankError('bank_connection_exists', `The bank account "${account.name}" has a connection already. End it (bank_connection.end) before connecting again.`);
+    }
+    return account;
+  }
+
+  registry.register(
+    defineCommand({
+      name: 'bank_connection.search_banks',
+      description:
+        'Search the banks the provider can connect to by name, BIC or bank code (people only). Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank\'s own page (redirect: only these can be connected) and whether the provider marks it as beta. ' +
+        'Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error.',
+      input: z.object({ term: z.string().trim().min(2).max(100) }),
+      output: z.object({
+        banks: z.array(z.object({ id: z.string(), name: z.string(), country: z.string().nullable(), redirect: z.boolean(), beta: z.boolean() })),
+        failure: failureOutput.nullable(),
+      }),
+      scope: 'bank:read',
+      risk: 'read',
+      // People only: every search is a call on the operator's account with the provider, and only a person connects a bank.
+      actors: ['user'],
+      auditOutput: (output) => ({ banks: output.banks.length, failure: output.failure }),
+      handler: async (input) => {
+        const on = requireOn();
+        const result = await callProvider(on, () => on.connection.searchBanks(input.term));
+        if (!result.ok) return { banks: [], failure: { reason: result.reason, message: result.message } };
+        const banks = result.value.slice(0, 100);
+        if (names.size > 2000) names.clear();
+        for (const bank of banks) names.set(bank.id, bank.name);
+        return { banks: banks.map(({ id: bankId, name, country, redirect, beta }) => ({ id: bankId, name, country, redirect, beta })), failure: null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_connection.start',
+      description:
+        'Start connecting a bank account to its bank (people only; the step ends in the person\'s online banking). bankId comes from bank_connection.search_banks, fetchedFrom is the first booking day the fetch is the source for (statement files then cover the days before it). ' +
+        'Returns status redirect with the address to send the person to; the bank sends them back to <origin>/bank/connection/return?account=<bankAccountId>, where bank_connection.continue finishes it. ' +
+        'Refused when the account already has a connection that is not ended (bank_connection_exists) or has no IBAN. A started connection waits 15 minutes in the memory of the server.',
+      input: z.object({ bankAccountId: id, bankId: z.string().trim().min(1).max(200), fetchedFrom: isoDate }),
+      output: stepOutput,
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'bank_connection.end',
+      actors: ['user'],
+      auditOutput: auditStep,
+      handler: async (input, context) => {
+        const on = requireOn();
+        const account = await requireConnectable(context, input.bankAccountId);
+        sweep(context.now.getTime());
+        const started = { bankId: input.bankId, bankName: names.get(input.bankId) ?? input.bankId, fetchedFrom: input.fetchedFrom, startedBy: context.actor.id, startedAt: context.now.getTime() };
+        const returnUrl = `${on.origin().replace(/\/+$/u, '')}/bank/connection/return?account=${account.id}`;
+        // A new start replaces a connection that was started before and not finished.
+        flows.delete(flowKey(context, account.id));
+        const result = await callProvider(on, () => on.connection.startConnection({ bankId: input.bankId, returnUrl }));
+        if (!result.ok) return failed(result.reason, result.message);
+        return handleStep(on, result.value, started, account, context);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_connection.continue',
+      description:
+        'Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), ' +
+        'connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). ' +
+        'With no matching account the reason is account_not_found and nothing is kept. A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired.',
+      input: z.object({ bankAccountId: id }),
+      output: stepOutput,
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'bank_connection.end',
+      actors: ['user'],
+      auditOutput: auditStep,
+      handler: async (input, context) => {
+        const on = requireOn();
+        const account = await requireConnectable(context, input.bankAccountId);
+        sweep(context.now.getTime());
+        const pending = flows.get(flowKey(context, account.id));
+        if (pending === undefined) return failed('expired', 'No connection was started for this bank account, it took longer than 15 minutes, or the server was restarted. Start it again.');
+        if (pending.startedBy !== context.actor.id) return failed('expired', 'The connection was started by someone else. Start it again.');
+        const { flow, ...started } = pending;
+        const result = await callProvider(on, () => on.connection.continueConnection(flow));
+        // A busy gate or a deadline keeps the flow: the person can try again.
+        if (!result.ok) return failed(result.reason, result.message);
+        return handleStep(on, result.value, started, account, context);
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_connection.end',
+      description:
+        'End the connection of a bank account (people only): sets the last day the fetch was the source for (statement files take over after it) and clears the stored connection data. It cannot be taken back: connect again to fetch again. ' +
+        'Works also where the fetch is switched off in this installation. Refused when the account has no connection that is not ended (unknown_bank_connection).',
+      input: z.object({ bankAccountId: id, lastDay: isoDate }),
+      output: z.object({ connection: connectionOutput }),
+      scope: 'bank:write',
+      risk: 'irreversible',
+      actors: ['user'],
+      handler: async (input, context) => {
+        await requireBankAccount(context, input.bankAccountId);
+        const store: BankConnectionRepository = context.tx.get(BANK_CONNECTION_STORE);
+        const open = await store.findOpen(input.bankAccountId);
+        if (open === undefined) throw new BankError('unknown_bank_connection', 'This bank account has no connection that is not ended.');
+        flows.delete(flowKey(context, input.bankAccountId));
+        return { connection: toConnection(await store.end(open.id, input.lastDay)) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_connection.list',
+      description:
+        'Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay): the one that is not ended, else the newest ended one, else null. `available` says whether this installation has the fetch set up at all. ' +
+        'Never returns the connection data nor the IBAN as the bank names it.',
+      input: z.object({}),
+      output: z.object({ available: z.boolean(), accounts: z.array(z.object({ bankAccountId: id, connection: connectionOutput.nullable() })) }),
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const records = await context.tx.get(BANK_CONNECTION_STORE).list();
+        const accounts = await context.tx.get(BANK_ACCOUNT_STORE).list();
+        const current = (bankAccountId: string): BankConnectionRecord | undefined => {
+          const mine = records.filter((record) => record.bankAccountId === bankAccountId);
+          return mine.find((record) => record.status !== 'ended') ?? mine[0];
+        };
+        return {
+          available: options !== undefined,
+          accounts: accounts
+            .map((account) => ({ bankAccountId: account.id, connection: current(account.id), active: account.active }))
+            .filter((entry) => entry.active || entry.connection !== undefined)
+            .map((entry) => ({ bankAccountId: entry.bankAccountId, connection: entry.connection === undefined ? null : toConnection(entry.connection) })),
+        };
+      },
+    }),
+  );
+}

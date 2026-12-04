@@ -1,0 +1,291 @@
+import { CommandExecutor, CommandRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, type BankAccount } from '@marie/ledger';
+import { describe, expect, it } from 'vitest';
+import { registerBankConnectionCommands, type BankConnectionCommandOptions } from './commands-connection.js';
+import { BANK_CONNECTION_STORE, InMemoryBankConnectionRepository } from './connection-repository.js';
+import type { AccountAtBank, BankConnection, ConnectStep } from './connection.js';
+
+const ORG = '00000000-0000-7000-8000-000000000001';
+const IBAN = 'FR1420041010050500013M02606';
+const SECRET_DATA = 'connection-data-that-must-stay-secret';
+const FLOW = 'flow-handle-that-must-stay-secret';
+const BANK_URL = 'https://bank.example/login?session=bank-session-secret';
+
+const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'bank:write']) };
+const other: Actor = { type: 'user', id: 'u2', scopes: new Set(['bank:read', 'bank:write']) };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write']) };
+const at = (time: string): CommandContext['now'] => new Date(`2026-12-04T${time}Z`);
+const context = (actor: Actor, now = at('10:00:00')): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now });
+
+const account = (iban = IBAN, currency = 'EUR'): AccountAtBank => ({ iban, currency, name: 'Konto', ownerName: null, bic: null });
+
+/** A provider that answers what the test queues up and records what it was asked. */
+function fakeConnection(steps: ConnectStep[]) {
+  const calls: string[] = [];
+  const connection: BankConnection = {
+    searchBanks: async (term) => {
+      calls.push(`search:${term}`);
+      return [{ id: 'bank-1', name: 'Banque Exemple', country: 'FR', redirect: true, beta: true }];
+    },
+    startConnection: async ({ bankId, returnUrl }) => {
+      calls.push(`start:${bankId}:${returnUrl}`);
+      return steps.shift() ?? { kind: 'failed', reason: 'provider_error', message: null };
+    },
+    continueConnection: async (flow) => {
+      calls.push(`continue:${flow}`);
+      return steps.shift() ?? { kind: 'failed', reason: 'provider_error', message: null };
+    },
+    fetchTransactions: async () => Promise.reject(new Error('not used')),
+    fetchBalance: async () => Promise.reject(new Error('not used')),
+  };
+  return { connection, calls, steps };
+}
+
+function setup(over: Partial<BankConnectionCommandOptions> | 'off' = {}, steps: ConnectStep[] = []) {
+  const fake = fakeConnection(steps);
+  const banks = new InMemoryBankAccountRepository(async () => ({ oldSystemAfter: 0, fileOnOrBefore: 0, oldSystemStatements: 0 }));
+  const connections = new InMemoryBankConnectionRepository();
+  const sealed: Array<{ data: string; scope: unknown }> = [];
+  const audit = new InMemoryAuditLog();
+  const tx = new StoreRegistryHandle([
+    [BANK_ACCOUNT_STORE, banks],
+    [BANK_CONNECTION_STORE, connections],
+  ]);
+  const unitOfWork: UnitOfWork = { run: (_context, work) => work({ audit, pending: new InMemoryPendingActionStore(), tx, newId: () => crypto.randomUUID(), actAs: () => undefined }) };
+  const options: BankConnectionCommandOptions = {
+    provider: 'yaxi',
+    connection: fake.connection,
+    sealer: {
+      seal: (data, scope) => {
+        sealed.push({ data, scope });
+        return new TextEncoder().encode(`sealed:${data}`);
+      },
+    },
+    external: { run: (call) => call() },
+    origin: () => 'https://marie.example/',
+    ...(over === 'off' ? {} : over),
+  };
+  const registry = new CommandRegistry();
+  registerBankConnectionCommands(registry, over === 'off' ? undefined : options);
+  const addAccount = (extra: Partial<{ iban: string | null; currency: string }> = {}): Promise<BankAccount> =>
+    banks.insert({ name: 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: extra.currency ?? 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: '2025-01-01', seamDate: null });
+  const executor = new CommandExecutor({ registry, unitOfWork });
+  return { ...fake, banks, connections, sealed, audit, registry, addAccount, executor };
+}
+type Env = ReturnType<typeof setup>;
+
+const run = async (env: Env, name: string, input: unknown, actor: Actor = user, now = at('10:00:00')) => {
+  const result = await env.executor.execute(name, input, context(actor, now));
+  if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+  return result.output as Record<string, any>;
+};
+const refused = async (env: Env, name: string, input: unknown, actor: Actor = user) => {
+  const result = await env.executor.execute(name, input, context(actor));
+  if (result.status !== 'rejected') throw new Error(`${name} was not rejected: ${JSON.stringify(result)}`);
+  return result;
+};
+
+const redirect: ConnectStep = { kind: 'redirect', flow: FLOW, url: BANK_URL };
+const connected = (accounts: AccountAtBank[] = [account()]): ConnectStep => ({ kind: 'connected', accounts, connectionData: SECRET_DATA });
+const startInput = (bankAccountId: string) => ({ bankAccountId, bankId: 'bank-1', fetchedFrom: '2026-12-05' });
+
+describe('connecting a bank account (ADR-0032, slice 2a)', () => {
+  it('searches banks and lists them with the flags', async () => {
+    const env = setup();
+    const result = await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+    expect(result).toEqual({ banks: [{ id: 'bank-1', name: 'Banque Exemple', country: 'FR', redirect: true, beta: true }], failure: null });
+    expect(env.calls).toEqual(['search:Beispiel']);
+  });
+
+  it('registers scopes and risks as documented', () => {
+    const env = setup();
+    const byName = Object.fromEntries(env.registry.list().map((command) => [command.name, [command.scope, command.risk]]));
+    expect(byName).toEqual({
+      'bank_connection.search_banks': ['bank:read', 'read'],
+      'bank_connection.start': ['bank:write', 'draft'],
+      'bank_connection.continue': ['bank:write', 'draft'],
+      'bank_connection.end': ['bank:write', 'irreversible'],
+      'bank_connection.list': ['bank:read', 'read'],
+    });
+    expect(env.registry.problems()).toEqual([]);
+  });
+
+  it('starts with the return url of the server, and binds the account when the bank confirms', async () => {
+    const env = setup({}, [redirect, connected([account('XX00OTHER'), account('FR14 2004 1010 0505 0001 3m02 606')])]);
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+
+    const started = await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(started).toEqual({ status: 'redirect', redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
+    expect(env.calls.at(-1)).toBe(`start:bank-1:https://marie.example/bank/connection/return?account=${bankAccount.id}`);
+
+    const done = await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, user, at('10:05:00'));
+    expect(done['status']).toBe('connected');
+    expect(done['connection']).toEqual({
+      id: expect.any(String),
+      bankAccountId: bankAccount.id,
+      provider: 'yaxi',
+      bankName: 'Banque Exemple',
+      status: 'active',
+      fetchedFrom: '2026-12-05',
+      consentUntil: '2027-06-02',
+      lastDay: null,
+    });
+    // the account as the bank wrote it, and the data sealed for this organization and bank account
+    const stored = env.connections.all()[0];
+    expect(stored?.iban).toBe('FR14 2004 1010 0505 0001 3m02 606');
+    expect(new TextDecoder().decode(stored?.connectionSealed ?? new Uint8Array())).toBe(`sealed:${SECRET_DATA}`);
+    expect(env.sealed).toEqual([{ data: SECRET_DATA, scope: { organizationId: ORG, bankAccountId: bankAccount.id } }]);
+    expect(env.calls.at(-1)).toBe(`continue:${FLOW}`);
+  });
+
+  it('returns waiting with the delay, and redirect again, from continue', async () => {
+    const env = setup({}, [redirect, { kind: 'waiting', flow: FLOW, retryAfterSeconds: 3 }, { kind: 'redirect', flow: FLOW, url: 'https://bank.example/again' }, connected()]);
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'waiting', retryAfterSeconds: 3 });
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'redirect', redirectUrl: 'https://bank.example/again' });
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'connected' });
+  });
+
+  it('keeps nothing when no account of the bank has the IBAN and the currency (also when only the currency differs)', async () => {
+    for (const reported of [[account('DE89370400440532013000')], [account(IBAN, 'USD')]]) {
+      const env = setup({}, [redirect, connected(reported)]);
+      const bankAccount = await env.addAccount();
+      await run(env, 'bank_connection.start', startInput(bankAccount.id));
+      const result = await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id });
+      expect(result).toMatchObject({ status: 'failed', connection: null, failure: { reason: 'account_not_found' } });
+      expect(env.connections.all()).toEqual([]);
+      expect(env.sealed).toEqual([]);
+      // the flow is gone: the next continue says so
+      expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ failure: { reason: 'expired' } });
+    }
+  });
+
+  it('passes a failure of the provider on as a result', async () => {
+    const env = setup({}, [redirect, { kind: 'failed', reason: 'canceled', message: 'Abgebrochen' }]);
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'failed', failure: { reason: 'canceled', message: 'Abgebrochen' } });
+    const unsupported = setup({}, [{ kind: 'failed', reason: 'unsupported_bank', message: null }]);
+    const second = await unsupported.addAccount();
+    expect(await run(unsupported, 'bank_connection.start', startInput(second.id))).toMatchObject({ status: 'failed', failure: { reason: 'unsupported_bank' } });
+  });
+
+  it('refuses everything but list and end when the installation has no fetch', async () => {
+    const env = setup('off');
+    const bankAccount = await env.addAccount();
+    for (const [name, input] of [
+      ['bank_connection.search_banks', { term: 'Beispiel' }],
+      ['bank_connection.start', startInput(bankAccount.id)],
+      ['bank_connection.continue', { bankAccountId: bankAccount.id }],
+    ] as const) {
+      expect(await refused(env, name, input), name).toMatchObject({ reason: 'domain_error', code: 'bank_fetch_off' });
+    }
+    expect(await run(env, 'bank_connection.list', {})).toEqual({ available: false, accounts: [{ bankAccountId: bankAccount.id, connection: null }] });
+    expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' })).toMatchObject({ code: 'unknown_bank_connection' });
+  });
+
+  it('is for people only: an agent cannot search, start, continue or end', async () => {
+    const env = setup({}, [redirect]);
+    const bankAccount = await env.addAccount();
+    for (const [name, input] of [
+      ['bank_connection.search_banks', { term: 'bank' }],
+      ['bank_connection.start', startInput(bankAccount.id)],
+      ['bank_connection.continue', { bankAccountId: bankAccount.id }],
+      ['bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' }],
+    ] as const) {
+      expect(await refused(env, name, input, agent), name).toMatchObject({ reason: 'forbidden' });
+    }
+    expect(env.calls).toEqual([]);
+    expect(env.registry.listFor(agent.scopes, { actorType: 'agent' }).map((command) => command.name)).toEqual(['bank_connection.list']);
+  });
+
+  it('refuses a second connection, a bad date and an account without an IBAN', async () => {
+    const env = setup({}, [redirect, connected(), redirect]);
+    const bankAccount = await env.addAccount();
+    expect(await refused(env, 'bank_connection.start', { ...startInput(bankAccount.id), fetchedFrom: '05.12.2026' })).toMatchObject({ reason: 'invalid_input' });
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id });
+    expect(await refused(env, 'bank_connection.start', startInput(bankAccount.id))).toMatchObject({ code: 'bank_connection_exists' });
+    expect(await refused(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ code: 'bank_connection_exists' });
+
+    const noIban = await env.addAccount({ iban: null });
+    expect(await refused(env, 'bank_connection.start', startInput(noIban.id))).toMatchObject({ code: 'bank_account_iban_missing' });
+    expect(await refused(env, 'bank_connection.start', startInput(crypto.randomUUID()))).toMatchObject({ code: 'unknown_bank_account' });
+  });
+
+  it('lets a started connection expire after 15 minutes, and a restart or another person lose it', async () => {
+    const env = setup({}, [redirect, redirect]);
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, other)).toMatchObject({ failure: { reason: 'expired' } });
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, user, at('10:16:00'))).toMatchObject({ failure: { reason: 'expired' } });
+    expect(env.calls.filter((call) => call.startsWith('continue:'))).toEqual([]);
+    // never started (a fresh process)
+    const fresh = setup({});
+    expect(await run(fresh, 'bank_connection.continue', { bankAccountId: (await fresh.addAccount()).id })).toMatchObject({ failure: { reason: 'expired' } });
+  });
+
+  it('turns a busy gate and a deadline into failure reasons and keeps the flow', async () => {
+    let mode: 'ok' | 'busy' | 'deadline' = 'ok';
+    const external = {
+      run: async <T>(call: () => Promise<T>): Promise<T> => {
+        if (mode !== 'ok') throw Object.assign(new Error('gate'), { code: mode });
+        return call();
+      },
+    };
+    const env = setup({ external }, [redirect, connected()]);
+    const bankAccount = await env.addAccount();
+    mode = 'busy';
+    expect(await run(env, 'bank_connection.start', startInput(bankAccount.id))).toMatchObject({ status: 'failed', failure: { reason: 'busy' } });
+    expect(await run(env, 'bank_connection.search_banks', { term: 'Beispiel' })).toMatchObject({ banks: [], failure: { reason: 'busy' } });
+    mode = 'ok';
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    mode = 'deadline';
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'failed', failure: { reason: 'deadline' } });
+    mode = 'ok';
+    expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id })).toMatchObject({ status: 'connected' });
+  });
+
+  it('turns an unexpected error of the provider into provider_error without its text', async () => {
+    const env = setup({ connection: { ...fakeConnection([]).connection, searchBanks: async () => Promise.reject(new Error('ticket-secret leaked in a message')) } });
+    const result = await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+    expect(result).toEqual({ banks: [], failure: { reason: 'provider_error', message: null } });
+  });
+
+  it('ends a connection with its last day, clears the data and allows a new one', async () => {
+    const env = setup({}, [redirect, connected(), redirect, connected()]);
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id });
+    const ended = await run(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' });
+    expect(ended['connection']).toMatchObject({ status: 'ended', lastDay: '2026-12-31' });
+    expect(env.connections.all()[0]?.connectionSealed).toBeNull();
+    expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' })).toMatchObject({ code: 'unknown_bank_connection' });
+    expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: 'x' })).toMatchObject({ reason: 'invalid_input' });
+
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id });
+    const list = await run(env, 'bank_connection.list', {});
+    expect(list).toEqual({ available: true, accounts: [{ bankAccountId: bankAccount.id, connection: expect.objectContaining({ status: 'active', lastDay: null }) }] });
+  });
+
+  it('never shows connection data, the flow handle, the bank-named account or the redirect address outside the redirect result and never in the audit log', async () => {
+    const env = setup({}, [redirect, connected([account('FR14 2004 1010 0505 0001 3m02 606')])]);
+    const bankAccount = await env.addAccount();
+    const outputs = [
+      await run(env, 'bank_connection.start', startInput(bankAccount.id)),
+      await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }),
+      await run(env, 'bank_connection.list', {}),
+      await run(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' }),
+    ];
+    const shown = JSON.stringify(outputs.slice(1));
+    for (const secret of [SECRET_DATA, FLOW, 'bank-session-secret', '3m02', 'sealed:']) expect(shown).not.toContain(secret);
+    expect(JSON.stringify(outputs[0])).not.toContain(SECRET_DATA);
+    expect(JSON.stringify(outputs[0])).not.toContain(FLOW);
+
+    const logged = JSON.stringify(env.audit.events(ORG));
+    for (const secret of [SECRET_DATA, FLOW, 'bank-session-secret', '3m02']) expect(logged).not.toContain(secret);
+  });
+});

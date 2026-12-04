@@ -1,4 +1,4 @@
-import { registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
@@ -35,6 +35,8 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly renderer?: InvoiceRenderer;
   /** The mail transport and the sealer of the mail password; without it sending fails clearly (tools that only read, imports). */
   readonly mail?: MailCommandOptions;
+  /** The provider of the automatic bank fetch (ADR-0032) with its sealer and gate; without it the commands of `bank_connection` are refused with `bank_fetch_off` (except `list` and `end`). */
+  readonly bankConnection?: BankConnectionCommandOptions;
   /** The plan service of the import draft (needs the import folder, MARIE_IMPORT_DIR); without it the commands of the import draft are refused, except the one that reads the draft. */
   readonly importDraft?: ImportDraftService;
   /** The job that runs the import from the draft (the server process owns it); without it `import_draft.start_run` is refused. */
@@ -63,6 +65,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBankStatementCommands(registry, countries, options);
   registerBankMatchingCommands(registry, countries);
   registerBankImportCommands(registry);
+  registerBankConnectionCommands(registry, options.bankConnection);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
