@@ -196,6 +196,7 @@ export const deductionOutput = z.object({
   advanceInvoiceId: id,
   advanceNumber: z.string().nullable(),
   advanceIssueDate: isoDate,
+  taxCodeKey: z.string(),
   rateBp: z.int(),
   net: minorUnits,
   tax: minorUnits,

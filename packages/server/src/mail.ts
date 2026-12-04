@@ -34,7 +34,7 @@ export interface SmtpMailSenderOptions {
   readonly captureDirectory?: string | undefined;
   /** For tests: a different timeout in milliseconds. */
   readonly timeoutMs?: number | undefined;
-  /** For local tests only: allow loopback/private IP targets that are otherwise blocked against SSRF. */
+  /** Allow loopback, private (RFC 1918 / ULA), link-local, and CGNAT (100.64.0.0/10) SMTP targets (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1). Off by default to block SSRF. */
   readonly allowPrivateAddresses?: boolean | undefined;
   /** For tests: custom DNS lookup returning resolved addresses. */
   readonly lookup?: ((hostname: string) => Promise<readonly { readonly address: string; readonly family: number }[]>) | undefined;

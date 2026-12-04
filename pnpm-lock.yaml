@@ -341,28 +341,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/demo:
-    dependencies:
-      '@marie/auth-server':
-        specifier: workspace:*
-        version: link:../auth-server
-      '@marie/core':
-        specifier: workspace:*
-        version: link:../core
-      '@marie/mcp-server':
-        specifier: workspace:*
-        version: link:../mcp-server
-    devDependencies:
-      '@modelcontextprotocol/client':
-        specifier: 2.4.0
-        version: 2.4.0
-      jose:
-        specifier: 6.2.17
-        version: 6.2.17
-      vitest:
-        specifier: ^5.1.1
-        version: 5.1.1(@types/node@24.19.2)(jsdom@31.0.1(@napi-rs/canvas@1.2.1)(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2))
-
   packages/einvoice:
     dependencies:
       '@fontsource/inter':
@@ -581,9 +559,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@marie/demo':
-        specifier: workspace:*
-        version: link:../demo
       '@marie/shared-ui':
         specifier: workspace:*
         version: link:../shared-ui

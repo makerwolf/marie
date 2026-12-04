@@ -111,7 +111,7 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
 
   // The server's calculation of the lines (net, tax and gross of each), asked after a short pause in typing.
   const on = transaction.bookingDate;
-  const deriveText = JSON.stringify(toDeriveInput({ header: undefined as never, lines, override: NO_OVERRIDE }, on));
+  const deriveText = JSON.stringify(toDeriveInput({ header: undefined as never, lines, override: NO_OVERRIDE }, on, transaction.currency));
   const debounced = useDebounced(deriveText, 300);
   const derived = useQuery({
     queryKey: ['command', 'receipt.derive_amounts', debounced],

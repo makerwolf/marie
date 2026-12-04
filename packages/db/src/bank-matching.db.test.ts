@@ -324,6 +324,35 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       await link(orgs.main, b.id, fresh, -70_00);
       expect(await view(orgs.main, b.id)).toMatchObject({ state: 'drafted' });
     });
+
+    it('rejects editing or deleting journal lines of a linked draft entry when bank_match invariants break', async () => {
+      const privateId = await privateAccount(orgs.main);
+      const [tx] = (await importRows(orgs.main, banks.main.id, [{ date: '2026-05-24', amount: -80_00 }])) as unknown as [{ id: string }];
+      const entry = await draftEntry(orgs.main, [
+        { accountId: banks.main.ledgerAccountId, amount: -80_00 },
+        { accountId: privateId, amount: 80_00 },
+      ]);
+      await link(orgs.main, tx.id, entry, -80_00);
+
+      // Reducing the bank ledger line on the draft below the linked amount fails at commit.
+      await expect(
+        asApp(orgs.main, async (c) => {
+          await c.query('BEGIN');
+          try {
+            await c.query(`UPDATE journal_line SET amount = -4000 WHERE entry_id = $1 AND account_id = $2`, [entry, banks.main.ledgerAccountId]);
+            await c.query(`UPDATE journal_line SET amount = 4000 WHERE entry_id = $1 AND account_id = $2`, [entry, privateId]);
+            await c.query('COMMIT');
+          } catch (error) {
+            await c.query('ROLLBACK').catch(() => undefined);
+            throw error;
+          }
+        }),
+      ).rejects.toThrow(/marie:bank_match_over_entry/);
+
+      // Discarding the draft entry still deletes bank_match cleanly via BEFORE DELETE trigger.
+      await run(orgs.main, 'journal.draft.discard', { id: entry });
+      expect(await view(orgs.main, tx.id)).toMatchObject({ state: 'open', matchedAmount: 0 });
+    });
   });
 
   describe('tenant isolation', () => {

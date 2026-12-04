@@ -14,7 +14,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'audit:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'audit:read', 'import:write']);
 const PROFILE = { legalName: 'Muster Fotografie e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', taxNumber: '91 123/4567', email: 'office@muster.example', iban: 'AT611904300234573201', bic: 'BKAUATWW', defaultPaymentDays: 14 };
 
 describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
@@ -139,5 +139,53 @@ describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
       ),
     ).rejects.toThrow(/refund is recorded on a partly paid or paid invoice/);
     expect(await status(unpaid['id'])).toBe('issued');
+  });
+
+  it('serializes concurrent payment reversal and draft refund so net paid never goes negative', async () => {
+    const { invoice, payment, gross } = await paidInvoice();
+    const results = await Promise.allSettled([
+      run('journal.reverse', { id: payment['entry'].id }),
+      refund(invoice['id'], gross),
+    ]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    expect(fulfilled.length).toBe(1);
+    const [sumRow] = (await t.admin.query(
+      `SELECT COALESCE(sum(amount), 0)::int AS total FROM document_payment WHERE document_id = $1 AND (state = 'posted' OR (state = 'draft' AND amount < 0))`,
+      [invoice['id']],
+    )).rows;
+    expect(sumRow?.total).toBeGreaterThanOrEqual(0);
+  });
+
+  it('supports rateByPaymentDate for imported invoices whose service year is outside module knowledge, and refuses it for MARIE invoices', async () => {
+    const { invoice } = await paidInvoice(100_00);
+    await expect(run('invoice.record_refund', { id: invoice['id'], refundDate: '2026-07-08', amount: 50_00, account: 'bank', rateByPaymentDate: true })).rejects.toThrow(/invalid_input/);
+
+    const incomeId = ((await run('account.list', { activeOnly: true }))['accounts'] as Array<{ id: string; templateKey: string | null }>).find((account) => account.templateKey === 'AT:ea.revenue_services')?.id as string;
+    const imported = await run('invoice.import_issued', {
+      sourceSystem: 'sevdesk',
+      sourceKind: 'invoice',
+      sourceId: 'imp-refund-1',
+      contactId: customer,
+      buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien',
+      number: 'RE-2024-0001',
+      issueDate: '2024-06-15',
+      serviceFrom: '2024-06-15',
+      serviceTo: '2024-06-15',
+      rateDate: '2026-06-01',
+      dueDate: null,
+      currency: 'EUR',
+      headerText: null,
+      footerText: null,
+      lines: [{ description: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+      totals: { net: 100_00, tax: 20_00, gross: 120_00 },
+      relatesTo: '2024-06-15',
+    });
+    const pay = await run('invoice.record_payment', { id: imported['id'], paymentDate: '2026-06-01', amount: 120_00, account: 'bank', rateByPaymentDate: true });
+    await run('journal.post', { id: pay['entry'].id });
+
+    await expect(run('invoice.record_refund', { id: imported['id'], refundDate: '2026-07-08', amount: 60_00, account: 'bank' })).rejects.toThrow();
+    const refunded = await run('invoice.record_refund', { id: imported['id'], refundDate: '2026-07-08', amount: 60_00, account: 'bank', rateByPaymentDate: true });
+    await run('journal.post', { id: refunded['entry'].id });
+    expect(await status(imported['id'])).toBe('partly_paid');
   });
 });

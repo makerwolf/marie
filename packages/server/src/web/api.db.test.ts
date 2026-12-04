@@ -954,6 +954,11 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect([hostile.status, hostile.json().error]).toEqual([422, expect.objectContaining({ reason: 'domain_error', code: 'unsupported_file_type' })]);
       const big = await client.upload(Buffer.concat([Buffer.from(samplePdf('big')), Buffer.alloc(MAX_FILE)]));
       expect([big.status, big.json().error.reason]).toEqual([413, 'payload_too_large']);
+      const badKind = await client.upload(Buffer.from(samplePdf('badkind')), 'a.pdf', '?kind=bogus');
+      expect([badKind.status, badKind.json().error.reason]).toEqual([400, 'invalid_input']);
+      const accountant = await addAccount({ email: 'upload-ro@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const ro = await signedIn(accountant);
+      expect((await ro.upload(Buffer.from(samplePdf('ro')), 'ro.pdf')).status).toBe(403);
       // a body that lies about its length (chunked, no Content-Length) is cut off while it streams
       const chunked = await new Promise<number>((resolve) => {
         const url = new URL(client.origin);
@@ -985,6 +990,15 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(log.rowCount).toBe(1);
       expect(log.rows[0]).toMatchObject({ organization_id: orgA, actor_type: 'user', actor_id: owner.userId, channel: 'ui', file_id: fileId, receipt_id: receiptId });
       expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n).toBe(before + 1);
+
+      const base = Buffer.from(samplePdf('multi-chunk'));
+      const large = Buffer.concat([base, Buffer.alloc(Math.max(0, MAX_FILE - base.length - 512), 0x20)]);
+      const uploadedLarge = await client.upload(large, 'large.pdf');
+      expect(uploadedLarge.status).toBe(201);
+      const largeId = uploadedLarge.json().receipt.files[0].id as string;
+      const downloadedLarge = await client.get(`/api/files/${largeId}`);
+      expect(downloadedLarge.status).toBe(200);
+      expect(downloadedLarge.body.equals(large)).toBe(true);
     });
 
     it('serves PNG inline and XML as an attachment, always with the type decided from the bytes', async () => {
@@ -1252,6 +1266,22 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const mine = (await b.get('/api/auth/sessions')).json().sessions as Array<{ id: string }>;
       const ids = (await t.admin.query<{ id: string }>(`SELECT id FROM user_session WHERE user_id = $1 AND ended_at IS NULL AND expires_at > $2`, [ownerB.userId, now])).rows.map((row) => row.id);
       expect(mine.map((session) => session.id).sort()).toEqual(ids.sort());
+    });
+
+    it('returns 400 with security headers for a malformed request URL instead of 500', async () => {
+      const reply = await new Promise<{ status: number; body: string; nosniff: string | undefined }>((resolve, reject) => {
+        const url = new URL(app.origin);
+        const req = request({ host: url.hostname, port: url.port, method: 'GET', path: 'http://[bad' }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8'), nosniff: String(res.headers['x-content-type-options']) }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      expect(reply.status).toBe(400);
+      expect(reply.nosniff).toBe('nosniff');
+      expect(reply.body).toBeTruthy();
     });
   });
 });

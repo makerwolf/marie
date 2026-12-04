@@ -1,0 +1,69 @@
+import { isoToInput } from '../../lib/dateInput';
+import { blankRow, type Doc, type Kind, type Row } from './model';
+
+export type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
+
+export interface Header {
+  kind: Kind;
+  /** Advance invoices: "no time of supply agreed" (then the service dates mean nothing and are not shown). */
+  noSupply: boolean;
+  /** Final invoices: the advance invoices this invoice settles. */
+  advanceIds: string[];
+  contactId: string;
+  issueDate: string;
+  serviceFrom: string;
+  serviceTo: string;
+  dueDate: string;
+  /** `date`: the person set the due date (or the number of days, which is one way to set it): it goes to the server as it is. */
+  dueSource: 'date' | 'stored';
+  language: 'de-AT' | 'en';
+  priceMode: 'net' | 'gross';
+  headerText: string;
+  footerText: string;
+  paymentTerms: string;
+}
+
+/** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
+export const hasServiceDates = (doc: Doc): boolean => doc.kind !== 'advance' || doc.expectedSupply === 'dated';
+
+export function headerOf(doc: Doc): Header {
+  return {
+    kind: doc.kind,
+    noSupply: doc.kind === 'advance' && doc.expectedSupply === 'none_agreed',
+    advanceIds: [...doc.advanceInvoiceIds],
+    contactId: doc.contactId ?? '',
+    issueDate: isoToInput(doc.issueDate),
+    serviceFrom: hasServiceDates(doc) ? isoToInput(doc.serviceFrom) : '',
+    serviceTo: !hasServiceDates(doc) || doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),
+    dueDate: doc.dueDate === null ? '' : isoToInput(doc.dueDate),
+    dueSource: 'stored',
+    language: doc.language,
+    priceMode: doc.priceMode,
+    headerText: doc.headerText ?? '',
+    footerText: doc.footerText ?? '',
+    paymentTerms: doc.paymentTerms ?? '',
+  };
+}
+
+export const PREVIEW_KEY = 'marie.invoice.preview';
+const rowsKey = (invoiceId: string): string => `marie.invoice.rows.${invoiceId}`;
+
+export function readSessionRows(invoiceId: string): Row[] {
+  try {
+    const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(invoiceId)) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, key: blankRow().key })) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSessionRows(invoiceId: string, rows: readonly Row[]): void {
+  try {
+    if (rows.length === 0) globalThis.sessionStorage.removeItem(rowsKey(invoiceId));
+    else globalThis.sessionStorage.setItem(rowsKey(invoiceId), JSON.stringify(rows));
+  } catch {
+    // Session storage can be missing or full: the rows are then only on the screen, as before.
+  }
+}
+
+export const orNull = (text: string): string | null => (text.trim() === '' ? null : text.trim());

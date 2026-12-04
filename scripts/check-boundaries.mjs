@@ -5,18 +5,80 @@
 // or a storage adapter (@marie/files holds the storage port, @marie/storage-* the adapters).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
-const guardedPackages = ['core', 'ledger', 'files', 'bank', 'receipts', 'invoicing'];
+const root = fileURLToPath(new URL('..', import.meta.url));
+const guardedPackages = ['core', 'ledger', 'files', 'bank', 'receipts', 'invoicing', 'country-api'];
+const isolatedUtilityPackages = ['einvoice', 'import-sevdesk'];
 
-const forbidden = [
-  { pattern: /from\s+['"]@marie\/country-(?!api['"/])/, why: 'imports a country module' },
+const NODE_IO_BUILTINS = 'fs|fs/promises|net|http|https|child_process|tls|dgram|cluster|worker_threads';
+const specifierRule = (patternBody, why) => ({
+  pattern: new RegExp(`(?:\\bfrom\\s+|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*)(?:'|")(${patternBody})(?:'|"|/)`, 'g'),
+  why,
+});
+
+const guardedImportRules = [
+  specifierRule('@marie/country-(?!api(?:[\'"/]))[A-Za-z0-9_-]+', 'imports a country module'),
+  specifierRule('@marie/storage-[^\\s\'"]+', 'imports a storage adapter (only @marie/server composes adapters)'),
+  specifierRule('@marie/db', 'imports @marie/db (persistence belongs in @marie/db)'),
+  specifierRule(`(?:node:)?(?:${NODE_IO_BUILTINS})`, 'touches the file system or the network directly (storage stays behind the port)'),
+];
+
+const isolatedUtilityImportRules = [
+  specifierRule('@marie/db', 'imports @marie/db (utility package must stay DB-free)'),
+  specifierRule('@marie/country-(?!api(?:[\'"/]))[A-Za-z0-9_-]+', 'imports a country module'),
+  specifierRule('@marie/storage-[^\\s\'"]+', 'imports a storage adapter (only @marie/server composes adapters)'),
+  specifierRule('@marie/server', 'imports @marie/server'),
+];
+
+const guardedLineRules = [
   { pattern: /['"](AT|DE|CH)['"]/, why: 'contains a country code literal' },
   { pattern: /\b(UVA|U30|E1a|E 1a|Kleinunternehmer|FinanzOnline|UStG|EStG|BAO|ELSTER)\b/, why: 'contains country-specific vocabulary' },
-  // Bytes of files live behind the FileStore port of @marie/files; adapters are chosen by @marie/server only.
-  { pattern: /from\s+['"]@marie\/storage-/, why: 'imports a storage adapter (only @marie/server composes adapters)' },
-  { pattern: /from\s+['"]node:(fs|fs\/promises|net|http|https|child_process)['"]/, why: 'touches the file system or the network directly (storage stays behind the port)' },
 ];
+
+function lineNumberAt(text, index) {
+  return text.slice(0, index).split('\n').length;
+}
+
+function stripCommentsKeepingLines(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+export function checkSource(relFile, source) {
+  const problems = [];
+  const parts = relFile.split(/[\\/]/);
+  const pkgIndex = parts.indexOf('packages');
+  const pkgName = pkgIndex >= 0 ? parts[pkgIndex + 1] : undefined;
+  const isTest = /\.(test|spec)\.[cm]?tsx?$/.test(relFile);
+
+  if (pkgName !== undefined && guardedPackages.includes(pkgName)) {
+    for (const rule of guardedImportRules) {
+      rule.pattern.lastIndex = 0;
+      for (const match of source.matchAll(rule.pattern)) {
+        const line = lineNumberAt(source, match.index);
+        problems.push(`${relFile}:${line} ${rule.why}: ${match[0].replace(/\s+/g, ' ').trim()}`);
+      }
+    }
+    const lineSource = pkgName === 'country-api' ? stripCommentsKeepingLines(source) : source;
+    const lines = lineSource.split('\n');
+    lines.forEach((line, index) => {
+      for (const { pattern, why } of guardedLineRules) {
+        if (pattern.test(line)) problems.push(`${relFile}:${index + 1} ${why}: ${line.trim()}`);
+      }
+    });
+  } else if (pkgName !== undefined && isolatedUtilityPackages.includes(pkgName) && !isTest) {
+    for (const rule of isolatedUtilityImportRules) {
+      rule.pattern.lastIndex = 0;
+      for (const match of source.matchAll(rule.pattern)) {
+        const line = lineNumberAt(source, match.index);
+        problems.push(`${relFile}:${line} ${rule.why}: ${match[0].replace(/\s+/g, ' ').trim()}`);
+      }
+    }
+  }
+  return problems;
+}
 
 function* sourceFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -27,70 +89,77 @@ function* sourceFiles(dir) {
   }
 }
 
-const problems = [];
-for (const name of guardedPackages) {
-  const dir = join(root, 'packages', name);
-  for (const file of sourceFiles(dir)) {
-    const lines = readFileSync(file, 'utf8').split('\n');
-    lines.forEach((line, index) => {
-      for (const { pattern, why } of forbidden) {
-        if (pattern.test(line)) problems.push(`${relative(root, file)}:${index + 1} ${why}: ${line.trim()}`);
+function main() {
+  const problems = [];
+  for (const name of [...guardedPackages, ...isolatedUtilityPackages]) {
+    const dir = join(root, 'packages', name);
+    for (const file of sourceFiles(dir)) {
+      const source = readFileSync(file, 'utf8');
+      problems.push(...checkSource(relative(root, file), source));
+    }
+
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    const depSet = guardedPackages.includes(name) ? { ...manifest.dependencies, ...manifest.devDependencies } : (manifest.dependencies ?? {});
+    for (const dependency of Object.keys(depSet)) {
+      if (dependency.startsWith('@marie/country-') && dependency !== '@marie/country-api') {
+        problems.push(`packages/${name}/package.json depends on ${dependency}`);
       }
-    });
+      // Persistence stays behind ports: the core and the ledger know no driver and no database package.
+      if (['pg', 'kysely', '@marie/db'].includes(dependency)) {
+        problems.push(`packages/${name}/package.json depends on ${dependency} (persistence belongs in @marie/db)`);
+      }
+      // Same for file storage: the port is @marie/files, adapters (@marie/storage-*, S3 SDKs) are for the composition root.
+      if (dependency.startsWith('@marie/storage-') || dependency.startsWith('@aws-sdk/') || dependency === 'minio') {
+        problems.push(`packages/${name}/package.json depends on ${dependency} (file storage adapters belong to @marie/server)`);
+      }
+      if (isolatedUtilityPackages.includes(name) && dependency === '@marie/server') {
+        problems.push(`packages/${name}/package.json depends on @marie/server`);
+      }
+    }
+  }
+  // The dependency direction is db -> ledger -> core, never the other way round.
+  const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
+  if ('@marie/ledger' in { ...coreManifest.dependencies, ...coreManifest.devDependencies }) {
+    problems.push('packages/core/package.json depends on @marie/ledger');
   }
 
-  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  for (const dependency of Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })) {
-    if (dependency.startsWith('@marie/country-') && dependency !== '@marie/country-api') {
-      problems.push(`packages/${name}/package.json depends on ${dependency}`);
+  // The composition root: only @marie/server wires the database package and a
+  // country module to the ledger (production dependencies and non-test sources).
+  // Tests of other packages may do so through devDependencies.
+  const isImport = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]@marie\/db['"/]/;
+  const isCountryImport = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]@marie\/country-(?!api['"/])/;
+  for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'server') continue;
+    const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
+    const dependencies = Object.keys(manifest.dependencies ?? {});
+    const countries = dependencies.filter((name) => name.startsWith('@marie/country-') && name !== '@marie/country-api');
+    if (dependencies.includes('@marie/db') && countries.length > 0) {
+      problems.push(`packages/${entry.name}/package.json depends on @marie/db and ${countries.join(', ')}: only @marie/server composes them`);
     }
-    // Persistence stays behind ports: the core and the ledger know no driver and no database package.
-    if (['pg', 'kysely', '@marie/db'].includes(dependency)) {
-      problems.push(`packages/${name}/package.json depends on ${dependency} (persistence belongs in @marie/db)`);
+    // A storage adapter is wired in by the composition root and by nobody else.
+    const adapters = dependencies.filter((name) => name.startsWith('@marie/storage-'));
+    if (adapters.length > 0) {
+      problems.push(`packages/${entry.name}/package.json depends on ${adapters.join(', ')}: only @marie/server composes storage adapters`);
     }
-    // Same for file storage: the port is @marie/files, adapters (@marie/storage-*, S3 SDKs) are for the composition root.
-    if (dependency.startsWith('@marie/storage-') || dependency.startsWith('@aws-sdk/') || dependency === 'minio') {
-      problems.push(`packages/${name}/package.json depends on ${dependency} (file storage adapters belong to @marie/server)`);
+    if (entry.name !== 'db' && dependencies.includes('@marie/db')) {
+      problems.push(`packages/${entry.name}/package.json depends on @marie/db: only @marie/server uses the database package`);
+    }
+    for (const file of sourceFiles(join(root, 'packages', entry.name))) {
+      if (/\.test\.ts$/.test(file) || !file.endsWith('.ts')) continue;
+      const source = readFileSync(file, 'utf8');
+      if (isImport.test(source) && isCountryImport.test(source)) {
+        problems.push(`${relative(root, file)} imports @marie/db and a country module: only @marie/server composes them`);
+      }
     }
   }
-}
-// The dependency direction is db -> ledger -> core, never the other way round.
-const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
-if ('@marie/ledger' in { ...coreManifest.dependencies, ...coreManifest.devDependencies }) {
-  problems.push('packages/core/package.json depends on @marie/ledger');
+
+  if (problems.length > 0) {
+    console.error('The core, ledger, files, receipts and invoicing packages must stay country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage adapters and a country module:\n' + problems.join('\n'));
+    process.exit(1);
+  }
+  console.log('Boundaries ok: core, ledger, files, receipts, invoicing and country-api are country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage and a country module.');
 }
 
-// The composition root: only @marie/server wires the database package and a
-// country module to the ledger (production dependencies and non-test sources).
-// Tests of other packages may do so through devDependencies.
-const isImport = (name) => new RegExp(`from\\s+['"]${name}['"/]`);
-for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
-  if (!entry.isDirectory() || entry.name === 'server') continue;
-  const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
-  const dependencies = Object.keys(manifest.dependencies ?? {});
-  const countries = dependencies.filter((name) => name.startsWith('@marie/country-') && name !== '@marie/country-api');
-  if (dependencies.includes('@marie/db') && countries.length > 0) {
-    problems.push(`packages/${entry.name}/package.json depends on @marie/db and ${countries.join(', ')}: only @marie/server composes them`);
-  }
-  // A storage adapter is wired in by the composition root and by nobody else.
-  const adapters = dependencies.filter((name) => name.startsWith('@marie/storage-'));
-  if (adapters.length > 0) {
-    problems.push(`packages/${entry.name}/package.json depends on ${adapters.join(', ')}: only @marie/server composes storage adapters`);
-  }
-  if (entry.name !== 'db' && dependencies.includes('@marie/db')) {
-    problems.push(`packages/${entry.name}/package.json depends on @marie/db: only @marie/server uses the database package`);
-  }
-  for (const file of sourceFiles(join(root, 'packages', entry.name))) {
-    if (/\.test\.ts$/.test(file) || !file.endsWith('.ts')) continue;
-    const source = readFileSync(file, 'utf8');
-    if (isImport('@marie/db').test(source) && /from\s+['"]@marie\/country-(?!api['"/])/.test(source)) {
-      problems.push(`${relative(root, file)} imports @marie/db and a country module: only @marie/server composes them`);
-    }
-  }
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main();
 }
-
-if (problems.length > 0) {
-  console.error('The core, ledger, files, receipts and invoicing packages must stay country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage adapters and a country module:\n' + problems.join('\n'));
-  process.exit(1);
-}
-console.log('Boundaries ok: core, ledger, files, receipts and invoicing are country-neutral and free of persistence and storage adapters; only @marie/server composes the database, storage and a country module.');

@@ -18,9 +18,12 @@ export function createExtractor(id: string, dataset: Dataset, config: ExtractorC
     case 'pdf-text-baseline':
       return createPdfTextBaseline();
     case 'ollama-vision': {
-      const { model, ...rest } = config.ollama ?? {};
+      const { model, network, ...rest } = config.ollama ?? {};
+      if (network !== undefined && network !== 'loopback') {
+        throw new Error('ollama-vision in @marie/bench only runs locally with network: "loopback".');
+      }
       if (model === undefined) throw new Error('ollama-vision needs --model <tag>, for example --model qwen3-vl:8b-instruct');
-      return createOllamaVision({ model, ...rest });
+      return createOllamaVision({ ...rest, model, network: 'loopback' });
     }
     default:
       throw new Error(`Unknown extractor "${id}". Available: ${EXTRACTOR_IDS.join(', ')}`);

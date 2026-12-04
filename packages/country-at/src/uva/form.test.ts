@@ -116,6 +116,15 @@ describe('forms.exportFile for the U 30', () => {
     expect(month.content).toContain('<DATUM_ERSTELLUNG type="datum">2026-11-26</DATUM_ERSTELLUNG>');
     const quarter = austria.forms.exportFile({ ...base, period: { kind: 'quarter', year: 2026, quarter: 3 } });
     expect(quarter.fileName).toBe('U30-2026-Q3.xml');
+
+    // Uses Europe/Vienna time (23:30 UTC in November CET is 00:30 next day in Vienna) and ensures KZ000 is emitted on nil returns.
+    const viennaMidnight = austria.forms.exportFile({
+      ...base,
+      lines: [],
+      createdAt: new Date('2026-11-26T23:30:00Z'),
+    });
+    expect(viennaMidnight.content).toContain('<DATUM_ERSTELLUNG type="datum">2026-11-27</DATUM_ERSTELLUNG>');
+    expect(viennaMidnight.content).toContain('<KZ000 type="kz">0.00</KZ000>');
   });
 
   it('gives typed reasons for a refusal', () => {

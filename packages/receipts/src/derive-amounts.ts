@@ -73,12 +73,54 @@ function finishAmount(negative: boolean, integerText: string, fraction: string, 
   return ok(negative && cents !== 0 ? -cents : cents);
 }
 
+const CURRENCY_SYMBOLS: Readonly<Record<string, readonly string[]>> = {
+  EUR: ['€'],
+  USD: ['$'],
+  CAD: ['$'],
+  AUD: ['$'],
+  NZD: ['$'],
+  HKD: ['$'],
+  SGD: ['$'],
+  MXN: ['$'],
+  GBP: ['£'],
+  JPY: ['¥'],
+  CNY: ['¥'],
+  INR: ['₹'],
+  KRW: ['₩'],
+  TRY: ['₺'],
+  ILS: ['₪'],
+  RUB: ['₽'],
+  UAH: ['₴'],
+  THB: ['฿'],
+};
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+function stripExpectedCurrency(trimmed: string, currency?: string): string {
+  if (currency === undefined) return trimmed;
+  const code = currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/u.test(code)) return trimmed;
+  const tokens = [code, ...(CURRENCY_SYMBOLS[code] ?? [])];
+  for (const token of tokens) {
+    const flags = /^[A-Z]+$/u.test(token) ? 'iu' : 'u';
+    const esc = escapeRegExp(token);
+    const leading = new RegExp(`^${esc}(?=[\\s\\u00a0]*[+-]?[\\s\\u00a0]*\\d)`, flags);
+    if (leading.test(trimmed)) return trimmed.replace(leading, '');
+    const afterSign = new RegExp(`^([+-][\\s\\u00a0]*)${esc}(?=[\\s\\u00a0]*\\d)`, flags);
+    if (afterSign.test(trimmed)) return trimmed.replace(afterSign, '$1');
+    const trailing = new RegExp(`(?<=\\d)[\\s\\u00a0]*${esc}$`, flags);
+    if (trailing.test(trimmed)) return trimmed.replace(trailing, '');
+  }
+  return trimmed;
+}
+
 /**
  * "12,50", "12.50", "1.234,56", "1,234.56", "-3,5", "12" (= 12,00). A bare "1.234" or "1,234" is ambiguous (twelve
  * hundred thirty-four, or one euro and a quarter?) and is refused with `ambiguousAmount`: the person writes "1234" or "1,23".
+ * When `currency` is given, at most one leading or trailing matching ISO code or symbol is stripped; other currencies are refused.
  */
-export function parseAmount(text: string): Parsed {
-  const cleaned = text.replace(/[\s €]/gu, '').replace(/EUR$/iu, '');
+export function parseAmount(text: string, currency?: string): Parsed {
+  const cleaned = stripExpectedCurrency(text.trim(), currency).replace(/[\s\u00a0]/gu, '');
   const match = /^([+-])?(\d[\d.,]*)$/u.exec(cleaned);
   if (match === null) return fail('invalidAmount');
   const negative = match[1] === '-';
@@ -140,7 +182,7 @@ function rateFrom(net: number, tax: number): { rate: number; snappedFromBp: numb
   return { rate: result, snappedFromBp: snappedFrom === result ? null : snappedFrom };
 }
 
-export function evalLine(line: LineInput): LineResult {
+export function evalLine(line: LineInput, currency?: string): LineResult {
   const amountText = line.amount.trim();
   const rateIn = line.rateTyped && line.rate.trim() !== '';
   const taxIn = line.taxTyped && line.tax.trim() !== '';
@@ -150,7 +192,7 @@ export function evalLine(line: LineInput): LineResult {
   let typedRate: number | null = null;
   let typedTax: number | null = null;
   if (amountText !== '') {
-    const parsed = parseAmount(amountText);
+    const parsed = parseAmount(amountText, currency);
     if (parsed.ok) amount = parsed.value;
     else errors.amount = parsed.code;
   }
@@ -160,7 +202,7 @@ export function evalLine(line: LineInput): LineResult {
     else errors.rate = parsed.code;
   }
   if (taxIn) {
-    const parsed = parseAmount(line.tax.trim());
+    const parsed = parseAmount(line.tax.trim(), currency);
     if (parsed.ok) typedTax = parsed.value;
     else errors.tax = parsed.code;
   }
@@ -219,15 +261,19 @@ function sumOf(values: readonly number[]): number | null {
   return safe(total);
 }
 
-export function evalBlock(input: { readonly lines: readonly LineInput[]; readonly override?: { readonly net: string; readonly tax: string; readonly gross: string } | undefined }): BlockResult {
-  const lines = input.lines.map(evalLine);
+export function evalBlock(input: {
+  readonly lines: readonly LineInput[];
+  readonly override?: { readonly net: string; readonly tax: string; readonly gross: string } | undefined;
+  readonly currency?: string | undefined;
+}): BlockResult {
+  const lines = input.lines.map((line) => evalLine(line, input.currency));
   const complete = lines.filter((line) => line.complete);
   const overrideErrors: { net?: string; tax?: string; gross?: string } = {};
   const printed: { net?: number; tax?: number; gross?: number } = {};
   for (const key of ['net', 'tax', 'gross'] as const) {
     const text = (input.override?.[key] ?? '').trim();
     if (text === '') continue;
-    const parsed = parseAmount(text);
+    const parsed = parseAmount(text, input.currency);
     if (parsed.ok) printed[key] = parsed.value;
     else overrideErrors[key] = parsed.code;
   }

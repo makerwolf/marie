@@ -64,6 +64,7 @@ export interface PlanProblem {
 export interface PlanProblemParams {
   readonly advanceInvoiceId?: string;
   readonly advanceNumber?: string | null;
+  readonly taxCodeKey?: string;
   readonly rateBp?: number;
   readonly net?: number;
   readonly tax?: number;
@@ -104,7 +105,7 @@ export function planDeductions(final: Pick<DocumentDetail, 'lines' | 'grossTotal
     problems.push({
       code: problem.code,
       message: `Advance invoice ${advance?.document.number ?? problem.advanceDocumentId}: ${problem.message}`,
-      params: { advanceInvoiceId: problem.advanceDocumentId, advanceNumber: advance?.document.number ?? null, rateBp: problem.rateBp, ...problem.amounts },
+      params: { advanceInvoiceId: problem.advanceDocumentId, advanceNumber: advance?.document.number ?? null, taxCodeKey: problem.taxCodeKey, rateBp: problem.rateBp, ...problem.amounts },
     });
   }
   const deductedNet = spread.rows.reduce((sum, row) => sum + row.net, 0);

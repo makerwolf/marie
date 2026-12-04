@@ -533,6 +533,52 @@ describe('bank matching (in memory, Austrian module)', () => {
       await run(env, 'bank_account.update', { id: second.id, active: false });
       expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { bankAccountId: second.id } } })).toMatchObject({ code: 'bank_account_inactive' });
       expect(await view(a.id)).toMatchObject({ state: 'open', links: [] });
+
+      // Currency mismatches on transfer to bankAccountId or transactionId
+      const usdLedger = await env.ledger.createAccount({ key: 'bank.usd', name: 'USD Konto', kind: 'asset' });
+      const usdAccount = await env.banks.insert({ name: 'USD Konto', iban: null, currency: 'USD', ledgerAccountId: usdLedger.id, startDate: '2026-01-01', seamDate: null });
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { bankAccountId: usdAccount.id } } })).toMatchObject({ code: 'currency_mismatch' });
+      const usdTx = await one({ amount: 100_00, bookingDate: '2026-05-10', currency: 'USD' }, usdAccount.id);
+      expect(await failing('bank_transaction.book', { id: a.id, booking: { kind: 'transfer', to: { transactionId: usdTx.id } } })).toMatchObject({ code: 'currency_mismatch' });
+
+      // Source transaction already partially matched cannot transfer in full
+      await run(env, 'bank_account.update', { id: second.id, active: true });
+      const smallOut = await one({ amount: -120_00, bookingDate: '2026-05-10' });
+      await post((await match(smallOut.id, { entryId: (await run(env, 'journal.draft.create', { entryDate: '2026-05-10', description: 'teil', lines: [{ accountId: main.ledgerAccountId, amount: -20_00, currency: 'EUR' }, { accountId: (accounts['AT:ea.bank_fees'] as Account).id, amount: 20_00, currency: 'EUR' }] }))['id'] }))['entry'].id);
+      const fullOpposite = await one({ amount: 100_00, bookingDate: '2026-05-10' }, second.id);
+      expect(await failing('bank_transaction.book', { id: smallOut.id, booking: { kind: 'transfer', to: { transactionId: fullOpposite.id } } })).toMatchObject({ code: 'transfer_invalid' });
+    });
+
+    it('forwards rateByPaymentDate when matching a bank refund to an imported invoice', async () => {
+      const importer: Actor = { ...user, scopes: new Set([...user.scopes, 'import:write']) };
+      const incomeId = (accounts['AT:ea.revenue_services'] as Account).id;
+      const imported = await run(env, 'invoice.import_issued', {
+        sourceSystem: 'sevdesk',
+        sourceKind: 'invoice',
+        sourceId: 'imp-bank-refund',
+        contactId,
+        buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien',
+        number: 'RE-2024-0099',
+        issueDate: '2024-06-15',
+        serviceFrom: '2024-06-15',
+        serviceTo: '2024-06-15',
+        rateDate: '2026-05-15',
+        dueDate: null,
+        currency: 'EUR',
+        headerText: null,
+        footerText: null,
+        lines: [{ description: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+        totals: { net: 100_00, tax: 20_00, gross: 120_00 },
+        relatesTo: '2024-06-15',
+      }, importer);
+      const payTx = await one({ amount: 120_00, bookingDate: '2026-05-15' });
+      await post((await match(payTx.id, { invoiceId: imported['id'], rateByPaymentDate: true }))['entry'].id);
+
+      const refundTx = await one({ amount: -60_00, bookingDate: '2026-06-20' });
+      expect(await failing('bank_transaction.match', { id: refundTx.id, target: { invoiceId: imported['id'], refund: true } })).toMatchObject({ code: expect.any(String) });
+      const refunded = await match(refundTx.id, { invoiceId: imported['id'], refund: true, rateByPaymentDate: true });
+      await post(refunded['entry'].id);
+      expect((await run(env, 'invoice.get', { id: imported['id'] }))['document']).toMatchObject({ status: 'partly_paid', paidAmount: 60_00 });
     });
 
     it('shortens a long default description', async () => {

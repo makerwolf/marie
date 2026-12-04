@@ -405,6 +405,7 @@ export interface DocumentDeduction {
   readonly advanceDocumentId: string;
   readonly advanceNumber: string | null;
   readonly advanceIssueDate: IsoDate;
+  readonly taxCodeKey: string;
   readonly rateBp: number;
   readonly net: number;
   readonly tax: number;

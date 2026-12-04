@@ -27,14 +27,20 @@ An installation is separate from the development setup
 (`docker-compose.dev.yml`, port 54329, `pnpm server` on 3940). Both can run
 on one machine.
 
-## The configuration file and the secret key
+## The configuration file and the secret keys
 
 `deploy/setup.sh` writes `deploy/.env` (on a VM: `/opt/marie/marie.env`) with
-random passwords and `MARIE_SECRET_KEY`.
+random passwords, `MARIE_SECRET_KEY`, and `MARIE_BACKUP_KEY`.
 
 **The backups do not contain this file.** Copy it to a password manager right
-after the setup. Without the key, the stored authenticator secrets, signing
-keys and the other encrypted values cannot be read after a restore.
+after the setup. Without `MARIE_BACKUP_KEY` encrypted backups (`.tar.enc`)
+cannot be decrypted, and without `MARIE_SECRET_KEY` the stored authenticator
+secrets, signing keys, and other encrypted database values cannot be read
+after a restore. `MARIE_BACKUP_KEY` is only used by `deploy/marie backup` /
+`restore` and is not exposed to the running `marie` container. To rotate
+`MARIE_BACKUP_KEY`, place the previous key in `MARIE_BACKUP_KEY_PREVIOUS` until
+old backups age out. `deploy/marie backup --unencrypted` writes a plain `.tar`
+for local debugging when explicitly requested.
 
 ## macOS (Apple silicon)
 
@@ -65,7 +71,13 @@ deploy/marie update
 ```
 
 Use `update` after every change of the source: `up` does not rebuild an
-existing image.
+existing image. Backups are encrypted by default (`MARIE_BACKUP_KEY`); for an
+installation created before encrypted backups existed, add a key to
+`deploy/.env` first (and copy it to your password manager):
+
+```bash
+echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> deploy/.env
+```
 
 Backups on macOS are **not scheduled**. Run `deploy/marie backup <directory>`
 and keep a copy away from this Mac.
@@ -136,6 +148,15 @@ Configuration (choose a way of HTTPS, see below):
 ```
 
 ### Updates
+
+If this installation was set up before encrypted backups existed, add
+`MARIE_BACKUP_KEY` to `/opt/marie/marie.env` on the VM **before** updating (so
+both the pre-update backup and the nightly job keep running), and copy the key
+to your password manager:
+
+```bash
+echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> /opt/marie/marie.env
+```
 
 The same command as in step 2. Where a configuration exists, it makes a
 backup, builds and restarts:
@@ -235,6 +256,21 @@ whatever `MARIE_IMPORT_DIR` in `.env` names.
 
 An installation made before this volume existed gets it empty at the next
 `deploy/marie up` or `update`; nothing is lost.
+
+### Mail relay in the local network
+
+By default, outbound SMTP refuses loopback, private (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
+`fe80::/10`), and shared CGNAT/Tailscale (`100.64.0.0/10`) targets so mail
+settings cannot reach internal or cloud-metadata services. If your mail relay
+lives on the host or inside a local or Tailscale network you control, set:
+
+```bash
+MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1
+```
+
+in your env file (`deploy/.env`, or `/opt/marie/marie.env` on a VM) and run
+`deploy/marie up`. It is off by default.
 
 ### Restore on a new machine
 

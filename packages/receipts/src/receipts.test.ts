@@ -719,4 +719,90 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
       expect(await codes(env, (await capture(env, samplePdf()))['receipt'])).not.toContain('buyer_not_organization');
     });
   });
+
+  it('redacts receipt document contents from audit log outputs on receipt.capture and receipt.extract', async () => {
+    const env = setup({
+      readStructured: async () => ({
+        ...found,
+        seller: { name: 'Secret Supplier GmbH', vatId: 'ATU99999999' },
+        documentNumber: 'INV-SECRET-99',
+        iban: 'AT611904300234573201',
+        paymentReference: 'REF-SECRET',
+      }),
+    });
+    const first = await capture(env, samplePdf('audit-redact-1'));
+    const duplicate = await capture(env, samplePdf('audit-redact-1'));
+    expect(duplicate.created).toBe(false);
+
+    const events = env.audit.events(ORG).filter((e) => e.command === 'receipt.capture');
+    expect(events).toHaveLength(2);
+    for (const event of events) {
+      const serialized = JSON.stringify(event);
+      expect(serialized).not.toContain('Secret Supplier GmbH');
+      expect(serialized).not.toContain('INV-SECRET-99');
+      expect(serialized).not.toContain('AT611904300234573201');
+      expect(serialized).not.toContain('REF-SECRET');
+    }
+  });
+
+  it('falls back to capture date retention when issueDate triggers OutsideKnowledgeError', async () => {
+    const ledger = new InMemoryLedgerRepository();
+    const receipts = new InMemoryReceiptRepository(ledger);
+    const files = new InMemoryFileStore();
+    const audit = new InMemoryAuditLog();
+    const countries = new CountryRegistry();
+    countries.register({
+      ...toy,
+      retention: {
+        retainUntil: (_type, relatesTo) => {
+          if (relatesTo < '2026-01-01') throw new OutsideKnowledgeError('XX', relatesTo, '2026-01-01', '2030-12-31');
+          return `${Number(relatesTo.slice(0, 4)) + 7}-12-31`;
+        },
+      },
+    });
+    const organizations = new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' });
+    const registry = new CommandRegistry();
+    registerReceiptCommands(registry, countries, { readStructured: async () => ({ ...found, issueDate: '2020-01-15' }) });
+    const exec = new CommandExecutor({
+      registry,
+      unitOfWork: {
+        run: (_c, work) =>
+          work({
+            audit,
+            pending: new InMemoryPendingActionStore(),
+            actAs: () => undefined,
+            tx: new StoreRegistryHandle([
+              [RECEIPT_STORE, receipts],
+              [FILE_STORE, files],
+              [LEDGER_STORE, ledger],
+              [ORGANIZATION_STORE, organizations],
+              [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
+              [BANK_ACCOUNT_STORE, new InMemoryBankAccountRepository()],
+              [IMPORT_STORE, new InMemoryImportRepository()],
+              [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
+            ]),
+            newId: () => crypto.randomUUID(),
+          }),
+      },
+    });
+    const cap = await exec.execute(
+      'receipt.capture',
+      { fileName: 'old-einv.pdf', contentBase64: encodeBase64(samplePdf('old-einv')) },
+      context(user),
+    );
+    expect(cap).toMatchObject({ status: 'executed' });
+    if (cap.status !== 'executed') return;
+    const capOut = cap.output as Record<string, any>;
+    expect(capOut['receipt']['files'][0]['retainUntil']).toBe('2033-12-31');
+
+    // Updating issueDate to a pre-knowledge date also falls back instead of crashing.
+    const upd = await exec.execute('receipt.update', { id: capOut['receipt']['id'], issueDate: '2019-06-01' }, context(user));
+    expect(upd).toMatchObject({ status: 'executed' });
+  });
+
+  it('rejects receipt.capture at schema validation when contentBase64 is omitted', async () => {
+    const env = setup();
+    const missing = await env.executor.execute('receipt.capture', { fileName: 'missing.pdf' }, context(agent, 'mcp'));
+    expect(missing).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+  });
 });

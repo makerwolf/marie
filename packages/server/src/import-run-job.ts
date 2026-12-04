@@ -98,11 +98,28 @@ export function describeFailure(error: unknown): RunFailure {
 export class ImportRunJob {
   readonly #options: ImportRunJobOptions;
   readonly #memory = new Map<string, Memory>();
+  readonly #active = new Set<Promise<void>>();
+  #stopped = false;
   #executor: CommandExecutor | undefined;
   #scopes: ReadonlySet<string> = new Set();
 
   constructor(options: ImportRunJobOptions) {
     this.#options = options;
+  }
+
+  /** Stops accepting new import runs and waits up to `timeoutMs` for in-flight runs to finish before pool shutdown. */
+  async stop(timeoutMs = 10_000): Promise<void> {
+    this.#stopped = true;
+    if (this.#active.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([...this.#active]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer !== undefined) clearTimeout(timer);
   }
 
   /** The executor and the scopes of the registry exist only after the registry that holds the commands of this job; they are handed over here. */
@@ -127,7 +144,7 @@ export class ImportRunJob {
 
   /** Takes the place of the one run of the organization; false when a run is working. Synchronous, so two commands cannot both get it. */
   reserve(organizationId: string): boolean {
-    if (this.isRunning(organizationId)) return false;
+    if (this.#stopped || this.isRunning(organizationId)) return false;
     this.#memory.set(organizationId, { state: 'running', startedAt: this.#now(), finishedAt: null, progress: [], report: null, failure: null });
     return true;
   }
@@ -146,19 +163,25 @@ export class ImportRunJob {
     if (memory === undefined || memory.state !== 'running') return Promise.resolve();
     const log = this.#options.log ?? (() => undefined);
     log('[import] run started');
-    return this.#execute(request, memory).then(
-      () => {
-        memory.state = 'finished';
-        memory.finishedAt = this.#now();
-        log(`[import] run finished (${memory.progress.length} progress lines)`);
-      },
-      (error: unknown) => {
-        memory.failure = describeFailure(error);
-        memory.state = 'failed';
-        memory.finishedAt = this.#now();
-        log(`[import] run failed (${memory.failure.code})`);
-      },
-    );
+    const tracked = this.#execute(request, memory)
+      .then(
+        () => {
+          memory.state = 'finished';
+          memory.finishedAt = this.#now();
+          log(`[import] run finished (${memory.progress.length} progress lines)`);
+        },
+        (error: unknown) => {
+          memory.failure = describeFailure(error);
+          memory.state = 'failed';
+          memory.finishedAt = this.#now();
+          log(`[import] run failed (${memory.failure.code})`);
+        },
+      )
+      .finally(() => {
+        this.#active.delete(tracked);
+      });
+    this.#active.add(tracked);
+    return tracked;
   }
 
   async #execute(request: RunRequest, memory: Memory): Promise<void> {

@@ -149,6 +149,27 @@ describe('commands of the receipt review screen', () => {
     expect(result['ok']).toBe(false);
   });
 
+  it('receipt.derive_amounts accepts only the given currency and refuses foreign currencies or unmarked symbols', async () => {
+    const env = setup();
+    const withoutCurrency = await run(env, 'receipt.derive_amounts', { lines: [{ amount: '12,00 €', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false }] });
+    expect(withoutCurrency['lines'][0]['errors']).toEqual({ amount: 'invalidAmount' });
+    expect(withoutCurrency['ok']).toBe(false);
+
+    const eurOk = await run(env, 'receipt.derive_amounts', {
+      currency: 'EUR',
+      lines: [{ amount: '12,00 €', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false }],
+    });
+    expect(eurOk['ok']).toBe(true);
+    expect(eurOk['lines'][0]).toMatchObject({ net: 1000, tax: 200, gross: 1200 });
+
+    const foreignRejected = await run(env, 'receipt.derive_amounts', {
+      currency: 'EUR',
+      lines: [{ amount: '$12.00', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false }],
+    });
+    expect(foreignRejected['lines'][0]['errors']).toEqual({ amount: 'invalidAmount' });
+    expect(foreignRejected['ok']).toBe(false);
+  });
+
   it('journal.list: newest first on request, with debit totals and the source record', async () => {
     const env = setup();
     await run(env, 'chart.install_country_template', { vatScheme: 'AT:standard', on: austria.meta.knowledgeFrom });

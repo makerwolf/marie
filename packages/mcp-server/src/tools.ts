@@ -148,7 +148,7 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
   // such a request through; this keeps the factory safe if it is reused.
   if (auth === undefined) return server;
 
-  for (const command of options.registry.listFor(auth.actor.scopes)) {
+  for (const command of options.registry.listFor(auth.actor.scopes, { channel: 'mcp', actorType: auth.actor.type })) {
     server.registerTool(
       command.name,
       {

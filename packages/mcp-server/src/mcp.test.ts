@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@marie/core';
-import { DEMO_ORG, DEMO_USER, createDemoNotes } from '../demo/notes.js';
+import { DEMO_ORG, DEMO_USER, createDemoNotes } from './test-notes.js';
 import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
@@ -348,6 +348,48 @@ describe('scope enforcement', () => {
     const client = await connect(h, h.tokens.read);
     await expect(client.callTool({ name: 'demo.notes.post', arguments: { id: 1 } })).rejects.toThrow();
     expect(h.demo.audit.events(DEMO_ORG)).toHaveLength(0);
+  });
+
+  it('refuses HUMAN_ONLY_SCOPES and non-MCP channel tools with 403 forbidden without a step-up challenge', async () => {
+    const h = await start();
+    const { defineCommand } = await import('@marie/core');
+    const { z } = await import('zod');
+    h.demo.registry.register(
+      defineCommand({
+        name: 'demo.agents.list',
+        description: 'Human only',
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        scope: 'agents:read',
+        risk: 'read',
+        handler: () => ({ ok: true }),
+      }),
+    );
+    h.demo.registry.register(
+      defineCommand({
+        name: 'demo.job.only',
+        description: 'Job only',
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        scope: 'notes:read',
+        risk: 'read',
+        channels: ['job'],
+        handler: () => ({ ok: true }),
+      }),
+    );
+
+    const client = await connect(h, h.tokens.write);
+    const listed = await toolNames(client);
+    expect(listed).not.toContain('demo.agents.list');
+    expect(listed).not.toContain('demo.job.only');
+
+    for (const tool of ['demo.agents.list', 'demo.job.only']) {
+      const request = rpc('tools/call', { name: tool, arguments: {} });
+      const response = await fetch(h.url, { method: 'POST', ...request, headers: { ...request.headers, ...bearer(h.tokens.read) } });
+      expect(response.status).toBe(403);
+      expect(response.headers.get('www-authenticate')).toBeNull();
+      expect(await response.json()).toMatchObject({ error: 'forbidden' });
+    }
   });
 });
 

@@ -1,0 +1,389 @@
+import type { CountryRegistry, HandlerContext } from '@marie/core';
+import { OutsideKnowledgeError } from '@marie/country-api';
+import { organizationOf } from '@marie/ledger';
+import { z } from 'zod';
+import { checkReceipt, type ReceiptCheck } from './checks.js';
+import { FIELD_LEVELS, fieldLevel, fieldUnchanged, type ModelPrediction } from './extraction.js';
+import {
+  EXTRACTION_FIELD_NAMES,
+  EXTRACTION_OUTCOMES,
+  FILE_SOURCES,
+  RECEIPT_KINDS,
+  RECEIPT_ORIGINS,
+  RECEIPT_STATUSES,
+  RECEIPT_STORE,
+  ReceiptError,
+  type ExtractionSummary,
+  type ReceiptDetail,
+  type ReceiptRecord,
+  type ReceiptRepository,
+} from './repository.js';
+import type { StructuredInvoice } from './structured.js';
+
+export const id = z.uuid();
+export const isoDate = z.iso.date();
+export const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
+export const minorUnits = z.int();
+export const actorOutput = z.object({ type: z.string(), id: z.string() });
+
+export const status = z.enum(RECEIPT_STATUSES);
+export const origin = z.enum(RECEIPT_ORIGINS);
+export const kind = z.enum(RECEIPT_KINDS);
+
+export const paymentHints = z
+  .object({
+    iban: z.string().min(1).max(34),
+    reference: z.string().min(1).max(140),
+    alreadyPaid: z.boolean(),
+    note: z.string().min(1).max(300),
+  })
+  .partial()
+  .strict();
+
+export const fileOutput = z.object({
+  id,
+  sha256: z.string(),
+  size: z.int(),
+  /** Decided from the content, never from the claim of the client. */
+  mimeType: z.string(),
+  originalName: z.string(),
+  source: z.enum(FILE_SOURCES),
+  retainUntil: isoDate,
+  createdAt: z.string(),
+});
+
+export const assetChoice = z.object({
+  designation: z.string().min(1).max(200),
+  /** Key of an asset class of the country module (asset.classes). */
+  assetClass: z.string().min(1).max(100),
+  /** The day the asset is put into service; its year starts the depreciation (half-year rule). */
+  inServiceDate: isoDate,
+  /** Useful life in whole years; not below the minimum of the class. */
+  usefulLifeYears: z.int().min(1).max(100),
+  /** Address of the supplier for the register, if the person wants it there; the receipt has no address field. */
+  supplierAddress: z.string().min(1).max(300).nullable().optional(),
+});
+
+export const lineOutput = z.object({
+  position: z.int(),
+  description: z.string(),
+  accountId: id.nullable(),
+  taxCodeKey: z.string().nullable(),
+  net: minorUnits,
+  tax: minorUnits,
+  rateBpSnapshot: z.int().nullable(),
+  /** Set: the line is capitalised as an asset when the receipt is booked (ADR-0028). */
+  asset: assetChoice.nullable(),
+  /** The old system marked the position as an asset (an import; ADR-0027 section 4). Only a hint for the person: it capitalises nothing. */
+  importedAsset: z.boolean(),
+});
+
+export const entryRefOutput = z.object({
+  id,
+  entryDate: isoDate,
+  status: z.enum(['draft', 'posted']),
+  sequenceNo: z.int().nullable(),
+  reversesEntryId: id.nullable(),
+});
+
+export const checkOutput = z.object({ code: z.string(), severity: z.enum(['error', 'warning']), message: z.string(), line: z.int().optional() });
+
+export const receiptOutput = z.object({
+  id,
+  status,
+  /** `import`: brought in as booked from another system; frozen, with any number of entries (also none). */
+  origin,
+  kind,
+  supplierName: z.string().nullable(),
+  supplierVatId: z.string().nullable(),
+  documentNumber: z.string().nullable(),
+  issueDate: isoDate.nullable(),
+  serviceDateFrom: isoDate.nullable(),
+  serviceDateTo: isoDate.nullable(),
+  dueDate: isoDate.nullable(),
+  currency: currency.nullable(),
+  netTotal: minorUnits.nullable(),
+  taxTotal: minorUnits.nullable(),
+  grossTotal: minorUnits.nullable(),
+  paymentHints,
+  rejectedReason: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  reviewedBy: actorOutput.nullable(),
+  createdAt: z.string(),
+  createdBy: actorOutput,
+  /** The entry `receipt.book` made: a draft while the receipt is `ready`, posted once it is `booked`. */
+  journalEntryId: id.nullable(),
+  /**
+   * How a receipt in a foreign currency was converted when it was booked (ADR-0026), while the booking stands: `vatRate` (units of the
+   * receipt's currency for 1 unit of the base currency) converted the tax base, it is the rate of `vatRateDate` from `vatRateSource`,
+   * and `paidBase` is the amount of the base currency that moved for the whole document. Null for a receipt in the base currency and
+   * for a receipt without a booking.
+   */
+  fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual']), paidBase: z.int() }).nullable(),
+});
+
+export const problemsOutput = z.array(z.object({ code: z.string(), message: z.string() }));
+
+export const structuredExtractionOutput = z.object({
+  method: z.literal('structured'),
+  syntax: z.enum(['cii', 'ubl', 'ebinterface']),
+  /** BT-24 (CII, UBL) or the ebInterface version, as the file says. */
+  specification: z.string().nullable(),
+  /** `pdf`: the e-invoice was an attachment of the PDF. */
+  container: z.enum(['xml', 'pdf']),
+  /** What the reader doubted; the parsed document itself is not part of any output (it is document content). */
+  problems: problemsOutput,
+  createdAt: z.string(),
+});
+
+export const extractionFieldOutput = z.object({
+  /** The field of the receipt the value was proposed for (`servicePeriod`: both service dates; `lines`: the lines taken from the tax breakdown). */
+  name: z.enum(EXTRACTION_FIELD_NAMES),
+  /** A rule value from 0 to 1 that the extractor computed from checks of the document (found in its text, role, arithmetic, format). It is NOT a probability: 0.95 does not mean "right 95 times in 100". Null: none was given. */
+  confidence: z.number().min(0).max(1).nullable(),
+  /** `supported` (0.90 or more), `check` (look at it), `doubt` (under 0.50). The page shows the level, never the number. */
+  level: z.enum(FIELD_LEVELS),
+  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`, ...). */
+  reasons: z.array(z.string()),
+  /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
+  unchanged: z.boolean(),
+});
+
+export const modelExtractionOutput = z.object({
+  method: z.literal('model'),
+  /** `applied`: the values went into the receipt (a proposal). `not_applied`: the receipt had been changed meanwhile and was left alone. `failed`: no values. */
+  outcome: z.enum(EXTRACTION_OUTCOMES),
+  provider: z.string(),
+  model: z.string(),
+  modelDigest: z.string().nullable(),
+  /** The version of the extractor's prompt, schema and post-processing. */
+  pipelineVersion: z.string(),
+  durationMs: z.int(),
+  problems: problemsOutput,
+  /** One entry per value the model proposed. The proposed values are document content and are not output. */
+  fields: z.array(extractionFieldOutput),
+  createdAt: z.string(),
+});
+
+export const extractionOutput = z.discriminatedUnion('method', [structuredExtractionOutput, modelExtractionOutput]);
+
+/** The summary of the latest run as output: for a model run, the level and `unchanged` per field; never the proposed values. */
+export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extractionOutput> | null {
+  const run: ExtractionSummary | null = detail.extraction;
+  if (run === null) return null;
+  if (run.method === 'structured') return { ...run, problems: [...run.problems] };
+  return {
+    ...run,
+    problems: [...run.problems],
+    fields: run.fields.map((field) => ({
+      name: field.name,
+      confidence: field.confidence,
+      level: fieldLevel(field.confidence, field.reasons),
+      reasons: [...field.reasons],
+      unchanged: fieldUnchanged(detail, field),
+    })),
+  };
+}
+
+export const receiptDetailOutput = receiptOutput.extend({
+  files: z.array(fileOutput),
+  lines: z.array(lineOutput),
+  /** The booking and, if it was reversed, the reversal: every entry whose lines carry this receipt. */
+  entries: z.array(entryRefOutput),
+  /** The latest run that read values out of the file (ADR-0029); null when none did. */
+  extraction: extractionOutput.nullable(),
+  /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
+  checks: z.array(checkOutput),
+});
+
+/** Whether a model can read documents on this installation and whether it is reading this receipt now. */
+export const extractionStateOutput = z.object({
+  providerOn: z.boolean(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
+  jobRunning: z.boolean(),
+});
+
+export const receiptWithStateOutput = receiptDetailOutput.extend({ extractionState: extractionStateOutput });
+
+export type DetailOutput = z.output<typeof receiptDetailOutput>;
+
+export const lineInput = z.object({
+  description: z.string().min(1).max(300),
+  /** The category: an expense account. Needed before the receipt is marked ready. */
+  accountId: id.nullable().default(null),
+  /** Needed before the receipt is marked ready. */
+  taxCodeKey: z.string().min(1).max(100).nullable().default(null),
+  /** Net amount as on the document, minor units (a credit note: the positive amount credited). */
+  net: minorUnits,
+  /** Tax as shown on the document; 0 where there is none. Under reverse charge the document shows none. */
+  tax: minorUnits.default(0),
+  /**
+   * Capitalise the line as an asset instead of booking it as an expense (ADR-0028): its cost (net plus input tax that is not deductible) goes to
+   * the account "Anlagevermögen" when the receipt is booked, and the asset register gets an entry that follows the booking. The category may then
+   * be left out. Not for a credit note. Refused above the low-value limit when it is not set and the category is "low-value assets".
+   */
+  asset: assetChoice.nullable().default(null),
+});
+
+const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
+/** A predicted value as the extractor gives it; `null` says the document does not have it. Fields of the extractor that a receipt has no use for are dropped. */
+const predicted = <T extends z.ZodType>(value: T) =>
+  z.object({ value: value.nullable(), confidence: z.number().min(0).max(1).optional(), reasons: z.array(reasonCode).max(16).optional() });
+
+export const predictionInput = z.object({
+  fields: z.object({
+    supplierName: predicted(z.string().max(2000)).optional(),
+    supplierVatId: predicted(z.string().max(200)).optional(),
+    documentNumber: predicted(z.string().max(500)).optional(),
+    issueDate: predicted(isoDate).optional(),
+    serviceDate: predicted(z.object({ from: isoDate, to: isoDate })).optional(),
+    dueDate: predicted(isoDate).optional(),
+    currency: predicted(currency).optional(),
+    net: predicted(minorUnits).optional(),
+    tax: predicted(minorUnits).optional(),
+    gross: predicted(minorUnits).optional(),
+    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits })).max(50)).optional(),
+    iban: predicted(z.string().max(200)).optional(),
+    paymentReference: predicted(z.string().max(1000)).optional(),
+    documentKind: predicted(kind).optional(),
+  }),
+}) satisfies z.ZodType<ModelPrediction>;
+
+/**
+ * What the commands need of the job that reads a document with a model (ADR-0030 section 3). The server owns the job: this package knows no
+ * extractor and no HTTP. The queue is in memory; `reserve` takes the place of a receipt synchronously, `start` runs after the commit of the
+ * command that reserved it, `release` gives the place back when that command was rolled back (the same pattern as the import run).
+ */
+export interface ExtractionPort {
+  /** The provider that is on, or undefined when none is: the "no AI" mode. */
+  provider(): { readonly provider: string; readonly model: string } | undefined;
+  /** A job is queued or working for this receipt. */
+  isBusy(organizationId: string, receiptId: string): boolean;
+  /** Takes the place of the receipt; false when it has one already. */
+  reserve(organizationId: string, receiptId: string): boolean;
+  release(organizationId: string, receiptId: string): void;
+  /** Starts the reserved job; returns at once, the work goes on in the background and ends in `receipt.store_extraction`. */
+  start(request: ExtractionRequest): void;
+}
+
+export interface ExtractionRequest {
+  readonly organizationId: string;
+  readonly receiptId: string;
+  readonly fileId: string;
+  /** Where the store keeps the bytes (internal). */
+  readonly storageKey: string;
+  readonly mimeType: string;
+  /** The person the job acts as: the one who captured, or the user an agent acts for. */
+  readonly userId: string;
+}
+
+export interface ReceiptCommandOptions {
+  /** Largest file accepted, in bytes. Default 20 MB. */
+  readonly maxFileBytes?: number;
+  /**
+   * Reads a structured e-invoice (XML, or a PDF with an attached one) out of the bytes of a new file (ADR-0029); undefined when there
+   * is none. The server passes it: this package has no parser. An error from it never stops a capture.
+   */
+  readonly readStructured?: ((bytes: Uint8Array, mimeType: string) => Promise<StructuredInvoice | undefined>) | undefined;
+  /**
+   * The VAT id of the organization, to compare with the buyer of a read e-invoice (`buyer_not_organization`); null or absent:
+   * nothing is compared.
+   */
+  readonly ownVatId?: ((context: HandlerContext) => Promise<string | null>) | undefined;
+  /** The job that reads a document with a model (ADR-0030); absent: nothing is ever extracted by a model. */
+  readonly extraction?: ExtractionPort | undefined;
+}
+
+/** Types a model can read: pages as images. An XML file without a structured invoice is not one. */
+export const MODEL_READABLE = /^(application\/pdf|image\/(jpeg|png))$/;
+
+export function personOf(context: HandlerContext): string | undefined {
+  return context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
+}
+
+export function repository(context: HandlerContext): ReceiptRepository {
+  return context.tx.get(RECEIPT_STORE);
+}
+
+export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): Promise<DetailOutput> {
+  const organization = await organizationOf(context);
+  // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
+  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : checkReceipt(detail, { baseCurrency: organization.baseCurrency });
+  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks });
+}
+
+/** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
+export async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false) {
+  const provider = extraction?.provider();
+  return {
+    ...(await toDetailOutput(context, detail)),
+    extractionState: {
+      providerOn: provider !== undefined,
+      provider: provider?.provider ?? null,
+      model: provider?.model ?? null,
+      jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
+    },
+  };
+}
+
+export function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOutput> {
+  return receiptOutput.parse(record);
+}
+
+export const today = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
+
+/** Receipts that may still be edited, reviewed or rejected: not booked, no booking draft. */
+export function assertEditable(receipt: ReceiptDetail): void {
+  if (receipt.status === 'imported') {
+    throw new ReceiptError('frozen', 'The receipt was imported as booked from another system and cannot be changed.');
+  }
+  if (receipt.status === 'booked' || receipt.journalEntryId !== null) {
+    throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
+  }
+  if (receipt.status === 'rejected' || receipt.status === 'duplicate') {
+    throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; reopen it first.`);
+  }
+}
+
+export async function requireReceipt(context: HandlerContext, receiptId: string): Promise<ReceiptDetail> {
+  const receipt = await repository(context).get(receiptId);
+  if (receipt === undefined) throw new ReceiptError('not_found', `No receipt ${receiptId}.`);
+  return receipt;
+}
+
+/** The last day the country module says the record must be kept, for a record that relates to this date. */
+export function retainUntil(countries: CountryRegistry, country: string, date: string): string {
+  return countries.get(country).retention.retainUntil('receipt', date);
+}
+
+/** Retention date for `date`, falling back to `fallbackDate` when `date` lies outside the country module's knowledge range. */
+export function retainUntilSafe(countries: CountryRegistry, country: string, date: string, fallbackDate: string): string {
+  try {
+    return retainUntil(countries, country, date);
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    return retainUntil(countries, country, fallbackDate);
+  }
+}
+
+/** Non-content receipt metadata for audit outputs on capture/extract (ADR-0030). */
+export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateOutput>) {
+  return {
+    id: receipt.id,
+    status: receipt.status,
+    kind: receipt.kind,
+    origin: receipt.origin,
+    currency: receipt.currency,
+    fileIds: receipt.files.map((file) => file.id),
+    lineCount: receipt.lines.length,
+    extraction:
+      receipt.extraction === null
+        ? null
+        : receipt.extraction.method === 'structured'
+          ? { method: receipt.extraction.method, syntax: receipt.extraction.syntax, container: receipt.extraction.container }
+          : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
+    extractionState: receipt.extractionState,
+  };
+}

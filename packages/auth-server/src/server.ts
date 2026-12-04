@@ -307,14 +307,21 @@ export async function createAuthorizationServer(options: AuthorizationServerOpti
   ]);
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-    const url = new URL(req.url ?? '/', issuerUrl.origin);
+    const secure = isSecureRequest(req);
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', issuerUrl.origin);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain', ...securityHeaders(false, secure) });
+      res.end('Bad request');
+      return true;
+    }
     let inner: string | undefined = discoveryPaths.get(url.pathname);
     if (inner === undefined && (url.pathname === mountPath || url.pathname.startsWith(`${mountPath}/`))) {
       inner = url.pathname.slice(mountPath.length) || '/';
     }
     if (inner === undefined) return false;
 
-    const secure = isSecureRequest(req);
     if (!isRequestHostAllowed(req, expectedHost, options.trustProxy === true)) {
       res.writeHead(421, { 'Content-Type': 'text/plain', ...securityHeaders(false, secure) });
       res.end('Misdirected request');

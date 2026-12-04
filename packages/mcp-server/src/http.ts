@@ -12,7 +12,7 @@
  * challenge, Protected Resource Metadata, and the 403 `insufficient_scope`
  * step-up challenge for a call to a tool the token has no scope for.
  */
-import type { CommandExecutor, CommandRegistry } from '@marie/core';
+import { HUMAN_ONLY_SCOPES, type CommandExecutor, type CommandRegistry } from '@marie/core';
 import {
   OAuthError,
   OAuthErrorCode,
@@ -175,7 +175,15 @@ export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpo
     }
     for (const name of calledTools(parsed)) {
       const command = options.registry.get(name);
-      if (command !== undefined && !marie.actor.scopes.has(command.scope)) {
+      if (command === undefined) continue;
+      const disallowedByChannelOrActor =
+        (command.channels !== undefined && !command.channels.includes('mcp')) ||
+        (command.actors !== undefined && !command.actors.includes(marie.actor.type)) ||
+        (marie.actor.type === 'agent' && HUMAN_ONLY_SCOPES.has(command.scope));
+      if (disallowedByChannelOrActor) {
+        return json(403, { error: 'forbidden', error_description: `Tool "${name}" is not available to this caller.` });
+      }
+      if (!marie.actor.scopes.has(command.scope)) {
         return bearerAuthChallengeResponse(
           new OAuthError(OAuthErrorCode.InsufficientScope, `Scope "${command.scope}" is required for ${name}`),
           { requiredScopes: [command.scope], resourceMetadataUrl: metadataUrl },

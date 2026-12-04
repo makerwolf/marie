@@ -135,7 +135,12 @@ describe('country module AT: chart template and form lines', () => {
   });
 
   describe('asset rules (ADR-0028)', () => {
-    const rules = austria.assets;
+    const rules = austria.assets?.rules('2026-06-01');
+
+    it('refuses dates outside Austria knowledge range (ADR-0017)', () => {
+      expect(() => austria.assets?.rules('2024-12-31')).toThrow(OutsideKnowledgeError);
+      expect(() => austria.assets?.rules('2027-01-01')).toThrow(OutsideKnowledgeError);
+    });
 
     it('has the low-value limit of § 13 EStG and the low-value category of the chart', () => {
       expect(rules?.lowValueLimit).toBe(100_000);

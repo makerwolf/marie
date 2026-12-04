@@ -58,9 +58,12 @@ describe('command catalog', () => {
     expect(first.version).toMatch(/^[0-9a-f]{16}$/u);
     const names = first.commands.map((command) => command.name);
     expect(names).toEqual([...names].sort());
+    expect(names).not.toContain('receipt.store_extraction');
     const capture = first.commands.find((command) => command.name === 'receipt.capture');
     expect(capture).toMatchObject({ scope: 'receipts:write', risk: 'draft', inverse: 'receipt.reject' });
     expect(capture?.input).toMatchObject({ type: 'object', required: expect.arrayContaining(['fileName', 'contentBase64']) });
+    const statementUpload = first.commands.find((command) => command.name === 'bank_statement.upload');
+    expect(statementUpload?.input).toMatchObject({ type: 'object', required: expect.arrayContaining(['fileName', 'contentBase64', 'bankAccountId']) });
     expect(capture?.output).toMatchObject({ type: 'object' });
     expect(JSON.stringify(first)).not.toContain('$schema');
   });
@@ -89,17 +92,23 @@ describe('configuration from the environment', () => {
       publicOrigin: undefined,
       webDirectory: undefined,
       fileDirectory: '/repo/.data/files',
+      mailAllowPrivateAddresses: false,
     });
   });
 
   it('reads the settings and refuses unusable ones', () => {
-    expect(readServeConfig({ ...env, MARIE_PUBLIC_ORIGIN: 'https://marie.example', MARIE_PORT: '8080', MARIE_BIND: '0.0.0.0', MARIE_TRUSTED_PROXIES: '1', MARIE_WEB_DIR: '/srv/web' }, '/repo')).toMatchObject({
+    expect(readServeConfig({ ...env, MARIE_PUBLIC_ORIGIN: 'https://marie.example', MARIE_PORT: '8080', MARIE_BIND: '0.0.0.0', MARIE_TRUSTED_PROXIES: '1', MARIE_WEB_DIR: '/srv/web', MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: '1' }, '/repo')).toMatchObject({
       publicOrigin: 'https://marie.example',
       port: 8080,
       host: '0.0.0.0',
       trustedProxies: 1,
       webDirectory: '/srv/web',
+      mailAllowPrivateAddresses: true,
     });
+    expect(readServeConfig({ ...env, MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: '0' }, '/repo').mailAllowPrivateAddresses).toBe(false);
+    expect(readServeConfig({ ...env, MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: 'off' }, '/repo').mailAllowPrivateAddresses).toBe(false);
+    expect(readServeConfig({ ...env, MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: 'true' }, '/repo').mailAllowPrivateAddresses).toBe(true);
+    expect(() => readServeConfig({ ...env, MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: 'yes' }, '/repo')).toThrow(ConfigError);
     expect(() => readServeConfig({}, '/repo')).toThrow(ConfigError);
     expect(() => readServeConfig({ ...env, MARIE_PUBLIC_ORIGIN: 'https://marie.example/app' }, '/repo')).toThrow(/public/i);
     expect(() => readServeConfig({ ...env, MARIE_PORT: '3930' }, '/repo')).toThrow(/reserved/);

@@ -257,4 +257,26 @@ describe.skipIf(!databaseTestsEnabled)('depreciation of the asset register on Po
     expect(await refused(orgs.nocategory, 'asset.post_depreciation', { year: 2026 })).toMatchObject({ code: 'depreciation_account_missing' });
     expect(await countEntries(orgs.nocategory)).toBe(0);
   });
+
+  it('serializes concurrent asset.post_depreciation runs without double-posting', async () => {
+    const conc = await createOrganization(t.db, { name: 'dep-concurrent', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'dep-conc@example.test', ownerName: 'Conc' });
+    const concOrg: Org = { id: conc.organizationId, user: conc.ownerUserId };
+    await executor.execute(
+      'chart.install_template',
+      { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') },
+      { ...ctx(concOrg), now: new Date('2026-03-15T09:00:00Z') },
+    );
+    await run(concOrg, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    const asset = await activeAsset(concOrg, { designation: 'Kamera Conc', net: 1_200_00, inServiceDate: '2026-02-01', life: 4 });
+    const [a, b] = await Promise.all([
+      run(concOrg, 'asset.post_depreciation', { year: 2026 }),
+      run(concOrg, 'asset.post_depreciation', { year: 2026 }),
+    ]);
+    expect((a['posted'] as number) + (b['posted'] as number)).toBe(1);
+    const postedDeps = await rows(
+      `SELECT id FROM journal_entry WHERE organization_id = $1 AND source_type = 'fixed_asset' AND source_id = $2 AND reverses_entry_id IS NULL`,
+      [concOrg.id, asset.assetId],
+    );
+    expect(postedDeps).toHaveLength(1);
+  });
 });

@@ -28,6 +28,8 @@ export interface ServeConfig {
   readonly agentGrantSeconds: number;
   /** Mails are written here as `.eml` files and not sent (tests, e2e). */
   readonly mailCaptureDirectory: string | undefined;
+  /** Whether SMTP may connect to loopback/private/CGNAT addresses (e.g. a local or Tailscale relay). Off by default. */
+  readonly mailAllowPrivateAddresses: boolean;
   /** The folder the exports of another system are put in for the import (ADR-0024); without it the import in the web app is off. */
   readonly importDirectory: string | undefined;
   /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
@@ -49,6 +51,15 @@ function number(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
   const value = Number(raw);
   if (!Number.isFinite(value) || value < min || value > max) throw new ConfigError(`${name}=${raw} is not usable (a number from ${min} to ${max}).`);
   return value;
+}
+
+function flag(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === '1' || normalized === 'true') return true;
+  if (normalized === '0' || normalized === 'false' || normalized === 'off') return false;
+  throw new ConfigError(`${name}=${raw} is not usable (use 1 or leave unset).`);
 }
 
 export function readExtractionSetting(env: NodeJS.ProcessEnv): ExtractionSetting {
@@ -92,6 +103,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     agentRegistrationToken: env['MARIE_AGENT_DCR_TOKEN'] === '' ? undefined : env['MARIE_AGENT_DCR_TOKEN'],
     agentGrantSeconds: Math.floor(number(env, 'MARIE_AGENT_GRANT_DAYS', 90, 1, 365) * 86_400),
     mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
+    mailAllowPrivateAddresses: flag(env, 'MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES', false),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     extraction: readExtractionSetting(env),

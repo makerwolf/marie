@@ -33,6 +33,7 @@ const JPEG = [0xff, 0xd8, 0xff];
 const XML_HEAD_BYTES = 4096;
 /** Root elements (checked by both QName and local name) that make an XML file active content or markup for a browser: refused. */
 const FORBIDDEN_XML_ROOTS = new Set(['html', 'svg', 'script', 'stylesheet', 'transform', 'xhtml', 'schema']);
+const FORBIDDEN_XML_NAMESPACES = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml']);
 
 function sniffXml(bytes: Uint8Array): boolean {
   // Strict UTF-8 only: a file in another encoding, or with stray bytes, is not accepted as XML.
@@ -74,6 +75,11 @@ function sniffXml(bytes: Uint8Array): boolean {
   const colon = qname.indexOf(':');
   const local = colon >= 0 ? qname.slice(colon + 1) : qname;
   if (FORBIDDEN_XML_ROOTS.has(qname) || FORBIDDEN_XML_ROOTS.has(local)) return false;
+  const startTag = /^<[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*[/>]?/.exec(rest)?.[0] ?? rest;
+  for (const ns of startTag.matchAll(/\bxmlns(?::[\w.-]+)?\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const uri = (ns[1] ?? ns[2] ?? '').trim().toLowerCase();
+    if (FORBIDDEN_XML_NAMESPACES.has(uri)) return false;
+  }
   // An entity declaration anywhere in the head, even without a DOCTYPE the parser would reject, is a red flag.
   if (/<!ENTITY/i.test(text)) return false;
   return true;

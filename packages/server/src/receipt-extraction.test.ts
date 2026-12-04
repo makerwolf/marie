@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ExtractionJob, classifyFailure, startExtraction } from './extraction-job.js';
-import { refused, run, setup } from './invoicing-setup.js';
+import { ORG, refused, run, setup } from './invoicing-setup.js';
 import { readExtractionSetting } from './web/config.js';
 
 const SYNTHETIC = join(import.meta.dirname, '..', '..', 'bench', 'fixtures', 'synthetic');
@@ -154,6 +154,10 @@ describe('receipt.capture with a local model', () => {
     config.tags = VISION_MODEL.tags; // the operator installed the model; no restart
     const asked = await run(env, 'receipt.extract', { id });
     expect(asked).toMatchObject({ status: 'inbox', extractionState: { jobRunning: true } });
+    const extractEvent = env.audit.events(ORG).find((e) => e.command === 'receipt.extract');
+    expect(extractEvent?.output).toMatchObject({ id, status: 'inbox', extractionState: { jobRunning: true } });
+    expect(extractEvent?.output).not.toHaveProperty('supplierName');
+    expect(extractEvent?.output).not.toHaveProperty('paymentHints');
     await job.idle();
     expect(await run(env, 'receipt.get', { id })).toMatchObject({ status: 'needs_review', supplierName: 'Zwirbel & Nimmer Bürobedarf GmbH', extraction: { method: 'model', outcome: 'applied' } });
     // only the newest run counts
@@ -242,7 +246,7 @@ describe('receipt.capture with a local model', () => {
     const captured = await capture(env, pdf('de-invoice-1'));
     const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
     const input = { receiptId: receipt['id'], fileId: receipt['files'][0].id, provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'v', durationMs: 1, result: { status: 'failed', failure: 'timeout' } };
-    expect(await refused(env, 'receipt.store_extraction', input)).toMatchObject({ code: 'job_only' });
+    expect(await refused(env, 'receipt.store_extraction', input)).toMatchObject({ reason: 'forbidden' });
   });
 });
 
@@ -295,5 +299,46 @@ describe('the settings of the provider', () => {
     expect(classifyFailure(named('OllamaError', 'Ollama /api/chat answered 500'))).toBe('provider_error');
     expect(classifyFailure(named('ZodError', 'x'))).toBe('invalid_output');
     expect(classifyFailure(new Error('canvas broke'))).toBe('extraction_error');
+  });
+
+  it('stop() rejects new reservations, clears queued items, and awaits an in-flight extraction', async () => {
+    let finishExtract!: () => void;
+    const extractDone = new Promise<void>((resolve) => {
+      finishExtract = resolve;
+    });
+    let started = false;
+    const job = new ExtractionJob({
+      provider: 'ollama',
+      model: 'test:1b',
+      extractor: {
+        version: '1',
+        extract: async () => {
+          started = true;
+          await extractDone;
+          return { fields: {} } as never;
+        },
+      },
+    });
+    const env = setup();
+    job.attach({ executor: env.executor, files: env.files });
+    const blob = await env.files.put(ORG, samplePdf('drain'));
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
+    while (!started) await new Promise((r) => setTimeout(r, 5));
+
+    let stopped = false;
+    const stopPromise = job.stop(5000).then(() => {
+      stopped = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stopped).toBe(false);
+    expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000003')).toBe(false);
+    expect(job.isBusy(ORG, '00000000-0000-7000-8000-000000000002')).toBe(false);
+
+    finishExtract();
+    await stopPromise;
+    expect(stopped).toBe(true);
   });
 });

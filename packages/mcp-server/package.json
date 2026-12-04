@@ -9,10 +9,6 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"
-    },
-    "./demo/notes": {
-      "types": "./dist/demo/notes.d.ts",
-      "default": "./dist/demo/notes.js"
     }
   },
   "files": [
@@ -27,8 +23,5 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "vitest": "^5.1.1"
-  },
-  "scripts": {
-    "demo": "node dist/demo/server.js"
   }
 }

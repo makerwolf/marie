@@ -241,7 +241,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         .object({
           period: periodInput.optional(),
           filingId: z.uuid().optional().describe('A stored filing: the file is built from its figures. Not together with period.'),
-          taxNumber: z.string().regex(/^\d{9}$/, 'Nine digits'),
+          taxNumber: z.string().trim().min(1).max(64),
         })
         .refine((value) => (value.period === undefined) !== (value.filingId === undefined), {
           message: 'Give either period or filingId.',
@@ -274,7 +274,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
             formKey: source.formKey,
             formVersion: source.formVersion,
             period,
-            lines: source.lines.filter((line) => line.origin === 'derived' || line.amount !== 0 || line.lineKey === '000').map(({ lineKey, amount }) => ({ lineKey, amount })),
+            lines: source.lines.filter((line) => line.origin === 'derived' || line.amount !== 0).map(({ lineKey, amount }) => ({ lineKey, amount })),
             parameters: { taxNumber: input.taxNumber },
             createdAt: context.now,
           });

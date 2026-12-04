@@ -103,6 +103,10 @@ export function checkU30(ret: U30Return, options: CheckOptions = {}): UvaProblem
   if ((ret.customerInfo ?? '').length > 50) add('xsd:KUNDENINFO', 'KUNDENINFO must not be longer than 50 characters.', ['KUNDENINFO']);
 
   const { from, to } = periodRange(ret.period);
+  // Read at source on 2026-12-03: BMF_Pruefungen_UVA_ab_07_2026.pdf
+  // (https://www.bmf.gv.at/dam/jcr:4180aed7-d33e-4949-b0ca-5999aaa185c6/BMF_Pruefungen_UVA_ab_07_2026.pdf,
+  // version 2026-07-08, marked by BMF as preliminary pending enactment): "erst für Zeiträume ab 07/2026 bzw.
+  // 07-09/2026 zulässig". Treating an explicit 0 before 07/2026 as absent is an assumption; not reviewed by a tax advisor.
   if (from < '2026-07' && (has('124') || has('125'))) {
     add('KZ124/125 erst ab 07/2026', 'Die Kennzahlen 124 und 125 sind erst für Zeiträume ab 07/2026 bzw. 07-09/2026 zulässig.', ['124', '125']);
   }

@@ -52,6 +52,8 @@ describe('type sniffing', () => {
       ['HTML without doctype', textBytes('<html><body>hi</body></html>')],
       ['HTML with namespace prefix', textBytes('<h:html xmlns:h="http://www.w3.org/1999/xhtml"><h:script>alert(1)</h:script></h:html>')],
       ['XHTML with namespace prefix', textBytes('<x:xhtml xmlns:x="http://www.w3.org/1999/xhtml"/>')],
+      ['SVG namespace on arbitrary root', textBytes('<doc xmlns="http://www.w3.org/2000/svg"/>')],
+      ['XHTML namespace on arbitrary root', textBytes('<doc xmlns="http://www.w3.org/1999/xhtml"/>')],
       ['SVG (XML, but active content)', textBytes('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')],
       ['SVG with namespace prefix', textBytes('<?xml version="1.0"?><svg:svg xmlns:svg="http://www.w3.org/2000/svg" onload="alert(1)"/>')],
       ['SVG with uppercase namespace prefix', textBytes('<SVG:SVG xmlns:SVG="http://www.w3.org/2000/svg"/>')],

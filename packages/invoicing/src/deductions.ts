@@ -13,30 +13,31 @@ import { apportion } from '@marie/core';
 import type { DeductionAllocationLine, DocumentLineRecord, DocumentPayment } from './repository.js';
 
 export interface RateAmount {
+  readonly taxCodeKey: string;
   readonly rateBp: number;
   readonly net: number;
   readonly tax: number;
 }
 
-/** What was received on an advance invoice: posted payments less posted refunds, per rate of the advance invoice's lines (ascending). */
-export function receivedByRate(lines: readonly Pick<DocumentLineRecord, 'position' | 'rateBp'>[], payments: readonly Pick<DocumentPayment, 'state' | 'allocation'>[]): RateAmount[] {
-  const rateOf = new Map(lines.map((line) => [line.position, line.rateBp]));
-  const byRate = new Map<number, { net: number; tax: number }>();
+/** What was received on an advance invoice: posted payments less posted refunds, per tax code and rate of the advance invoice's lines. */
+export function receivedByRate(lines: readonly Pick<DocumentLineRecord, 'position' | 'taxCodeKey' | 'rateBp'>[], payments: readonly Pick<DocumentPayment, 'state' | 'allocation'>[]): RateAmount[] {
+  const rateOf = new Map(lines.map((line) => [line.position, { taxCodeKey: line.taxCodeKey, rateBp: line.rateBp }]));
+  const byRate = new Map<string, { taxCodeKey: string; rateBp: number; net: number; tax: number }>();
   for (const payment of payments) {
     if (payment.state !== 'posted') continue;
     for (const part of payment.allocation) {
-      const rateBp = rateOf.get(part.position);
-      if (rateBp === undefined) continue;
-      const entry = byRate.get(rateBp) ?? { net: 0, tax: 0 };
+      const info = rateOf.get(part.position);
+      if (info === undefined) continue;
+      const key = `${info.taxCodeKey}|${info.rateBp}`;
+      const entry = byRate.get(key) ?? { taxCodeKey: info.taxCodeKey, rateBp: info.rateBp, net: 0, tax: 0 };
       entry.net += part.net;
       entry.tax += part.tax;
-      byRate.set(rateBp, entry);
+      byRate.set(key, entry);
     }
   }
-  return [...byRate.entries()]
-    .filter(([, amount]) => amount.net !== 0 || amount.tax !== 0)
-    .sort(([a], [b]) => a - b)
-    .map(([rateBp, amount]) => ({ rateBp, net: amount.net, tax: amount.tax }));
+  return [...byRate.values()]
+    .filter((amount) => amount.net !== 0 || amount.tax !== 0)
+    .sort((a, b) => a.rateBp - b.rateBp || (a.taxCodeKey < b.taxCodeKey ? -1 : a.taxCodeKey > b.taxCodeKey ? 1 : 0));
 }
 
 export interface DeductionRowInput extends RateAmount {
@@ -52,47 +53,54 @@ export type DeductionProblemCode = 'deduction_rate_not_in_lines' | 'deduction_ex
 export interface DeductionProblem {
   readonly code: DeductionProblemCode;
   readonly advanceDocumentId: string;
+  readonly taxCodeKey: string;
   readonly rateBp: number;
   readonly message: string;
-  /** For `deduction_exceeds_lines`: what was received and what the lines at that rate still hold (minor units). */
+  /** For `deduction_exceeds_lines`: what was received and what the lines at that tax code and rate still hold (minor units). */
   readonly amounts?: { readonly net: number; readonly tax: number; readonly netLeft: number; readonly taxLeft: number };
 }
 
-type FinalLine = Pick<DocumentLineRecord, 'position' | 'rateBp' | 'net' | 'tax'>;
+type FinalLine = Pick<DocumentLineRecord, 'position' | 'taxCodeKey' | 'rateBp' | 'net' | 'tax'>;
 
 /**
- * Spreads each row over the lines of its rate, in the order of the rows: the net in proportion to what is left of the lines' net, the tax in proportion to what is
- * left of their tax. Rows that cannot be taken (no line of the rate; more than the lines hold at that rate, net or tax) are left out of `rows` and reported.
+ * Spreads each row over the lines of its tax code and rate, in the order of the rows: the net in proportion to what is left of the lines' net, the tax in proportion to what is
+ * left of their tax. Rows that cannot be taken (no line of that tax code and rate; negative received amounts; or more than the lines hold at that tax code and rate, net or tax) are left out of `rows` and reported.
  */
 export function spreadDeductions(lines: readonly FinalLine[], inputs: readonly DeductionRowInput[]): { readonly rows: readonly DeductionRow[]; readonly problems: readonly DeductionProblem[] } {
   const left = new Map(lines.map((line) => [line.position, { net: line.net, tax: line.tax }]));
   const rows: DeductionRow[] = [];
   const problems: DeductionProblem[] = [];
   for (const input of inputs) {
-    const atRate = lines.filter((line) => line.rateBp === input.rateBp);
+    const atRate = lines.filter((line) => line.taxCodeKey === input.taxCodeKey && line.rateBp === input.rateBp);
     if (atRate.length === 0) {
       problems.push({
         code: 'deduction_rate_not_in_lines',
         advanceDocumentId: input.advanceDocumentId,
+        taxCodeKey: input.taxCodeKey,
         rateBp: input.rateBp,
-        message: `What was received on an advance invoice was taxed at ${rateText(input.rateBp)}, and no line of the final invoice has that rate. A change of the rate between the advance and the supply is not handled.`,
+        message: `What was received on an advance invoice was taxed at ${rateText(input.rateBp)} (${input.taxCodeKey}), and no line of the final invoice has that tax code and rate. A change of the tax code or rate between the advance and the supply is not handled.`,
       });
       continue;
     }
     const netLeft = atRate.map((line) => (left.get(line.position) as { net: number }).net);
     const taxLeft = atRate.map((line) => (left.get(line.position) as { tax: number }).tax);
-    if (input.net > netLeft.reduce((a, b) => a + b, 0) || input.tax > taxLeft.reduce((a, b) => a + b, 0)) {
+    const totalNetLeft = netLeft.reduce((a, b) => a + b, 0);
+    const totalTaxLeft = taxLeft.reduce((a, b) => a + b, 0);
+    if (input.net < 0 || input.tax < 0 || input.net > totalNetLeft || input.tax > totalTaxLeft) {
       problems.push({
         code: 'deduction_exceeds_lines',
         advanceDocumentId: input.advanceDocumentId,
+        taxCodeKey: input.taxCodeKey,
         rateBp: input.rateBp,
-        amounts: { net: input.net, tax: input.tax, netLeft: netLeft.reduce((a, b) => a + b, 0), taxLeft: taxLeft.reduce((a, b) => a + b, 0) },
-        message: `What was received at ${rateText(input.rateBp)} (net ${input.net}, tax ${input.tax}) is more than the lines of the final invoice at that rate still hold (net ${netLeft.reduce((a, b) => a + b, 0)}, tax ${taxLeft.reduce((a, b) => a + b, 0)}).`,
+        amounts: { net: input.net, tax: input.tax, netLeft: totalNetLeft, taxLeft: totalTaxLeft },
+        message: `What was received at ${rateText(input.rateBp)} (${input.taxCodeKey}, net ${input.net}, tax ${input.tax}) cannot be deducted from the lines of the final invoice at that tax code and rate (net ${totalNetLeft}, tax ${totalTaxLeft}).`,
       });
       continue;
     }
-    const netParts = apportion(input.net, netLeft);
-    const taxParts = apportion(input.tax, taxLeft);
+    const netWeights = netLeft.map((value) => Math.max(0, value));
+    const taxWeights = taxLeft.map((value) => Math.max(0, value));
+    const netParts = apportion(input.net, netWeights);
+    const taxParts = apportion(input.tax, taxWeights);
     const allocation: DeductionAllocationLine[] = [];
     atRate.forEach((line, index) => {
       const net = netParts[index] as number;

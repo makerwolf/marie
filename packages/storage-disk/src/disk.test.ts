@@ -110,7 +110,24 @@ describe('local disk file store', () => {
     await symlink(join(dir, 'target'), join(directory, sha));
     await expect(store.put(ORG, bytes)).rejects.toMatchObject({ code: 'blob_conflict' });
     await expect(store.read(ORG, storageKeyFor(sha))).rejects.toMatchObject({ code: 'blob_corrupt' });
+    await expect(store.openRead(ORG, storageKeyFor(sha))).rejects.toMatchObject({ code: 'blob_corrupt' });
     expect(await readFile(join(dir, 'target'), 'utf8')).toBe('other content');
+  });
+
+  it('streams large blobs in verified chunks via openRead and rejects corruption', async () => {
+    const base = samplePdf('stream');
+    const bytes = new Uint8Array(150 * 1024);
+    bytes.set(base);
+    bytes.fill(0x20, base.length);
+    const blob = await store.put(ORG, bytes);
+    const opened = await store.openRead(ORG, blob.storageKey, 64);
+    expect(opened.sha256).toBe(blob.sha256);
+    expect(opened.size).toBe(bytes.length);
+    expect(opened.head).toEqual(bytes.subarray(0, 64));
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of opened.openStream()) chunks.push(chunk);
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+    expect(new Uint8Array(Buffer.concat(chunks))).toEqual(bytes);
   });
 
   it('refuses a root that is relative, a link, or open to group and others', async () => {

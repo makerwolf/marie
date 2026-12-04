@@ -34,7 +34,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@marie/demo": "workspace:*",
     "@marie/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/nodemailer": "^8.0.2",

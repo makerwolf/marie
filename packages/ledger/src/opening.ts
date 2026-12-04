@@ -339,6 +339,7 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       inverse: 'opening.set_balance',
       handler: async (input, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const organization = await organizationOf(context);
         let target: Target;
         let date: string;
@@ -422,6 +423,7 @@ export function registerOpeningCommands(registry: CommandRegistry, countries: Co
       inverse: 'opening.set_vat_carry_over',
       handler: async (input, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const periods = context.tx.get(VAT_CARRY_OVER_STORE);
         const organization = await organizationOf(context);
         const carryOver = await carryOverDateOf(context);

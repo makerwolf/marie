@@ -1,5 +1,5 @@
 /**
- * DEMO ONLY. Toy commands over made-up data, to try the MCP server by hand.
+ * Toy note commands over in-memory data used as an MCP test fixture.
  * Nothing here is bookkeeping.
  */
 import { CommandExecutor, CommandRegistry, InMemoryAuditLog, InMemoryPendingActionStore, DomainError, defineCommand } from '@marie/core';

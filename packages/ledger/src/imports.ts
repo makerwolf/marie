@@ -360,6 +360,7 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
       risk: 'irreversible',
       handler: async ({ year, imported }, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
+        await ledger.lockLedger();
         const already = (await ledger.listFiscalYears()).some((entry) => entry.year === year && entry.status === 'closed');
         if (!imported && !already && countries !== undefined) {
           const open = await unpostedDepreciation(context, countries, year, `${year}-12-31`);

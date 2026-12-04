@@ -230,4 +230,24 @@ describe.skipIf(!databaseTestsEnabled)('opening balances on PostgreSQL', () => {
     await run(org, 'bank_account.update', { id: account['id'], active: false });
     expect((await refused(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 1 }))['code']).toBe('bank_account_inactive');
   });
+
+  it('serializes concurrent opening.set_balance calls via lockLedger without duplicate opening entries', async () => {
+    const org = await newOrg('concurrent-opening');
+    const account = await bank(org, 'Girokonto', '2026-01-01');
+    const outcomes = await Promise.all([
+      run(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 100_00 }),
+      run(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 200_00 }),
+    ]);
+    expect(outcomes.every((o) => o['changed'] === true)).toBe(true);
+    const overview = await run(org, 'opening.overview', {});
+    const listed = overview['bankAccounts'].find((b: Record<string, unknown>) => b['bankAccountId'] === account['id']);
+    expect(listed['openingAmount']).toBe(listed['ledgerBalance']);
+    const postedInForce = await rows(
+      `SELECT e.id FROM journal_entry e
+        WHERE e.organization_id = $1 AND e.source_type = 'opening' AND e.source_id = $2 AND e.status = 'posted' AND e.reverses_entry_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')`,
+      [org.id, account['id']],
+    );
+    expect(postedInForce).toHaveLength(1);
+  });
 });

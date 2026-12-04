@@ -55,8 +55,9 @@ describe('the review form', () => {
 
   it('the derive input carries the texts as typed, the code per line, and the override only when something is in it', () => {
     const form = formFromReceipt(RECEIPT, format);
-    const input = toDeriveInput(form, '2026-03-10');
+    const input = toDeriveInput(form, '2026-03-10', 'EUR');
     expect(input.on).toBe('2026-03-10');
+    expect(input.currency).toBe('EUR');
     expect(input.lines[0]).toEqual({ amount: '12,00', mode: 'gross', rate: '', rateTyped: false, tax: '2,00', taxTyped: true, taxCodeKey: 'AT:vat.standard' });
     expect(input.override).toBeUndefined();
     expect(toDeriveInput({ ...form, override: { open: true, net: '', tax: '', gross: '17,60' } }, '2026-03-10').override).toEqual({ net: '', tax: '', gross: '17,60' });

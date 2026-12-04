@@ -136,6 +136,7 @@ describe('ollama-vision extractor', () => {
     const extractor = createExtractor('ollama-vision', dataset, { ollama: { model: 'vision-test:8b' } });
     expect(extractor).toMatchObject({ id: 'ollama-vision:vision-test:8b', version: EXTRACTOR_VERSION, location: 'local' });
     expect(() => createExtractor('ollama-vision', dataset)).toThrow(/--model/);
+    expect(() => createExtractor('ollama-vision', dataset, { ollama: { model: 'vision-test:8b', network: 'any' as never } })).toThrow(/loopback/);
   });
 });
 

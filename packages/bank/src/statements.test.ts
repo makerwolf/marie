@@ -678,4 +678,9 @@ describe('the seam and the old system format (in memory)', () => {
     expect(out['counts']).toMatchObject({ added: 3, beforeStartDate: 2 });
     expect((await listAll(early.id)).map((t) => t['state'])).toEqual(['before_start', 'before_start', 'open']);
   });
+
+  it('rejects bank_statement.upload at schema validation when contentBase64 is omitted', async () => {
+    const missing = await env.executor.execute('bank_statement.upload', { fileName: 'statement.xml', bankAccountId: account.id }, context(user));
+    expect(missing).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+  });
 });

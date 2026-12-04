@@ -2,9 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEMO_ORG, DEMO_USER } from '@marie/mcp-server/demo/notes';
-import { DEMO_CLIENT, startDemoApp, type DemoApp, type DemoAppOptions } from './app.js';
-import { Browser, authorize, formBody, pkcePair, tokenRequest, type AuthorizeOptions } from './browser.js';
+import { DEMO_CLIENT, DEMO_ORG, DEMO_USER, startDemoApp, type DemoApp, type DemoAppOptions } from './test-oauth-app.js';
+import { Browser, authorize, formBody, pkcePair, tokenRequest, type AuthorizeOptions } from './test-browser.js';
 
 // Created at runtime, never written down anywhere.
 const PASSWORD = randomBytes(12).toString('hex');

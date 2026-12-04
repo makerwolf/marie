@@ -165,6 +165,9 @@ describe('checkU30', () => {
     expect(rules(base, '2026-08')).toContain('ZRBIS > lfd. Monat');
     expect(rules({ ...base, period: { kind: 'month', year: 2020, month: 9 } }, '2026-11')).toContain('>= lfd. Jahr minus 5 und <= lfd. Jahr');
   });
+  // Source: BMF_Pruefungen_UVA_ab_07_2026.pdf
+  // (https://www.bmf.gv.at/dam/jcr:4180aed7-d33e-4949-b0ca-5999aaa185c6/BMF_Pruefungen_UVA_ab_07_2026.pdf,
+  // version 2026-07-08, preliminary pending enactment; read 2026-12-03; treating explicit 0 before 07/2026 as absent is an assumption).
   it('only complains about KZ124/125 before 07/2026 when KZ 124 or KZ 125 is non-zero', () => {
     const june = { ...base, period: month(6) };
     expect(rules(june)).toEqual([]);

@@ -36,13 +36,13 @@ const VALIDATION = (issues: unknown[] = [], canIssue = true) => ({ issues, canIs
 
 const PLAN = (overrides: Record<string, unknown> = {}) => ({
   advances: [{ id: 'adv-1', number: '2026-0001', issueDate: '2026-10-01', status: 'paid', grossTotal: 12_000, receivedNet: 10_000, receivedTax: 2000, receivedGross: 12_000, hasDraftPayment: false }],
-  deductions: [{ advanceInvoiceId: 'adv-1', rateBp: 2000, net: 10_000, tax: 2000, gross: 12_000 }],
+  deductions: [{ advanceInvoiceId: 'adv-1', taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000, gross: 12_000 }],
   deductedAmount: 12_000, amountDue: 7440, problems: [], ...overrides,
 });
 
 const CANDIDATE = (overrides: Record<string, unknown> = {}) => ({
   id: 'adv-1', number: '2026-0001', origin: 'marie', issueDate: '2026-10-01', status: 'paid', currency: 'EUR', grossTotal: 12_000, receivedNet: 10_000, receivedTax: 2000, receivedGross: 12_000,
-  receivedByRate: [{ rateBp: 2000, net: 10_000, tax: 2000 }], hasDraftPayment: false, namedByThisFinal: true, ...overrides,
+  receivedByRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }], hasDraftPayment: false, namedByThisFinal: true, ...overrides,
 });
 
 const editorRoutes = (draft: Record<string, unknown>, extra: Record<string, Handler> = {}, plan: unknown = null) =>

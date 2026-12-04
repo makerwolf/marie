@@ -17,7 +17,7 @@ type Asset = CommandOutput<'asset.get'>;
 
 /** Refreshes everything a disposal or its undoing changes. */
 export async function invalidateAfterDisposal(client: ReturnType<typeof useQueryClient>): Promise<void> {
-  for (const name of ['asset.get', 'asset.list', 'overview.get', 'journal.list']) await client.invalidateQueries({ queryKey: ['command', name] });
+  for (const name of ['asset.get', 'asset.list', 'asset.dispose_preview', 'overview.get', 'journal.list']) await client.invalidateQueries({ queryKey: ['command', name] });
 }
 
 /**
@@ -41,12 +41,13 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
   const dateBeforeService = isoDate !== undefined && isoDate < asset.inServiceDate;
   const proceeds = proceedsText.trim() === '' ? undefined : parseMoneyText(proceedsText);
   const proceedsBad = kind === 'sold' && proceeds !== undefined && !proceeds.ok;
+  const previewValid = isoDate !== undefined && !dateBeforeService;
   const previewQuery = useCommandQuery(
     'asset.dispose_preview',
     { id: asset.id, date: isoDate ?? asset.inServiceDate, kind },
-    { enabled: isoDate !== undefined && !dateBeforeService },
+    { enabled: previewValid },
   );
-  const preview = isoDate !== undefined && !dateBeforeService ? (previewQuery.data ?? null) : null;
+  const preview = previewValid ? (previewQuery.data ?? null) : null;
   const year = preview !== null ? String(preview.year) : (isoDate?.slice(0, 4) ?? '');
   const result = dispose.data;
 
@@ -57,7 +58,8 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
     dispose.mutate({ id: asset.id, date: isoDate, kind, ...(minor !== undefined && { proceeds: minor }) });
   };
 
-  const code = dispose.error instanceof ApiError ? dispose.error.code : undefined;
+  const activeError = dispose.isError ? dispose.error : (previewValid && previewQuery.isError ? previewQuery.error : null);
+  const code = activeError instanceof ApiError ? activeError.code : undefined;
 
   return (
     <Dialog
@@ -154,9 +156,9 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
                 <p className="hint">{t('asset.dispose.preview.assumption')}</p>
               </section>
             )}
-            {dispose.isError && (
+            {activeError !== null && (
               <div className="stack-sm">
-                <ErrorNotice error={dispose.error} />
+                <ErrorNotice error={activeError} />
                 {(code === 'depreciation_after_disposal' || code === 'depreciation_missing') && (
                   <p className="hint" data-testid="dispose-hint">
                     {t(`asset.dispose.hint.${code}`)}{' '}

@@ -139,14 +139,18 @@ export class PgLedgerRepository implements LedgerRepository {
     return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported }));
   }
 
+  async lockLedger(): Promise<void> {
+    await sql`SELECT ledger_lock()`.execute(this.#db);
+  }
+
   async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+    // Takes the same lock as posting before reading fiscal_period, so no entry or concurrent close slips in.
+    await this.lockLedger();
     const existing = await this.#db.selectFrom('fiscal_period').select(['id', 'year', 'status', 'imported']).where('year', '=', year).forUpdate().executeTakeFirst();
     if (existing?.status === 'closed') {
       if (existing.imported === options.imported) return { year, status: 'closed', imported: existing.imported };
       throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
     }
-    // Takes the same lock as posting, so no entry slips into the year while it is being closed.
-    await sql`SELECT ledger_lock()`.execute(this.#db);
     const values = {
       status: 'closed' as const,
       imported: options.imported,
@@ -189,7 +193,8 @@ export class PgLedgerRepository implements LedgerRepository {
     for (const accountId of accountIds) {
       const account = accounts.find((candidate) => candidate.id === accountId);
       if (account === undefined) throw new LedgerError('unknown_account', `No account ${accountId}.`);
-      if (!account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
+      // Reversals must mirror the original entry account-for-account even if an account was archived since posting.
+      if (reversesEntryId === null && !account.active) throw new LedgerError('inactive_account', `Account ${account.key} is archived.`);
     }
     try {
       const entry = await this.#db

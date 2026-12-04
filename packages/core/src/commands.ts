@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { AGENT_GRANT_STORE } from './agent-grants.js';
+import { HUMAN_ONLY_SCOPES } from './agents.js';
 import type { ActorType, AuditSink, Channel } from './audit.js';
 import { DomainError } from './errors.js';
 import {
@@ -66,6 +67,10 @@ export interface CommandDefinition<I = unknown, O = unknown> {
   readonly risk: RiskClass;
   /** Name of the command that undoes this one. Required for `draft` and `book`. */
   readonly inverse?: string;
+  /** Channels permitted to run this command. Absent: all channels. */
+  readonly channels?: readonly Channel[];
+  /** Actor types permitted to run this command. Absent: all actors (subject to HUMAN_ONLY_SCOPES). */
+  readonly actors?: readonly ActorType[];
   handler(input: I, context: HandlerContext): O | Promise<O>;
   /**
    * What the audit log records as the input, for commands whose input must not
@@ -97,6 +102,11 @@ export function defineCommand<I, O>(definition: CommandDefinition<I, O>): Comman
 
 const COMMAND_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
+export interface CommandVisibilityFilter {
+  readonly channel?: Channel;
+  readonly actorType?: ActorType;
+}
+
 export class CommandRegistry {
   readonly #commands = new Map<string, CommandDefinition>();
 
@@ -122,10 +132,16 @@ export class CommandRegistry {
     return [...this.#commands.values()].sort((x, y) => (x.name < y.name ? -1 : 1));
   }
 
-  /** All commands an actor with these scopes may call. Used to build the MCP tool list. */
-  listFor(scopes: ReadonlySet<string>): readonly CommandDefinition[] {
+  /** All commands an actor with these scopes may call. Used to build the MCP tool list and web catalog. */
+  listFor(scopes: ReadonlySet<string>, filter?: CommandVisibilityFilter): readonly CommandDefinition[] {
     return [...this.#commands.values()]
-      .filter((command) => scopes.has(command.scope))
+      .filter((command) => {
+        if (!scopes.has(command.scope)) return false;
+        if (filter?.channel !== undefined && command.channels !== undefined && !command.channels.includes(filter.channel)) return false;
+        if (filter?.actorType !== undefined && command.actors !== undefined && !command.actors.includes(filter.actorType)) return false;
+        if (filter?.actorType === 'agent' && HUMAN_ONLY_SCOPES.has(command.scope)) return false;
+        return true;
+      })
       .sort((a, b) => (a.name < b.name ? -1 : 1));
   }
 
@@ -284,6 +300,15 @@ export class CommandExecutor {
     if (!context.actor.scopes.has(command.scope)) {
       return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
     }
+    if (command.channels !== undefined && !command.channels.includes(context.channel)) {
+      return { status: 'rejected', reason: 'forbidden', details: `command ${name} is not available on channel ${context.channel}` };
+    }
+    if (
+      (command.actors !== undefined && !command.actors.includes(context.actor.type)) ||
+      (context.actor.type === 'agent' && HUMAN_ONLY_SCOPES.has(command.scope))
+    ) {
+      return { status: 'rejected', reason: 'forbidden', details: `command ${name} is not available to ${context.actor.type} actors` };
+    }
     const parsed = command.input.safeParse(rawInput);
     if (!parsed.success) {
       return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
@@ -357,7 +382,10 @@ export class CommandExecutor {
       if (!context.actor.scopes.has(command.scope)) {
         return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
       }
-      if (action.requestedBy.type === 'agent' && action.requestedBy.grantId !== undefined) {
+      if (action.requestedBy.type === 'agent') {
+        if (action.requestedBy.grantId === undefined || action.requestedBy.grantId.trim() === '') {
+          return { status: 'rejected', reason: 'forbidden', details: 'agent pending action has no grantId' };
+        }
         const grants = scope.tx.tryGet?.(AGENT_GRANT_STORE);
         if (grants !== undefined) {
           const grant = await grants.get(action.requestedBy.grantId);

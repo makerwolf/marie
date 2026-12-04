@@ -84,9 +84,27 @@ function failureCodeOf(error: unknown): string {
 export class ImportFetchJob {
   readonly #options: ImportFetchJobOptions;
   readonly #memory = new Map<string, Memory>();
+  readonly #active = new Set<Promise<void>>();
+  #stopped = false;
 
   constructor(options: ImportFetchJobOptions) {
     this.#options = options;
+  }
+
+  /** Stops accepting new fetches, cancels active transfers, and waits up to `timeoutMs` for in-flight tasks to settle. */
+  async stop(timeoutMs = 10_000): Promise<void> {
+    this.#stopped = true;
+    for (const memory of this.#memory.values()) memory.controller?.abort();
+    if (this.#active.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([...this.#active]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer !== undefined) clearTimeout(timer);
   }
 
   #now(): Date {
@@ -130,7 +148,7 @@ export class ImportFetchJob {
 
   /** Takes the place of the one fetch of the organization; false when one is working. Synchronous, so two commands cannot both get it. */
   reserve(organizationId: string): boolean {
-    if (this.isRunning(organizationId)) return false;
+    if (this.#stopped || this.isRunning(organizationId)) return false;
     this.#memory.set(organizationId, { state: 'running', startedAt: this.#now().toISOString(), finishedAt: null, progress: null, failureCode: null, exportName: null, controller: new AbortController() });
     return true;
   }
@@ -161,27 +179,32 @@ export class ImportFetchJob {
     }
     log('[import] fetch started');
     const controller = memory.controller;
-    return this.#execute(organizationId, box, memory, controller.signal).then(
-      (name) => {
-        memory.exportName = name;
-        memory.state = 'finished';
-        log('[import] fetch finished');
-      },
-      (error: unknown) => {
-        if (error instanceof FetchExportError && error.code === 'import_fetch_cancelled') {
-          memory.state = 'cancelled';
-          log('[import] fetch cancelled');
-        } else {
-          memory.failureCode = failureCodeOf(error);
-          memory.state = 'failed';
-          log(`[import] fetch failed (${memory.failureCode})`);
-        }
-      },
-    ).finally(() => {
-      box.token = '';
-      memory.finishedAt = this.#now().toISOString();
-      memory.controller = undefined;
-    });
+    const tracked = this.#execute(organizationId, box, memory, controller.signal)
+      .then(
+        (name) => {
+          memory.exportName = name;
+          memory.state = 'finished';
+          log('[import] fetch finished');
+        },
+        (error: unknown) => {
+          if (error instanceof FetchExportError && error.code === 'import_fetch_cancelled') {
+            memory.state = 'cancelled';
+            log('[import] fetch cancelled');
+          } else {
+            memory.failureCode = failureCodeOf(error);
+            memory.state = 'failed';
+            log(`[import] fetch failed (${memory.failureCode})`);
+          }
+        },
+      )
+      .finally(() => {
+        box.token = '';
+        memory.finishedAt = this.#now().toISOString();
+        memory.controller = undefined;
+        this.#active.delete(tracked);
+      });
+    this.#active.add(tracked);
+    return tracked;
   }
 
   /** Takes a name for the export and makes the partial directory for it; never a name that exists. */

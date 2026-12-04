@@ -228,6 +228,9 @@ async function planMovement(
       if (booking.to.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'A transfer goes to another bank account, not to the one of the transaction.');
       const target = await requireBankAccount(context, booking.to.bankAccountId);
       assertActive(target);
+      if (target.currency !== bankAccount.currency) {
+        throw new BankError('currency_mismatch', `The transfer target account is in ${target.currency}, not ${bankAccount.currency}.`);
+      }
       counter = target.ledgerAccountId;
     } else {
       throw new BankError('transfer_invalid', 'A transfer to another transaction takes both transactions in full; it is not part of a settlement.');
@@ -245,7 +248,12 @@ async function planMovement(
 }
 
 const matchTarget = z.union([
-  z.object({ invoiceId: id, refund: z.literal(true), amount: positive.optional().describe('Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice).') }).strict(),
+  z.object({
+    invoiceId: id,
+    refund: z.literal(true),
+    amount: positive.optional().describe('Minor units, as paid back; default: what is left of the transaction (at most what can be refunded on the invoice).'),
+    rateByPaymentDate: z.boolean().optional().describe('For imported invoices only: take the tax rate on the payment date instead of the service date, when the country rules no longer know the service year.'),
+  }).strict(),
   z.object({
     invoiceId: id,
     amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.'),
@@ -342,7 +350,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
               `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
             );
           }
-          const refunded = await recordInvoiceRefund(context, countries, { id: target.invoiceId, refundDate: paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id });
+          const refunded = await recordInvoiceRefund(context, countries, { id: target.invoiceId, refundDate: paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
           return { transaction: await linkAndShow(context, transaction, refunded.entry.id, -amount), entry: refunded.entry, warnings: refunded.warnings };
         }
 
@@ -494,8 +502,14 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         }
 
         // A transfer to another transaction: both are linked to the one entry.
+        if (transaction.amount !== remaining) {
+          throw new BankError('transfer_invalid', 'Part of this transaction is already booked; a transfer takes both transactions in full.');
+        }
         const other = await openTransactionOf(context, booking.to.transactionId);
         if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
+        if (other.transaction.currency !== transaction.currency || other.bankAccount.currency !== bankAccount.currency) {
+          throw new BankError('currency_mismatch', `The two transactions are in different currencies (${transaction.currency} and ${other.transaction.currency}).`);
+        }
         if (other.remaining !== -remaining) {
           throw new BankError(
             'transfer_invalid',

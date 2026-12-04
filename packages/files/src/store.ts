@@ -29,11 +29,21 @@ export interface StoredBlob {
   readonly storageKey: string;
 }
 
+export interface OpenedBlob {
+  readonly sha256: string;
+  readonly size: number;
+  /** First bytes of the verified blob (up to requested limit), for content sniffing before streaming. */
+  readonly head: Uint8Array;
+  readonly openStream: () => AsyncIterable<Uint8Array>;
+}
+
 export interface FileStore {
   /** Stores the bytes unless they are already there. Returns the same result either way. */
   put(organizationId: string, bytes: Uint8Array): Promise<StoredBlob>;
   /** The bytes under a key. Throws `FileError` `blob_missing`, `blob_corrupt` or `invalid_storage_key`. */
   read(organizationId: string, storageKey: string): Promise<Uint8Array>;
+  /** Verifies integrity and returns head bytes + a lazy chunk stream, avoiding full-file buffering in RAM. */
+  openRead?(organizationId: string, storageKey: string, headBytes?: number): Promise<OpenedBlob>;
   exists(organizationId: string, storageKey: string): Promise<boolean>;
 }
 
@@ -84,6 +94,18 @@ export class InMemoryFileStore implements FileStore {
     if (bytes === undefined) throw new FileError('blob_missing', 'The stored file is missing.');
     if (sha256Hex(bytes) !== sha256) throw new FileError('blob_corrupt', 'The stored file does not match its hash.');
     return new Uint8Array(bytes);
+  }
+
+  async openRead(organizationId: string, storageKey: string, headBytes = 64 * 1024): Promise<OpenedBlob> {
+    const bytes = await this.read(organizationId, storageKey);
+    return {
+      sha256: sha256Hex(bytes),
+      size: bytes.length,
+      head: bytes.subarray(0, headBytes),
+      openStream: async function* () {
+        if (bytes.length > 0) yield bytes;
+      },
+    };
   }
 
   async exists(organizationId: string, storageKey: string): Promise<boolean> {

@@ -415,4 +415,34 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     });
     expect(loginPost.status).toBe(303);
   });
+
+  it('returns 400 with security headers for a malformed request URL instead of throwing', async () => {
+    const server = await createAuthorizationServer({
+      issuer: ISSUER,
+      resource: RESOURCE,
+      registry: new CommandRegistry(),
+      staticClients: [],
+      adapter: createInMemoryAdapter().factory,
+      user: { id: 'u1', displayName: 'User', password: 'secret-password' },
+    });
+    const headers: Record<string, string | string[]> = {};
+    let statusCode = 0;
+    let body = '';
+    const res = {
+      writeHead: (code: number, hdrs: Record<string, string | string[]> = {}) => {
+        statusCode = code;
+        Object.assign(headers, hdrs);
+        return res;
+      },
+      end: (chunk?: unknown) => {
+        if (chunk !== undefined) body += String(chunk);
+        return res;
+      },
+    } as never;
+    const handled = await server.handle({ url: 'http://[bad', headers: { host: 'auth.example.test' }, socket: {} } as never, res);
+    expect(handled).toBe(true);
+    expect(statusCode).toBe(400);
+    expect(body).toContain('Bad request');
+    expect(headers['X-Content-Type-Options']).toBe('nosniff');
+  });
 });
