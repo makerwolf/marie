@@ -56,12 +56,33 @@ research run):
   Banking FAQ (above).
 - **ErsteConnect**, an API of Erste Group for corporate clients, needs no
   PSD2 certificate according to the bank. [F]
-  <https://www.erstegroup.com/en/erste-open-banking>. Price and whether a
-  sole proprietor at a Sparkasse can have it are not stated. Not asked.
-- **Access to the bank's PSD2 API without an aggregator** needs a
-  registration as an account information service provider and an eIDAS
-  certificate. FinTS does not exist at Austrian banks. (Both from the
-  main session's knowledge, not read at a source on this date.)
+  <https://www.erstegroup.com/en/erste-open-banking>. A second look on
+  2026-12-04 at the developer portal: it is "exclusively for corporate
+  accounts" ("Retail customers cannot make use of this product"), needs a
+  contract with Erste Group Bank and a WAC certificate that the portal
+  generates free of charge, and reaches Erste Bank and Sparkassen Austria
+  for account information directly; fees "may vary" by main bank and are
+  not published. [F] <https://developers.erstegroup.com/ersteconnect>,
+  <https://developers.erstegroup.com/support/faq/bank.egb>. Whether the
+  business account of a sole proprietor at a Sparkasse counts as a
+  corporate account, and the price, are not stated. Not asked.
+- **Access to the bank's PSD2 API without an aggregator** is not open to
+  the account holder, self-hosted or not (read on 2026-12-04). The bank
+  answers the question "Can I use the PSD2 APIs to access my own data?"
+  with "No. Our PSD2 APIs are only available for PSD2 licensed Third Party
+  Providers", and production needs a QWAC. [F]
+  <https://developers.erstegroup.com/support/faq/common>,
+  <https://developers.erstegroup.com/docs/tutorial/at-creating-an-app>.
+  Such a certificate carries the authorisation number and the role of a
+  payment service provider (Article 34 of Delegated Regulation (EU)
+  2018/389) [F]
+  <https://eur-lex.europa.eu/legal-content/DE/TXT/HTML/?uri=CELEX:32018R0389>;
+  the registration as an account information service provider is made by
+  an undertaking with the FMA and needs a professional indemnity insurance
+  (§ 15 ZaDiG 2018) [F]
+  <https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20010182&Paragraf=15>.
+  The sandbox is open to everyone. That FinTS does not exist at Austrian
+  banks is from the main session's knowledge, not read at a source.
 - **George Business** exports the account history as CSV, Excel or JSON,
   by hand. [F, checked twice]
   <https://www.sparkasse.at/de/george-help/george-business/transaktionen-und-suche/drucken-und-exportieren/export-ihrer-kontohistorie>
