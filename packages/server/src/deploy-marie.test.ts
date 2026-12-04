@@ -171,4 +171,43 @@ exec sh -c "$script"
     expect(out).toContain('Source is in place.');
     expect(existsSync(join(targetDir, 'current', 'deploy', 'compose.yaml'))).toBe(true);
   });
+
+  it('verifies files.tar without early SIGPIPE and handles archives with 4000 file names', () => {
+    const source = readFileSync(MARIE_SCRIPT, 'utf8');
+    expect(source).not.toContain('tar -tf "$work/files.tar" | grep -q');
+    const checkMatch = /\n  (\[ -s "\$work\/files\.tar" \][\s\S]*?\[ "\$\{file_count:-0\}" -gt 0 \] \|\| die "The file archive is empty\.")\n/.exec(source);
+    expect(checkMatch).not.toBeNull();
+    const checkSnippet = checkMatch![1]!.replace(/^  /gm, '');
+
+    const workDir = mkdtempSync(join(tmpdir(), 'marie-tar-check-'));
+    const dataDir = join(workDir, 'data');
+    tempDirs.push(workDir);
+    mkdirSync(dataDir, { recursive: true });
+    for (let i = 1; i <= 4000; i++) {
+      writeFileSync(join(dataDir, `file-${String(i).padStart(4, '0')}.txt`), '');
+    }
+
+    const tarBin = execFileSync('sh', ['-c', 'command -v gtar || command -v tar'], { encoding: 'utf8' }).trim();
+    const harness = `
+set -euo pipefail
+die() { echo "$*" >&2; exit 1; }
+work="$1"
+tar() { "${tarBin}" "$@"; }
+${checkSnippet}
+`;
+
+    // 1. 0-byte file fails
+    writeFileSync(join(workDir, 'files.tar'), '');
+    expect(() => execFileSync('bash', ['-c', harness, '_', workDir], { stdio: 'pipe' })).toThrow();
+
+    // 2. Empty tar archive (0 entries) fails
+    const emptyDir = join(workDir, 'empty-dir');
+    mkdirSync(emptyDir, { recursive: true });
+    execFileSync(tarBin, ['-C', emptyDir, '-cf', join(workDir, 'files.tar'), '-T', '/dev/null']);
+    expect(() => execFileSync('bash', ['-c', harness, '_', workDir], { stdio: 'pipe' })).toThrow();
+
+    // 3. Tar archive with 4000 file names passes under pipefail without SIGPIPE
+    execFileSync(tarBin, ['-C', dataDir, '-cf', join(workDir, 'files.tar'), '.']);
+    expect(() => execFileSync('bash', ['-c', harness, '_', workDir], { stdio: 'pipe' })).not.toThrow();
+  });
 });

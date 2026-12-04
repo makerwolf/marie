@@ -47,6 +47,20 @@ archive="$("$here/marie" backup "$tmp/backups")"
 [ -f "$archive" ] || fail "no archive"
 case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.tar.enc), got $archive" ;; esac
 
+step "large file archive check with GNU tar"
+compose exec -T marie bash -euo pipefail -c '
+  tar --version | head -n 1
+  tar --version | grep -qi "GNU tar" || { echo "Expected GNU tar in image" >&2; exit 1; }
+  d="$(mktemp -d /tmp/large-tar-XXXXXX)"
+  trap '\''rm -rf "$d" /tmp/large.tar'\'' EXIT
+  seq 1 4000 | xargs -I{} touch "$d/file-{}.txt"
+  tar -C "$d" -cf /tmp/large.tar .
+  [ -s /tmp/large.tar ]
+  tar -tf /tmp/large.tar >/dev/null
+  file_count="$(tar -tf /tmp/large.tar | wc -l)"
+  [ "${file_count:-0}" -gt 4000 ]
+' || fail "GNU tar 4000-file check"
+
 step "the nightly backup of the VM"
 nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup"
 [ -f "$nightly" ] && [ -f "$archive" ] || fail "nightly backup removed or missed an archive"
