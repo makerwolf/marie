@@ -74,6 +74,23 @@ The script: [0040-yaxi-spike.mjs](0040-yaxi-spike.mjs).
   unknown.
 - The claim that no licence is needed for the operator of a MARIE installation.
 
+## The trial with a real account (prepared, not run)
+
+[0040-yaxi-trial.mjs](0040-yaxi-trial.mjs) is the trial that
+[ADR-0032](../adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md), section 0, asks for. The account holder runs it in
+their own terminal with a production key and confirms at the bank; set-up and options are in the head of the file.
+
+- It searches the bank, stops when the bank is not a redirect bank, reads the accounts, the transactions of the last days (30 by
+  default, 89 at most) and the balances: three service calls, each with a one-time consent, no recurring consent, no connection
+  data kept.
+- It prints structure, counts and shares only (of an IBAN the last four characters). With `--state-dir` it keeps hashes of the
+  booked entries and of their references per run and tells on a later day whether the same entries still carry the same references.
+  With `--camt` it reads camt.053 files with MARIE's parser and compares the booking days they cover: amounts, counterparty,
+  remittance text, end-to-end id, and whether the file's bank reference appears anywhere in the fetched entry.
+- Tried against the demo redirect bank of the integration environment, with a camt file made up from the demo entries. There every
+  one of the three calls needed its own redirect; a real bank may ask as often.
+- Not tried: opening the bank's page in a browser (`open`, macOS only), a selection or input dialog, anything at a real bank.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.
