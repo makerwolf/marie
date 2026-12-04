@@ -13,11 +13,26 @@ export interface TaxProfileSpan {
 /** The code of the refusal, in the runner, the command line and the import draft. */
 export const TAX_PROFILE_MISSING = 'import_tax_profile_missing';
 
-/** The open years of the plan that the run books into: those with a paid or partly paid receipt or invoice. */
+const yearOf = (isoDate: string): number => Number(isoDate.slice(0, 4));
+
+/** The open years of the plan that the run books into, by payment date (paid receipts, paid or partly paid invoices, planned settlements). */
 export function bookingYearsOf(plan: ImportPlan): number[] {
   const years = new Set<number>();
-  for (const year of plan.openYearPlans) if (year.paid > 0) years.add(year.year);
-  for (const year of plan.openInvoiceYearPlans) if (year.paid > 0 || year.partlyPaid > 0) years.add(year.year);
+  for (const receipt of plan.openReceipts) {
+    if (receipt.state !== 'paid' || receipt.hasAsset === true) continue;
+    for (const payment of receipt.payments) {
+      if (payment.settlement === undefined) years.add(yearOf(payment.date));
+    }
+  }
+  for (const invoice of plan.openInvoices) {
+    if (invoice.state !== 'paid' && invoice.state !== 'partly_paid') continue;
+    for (const payment of invoice.payments) {
+      if (payment.settlement === undefined) years.add(yearOf(payment.date));
+    }
+  }
+  for (const settlement of plan.settlements) {
+    if (settlement.status === 'planned' && settlement.paymentDate !== null) years.add(yearOf(settlement.paymentDate));
+  }
   return [...years].sort((a, b) => a - b);
 }
 
