@@ -56,11 +56,14 @@ export interface AgentGrantTable {
   client_id: string;
   client_name: string;
   granted_by_user_id: string;
-  scopes: string[];
+  scopes: Generated<string[]>;
   confirmation_policy: Generated<unknown>;
   expires_at: Date | null;
   revoked_at: Date | null;
   created_at: Created;
+  oidc_grant_id: string | null;
+  last_used_at: Date | null;
+  auto_approve: Generated<string[]>;
 }
 
 export interface AuditHeadTable {
@@ -548,8 +551,382 @@ export interface BankMatchTable {
   created_by_actor_id: Derived<string>;
 }
 
+export interface OrganizationProfileTable {
+  id: Generated<string>;
+  organization_id: string;
+  valid_from: Generated<Date>;
+  superseded_at: Date | null;
+  legal_name: string;
+  address_line1: string;
+  address_line2: string | null;
+  postal_code: string;
+  city: string;
+  country: string;
+  vat_id: string | null;
+  tax_number: string | null;
+  email: string | null;
+  phone: string | null;
+  web: string | null;
+  bank_account_holder: string | null;
+  iban: string | null;
+  bic: string | null;
+  company_register_number: string | null;
+  invoice_footer_text: string | null;
+  default_payment_days: number | null;
+  default_income_account_id: string | null;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+  logo_file_id: string | null;
+}
+
+export interface ContactTable {
+  id: Generated<string>;
+  organization_id: string;
+  kind: 'company' | 'person';
+  name: string;
+  address_line1: string | null;
+  address_line2: string | null;
+  postal_code: string | null;
+  city: string | null;
+  country: string | null;
+  email: string | null;
+  phone: string | null;
+  vat_id: string | null;
+  is_customer: Generated<boolean>;
+  is_supplier: Generated<boolean>;
+  default_payment_days: number | null;
+  default_language: 'de-AT' | 'en' | null;
+  e_invoice_consent: Generated<boolean>;
+  e_invoice_consent_date: string | null;
+  notes: string | null;
+  archived_at: Date | null;
+  created_at: Created;
+  updated_at: Generated<Date>;
+  is_business: boolean;
+}
+
+export interface NumberSequenceTable {
+  id: Generated<string>;
+  organization_id: string;
+  scope: 'estimate' | 'invoice' | 'deposit_invoice' | 'final_invoice' | 'credit_note' | 'cancellation';
+  pattern: string;
+  next_value: Generated<number>;
+  reset: 'never' | 'yearly';
+  last_year: number | null;
+  created_at: Created;
+}
+
+export interface DocumentTable {
+  id: Generated<string>;
+  organization_id: string;
+  type: 'estimate' | 'invoice' | 'deposit_invoice' | 'final_invoice' | 'credit_note' | 'cancellation';
+  status: Generated<'draft' | 'issued' | 'partly_paid' | 'paid' | 'cancelled' | 'reopened' | 'accepted' | 'declined' | 'expired' | 'settled'>;
+  number: string | null;
+  number_sequence_id: string | null;
+  sequence_value: number | null;
+  sequence_year: number | null;
+  contact_id: string | null;
+  issue_date: string;
+  service_date_from: string;
+  service_date_to: string;
+  due_date: string | null;
+  currency: string;
+  language: 'de-AT' | 'en';
+  price_mode: 'net' | 'gross';
+  header_text: string | null;
+  footer_text: string | null;
+  payment_terms: string | null;
+  net_total: number;
+  tax_total: number;
+  gross_total: number;
+  totals: ColumnType<unknown, string, string>;
+  organization_snapshot: ColumnType<unknown, string | null, string | null>;
+  contact_snapshot: ColumnType<unknown, string | null, string | null>;
+  tax_profile_snapshot: ColumnType<unknown, string | null, string | null>;
+  legal_notes: ColumnType<unknown, string | null, string | null>;
+  rendering: ColumnType<unknown, string | null, string | null>;
+  acknowledged_warnings: ColumnType<unknown, string | null, string | null>;
+  rendered_pdf_file_id: string | null;
+  content_hash: string | null;
+  issued_at: Date | null;
+  issued_by_actor_type: string | null;
+  issued_by_actor_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+  valid_until: string | null;
+  origin: Generated<'marie' | 'import'>;
+  buyer_address: string | null;
+  kind: Generated<'regular' | 'advance' | 'final'>;
+  expected_supply: 'dated' | 'none_agreed' | null;
+  advance_invoice_ids: Generated<string[]>;
+}
+
+export interface DocumentLineTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string;
+  position: number;
+  description: string;
+  quantity_milli: number;
+  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
+  unit_price: number;
+  discount_bp: number | null;
+  discount_amount: number | null;
+  account_id: string;
+  tax_code: string;
+  tax_rate_bp: number;
+  unit_price_net: number;
+  discount_net: number;
+  net: number;
+  tax: number;
+  gross: number;
+}
+
+export interface DocumentLinkTable {
+  id: Generated<string>;
+  organization_id: string;
+  from_document_id: string;
+  to_document_id: string;
+  relation: 'converted_to' | 'corrects' | 'cancels' | 'deposit_for' | 'final_for';
+  created_at: Created;
+}
+
+export interface DocumentPaymentTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string;
+  journal_entry_id: string;
+  payment_date: string;
+  amount: number;
+  role: 'bank' | 'cash';
+  state: Generated<'draft' | 'posted' | 'reversed'>;
+  allocation: ColumnType<unknown, string, string>;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+  bank_account_id: string | null;
+}
+
+export interface DocumentDeductionTable {
+  id: Generated<string>;
+  organization_id: string;
+  final_document_id: string;
+  advance_document_id: string;
+  rate_bp: number;
+  net: number;
+  tax: number;
+  allocation: ColumnType<unknown, string, string>;
+  created_at: Created;
+  tax_code: string;
+}
+
+export interface DocumentRevisionTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string;
+  revision: number;
+  number: string;
+  contact_id: string | null;
+  issue_date: string;
+  service_date_from: string;
+  service_date_to: string;
+  due_date: string | null;
+  currency: string;
+  language: 'de-AT' | 'en';
+  price_mode: 'net' | 'gross';
+  header_text: string | null;
+  footer_text: string | null;
+  payment_terms: string | null;
+  net_total: number;
+  tax_total: number;
+  gross_total: number;
+  totals: ColumnType<unknown, string, string>;
+  lines: ColumnType<unknown, string, string>;
+  organization_snapshot: ColumnType<unknown, string | null, string | null>;
+  contact_snapshot: ColumnType<unknown, string | null, string | null>;
+  tax_profile_snapshot: ColumnType<unknown, string | null, string | null>;
+  legal_notes: ColumnType<unknown, string | null, string | null>;
+  rendering: ColumnType<unknown, string | null, string | null>;
+  acknowledged_warnings: ColumnType<unknown, string | null, string | null>;
+  rendered_pdf_file_id: string;
+  structured_file_id: string | null;
+  content_hash: string;
+  issued_at: Date;
+  issued_by_actor_type: string;
+  issued_by_actor_id: string;
+  superseded_at: Date | null;
+  superseded_by_actor_type: string | null;
+  superseded_by_actor_id: string | null;
+  superseded_by_revision: number | null;
+  supersede_reason: string | null;
+  supersede_policy: 'strict' | 'until_released' | 'with_warning' | null;
+  left_marie: boolean | null;
+  left_marie_at: Date | null;
+  left_marie_kind: string | null;
+  valid_until: string | null;
+  origin: Generated<'marie' | 'import'>;
+}
+
+export interface DocumentReopenTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string;
+  revision: number;
+  reopened_at: Created;
+  reopened_by_actor_type: Generated<string>;
+  reopened_by_actor_id: Generated<string>;
+  reason: string | null;
+  policy: 'strict' | 'until_released' | 'with_warning';
+  left_marie: boolean;
+  left_marie_at: Date | null;
+  left_marie_kind: string | null;
+  state: Generated<'open' | 'cancelled' | 'reissued'>;
+  closed_at: Date | null;
+  closed_by_actor_type: string | null;
+  closed_by_actor_id: string | null;
+}
+
+export interface DocumentDeliveryTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string;
+  revision: number;
+  to_addresses: ColumnType<unknown, string, string>;
+  cc_addresses: ColumnType<unknown, string, string>;
+  subject: string;
+  body: string;
+  attachment_file_id: string;
+  message_id: string;
+  sent_at: Created;
+  sent_by_actor_type: Generated<string>;
+  sent_by_actor_id: Generated<string>;
+}
+
+export interface InvoicePolicyChangeTable {
+  id: Generated<string>;
+  organization_id: string;
+  policy: 'strict' | 'until_released' | 'with_warning';
+  previous_policy: 'strict' | 'until_released' | 'with_warning';
+  changed_at: Created;
+  changed_by_actor_type: Generated<string>;
+  changed_by_actor_id: Generated<string>;
+}
+
+export interface MailSettingsTable {
+  organization_id: string;
+  host: string;
+  port: number;
+  security: 'tls' | 'starttls' | 'none';
+  username: string | null;
+  password_sealed: Buffer | null;
+  from_name: string;
+  from_address: string;
+  reply_to: string | null;
+  bcc_self: Generated<boolean>;
+  updated_at: Generated<Date>;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
+}
+
+export interface FileAccessLogTable {
+  id: Generated<string>;
+  organization_id: string;
+  occurred_at: Created;
+  actor_type: 'user' | 'agent' | 'system';
+  actor_id: string;
+  on_behalf_of_user_id: string | null;
+  grant_id: string | null;
+  channel: 'ui' | 'api' | 'mcp' | 'mail' | 'job';
+  file_id: string;
+  receipt_id: string | null;
+  document_id: string | null;
+  kind: Generated<'view' | 'download' | 'agent' | 'export' | 'send'>;
+  bank_statement_id: string | null;
+}
+
+/** Definer-only sign-in & OAuth tables (0009, 0010); `marie_app` accesses them through `SECURITY DEFINER` functions only. */
+export interface UserCredentialTable {
+  user_id: string;
+  password_hash: string;
+  password_changed_at: Created;
+  totp_secret: Buffer | null;
+  totp_pending_secret: Buffer | null;
+  totp_confirmed_at: Date | null;
+  totp_last_step: number | null;
+  created_at: Created;
+}
+
+export interface RecoveryCodeTable {
+  id: Generated<string>;
+  user_id: string;
+  code_hash: string;
+  used_at: Date | null;
+}
+
+export interface UserSessionTable {
+  id: Generated<string>;
+  user_id: string;
+  token_hash: Buffer;
+  organization_id: string | null;
+  created_at: Date;
+  last_seen_at: Date;
+  expires_at: Date;
+  ended_at: Date | null;
+  client_address: string | null;
+  user_agent: string | null;
+}
+
+export interface PendingSignInTable {
+  token_hash: Buffer;
+  user_id: string;
+  created_at: Date;
+  expires_at: Date;
+  attempts: Generated<number>;
+}
+
+export interface SignInThrottleTable {
+  key: string;
+  failures: number;
+  last_failure_at: Date;
+  blocked_until: Date | null;
+}
+
+export interface SetupTokenTable {
+  singleton: Generated<boolean>;
+  token_hash: Buffer;
+  created_at: Date;
+}
+
+export interface OAuthRecordTable {
+  model: string;
+  id_hash: string;
+  payload: ColumnType<unknown, string, string>;
+  grant_id: string | null;
+  uid_hash: string | null;
+  user_code_hash: string | null;
+  expires_at: Date | null;
+  consumed_at: Date | null;
+  created_at: Created;
+}
+
+export interface OAuthSigningKeyTable {
+  kid: string;
+  private_jwk_sealed: Buffer;
+  public_jwk: ColumnType<unknown, string, string>;
+  created_at: Created;
+  retired_at: Date | null;
+}
+
+export interface SchemaMigrationTable {
+  name: string;
+  checksum: string;
+  applied_at: Created;
+}
+
 export interface Database {
   organization: OrganizationTable;
+  organization_profile: OrganizationProfileTable;
   app_user: AppUserTable;
   membership: MembershipTable;
   tax_profile_period: TaxProfilePeriodTable;
@@ -557,6 +934,18 @@ export interface Database {
   audit_head: AuditHeadTable;
   audit_event: AuditEventTable;
   account: AccountTable;
+  contact: ContactTable;
+  number_sequence: NumberSequenceTable;
+  document: DocumentTable;
+  document_line: DocumentLineTable;
+  document_link: DocumentLinkTable;
+  document_payment: DocumentPaymentTable;
+  document_deduction: DocumentDeductionTable;
+  document_revision: DocumentRevisionTable;
+  document_reopen: DocumentReopenTable;
+  document_delivery: DocumentDeliveryTable;
+  invoice_policy_change: InvoicePolicyChangeTable;
+  mail_settings: MailSettingsTable;
   bank_account: BankAccountTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
@@ -572,6 +961,7 @@ export interface Database {
   filing_line: FilingLineTable;
   filing_line_source: FilingLineSourceTable;
   file: FileTable;
+  file_access_log: FileAccessLogTable;
   receipt: ReceiptTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
@@ -583,4 +973,13 @@ export interface Database {
   import_draft: ImportDraftTable;
   import_decision: ImportDecisionTable;
   external_reference: ExternalReferenceTable;
+  user_credential: UserCredentialTable;
+  recovery_code: RecoveryCodeTable;
+  user_session: UserSessionTable;
+  pending_sign_in: PendingSignInTable;
+  sign_in_throttle: SignInThrottleTable;
+  setup_token: SetupTokenTable;
+  oauth_record: OAuthRecordTable;
+  oauth_signing_key: OAuthSigningKeyTable;
+  schema_migration: SchemaMigrationTable;
 }
