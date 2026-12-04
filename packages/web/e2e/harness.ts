@@ -24,7 +24,7 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting'] } = {}): Promise<Harness> {
+export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting']; bankFetch?: WebServerOptions['bankFetch'] } = {}): Promise<Harness> {
   const database: TestDatabase = await createTestDatabase();
   let offsetMs = 0;
   const clock = (): Date => new Date(Date.now() + offsetMs);
@@ -41,6 +41,7 @@ export async function startHarness(options: { mailCaptureDirectory?: string; imp
       ...(options.mailCaptureDirectory !== undefined && { mailCaptureDirectory: options.mailCaptureDirectory }),
       ...(options.importDirectory !== undefined && { importDirectory: options.importDirectory }),
       ...(options.importFetchTesting !== undefined && { importFetchTesting: options.importFetchTesting }),
+      ...(options.bankFetch !== undefined && { bankFetch: options.bankFetch }),
       clock,
       // Fast hashing parameters: the real ones (64 MiB) are checked by the server's own tests.
       auth: { passwordParameters: { memory: 256, passes: 1, parallelism: 1 } },

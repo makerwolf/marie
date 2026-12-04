@@ -12,6 +12,7 @@ import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
 import { vatDe } from './messages-vat-de';
 import { bankDe } from './messages-bank-de';
+import { bankConnectionDe } from './messages-bank-connection-de';
 import { openingDe } from './messages-opening-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -23,6 +24,7 @@ export const de = {
   ...receiptsDe,
   ...vatDe,
   ...bankDe,
+  ...bankConnectionDe,
   ...openingDe,
   ...overviewDe,
   ...agentsDe,
