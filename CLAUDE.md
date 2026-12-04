@@ -117,8 +117,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   runs for the same reason (it tabbed before the customer's advance
   invoices had loaded); it waits for the list since 2026-12-02. The cause
   was read from the code, the failure was not reproduced.
-- The demo test "refuses an expired token" raced a real token lifetime of
-  1 s under load; it fakes `Date` since 2026-12-02.
 
 ## After moving the repository to another folder
 
@@ -238,9 +236,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   approvals. The post dialog builds its preview from `asset.list`, not from
   the server's preview.
 - Disposal (ADR-0028, slice 3): private withdrawal (`withdrawn`) is refused
-  until Q-56; the disposal-year rule is an assumption (Q-62 a); the dispose
-  dialog repeats that rule in the browser (`disposalPreview` in
-  `assetModel.ts`) and can drift from the server's; the E 2 note numbers in
+  until Q-56; the disposal-year rule is an assumption (Q-62 a); the E 2 note numbers in
   `packages/country-at/src/chart.ts` for 9060 ("20 to 23", a guess) and
   9210 ("40") were not checked at the source.
 - Assets taken over (ADR-0028, slice 4): the `isAsset` flag is stored on import lines from now on only, so
@@ -286,8 +282,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   that resolves to a public address is refused at the first document, not
   at start;
   the provider is a setting of the installation, not of the organization;
-  `receipt.store_extraction` is listed for agents and refused in its
-  handler (no restriction of a command to a channel in the core); the
   a run
   that ends over unsaved text does not refill the form; no test through the HTTP
   server with the job; the numbers of spike 0009 were not measured again
@@ -312,6 +306,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   under 20 concurrent postings" hit its 5 s limit once in a full
   `pnpm test:db` at a load average of 10 (2026-12-02) and passed three
   times alone.
+- Code review of 2026-12-03 (docs/CODE_REVIEW.md lists what is open; merged
+  2026-12-04): PDFs are parsed in the server process, and the pre-check in
+  `packages/einvoice/src/pdf-streams.ts` stops a plain bomb only (a worker
+  with a memory limit would replace it); a real e-invoice that scanner
+  cannot read, or one above 5 MB, counts as "no e-invoice" without a note;
+  `mail_settings_secrets()` and `auth_totp_secrets()` let `marie_app` read
+  the sealed secrets of all organizations (solve both together); a pending
+  action whose grant was revoked stays pending; for a foreign-currency
+  line "input tax was deducted" is read per entry, not per line; an export
+  must lie under `<MARIE_IMPORT_DIR>/<organizationId>/`; `cap_drop: ALL`
+  in `compose.yaml` was tried on Docker Desktop only; the suggestion of
+  `euB2bService` for a small business with an EU business customer has
+  the law as its source and no tax advisor's review.
 
 ## Waiting for the owner
 
