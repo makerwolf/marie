@@ -41,6 +41,9 @@
       "path": "packages/bank"
     },
     {
+      "path": "packages/bank-yaxi"
+    },
+    {
       "path": "packages/storage-disk"
     },
     {

@@ -1,0 +1,24 @@
+{
+  "name": "@marie/bank-yaxi",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "The YAXI adapter of the BankConnection interface (ADR-0032): fetches booked bank transactions and balances through the operator's own YAXI account",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/bank": "workspace:*",
+    "routex-client": "0.9.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}

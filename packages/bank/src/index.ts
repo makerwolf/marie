@@ -5,6 +5,16 @@ export { SEVDESK_REFERENCE_PREFIX, SEVDESK_SKIP_REASONS, parseSevdeskTransaction
 export { checkBalance, dedupeKey, detectFormat } from './helpers.js';
 export { MAX_FILE_BYTES } from './values.js';
 export type { CsvMapping, ParsedEntry, ParsedEntryDetail, ParsedStatement, StatementFormat } from './types.js';
+export type {
+  AccountAtBank,
+  BalanceOutcome,
+  BankConnection,
+  BankConnectionFailure,
+  BankListing,
+  ConnectStep,
+  FetchOutcome,
+  FetchedEntry,
+} from './connection.js';
 export * from './commands.js';
 export * from './memory.js';
 export * from './repository.js';
