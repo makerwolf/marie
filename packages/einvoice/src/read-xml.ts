@@ -233,8 +233,11 @@ export function address(parts: { line1: string | null; line2: string | null; pos
 
 /**
  * The reader's own checks, only what it needs to trust its result: the
- * breakdown against the totals, and net plus tax against gross. A tolerance of
- * one minor unit per breakdown row (rounding per row is legal).
+ * breakdown against the totals (allowing a tolerance of one minor unit per
+ * breakdown row for per-row rounding), and net plus tax against gross
+ * (EN 16931-1 BR-CO-15: BT-112 = BT-109 + BT-110 is an exact sum of
+ * already-rounded totals with zero tolerance; BT-114 payable rounding only
+ * affects BT-115 per BR-CO-16).
  */
 export function checkTotals(invoice: Pick<ReadInvoice, 'totals' | 'vatBreakdown'>, problems: Collector, options: { readonly grossCheck: boolean }): void {
   const { totals, vatBreakdown } = invoice;
@@ -250,7 +253,7 @@ export function checkTotals(invoice: Pick<ReadInvoice, 'totals' | 'vatBreakdown'
       problems.add('breakdown_differs_from_totals', `The VAT breakdown has a tax of ${tax} minor units, the document states a tax total of ${totals.tax}.`);
     }
   }
-  if (options.grossCheck && totals.net !== null && totals.tax !== null && totals.gross !== null && Math.abs(totals.net + totals.tax - totals.gross) > tolerance) {
+  if (options.grossCheck && totals.net !== null && totals.tax !== null && totals.gross !== null && totals.net + totals.tax !== totals.gross) {
     problems.add('gross_differs', `Net ${totals.net} plus tax ${totals.tax} is not the gross total ${totals.gross} (minor units).`);
   }
 }

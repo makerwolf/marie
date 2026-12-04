@@ -275,9 +275,30 @@ describe('CII with another set of prefixes', () => {
     expect(read.problems.map((p) => p.code)).toEqual(['breakdown_differs_from_totals']);
   });
 
-  it('allows a difference of one minor unit per breakdown row', async () => {
-    const read = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.99', taxTotal: '19.98', gross: '119.88' }));
-    expect(read.problems).toEqual([]);
+  it('allows a difference of one minor unit per breakdown row and rejects two', async () => {
+    const ok = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.99', taxTotal: '19.98', gross: '119.88' }));
+    expect(ok.problems).toEqual([]);
+    const tooFar = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '20.00', taxTotal: '19.98', gross: '119.88' }));
+    expect(tooFar.problems.map((p) => p.code)).toEqual(['breakdown_differs_from_totals']);
+  });
+
+  it('requires net plus tax to equal gross with zero tolerance (EN 16931 BR-CO-15)', async () => {
+    const exact = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.98', taxTotal: '19.98', gross: '119.88' }));
+    expect(exact.problems).toEqual([]);
+
+    const plusOne = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.98', taxTotal: '19.98', gross: '119.89' }));
+    expect(plusOne.problems.map((p) => p.code)).toEqual(['gross_differs']);
+
+    const minusOne = await readXml(CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.98', taxTotal: '19.98', gross: '119.87' }));
+    expect(minusOne.problems.map((p) => p.code)).toEqual(['gross_differs']);
+
+    // Even with two VAT breakdown rows (breakdown tolerance 2), gross = net + tax stays exact.
+    const twoRatesXml = CII_BODY({ lineTotal: '99.90', basis: '99.90', tax: '19.98', taxTotal: '19.98', gross: '119.89' }).replace(
+      '<a:ApplicableTradeTax>',
+      '<a:ApplicableTradeTax><a:CalculatedAmount>0.00</a:CalculatedAmount><a:TypeCode>VAT</a:TypeCode><a:BasisAmount>0.00</a:BasisAmount><a:CategoryCode>E</a:CategoryCode><a:RateApplicablePercent>0</a:RateApplicablePercent></a:ApplicableTradeTax><a:ApplicableTradeTax>',
+    );
+    const twoRates = await readXml(twoRatesXml);
+    expect(twoRates.problems.map((p) => p.code)).toEqual(['gross_differs']);
   });
 
   it('reports a gross total that is not net plus tax', async () => {
