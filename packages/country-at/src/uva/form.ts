@@ -24,7 +24,7 @@ import {
 import { checkU30 } from './checks.js';
 import { type Kz, U30_LINES, isKz, lineOf } from './lines.js';
 import { U30_LABELS_EN } from './lines-en.js';
-import { type Cents, UvaError, type U30Return, assertSupportedPeriod, estimatePayable, taxOn } from './u30.js';
+import { type Cents, UvaError, type U30Return, assertSupportedPeriod, estimatePayable, formatAmount, taxOn } from './u30.js';
 import { UvaValidationError, writeU30 } from './xml.js';
 
 export const U30_FORM_KEY = 'AT:U30';
@@ -68,7 +68,7 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
     lines['090'] = (lines['090'] ?? 0) + tax;
     derived.add('090');
     problems.push(
-      problem('warning', 'negative_base', `The base of line ${kz} is negative (${base / 100}): it is reported as zero and its tax (${tax / 100}) is entered in line 090.`, [kz, '090', '000']),
+      problem('warning', 'negative_base', `The base of line ${kz} is negative (${formatAmount(base)}): it is reported as zero and its tax (${formatAmount(tax)}) is entered in line 090.`, [kz, '090', '000']),
     );
   }
   // A negative acquisition base is reported "analog" to a domestic one (BMF note "Entgeltsänderungen in der
@@ -88,7 +88,7 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
       problem(
         'warning',
         'negative_acquisition_base',
-        `The base of line ${kz} (intra-community acquisition) is negative (${base / 100}): it is reported as zero and its tax (${tax / 100}) is entered in line 090, following the BMF note on changes of the consideration ("analog" to domestic supplies). The BMF note gives no example for acquisitions: confirm this with the tax advisor (Q-09).`,
+        `The base of line ${kz} (intra-community acquisition) is negative (${formatAmount(base)}): it is reported as zero and its tax (${formatAmount(tax)}) is entered in line 090, following the BMF note on changes of the consideration ("analog" to domestic supplies). The BMF note gives no example for acquisitions: confirm this with the tax advisor (Q-09).`,
         [kz, '070', '090'],
       ),
     );
@@ -106,7 +106,7 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
         problem(
           'error',
           'negative_reverse_charge',
-          `Line ${kz} is negative (${(lines[kz] ?? 0) / 100}): a credit note on a reverse-charge purchase exceeds the reverse-charge purchases of the period. No rule for reporting this was found; it is an open question for the tax advisor (Q-19). Book the credit note in a period with enough reverse-charge tax, or report it by hand.`,
+          `Line ${kz} is negative (${formatAmount(lines[kz] ?? 0)}): a credit note on a reverse-charge purchase exceeds the reverse-charge purchases of the period. No rule for reporting this was found; it is an open question for the tax advisor (Q-19). Book the credit note in a period with enough reverse-charge tax, or report it by hand.`,
           [kz],
         ),
       );

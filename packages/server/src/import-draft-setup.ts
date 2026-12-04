@@ -126,7 +126,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   };
   const executor = new CommandExecutor({ registry, unitOfWork: unit });
   const scopes = new Set(registry.list().map((command) => command.scope));
-  job.attach(executor, scopes);
+  job.attach(executor);
   const user: Actor = { type: 'user', id: 'tester', scopes };
   const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
   const attempt = (name: string, input: unknown = {}, actor: Actor = user) => executor.execute(name, input, context(actor));

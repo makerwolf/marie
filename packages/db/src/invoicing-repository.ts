@@ -32,6 +32,7 @@ import {
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { sql } from 'kysely';
+import { parseSafeInteger } from './connection.js';
 import {
   type Db,
   type DeliveryRow,
@@ -194,7 +195,13 @@ export class PgDocumentRepository implements DocumentRepository {
         ) s
         GROUP BY s.currency ORDER BY s.currency`.execute(this.#db)
     ).rows;
-    return rows.map((row) => ({ currency: row.currency.trim(), openCount: Number(row.open_count), openAmount: Number(row.open_amount), overdueCount: Number(row.overdue_count), overdueAmount: Number(row.overdue_amount) }));
+    return rows.map((row) => ({
+      currency: row.currency.trim(),
+      openCount: parseSafeInteger(row.open_count),
+      openAmount: parseSafeInteger(row.open_amount),
+      overdueCount: parseSafeInteger(row.overdue_count),
+      overdueAmount: parseSafeInteger(row.overdue_amount),
+    }));
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {

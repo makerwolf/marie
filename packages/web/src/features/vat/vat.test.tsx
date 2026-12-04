@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { fail, listItem, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -495,6 +495,47 @@ describe('VAT period', () => {
     expect(card.getByText(/You filed this period in another system on/u)).toBeInTheDocument();
     expect(card.getByText(/does not support a correction of a period filed in another system yet/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Withdraw the record …' })).toBeInTheDocument();
+  });
+
+  it('resolves invoice links for an expanded VAT line in a single journal.list call instead of one journal.get per row', async () => {
+    const contributions = [
+      { ...CONTRIBUTION, entryId: 'e-inv-1', sequenceNo: 10, entryDate: '2026-07-03', journalLineId: 'l-10' },
+      { ...CONTRIBUTION, entryId: 'e-rec-2', sequenceNo: 11, entryDate: '2026-07-08', journalLineId: 'l-11' },
+      { ...CONTRIBUTION, entryId: 'e-inv-3', sequenceNo: 12, entryDate: '2026-07-15', journalLineId: 'l-12' },
+    ];
+    const api = mockApi(
+      routes({
+        'POST /api/commands/vat_return.compute': () =>
+          ok(COMPUTED({ lines: [LINES[0], { ...LINES[1], lineKey: '022', contributions }] })),
+        'POST /api/commands/journal.list': () =>
+          ok({
+            entries: [
+              listItem({ id: 'e-inv-1', sourceType: 'document', sourceId: 'inv-1' }),
+              listItem({ id: 'e-rec-2', sourceType: 'receipt', sourceId: 'r-2' }),
+              listItem({ id: 'e-inv-3', sourceType: 'document', sourceId: 'inv-3' }),
+            ],
+            nextAfterId: null,
+          }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/vat/month/2026/7');
+    const lines = await screen.findByTestId('vat-lines');
+    expect(api.callsTo('POST /api/commands/journal.list')).toHaveLength(0);
+    await user.click(within(lines).getByRole('button', { name: '3 Buchungen ansehen' }));
+    const drill = within(await screen.findByRole('region', { name: 'Buchungen hinter Kz 022' }));
+    const invoiceLinks = await drill.findAllByTestId('drill-invoice-link');
+    expect(invoiceLinks).toHaveLength(2);
+    expect(invoiceLinks[0]).toHaveAttribute('href', '/invoices/inv-1');
+    expect(invoiceLinks[1]).toHaveAttribute('href', '/invoices/inv-3');
+    expect(api.callsTo('POST /api/commands/journal.list')).toHaveLength(1);
+    expect(api.callsTo('POST /api/commands/journal.list')[0]?.body).toEqual({
+      status: 'posted',
+      from: '2026-07-03',
+      to: '2026-07-15',
+      limit: 200,
+    });
+    expect(api.callsTo('POST /api/commands/journal.get')).toHaveLength(0);
   });
 
   it('a period that does not exist is not found', async () => {

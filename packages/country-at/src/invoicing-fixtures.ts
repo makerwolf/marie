@@ -1,5 +1,6 @@
 import type { ConformanceFixture, InvoiceContext, InvoiceFacts, InvoiceLineFacts, InvoiceParty } from '@marie/country-api';
 import { AT_TAX_CODES, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceSources } from './invoicing.js';
+import { taxOn } from './uva/u30.js';
 
 const seller: InvoiceParty = {
   name: 'Foto Muster',
@@ -32,7 +33,7 @@ const line = (net: number, code: keyof typeof AT_TAX_CODES = 'standard'): Invoic
     rateBp: rate,
     category,
     net,
-    tax: Math.round((net * rate) / 10_000),
+    tax: taxOn(net, rate),
   };
 };
 

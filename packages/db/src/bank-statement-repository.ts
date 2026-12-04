@@ -19,6 +19,7 @@ import {
 } from '@marie/bank';
 import type { ParsedEntryDetail } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
+import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
 import { seamConflictsOf } from './seam.js';
 import type { BankMatchTable, BankStatementTable, BankTransactionTable, Database } from './schema.js';
@@ -394,10 +395,10 @@ export class PgBankStatementRepository implements BankStatementRepository {
       ).rows[0];
       result.push({
         bankAccountId,
-        openCredits: { count: row?.credit_count ?? 0, sum: Number(row?.credit_sum ?? 0) },
-        openDebits: { count: row?.debit_count ?? 0, sum: Number(row?.debit_sum ?? 0) },
-        draftedCredits: { count: row?.drafted_credit_count ?? 0, sum: Number(row?.drafted_credit_sum ?? 0) },
-        draftedDebits: { count: row?.drafted_debit_count ?? 0, sum: Number(row?.drafted_debit_sum ?? 0) },
+        openCredits: { count: row?.credit_count ?? 0, sum: parseSafeInteger(row?.credit_sum) },
+        openDebits: { count: row?.debit_count ?? 0, sum: parseSafeInteger(row?.debit_sum) },
+        draftedCredits: { count: row?.drafted_credit_count ?? 0, sum: parseSafeInteger(row?.drafted_credit_sum) },
+        draftedDebits: { count: row?.drafted_debit_count ?? 0, sum: parseSafeInteger(row?.drafted_debit_sum) },
         firstBookingDate: row?.first_date ?? null,
         lastBookingDate: row?.last_date ?? null,
       });
@@ -535,7 +536,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
         JOIN bank_transaction t ON t.organization_id = m.organization_id AND t.id = m.transaction_id
         WHERE m.journal_entry_id = ${entryId}::uuid AND t.bank_account_id = ${bankAccountId}::uuid`.execute(this.#db)
     ).rows[0];
-    return Number(row?.total ?? 0);
+    return parseSafeInteger(row?.total);
   }
 
   async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {

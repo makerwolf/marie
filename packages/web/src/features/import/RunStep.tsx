@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
@@ -125,6 +126,7 @@ function Outcome({ status }: { status: RunStatus }) {
 
 export function RunStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
   const { t } = useI18n();
+  const client = useQueryClient();
   const refresh = useRefreshImport();
   const [pollUntil, setPollUntil] = useState(0);
   const status = useRunStatus(true, pollUntil);
@@ -135,11 +137,30 @@ export function RunStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }
   const closedThrough = draft.scope.closedThroughYear;
   const unsealed = preview.data?.seal === 'missing';
 
+  const previousState = useRef<RunStatus['state'] | undefined>(undefined);
+  const awaitingCompletion = useRef(false);
+  useEffect(() => {
+    const state = status.data?.state;
+    const prev = previousState.current;
+    previousState.current = state;
+    const completed =
+      (prev === 'running' && state !== undefined && state !== 'running') ||
+      (awaitingCompletion.current && (state === 'finished' || state === 'failed'));
+    if (completed) {
+      awaitingCompletion.current = false;
+      // An import run writes across ledger, receipts, invoices, bank, contacts, assets, openings and draft state.
+      void client.invalidateQueries({
+        predicate: (query) => query.queryKey[0] === 'command' && query.queryKey[1] !== 'import_draft.run_status',
+      });
+    }
+  }, [status.data?.state, status.data?.finishedAt, client]);
+
   const [yearText, setYearText] = useState('');
   const [noYear, setNoYear] = useState(false);
   const [allowUnsealed, setAllowUnsealed] = useState(false);
   const start = useCommandMutation('import_draft.start_run', {
     onSuccess: async () => {
+      awaitingCompletion.current = true;
       setPollUntil(Date.now() + 10_000);
       await refresh();
     },

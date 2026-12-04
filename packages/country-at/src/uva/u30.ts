@@ -121,6 +121,15 @@ export function taxOn(base: Cents, rate: BasisPoints): Cents {
   return Number(q);
 }
 
+/** Cents to the XSD format: plain decimal, `.` separator, exactly two decimals, `-` for negatives, no grouping (exact BigInt integer arithmetic). */
+export function formatAmount(cents: Cents): string {
+  if (!Number.isSafeInteger(cents)) throw new UvaError(`Not an integer number of cents: ${cents}`);
+  const big = BigInt(cents);
+  const abs = big < 0n ? -big : big;
+  const text = `${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+  return big < 0n ? `-${text}` : text;
+}
+
 const RATE_LINES: readonly (readonly [keyof RateBases, Kz, Kz])[] = [
   ['standard20', '022', '072'],
   ['reduced4_9', '124', '125'],

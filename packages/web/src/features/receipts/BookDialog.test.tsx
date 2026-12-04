@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mockApi, ok, signedInRoutes } from '../../test/mockApi';
+import { ENTRY, fail, mockApi, ok, signedInRoutes } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => {
@@ -80,5 +80,37 @@ describe('BookDialog across receipt changes', () => {
     expect(within(dialog2).getByLabelText(/Bezahlt am/u)).toHaveValue('15.05.2026');
     expect(within(dialog2).getByRole('radio', { name: /Privat/u })).not.toBeChecked();
     expect(within(dialog2).getByRole('radio', { name: /Bank/u })).toBeChecked();
+  });
+
+  it('shows an error alert and lets the user retry when loading an existing draft fails', async () => {
+    const withDraft = {
+      ...receipt('r-draft', '2026-04-01', 'Draft GmbH'),
+      journalEntryId: 'e-draft',
+      entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }],
+    };
+    let shouldFail = true;
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok(withDraft),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [withDraft] }),
+        'POST /api/commands/receipt.derive_amounts': () =>
+          ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+        'POST /api/commands/journal.get': () =>
+          shouldFail ? fail(500, 'internal_error', 'boom', { ref: 'ERR-42' }) : ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderApp('/receipts/r-draft');
+
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Entwurf konnte nicht geladen werden')).toBeInTheDocument();
+    expect(within(dialog).getByText(/ERR-42/u)).toBeInTheDocument();
+
+    shouldFail = false;
+    await user.click(within(dialog).getByRole('button', { name: 'Noch einmal versuchen' }));
+    expect(await within(dialog).findByTestId('post-entry')).toBeInTheDocument();
   });
 });

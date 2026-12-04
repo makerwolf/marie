@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Fragment, useState } from 'react';
+import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
@@ -9,11 +10,42 @@ import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
 import { VatActions } from './VatActions';
 import styles from './Vat.module.css';
-import { invoicesOf } from '../journal/JournalDetail';
-import { useEntry } from '../journal/shared';
 import { VatState, commandPeriod, lineWording, periodName, periodRange, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
 type Line = Computed['lines'][number];
+
+/**
+ * Resolves invoice links for every contribution of an expanded VAT line in one paginated `journal.list`
+ * query instead of firing one `journal.get` POST per row. Only runs while the line is expanded.
+ */
+function useEntryInvoices(contributions: Line['contributions']) {
+  const dates = contributions.map((item) => item.entryDate).sort();
+  const from = dates[0];
+  const to = dates.at(-1);
+  return useQuery({
+    queryKey: ['command', 'journal.list', 'vat-drill-invoices', from, to],
+    enabled: from !== undefined && to !== undefined,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const invoices = new Map<string, string>();
+      if (from === undefined || to === undefined) return invoices;
+      let afterId: string | undefined;
+      for (let page = 0; page < 50; page += 1) {
+        const result = await callCommand(
+          'journal.list',
+          { status: 'posted', from, to, limit: 200, ...(afterId !== undefined && { afterId }) },
+          { signal },
+        );
+        for (const entry of result.entries) {
+          if (entry.sourceType === 'document' && entry.sourceId !== null) invoices.set(entry.id, entry.sourceId);
+        }
+        if (result.nextAfterId === null) break;
+        afterId = result.nextAfterId;
+      }
+      return invoices;
+    },
+  });
+}
 
 function Contributions({ line }: { line: Line }) {
   const i18n = useI18n();
@@ -22,6 +54,7 @@ function Contributions({ line }: { line: Line }) {
   const accounts = useAccounts();
   const byId = new Map(accounts.data?.accounts.map((account) => [account.id, account.name]));
   const nameOf = useTaxCodeNames(i18n, line.contributions.map((item) => item.taxPointDate));
+  const entryInvoices = useEntryInvoices(line.contributions);
   return (
     <div className="table-wrap" role="region" tabIndex={0} aria-label={t('vat.drill.caption', { line: line.lineKey })}>
       <table>
@@ -40,43 +73,37 @@ function Contributions({ line }: { line: Line }) {
           </tr>
         </thead>
         <tbody>
-          {line.contributions.map((item) => (
-            <tr key={`${item.journalLineId}-${item.side}-${item.amountType}`}>
-              <th scope="row">
-                <Link to="/journal/$entryId" params={{ entryId: item.entryId }}>
-                  {t('journal.detail.numbered', { number: item.sequenceNo })}
-                </Link>
-                <InvoiceOfEntry entryId={item.entryId} />
-              </th>
-              <td className="num">{date(item.taxPointDate)}</td>
-              <td>{item.entryDescription}</td>
-              <td>{byId.get(item.accountId) ?? ''}</td>
-              <td title={item.taxCode}>{nameOf(item.taxCode, item.taxPointDate) ?? ''}</td>
-              <td>
-                {t(`vat.side.${item.side}`)} · {t(`vat.amountType.${item.amountType}`)}
-              </td>
-              <td className={`num ${item.amount < 0 ? 'neg' : ''}`}>{money(item.amount, baseCurrency)}</td>
-            </tr>
-          ))}
+          {line.contributions.map((item) => {
+            const invoiceId = entryInvoices.data?.get(item.entryId);
+            return (
+              <tr key={`${item.journalLineId}-${item.side}-${item.amountType}`}>
+                <th scope="row">
+                  <Link to="/journal/$entryId" params={{ entryId: item.entryId }}>
+                    {t('journal.detail.numbered', { number: item.sequenceNo })}
+                  </Link>
+                  {invoiceId !== undefined && (
+                    <>
+                      {' · '}
+                      <Link to="/invoices/$invoiceId" params={{ invoiceId }} data-testid="drill-invoice-link">
+                        {t('vat.drill.invoice')}
+                      </Link>
+                    </>
+                  )}
+                </th>
+                <td className="num">{date(item.taxPointDate)}</td>
+                <td>{item.entryDescription}</td>
+                <td>{byId.get(item.accountId) ?? ''}</td>
+                <td title={item.taxCode}>{nameOf(item.taxCode, item.taxPointDate) ?? ''}</td>
+                <td>
+                  {t(`vat.side.${item.side}`)} · {t(`vat.amountType.${item.amountType}`)}
+                </td>
+                <td className={`num ${item.amount < 0 ? 'neg' : ''}`}>{money(item.amount, baseCurrency)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** If the entry is the payment of an invoice, a second link goes to that invoice (the entry's lines carry its id). */
-function InvoiceOfEntry({ entryId }: { entryId: string }) {
-  const { t } = useI18n();
-  const entry = useEntry(entryId);
-  const invoiceId = entry.data === undefined ? undefined : invoicesOf(entry.data)[0];
-  if (invoiceId === undefined) return null;
-  return (
-    <>
-      {' · '}
-      <Link to="/invoices/$invoiceId" params={{ invoiceId }} data-testid="drill-invoice-link">
-        {t('vat.drill.invoice')}
-      </Link>
-    </>
   );
 }
 

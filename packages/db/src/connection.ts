@@ -4,6 +4,33 @@ import type { Database } from './schema.js';
 
 const INT8 = 20;
 const DATE = 1082;
+const SAFE_INT_PATTERN = /^-?\d+$/;
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Converts a PostgreSQL `bigint` or `numeric` integer aggregate (e.g. `SUM(bigint)`)
+ * into a safe JS integer. Throws `RangeError` when the value is not an integer or
+ * lies outside `Number.MIN_SAFE_INTEGER..Number.MAX_SAFE_INTEGER` (money must never
+ * lose digits). `null` and `undefined` (an empty SQL `SUM()`) return `0`.
+ */
+export function parseSafeInteger(value: string | number | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) throw new RangeError(`numeric ${String(value)} does not fit a safe integer`);
+    return value === 0 ? 0 : value;
+  }
+  const trimmed = value.trim();
+  if (!SAFE_INT_PATTERN.test(trimmed)) {
+    throw new RangeError(`numeric ${JSON.stringify(value)} is not a safe integer`);
+  }
+  const big = BigInt(trimmed);
+  if (big < MIN_SAFE_BIGINT || big > MAX_SAFE_BIGINT) {
+    throw new RangeError(`numeric ${trimmed} does not fit a safe integer`);
+  }
+  const number = Number(big);
+  return number === 0 ? 0 : number;
+}
 
 /**
  * Type parsing shared by every MARIE connection: bigint as a safe JS integer
@@ -11,13 +38,7 @@ const DATE = 1082;
  * and `date` as its `YYYY-MM-DD` text (business dates have no time zone).
  */
 function parse(oid: number, format?: 'text' | 'binary'): (value: string) => unknown {
-  if (oid === INT8) {
-    return (value) => {
-      const number = Number(value);
-      if (!Number.isSafeInteger(number)) throw new RangeError(`bigint ${value} does not fit a safe integer`);
-      return number;
-    };
-  }
+  if (oid === INT8) return parseSafeInteger;
   if (oid === DATE) return (value) => value;
   return pg.types.getTypeParser(oid, format) as (value: string) => unknown;
 }

@@ -332,4 +332,43 @@ describe('import_draft.start_run and run_status', () => {
     expect(drained).toBe(true);
     expect(env.job.status(ORG)?.state).toBe('finished');
   });
+
+  it('narrows job scopes to IMPORT_RUN_SCOPES and refuses commands outside that set', async () => {
+    const results: Record<string, unknown> = {};
+    const scopedEnv = await importDraftEnv({
+      apply: async (_plan, ports) => {
+        // Commands outside IMPORT_RUN_SCOPES must be refused as forbidden even when the registry exposes them.
+        for (const [command, input] of [
+          ['mail_settings.get', {}],
+          ['audit.verify', {}],
+          ['agent.list_grants', {}],
+          ['estimate.list', {}],
+          ['document.send', { id: '00000000-0000-7000-8000-000000000001' }],
+          ['vat_return.prepare', { period: { kind: 'month', year: 2026, month: 3 } }],
+          ['import_draft.get', {}],
+        ] as const) {
+          results[command] = await ports.execute(command, input);
+        }
+        // A command inside IMPORT_RUN_SCOPES succeeds.
+        results['tax_profile.list'] = await ports.execute('tax_profile.list', {});
+        return summary();
+      },
+    });
+    try {
+      // Even if a caller passes every scope of the registry to attach(), ImportRunJob intersects with IMPORT_RUN_SCOPES.
+      scopedEnv.job.attach(
+        scopedEnv.executor,
+        scopedEnv.registry.list().map((command) => command.scope),
+      );
+      await prepare(scopedEnv);
+      await scopedEnv.run('import_draft.start_run', { confirmClosedThroughYear: 2025 });
+      await settle(scopedEnv, 'finished');
+      for (const command of ['mail_settings.get', 'audit.verify', 'agent.list_grants', 'estimate.list', 'document.send', 'vat_return.prepare', 'import_draft.get']) {
+        expect(results[command], command).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+      }
+      expect(results['tax_profile.list']).toMatchObject({ status: 'executed' });
+    } finally {
+      await scopedEnv.dispose();
+    }
+  });
 });

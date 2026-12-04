@@ -1,7 +1,7 @@
 /**
  * The run of the import from the import draft (ADR-0024, step 2c): a job owned by the server process. It runs `applyPlan` exactly as the
- * command line does (the same ports: commands through the executor as the person who started the run, channel `job`, every scope of the
- * registry; the files of the export; the open-year country; the hash of the manifest), one run per organization at a time.
+ * command line does (the same ports: commands through the executor as the person who started the run, channel `job`, narrowed to
+ * `IMPORT_RUN_SCOPES`; the files of the export; the open-year country; the hash of the manifest), one run per organization at a time.
  *
  * What it keeps in memory per organization: the state, the times, the progress lines of the runner (counts only, the last 200), the
  * final report and, for a failure, a short code. Nothing of it is written anywhere; after a restart the state is answered from the newest
@@ -73,6 +73,32 @@ export interface ImportRunJobOptions {
 
 const MAX_PROGRESS = 200;
 
+/**
+ * The exact scopes required by the commands `applyPlan` invokes:
+ * - `bank:read`: `bank_account.list`, `import.find_bank_transaction`
+ * - `bank:write`: `bank_account.update`, `bank_statement.upload`, `bank_statement.import`, `bank_transaction.match`, `bank_transaction.settle`
+ * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`
+ * - `invoices:read`: `invoice.find_by_number`, `invoice.find_cancellation_by_number`, `invoice.get`, `number_sequence.list`
+ * - `invoices:issue`: `number_sequence.set`
+ * - `ledger:read`: `tax_profile.list`, `import.list_refs`, `account.list`, `fiscal_year.list`
+ * - `ledger:write`: `account.set_active`, `invoice.record_payment`, `journal.draft.discard`
+ * - `ledger:post`: `fiscal_year.close`, `journal.post`
+ * - `receipts:read`: `receipt.get`
+ * - `receipts:write`: `receipt.book`
+ */
+export const IMPORT_RUN_SCOPES: ReadonlySet<string> = new Set([
+  'bank:read',
+  'bank:write',
+  'import:write',
+  'invoices:issue',
+  'invoices:read',
+  'ledger:post',
+  'ledger:read',
+  'ledger:write',
+  'receipts:read',
+  'receipts:write',
+]);
+
 interface Memory {
   state: RunState;
   startedAt: string | null;
@@ -124,10 +150,10 @@ export class ImportRunJob {
     if (timer !== undefined) clearTimeout(timer);
   }
 
-  /** The executor and the scopes of the registry exist only after the registry that holds the commands of this job; they are handed over here. */
-  attach(executor: CommandExecutor, scopes: Iterable<string>): void {
+  /** The executor exists only after the registry that holds the commands of this job; any passed scopes are narrowed to `IMPORT_RUN_SCOPES`. */
+  attach(executor: CommandExecutor, scopes: Iterable<string> = IMPORT_RUN_SCOPES): void {
     this.#executor = executor;
-    this.#scopes = new Set(scopes);
+    this.#scopes = new Set([...scopes].filter((scope) => IMPORT_RUN_SCOPES.has(scope)));
   }
 
   #now(): string {

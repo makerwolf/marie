@@ -118,7 +118,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const { countries, registry } = createCommandRegistry({ maxFileBytes, ...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
-  importRun?.attach(executor, registry.list().map((command) => command.scope));
+  importRun?.attach(executor);
   options.extraction?.attach({ executor, files: options.fileStore });
   // partial directories of a fetch that a dead process left (nothing is fetching yet, so every one of them is dead)
   importFetch?.cleanupPartials().then(

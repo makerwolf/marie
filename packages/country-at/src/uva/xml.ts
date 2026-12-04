@@ -6,7 +6,9 @@
  */
 import { type Kz, XSD_ORDER, lineOf } from './lines.js';
 import { checkU30 } from './checks.js';
-import { type Cents, UvaError, type U30Return, assertSupportedPeriod, periodRange } from './u30.js';
+import { UvaError, type U30Return, assertSupportedPeriod, formatAmount, periodRange } from './u30.js';
+
+export { formatAmount };
 
 export function escapeXml(text: string): string {
   let out = '';
@@ -22,14 +24,6 @@ export function escapeXml(text: string): string {
     else out += `&#x${code.toString(16).toUpperCase()};`;
   }
   return out;
-}
-
-/** Cents to the XSD format: plain decimal, `.` separator, exactly two decimals, `-` for negatives, no grouping. */
-export function formatAmount(cents: Cents): string {
-  if (!Number.isSafeInteger(cents)) throw new UvaError(`Not an integer number of cents: ${cents}`);
-  const abs = Math.abs(cents);
-  const text = `${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
-  return cents < 0 ? `-${text}` : text;
 }
 
 export interface WriteOptions {

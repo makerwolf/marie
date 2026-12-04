@@ -17,6 +17,7 @@ import {
   type TaxLineRecord,
 } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
+import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
 import type { AccountTable, Database, JournalEntryTable, JournalLineTable } from './schema.js';
 
@@ -263,14 +264,14 @@ export class PgLedgerRepository implements LedgerRepository {
       .selectFrom('journal_line as l')
       .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
       .select(['l.account_id', 'l.currency'])
-      .select(sql<string>`sum(l.amount)`.as('balance'))
+      .select(sql<string | null>`sum(l.amount)`.as('balance'))
       .where('e.status', '=', 'posted')
       .groupBy(['l.account_id', 'l.currency'])
       .orderBy('l.account_id')
       .orderBy('l.currency');
     if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
     if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
-    return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: Number(row.balance) }));
+    return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
   }
 
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
@@ -388,7 +389,7 @@ export class PgLedgerRepository implements LedgerRepository {
     const rows = await this.#db
       .selectFrom('journal_line')
       .select(['entry_id', 'currency'])
-      .select(sql<string>`sum(amount)`.as('total'))
+      .select(sql<string | null>`sum(amount)`.as('total'))
       .where('entry_id', 'in', [...entryIds])
       .where('amount', '>', 0)
       .groupBy(['entry_id', 'currency'])
@@ -397,7 +398,7 @@ export class PgLedgerRepository implements LedgerRepository {
       .execute();
     for (const row of rows) {
       const list = result.get(row.entry_id) ?? [];
-      list.push({ currency: row.currency.trim(), amount: Number(row.total) });
+      list.push({ currency: row.currency.trim(), amount: parseSafeInteger(row.total) });
       result.set(row.entry_id, list);
     }
     return result;

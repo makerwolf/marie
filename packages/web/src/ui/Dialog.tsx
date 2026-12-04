@@ -27,12 +27,21 @@ export function Dialog({
   // A body that scrolls must be reachable by keyboard (WCAG 2.1.1): it takes a tab stop only when it overflows.
   const [scrolls, setScrolls] = useState(false);
   useEffect(() => {
+    if (!open) {
+      setScrolls(false);
+      return;
+    }
     const element = body.current;
     if (element === null || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setScrolls(element.scrollHeight > element.clientHeight + 1));
+    const measure = (): void => setScrolls(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  });
+    return () => {
+      observer.disconnect();
+      setScrolls(false);
+    };
+  }, [open]);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;

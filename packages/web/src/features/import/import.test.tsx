@@ -361,4 +361,35 @@ describe('import: run', () => {
     expect(await screen.findByText('Der Import ist fehlgeschlagen')).toBeInTheDocument();
     expect(screen.getByText('Fehlercode: import_run_busy')).toBeInTheDocument();
   });
+
+  it('invalidates cached command queries when a running import completes', async () => {
+    const applied = REPORT({ mode: 'applied', applied: { status: 'completed', accounts: { created: 2, existing: 0 }, receipts: { created: 3, existing: 0 }, entries: { created: 3, existing: 0 }, contacts: { created: 1, existing: 0 }, yearsClosed: [2025], yearsLeftOpen: [] } });
+    let finished = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.run_status': () =>
+          ok(
+            finished
+              ? { ...IDLE, state: 'finished', origin: 'memory', startedAt: '2026-12-01T09:00:00.000Z', finishedAt: '2026-12-01T09:02:00.000Z', report: applied }
+              : { ...IDLE, state: 'running', origin: 'memory', startedAt: '2026-12-01T09:00:00.000Z', progress: ['running'] },
+          ),
+      }),
+    );
+    const { queryClient } = renderApp('/settings/import?step=run');
+    queryClient.setQueryData(['command', 'journal.list', {}], { entries: [], nextAfterId: null });
+    queryClient.setQueryData(['command', 'receipt.list', {}], { receipts: [] });
+    queryClient.setQueryData(['command', 'account.list', {}], { accounts: [] });
+    expect(await screen.findByTestId('import-progress')).toBeInTheDocument();
+    const draftCallsBefore = api.callsTo('POST /api/commands/import_draft.get').length;
+
+    finished = true;
+    await queryClient.invalidateQueries({ queryKey: ['command', 'import_draft.run_status'] });
+    expect(await screen.findByText('Der Import ist abgeschlossen')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(queryClient.getQueryState(['command', 'journal.list', {}])?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(['command', 'receipt.list', {}])?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(['command', 'account.list', {}])?.isInvalidated).toBe(true);
+      expect(api.callsTo('POST /api/commands/import_draft.get').length).toBeGreaterThan(draftCallsBefore);
+    });
+  });
 });
