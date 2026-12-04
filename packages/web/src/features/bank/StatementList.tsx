@@ -10,6 +10,9 @@ import { useRefreshBank } from './bankQueries';
 import { WarningList } from './StatementImport';
 import styles from './Bank.module.css';
 
+/** A fetch has no file name worth showing (the server makes it up): the list calls it by what it is. */
+const statementName = (statement: Statement, t: (key: 'statements.name.fetched') => string): string => (statement.format === 'fetched' ? t('statements.name.fetched') : statement.fileName);
+
 const STATUS_CLASS = { imported: 'status-posted', uploaded: 'status-r-ready', discarded: 'status-draft' } as const;
 
 function DiscardDialog({ statement, onClose }: { statement: Statement | undefined; onClose: () => void }) {
@@ -33,11 +36,11 @@ function DiscardDialog({ statement, onClose }: { statement: Statement | undefine
     <Dialog open={statement !== undefined} onClose={close} labelledBy={titleId}>
       {statement !== undefined && (
         <div className="stack" data-testid="discard-dialog">
-          <h2 id={titleId}>{t('statements.discard.title', { name: statement.fileName })}</h2>
+          <h2 id={titleId}>{t('statements.discard.title', { name: statementName(statement, t) })}</h2>
           {removed === undefined ? (
             <>
               <p>{statement.status === 'imported' ? t('statements.discard.body') : t('statements.discard.bodyUploaded')}</p>
-              <p className="hint">{t('statements.discard.file')}</p>
+              <p className="hint">{statement.format === 'fetched' ? t('statements.discard.fetchedFile') : t('statements.discard.file')}</p>
               {discard.error !== null && <ErrorNotice error={discard.error} />}
               <div className="cluster">
                 <button type="button" className="btn btn-danger" disabled={discard.isPending} onClick={() => discard.mutate(statement.id)} data-testid="discard-confirm">
@@ -98,12 +101,12 @@ export function StatementList({ bankAccountId, onResume }: { bankAccountId: stri
           <li key={statement.id} className={`card ${styles['statementCard']}`} data-status={statement.status} data-testid="statement-row">
             <div className="stack-sm">
               <div className="cluster">
-                <strong className={styles['fileName']}>{statement.fileName}</strong>
+                <strong className={styles['fileName']}>{statementName(statement, t)}</strong>
                 <span className={`status ${STATUS_CLASS[statement.status]}`}>{t(`statements.status.${statement.status}`)}</span>
               </div>
               <dl className={styles['facts']}>
                 <dt>{t('statements.format')}</dt>
-                <dd>{statement.format === 'csv' ? 'CSV' : statement.format === 'sevdesk' ? t('statements.format.sevdesk') : statement.format}</dd>
+                <dd>{statement.format === 'csv' ? 'CSV' : statement.format === 'sevdesk' ? t('statements.format.sevdesk') : statement.format === 'fetched' ? t('statements.format.fetched') : statement.format}</dd>
                 <dt>{t('statements.period')}</dt>
                 <dd>{statement.periodFrom !== null && statement.periodTo !== null ? `${date(statement.periodFrom)} – ${date(statement.periodTo)}` : '–'}</dd>
                 <dt>{t('statements.uploaded')}</dt>
@@ -128,11 +131,11 @@ export function StatementList({ bankAccountId, onResume }: { bankAccountId: stri
             {canWrite && statement.status !== 'discarded' && (
               <div className="cluster">
                 {statement.status === 'uploaded' && (
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => onResume(statement.id)} aria-label={t('statements.resume.label', { name: statement.fileName })}>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => onResume(statement.id)} aria-label={t('statements.resume.label', { name: statementName(statement, t) })}>
                     {t('statements.resume')}
                   </button>
                 )}
-                <button type="button" className="btn btn-sm btn-danger" onClick={() => setToDiscard(statement)} aria-label={t('statements.discard.label', { name: statement.fileName })}>
+                <button type="button" className="btn btn-sm btn-danger" onClick={() => setToDiscard(statement)} aria-label={t('statements.discard.label', { name: statementName(statement, t) })}>
                   {t('statements.discard')}
                 </button>
               </div>

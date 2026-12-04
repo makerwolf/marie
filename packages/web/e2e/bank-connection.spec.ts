@@ -21,6 +21,18 @@ let page: Page;
 let requests: string[] = [];
 let searches = 0;
 let continues = 0;
+let fetches = 0;
+
+/** Days by the server's clock (UTC): the browser's local day can already be the next one, and the fetch asks no later day than the server's today. */
+const daysAgo = (count: number): string => new Date(Date.now() - count * 86_400_000).toISOString().slice(0, 10);
+const TODAY = daysAgo(0);
+const FIRST_DAY = daysAgo(1);
+const BEFORE_FIRST_DAY = daysAgo(2);
+const german = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+const entry = (name: string, amount: number, bookingDate: string, reference: string) => ({
+  entry: { bookingDate, valueDate: bookingDate, amount, currency: 'EUR', counterpartyName: name, counterpartyIban: null, remittance: `Zahlung ${name}`, endToEndId: null, bankReference: null, details: [] },
+  entryReference: reference,
+});
 
 const fakeBank: NonNullable<WebServerOptions['bankFetch']> = {
   async searchBanks() {
@@ -39,11 +51,14 @@ const fakeBank: NonNullable<WebServerOptions['bankFetch']> = {
     if (continues === 1) return { kind: 'waiting', flow: 'flow-1', retryAfterSeconds: 1 };
     return { kind: 'connected', accounts: [{ iban: OWN_IBAN, currency: 'EUR', name: null, ownerName: null, bic: null }], connectionData: 'fake-connection-data' };
   },
-  async fetchTransactions() {
-    throw new Error('not used here');
+  async fetchTransactions({ connectionData }) {
+    fetches += 1;
+    // The same answer every time: the second fetch finds everything known. One entry lies before the first day, one is not booked yet.
+    const entries = [entry('Kunde Abruf Eins', 12_000, TODAY, 'ref-1'), entry('Lieferant Abruf Zwei', -4_500, TODAY, 'ref-2'), entry('Kunde Abruf Drei', 3_000, TODAY, 'ref-3'), entry('Kunde Vortag', 999, BEFORE_FIRST_DAY, 'ref-0')];
+    return { kind: 'fetched', entries, pending: 1, raw: new TextEncoder().encode(JSON.stringify({ fake: true })), connectionData };
   },
-  async fetchBalance() {
-    throw new Error('not used here');
+  async fetchBalance({ connectionData }) {
+    return { kind: 'balance', booked: null, currency: 'EUR', connectionData };
   },
 };
 
@@ -69,6 +84,7 @@ test('connect: search, choose a bank, the bank sends the person back, the connec
 
   const dialog = page.getByTestId('connect-dialog');
   await expect(dialog.getByLabel(/^Abruf ab/u)).not.toHaveValue('');
+  await dialog.getByLabel(/^Abruf ab/u).fill(german(FIRST_DAY));
   await dialog.getByLabel(/^Bank suchen/u).fill('Mu');
   await dialog.getByTestId('bank-search-submit').click();
   await expect(dialog.getByText('Muster Bank')).toBeVisible();
@@ -95,9 +111,36 @@ test('connect: search, choose a bank, the bank sends the person back, the connec
   await expect(page.getByRole('button', { name: 'Bank verbinden' })).toHaveCount(0);
 });
 
+test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a second press finds nothing new', async () => {
+  await page.goto('/bank');
+  const panel = page.getByTestId('bank-connection');
+  await expect(panel.getByTestId('connection-last-fetch')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await expect(panel.getByTestId('fetch-result')).toHaveText('3 neue Bewegungen (1 noch nicht gebucht, 1 vor dem ersten Tag).');
+  await expect(panel.getByTestId('connection-last-fetch')).toContainText('neue Bewegungen abgerufen');
+  expect(fetches).toBe(1);
+  await expectAccessible(page, 'connection panel after a fetch');
+
+  const list = page.getByTestId('bank-tx-list');
+  await expect(list).toContainText('Kunde Abruf Eins');
+  await expect(list).toContainText('Lieferant Abruf Zwei');
+  await expect(list).not.toContainText('Kunde Vortag');
+
+  await page.goto('/bank?view=statements');
+  const row = page.getByTestId('statement-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Abruf von der Bank');
+  await expectAccessible(page, 'statements after a fetch');
+
+  await page.goto('/bank');
+  await page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await expect(page.getByTestId('fetch-result')).toHaveText('Keine neuen Bewegungen (3 schon bekannt, 1 noch nicht gebucht, 1 vor dem ersten Tag).');
+  expect(fetches).toBe(2);
+});
+
 test('end: the last day, the confirmation, a quiet line and "Bank verbinden" again', async () => {
   await page.goto('/bank');
-  await page.getByRole('button', { name: /Verbindung zu Muster Bank beenden/u }).click();
+  await page.getByRole('button', { name: /Verbindung beenden: Muster Bank/u }).click();
   const dialog = page.getByTestId('end-dialog');
   await expect(dialog).toContainText('nicht rückgängig');
   await dialog.getByTestId('end-confirm').click();
