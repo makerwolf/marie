@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8498d48583002c5c";
+export const GENERATED_COMMANDS_VERSION = "5cf0959a8d4fe237";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -564,7 +564,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Search the banks the provider can connect to by name, BIC or bank code. Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank's own page (redirect: only these can be connected) and whether the provider marks it as beta. Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error. */
+  /** Search the banks the provider can connect to by name, BIC or bank code (people only). Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank's own page (redirect: only these can be connected) and whether the provider marks it as beta. Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error. */
   "bank_connection.search_banks": {
     input: {
       term: string;

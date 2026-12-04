@@ -186,10 +186,11 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' })).toMatchObject({ code: 'unknown_bank_connection' });
   });
 
-  it('is for people only: an agent cannot start, continue or end', async () => {
+  it('is for people only: an agent cannot search, start, continue or end', async () => {
     const env = setup({}, [redirect]);
     const bankAccount = await env.addAccount();
     for (const [name, input] of [
+      ['bank_connection.search_banks', { term: 'bank' }],
       ['bank_connection.start', startInput(bankAccount.id)],
       ['bank_connection.continue', { bankAccountId: bankAccount.id }],
       ['bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' }],
@@ -197,7 +198,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
       expect(await refused(env, name, input, agent), name).toMatchObject({ reason: 'forbidden' });
     }
     expect(env.calls).toEqual([]);
-    expect(env.registry.listFor(agent.scopes, { actorType: 'agent' }).map((command) => command.name)).toEqual(['bank_connection.list', 'bank_connection.search_banks']);
+    expect(env.registry.listFor(agent.scopes, { actorType: 'agent' }).map((command) => command.name)).toEqual(['bank_connection.list']);
   });
 
   it('refuses a second connection, a bad date and an account without an IBAN', async () => {

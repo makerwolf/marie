@@ -3,7 +3,7 @@
  * Country-neutral and free of network code: the provider arrives as a `BankConnection` through the options, and so does the sealer of the
  * connection data and the runner that gates the calls to the provider.
  *
- * Scopes: `bank:read` (`bank_connection.search_banks`, `bank_connection.list`) and `bank:write` (`start`, `continue`, `end`). The three
+ * Scopes: `bank:read` (`bank_connection.search_banks`, `bank_connection.list`) and `bank:write` (`start`, `continue`, `end`). The search and the three
  * writing commands are for people only: the step ends in the person's online banking, and an agent must not start or finish it.
  *
  * Where the installation has no fetch set up (`options` absent) every command but `bank_connection.list` and `bank_connection.end` is refused
@@ -203,7 +203,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     defineCommand({
       name: 'bank_connection.search_banks',
       description:
-        'Search the banks the provider can connect to by name, BIC or bank code. Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank\'s own page (redirect: only these can be connected) and whether the provider marks it as beta. ' +
+        'Search the banks the provider can connect to by name, BIC or bank code (people only). Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank\'s own page (redirect: only these can be connected) and whether the provider marks it as beta. ' +
         'Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error.',
       input: z.object({ term: z.string().trim().min(2).max(100) }),
       output: z.object({
@@ -212,6 +212,8 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       }),
       scope: 'bank:read',
       risk: 'read',
+      // People only: every search is a call on the operator's account with the provider, and only a person connects a bank.
+      actors: ['user'],
       auditOutput: (output) => ({ banks: output.banks.length, failure: output.failure }),
       handler: async (input) => {
         const on = requireOn();
