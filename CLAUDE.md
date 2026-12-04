@@ -345,6 +345,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `MARIE_MEMORY_LIMIT` (2g) is a guess until the size of the real VM is
   known; a bomb was never tried in the built image, and not with a
   server that is itself large.
+- External calls inside commands (merged 2026-12-04): mail sends and the
+  company fetch share three slots, a fourth fails at once (the fetch
+  with `import_fetch_busy`, whose text speaks of a running fetch or
+  import); a send cut at the 45 s deadline may still have reached the
+  recipient and is not recorded; STARTTLS and implicit TLS over the
+  sender's own socket were tried by hand against a local server only
+  (no test in the suite, no real mail server).
 
 ## Waiting for the owner
 
