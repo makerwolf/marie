@@ -47,7 +47,7 @@ For Austria, cash-basis accounting, taxation by received payments:
 
 What is open, and what is deliberately left out, is in
 [docs/ROADMAP.md](docs/ROADMAP.md). Not done yet, among others: a run with
-real data, the review by a tax advisor, EBICS, OCR for scans, submission to
+real data, the review by a tax advisor, OCR for scans, submission to
 FinanzOnline by web service.
 
 ## Documentation

@@ -14,7 +14,7 @@ for a decision (see [adr/](adr/README.md) and
 | EUPL-1.2, dependency licences must fit | [ADR-0003](adr/0003-license-eupl-1-2.md) |
 | Desktop browser and mobile PWA in the MVP; native apps after | [ADR-0004](adr/0004-target-platforms.md) |
 | Small-business exemption and standard VAT in the MVP | [ADR-0005](adr/0005-vat-scope-mvp.md) |
-| Bank data via EBICS and file import | [ADR-0006](adr/0006-bank-connection-ebics.md) |
+| Bank data via file import; no EBICS | [ADR-0006](adr/0006-bank-connection-ebics.md), [ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md) |
 | AI provider chosen by the user, none by default | [ADR-0007](adr/0007-ai-provider-no-default.md) |
 | Country-specific logic in replaceable modules | project brief, [ADR-0008](adr/0008-country-modules.md) |
 | Agents use the same logic as the UI | project brief, [ADR-0011](adr/0011-one-command-layer-for-ui-and-mcp.md) |
@@ -241,7 +241,7 @@ re-implement them.
 | Port | MVP implementation | Notes |
 |---|---|---|
 | File storage | local disk; S3-compatible | write-once semantics, retention guard |
-| Bank | EBICS (read-only); camt.053/CSV file import | [ADR-0006](adr/0006-bank-connection-ebics.md) |
+| Bank | camt.053/CSV file import; no EBICS | [ADR-0006](adr/0006-bank-connection-ebics.md), [ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md) |
 | OCR | PaddleOCR service (candidate) | [AI.md §4](AI.md#4-ocr-and-extraction-options) |
 | Extraction | Ollama adapter; cloud adapters | user's choice |
 | E-invoice codecs | read: CII, UBL, ZUGFeRD/Factur-X, XRechnung, ebInterface; write: one EN 16931 format in the MVP | library situation in 6.4 |

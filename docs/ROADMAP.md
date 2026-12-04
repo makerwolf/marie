@@ -36,7 +36,7 @@ What stands between this state and the MVP, in this order:
 3. **The year-end.** The E 1a figures as a report, private shares, the
    monitors for thresholds and the recapitulative statement are not built.
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
-   phone camera, supplier rules, EBICS, reminders.
+   phone camera, supplier rules, reminders.
 
 ## Phase 0 – Foundations and spikes
 
@@ -51,7 +51,7 @@ Purpose: remove the biggest unknowns before feature work.
 | sevdesk | Done 2026-11-25: read-only export through the API, kept local ([0005](spikes/0005-sevdesk-export.md)) | |
 | FinanzOnline | File generation done 2026-11-25: U 30 XML for periods from 07/2026, valid against the BMF XSD ([0004](spikes/0004-finanzonline-uva.md)) | Test transmission by the first user |
 | Benchmark seed | Harness, 20 synthetic receipts, a private set with unverified labels, a review tool, a first Ollama extractor ([0006](spikes/0006-bench-seed.md) to [0009](spikes/0009-ollama-extractor.md)) | The hand check of the labels, dummy receipts derived from real layouts, OCR grounding for scans |
-| EBICS | Not started | Statement download from the first user's real bank, or a clear "not available" |
+| EBICS | Closed 2026-12-04: not available at a fair price (EUR 99 and EUR 34 per month at the first user's bank); the file import is the bank connection ([ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md)) | |
 | Tax advisor review | Not started; own research with sources done ([notes](spikes/0030-tax-advisor-research-notes.md)) | Sending the questions, the first user's tax classification |
 
 ## Phase 1 – MVP (Austria)
@@ -186,9 +186,10 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   ([ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
 
 Open:
-- EBICS statement retrieval
 - A screen for settlements; one transaction for several invoices
-- A real statement of the first user
+- A real statement of the first user through the import (the parser read
+  one camt.053 file of the real account on 2026-12-04)
+- Comfort of the upload when the bank gives one file per booking day
 
 Not in this phase: card and PayPal connectors.
 

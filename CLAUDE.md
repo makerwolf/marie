@@ -367,4 +367,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Regenerate the sevdesk token (it appeared in a chat once).
-- FinanzOnline test transmission; answer on EBICS.
+- FinanzOnline test transmission.
+- Put a real camt.053 statement through the bank import on the local
+  server (EBICS is closed, ADR-0031; the parser read one file on
+  2026-12-04).

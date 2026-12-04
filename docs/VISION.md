@@ -114,7 +114,7 @@ Bookkeeping should feel lighter without becoming unserious.
 | Licence | EUPL-1.2 | [ADR-0003](adr/0003-license-eupl-1-2.md) |
 | Platforms | Desktop browser and mobile PWA in the MVP; native apps after | [ADR-0004](adr/0004-target-platforms.md) |
 | VAT scope (MVP) | Small-business exemption and standard VAT, including switching | [ADR-0005](adr/0005-vat-scope-mvp.md) |
-| Bank connection | EBICS, plus camt.053/CSV file import | [ADR-0006](adr/0006-bank-connection-ebics.md) |
+| Bank connection | camt.053/CSV file import; no EBICS | [ADR-0006](adr/0006-bank-connection-ebics.md), [ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md) |
 | AI default | None; the user chooses local or cloud during setup | [ADR-0007](adr/0007-ai-provider-no-default.md) |
 
 Everything still open is listed in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).

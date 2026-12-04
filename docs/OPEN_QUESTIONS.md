@@ -15,7 +15,7 @@ C can wait.
 | Contributions | Developer Certificate of Origin sign-off | [ADR-0003](adr/0003-license-eupl-1-2.md) |
 | Platforms | desktop browser and mobile PWA in the MVP; native apps after | [ADR-0004](adr/0004-target-platforms.md) |
 | VAT scope | Kleinunternehmer and standard VAT, with switching | [ADR-0005](adr/0005-vat-scope-mvp.md) |
-| Bank | EBICS, plus camt.053/CSV file import | [ADR-0006](adr/0006-bank-connection-ebics.md) |
+| Bank | camt.053/CSV file import; no EBICS | [ADR-0006](adr/0006-bank-connection-ebics.md), [ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md) |
 | AI default | none; the user chooses | [ADR-0007](adr/0007-ai-provider-no-default.md) |
 | First AI adapters | Ollama, and one cloud provider with an EU endpoint chosen by the benchmark | AI.md 4.6 |
 | Country modules | compiled-in packages behind one interface | [ADR-0008](adr/0008-country-modules.md) |
@@ -62,7 +62,7 @@ The first user's facts are in
 | # | Question | Priority |
 |---|---|---|
 | P3 | Which phone is used for PWA capture testing? | C |
-| P4 | EBICS at the Sparkasse: requested by the owner on 2026-11-25; it has a price; offer and parameters pending | A (EBICS spike) |
+| P4 | Answered 2026-12-04: the Sparkasse asks EUR 99 for activation and EUR 34 per month for EBICS; the owner declined ([ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md)) | – |
 
 ### For the tax advisor
 
@@ -84,7 +84,7 @@ The ones that affect design or defaults:
 
 | # | Question |
 |---|---|
-| X1 | EBICS with Erste Bank / Sparkasse: version, statement format, set-up effort; which library works in the formats service |
+| X1 | Dropped 2026-12-04 with EBICS ([ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md)). Instead: a real camt.053 statement of the Sparkasse through the import (the parser read one, version .02) |
 | X2 | FinanzOnline: test transmission of a UVA file; encoding; period encoding |
 | X3 | MCP: Claude Code against revision 2026-07-28 with OAuth; which MCP-capable client to use for agents on Ollama-served models |
 | X4 | PDF/A-3 hybrid invoice generation that passes validation in the TypeScript stack |
@@ -99,7 +99,8 @@ Collected in [AI.md, section 8](AI.md#8-unverified-and-open-points) and
 [REQUIREMENTS_AT.md, section 12](REQUIREMENTS_AT.md#12-consolidated-list-of-unverified-points).
 The most consequential ones:
 
-- No official Austrian source on EBICS parameters could be retrieved.
+- No official Austrian source on EBICS parameters could be retrieved (no
+  longer needed, ADR-0031).
 - No official statement on a domestic e-invoicing mandate in Austria was
   found; this is absence of evidence.
 - Forms for 2026 (E 1a, E 1a-K) were not yet published on the research date.

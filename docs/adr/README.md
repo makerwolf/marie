@@ -14,7 +14,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0003](0003-license-eupl-1-2.md) | Licence: EUPL-1.2 | Accepted |
 | [0004](0004-target-platforms.md) | Target platforms: browser and PWA in the MVP, native apps after | Accepted |
 | [0005](0005-vat-scope-mvp.md) | MVP covers small-business exemption and standard VAT | Accepted |
-| [0006](0006-bank-connection-ebics.md) | Bank connection via EBICS and file import | Accepted |
+| [0006](0006-bank-connection-ebics.md) | Bank connection via EBICS and file import | Accepted (points 1 to 3 amended by ADR-0031) |
 | [0007](0007-ai-provider-no-default.md) | No default AI provider; the user chooses | Accepted |
 | [0008](0008-country-modules.md) | Country modules behind a fixed interface | Accepted |
 | [0009](0009-ledger-ready-entry-model.md) | Entry model that can grow into double-entry | Accepted |
@@ -54,3 +54,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 ## Consequences
 ## Alternatives considered
 ```
+| [0031](0031-no-ebics-file-import-is-the-bank-connection.md) | No EBICS; the file import is the bank connection | Accepted |

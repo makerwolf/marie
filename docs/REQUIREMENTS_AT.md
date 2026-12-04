@@ -69,7 +69,7 @@ The first user is the project owner himself. As stated by him on
 | Private customers | none stated | consumer rules for estimates are low priority |
 | Goods | none; services and usage rights only | no goods-received book |
 | Cash or card on site | rare, small amounts | payment method and simple cash receipt suffice; no cash register |
-| Bank | Erste Bank / Sparkasse | EBICS spike against this bank (EBICS 3.0 via George Business per the bank's pages); file import as fallback |
+| Bank | Erste Bank / Sparkasse | File import of camt.053 statements; EBICS was declined for its price on 2026-12-04 ([ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md)) |
 | Filing today | UVA himself; annual return through a tax advisor | UVA file export is the right MVP scope; a tax advisor exists for the annual return and is the natural reviewer |
 | sevdesk | plan "Buchhaltung Pro" with API | importer uses the API first |
 | Hosting | NAS or mini PC (Proxmox or TrueNAS), or a Mac with Apple silicon; both equally | two supported deployment targets |
