@@ -200,6 +200,27 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'not_an_expense', category: null, taxCodeKey: null });
   });
 
+  it('a row that is VAT to the tax office sends no category and no tax code, and says what happens to the payment', async () => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/7700 Reisen/u);
+    await user.selectOptions(row.getByRole('combobox', { name: 'Art' }), 'tax_office_vat');
+    expect(row.queryByRole('combobox', { name: 'Kategorie' })).not.toBeInTheDocument();
+    expect(row.getByText(/als Zahlung an das Finanzamt gebucht/u)).toBeInTheDocument();
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'tax_office_vat', category: null, taxCodeKey: null });
+  });
+
   it('asks before another step is opened while input is unsaved; staying keeps it, discarding leaves', async () => {
     mockApi(routes());
     const user = userEvent.setup();

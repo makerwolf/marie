@@ -9,7 +9,7 @@ import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 export type RowState = 'undecided' | 'decided' | 'invalid';
-export type RowTarget = 'receipt' | 'not_an_expense';
+export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat';
 
 export interface OptionCategory {
   readonly key: string;
@@ -173,6 +173,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                         <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => change(row.id, { target: event.target.value as RowTarget })}>
                           <option value="receipt">{t('import.accounts.target.receipt')}</option>
                           <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
+                          <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
                         </select>
                       )}
                     </Field>
@@ -183,7 +184,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                       <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
                     </>
                   )}
-                  {!expense && <p className="hint">{t('import.accounts.target.not_an_expense.hint')}</p>}
+                  {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
                 </div>
               </section>
             </li>

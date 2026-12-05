@@ -13,6 +13,7 @@
 import { defineCommand, type CommandRegistry } from '@marie/core';
 import {
   accountMappingTemplateRow,
+  proposedTarget,
   categoriesFor,
   inspectAccountMapping,
   invoiceCombinationKey,
@@ -309,7 +310,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       name: 'import_draft.account_mapping',
       description:
         'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, ' +
-        'with what is saved for it (target "receipt" or "not_an_expense", category, taxCodeKey), whether the row is decided, and the targets it may take: ' +
+        'with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey), whether the row is decided, and the targets it may take: ' +
         'only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
       input: z.object({}),
       output: z.object({
@@ -330,7 +331,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               positions: z.int(),
               firstDate: isoDate,
               lastDate: isoDate,
-              target: z.enum(['receipt', 'not_an_expense']),
+              target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat']),
               category: z.string().nullable(),
               taxCodeKey: z.string().nullable(),
             }),
@@ -357,7 +358,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             const saved = inspection.rows.get(combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
             const template = accountMappingTemplateRow(combination);
             return {
-              row: saved === undefined ? template : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
+              row: saved === undefined ? { ...template, target: proposedTarget(combination) } : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
               state: saved === undefined || saved.undecided ? ('undecided' as const) : saved.problems.length > 0 ? ('invalid' as const) : ('decided' as const),
               problems: saved === undefined ? [] : [...saved.problems],
               categories: categoriesFor(built.country, combination).map(categoryOption),

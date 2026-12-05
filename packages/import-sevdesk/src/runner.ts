@@ -21,8 +21,10 @@ import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type Planned
 import { Refused, beginOpenReceipts } from './runner-open.js';
 import { beginOpenInvoices } from './runner-invoices.js';
 import { applySettlements } from './runner-settlements.js';
+import { applyTaxOfficePayments } from './runner-tax-office.js';
 import type { AppliedBank, AppliedSummary } from './report.js';
 import type { OpenYearCountry } from './account-mapping.js';
+import type { TreatmentSpan } from './vat-payment.js';
 import { TAX_PROFILE_MISSING, taxProfileGapMessage, taxProfileGapsOf, type TaxProfileSpan } from './tax-profile-coverage.js';
 
 export interface RunnerPorts {
@@ -82,10 +84,13 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
   };
 
   // before the first write: every year the run books into needs a tax profile, or the bookings fail one by one
-  if (taxProfileGapsOf(plan, []).length > 0) {
-    const { periods } = (await call('tax_profile.list', {})) as { periods: TaxProfileSpan[] };
+  // (the periods are read also when closed years hold VAT payments: the report compares them with the treatment of the profile)
+  let taxTreatments: TreatmentSpan[] = [];
+  if (taxProfileGapsOf(plan, []).length > 0 || plan.closedVatPayments.length > 0) {
+    const { periods } = (await call('tax_profile.list', {})) as { periods: Array<TaxProfileSpan & { profitVatTreatment?: 'net' | 'gross' }> };
     const missing = taxProfileGapsOf(plan, periods);
     if (missing.length > 0) throw new RunnerError(taxProfileGapMessage(missing, periods), TAX_PROFILE_MISSING);
+    taxTreatments = periods.flatMap((period) => (period.profitVatTreatment === undefined ? [] : [{ validFrom: period.validFrom, validTo: period.validTo, profitVatTreatment: period.profitVatTreatment }]));
   }
 
   const run = await call('import.start_run', { sourceSystem: SOURCE_SYSTEM, cutoverDate: plan.cutover, closedThroughYear: plan.closedThroughYear, ...(options.manifestSha256 !== undefined && { manifestSha256: options.manifestSha256 }) });
@@ -462,6 +467,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
       { problems, bankAccountOf, receiptIds: await refsOf('voucher'), invoiceIds: await refsOf('invoice'), log },
     );
+    // the payments to and from the tax office of open years (vouchers on VAT payment accounts): booked on their transactions, no receipt
+    const taxOffice = await applyTaxOfficePayments(plan, { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry }, { problems, bankAccountOf, log });
     const open = await openReceiptsStage.finish();
     const openInvoices = await openInvoicesStage.finish();
 
@@ -479,6 +486,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(open !== undefined && { open }),
       ...(openInvoices !== undefined && { openInvoices }),
       ...(settlements !== undefined && { settlements }),
+      ...(taxOffice !== undefined && { taxOffice }),
+      ...(taxTreatments.length > 0 && { taxTreatments }),
       problems: problems.list(),
     };
     await call('import.finish_run', { id: runId, status: 'completed', counts: { ...summaryCounts(summary), ...options.runCounts } });
@@ -512,6 +521,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.open !== undefined && { open: summary.open }),
     ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
     ...(summary.settlements !== undefined && { settlements: summary.settlements }),
+    ...(summary.taxOffice !== undefined && { taxOffice: summary.taxOffice }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

@@ -188,6 +188,15 @@ describe('the commands of the import draft', () => {
       });
       expect(await env.run('import_draft.set_account_mapping', { mapping: file(decided) })).toMatchObject({ state: 'ok', problems: [] });
       expect((await env.run('import_draft.account_mapping'))['rows'].every((entry: any) => entry['state'] === 'decided')).toBe(true);
+
+      // a row that is VAT paid to the tax office is decided without category and tax code, and is read back with its target
+      const toTaxOffice = decided.map((row: any, index: number) => (index === 0 ? { ...row, target: 'tax_office_vat', category: null, taxCodeKey: null } : row));
+      expect(await env.run('import_draft.set_account_mapping', { mapping: file(toTaxOffice) })).toMatchObject({ state: 'ok', problems: [] });
+      expect((await env.run('import_draft.account_mapping'))['rows'][0]).toMatchObject({ state: 'decided', row: { target: 'tax_office_vat', category: null, taxCodeKey: null } });
+      const conflicting = decided.map((row: any, index: number) => (index === 0 ? { ...row, target: 'tax_office_vat' } : row));
+      expect(await env.run('import_draft.set_account_mapping', { mapping: file(conflicting) })).toMatchObject({ state: 'incomplete', problems: [{ code: 'account_mapping_target_conflict', count: 1 }] });
+      // the later tests go on with the mapping that is fully decided
+      expect(await env.run('import_draft.set_account_mapping', { mapping: file(decided) })).toMatchObject({ state: 'ok', problems: [] });
     });
 
     it('invoices: no row in this export, so nothing is needed; a saved mapping that does not fit is incomplete', async () => {

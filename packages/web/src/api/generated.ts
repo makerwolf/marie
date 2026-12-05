@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "3364db24fb3978c9";
+export const GENERATED_COMMANDS_VERSION = "27686ade34fb75b9";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4030,7 +4030,7 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
-  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt" or "not_an_expense", category, taxCodeKey), whether the row is decided, and the targets it may take: only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey), whether the row is decided, and the targets it may take: only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
   "import_draft.account_mapping": {
     input: Record<string, unknown>;
     output: {
@@ -4056,7 +4056,7 @@ export interface CommandTypes {
           positions: number;
           firstDate: string;
           lastDate: string;
-          target: "receipt" | "not_an_expense";
+          target: "receipt" | "not_an_expense" | "tax_office_vat";
           category: string | null;
           taxCodeKey: string | null;
         };
