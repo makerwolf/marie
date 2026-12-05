@@ -14,6 +14,7 @@ import { vatDe } from './messages-vat-de';
 import { bankDe } from './messages-bank-de';
 import { bankConnectionDe } from './messages-bank-connection-de';
 import { bankFetchKeyDe } from './messages-bank-fetch-key-de';
+import { backupDe } from './messages-backup-de';
 import { openingDe } from './messages-opening-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -28,6 +29,7 @@ export const de = {
   ...bankDe,
   ...bankConnectionDe,
   ...bankFetchKeyDe,
+  ...backupDe,
   ...openingDe,
   ...overviewDe,
   ...agentsDe,

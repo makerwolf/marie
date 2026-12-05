@@ -29,7 +29,7 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
 }
 
 /** Password and a code: the re-authentication every change of the sign-in asks for. */
-function useReauthFields() {
+export function useReauthFields() {
   const { t } = useI18n();
   const [currentPassword, setCurrentPassword] = useState('');
   const [code, setCode] = useState('');
@@ -439,6 +439,24 @@ function SetupListLink() {
   );
 }
 
+/** "Sicherung": the status of the backups and, for the installation owner, the backup key (ADR-0034). */
+function BackupLink() {
+  const { t } = useI18n();
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-backup">
+      <h2 id="settings-backup" className="h3">
+        {t('backup.title')}
+      </h2>
+      <p className="muted">{t('backup.settingsLead')}</p>
+      <p>
+        <Link to="/settings/backup" className="btn" data-testid="backup-link">
+          {t('backup.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   return (
@@ -469,6 +487,7 @@ export function SettingsPage() {
         <OpeningBalancesLink />
         <ImportLink />
         <SetupListLink />
+        <BackupLink />
         <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />

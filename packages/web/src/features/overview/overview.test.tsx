@@ -245,6 +245,33 @@ describe('the set-up list', () => {
     for (const id of ['company', 'import', 'bankFetch', 'mail']) expect(screen.queryByTestId(`setup-item-${id}`)).not.toBeInTheDocument();
   });
 
+  it('names the missing backup key to the installation owner and leads to the page', async () => {
+    const status = { isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null };
+    mockApi(withSetup(SETUP(), { 'GET /api/installation/backup': () => ok(status) }));
+    renderApp('/');
+    const item = within(await screen.findByTestId('setup-item-backupKey'));
+    expect(item.getByText('Backup-Schlüssel')).toBeInTheDocument();
+    expect(item.getByRole('link', { name: 'Backup-Schlüssel erstellen' })).toHaveAttribute('href', '/settings/backup');
+  });
+
+  it('shows the backup key as done once it exists', async () => {
+    const status = { isInstallationOwner: true, keySet: true, keySetAt: '2026-12-05T08:00:00.000Z', keyFingerprint: 'ab12cd34', keyCount: 1, lastBackup: null };
+    mockApi(withSetup(SETUP(), { 'GET /api/installation/backup': () => ok(status) }));
+    renderApp('/');
+    const item = await screen.findByTestId('setup-item-backupKey');
+    expect(item).toHaveAttribute('data-done', 'true');
+    expect(within(item).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows no backup item to anybody but the installation owner', async () => {
+    const status = { isInstallationOwner: false, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null };
+    const api = mockApi(withSetup(SETUP(), { 'GET /api/installation/backup': () => ok(status) }));
+    renderApp('/');
+    await screen.findByTestId('setup-item-mail');
+    await waitFor(() => expect(api.callsTo('GET /api/installation/backup').length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('setup-item-backupKey')).not.toBeInTheDocument();
+  });
+
   it('leads an unanswered question to /start while no tax profile exists', async () => {
     mockApi(withSetup(SETUP({ origin: null, taxProfile: false }), { 'POST /api/commands/tax_profile.list': () => ok({ periods: [] }) }));
     renderApp('/');
