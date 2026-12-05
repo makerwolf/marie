@@ -144,7 +144,7 @@ export function Combobox({
                 onClick={() => choose(option)}
               >
                 <span>{option.label}</span>
-                {option.hint !== undefined && <span className={styles['hint']}>{option.hint}</span>}
+                {option.hint !== undefined && option.hint !== '' && <span className={styles['hint']}>{option.hint}</span>}
               </li>
             ))}
             {results.length === 0 && (

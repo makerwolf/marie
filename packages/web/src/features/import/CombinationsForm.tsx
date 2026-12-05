@@ -103,7 +103,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   };
 
   const categoryOptions = (row: CombinationRow, current: string | null): ComboOption[] => {
-    const options: ComboOption[] = row.categories.map((category) => ({ value: category.key, label: category.label ?? category.key, ...(category.label !== null && { hint: category.key }) }));
+    const options: ComboOption[] = row.categories.map((category) => ({ value: category.key, label: category.label ?? category.key, keywords: category.key }));
     // A saved value the check does not accept stays visible (and is flagged by the row's problems) until the person chooses another one.
     if (current !== null && !row.categories.some((category) => category.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
     return options;
@@ -112,14 +112,15 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     const options: ComboOption[] = row.taxCodes.map((code) => ({
       value: code.key,
       label: `${code.label ?? code.key}${code.ratePercent === null ? '' : ` (${number(code.ratePercent)} %)`}`,
-      ...(code.reverseCharge ? { hint: `${code.key} · ${t('import.mapping.reverseCharge')}` } : code.label !== null && { hint: code.key }),
+      keywords: code.key,
+      ...(code.reverseCharge && { hint: t('import.mapping.reverseCharge') }),
     }));
     if (current !== null && !row.taxCodes.some((code) => code.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
     return options;
   };
 
   return (
-    <form className="stack" onSubmit={submit} noValidate data-testid={`import-${kind}-form`}>
+    <form className={`stack ${styles['wide']}`} onSubmit={submit} noValidate data-testid={`import-${kind}-form`}>
       <SavedState state={data.state} problems={data.problems} rows={data.savedRows} />
       <div className="cluster">
         <label className="check">

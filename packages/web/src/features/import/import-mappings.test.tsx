@@ -129,10 +129,10 @@ describe('import: booking accounts', () => {
     expect(row.getByRole('combobox', { name: 'Steuercode' })).toHaveValue('');
     expect(row.getByRole('combobox', { name: 'Art' })).toHaveValue('receipt');
     await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
-    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterialat:ea.office', 'Reisekostenat:ea.travel']);
+    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterial', 'Reisekosten']);
     await user.keyboard('{Escape}');
     await user.click(row.getByRole('combobox', { name: 'Steuercode' }));
-    expect(within(row.getByRole('listbox', { name: 'Steuercode' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Vorsteuer 20 % (20 %)AT:vat.input.20', 'AT:vat.input.0 (0 %)']);
+    expect(within(row.getByRole('listbox', { name: 'Steuercode' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Vorsteuer 20 % (20 %)', 'AT:vat.input.0 (0 %)']);
 
     // the saved row is shown as it is saved
     const decided = await rowOf(/7700 Reisen/u);
