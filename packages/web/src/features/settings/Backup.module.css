@@ -1,0 +1,74 @@
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sheet {
+  max-width: 52rem;
+}
+
+.key {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  word-break: break-all;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.steps {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.steps li {
+  margin: var(--space-1) 0;
+}
+
+/* Printing: the sheet and nothing else, black on white, the keys large enough to read and type. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .sheet,
+  .sheet * {
+    visibility: visible;
+  }
+
+  .sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: #fff;
+    color: #000;
+  }
+
+  .key {
+    font-size: 14pt;
+    border-color: #000;
+    background: #fff;
+    color: #000;
+  }
+
+  .noPrint {
+    display: none !important;
+  }
+}

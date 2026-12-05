@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { BACKUP_STATUS_KEY, backupApi, type BackupStatus } from '../../api/backup';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -47,7 +48,7 @@ function OriginActions({ setup }: { setup: Setup }) {
 }
 
 /** What the list shows, in order. An item whose value is null (the caller may not see it) is left out. */
-export function setupItems(setup: Setup, t: ReturnType<typeof useI18n>['t']): readonly Item[] {
+export function setupItems(setup: Setup, t: ReturnType<typeof useI18n>['t'], backup?: BackupStatus): readonly Item[] {
   const { items } = setup;
   const done = (yes: boolean) => (yes ? t('setup.state.done') : t('setup.state.open'));
   const result: Item[] = [];
@@ -88,6 +89,15 @@ export function setupItems(setup: Setup, t: ReturnType<typeof useI18n>['t']): re
   if (items.mail !== null) {
     result.push({ id: 'mail', label: t('setup.item.mail'), done: items.mail, state: done(items.mail), action: items.mail ? null : <Link to="/settings/mail">{t('setup.link.mail')}</Link> });
   }
+  if (backup?.isInstallationOwner === true) {
+    result.push({
+      id: 'backupKey',
+      label: t('setup.item.backup'),
+      done: backup.keySet,
+      state: backup.keySet ? t('setup.state.done') : t('setup.item.backup.state.open'),
+      action: backup.keySet ? null : <Link to="/settings/backup">{t('setup.link.backup')}</Link>,
+    });
+  }
   return result;
 }
 
@@ -101,9 +111,11 @@ export function SetupList() {
     mutationFn: () => callCommand('setup.set_list_dismissed', { dismissed: true }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['command'] }),
   });
+  // Only the installation owner sees the item; a failed read leaves it out.
+  const backup = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0, retry: false });
   // A failed read only leaves the list out: the rest of the overview does not depend on it.
   if (setup.data === undefined || setup.data.listDismissed) return null;
-  const items = setupItems(setup.data, t);
+  const items = setupItems(setup.data, t, backup.data);
   if (items.every((item) => item.done)) return null;
   return (
     <section aria-labelledby="overview-setup" className="card stack-sm" data-testid="setup-list">

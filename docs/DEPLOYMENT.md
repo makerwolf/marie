@@ -33,17 +33,39 @@ on one machine.
 ## The configuration file and the secret keys
 
 `deploy/setup.sh` writes `deploy/.env` (on a VM: `/opt/marie/marie.env`) with
-random passwords, `MARIE_SECRET_KEY`, and `MARIE_BACKUP_KEY`.
+random passwords and `MARIE_SECRET_KEY`. It writes no backup key.
 
-**The backups do not contain this file.** Copy it to a password manager right
-after the setup. Without `MARIE_BACKUP_KEY` encrypted backups (`.tar.enc`)
-cannot be decrypted, and without `MARIE_SECRET_KEY` the stored authenticator
-secrets, signing keys, and other encrypted database values cannot be read
-after a restore. `MARIE_BACKUP_KEY` is only used by `deploy/marie backup` /
-`restore` and is not exposed to the running `marie` container. To rotate
-`MARIE_BACKUP_KEY`, place the previous key in `MARIE_BACKUP_KEY_PREVIOUS` until
-old backups age out. `deploy/marie backup --unencrypted` writes a plain `.tar`
-for local debugging when explicitly requested.
+**The backup key lives in the database.** A signed-in person creates it in the
+web app, under settings, on the page "Sicherung" (ADR-0034). It is stored
+sealed with `MARIE_SECRET_KEY`. `deploy/marie backup` reads it from the
+database; it is not in the env file and not an argument of any command. No
+command on the host creates or shows a key.
+
+**What you must keep: the recovery sheet.** Creating the key shows a sheet once.
+It holds the backup key and `MARIE_SECRET_KEY`, with the date and the address
+of the installation. Put it in a password manager or print it. It cannot be
+shown again; "Set a new backup key" makes a new key and a new sheet. The new
+sheet lists the older keys too, so that one sheet opens every archive that still
+exists.
+
+**The backups do not contain the env file or the sheet.** Without
+`MARIE_SECRET_KEY` the stored authenticator secrets, signing keys and other
+sealed database values cannot be read after a restore. Without the backup key
+an encrypted archive (`.tar.enc`) cannot be opened on a machine that has lost
+its database. A copy of the env file alone is not a recovery: it holds no
+backup key. If the sheet and the installation are both lost, the backups are
+lost.
+
+**Before a key exists.** `deploy/marie backup` refuses and names the page
+"Sicherung". `deploy/marie backup --unencrypted` writes a plain `.tar`.
+`deploy/marie update` does not fail: it says on stderr that its backup is not
+encrypted and writes it plain. The nightly backup on a VM fails the same way as
+`backup`, with a pointer to the page. Create the key right after the first
+person.
+
+After each backup the script tells the server (file name and, for an encrypted
+one, the fingerprint of the key). The page "Sicherung" shows the last run. If
+that call fails, the backup stays and the script warns on stderr.
 
 **Changing `MARIE_SECRET_KEY`.** Put the new key into `MARIE_SECRET_KEY` and the
 old one into `MARIE_SECRET_KEY_PREVIOUS` (several old keys: comma-separated),
@@ -86,13 +108,9 @@ deploy/marie update
 ```
 
 Use `update` after every change of the source: `up` does not rebuild an
-existing image. Backups are encrypted by default (`MARIE_BACKUP_KEY`); for an
-installation created before encrypted backups existed, add a key to
-`deploy/.env` first (and copy it to your password manager):
-
-```bash
-echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> deploy/.env
-```
+existing image. Backups are encrypted with the key of the page "Sicherung"
+(see "The configuration file and the secret keys"); until it exists, the
+backup of `update` is plain, and it says so.
 
 Backups on macOS are **not scheduled**. Run `deploy/marie backup <directory>`
 and keep a copy away from this Mac.
@@ -164,14 +182,9 @@ Configuration (choose a way of HTTPS, see below):
 
 ### Updates
 
-If this installation was set up before encrypted backups existed, add
-`MARIE_BACKUP_KEY` to `/opt/marie/marie.env` on the VM **before** updating (so
-both the pre-update backup and the nightly job keep running), and copy the key
-to your password manager:
-
-```bash
-echo "MARIE_BACKUP_KEY=$(openssl rand -base64 32)" >> /opt/marie/marie.env
-```
+Create the backup key on the page "Sicherung" before the first update, so that
+the pre-update backup and the nightly job are encrypted. Without it the nightly
+job fails and the pre-update backup is plain.
 
 The same command as in step 2. Where a configuration exists, it makes a
 backup, builds and restarts:
@@ -188,7 +201,8 @@ deploy/proxmox/ship.sh root@marie-vm
   and `journalctl -u marie-backup.service`. A failed run sends no message.
 - Archives on the same disk do not help when the disk is lost. Add the VM to a
   Proxmox backup job on another storage (it then includes `marie.env`; protect
-  it accordingly), or copy the archives to another machine.
+  it accordingly), or copy the archives to another machine. Keep the recovery
+  sheet apart from the archives.
 
 ## HTTPS
 
@@ -227,8 +241,8 @@ filtered by `ufw`; use the Proxmox firewall.
 |---|---|
 | `deploy/marie status` | state of the services |
 | `deploy/marie logs marie` | follow the server log |
-| `deploy/marie backup [directory]` | database and files into one archive, while MARIE runs |
-| `deploy/marie restore <archive>` | replaces database and files; asks first |
+| `deploy/marie backup [directory] [--unencrypted]` | database and files into one archive, while MARIE runs; needs the backup key unless `--unencrypted` |
+| `deploy/marie restore <archive>` | replaces database and files; asks first; may ask for the backup key |
 | `deploy/marie reset-user <email>` | new credentials for a locked-out user |
 | `deploy/marie down` | stop; the data stays |
 
@@ -377,10 +391,36 @@ in your env file (`deploy/.env`, or `/opt/marie/marie.env` on a VM) and run
 
 ### Restore on a new machine
 
-1. Install as above, but instead of `deploy/setup.sh` put your saved
-   configuration file in place (`deploy/.env`, on a VM `/opt/marie/marie.env`),
-   with mode 600.
-2. Run `deploy/marie restore <archive>`.
+You need the archive and the recovery sheet.
+
+1. Install as above (Docker, the source), then create the configuration from
+   the sheet instead of with fresh keys:
+
+   ```bash
+   deploy/setup.sh --recovery
+   ```
+
+   It asks for `MARIE_SECRET_KEY` of the sheet at a prompt that does not echo
+   (or takes the environment variable `MARIE_SECRET_KEY`), checks that it is
+   base64 of 32 bytes and writes it instead of creating one. Add your usual
+   options (`--domain`, `--backup-dir`). Do not run `deploy/marie up` first.
+2. Run `deploy/marie restore <archive>`. The new machine has no database to
+   read the backup key from, so the command asks for the backup key of the sheet
+   at a prompt that does not echo. Without a terminal, set `MARIE_BACKUP_KEY` in
+   the environment of that one command instead:
+
+   ```bash
+   MARIE_BACKUP_KEY=... deploy/marie restore <archive>
+   ```
+
+   The key is never an argument and is not read from the env file.
+
+On a machine whose installation still runs, `restore` needs no typed key: it
+tries the keys stored in the database. It asks only when the database holds no
+key or none of them opens the archive. A key in the environment is used as
+given, and a wrong one is refused. The check happens before anything is
+replaced. After the restore, the sign-in and the stored keys are those of the
+backup; `MARIE_SECRET_KEY` in the env file must be the one of the sheet.
 
 A restore does not make a backup of what it replaces. If that is still worth
 keeping, run `deploy/marie backup` first.
@@ -429,6 +469,8 @@ deploy/smoke-test.sh
 ```
 
 It uses its own Compose project, configuration and port (3961) and removes
-them afterwards: setup, start, PDF rendering in the image, backup, restore
-(also onto an empty installation), a damaged archive, update and the password
-reset command.
+them afterwards: setup, start, PDF rendering in the image, backup before and
+after the first backup key (made through the HTTP API), the recorded run,
+restore (with the stored keys, and onto an empty installation with the backup
+key of the sheet in the environment), `setup.sh --recovery`, a damaged archive,
+update and the password reset command.
