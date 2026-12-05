@@ -70,9 +70,34 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
   await owner.command('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
-  // The YAXI key of the organization is entered by a person; saving it makes one check call (a search), which the count below leaves out.
-  await owner.command('bank_fetch_key.set', { keyId: 'e2e-key', secret: 'ZTJlLXNlY3JldC1mb3ItdGVzdHM=' });
+});
+
+/** The key of the organization's YAXI account, entered on the settings page; saving makes one check call (a search), which the counts leave out. */
+async function enterKey(): Promise<void> {
+  await page.goto('/settings/bank-fetch');
+  await page.getByLabel('Schlüssel-ID').fill('e2e-key');
+  await page.getByLabel('Geheimnis', { exact: true }).fill('ZTJlLXNlY3JldC1mb3ItdGVzdHM=');
+  await page.getByTestId('bank-key-save').click();
+  await expect(page.getByTestId('bank-key-id')).toHaveText('e2e-key');
   searches = 0;
+}
+
+test('key: without one the bank page points to the settings; the key is entered there and never shown again', async () => {
+  await page.goto('/bank');
+  const note = page.getByTestId('connection-unavailable');
+  await expect(note).toContainText('nicht eingerichtet');
+  await expectAccessible(page, 'bank page without a key');
+  await note.getByRole('link', { name: 'Bankabruf einrichten' }).click();
+  await expect(page).toHaveURL(/\/settings\/bank-fetch$/u);
+  await expect(page.getByTestId('bank-key-integration')).toBeVisible();
+  await expect(page.getByLabel('Geheimnis', { exact: true })).toHaveAttribute('type', 'password');
+  await expectAccessible(page, 'bank fetch key page without a key');
+
+  await enterKey();
+  await expect(page.getByTestId('bank-key-facts')).toContainText('Geheimnis gespeichert');
+  await expect(page.getByLabel('Geheimnis', { exact: true })).toHaveCount(0);
+  expect(await page.content()).not.toContain('ZTJlLXNlY3JldC1mb3ItdGVzdHM=');
+  await expectAccessible(page, 'bank fetch key page with a key');
 });
 
 test.afterAll(async () => {
@@ -164,6 +189,30 @@ test('renew: the bank asks for the person again, "Verbindung erneuern" goes to t
   await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-last-fetch')).toContainText('Verbindung erneuert');
   await expect(page.getByTestId('connection-facts')).toContainText('Muster Bank');
+});
+
+test('remove the key: the connection stays, its fetch is paused with a link; entering the key again resumes it', async () => {
+  await page.goto('/settings/bank-fetch');
+  await page.getByTestId('bank-key-remove').click();
+  const dialog = page.getByTestId('bank-key-remove-dialog');
+  await expect(dialog).toContainText('Verbindungen zu Ihren Banken bleiben');
+  await expectAccessible(page, 'remove key dialog');
+  await dialog.getByTestId('bank-key-remove-confirm').click();
+  await expect(page.getByTestId('bank-key-none')).toBeVisible();
+
+  await page.goto('/bank');
+  const panel = page.getByTestId('bank-connection');
+  await expect(panel.getByTestId('connection-paused')).toContainText('Der Abruf ist pausiert');
+  await expect(panel.getByTestId('connection-facts')).toContainText('Muster Bank');
+  await expect(panel.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
+  await expectAccessible(page, 'connection panel with a paused fetch');
+  await panel.getByRole('link', { name: 'Bankabruf einrichten' }).click();
+  await expect(page).toHaveURL(/\/settings\/bank-fetch$/u);
+
+  await enterKey();
+  await page.goto('/bank');
+  await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
+  await expect(page.getByTestId('connection-paused')).toHaveCount(0);
 });
 
 test('end: the last day, the confirmation, a quiet line and "Bank verbinden" again', async () => {
