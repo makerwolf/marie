@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end check of the deployment: fresh install, start, backup, data loss, restore.
+# End-to-end check of the deployment: fresh install, start, backup (before and after the backup key), data loss, restore.
 # Uses its own compose project, env file and port, and removes only what it created.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -17,11 +17,13 @@ cleanup() {
 trap cleanup EXIT
 sql() { compose exec -T postgres psql -qAt -v ON_ERROR_STOP=1 -U marie_admin -d marie -c "$1"; }
 in_app() { compose exec -T marie sh -c "$1"; }
+secret_key_of_env() { sed -n 's/^MARIE_SECRET_KEY=//p' "$MARIE_ENV_FILE" | tail -n 1; }
 
 step "setup"
 "$here/setup.sh" --port "$port" --backup-dir "$tmp/backups" >/dev/null
 echo "MARIE_IMAGE=${MARIE_IMAGE:-marie:smoke}" >> "$MARIE_ENV_FILE"
 if "$here/setup.sh" >/dev/null 2>&1; then fail "setup overwrote an existing env file"; fi
+grep -q 'MARIE_BACKUP_KEY' "$MARIE_ENV_FILE" && fail "setup wrote a backup key into the env file"
 
 step "build and start"
 compose build migrate >/dev/null
@@ -42,10 +44,37 @@ step "marker data"
 sql "CREATE TABLE smoke_marker (value text); INSERT INTO smoke_marker VALUES ('before')"
 in_app 'mkdir -p /data/files/smoke && echo before > /data/files/smoke/marker && chmod 400 /data/files/smoke/marker && chmod 700 /data/files/smoke'
 
+step "before a backup key exists"
+if refusal="$("$here/marie" backup "$tmp/backups" 2>&1 >/dev/null)"; then fail "backup without a key was not refused"; fi
+echo "$refusal" | grep -q 'Sicherung' || fail "the refusal does not name the page: $refusal"
+echo "$refusal" | grep -q -- '--unencrypted' || fail "the refusal does not name --unencrypted: $refusal"
+[ -z "$(ls "$tmp/backups" 2>/dev/null | grep -v '^\.work-' || true)" ] || fail "a refused backup left an archive"
+plain="$("$here/marie" backup "$tmp/backups" --unencrypted 2>/dev/null)"
+case "$plain" in *.tar) ;; *) fail "expected a plain archive (.tar), got $plain" ;; esac
+[ -f "$plain" ] || fail "no plain archive"
+update_out="$("$here/marie" update 2>"$tmp/update.err")" || fail "update without a key"
+grep -qi 'not encrypted' "$tmp/update.err" || fail "update without a key did not say its backup is unencrypted"
+echo "$update_out" | grep -q 'Backup before the update: .*marie-backup-.*\.tar$' || fail "update without a key made no plain archive: $update_out"
+
+step "the first person and the backup key, through the API"
+# The keys stay in these two variables: they are never printed and never written to a file.
+token="$("$here/marie" setup-token)" && [ -n "$token" ] || fail "setup token after the update"
+compose exec -T marie sh -c 'cat > /tmp/smoke-key.mjs' < "$here/smoke-key.mjs"
+keys="$(compose exec -T -e SMOKE_SETUP_TOKEN="$token" -e SMOKE_ORIGIN="$origin" marie node /tmp/smoke-key.mjs)" || fail "creating the first person and the backup key"
+backup_key="$(printf '%s\n' "$keys" | sed -n 's/^backup //p')"
+secret_key="$(printf '%s\n' "$keys" | sed -n 's/^secret //p')"
+keys=
+[ "$(printf '%s' "$backup_key" | wc -c | tr -d ' ')" = 44 ] || fail "the backup key of the sheet is not 32 bytes of base64"
+[ "$secret_key" = "$(secret_key_of_env)" ] || fail "the secret key of the sheet is not the one of the env file"
+case "$("$here/marie" backup "$tmp/backups" --unencrypted 2>/dev/null)" in *.tar) ;; *) fail "backup --unencrypted does not work once a key exists" ;; esac
+
 step "backup"
-archive="$("$here/marie" backup "$tmp/backups")"
+archive="$("$here/marie" backup "$tmp/backups" 2>/dev/null)"
 [ -f "$archive" ] || fail "no archive"
 case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.tar.enc), got $archive" ;; esac
+[ "$(sql "SELECT count(*) FROM backup_run WHERE encrypted AND archive_name = '$(basename "$archive")'")" = 1 ] || fail "the encrypted run was not recorded"
+[ "$(sql "SELECT count(*) FROM backup_run WHERE NOT encrypted")" -ge 2 ] || fail "the plain runs were not recorded"
+if grep -qF -- "$backup_key" "$archive"; then fail "the backup key appears in the archive in the clear"; fi
 
 step "large file archive check with GNU tar"
 compose exec -T marie bash -euo pipefail -c '
@@ -69,6 +98,8 @@ step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
 if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive" --yes >/dev/null 2>&1; then fail "wrong backup key accepted"; fi
+[ "$(sql 'SELECT value FROM smoke_marker')" = after ] || fail "a refused restore changed the database"
+# With the stored keys: no key in the environment, the database holds it.
 "$here/marie" restore "$archive" --yes >/dev/null
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "database not restored"
 [ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "file not restored"
@@ -77,9 +108,19 @@ curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after restore"
 
 step "restore onto an empty installation"
 compose down --volumes >/dev/null 2>&1
-"$here/marie" restore "$archive" --yes >/dev/null
+# The empty installation holds no key: the backup key of the sheet comes from the environment.
+if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive" --yes >/dev/null 2>&1; then fail "wrong backup key accepted on an empty installation"; fi
+MARIE_BACKUP_KEY="$backup_key" "$here/marie" restore "$archive" --yes >/dev/null
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "database not restored onto empty"
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health on empty restore"
+[ "$(sql 'SELECT count(*) FROM backup_key')" = 1 ] || fail "the stored backup key did not come back with the restore"
+
+step "setup of a new machine takes the secret key of the sheet"
+MARIE_SECRET_KEY="$secret_key" MARIE_ENV_FILE="$tmp/env-recovery" "$here/setup.sh" --recovery --port "$port" >/dev/null || fail "setup --recovery"
+[ "$(sed -n 's/^MARIE_SECRET_KEY=//p' "$tmp/env-recovery")" = "$secret_key" ] || fail "setup --recovery did not write the secret key of the sheet"
+grep -q 'MARIE_BACKUP_KEY' "$tmp/env-recovery" && fail "setup --recovery wrote a backup key"
+if MARIE_SECRET_KEY="not-a-key" MARIE_ENV_FILE="$tmp/env-bad" "$here/setup.sh" --recovery >/dev/null 2>&1; then fail "setup --recovery accepted a malformed key"; fi
+[ ! -e "$tmp/env-bad" ] || fail "setup --recovery wrote a file for a malformed key"
 
 step "a damaged archive is refused"
 printf 'x' > "$tmp/broken.tar"
@@ -88,7 +129,7 @@ if "$here/marie" restore "$tmp/broken.tar" --yes >/dev/null 2>&1; then fail "dam
 step "update and password reset command"
 "$here/marie" down >/dev/null 2>&1
 out="$("$here/marie" update 2>/dev/null)" || fail "update"
-echo "$out" | grep -q 'Backup before the update: .*marie-backup-' || fail "update made no backup after down"
+echo "$out" | grep -q 'Backup before the update: .*marie-backup-.*\.tar\.enc$' || fail "update made no encrypted backup after down"
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "data lost by the update"
 if out="$("$here/marie" reset-user nobody@example.test 2>&1)"; then fail "reset of an unknown user succeeded"; fi
 echo "$out" | grep -qi 'nobody@example.test\|no user\|unknown' || fail "unexpected reset output: $out"
