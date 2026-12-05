@@ -497,6 +497,15 @@ export interface BankFetchKeyTable {
   set_by_actor_id: Derived<string>;
 }
 
+export interface OrganizationSetupTable {
+  organization_id: string;
+  origin: 'sevdesk' | 'new' | null;
+  list_dismissed: Generated<boolean>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
+}
+
 export interface BankConnectionTable {
   id: Generated<string>;
   organization_id: string;
@@ -988,6 +997,7 @@ export interface Database {
   bank_account: BankAccountTable;
   bank_connection: BankConnectionTable;
   bank_fetch_key: BankFetchKeyTable;
+  organization_setup: OrganizationSetupTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

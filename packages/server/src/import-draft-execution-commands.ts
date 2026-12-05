@@ -6,6 +6,7 @@ import {
   COMPANY_FETCH_TIMEOUT_MS,
   fetchCompanyRecord,
   FetchExportError,
+  startDateProposalOf,
   taxProfileGapMessage,
   taxProfileGapsOf,
   TAX_PROFILE_MISSING,
@@ -58,6 +59,8 @@ export function registerImportDraftExecutionCommands(
         mappings: mappingsSchema,
         undecided: z.int(),
         decisions: z.object({ stored: z.int(), stale: z.int(), unknown: z.int() }),
+        /** The start date of the organization as the export suggests it (ADR-0033, section 1): `proposed`, and `latest`, the last date the import accepts. */
+        startDate: z.object({ proposed: isoDate, latest: isoDate }),
       }),
       scope: 'import:read',
       risk: 'read',
@@ -75,6 +78,7 @@ export function registerImportDraftExecutionCommands(
           mappings: plainMappings(built.mappings),
           undecided: undecidedOf(built.plan),
           decisions: { stored: built.decisions, stale: built.stale, unknown: built.unknown },
+          startDate: startDateProposalOf(built.plan),
         };
       },
     }),

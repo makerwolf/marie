@@ -12,7 +12,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type MailMessage, type PaymentState } from '@marie/invoicing';
@@ -32,8 +32,10 @@ import {
   InMemoryAssetRepository,
   InMemoryLedgerRepository,
   InMemoryOrganizationRepository,
+  InMemoryOrganizationSetupRepository,
   InMemoryTaxProfileRepository,
   LEDGER_STORE,
+  ORGANIZATION_SETUP_STORE,
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
   registerBankAccountCommands,
@@ -48,6 +50,7 @@ import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } fro
 import { einvoiceRenderer, structuredReader } from './commands.js';
 import type { ExtractionJob } from './extraction-job.js';
 import { registerOverviewCommands } from './overview.js';
+import { registerSetupCommands } from './setup.js';
 
 export { austria };
 
@@ -102,19 +105,25 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     },
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
+  const imports = new InMemoryImportRepository();
+  const fetchKeys = new InMemoryBankFetchKeyRepository();
+  const connections = new InMemoryBankConnectionRepository();
   const storeEntries = [
     [LEDGER_STORE, ledger],
     [FILING_STORE, filings],
     [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
     [BANK_ACCOUNT_STORE, banks],
     [BANK_STATEMENT_STORE, statements],
-    [IMPORT_STORE, new InMemoryImportRepository()],
+    [IMPORT_STORE, imports],
     [RECEIPT_STORE, receipts],
     [FX_RATE_STORE, new InMemoryFxRateRepository()],
     [VAT_CARRY_OVER_STORE, new InMemoryVatCarryOverRepository()],
     [ASSET_STORE, new InMemoryAssetRepository()],
     ...(options.fxSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxSource] as const]),
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
+    [ORGANIZATION_SETUP_STORE, new InMemoryOrganizationSetupRepository()],
+    [BANK_FETCH_KEY_STORE, fetchKeys],
+    [BANK_CONNECTION_STORE, connections],
     [ORGANIZATION_PROFILE_STORE, stores.profiles],
     [CONTACT_STORE, stores.contacts],
     [DOCUMENT_STORE, stores.documents],
@@ -161,6 +170,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerOverviewCommands(registry, countries);
+  registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
   registerInvoicingCommands(registry, countries, {
@@ -178,7 +188,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { ledger, filings, banks, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

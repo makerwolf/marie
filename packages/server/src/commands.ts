@@ -10,6 +10,7 @@ import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { registerOverviewCommands } from './overview.js';
+import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
@@ -76,6 +77,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerImportCommands(registry, countries);
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
+  registerSetupCommands(registry);
   registerAgentCommands(registry);
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);
