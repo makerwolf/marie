@@ -48,11 +48,16 @@ The owner asked how a new user starts, and what was found on 2026-12-05
 - "Move from sevdesk" leads into the import of ADR-0024 (token, fetch of
   the export, the mapping steps, the run). Nothing of the import itself
   changes.
-- The question comes before the start date is fixed, or the start date
-  is proposed from the export: which of the two is decided when the
-  first slice reads how `tax_profile.set` and the import's check fit
-  together. The rule is that a person who chooses the move is never
-  refused later for a start date the first run made them pick.
+- The question comes before the start date. With "start new" the first
+  run asks for the VAT scheme and the start date as today. With "move
+  from sevdesk" the start date is not asked for: it is proposed from the
+  export and shown in the import, where the person can change it (the
+  owner's decision of 2026-12-05). The first slice checks that the export
+  carries what the proposal needs and how `tax_profile.set` and the
+  import's check fit together; if the export cannot carry it, the date
+  is asked for before the import, and this section is amended.
+- A person who chooses the move is never refused later for a start date
+  the first run made them pick.
 
 ### 2. A set-up list on the overview
 
@@ -88,7 +93,7 @@ The owner asked how a new user starts, and what was found on 2026-12-05
 ### 5. Order of work
 
 1. The first question and the set-up list (sections 1 and 2); first the
-   reading of the start date against the import's tax profile check.
+   check whether the start date can be proposed from the export.
 2. The import's last step and the proposal for "fetch from" (section 3).
 3. The path for "start new" (section 4).
 
