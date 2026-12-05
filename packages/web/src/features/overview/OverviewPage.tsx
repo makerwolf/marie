@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
+import { SetupList } from './SetupList';
 import styles from './Overview.module.css';
 
 type Overview = CommandOutput<'overview.get'>;
@@ -277,6 +278,9 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title={t('overview.title')} lead={t('overview.lead')} />
+      <div className={`stack-lg ${styles['sections']}`}>
+        <SetupList />
+      </div>
       {overview.isError && <ErrorNotice error={overview.error} />}
       {overview.isPending && (
         <p role="status" className="muted">

@@ -1,8 +1,8 @@
 import type { CommandOutput } from '../../api/client';
 import type { MessageKey, Translator } from '../../i18n';
 
-/** The eight steps of ADR-0024, section 6, in the order a person goes through them. */
-export const IMPORT_STEPS = ['source', 'scope', 'bank', 'accounts', 'invoices', 'report', 'exceptions', 'run'] as const;
+/** The nine steps of ADR-0024, section 6, and ADR-0033 (the start date after the years), in the order a person goes through them. */
+export const IMPORT_STEPS = ['source', 'scope', 'start', 'bank', 'accounts', 'invoices', 'report', 'exceptions', 'run'] as const;
 export type ImportStep = (typeof IMPORT_STEPS)[number];
 export const isImportStep = (value: unknown): value is ImportStep => typeof value === 'string' && (IMPORT_STEPS as readonly string[]).includes(value);
 
@@ -66,7 +66,8 @@ export function blockersOf(draft: Draft, preview: Preview | undefined, running: 
   return found;
 }
 
-export function stepStateKey(step: ImportStep, draft: Draft, run: RunStatus | undefined, date: (iso: string) => string = (iso) => iso): { key: MessageKey; values?: Record<string, string | number> } {
+/** `profileFrom`: the start date of the first tax profile period, null while none exists (unknown counts as none). */
+export function stepStateKey(step: ImportStep, draft: Draft, run: RunStatus | undefined, date: (iso: string) => string = (iso) => iso, profileFrom: string | null = null): { key: MessageKey; values?: Record<string, string | number> } {
   switch (step) {
     case 'source':
       return draft.source.exportName === null ? { key: 'import.state.source.none' } : { key: 'import.state.source.chosen', values: { name: draft.source.exportName } };
@@ -75,6 +76,8 @@ export function stepStateKey(step: ImportStep, draft: Draft, run: RunStatus | un
       return draft.scope.closedThroughYear === null
         ? { key: 'import.state.scope.noYear', values: { date: date(draft.scope.cutoverDate) } }
         : { key: 'import.state.scope.year', values: { date: date(draft.scope.cutoverDate), year: draft.scope.closedThroughYear } };
+    case 'start':
+      return profileFrom === null ? { key: 'import.state.start.none' } : { key: 'import.state.start.set', values: { date: date(profileFrom) } };
     case 'bank':
       return { key: `import.state.mapping.${draft.mappings.bank.state}` };
     case 'accounts':

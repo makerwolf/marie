@@ -13,6 +13,7 @@ import { openingEn } from './messages-opening-en';
 import { overviewEn } from './messages-overview-en';
 import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
+import { startEn } from './messages-start-en';
 import { companyEn } from './messages-company-en';
 import { assetsEn } from './messages-assets-en';
 
@@ -34,6 +35,7 @@ export const en: Record<keyof typeof de, string> = {
   ...reopenEn,
   ...advanceEn,
   ...importEn,
+  ...startEn,
   ...companyEn,
   ...assetsEn,
   ...mailEn,
@@ -116,7 +118,7 @@ export const en: Record<keyof typeof de, string> = {
   'setup.step.authenticator': 'Authenticator',
   'setup.step.codes': 'Recovery codes',
   'setup.step.signin': 'Sign in',
-  'setup.step.organization': 'Tax settings',
+  'setup.step.organization': 'Start',
   'setup.progress.label': 'Setup, step {current} of {total}',
   'setup.progress.done': 'Done',
   'setup.progress.current': 'Current step',

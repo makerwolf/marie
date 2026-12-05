@@ -1,7 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { SETUP_DISMISSED, fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -195,5 +195,139 @@ describe('the overview', () => {
     expect((await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent)).toEqual(['What to do', 'VAT', 'Open invoices', 'Year so far']);
     expect(screen.getByText('Owed to the tax office')).toBeInTheDocument();
     expect(screen.getByText(/Before the corrections of the tax return, without VAT/u)).toBeInTheDocument();
+  });
+});
+
+describe('the set-up list', () => {
+  const SETUP = (extra: Record<string, unknown> = {}, items: Record<string, unknown> = {}) => ({
+    ...SETUP_DISMISSED,
+    origin: 'sevdesk',
+    listDismissed: false,
+    items: { company: false, importCompleted: false, bankAccounts: 0, bankFetchKey: false, bankConnections: 0, mail: false, ...items },
+    ...extra,
+  });
+  const withSetup = (setup: unknown, overrides: Record<string, Handler> = {}) => routes(OVERVIEW, { 'POST /api/commands/setup.get': () => ok(setup), ...overrides });
+
+  it('stands above the other sections, with the state of each item in words and a link', async () => {
+    mockApi(withSetup(SETUP()));
+    renderApp('/');
+    const list = await screen.findByTestId('setup-list');
+    const headings = (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent);
+    expect(headings[0]).toBe('Einrichtung');
+    const item = (id: string) => within(screen.getByTestId(`setup-item-${id}`));
+    expect(item('origin').getByText('Umzug von sevdesk')).toBeInTheDocument();
+    expect(item('taxProfile').getByText('Erledigt')).toBeInTheDocument();
+    expect(item('company').getByRole('link', { name: 'Firmendaten eintragen' })).toHaveAttribute('href', '/settings/company');
+    expect(item('import').getByRole('link', { name: 'Import öffnen' })).toHaveAttribute('href', '/settings/import');
+    expect(item('bankAccount').getByRole('link', { name: 'Bankkonto anlegen' })).toHaveAttribute('href', '/settings/bank-accounts');
+    expect(within(list).getByText('Bankabruf (freiwillig)')).toBeInTheDocument();
+    expect(item('bankFetch').getByRole('link', { name: 'Schlüssel hinterlegen' })).toHaveAttribute('href', '/settings/bank-fetch');
+    expect(item('mail').getByRole('link', { name: 'E-Mail einrichten' })).toHaveAttribute('href', '/settings/mail');
+  });
+
+  it('sends the bank fetch with a key to the bank accounts, and says when a connection exists', async () => {
+    mockApi(withSetup(SETUP({}, { bankFetchKey: true })));
+    const view = renderApp('/');
+    const item = within(await screen.findByTestId('setup-item-bankFetch'));
+    expect(item.getByText('Schlüssel hinterlegt, noch keine Verbindung')).toBeInTheDocument();
+    expect(item.getByRole('link', { name: 'Bank verbinden' })).toHaveAttribute('href', '/settings/bank-accounts');
+    view.unmount();
+    mockApi(withSetup(SETUP({}, { bankFetchKey: true, bankConnections: 1 })));
+    renderApp('/');
+    expect(within(await screen.findByTestId('setup-item-bankFetch')).getByText('Verbunden')).toBeInTheDocument();
+  });
+
+  it('leaves out an item the person may not see and the import when the move was not chosen', async () => {
+    mockApi(withSetup(SETUP({ origin: 'new' }, { company: null, bankAccounts: 0, bankFetchKey: null, mail: null })));
+    renderApp('/');
+    await screen.findByTestId('setup-list');
+    expect(screen.getByTestId('setup-item-bankAccount')).toBeInTheDocument();
+    for (const id of ['company', 'import', 'bankFetch', 'mail']) expect(screen.queryByTestId(`setup-item-${id}`)).not.toBeInTheDocument();
+  });
+
+  it('leads an unanswered question to /start while no tax profile exists', async () => {
+    mockApi(withSetup(SETUP({ origin: null, taxProfile: false }), { 'POST /api/commands/tax_profile.list': () => ok({ periods: [] }) }));
+    renderApp('/');
+    // No profile and no answer: the shell sends the person to the question first; "later" keeps them here.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Woher kommen Ihre Daten?' })).toBeInTheDocument();
+  });
+
+  it('offers the two answers when a tax profile exists: the move starts the import, "new" only stores the answer', async () => {
+    let origin: string | null = null;
+    const api = mockApi(
+      withSetup(null, {
+        'POST /api/commands/setup.get': () => ok(SETUP({ origin })),
+        'POST /api/commands/setup.set_origin': (call) => {
+          origin = call.body.origin;
+          return ok({ origin, listDismissed: false });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/');
+    const item = within(await screen.findByTestId('setup-item-origin'));
+    await user.click(item.getByRole('button', { name: 'Ich beginne neu' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/setup.set_origin')[0]?.body).toEqual({ origin: 'new' }));
+    expect(await within(await screen.findByTestId('setup-item-origin')).findByText('Neu begonnen')).toBeInTheDocument();
+  });
+
+  it('starts the move: stores sevdesk and opens the import', async () => {
+    let origin: string | null = null;
+    const api = mockApi(
+      withSetup(null, {
+        'POST /api/commands/setup.get': () => ok(SETUP({ origin })),
+        'POST /api/commands/setup.set_origin': (call) => {
+          origin = call.body.origin;
+          return ok({ origin, listDismissed: false });
+        },
+        'POST /api/commands/import_draft.get': () => fail(500, 'internal', 'not needed here'),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/');
+    await user.click(within(await screen.findByTestId('setup-item-origin')).getByRole('button', { name: 'Umzug von sevdesk starten' }));
+    await waitFor(() => expect(history.location.pathname).toBe('/settings/import'));
+    expect(api.callsTo('POST /api/commands/setup.set_origin')[0]?.body).toEqual({ origin: 'sevdesk' });
+  });
+
+  it('is hidden with "Ausblenden", and the settings page shows it again', async () => {
+    let dismissed = false;
+    const api = mockApi(
+      withSetup(null, {
+        'POST /api/commands/setup.get': () => ok(SETUP({ listDismissed: dismissed })),
+        'POST /api/commands/setup.set_list_dismissed': (call) => {
+          dismissed = call.body.dismissed;
+          return ok({ origin: 'sevdesk', listDismissed: dismissed });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/');
+    await user.click(await screen.findByRole('button', { name: 'Ausblenden' }));
+    await waitFor(() => expect(screen.queryByTestId('setup-list')).not.toBeInTheDocument());
+    expect(api.callsTo('POST /api/commands/setup.set_list_dismissed')[0]?.body).toEqual({ dismissed: true });
+    history.push('/settings');
+    await user.click(await screen.findByRole('button', { name: 'Einrichtungsliste wieder anzeigen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/setup.set_list_dismissed')[1]?.body).toEqual({ dismissed: false }));
+  });
+
+  it('is not shown once dismissed or when everything shown is done', async () => {
+    mockApi(withSetup(SETUP({ listDismissed: true })));
+    const view = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    await screen.findByRole('table', { name: 'Was auf Sie wartet' });
+    expect(screen.queryByTestId('setup-list')).not.toBeInTheDocument();
+    view.unmount();
+    mockApi(withSetup(SETUP({ origin: 'new' }, { company: true, bankAccounts: 1, bankFetchKey: true, bankConnections: 1, mail: true })));
+    renderApp('/');
+    await screen.findByRole('table', { name: 'Was auf Sie wartet' });
+    expect(screen.queryByTestId('setup-list')).not.toBeInTheDocument();
+  });
+
+  it('has no "Ausblenden" for a person who may not write', async () => {
+    mockApi(withSetup(SETUP({ origin: 'new' }), { 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })) }));
+    renderApp('/');
+    await screen.findByTestId('setup-list');
+    expect(screen.queryByRole('button', { name: 'Ausblenden' })).not.toBeInTheDocument();
   });
 });

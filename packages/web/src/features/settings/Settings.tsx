@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { authApi, type SessionListItem, type TotpEnrolment as Enrolment } from '../../api/auth';
-import { useCan, useSession } from '../../api/hooks';
+import { callCommand } from '../../api/client';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { CodeField, PasswordField } from '../../ui/Field';
@@ -411,6 +412,33 @@ function ImportLink() {
   );
 }
 
+/** The set-up list of the overview, shown again after it was dismissed (ADR-0033, section 2). */
+function SetupListLink() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const canWrite = useCan('ledger:write');
+  const setup = useCommandQuery('setup.get', {}, { staleTime: 0, enabled: canWrite });
+  const show = useMutation({
+    mutationFn: () => callCommand('setup.set_list_dismissed', { dismissed: false }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['command'] }),
+  });
+  if (!canWrite || setup.data === undefined || !setup.data.listDismissed) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-setup-list">
+      <h2 id="settings-setup-list" className="h3">
+        {t('setup.title')}
+      </h2>
+      <p className="muted">{t('setup.settings.lead')}</p>
+      {show.error !== null && <ErrorNotice error={show.error} />}
+      <p>
+        <button type="button" className="btn" disabled={show.isPending} onClick={() => show.mutate()}>
+          {t('setup.settings.show')}
+        </button>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   return (
@@ -440,6 +468,7 @@ export function SettingsPage() {
         <BankAccountsLink />
         <OpeningBalancesLink />
         <ImportLink />
+        <SetupListLink />
         <AccessLogLink />
         <ProfileSection />
         <PreferencesSection />

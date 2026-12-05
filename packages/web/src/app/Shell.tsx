@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { Icon } from '../ui/Icon';
 import { Mark } from '../ui/Mark';
 import { Popover } from '../ui/Popover';
+import { SetupNotice } from '../features/start/SetupNotice';
 import { CommandPalette } from './CommandPalette';
 import { navItemsFor, type NavItem } from './nav';
 import { PaletteProvider, usePalette, usePaletteItems, type PaletteItem } from './palette';
@@ -245,6 +246,7 @@ function ShellFrame() {
         </div>
       </header>
       <main id="main" className={styles['main']} tabIndex={-1}>
+        <SetupNotice />
         <Outlet />
       </main>
       <CommandPalette />
