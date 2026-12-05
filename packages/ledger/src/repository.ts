@@ -62,6 +62,9 @@ export interface OriginalAmount {
   readonly currency: string;
 }
 
+/** Income tax and its ancillary charges are private; the purpose keeps them apart on the private account. */
+export type LinePurpose = 'income_tax' | 'income_tax_charges';
+
 export interface JournalLine {
   readonly accountId: string;
   /** Signed minor units: positive = debit, negative = credit. */
@@ -76,6 +79,8 @@ export interface JournalLine {
   readonly contactId?: string | undefined;
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;
+  /** What a line on the private account stands for when it comes from the tax account (migration 0054); absent on every other line. */
+  readonly purpose?: LinePurpose | undefined;
 }
 
 export interface JournalEntry {
@@ -244,6 +249,8 @@ export type LedgerErrorCode =
   | 'candidate_not_found'
   | 'candidate_taken_over'
   | 'candidate_dismissed'
+  | 'account_cannot_be_archived'
+  | 'tax_office_charges_missing'
   | 'outside_knowledge';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */

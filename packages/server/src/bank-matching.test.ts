@@ -488,6 +488,103 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
     });
 
+    describe('a payment to the tax office in parts', () => {
+      const role = async (name: string) => (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === name) as Account;
+      const charges = async () => (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.templateKey === 'AT:ea.tax_office_charges') as Account;
+
+      it('splits one transfer into VAT and income tax: the VAT account and the private account with a purpose', async () => {
+        const t = await one({ amount: -500_00, bookingDate: '2026-05-06' });
+        const booked = await book(t.id, { kind: 'tax_office', parts: [{ part: 'vat', amount: 120_00 }, { part: 'income_tax', amount: 380_00 }] });
+        expect(booked['entry'].lines).toEqual([
+          { accountId: main.ledgerAccountId, amount: -500_00, currency: 'EUR' },
+          { accountId: (await role('vat_payable')).id, amount: 120_00, currency: 'EUR' },
+          { accountId: (await role('private')).id, amount: 380_00, currency: 'EUR', purpose: 'income_tax' },
+        ]);
+        await post(booked['entry'].id);
+        expect(await view(t.id)).toMatchObject({ state: 'matched' });
+      });
+
+      it('books surcharges on the VAT as an expense and those on the income tax as private', async () => {
+        const t = await one({ amount: -35_00, bookingDate: '2026-05-06' });
+        const booked = await book(t.id, { kind: 'tax_office', parts: [{ part: 'vat_charges', amount: 10_00 }, { part: 'income_tax_charges', amount: 25_00 }] });
+        const category = await charges();
+        expect(category).toMatchObject({ kind: 'expense', name: 'Säumniszuschläge und Stundungszinsen zur Umsatzsteuer' });
+        expect(booked['entry'].lines).toEqual([
+          { accountId: main.ledgerAccountId, amount: -35_00, currency: 'EUR' },
+          { accountId: category.id, amount: 10_00, currency: 'EUR' },
+          { accountId: (await role('private')).id, amount: 25_00, currency: 'EUR', purpose: 'income_tax_charges' },
+        ]);
+      });
+
+      it('books a refund with the opposite signs, and refuses what does not add up, repeats a part or mixes both forms', async () => {
+        const credit = await one({ amount: 300_00, bookingDate: '2026-05-08' });
+        const refund = await book(credit.id, { kind: 'tax_office', parts: [{ part: 'vat', amount: 100_00 }, { part: 'income_tax', amount: 200_00 }] });
+        expect(refund['entry'].lines.map((l: { amount: number; purpose?: string }) => [l.amount, l.purpose])).toEqual([[300_00, undefined], [-100_00, undefined], [-200_00, 'income_tax']]);
+
+        const t = await one({ amount: -100_00, bookingDate: '2026-05-09' });
+        expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 60_00 }, { part: 'income_tax', amount: 30_00 }] } })).toMatchObject({ code: 'amount_mismatch' });
+        expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 60_00 }, { part: 'vat', amount: 40_00 }] } })).toMatchObject({ code: 'tax_parts_invalid' });
+        expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', vatAmount: 10_00, parts: [{ part: 'vat', amount: 100_00 }] } })).toMatchObject({ code: 'tax_parts_invalid' });
+        expect(await failing('bank_transaction.book', { id: t.id, booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 0 }] } })).toMatchObject({ reason: expect.any(String) });
+        expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
+      });
+
+      it('lets a small business book a VAT part (reverse charge)', async () => {
+        const small = setup();
+        await run(small, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:small_business', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:small_business') });
+        await run(small, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:small_business', vatBasis: 'cash', vatFilingFrequency: 'none', profitVatTreatment: 'gross' });
+        await run(small, 'organization_profile.set', PROFILE);
+        const bank = (await run(small, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' }))['bankAccount'] as BankAccount;
+        const file = await small.statements.insertFile({ sha256: crypto.randomUUID(), size: 1, mimeType: 'text/csv', originalName: 's.csv', storageKey: crypto.randomUUID(), source: 'upload', retainUntil: '2036-12-31' });
+        const statement = await small.statements.insertStatement({ bankAccountId: bank.id, fileId: file.id, format: 'csv', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null });
+        await small.statements.markImported(statement.id, { periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null, entryCount: 1, addedCount: 1, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, warnings: [] });
+        const [tx] = await small.statements.insertTransactions([{ bankAccountId: bank.id, statementId: statement.id, dedupeKey: crypto.randomUUID(), bookingDate: '2026-05-06', valueDate: null, amount: -50_00, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittance: null, endToEndId: null, bankReference: null, details: [] }]);
+        const booked = await run(small, 'bank_transaction.book', { id: (tx as { id: string }).id, booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 50_00 }] } });
+        const vat = (await small.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === 'vat_payable') as Account;
+        expect(booked['entry'].lines[1]).toEqual({ accountId: vat.id, amount: 50_00, currency: 'EUR' });
+      });
+
+      it('keeps the category for surcharges on the VAT from being archived', async () => {
+        const category = await charges();
+        expect(await failing('account.set_active', { id: category.id, active: false })).toMatchObject({ code: 'account_cannot_be_archived' });
+        expect((await run(env, 'account.set_active', { id: (accounts['AT:ea.bank_fees'] as Account).id, active: false }))['active']).toBe(false);
+      });
+    });
+
+    describe('tax_account.transfer', () => {
+      const role = async (name: string) => (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === name) as Account;
+
+      it('sets a VAT credit off against the income tax: debit the to side, credit the from side, no bank line', async () => {
+        const done = await run(env, 'tax_account.transfer', { date: '2026-06-15', amount: 400_00, from: 'vat', to: 'income_tax' });
+        expect(done['entry']).toMatchObject({ status: 'draft', entryDate: '2026-06-15', sourceType: 'manual' });
+        expect(done['entry'].lines).toEqual([
+          { accountId: (await role('private')).id, amount: 400_00, currency: 'EUR', purpose: 'income_tax' },
+          { accountId: (await role('vat_payable')).id, amount: -400_00, currency: 'EUR' },
+        ]);
+        await post(done['entry'].id);
+      });
+
+      it('works the other way: an income tax credit paying VAT charges', async () => {
+        const done = await run(env, 'tax_account.transfer', { date: '2026-06-15', amount: 25_00, from: 'income_tax', to: 'vat_charges', description: 'Umbuchung ESt auf USt-Zuschlag' });
+        const category = (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.templateKey === 'AT:ea.tax_office_charges') as Account;
+        expect(done['entry']).toMatchObject({ description: 'Umbuchung ESt auf USt-Zuschlag' });
+        expect(done['entry'].lines).toEqual([
+          { accountId: category.id, amount: 25_00, currency: 'EUR' },
+          { accountId: (await role('private')).id, amount: -25_00, currency: 'EUR', purpose: 'income_tax' },
+        ]);
+      });
+
+      it('refuses equal parts, a closed year at posting and a missing scope', async () => {
+        expect(await failing('tax_account.transfer', { date: '2026-06-15', amount: 1_00, from: 'vat', to: 'vat' })).toMatchObject({ code: 'tax_parts_invalid' });
+        expect(await failing('tax_account.transfer', { date: '2026-06-15', amount: 0, from: 'vat', to: 'income_tax' })).toMatchObject({ reason: expect.any(String) });
+        expect(await failing('tax_account.transfer', { date: '2026-06-15', amount: 1_00, from: 'vat', to: 'income_tax' }, readOnly)).toMatchObject({ reason: 'forbidden' });
+        // like every other draft, the entry is refused when it is posted into a closed year
+        const draft = await run(env, 'tax_account.transfer', { date: '2026-06-15', amount: 1_00, from: 'vat', to: 'income_tax' });
+        await env.ledger.closeFiscalYear(2026, { imported: false });
+        expect(await failing('journal.post', { id: draft['entry'].id })).toMatchObject({ code: 'period_closed' });
+      });
+    });
+
     it('books a transfer to another bank account: one side now, the other with match {entryId} when its statement arrives', async () => {
       const out = await one({ amount: -500_00, bookingDate: '2026-05-10' });
       const transfer = await book(out.id, { kind: 'transfer', to: { bankAccountId: second.id } });

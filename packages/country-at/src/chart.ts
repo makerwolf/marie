@@ -110,6 +110,9 @@ const categories: readonly CategorySpec[] = [
   { key: 'repairs', kind: 'expense', de: 'Reparaturen und Wartung von Geräten', examples: 'z. B. Reparatur von Computer, Maschinen, Werkzeug; Wartungsverträge', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'utilities', kind: 'expense', de: 'Betriebskosten, Energie und Reinigung', examples: 'z. B. Strom, Heizung, Wasser, Reinigung der Betriebsräume', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', examples: 'z. B. Kontoführung, Kartengebühren, Gebühren von Zahlungsdiensten', line: '9230', note: '53', tax: TAX_NONE },
+  // Late-payment surcharges and deferral interest on the VAT: a business expense (EStR 2000 Rz 755), read through a secondary source, not checked in Findok.
+  // [uncertain] the line: the E 1a has no line of its own for it, so the balance line 9230 (E 2 note 53) is assumed.
+  { key: 'tax_office_charges', kind: 'expense', de: 'Säumniszuschläge und Stundungszinsen zur Umsatzsteuer', examples: 'z. B. Säumniszuschlag zur Umsatzsteuer, Stundungszinsen zur Umsatzsteuer; nicht: Einkommensteuer und deren Nebengebühren (privat)', line: '9230', note: '53', tax: TAX_NONE },
   { key: 'other_expenses', kind: 'expense', de: 'Sonstige Betriebsausgaben', examples: 'Ausgaben, die zu keiner anderen Kategorie passen', line: '9230', note: '53', tax: TAX_STANDARD },
 ];
 

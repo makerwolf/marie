@@ -57,6 +57,35 @@ Screens are not built yet.
   or social insurance contributions) lands in the private part. Not
   reviewed by a tax advisor.
 
+## Tax account in parts (2026-12-05)
+
+- `{kind: "tax_office", parts: [{part, amount}]}` splits a payment or a
+  refund into `vat`, `vat_charges`, `income_tax`, `income_tax_charges`
+  (positive minor units, at most one per part, sum equal to the amount that
+  is left, else `amount_mismatch`; not together with `vatAmount`, else
+  `tax_parts_invalid`). `vat` goes to `vat_payable` (a small business may
+  book it too: VAT owed under reverse charge). `vat_charges` goes to the new
+  expense category `AT:ea.tax_office_charges` (E 1a line 9230, E 2 note 53,
+  `[uncertain]` the line; no tax code), created on first use in an
+  organization whose chart predates it (`ensureTemplateCategory`, as the
+  disposal categories of ADR-0028), and it cannot be archived
+  (`account_cannot_be_archived`). `income_tax` and `income_tax_charges` go to
+  `private`; the journal line carries them as `purpose` (migration 0054).
+- `tax_account.transfer({date, amount, from, to})` (Umbuchung am
+  Abgabenkonto, no bank movement): a draft entry on that date, the `to` part
+  booked as a payment would be (debit), the `from` part as a refund would be
+  (credit); scope `ledger:write`, risk `draft`, source type `manual`; refused
+  when the VAT period of the date was submitted, and at posting in a closed
+  year.
+- Sources, all read through a secondary source and NOT checked in Findok:
+  surcharges (Säumniszuschläge) and deferral interest on the VAT are
+  business expenses (EStR 2000 Rz 755); income tax and its prepayments are
+  private (§ 20 Abs 1 Z 6 EStG); ancillary charges of personal taxes
+  (Säumniszuschläge, Anspruchszinsen § 205 BAO) follow the tax they belong
+  to (VwGH rulings on Nebengebühren); the set-off on the tax account is
+  § 215 BAO. Not checked: on which day the inflow of a set-off takes place
+  for the cash basis. Not reviewed by a tax advisor.
+
 ## Known limits
 
 - Not tested with a real bank file. The camt layout comes from the

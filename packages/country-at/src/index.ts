@@ -1082,6 +1082,8 @@ export const austria: CountryModule = {
     },
   },
 
+  taxOffice: { vatChargesCategoryKey: 'AT:ea.tax_office_charges' },
+
   invoiceRules,
 
   identifiers: { validate: validateIdentifier },

@@ -17,6 +17,7 @@ import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBo
 import { z } from 'zod';
 import { BankError } from './repository.js';
 import { deriveState } from './state.js';
+import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { rankCandidates, type SuggestCandidate } from './suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
 import type { BankTransactionRecord } from './repository.js';
@@ -203,17 +204,11 @@ async function planMovement(
 
   if (booking.kind === 'tax_office') {
     const absolute = Math.abs(amount);
-    const vat = booking.vatAmount ?? absolute;
-    if (vat > absolute) {
-      throw new BankError(
-        'amount_mismatch',
-        `The VAT part of ${formatMinor(vat, transaction.currency)} is more than the ${formatMinor(absolute, transaction.currency)} ${inSettlement ? 'of this part' : 'that is left of the transaction'}; it must be between 0 and that amount.`,
-      );
-    }
-    const sign = amount < 0 ? -1 : 1;
+    const sign: 1 | -1 = amount < 0 ? -1 : 1;
+    const parts = taxPartsOf(booking, absolute, inSettlement ? 'of this part' : 'that is left of the transaction', transaction.currency);
     const lines: JournalLine[] = [{ accountId: bankAccount.ledgerAccountId, amount, currency }];
-    if (vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'vat_payable'), amount: -sign * vat, currency });
-    if (absolute - vat > 0) lines.push({ accountId: await mustHaveSystemAccount(context, 'private'), amount: -sign * (absolute - vat), currency });
+    // A payment (debit) debits each part, a refund (credit) credits it: the signs are the opposite of the bank line.
+    lines.push(...(await taxPartLines(context, countries, parts, sign === 1 ? -1 : 1, currency, paymentDate)));
     return { entryDate: paymentDate, description, lines, warnings: [] };
   }
 
@@ -289,7 +284,8 @@ const bookingSpecSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('transfer'), to: transferTarget, description: z.string().min(1).max(500).optional() }),
   z.object({
     kind: z.literal('tax_office'),
-    vatAmount: z.int().min(0).optional().describe('The part of the transaction that is VAT, positive, in minor units; default: all that is left of the transaction.'),
+    vatAmount: z.int().min(0).optional().describe('Shorthand without parts: the part of the transaction that is VAT, positive, in minor units (default: all that is left); the rest goes to the private account. Not together with parts.'),
+    parts: z.array(taxPartSchema).min(1).max(4).optional().describe('The transaction split by what it pays: {part: "vat" | "vat_charges" | "income_tax" | "income_tax_charges", amount} with positive minor units, at most one per part, adding up to exactly what is left of the transaction. Not together with vatAmount.'),
     description: z.string().min(1).max(500).optional(),
   }),
 ]);
@@ -437,6 +433,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
     }),
   );
 
+  registerTaxAccountCommands(registry, countries);
+
   registry.register(
     defineCommand({
       name: 'bank_transaction.unmatch',
@@ -469,7 +467,10 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '{kind: "private", description?}: a plain entry between the bank account and the private account (a private withdrawal or deposit), without tax lines. ' +
         '{kind: "transfer", to}: a plain entry between two money accounts. to is {transactionId} (a transaction on another bank account with the opposite amount, whose whole amount is still open: both transactions are linked to the one entry), ' +
         '{bankAccountId} (only this transaction is linked; link the other side later with bank_transaction.match {entryId} when its statement arrives) or "cash". ' +
-        '{kind: "tax_office", vatAmount?, description?}: a payment to the tax office (a debit) or a refund from it (a credit). vatAmount is the part that is VAT, positive, in minor units, between 0 and the absolute amount that is left (default: all of it); it is booked on the VAT payable account as a plain line and the rest (income tax and its prepayments, other charges: not deductible) on the private account, as a private withdrawal or deposit. ' +
+        '{kind: "tax_office", parts?, vatAmount?, description?}: a payment to the tax office (a debit) or a refund from it (a credit). ' +
+        'parts [{part, amount}] splits it by what it pays (amounts positive minor units, at most one per part, adding up to exactly the absolute amount that is left, else amount_mismatch; a refund uses the same parts with the opposite sign on the books). ' + TAX_PARTS_TEXT +
+        'A small business (no input-tax deduction) may still book a "vat" part: the VAT it owes under reverse charge. ' +
+        'vatAmount is the old shorthand, not together with parts (tax_parts_invalid): the part that is VAT, positive, in minor units, between 0 and the absolute amount that is left (default: all of it); it is booked on the VAT payable account as a plain line and the rest (income tax and its prepayments, other charges) on the private account, as a private withdrawal or deposit, without a purpose. ' +
         'No tax lines and no tax code: the entry never enters a VAT return figure, and the input tax account is not cleared (the VAT position is the balance of the VAT account and the input tax account together). ' +
         'Under the net method the VAT part is neither income nor expense (sources in docs/spikes/0030-tax-advisor-research-notes.md); under the gross method this is not yet reflected in any profit report. One transfer that covers other taxes as well goes to the private account in the rest. Not reviewed by a tax advisor (Q-51). ' +
         'The default description is the counterparty name and the remittance, shortened. A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write. ' +

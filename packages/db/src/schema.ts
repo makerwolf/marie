@@ -155,6 +155,7 @@ export interface JournalLineTable {
   contact_id: string | null;
   receipt_id: string | null;
   document_id: string | null;
+  purpose: string | null;
   created_at: Created;
 }
 
