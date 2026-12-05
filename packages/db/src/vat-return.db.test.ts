@@ -148,7 +148,7 @@ describe.skipIf(!databaseTestsEnabled)('VAT return on PostgreSQL with the Austri
       const quarter = await compute(org(), { kind: 'quarter', year: 2026, quarter: 3 });
       expect(amounts(quarter)).toEqual(amounts(await compute(org(), month(7))));
       expect(quarter['warnings']).toEqual([expect.objectContaining({ code: 'period_kind_differs_from_profile' })]);
-      expect(await refused(org(), 'vat_return.compute', { period: { kind: 'month', year: 2027, month: 1 } })).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
+      expect(await refused(org(), 'vat_return.compute', { period: { kind: 'month', year: 2028, month: 1 } })).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
     });
 
     it('exports July 2026 as a file that is valid against the BMF XSD', async () => {

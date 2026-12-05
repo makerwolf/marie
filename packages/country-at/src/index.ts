@@ -28,7 +28,8 @@ import {
   type VatScheme,
   returnPeriodDates,
 } from '@marie/country-api';
-import { BMR_URL, E1A_2025_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
+import { KNOWLEDGE_UNTIL } from './knowledge.js';
+import { BMR_URL, bgbl2026I37, bmfXsd, ustg2027, E1A_2025_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
 import { dueDateOf } from './due-dates.js';
 import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
@@ -54,15 +55,17 @@ const source = (citation: string, url: string): SourceRef => ({
 });
 
 /**
- * The module answers for 2025 and 2026. The rules for rates, thresholds, tax
- * points and retention were read at RIS for both years (Fassung 2025-01-01 and
- * 2025-12-31) and are the same; the 4.9 % rate starts on 2026-07-01. For 2025
- * the module knows form E 1a only: periodic VAT returns (U 30) are not
- * computed for 2025, those periods were filed elsewhere. Earlier and later
- * years are added with their own verified data.
+ * The module answers for 2025, 2026 and 2027. The rules for rates, thresholds, tax
+ * points and retention were read at RIS for 2025 (Fassung 2025-01-01 and
+ * 2025-12-31), 2026 and 2027 (Fassung 2027-01-01, read 2026-12-05) and are the
+ * same; the 4.9 % rate starts on 2026-07-01 and has no end date (Anlage 3 UStG,
+ * BGBl I 37/2026). For 2025 the module knows form E 1a only: periodic VAT returns
+ * (U 30) are not computed for 2025, those periods were filed elsewhere. The U 30
+ * and E 1a of 2027 are assumed: neither was published on 2026-12-05 (the BMF XSD
+ * "ab 07/2026" is open-ended). Later years are added with their own verified data;
+ * the end of the range is `KNOWLEDGE_UNTIL` in `knowledge.ts`.
  */
 const KNOWLEDGE_FROM: IsoDate = '2025-01-01';
-const KNOWLEDGE_UNTIL: IsoDate = '2026-12-31';
 
 const SMALL_BUSINESS_MONITOR = 'AT:small_business_turnover';
 
@@ -129,9 +132,33 @@ const formVersions: readonly FormVersion[] = [
     status: 'published',
     source: source26('U 30-PDF-2026 (Version 13.03.2026)', U30_URL),
   },
+  {
+    formKey: E1A,
+    version: '2027',
+    validFrom: '2027-01-01',
+    validUntil: '2027-12-31',
+    // No E 1a form for 2027 (and none for 2026) was published on 2026-12-05: the line numbers of the 2025 guide are carried over.
+    status: 'assumed',
+    assumedFrom: '2025',
+    source: source26('E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025); no 2026 or 2027 form published on 2026-12-05', E2_URL),
+  },
+  {
+    formKey: 'AT:U30',
+    version: '2027',
+    validFrom: '2027-01-01',
+    validUntil: '2027-12-31',
+    purpose: 'periodic_vat_return',
+    // The U 30 PDF for 2027 was not published on 2026-12-05. The BMF UVA XSD "ab 07/2026" is the newest and has no end date, so
+    // the line keys of 2026 are carried over. Re-check them when the BMF publishes the 2027 form.
+    status: 'assumed',
+    assumedFrom: '2026',
+    source: bmfXsd('BMF, UVA-XSD "ab 07/2026" (open-ended); no U 30-PDF 2027 published on 2026-12-05'),
+  },
 ];
 
 const U30 = 'AT:U30';
+/** The versions of the U 30 whose lines the tax codes carry; 2027 has the line keys of 2026. */
+const U30_VERSIONS: readonly string[] = [FORM_YEAR, '2027'];
 const out = (lineKey: string, amount: 'base' | 'tax'): TaxReportLine => ({ formKey: U30, formVersion: FORM_YEAR, lineKey, side: 'output', amount });
 const inp = (lineKey: string, amount: 'base' | 'tax'): TaxReportLine => ({ formKey: U30, formVersion: FORM_YEAR, lineKey, side: 'input', amount });
 
@@ -366,8 +393,9 @@ const monitors: readonly ThresholdMonitor[] = [
  */
 function withKnownLines(code: TaxCode, known: ReadonlySet<string>): TaxCode {
   if (code.reportLines === undefined) return code;
-  const lines = code.reportLines.filter((line) => known.has(`${line.formKey}@${line.formVersion}`));
-  if (lines.length === code.reportLines.length) return code;
+  const carried = code.reportLines.flatMap((line) => (line.formKey === U30 && line.formVersion === FORM_YEAR ? U30_VERSIONS.map((formVersion) => ({ ...line, formVersion })) : [line]));
+  const lines = carried.filter((line) => known.has(`${line.formKey}@${line.formVersion}`));
+  if (lines.length === carried.length) return { ...code, reportLines: lines };
   const { reportLines: _lines, reportLinesSource: _source, ...rest } = code;
   return lines.length === 0 || code.reportLinesSource === undefined ? rest : { ...rest, reportLines: lines, reportLinesSource: code.reportLinesSource };
 }
@@ -600,8 +628,94 @@ function fixtures2025(): readonly ConformanceFixture[] {
   ];
 }
 
+/** The year 2027 (Fassung 2027-01-01 read at RIS on 2026-12-05): rates and tax points as in 2026; the forms are assumed. */
+function fixtures2027(): readonly ConformanceFixture[] {
+  const on = '2027-03-15';
+  const rate = (key: string, expectRate: number, citation: string, bgbl = false): ConformanceFixture => ({
+    kind: 'tax_code_rate',
+    name: `2027: ${key} is ${formatRatePercent(expectRate)} %`,
+    on,
+    taxCodeKey: key,
+    expectRate,
+    source: bgbl ? bgbl2026I37(citation) : ustg2027(citation),
+  });
+  return [
+    rate('AT:vat.standard', 2000, '§ 10 Abs 1 UStG'),
+    rate('AT:vat.reduced_13', 1300, '§ 10 Abs 3 UStG'),
+    rate('AT:vat.reduced_10', 1000, '§ 10 Abs 2 UStG'),
+    rate('AT:vat.special_19', 1900, '§ 10 Abs 4 UStG'),
+    rate('AT:vat.reduced_4_9', 490, '§ 10 Abs 1a und Anlage 3 UStG (BGBl. I Nr. 37/2026, no end date)', true),
+    {
+      kind: 'tax_code_lines',
+      name: '2027: the standard-rate code feeds the lines of U 30 version 2027',
+      on,
+      taxCodeKey: 'AT:vat.standard',
+      expectLines: [
+        { formKey: U30, formVersion: '2027', lineKey: '000', side: 'output', amount: 'base' },
+        { formKey: U30, formVersion: '2027', lineKey: '022', side: 'output', amount: 'base' },
+        { formKey: U30, formVersion: '2027', lineKey: '060', side: 'input', amount: 'tax' },
+      ],
+      expectInputDeductible: true,
+      source: bmfXsd('UVA-XSD "ab 07/2026" (open-ended): line keys of 2026 carried over to 2027'),
+    },
+    {
+      kind: 'form_version',
+      name: 'U 30 for 2027 is assumed from 2026 (no 2027 PDF published on 2026-12-05)',
+      on,
+      formKey: U30,
+      expectVersion: '2027',
+      expectStatus: 'assumed',
+      source: bmfXsd('UVA-XSD "ab 07/2026" (open-ended); no U 30-PDF 2027 published on 2026-12-05'),
+    },
+    {
+      kind: 'form_version',
+      name: 'E 1a for 2027 is the 2025 guide carried over',
+      on,
+      formKey: E1A,
+      expectVersion: '2027',
+      expectStatus: 'assumed',
+      source: source26('E 2 (Ausfüllhilfe E 1/E 1a 2025, Version 14.11.2025); no 2026 or 2027 form published on 2026-12-05', E2_URL),
+    },
+    {
+      kind: 'chart_account_line',
+      name: '2027: revenue from services is E 1a 2027 line 9040',
+      schemeKey: 'AT:standard',
+      on,
+      accountKey: 'AT:ea.revenue_services',
+      expectLines: [{ formKey: E1A, formVersion: '2027', lineKey: '9040' }],
+      source: e2Note('18', '9040'),
+    },
+    {
+      kind: 'tax_point_date',
+      name: '2027: cash basis, output: a supply of December 2026 paid in January 2027 falls on the payment date',
+      input: { category: 'taxable', side: 'output', vatBasis: 'cash', paymentDate: '2027-01-10', supplyDate: '2026-12-20', invoiceDate: '2026-12-22' },
+      expectDate: '2027-01-10',
+      expectAssumed: false,
+      source: ustg2027('§ 19 Abs 2 Z 1 lit b UStG (Istbesteuerung)'),
+    },
+    {
+      kind: 'threshold',
+      name: '2027: 60 500 Euro is still within the 10 % tolerance',
+      monitorKey: SMALL_BUSINESS_MONITOR,
+      amount: 60_500_00,
+      on: '2027-11-01',
+      expectStatus: 'tolerance',
+      source: ustg2027('§ 6 Abs 1 Z 27 UStG'),
+    },
+    {
+      kind: 'retention',
+      name: 'a receipt of March 2027 is kept until the end of 2034',
+      recordType: 'receipt',
+      relatesTo: '2027-03-15',
+      expectRetainUntil: '2034-12-31',
+      source: retentionSource,
+    },
+  ];
+}
+
 const fixtures: readonly ConformanceFixture[] = [
   ...fixtures2025(),
+  ...fixtures2027(),
   {
     kind: 'tax_code_rate',
     name: 'standard rate is 20 %',
@@ -1103,7 +1217,7 @@ export const austria: CountryModule = {
       assertU30Period(from);
       return finalizeU30(input);
     },
-    lineLabels: (formKey, formVersion) => (formKey === U30_FORM_KEY && formVersion === '2026' ? u30LineLabels() : {}),
+    lineLabels: (formKey, formVersion) => (formKey === U30_FORM_KEY && (formVersion === '2026' || formVersion === '2027') ? u30LineLabels() : {}),
     exportFile(input) {
       const { from, to } = returnPeriodDates(input.period);
       assertKnown(from);

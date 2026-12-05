@@ -3,6 +3,7 @@ import type { overviewDe } from './messages-overview-de';
 /** The overview, in English. Typed against the German file. */
 export const overviewEn: Record<keyof typeof overviewDe, string> = {
   'nav.overview': 'Overview',
+  'overview.knowledge.ending': 'The tax rules for {country} run until {date}. Please update MARIE before the turn of the year.',
   'overview.title': 'Overview',
   'overview.lead': 'How the year is going, what belongs to the tax office, who owes you money and what is waiting for you.',
 

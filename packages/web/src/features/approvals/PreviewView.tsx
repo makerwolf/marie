@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 import { EntryLines } from '../journal/JournalDetail';
 import type { Entry } from '../journal/shared';
 import styles from './Approvals.module.css';
+import { AssumedFormNotice } from '../vat/AssumedFormNotice';
 import { asChartPreview, asEntry, asFilingPreview, isRecord, type Json } from './model';
 
 const CHART_LIST_LIMIT = 8;
@@ -346,6 +347,7 @@ function SequencePreview({ input }: { input: Json }) {
 function FilingPreviewView({ command, filing }: { command: string; filing: NonNullable<ReturnType<typeof asFilingPreview>> }) {
   const { t, date, money } = useI18n();
   const period = `${date(filing.period.from)} – ${date(filing.period.to)}`;
+  const assumed = filing.assumedForm === undefined ? null : <AssumedFormNotice version={filing.assumedForm.version} status="assumed" assumedFrom={filing.assumedForm.assumedFrom} />;
   if (command === 'vat_return.start_correction') {
     return (
       <div className="stack-sm">
@@ -369,6 +371,7 @@ function FilingPreviewView({ command, filing }: { command: string; filing: NonNu
       <div className="stack-sm">
         <p>{t('approvals.external.lead')}</p>
         <Facts rows={[[t('approvals.submit.period'), period], ...(filing.submittedOn === undefined ? [] : [[t('approvals.submit.date'), date(filing.submittedOn, 'long')] as [string, string]])]} />
+        {assumed}
         <p>{t('approvals.external.locks', { from: date(filing.period.from), to: date(filing.period.to) })}</p>
       </div>
     );
@@ -380,6 +383,7 @@ function FilingPreviewView({ command, filing }: { command: string; filing: NonNu
     <div className="stack-sm">
       <p>{t('approvals.submit.lead')}</p>
       <Facts rows={rows} />
+      {assumed}
       <p>{t('approvals.submit.locks', { from: date(filing.period.from), to: date(filing.period.to) })}</p>
     </div>
   );

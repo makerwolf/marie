@@ -70,7 +70,7 @@ describe('the approvals screen', () => {
         pending('p-3', 'chart.install_country_template', { vatScheme: 'AT:standard' }, { wouldCreate: [{ key: 'at:a', name: 'Kasse', kind: 'asset' }, { key: 'at:b', name: 'Bank', kind: 'asset' }], existing: 3 }),
         pending('p-4', 'vat_return.mark_submitted', { filingId: 'f-1' }, { wouldSubmit: filing, submittedOn: '2026-08-12', locksPeriod: { from: '2026-07-01', to: '2026-07-31' }, summary: [{ key: 'payable', amount: 14_000 }], lines: [] }),
         pending('p-5', 'vat_return.start_correction', { filingId: 'f-1' }, { wouldSupersede: filing, unlocksPeriod: { from: '2026-07-01', to: '2026-07-31' } }),
-        pending('p-7', 'vat_return.record_external', { period: { kind: 'month', year: 2026, month: 7 }, submittedOn: '2026-08-12' }, { wouldRecord: { formKey: 'AT:U30', formVersion: '2026', period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' } }, submittedOn: '2026-08-12', locksPeriod: { from: '2026-07-01', to: '2026-07-31' } }),
+        pending('p-7', 'vat_return.record_external', { period: { kind: 'month', year: 2026, month: 7 }, submittedOn: '2026-08-12' }, { wouldRecord: { formKey: 'AT:U30', formVersion: '2027', formStatus: 'assumed', assumedFrom: '2026', period: { kind: 'month', from: '2026-07-01', to: '2026-07-31' } }, submittedOn: '2026-08-12', locksPeriod: { from: '2026-07-01', to: '2026-07-31' } }),
         pending('p-8', 'vat_return.withdraw_external', { filingId: 'f-x', reason: 'Wrong month' }, { wouldWithdraw: { ...filing, origin: 'external', status: 'submitted' }, reason: 'Wrong month', unlocksPeriod: { from: '2026-07-01', to: '2026-07-31' } }),
         pending('p-6', 'tax_profile.set', { vatScheme: 'AT:small_business', validFrom: '2027-01-01' }, null),
       ]),
@@ -96,6 +96,7 @@ describe('the approvals screen', () => {
     expect(within(correction).getByText(/Entsperrt:/)).toBeInTheDocument();
 
     const recorded = await cardOf('Voranmeldung als in anderem System eingereicht erfassen');
+    expect(within(recorded).getByText('Das Formular 2027 ist noch nicht veröffentlicht. Die Kennzahlen von 2026 wurden übernommen.')).toBeInTheDocument();
     expect(within(recorded).getByText(/MARIE kennt den Betrag nicht, kann das nicht prüfen und berechnet dafür nichts/)).toBeInTheDocument();
     expect(within(recorded).getByText(/Gesperrt wären Buchungen und Stornos mit Umsatzsteuer vom .* bis die Erfassung zurückgenommen wird/)).toBeInTheDocument();
 

@@ -90,6 +90,9 @@ Built:
 - Tax profile as dated history, validated against the country module;
   rules are chosen by date ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md),
   [notes](spikes/0012-cash-basis-posting-notes.md))
+- The Austrian module answers for 2025 to 2027; forms not published yet
+  are carried over and marked, the year end is warned of in advance
+  ([notes](spikes/0041-knowledge-2027-notes.md))
 - Docker Compose deployment for macOS on Apple silicon and a Debian VM on
   Proxmox, with backup, restore, update and optional HTTPS
   ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md))

@@ -139,8 +139,11 @@ const summaryLabels = {
   payable: 'Estimated amount payable (line 095); a negative amount is a credit',
 } as const;
 
+/** Versions of the U 30 this module computes; 2027 has the line keys of 2026 (assumed, no 2027 PDF on 2026-12-05). */
+const U30_FORM_VERSIONS: readonly string[] = ['2026', '2027'];
+
 export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
-  if (input.formKey !== U30_FORM_KEY || input.formVersion !== '2026') {
+  if (input.formKey !== U30_FORM_KEY || !U30_FORM_VERSIONS.includes(input.formVersion)) {
     throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
   }
   const { lines, derived, problems } = applyFormRules(input.amounts);
@@ -201,7 +204,7 @@ function viennaTimestamp(createdAt: Date): { readonly month: string; readonly da
 }
 
 export function exportU30(input: ExportFormInput): FormExport {
-  if (input.formKey !== U30_FORM_KEY || input.formVersion !== '2026') {
+  if (input.formKey !== U30_FORM_KEY || !U30_FORM_VERSIONS.includes(input.formVersion)) {
     throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
   }
   try {

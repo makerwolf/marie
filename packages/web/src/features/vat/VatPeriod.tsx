@@ -5,6 +5,7 @@ import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { AssumedFormNotice } from './AssumedFormNotice';
 import { PageHeader } from '../../ui/PageHeader';
 import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
@@ -439,6 +440,7 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
             onNotice={setNotice}
           />
 
+          <AssumedFormNotice version={live.formVersion} status={live.formStatus} assumedFrom={live.assumedFrom} />
           <Problems problems={live.problems} warnings={live.warnings} />
           {drift && active !== undefined && stored !== undefined && <Compare stored={stored} live={live} keys={live.filing.differingKeys} status={active.status as 'prepared' | 'submitted'} />}
 

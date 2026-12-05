@@ -144,8 +144,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   lets the later ones warn of a gap; the table was not looked at on a
   phone; not tried with the real daily files.
 - Advance and final invoices (ADR-0023): the editor does not explain a
-  refused expected supply date beyond the module's knowledge (from January
-  2027 this hits every advance invoice for a later supply); taking back a
+  refused expected supply date beyond the module's knowledge (after
+  2027-12-31 since the extension of 2026-12-06); taking back a
   saved expected period; the cancellation document of a final invoice; the
   approvals preview shows amounts in Euro always (`wouldIssue` carries no
   currency).
@@ -235,9 +235,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the low-value hint in the review uses net and gross of the line, not the
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
-- Depreciation (ADR-0028, slice 2): the e2e test of posting runs on the
-  real clock and only in December 2026 (skipped otherwise); it needs a
-  fixed clock for the e2e server. No web screen offers `fiscal_year.close`
+- Depreciation (ADR-0028, slice 2): the e2e test of posting starts its
+  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). No web screen offers `fiscal_year.close`
   or `journal.reverse`, so `depreciation_missing` and
   `asset_has_depreciation` reach people only through agents and
   approvals. The post dialog builds its preview from `asset.list`, not from
@@ -401,6 +400,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with a real export or in an e2e against PostgreSQL; gross profit of an
   imported closed year ignores its technical VAT accounts; next slice:
   the FinanzOnline account information (`ATEXT`).
+
+- Year 2027 (spike notes 0041, built 2026-12-06): U 30 2027 and E 1a
+  2026/2027 are `assumed`; compare their Kennzahlen once the BMF
+  publishes them. Re-read the Abgabenänderungsgesetz 2026 once it is in
+  the BGBl (plenary 2026-12-09). A stored filing does not carry the form
+  status; the line source of a 2027 U 30 line cites the 2026 PDF; the e2e
+  specs take the year from the real clock and were not run in 2027; the
+  2027 holidays were not checked against an outside calendar. Before
+  October 2027: extend to 2028 (the test "EARLY WARNING" turns red then).
 
 ## Waiting for the owner
 

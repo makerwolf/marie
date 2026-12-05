@@ -93,7 +93,7 @@ describe('the invoice mapping on the command line', () => {
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-03-02', lastDate: '2026-03-02', category: null, taxCodeKey: null },
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 3, firstDate: '2026-03-01', lastDate: '2026-03-05', category: null, taxCodeKey: null },
       ]);
-      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2026-12-31' });
+      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2027-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
       // the codes the module lists for output tax (no input-only code), the income categories of its template (no expense category, no system account)
       const codes = file.help.taxCodes.map((code: Row) => code.key);

@@ -17,7 +17,7 @@ describe('country module AT', () => {
 
   it('refuses dates outside its verified range', () => {
     expect(() => austria.tax.codes('2024-12-31')).toThrow(OutsideKnowledgeError);
-    expect(() => austria.tax.codes('2027-01-01')).toThrow(OutsideKnowledgeError);
+    expect(() => austria.tax.codes('2028-01-01')).toThrow(OutsideKnowledgeError);
   });
 
   it('answers for 2025 with E 1a 2025 and no U 30', () => {
@@ -108,7 +108,7 @@ describe('country module AT: chart template and form lines', () => {
     });
     expect(() => austria.chart.template('AT:flat_rate', on)).toThrow(RangeError);
     expect(() => austria.chart.systemAccounts('AT:flat_rate')).toThrow(RangeError);
-    expect(() => austria.chart.template('AT:standard', '2027-01-01')).toThrow(OutsideKnowledgeError);
+    expect(() => austria.chart.template('AT:standard', '2028-01-01')).toThrow(OutsideKnowledgeError);
   });
 
   it('caps business meals at half and marks the cap with its law source', () => {
@@ -147,7 +147,7 @@ describe('country module AT: chart template and form lines', () => {
 
     it('refuses dates outside Austria knowledge range (ADR-0017)', () => {
       expect(() => austria.assets?.rules('2024-12-31')).toThrow(OutsideKnowledgeError);
-      expect(() => austria.assets?.rules('2027-01-01')).toThrow(OutsideKnowledgeError);
+      expect(() => austria.assets?.rules('2028-01-01')).toThrow(OutsideKnowledgeError);
     });
 
     it('has the low-value limit of § 13 EStG and the low-value category of the chart', () => {

@@ -24,11 +24,12 @@ import type {
   TaxSuggestion,
 } from '@marie/country-api';
 import { OutsideKnowledgeError } from '@marie/country-api';
+import { KNOWLEDGE_UNTIL } from './knowledge.js';
 import { USTG_URL, source } from './sources.js';
 
-// Rules for issuing invoices stay 2026-only: MARIE issues no invoice dated 2025, and § 11 Abs 12 UStG had a different scope before 2025-12-24.
+// The rules for issuing invoices start in 2026 (MARIE issues no invoice dated 2025, and § 11 Abs 12 UStG had a different scope before
+// 2025-12-24); they end with the shared end of the module's knowledge, which also covers 2027 (§ 11 UStG, Fassung 2027-01-01, read at RIS on 2026-12-05: unchanged).
 const KNOWLEDGE_FROM: IsoDate = '2026-01-01';
-const KNOWLEDGE_UNTIL: IsoDate = '2026-12-31';
 
 const text = (de: string, en: string): LocalizedText => ({ 'de-AT': de, en });
 

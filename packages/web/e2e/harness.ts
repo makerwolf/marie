@@ -24,9 +24,10 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting']; bankFetch?: WebServerOptions['bankFetch'] } = {}): Promise<Harness> {
+export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting']; bankFetch?: WebServerOptions['bankFetch']; startAt?: string } = {}): Promise<Harness> {
   const database: TestDatabase = await createTestDatabase();
-  let offsetMs = 0;
+  // `startAt`: the server's clock starts at this instant and runs on from there (a test that needs a day of the year, such as December).
+  let offsetMs = options.startAt === undefined ? 0 : Date.parse(options.startAt) - Date.now();
   const clock = (): Date => new Date(Date.now() + offsetMs);
   let server: WebServer;
   try {

@@ -51,6 +51,7 @@ export const vatEn: Record<keyof typeof vatDe, string> = {
 
   'vat.back': 'VAT',
   'vat.form': 'Form {form}, version {version}',
+  'vat.form.assumed': 'Form {version} has not been published yet. The lines of {assumedFrom} were carried over.',
   'vat.dates': '{from} to {to}',
   'vat.figures.title': 'Figures',
   'vat.figures.live': 'The current state from your bookings.',

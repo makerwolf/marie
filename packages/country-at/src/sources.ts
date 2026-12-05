@@ -43,3 +43,17 @@ export const u30Item = (items: string, kz: string): SourceRef =>
 
 /** BMF form E 1a for 2025, version of 24.10.2025. */
 export const E1A_2025_URL = 'https://formulare.bmf.gv.at/service/formulare/inter-Steuern/pdfs/2025/E1a.pdf?open=download';
+
+/** Day the 2027 rules were read at RIS (UStG, Fassung 2027-01-01) and the BMF software-maker page was opened. */
+export const CHECKED_ON_2027 = '2026-12-05';
+
+/** UStG as in force on 2027-01-01 (dated RIS version, § 10 and the rate annex), opened 2026-12-05. Not reviewed by a tax advisor. */
+export const USTG_2027_URL = 'https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004873&Paragraf=10&FassungVom=2027-01-01';
+/** Federal Law Gazette BGBl. I Nr. 37/2026 (the 4.9 % rate and Anlage 3, no end date), opened 2026-12-05. */
+export const BGBL_2026_I_37_URL = 'https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_I_37/BGBLA_2026_I_37.html';
+/** BMF page for software makers (declarations and applications): the UVA XSD "ab 07/2026" is the newest and open-ended; opened 2026-12-05. */
+export const BMF_XSD_URL = 'https://www.bmf.gv.at/services/finanzonline/informationen-fuer-softwarehersteller/softwarehersteller-erklarungen-und-antraege.html';
+
+export const ustg2027 = (citation: string): SourceRef => ({ citation, url: USTG_2027_URL, checkedOn: CHECKED_ON_2027, reviewedByTaxAdvisor: false });
+export const bgbl2026I37 = (citation: string): SourceRef => ({ citation, url: BGBL_2026_I_37_URL, checkedOn: CHECKED_ON_2027, reviewedByTaxAdvisor: false });
+export const bmfXsd = (citation: string): SourceRef => ({ citation, url: BMF_XSD_URL, checkedOn: CHECKED_ON_2027, reviewedByTaxAdvisor: false });

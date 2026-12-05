@@ -74,3 +74,9 @@ years must still be kept for the retention period
 Points 1 and 2 exist. Point 4 is built for the Austrian module (E 1a for
 2026 is `assumed` from 2025). Points 5 to 7 are the design for the sevdesk
 import, which is not built.
+
+The Austrian module answers for 2027 since 2026-12-06: the U 30 of 2027
+is `assumed` from 2026 and the E 1a of 2027 from 2025, both shown as such
+where a VAT return is computed; the end of the range is one constant
+(`packages/country-at/src/knowledge.ts`), a test turns red from 1 October
+and the overview warns from 1 November of its year (spike notes 0041).

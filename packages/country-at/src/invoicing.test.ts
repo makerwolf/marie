@@ -75,7 +75,7 @@ describe('country module AT: invoicing', () => {
   });
 
   it('refuses to answer outside the years it knows', () => {
-    expect(() => austria.invoiceRules.validate(facts(), { sellerScheme: 'AT:standard', on: '2027-02-01' })).toThrow(OutsideKnowledgeError);
+    expect(() => austria.invoiceRules.validate(facts(), { sellerScheme: 'AT:standard', on: '2028-02-01' })).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2025-12-31', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' })).toThrow(OutsideKnowledgeError);
   });
 
@@ -111,7 +111,7 @@ describe('country module AT: invoicing', () => {
         expect(support.supported).toBe(false);
         if (!support.supported) expect(Object.keys(support.reason).sort()).toEqual(['de-AT', 'en']);
       }
-      expect(() => austria.invoiceRules.advanceFinalSupport({ ...cash, on: '2027-02-01' })).toThrow(OutsideKnowledgeError);
+      expect(() => austria.invoiceRules.advanceFinalSupport({ ...cash, on: '2028-02-01' })).toThrow(OutsideKnowledgeError);
     });
 
     it('an advance invoice must say what it is expected to supply, or that nothing is agreed; no late-invoice warning for the supply', () => {

@@ -38,6 +38,8 @@ export interface FilingPreview {
   readonly payable?: number;
   /** The reason given for withdrawing a period recorded as filed in another system. */
   readonly reason?: string;
+  /** Set when the form of the return was not published yet and the lines of an earlier version were carried over. */
+  readonly assumedForm?: { readonly version: string; readonly assumedFrom: string | undefined };
 }
 
 /** The period, and for a submission the date and the estimated amount, from the preview of the VAT commands that lock or unlock a period. */
@@ -49,8 +51,10 @@ export function asFilingPreview(command: string, preview: unknown): FilingPrevie
   const { from, to } = filing['period'];
   if (typeof from !== 'string' || typeof to !== 'string') return undefined;
   const summary = Array.isArray(preview['summary']) ? preview['summary'].find((item) => isRecord(item) && item['key'] === 'payable') : undefined;
+  const version = filing['formVersion'];
   return {
     period: { from, to },
+    ...(filing['formStatus'] === 'assumed' && typeof version === 'string' && { assumedForm: { version, assumedFrom: typeof filing['assumedFrom'] === 'string' ? filing['assumedFrom'] : undefined } }),
     ...(typeof preview['submittedOn'] === 'string' && { submittedOn: preview['submittedOn'] }),
     ...(isRecord(summary) && typeof summary['amount'] === 'number' && { payable: summary['amount'] }),
     ...(typeof preview['reason'] === 'string' && { reason: preview['reason'] }),
