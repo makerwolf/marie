@@ -296,6 +296,31 @@ client with and without the person. Known limits:
 - Not tried: the renewal against a bank (tests and a fake only), the job
   in a running server over days, the real bank.
 
+## Built: the key on a settings page (2026-12-05)
+
+The owner found a key in the server's environment impractical; ADR-0032
+section 1 was amended the same day. The key of the organization's own
+YAXI account is entered under settings, "Bankabruf"
+(`bank_fetch_key.get`, `.set`, `.remove`; people only), stored sealed
+(migration 0051, part of `pnpm secrets:reseal`), and the provider is
+built per organization inside each command. `MARIE_BANK_FETCH`,
+`MARIE_YAXI_KEY_ID` and `MARIE_YAXI_SECRET` are gone (a start with them
+set prints a warning with their names); `MARIE_YAXI_ENVIRONMENT` stays.
+
+- Saving makes one search for banks to check the key. Tried by hand
+  against the integration environment: the right key found banks; a
+  wrong secret and an unknown key id both failed with a ticket error.
+- Removing the key keeps the connections; their fetch is refused with
+  `bank_fetch_off` and `bank_connection_schedule()` leaves the
+  organization out.
+- Built adapters are kept in memory by key id and a hash of the secret
+  (at most 50), because a connect flow lives in its adapter; a refused
+  key also takes a place there until it is pushed out.
+- The check call runs inside the command's transaction, like the other
+  provider calls.
+- Not tried: the settings page through a browser against the demo bank
+  (the e2e test uses a fake provider), and on a phone.
+
 ## What it would mean for MARIE
 
 Nothing of this is decided or built.
