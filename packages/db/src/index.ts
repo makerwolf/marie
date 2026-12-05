@@ -5,6 +5,7 @@ export * from './auth-store.js';
 export * from './bank-account-repository.js';
 export * from './bank-connection-repository.js';
 export * from './bank-fetch-key-repository.js';
+export * from './organization-setup-repository.js';
 export * from './bank-statement-repository.js';
 export * from './bootstrap.js';
 export * from './connection.js';
