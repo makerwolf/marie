@@ -32,6 +32,12 @@ describe('period', () => {
     expect(() => assertSupportedPeriod({ kind: 'quarter', year: 2026, quarter: 3 })).not.toThrow();
     expect(() => assertSupportedPeriod(month(7))).not.toThrow();
   });
+  it('refuses periods after the last U 30 version of the module (2027-12)', () => {
+    expect(() => assertSupportedPeriod({ kind: 'month', year: 2027, month: 12 })).not.toThrow();
+    expect(() => assertSupportedPeriod({ kind: 'quarter', year: 2027, quarter: 4 })).not.toThrow();
+    expect(() => assertSupportedPeriod({ kind: 'month', year: 2028, month: 1 })).toThrow(/after 2027-12.*no U 30 form version/);
+    expect(() => assertSupportedPeriod({ kind: 'quarter', year: 2028, quarter: 1 })).toThrow(/after 2027-12/);
+  });
   it('rejects invalid months and quarters', () => {
     expect(() => periodRange(month(13))).toThrow();
     expect(() => periodRange({ kind: 'quarter', year: 2026, quarter: 0 })).toThrow();

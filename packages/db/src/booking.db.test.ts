@@ -214,10 +214,10 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
 
     it('refuses dates outside the module knowledge, rolling back without a trace', async () => {
       const c = org();
-      // The module's knowledge ends 2026-12-31; a profile can already be set for the next year.
-      await run(c, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' });
+      // The module's knowledge ends 2027-12-31; a profile can already be set for the next year.
+      await run(c, 'tax_profile.set', { ...profile, validFrom: '2028-01-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' });
       const before = (await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1`, [c.id]))[0]?.n;
-      expect(await refused(c, 'booking.record_expense', { paymentDate: '2027-01-05', paymentAccount: 'bank', description: 'x', lines: [{ accountId: await accountId(c, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] })).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
+      expect(await refused(c, 'booking.record_expense', { paymentDate: '2028-01-05', paymentAccount: 'bank', description: 'x', lines: [{ accountId: await accountId(c, 'AT:ea.office_supplies'), taxCodeKey: 'AT:vat.standard', net: 100, tax: 20 }] })).toMatchObject({ reason: 'domain_error', code: 'outside_knowledge' });
       expect((await rows(`SELECT count(*)::int AS n FROM journal_entry WHERE organization_id = $1`, [c.id]))[0]?.n).toBe(before);
     });
   });
