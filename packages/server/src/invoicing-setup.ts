@@ -161,7 +161,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     },
   };
   const registry = new CommandRegistry();
-  registerLedgerCommands(registry);
+  registerLedgerCommands(registry, countries);
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerBookingCommands(registry, countries);

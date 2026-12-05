@@ -58,7 +58,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   const countries = new CountryRegistry();
   countries.register(austria);
   const registry = new CommandRegistry();
-  registerLedgerCommands(registry);
+  registerLedgerCommands(registry, countries);
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerOpeningCommands(registry, countries);

@@ -5,7 +5,7 @@
  * Scopes: `ledger:read`, `ledger:write` (accounts and drafts), `ledger:post`
  * (posting and reversing), `audit:read`.
  */
-import { CommandRegistry, defineCommand, type HandlerContext } from '@marie/core';
+import { CommandRegistry, defineCommand, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { balancedPerCurrency } from './balance.js';
 import { installTemplate, installTemplateInput, previewInstall } from './chart.js';
@@ -17,6 +17,7 @@ import {
   type JournalEntrySummary,
   type LedgerRepository,
 } from './repository.js';
+import { organizationOf } from './tax-profile.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -56,6 +57,7 @@ const lineInput = z.object({
   contactId: id.optional(),
   receiptId: id.optional(),
   documentId: id.optional(),
+  purpose: z.enum(['income_tax', 'income_tax_charges']).optional().describe('Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges).'),
 });
 
 const sourceType = z.enum(['manual', 'allocation', 'receipt', 'document', 'fixed_asset', 'opening', 'import']);
@@ -100,7 +102,7 @@ function toSummary(entry: JournalEntrySummary): z.output<typeof summaryOutput> {
   return summaryOutput.parse(entry);
 }
 
-export function registerLedgerCommands(registry: CommandRegistry): void {
+export function registerLedgerCommands(registry: CommandRegistry, countries?: CountryRegistry): void {
   registry.register(
     defineCommand({
       name: 'account.create',
@@ -139,13 +141,24 @@ export function registerLedgerCommands(registry: CommandRegistry): void {
   registry.register(
     defineCommand({
       name: 'account.set_active',
-      description: 'Archive (active = false) or restore (active = true) an account. Accounts are never deleted.',
+      description:
+        'Archive (active = false) or restore (active = true) an account. Accounts are never deleted. ' +
+        'The category for late-payment surcharges and deferral interest on the VAT (the tax account, bank_transaction.book kind tax_office) cannot be archived (account_cannot_be_archived).',
       input: z.object({ id, active: z.boolean() }),
       output: accountOutput,
       scope: 'ledger:write',
       risk: 'draft',
       inverse: 'account.set_active',
-      handler: ({ id: accountId, active }, context) => repository(context).setAccountActive(accountId, active),
+      handler: async ({ id: accountId, active }, context) => {
+        if (!active && countries !== undefined) {
+          const charges = countries.get((await organizationOf(context)).country).taxOffice?.vatChargesCategoryKey;
+          const account = (await repository(context).listAccounts({ activeOnly: false })).find((candidate) => candidate.id === accountId);
+          if (charges !== undefined && account?.templateKey === charges) {
+            throw new LedgerError('account_cannot_be_archived', `The account "${account.name}" is where the tax account books surcharges and interest on the VAT; it cannot be archived.`);
+          }
+        }
+        return repository(context).setAccountActive(accountId, active);
+      },
     }),
   );
 

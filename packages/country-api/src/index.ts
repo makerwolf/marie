@@ -698,6 +698,15 @@ export interface CountryModule {
     rules(on: IsoDate): AssetRules;
   };
 
+  /**
+   * What the tax account at the tax office needs from the chart (a payment or refund that is not a plain VAT payment).
+   * Absent in a module that does not know such a split.
+   */
+  readonly taxOffice?: {
+    /** Template key of the expense category for late-payment surcharges and deferral interest on the VAT (Austria: E 1a line 9230). */
+    readonly vatChargesCategoryKey: string;
+  };
+
   readonly retention: {
     /** The last day on which the record must still be kept. */
     retainUntil(recordType: RecordType, relatesTo: IsoDate): IsoDate;
@@ -878,6 +887,16 @@ function shiftIsoDay(iso: IsoDate, days: number): IsoDate {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+function checkTaxOffice(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
+  const key = module.taxOffice?.vatChargesCategoryKey ?? '';
+  if (!key.startsWith(prefix)) fail('tax_office', `VAT charges category key "${key}" lacks the "${prefix}" prefix`);
+  const { knowledgeFrom } = module.meta;
+  if (!isIsoDate(knowledgeFrom)) return;
+  for (const scheme of module.taxProfile.schemes()) {
+    if (!module.chart.template(scheme.key, knowledgeFrom).some((account) => account.key === key)) fail('tax_office', `VAT charges category "${key}" is missing from chart template "${scheme.key}"`);
+  }
+}
+
 function checkAssets(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
   const assets = module.assets;
   if (assets === undefined) return;
@@ -986,6 +1005,7 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
   }
 
   if (module.assets !== undefined) checkAssets(module, prefix, fail);
+  if (module.taxOffice !== undefined) checkTaxOffice(module, prefix, fail);
 
   const fixtures = module.conformance.fixtures();
   if (fixtures.length === 0) fail('conformance', 'the module ships no fixtures');

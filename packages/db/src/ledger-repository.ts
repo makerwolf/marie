@@ -11,6 +11,7 @@ import {
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
+  type LinePurpose,
   type LedgerRepository,
   type NewAccount,
   type NewDraft,
@@ -77,6 +78,7 @@ function toLine(row: LineRow): JournalLine {
     ...(row.contact_id !== null && { contactId: row.contact_id }),
     ...(row.receipt_id !== null && { receiptId: row.receipt_id }),
     ...(row.document_id !== null && { documentId: row.document_id }),
+    ...(row.purpose !== null && { purpose: row.purpose as LinePurpose }),
   };
 }
 
@@ -235,6 +237,7 @@ export class PgLedgerRepository implements LedgerRepository {
             contact_id: line.contactId ?? null,
             receipt_id: line.receiptId ?? null,
             document_id: line.documentId ?? null,
+            purpose: line.purpose ?? null,
           })),
         )
         .execute();

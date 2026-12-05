@@ -229,6 +229,52 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect(await view(orgs.main, id)).toMatchObject({ state: 'open', links: [] });
     });
 
+    it('a payment in parts keeps the purpose of the private lines through posting and reversal, creates the surcharge category on first use, and the column accepts known values only', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-05-19', amount: -480_00 }]);
+      const id = (tx as { id: string }).id;
+      const booked = await run(orgs.main, 'bank_transaction.book', {
+        id,
+        booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 100_00 }, { part: 'vat_charges', amount: 80_00 }, { part: 'income_tax', amount: 250_00 }, { part: 'income_tax_charges', amount: 50_00 }] },
+      });
+      const entryId = booked['entry'].id as string;
+      const stored = () =>
+        rows(
+          `SELECT a.template_key, a.system_role, l.amount::int AS amount, l.purpose FROM journal_line l JOIN account a ON a.id = l.account_id AND a.organization_id = l.organization_id
+           WHERE l.organization_id = $1 AND l.entry_id = $2 ORDER BY l.position`,
+          [orgs.main.id, entryId],
+        );
+      expect(await stored()).toEqual([
+        { template_key: expect.any(String), system_role: 'bank', amount: -480_00, purpose: null },
+        { template_key: expect.any(String), system_role: 'vat_payable', amount: 100_00, purpose: null },
+        { template_key: 'AT:ea.tax_office_charges', system_role: null, amount: 80_00, purpose: null },
+        { template_key: expect.any(String), system_role: 'private', amount: 250_00, purpose: 'income_tax' },
+        { template_key: expect.any(String), system_role: 'private', amount: 50_00, purpose: 'income_tax_charges' },
+      ]);
+      expect((await run(orgs.main, 'journal.get', { id: entryId }))['lines'].map((l: { purpose?: string }) => l.purpose)).toEqual([undefined, undefined, undefined, 'income_tax', 'income_tax_charges']);
+      await run(orgs.main, 'journal.post', { id: entryId });
+      const reversal = await run(orgs.main, 'journal.reverse', { id: entryId });
+      expect((await run(orgs.main, 'journal.get', { id: reversal['id'] }))['lines'].map((l: { purpose?: string }) => l.purpose)).toEqual([undefined, undefined, undefined, 'income_tax', 'income_tax_charges']);
+
+      const draft = await draftEntry(orgs.main, [{ accountId: await privateAccount(orgs.main), amount: 1_00 }, { accountId: banks.main.ledgerAccountId, amount: -1_00 }]);
+      await expect(rows(`UPDATE journal_line SET purpose = 'gift' WHERE organization_id = $1 AND entry_id = $2 AND amount > 0`, [orgs.main.id, draft])).rejects.toThrow(/journal_line_purpose_known/);
+      await rows(`UPDATE journal_line SET purpose = 'income_tax' WHERE organization_id = $1 AND entry_id = $2 AND amount > 0`, [orgs.main.id, draft]);
+    });
+
+    it('creates the surcharge category on first use in an organization whose chart predates it', async () => {
+      const created = await createOrganization(t.db, { name: 'late', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'late@example.test', ownerName: 'late' });
+      const late: Org = { id: created.organizationId, user: created.ownerUserId };
+      const template = austria.chart.template('AT:standard', '2026-03-15').filter((account) => account.key !== 'AT:ea.tax_office_charges');
+      await run(late, 'chart.install_template', { locale: 'de-AT', accounts: template, systemAccounts: austria.chart.systemAccounts('AT:standard') });
+      await run(late, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      await run(late, 'organization_profile.set', PROFILE);
+      const bank = (await run(late, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' }))['bankAccount'];
+      const [tx] = await importRows(late, bank.id, [{ date: '2026-05-19', amount: -20_00 }]);
+      const none = `SELECT count(*)::int AS n FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.tax_office_charges'`;
+      expect(await rows(none, [late.id])).toEqual([{ n: 0 }]);
+      await run(late, 'bank_transaction.book', { id: (tx as { id: string }).id, booking: { kind: 'tax_office', parts: [{ part: 'vat_charges', amount: 20_00 }] } });
+      expect(await rows(`SELECT kind, active, default_tax_code FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.tax_office_charges'`, [late.id])).toEqual([{ kind: 'expense', active: true, default_tax_code: 'AT:vat.input.none' }]);
+    });
+
     it('a transfer between two bank accounts links both transactions to the one entry', async () => {
       const [out] = await importRows(orgs.main, banks.main.id, [{ date: '2026-05-16', amount: -300_00 }]);
       const [arrives] = await importRows(orgs.main, banks.second.id, [{ date: '2026-05-17', amount: 300_00 }]);
