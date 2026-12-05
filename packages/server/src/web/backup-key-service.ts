@@ -1,0 +1,131 @@
+/**
+ * The backup key of the installation for the web app (ADR-0034): the status the page shows, and the creation of a key with the data of the
+ * recovery sheet. The keys belong to the installation, not to an organization: only the installation owner may create one, after a fresh
+ * confirmation (password and authenticator code), and the sheet data is returned once. The server never gives a key out at any other time:
+ * no command, no other route.
+ *
+ * What the audit log keeps: that a key was created, by whom and its fingerprint (the first 8 hex characters of its SHA-256), never a value.
+ */
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { UnitOfWork } from '@marie/core';
+import { NotInstallationOwnerError, PgBackupKeyStore } from '@marie/db';
+import type { AuthService, SignedInContext } from './auth-service.js';
+import { HttpError } from './http.js';
+import { backupKeyAad } from './keys.js';
+import type { SecretBox } from './secret-box.js';
+
+export interface BackupStatusView {
+  readonly isInstallationOwner: boolean;
+  readonly keySet: boolean;
+  readonly keySetAt: string | null;
+  readonly keyFingerprint: string | null;
+  readonly keyCount: number;
+  readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+}
+
+/** What the recovery sheet shows. Returned once, when the key is created. */
+export interface RecoverySheet {
+  readonly createdAt: string;
+  /** Where the installation is reached; null if neither a public origin is configured nor the request names a host. */
+  readonly origin: string | null;
+  /** MARIE_SECRET_KEY as the environment writes it (base64). */
+  readonly secretKey: string;
+  /** Every stored backup key, newest first; the first one is the current one. */
+  readonly backupKeys: ReadonlyArray<{ readonly key: string; readonly fingerprint: string; readonly createdAt: string; readonly current: boolean }>;
+}
+
+export const BACKUP_KEY_BYTES = 32;
+
+/** First 8 hex characters of the SHA-256 of the key bytes: what the page and the script show to tell keys apart. */
+export const backupKeyFingerprint = (key: Uint8Array): string => createHash('sha256').update(key).digest('hex').slice(0, 8);
+
+export interface BackupKeyServiceOptions {
+  readonly store: PgBackupKeyStore;
+  readonly secrets: SecretBox;
+  readonly auth: AuthService;
+  /** For the audit entry of the creation. */
+  readonly unitOfWork: UnitOfWork;
+}
+
+export class BackupKeyService {
+  readonly #store: PgBackupKeyStore;
+  readonly #secrets: SecretBox;
+  readonly #auth: AuthService;
+  readonly #unitOfWork: UnitOfWork;
+
+  constructor(options: BackupKeyServiceOptions) {
+    this.#store = options.store;
+    this.#secrets = options.secrets;
+    this.#auth = options.auth;
+    this.#unitOfWork = options.unitOfWork;
+  }
+
+  /** No secrets. Any signed-in person. */
+  async status(context: SignedInContext): Promise<BackupStatusView> {
+    const [owner, status] = await Promise.all([this.#store.owner(), this.#store.status()]);
+    return {
+      isInstallationOwner: owner !== undefined && owner === context.userId,
+      keySet: status.keyCount > 0,
+      keySetAt: status.keySetAt?.toISOString() ?? null,
+      keyFingerprint: status.keyFingerprint,
+      keyCount: status.keyCount,
+      lastBackup: status.lastBackup === null ? null : { finishedAt: status.lastBackup.finishedAt.toISOString(), encrypted: status.lastBackup.encrypted },
+    };
+  }
+
+  /**
+   * Creates a new backup key (the first one or a replacement) and returns the data of the recovery sheet, with every key stored. 403 `not_installation_owner`
+   * for anybody but the installation owner, 403 `reauthentication_failed` (throttled like a sign-in) for a wrong password or code.
+   */
+  async create(
+    context: SignedInContext,
+    input: { currentPassword: string; code: string; address: string; origin: string | null },
+  ): Promise<RecoverySheet> {
+    if ((await this.#store.owner()) !== context.userId) throw notOwner();
+    const organization = context.organization;
+    if (organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
+    await this.#auth.reauthenticate(context, input);
+
+    const now = this.#auth.now();
+    const id = randomUUID();
+    const key = randomBytes(BACKUP_KEY_BYTES);
+    const fingerprint = backupKeyFingerprint(key);
+    try {
+      await this.#store.addKey(context.userId, { id, keySealed: this.#secrets.seal(key, backupKeyAad(id)), fingerprint }, now);
+    } catch (error) {
+      if (error instanceof NotInstallationOwnerError) throw notOwner();
+      throw error;
+    }
+    key.fill(0);
+
+    const stored = await this.#readKeys(context.userId);
+    await this.#unitOfWork.run(
+      { actor: { type: 'user', id: context.userId, scopes: new Set() }, channel: 'ui', organizationId: organization.organizationId, now },
+      async (scope) => {
+        await scope.audit.append({
+          organizationId: organization.organizationId,
+          occurredAt: now.toISOString(),
+          actorType: 'user',
+          actorId: context.userId,
+          channel: 'ui',
+          command: 'installation.backup_key_create',
+          input: {},
+          output: { fingerprint, keyCount: stored.length },
+        });
+      },
+    );
+    return {
+      createdAt: now.toISOString(),
+      origin: input.origin,
+      secretKey: this.#secrets.currentKeyForRecoverySheet(),
+      backupKeys: stored.map((entry, index) => ({ key: entry.key.toString('base64'), fingerprint: entry.fingerprint, createdAt: entry.createdAt.toISOString(), current: index === 0 })),
+    };
+  }
+
+  async #readKeys(userId: string): Promise<Array<{ key: Buffer; fingerprint: string; createdAt: Date }>> {
+    const rows = await this.#store.keysForOwner(userId);
+    return rows.map((row) => ({ key: this.#secrets.open(row.keySealed, backupKeyAad(row.id)), fingerprint: row.fingerprint, createdAt: row.createdAt }));
+  }
+}
+
+const notOwner = (): HttpError => new HttpError(403, 'not_installation_owner', 'Only the person who set up this installation may set the backup key.');

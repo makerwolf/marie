@@ -946,6 +946,29 @@ export interface SetupTokenTable {
   created_at: Date;
 }
 
+export interface InstallationTable {
+  singleton: Generated<boolean>;
+  owner_user_id: string;
+  set_at: Generated<Date>;
+}
+
+export interface BackupKeyTable {
+  seq: Generated<number>;
+  id: string;
+  key_sealed: Buffer;
+  fingerprint: string;
+  created_at: Generated<Date>;
+  created_by_user: string;
+}
+
+export interface BackupRunTable {
+  seq: Generated<number>;
+  finished_at: Generated<Date>;
+  encrypted: boolean;
+  key_fingerprint: string | null;
+  archive_name: string;
+}
+
 export interface OAuthRecordTable {
   model: string;
   id_hash: string;
@@ -1030,6 +1053,9 @@ export interface Database {
   pending_sign_in: PendingSignInTable;
   sign_in_throttle: SignInThrottleTable;
   setup_token: SetupTokenTable;
+  installation: InstallationTable;
+  backup_key: BackupKeyTable;
+  backup_run: BackupRunTable;
   oauth_record: OAuthRecordTable;
   oauth_signing_key: OAuthSigningKeyTable;
   schema_migration: SchemaMigrationTable;

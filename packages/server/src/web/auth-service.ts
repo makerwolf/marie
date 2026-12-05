@@ -327,6 +327,11 @@ export class AuthService {
     }
   }
 
+  /** The fresh confirmation for steps that need one (password and a second-factor code); throws 403 `reauthentication_failed`, throttled like a sign-in. */
+  async reauthenticate(context: SignedInContext, input: { currentPassword: string; code: string; address: string }): Promise<void> {
+    await this.#reauthenticate(context, input);
+  }
+
   /** New password; every other session ends, the current one stays. */
   async changePassword(
     context: SignedInContext,

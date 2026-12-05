@@ -2,6 +2,7 @@ export * from './asset-repository.js';
 export * from './agent-grant-repository.js';
 export * from './audit-log.js';
 export * from './auth-store.js';
+export * from './backup-key-store.js';
 export * from './bank-account-repository.js';
 export * from './bank-connection-repository.js';
 export * from './bank-fetch-key-repository.js';
