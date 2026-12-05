@@ -303,6 +303,9 @@ export const importEn: Record<keyof typeof importDe, string> = {
 
   // --- run
   'import.run.title': 'Start the import',
+  'import.run.bank.title': 'Connect bank accounts to the bank',
+  'import.run.bank.lead': 'This is optional. The import never calls the bank itself.',
+  'import.run.bank.none': 'There is no bank account with an IBAN.',
   'import.run.lead': 'The import writes accounts, receipts and entries into your books. If it is interrupted, what came over stays, and a new start carries on from there. Nothing is written twice.',
   'import.run.blockers.title': 'What still holds the start back',
   'import.run.blockers.none': 'Nothing holds the start back.',

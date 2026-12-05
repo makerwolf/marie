@@ -6,6 +6,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
 import { blockersOf, domainText, num, type Blocker, type Draft, type RunStatus } from './importModel';
 import { useImportPreview, useRefreshImport, useRunStatus } from './importQueries';
+import { ConnectBanks } from './ConnectBanks';
 import { ReportView } from './ReportView';
 import { parseYear } from './ScopeStep';
 import styles from './Import.module.css';
@@ -118,6 +119,7 @@ function Outcome({ status }: { status: RunStatus }) {
           {status.finishedAt !== null && <span>{t('import.run.finished.when', { when: dateTime(status.finishedAt) })}</span>}
         </Alert>
         {status.report !== null ? <ReportView report={status.report} /> : null}
+        <ConnectBanks />
       </div>
     );
   }

@@ -37,4 +37,10 @@ export const bankFetchKeyEn = {
   'bankConn.unavailable': 'The automatic fetch from the bank is not set up. Enter the key of your YAXI account to use it.',
   'bankConn.paused': 'The fetch is paused because no key is entered. The connection stays.',
   'bankConn.keyLink': 'Set up bank fetch',
+  'bankKey.backTo.import': 'Back to the import',
+  'bankKey.backTo.bank-accounts': 'Back to the bank accounts',
+  'bankEntry.connected': 'Connected to {bank}. The fetch starts on {date}.',
+  'bankEntry.needsPerson': 'The connection needs your confirmation.',
+  'bankEntry.toBank': 'Go to the bank page',
+  'bankEntry.connectLabel': 'Connect bank: {name}',
 } as const;
