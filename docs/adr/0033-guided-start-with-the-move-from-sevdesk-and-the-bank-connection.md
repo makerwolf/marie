@@ -1,6 +1,6 @@
 # ADR-0033: A guided start: the move from sevdesk first, then the bank connection
 
-- Status: Accepted (not built yet)
+- Status: Accepted (built 2026-12-05; never used with a real export)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -99,6 +99,57 @@ The owner asked how a new user starts, and what was found on 2026-12-05
 
 The first real import of the owner runs after these are built (the
 owner's decision of 2026-12-05), not before.
+
+## As built (2026-12-05)
+
+The check of section 1 (read from the code and covered by tests with made-up
+plans; no real export was used):
+
+- The start date can be proposed once the person has chosen the export, the
+  cut-over date and the last closed year: 1 January of the earliest open
+  year of the plan, else the cut-over date
+  (`startDateProposalOf` in `packages/import-sevdesk`, shown by
+  `import_draft.preview` as `startDate`). The export alone does not carry
+  it; the scope of the import does.
+- `tax_profile.set` only appends periods, and the import refuses a run
+  unless profiles cover every year it books payments into in full. A start
+  after 1 January of the earliest such year could never be repaired, so
+  the form refuses a later date (`startDate.latest`).
+- The VAT scheme is still asked. Whether the export says it reliably is
+  not known.
+
+What followed from it (decided by the main session, not by the owner):
+
+- The import has a ninth step "start" after "scope". It shows the
+  proposal and sets the chart of accounts and the tax profile, with the
+  same warning as the first run. With a tax profile in place it shows the
+  profile.
+- After the answer "move from sevdesk" the application is reachable
+  without a tax profile. Every page then shows a notice that leads to the
+  step. Commands that need a tax profile still refuse until it is set.
+- "Decide later" is kept for the browser session only (no state on the
+  server, as section 2 says); the question comes again at the next visit.
+- The answer and "dismissed" live in `organization_setup` (migration
+  0052) and are read and set by `setup.get`, `setup.set_origin` and
+  `setup.set_list_dismissed`. The answer can be changed at any time.
+- An organization that existed before (a tax profile, no answer) sees the
+  question as the first item of the set-up list.
+- The bank fetch is an item of the list although it is optional; who does
+  not want it dismisses the list.
+- "Fetch from" proposes the later of the seam date and the day after the
+  newest imported statement. More than 90 days back the dialog says that
+  the days before can come as files only.
+
+Known limits:
+
+- No screen was used with a real export; the path without a tax profile
+  through a real server has no e2e test (the harness sets a profile).
+- After the confirmation at the bank the person lands on the bank page,
+  not back in the import or on the bank accounts page.
+- The limit of the start date shows when the form is sent, not before.
+- The 90 days are a constant of the web app (from
+  [the YAXI notes](../spikes/0040-yaxi-notes.md)), not a value of the server.
+- `setup.get` looks at the newest 100 import runs for a completed one.
 
 ## Consequences
 

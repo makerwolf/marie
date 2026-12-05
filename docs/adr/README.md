@@ -56,5 +56,5 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 ```
 | [0031](0031-no-ebics-file-import-is-the-bank-connection.md) | No EBICS; the file import is the bank connection | Accepted |
 | [0032](0032-optional-fetch-of-bank-transactions-through-yaxi.md) | An optional fetch of bank transactions through YAXI | Accepted |
-| [0033](0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md) | A guided start: the move from sevdesk first, then the bank connection | Accepted (not built) |
+| [0033](0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md) | A guided start: the move from sevdesk first, then the bank connection | Accepted |
 | [0034](0034-backup-key-and-recovery-sheet-in-the-web-app.md) | The backup key and a recovery sheet in the web app | Accepted (not built) |
