@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { accountCombinations, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
-import { fillAccountMapping, formatFillResult, type FillAccountMappingResult } from './account-mapping-fill.js';
+import { categoriesFor, fillAccountMapping, formatFillResult, type FillAccountMappingResult } from './account-mapping-fill.js';
 import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
 import { fileChecksOf, openYearExport, toExportData } from './testing.js';
 
@@ -71,6 +71,23 @@ describe('the combinations of the synthetic export', () => {
       ['101', null, 0],
       ['101', null, 2000],
       ['103', '55', 1000],
+    ]);
+  });
+});
+
+describe('categories offered for a combination', () => {
+  it('keep the examples text of the country (and none where it has none)', () => {
+    const withExamples: OpenYearCountry = {
+      ...country,
+      expenseCategories: () => [
+        { key: 'XX:office', label: 'Office', examples: 'e.g. paper, pens' },
+        { key: 'XX:travel', label: 'Travel' },
+      ],
+    };
+    const offered = categoriesFor(withExamples, combinations[0] as (typeof combinations)[number]);
+    expect(offered).toEqual([
+      { key: 'XX:office', label: 'Office', examples: 'e.g. paper, pens' },
+      { key: 'XX:travel', label: 'Travel' },
     ]);
   });
 });

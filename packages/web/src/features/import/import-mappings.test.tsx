@@ -23,8 +23,8 @@ const DRAFT = (overrides: Record<string, unknown> = {}) => ({
 const SCOPES = ['ledger:read', 'import:read', 'import:write'];
 
 const CATEGORIES = [
-  { key: 'at:ea.office', label: 'Büromaterial' },
-  { key: 'at:ea.travel', label: 'Reisekosten' },
+  { key: 'at:ea.office', label: 'Büromaterial', examples: 'z. B. Papier, Stifte, Druckerpatronen, Ordner' },
+  { key: 'at:ea.travel', label: 'Reisekosten', examples: null },
 ];
 const TAX_CODES = [
   { key: 'AT:vat.input.20', ratePercent: 20, reverseCharge: false, label: 'Vorsteuer 20 %' },
@@ -77,7 +77,7 @@ const INVOICE_READ = () => ({
       row: { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 5, firstDate: '2026-02-01', lastDate: '2026-10-01', category: null, taxCodeKey: null },
       state: 'undecided',
       problems: [],
-      categories: [{ key: 'at:ea.revenue', label: 'Erlöse' }],
+      categories: [{ key: 'at:ea.revenue', label: 'Erlöse', examples: null }],
       taxCodes: [{ key: 'AT:vat.output.20', ratePercent: 20, reverseCharge: false, label: 'Umsatzsteuer 20 %' }],
     },
   ],
@@ -129,7 +129,12 @@ describe('import: booking accounts', () => {
     expect(row.getByRole('combobox', { name: 'Steuercode' })).toHaveValue('');
     expect(row.getByRole('combobox', { name: 'Art' })).toHaveValue('receipt');
     await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
-    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterial', 'Reisekosten']);
+    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterialz. B. Papier, Stifte, Druckerpatronen, Ordner', 'Reisekosten']);
+    // the examples are searched: a word that is not in any name finds the category
+    await user.keyboard('{Escape}');
+    await user.type(row.getByRole('combobox', { name: 'Kategorie' }), 'Druckerpatronen');
+    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterialz. B. Papier, Stifte, Druckerpatronen, Ordner']);
+    await user.clear(row.getByRole('combobox', { name: 'Kategorie' }));
     await user.keyboard('{Escape}');
     await user.click(row.getByRole('combobox', { name: 'Steuercode' }));
     expect(within(row.getByRole('listbox', { name: 'Steuercode' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Vorsteuer 20 % (20 %)', 'AT:vat.input.0 (0 %)']);

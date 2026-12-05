@@ -119,7 +119,7 @@ export function withSavedState(draft: ImportDraft | undefined, mappings: Mapping
 }
 
 export const percent = (rateBp: number): number => rateBp / 100;
-export const label = (entry: { readonly key: string; readonly label: string | null }) => ({ key: entry.key, label: entry.label });
+export const categoryOption = (entry: { readonly key: string; readonly label: string | null; readonly examples?: string | null }) => ({ key: entry.key, label: entry.label, examples: entry.examples ?? null });
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 

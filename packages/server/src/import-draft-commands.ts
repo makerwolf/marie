@@ -32,7 +32,7 @@ import {
   incomeCategoriesFor,
   isObject,
   isoDate,
-  label,
+  categoryOption,
   mappingBody,
   mappingsOf,
   mappingsSchema,
@@ -301,7 +301,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
   );
 
   const optionTax = z.object({ key: z.string(), ratePercent: z.number().nullable(), reverseCharge: z.boolean(), label: z.string().nullable() });
-  const optionCategory = z.object({ key: z.string(), label: z.string().nullable() });
+  const optionCategory = z.object({ key: z.string(), label: z.string().nullable(), examples: z.string().nullable() });
   const rowState = z.enum(['undecided', 'decided', 'invalid']);
 
   registry.register(
@@ -360,7 +360,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               row: saved === undefined ? template : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
               state: saved === undefined || saved.undecided ? ('undecided' as const) : saved.problems.length > 0 ? ('invalid' as const) : ('decided' as const),
               problems: saved === undefined ? [] : [...saved.problems],
-              categories: categoriesFor(built.country, combination).map(label),
+              categories: categoriesFor(built.country, combination).map(categoryOption),
               taxCodes: taxCodesFor(built.country, combination).map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
             };
           }),
@@ -441,7 +441,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               },
               state: !decided ? ('undecided' as const) : problems.length > 0 ? ('invalid' as const) : ('decided' as const),
               problems,
-              categories: incomeCategoriesFor(country, combination).map(label),
+              categories: incomeCategoriesFor(country, combination).map(categoryOption),
               taxCodes: outputTaxCodesFor(country, combination).map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
             };
           }),

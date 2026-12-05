@@ -365,6 +365,11 @@ export interface ChartTemplateAccount {
   readonly kind: ChartAccountKind;
   /** Display names by locale; the module's first locale is required. */
   readonly labels: Readonly<Record<string, string>>;
+  /**
+   * Plain-language examples of what belongs to the category, by locale, shown when a person chooses one. An illustration,
+   * not a legal statement. Optional; a locale without a text shows none.
+   */
+  readonly examples?: Readonly<Record<string, string>>;
   readonly parentKey?: string;
   readonly systemRole?: SystemRole;
   /** Tax code proposed for bookings on this account (the user can change it). */
