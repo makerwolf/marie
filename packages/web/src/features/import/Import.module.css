@@ -166,20 +166,6 @@
   }
 }
 
-@container (min-width: 64rem) {
-  .block {
-    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
-    gap: var(--space-5);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    align-items: start;
-  }
-}
-
 .blockHead {
   display: flex;
   flex-wrap: wrap;
@@ -197,6 +183,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* After the rules above, which it overrides. */
+@container (min-width: 64rem) {
+  .block {
+    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    align-items: start;
+  }
 }
 
 .tags {
