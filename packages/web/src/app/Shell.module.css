@@ -177,6 +177,10 @@
   padding-bottom: calc(3.5rem + var(--space-3));
 }
 
+.main:has(> [data-full-width]) {
+  max-width: none;
+}
+
 .main:focus {
   outline: none;
 }

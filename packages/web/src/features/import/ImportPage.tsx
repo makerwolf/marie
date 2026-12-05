@@ -92,7 +92,7 @@ function Steps({ step }: { step: ImportStep }) {
   if (!draft.data.configured) return <NotConfigured />;
   const data = draft.data;
   return (
-    <div className={styles['layout']}>
+    <div className={styles['layout']} data-full-width>
       <StepNav draft={data} />
       <section className={`card stack ${styles['panel']}`} aria-labelledby="import-step-title">
         <div className="stack-sm">

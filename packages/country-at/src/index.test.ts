@@ -87,6 +87,14 @@ describe('country module AT: chart template and form lines', () => {
     expect(standard.find((a) => a.key === 'AT:ea.vehicle_costs_zero_emission')?.defaultTaxCode).toBe('AT:vat.standard');
   });
 
+  it('carries plain-language examples in German for the categories a person chooses', () => {
+    const standard = austria.chart.template('AT:standard', on);
+    expect(standard.find((a) => a.key === 'AT:ea.office_supplies')?.examples).toEqual({ 'de-AT': 'z. B. Papier, Stifte, Druckerpatronen, Ordner' });
+    expect(standard.find((a) => a.key === 'AT:ea.revenue_services')?.examples?.['de-AT']).toContain('Rechnungen');
+    // every example text is written in the module's first locale and is not empty
+    for (const account of standard) if (account.examples !== undefined) expect(account.examples['de-AT']?.trim()).not.toBe('');
+  });
+
   it('maps every system role to a template account and refuses unknown schemes and dates', () => {
     expect(austria.chart.systemAccounts('AT:standard')).toEqual({
       bank: 'AT:sys.bank',

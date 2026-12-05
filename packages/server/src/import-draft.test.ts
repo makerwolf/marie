@@ -160,6 +160,8 @@ describe('the commands of the import draft', () => {
       for (const entry of form['rows']) {
         expect(entry).toMatchObject({ state: 'undecided' });
         expect(entry['categories'].length).toBeGreaterThan(0);
+        // the plain-language examples of a category travel with the option (null where the template has none)
+        expect(entry['categories'].find((category: any) => category.key === 'AT:ea.office_supplies')).toMatchObject({ examples: expect.stringContaining('Druckerpatronen') });
         for (const code of entry['taxCodes']) {
           // a code that does not fit the rate of the source is not offered
           if (code.ratePercent !== null && !code.reverseCharge) expect(code.ratePercent).toBe(entry['row'].ratePercent);

@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { iconsPlugin } from './build/icons.ts';
@@ -18,6 +19,14 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('../..', import.meta.url)), 'MARIE_');
   const api = env['MARIE_API_ORIGIN'] ?? `http://127.0.0.1:${env['MARIE_PORT'] ?? '3940'}`;
   return {
+    // Readable class names: `Import_panel` for `Import.module.css`. Unique while no two *.module.css files share a base
+    // name (checked by scripts/check-files.mjs).
+    css: {
+      modules: {
+        generateScopedName: (name: string, filename: string) =>
+          `${basename(filename.split('?')[0] ?? filename).replace(/\.module\.css$/, '')}_${name}`,
+      },
+    },
     plugins: [react(), iconsPlugin(publicDir), pdfjsAssetsPlugin()],
     build: {
       outDir: 'dist',

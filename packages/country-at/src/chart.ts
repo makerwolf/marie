@@ -37,6 +37,11 @@ interface CategorySpec {
   readonly key: string;
   readonly kind: 'income' | 'expense';
   readonly de: string;
+  /**
+   * Plain-language examples of what belongs to the category, shown when a person chooses (German). They are illustrations,
+   * not a legal statement, and were not reviewed by a tax advisor.
+   */
+  readonly examples?: string;
   readonly line: string;
   /** Note number in the E 2 guide that defines the line. */
   readonly note: string;
@@ -49,60 +54,63 @@ interface CategorySpec {
 /** § 20 Abs 1 Z 3 EStG: hospitality is not deductible, half of it if advertising is proven and the business reason clearly predominates. */
 const HOSPITALITY_SOURCE = source('§ 20 Abs 1 Z 3 EStG', ESTG_URL('20'));
 
+// The `examples` texts are plain illustrations for people who choose a category, not a statement of tax law, and were not
+// reviewed by a tax advisor.
 const categories: readonly CategorySpec[] = [
   // Income
-  { key: 'revenue_services', kind: 'income', de: 'Erlöse aus Leistungen', line: '9040', note: '18', tax: TAX_STANDARD },
-  { key: 'revenue_services_109a', kind: 'income', de: 'Erlöse mit Mitteilung nach § 109a EStG', line: '9050', note: '19', tax: TAX_STANDARD },
+  { key: 'revenue_services', kind: 'income', de: 'Erlöse aus Leistungen', examples: 'Ihre Rechnungen an Kundinnen und Kunden', line: '9040', note: '18', tax: TAX_STANDARD },
+  { key: 'revenue_services_109a', kind: 'income', de: 'Erlöse mit Mitteilung nach § 109a EStG', examples: 'Honorare, die Ihr Auftraggeber dem Finanzamt meldet', line: '9050', note: '19', tax: TAX_STANDARD },
   // Sale of a fixed asset (ADR-0028, slice 3): income of the E 1a line 9060. [uncertain] the note number: E 2 note 23.3 names 9060 beside 9040 and 9050.
   { key: 'asset_sale_proceeds', kind: 'income', de: 'Erlöse aus Anlagenverkauf', line: '9060', note: '20 to 23', tax: TAX_STANDARD },
-  { key: 'revenue_other', kind: 'income', de: 'Sonstige Betriebseinnahmen', line: '9090', note: '23', tax: TAX_STANDARD },
+  { key: 'revenue_other', kind: 'income', de: 'Sonstige Betriebseinnahmen', examples: 'Einnahmen, die zu keiner anderen Kategorie passen', line: '9090', note: '23', tax: TAX_STANDARD },
 
   // Expenses with a line of their own
-  { key: 'goods_materials', kind: 'expense', de: 'Waren, Roh- und Hilfsstoffe', line: '9100', note: '25', tax: TAX_STANDARD },
-  { key: 'external_services', kind: 'expense', de: 'Fremdleistungen und Fremdpersonal (Subunternehmer)', line: '9110', note: '26', tax: TAX_STANDARD },
-  { key: 'wages', kind: 'expense', de: 'Löhne, Gehälter und Lohnnebenkosten', line: '9120', note: '27', tax: TAX_NONE },
+  { key: 'goods_materials', kind: 'expense', de: 'Waren, Roh- und Hilfsstoffe', examples: 'z. B. Handelsware, Material, Verpackung', line: '9100', note: '25', tax: TAX_STANDARD },
+  { key: 'external_services', kind: 'expense', de: 'Fremdleistungen und Fremdpersonal (Subunternehmer)', examples: 'Leistungen anderer Unternehmen für Ihre Aufträge, z. B. Subunternehmer', line: '9110', note: '26', tax: TAX_STANDARD },
+  { key: 'wages', kind: 'expense', de: 'Löhne, Gehälter und Lohnnebenkosten', examples: 'Löhne und Gehälter Ihrer Angestellten, Lohnabgaben', line: '9120', note: '27', tax: TAX_NONE },
   { key: 'depreciation', kind: 'expense', de: 'Abschreibungen (AfA)', line: '9130', note: '28' },
-  { key: 'low_value_assets', kind: 'expense', de: 'Geringwertige Wirtschaftsgüter (sofort abgesetzt)', line: '9130', note: '28', tax: TAX_STANDARD },
+  { key: 'low_value_assets', kind: 'expense', de: 'Geringwertige Wirtschaftsgüter (sofort abgesetzt)', examples: 'kleinere Anschaffungen, z. B. Monitor, Drucker, Bürostuhl', line: '9130', note: '28', tax: TAX_STANDARD },
   // Book value of a disposed asset (ADR-0028, slice 3): E 1a line 9210, E 2 note 40 ("Buchwert abgegangener Anlagen"). No tax code: the sale is taxed on its proceeds.
   { key: 'asset_book_value_disposed', kind: 'expense', de: 'Buchwert ausgeschiedener Anlagen', line: '9210', note: '40' },
-  { key: 'building_maintenance', kind: 'expense', de: 'Instandhaltung von Betriebsräumen (Gebäude)', line: '9150', note: '33', tax: TAX_STANDARD },
-  { key: 'travel', kind: 'expense', de: 'Reisekosten, Fahrtspesen und Kilometergeld', line: '9160', note: '34', tax: TAX_STANDARD },
+  { key: 'building_maintenance', kind: 'expense', de: 'Instandhaltung von Betriebsräumen (Gebäude)', examples: 'z. B. Ausmalen, Reparaturen an Büro oder Werkstatt', line: '9150', note: '33', tax: TAX_STANDARD },
+  { key: 'travel', kind: 'expense', de: 'Reisekosten, Fahrtspesen und Kilometergeld', examples: 'z. B. Bahn, Flug, Taxi, Hotel, Taggeld, Kilometergeld', line: '9160', note: '34', tax: TAX_STANDARD },
   // Cars and motorcycles with CO2 emissions: no input-tax deduction (§ 12 Abs 2 Z 2 lit a und lit b UStG).
-  { key: 'vehicle_costs', kind: 'expense', de: 'Kfz-Kosten (tatsächliche Kosten, mit CO2-Ausstoß)', line: '9170', note: '36', tax: TAX_NON_DEDUCTIBLE },
+  { key: 'vehicle_costs', kind: 'expense', de: 'Kfz-Kosten (tatsächliche Kosten, mit CO2-Ausstoß)', examples: 'z. B. Treibstoff, Service, Reparatur, Versicherung, Vignette', line: '9170', note: '36', tax: TAX_NON_DEDUCTIBLE },
   // Cars and motorcycles with a CO2 value of 0 g/km: § 12 Abs 2 Z 2a UStG makes the input tax deductible
   // "nach den allgemeinen Vorschriften des § 12" (RIS, Q-31 in docs/spikes/0030). OPEN: further conditions
   // of Z 2a (cost limits) were not read; nothing here checks them. Not reviewed by a tax advisor.
-  { key: 'vehicle_costs_zero_emission', kind: 'expense', de: 'Kfz-Kosten Elektrofahrzeug (0 g CO2/km)', line: '9170', note: '36', tax: TAX_STANDARD },
-  { key: 'rent_leasing', kind: 'expense', de: 'Miete, Pacht und Leasing', line: '9180', note: '37', tax: TAX_STANDARD },
-  { key: 'commissions', kind: 'expense', de: 'Provisionen an Dritte', line: '9190', note: '38', tax: TAX_STANDARD },
-  { key: 'license_fees', kind: 'expense', de: 'Lizenzgebühren', line: '9190', note: '38', tax: TAX_STANDARD },
-  { key: 'advertising', kind: 'expense', de: 'Werbung und Marketing', line: '9200', note: '39', tax: TAX_STANDARD },
+  { key: 'vehicle_costs_zero_emission', kind: 'expense', de: 'Kfz-Kosten Elektrofahrzeug (0 g CO2/km)', examples: 'z. B. Ladestrom, Service, Reparatur, Versicherung, Vignette', line: '9170', note: '36', tax: TAX_STANDARD },
+  { key: 'rent_leasing', kind: 'expense', de: 'Miete, Pacht und Leasing', examples: 'z. B. Büromiete, Coworking, Leasingraten für Geräte', line: '9180', note: '37', tax: TAX_STANDARD },
+  { key: 'commissions', kind: 'expense', de: 'Provisionen an Dritte', examples: 'z. B. Vermittlungsprovisionen, Verkaufsprovisionen von Plattformen', line: '9190', note: '38', tax: TAX_STANDARD },
+  { key: 'license_fees', kind: 'expense', de: 'Lizenzgebühren', examples: 'z. B. Nutzungsrechte an Bildern, Schriften, Musik, Marken', line: '9190', note: '38', tax: TAX_STANDARD },
+  { key: 'advertising', kind: 'expense', de: 'Werbung und Marketing', examples: 'z. B. Anzeigen, Online-Werbung, Flyer, Visitenkarten, Website', line: '9200', note: '39', tax: TAX_STANDARD },
   {
     key: 'hospitality',
     kind: 'expense',
     de: 'Bewirtung von Geschäftspartnern',
+    examples: 'Geschäftsessen mit Kunden oder Geschäftspartnern',
     line: '9200',
     note: '39',
     deductibleBasisPoints: 5000,
     deductibilitySource: HOSPITALITY_SOURCE,
   },
-  { key: 'interest', kind: 'expense', de: 'Zinsen und ähnliche Aufwendungen', line: '9220', note: '45', tax: TAX_NONE },
-  { key: 'own_social_insurance', kind: 'expense', de: 'Eigene Sozialversicherung (SVS-Beiträge)', line: '9225', note: '47', tax: TAX_NONE },
+  { key: 'interest', kind: 'expense', de: 'Zinsen und ähnliche Aufwendungen', examples: 'z. B. Kreditzinsen, Überziehungszinsen', line: '9220', note: '45', tax: TAX_NONE },
+  { key: 'own_social_insurance', kind: 'expense', de: 'Eigene Sozialversicherung (SVS-Beiträge)', examples: 'Ihre eigenen Beiträge zur Pensions-, Kranken- und Unfallversicherung', line: '9225', note: '47', tax: TAX_NONE },
 
   // Everything else is the balance line 9230 (E 2 note 17.5 and 53)
-  { key: 'office_supplies', kind: 'expense', de: 'Büromaterial', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'software_subscriptions', kind: 'expense', de: 'Software und Online-Dienste', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'telecom', kind: 'expense', de: 'Telefon und Internet', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'insurance', kind: 'expense', de: 'Betriebsversicherungen', line: '9230', note: '53', tax: TAX_NONE },
-  { key: 'professional_services', kind: 'expense', de: 'Steuer-, Rechts- und Beratungskosten', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'training', kind: 'expense', de: 'Aus- und Fortbildung', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'books_media', kind: 'expense', de: 'Fachliteratur und Zeitschriften', line: '9230', note: '53' },
-  { key: 'memberships', kind: 'expense', de: 'Mitgliedsbeiträge und Kammerumlagen', line: '9230', note: '53', tax: TAX_NONE },
-  { key: 'postage', kind: 'expense', de: 'Porto und Versand', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'repairs', kind: 'expense', de: 'Reparaturen und Wartung von Geräten', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'utilities', kind: 'expense', de: 'Betriebskosten, Energie und Reinigung', line: '9230', note: '53', tax: TAX_STANDARD },
-  { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', line: '9230', note: '53', tax: TAX_NONE },
-  { key: 'other_expenses', kind: 'expense', de: 'Sonstige Betriebsausgaben', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'office_supplies', kind: 'expense', de: 'Büromaterial', examples: 'z. B. Papier, Stifte, Druckerpatronen, Ordner', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'software_subscriptions', kind: 'expense', de: 'Software und Online-Dienste', examples: 'z. B. Programme, Cloud-Speicher, Hosting, Domains', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'telecom', kind: 'expense', de: 'Telefon und Internet', examples: 'z. B. Handyvertrag, Festnetz, Internetanschluss', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'insurance', kind: 'expense', de: 'Betriebsversicherungen', examples: 'z. B. Betriebshaftpflicht, Rechtsschutz, Geräteversicherung', line: '9230', note: '53', tax: TAX_NONE },
+  { key: 'professional_services', kind: 'expense', de: 'Steuer-, Rechts- und Beratungskosten', examples: 'z. B. Steuerberatung, Rechtsanwalt, Notar, Unternehmensberatung', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'training', kind: 'expense', de: 'Aus- und Fortbildung', examples: 'z. B. Kurse, Seminare, Konferenzen, Prüfungsgebühren', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'books_media', kind: 'expense', de: 'Fachliteratur und Zeitschriften', examples: 'z. B. Fachbücher, Fachzeitschriften, E-Books', line: '9230', note: '53' },
+  { key: 'memberships', kind: 'expense', de: 'Mitgliedsbeiträge und Kammerumlagen', examples: 'z. B. Wirtschaftskammer, Berufsverbände', line: '9230', note: '53', tax: TAX_NONE },
+  { key: 'postage', kind: 'expense', de: 'Porto und Versand', examples: 'z. B. Briefmarken, Pakete, Kurier', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'repairs', kind: 'expense', de: 'Reparaturen und Wartung von Geräten', examples: 'z. B. Reparatur von Computer, Maschinen, Werkzeug; Wartungsverträge', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'utilities', kind: 'expense', de: 'Betriebskosten, Energie und Reinigung', examples: 'z. B. Strom, Heizung, Wasser, Reinigung der Betriebsräume', line: '9230', note: '53', tax: TAX_STANDARD },
+  { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', examples: 'z. B. Kontoführung, Kartengebühren, Gebühren von Zahlungsdiensten', line: '9230', note: '53', tax: TAX_NONE },
+  { key: 'other_expenses', kind: 'expense', de: 'Sonstige Betriebsausgaben', examples: 'Ausgaben, die zu keiner anderen Kategorie passen', line: '9230', note: '53', tax: TAX_STANDARD },
 ];
 
 interface SystemSpec {
@@ -147,6 +155,7 @@ export function chartTemplate(schemeKey: string, on: string): readonly ChartTemp
       key: `AT:ea.${spec.key}`,
       kind: spec.kind,
       labels: { 'de-AT': spec.de },
+      ...(spec.examples !== undefined && { examples: { 'de-AT': spec.examples } }),
       ...(defaultTaxCode !== undefined && { defaultTaxCode }),
       ...(spec.deductibleBasisPoints !== undefined && {
         deductibleBasisPoints: spec.deductibleBasisPoints,

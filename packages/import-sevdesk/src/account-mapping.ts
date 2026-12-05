@@ -44,6 +44,8 @@ export interface OpenYearTaxCode {
 export interface OpenYearCategory {
   readonly key: string;
   readonly label: string | null;
+  /** Plain-language examples of what belongs here, in the same locale as the label; shown when a person chooses. */
+  readonly examples?: string | null;
 }
 
 /**
