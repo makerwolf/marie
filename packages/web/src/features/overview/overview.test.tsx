@@ -22,6 +22,7 @@ const OVERVIEW = {
   year: 2026,
   currency: 'EUR',
   profit: { income: 125_000, expenses: 10_000, result: 115_000, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 115_000 },
+  knowledge: { country: 'AT', until: '2027-12-31', endingSoon: false },
   vat: {
     position: 23_000,
     periods: [
@@ -41,6 +42,19 @@ const routes = (overview: unknown = OVERVIEW, overrides: Record<string, Handler>
   });
 
 describe('the overview', () => {
+  it('warns before the rules of the country module end, with the date from the module', async () => {
+    mockApi(routes({ ...OVERVIEW, knowledge: { country: 'AT', until: '2027-12-31', endingSoon: true } }));
+    renderApp('/');
+    expect(await screen.findByText('Die Steuerregeln für Österreich reichen bis 31. Dezember 2027. Bitte MARIE vor dem Jahreswechsel aktualisieren.')).toBeInTheDocument();
+  });
+
+  it('shows no such warning while the end is far', async () => {
+    mockApi(routes());
+    renderApp('/');
+    await screen.findByRole('table', { name: 'Was auf Sie wartet' });
+    expect(screen.queryByText(/Steuerregeln für/)).not.toBeInTheDocument();
+  });
+
   it('is the first page: four sections with figures, and the navigation points here', async () => {
     mockApi(routes());
     renderApp('/');

@@ -290,6 +290,19 @@ describe('VAT period', () => {
     expect(await screen.findByTestId('submit')).toBeEnabled();
   });
 
+  it('says that the form was not published yet and the lines of the earlier version were carried over', async () => {
+    mockApi(routes({ 'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ formVersion: '2027', formStatus: 'assumed', assumedFrom: '2026' })) }));
+    renderApp('/vat/month/2026/7');
+    expect(await screen.findByText('Das Formular 2027 ist noch nicht veröffentlicht. Die Kennzahlen von 2026 wurden übernommen.')).toBeInTheDocument();
+  });
+
+  it('shows no such note for a published form', async () => {
+    mockApi(routes());
+    renderApp('/vat/month/2026/7');
+    await screen.findByRole('heading', { name: 'Zahlen' });
+    expect(screen.queryByText(/noch nicht veröffentlicht/)).not.toBeInTheDocument();
+  });
+
   it('a prepared state that differs from the books shows both, line by line, and cannot be marked as submitted', async () => {
     mockApi(
       routes({
