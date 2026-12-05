@@ -75,6 +75,10 @@ test('first run: account, authenticator, recovery codes, first sign-in, tax sett
   await page.getByLabel('Sechsstelliger Code').fill(harness.freshCode(secret));
   await page.getByRole('button', { name: 'Anmelden' }).click();
 
+  // The first question comes before the tax settings (ADR-0033).
+  await expect(page.getByRole('heading', { name: 'Woher kommen Ihre Daten?' })).toBeVisible();
+  await captureScreen(page, '05-start-origin');
+  await page.getByRole('button', { name: 'Neu beginnen' }).click();
   await expect(page.getByRole('heading', { name: 'Steuerangaben festlegen' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Regelbesteuerung/u })).toBeChecked();
   await expect(page.getByText('Einnahmen-Ausgaben-Rechnung')).toBeVisible();

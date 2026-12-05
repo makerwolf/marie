@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { ApiError } from '../../api/errors';
-import { useCan } from '../../api/hooks';
+import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
@@ -14,6 +14,7 @@ import { ReportStep } from './ReportStep';
 import { RunStep } from './RunStep';
 import { ScopeStep } from './ScopeStep';
 import { SourceStep } from './SourceStep';
+import { StartStep } from './StartStep';
 import styles from './Import.module.css';
 
 /** The server has no import folder: say what to set, without guessing where it is. */
@@ -29,11 +30,13 @@ function NotConfigured() {
 function StepNav({ draft }: { draft: Draft }) {
   const { t, date } = useI18n();
   const run = useRunStatus();
+  const profiles = useCommandQuery('tax_profile.list', {}, { staleTime: 5 * 60_000 });
+  const profileFrom = profiles.data?.periods.map((period) => period.validFrom).sort()[0] ?? null;
   return (
     <nav aria-label={t('import.steps.label')}>
       <ol className={styles['steps']}>
         {IMPORT_STEPS.map((step) => {
-          const state = stepStateKey(step, draft, run.data, date);
+          const state = stepStateKey(step, draft, run.data, date, profileFrom);
           return (
             <li key={step} className={styles['step']}>
               <Link to="/settings/import" search={step === 'source' ? {} : { step }} className={styles['stepLink']} activeOptions={{ exact: true, includeSearch: true }} data-testid={`import-step-${step}`}>
@@ -54,6 +57,8 @@ function StepBody({ step, draft, canWrite }: { step: ImportStep; draft: Draft; c
       return <SourceStep draft={draft} canWrite={canWrite} />;
     case 'scope':
       return <ScopeStep draft={draft} canWrite={canWrite} />;
+    case 'start':
+      return <StartStep draft={draft} canWrite={canWrite} />;
     case 'bank':
       return <BankStep draft={draft} canWrite={canWrite} />;
     case 'accounts':

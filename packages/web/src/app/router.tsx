@@ -33,6 +33,7 @@ import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
+import { startLaterIsSet } from '../features/start/startLater';
 import { useI18n } from '../i18n';
 import { ErrorNotice } from '../ui/Alert';
 import { PageHeader } from '../ui/PageHeader';
@@ -58,11 +59,22 @@ async function loadSession(queryClient: QueryClient): Promise<SessionView | unde
   }
 }
 
-/** Is there a tax profile? Only people who may change the books are sent to the first set-up. */
+/** Does a tax profile exist? Asked again after five minutes at the latest; every change of the profile refreshes it. */
+async function hasTaxProfile(queryClient: QueryClient): Promise<boolean> {
+  const { periods } = await queryClient.fetchQuery(commandQuery('tax_profile.list', {}, 5 * 60_000));
+  return periods.length > 0;
+}
+
+/**
+ * Is the person sent to the first question (ADR-0033, section 1)? Only people who may change the books, only while no tax profile
+ * exists, not after the answer "sevdesk" (the import brings the start date), and not after "decide later" in this browser session.
+ */
 async function needsOrganizationStart(queryClient: QueryClient, session: SessionView): Promise<boolean> {
   if (!session.scopes.includes('ledger:write')) return false;
-  const { periods } = await queryClient.fetchQuery(commandQuery('tax_profile.list', {}, 5 * 60_000));
-  return periods.length === 0;
+  if (await hasTaxProfile(queryClient)) return false;
+  if (startLaterIsSet(session.organization.id)) return false;
+  const setup = await queryClient.fetchQuery(commandQuery('setup.get', {}, 0));
+  return setup.origin !== 'sevdesk';
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
@@ -166,11 +178,12 @@ const startRoute = createRoute({
   beforeLoad: async ({ context, location }) => {
     const session = await loadSession(context.queryClient);
     if (session === undefined) throw redirect({ to: '/sign-in', search: { redirect: location.href } });
-    if (!(await needsOrganizationStart(context.queryClient, session))) throw redirect({ to: '/' });
+    // The question stays reachable while no tax profile exists, so the answer can be changed; only people who may write answer it.
+    if (!session.scopes.includes('ledger:write') || (await hasTaxProfile(context.queryClient))) throw redirect({ to: '/' });
   },
   component: function StartRoute() {
     const navigate = useNavigate();
-    return <OrganizationStartPage onDone={() => void navigate({ to: '/' })} />;
+    return <OrganizationStartPage onDone={() => void navigate({ to: '/' })} onSevdesk={() => void navigate({ to: '/settings/import' })} onLater={() => void navigate({ to: '/' })} />;
   },
 });
 

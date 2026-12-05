@@ -104,11 +104,15 @@ export function listItem(overrides: Record<string, unknown> = {}) {
 
 export const PERIOD = { id: 'p-1', validFrom: '2026-01-01', validTo: null, vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net', flatRateScheme: null };
 
+/** `setup.get` of an organization that has finished its set-up list (dismissed): the list stays out of the way of the other screens. */
+export const SETUP_DISMISSED = { origin: 'new', listDismissed: true, taxProfile: true, items: { company: true, importCompleted: false, bankAccounts: 1, bankFetchKey: false, bankConnections: 0, mail: true } };
+
 /** The routes of a signed-in owner with a set-up organization and one posted entry. */
 export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return {
     'GET /api/auth/session': () => ok(sessionView()),
     'POST /api/commands/tax_profile.list': () => ok({ periods: [PERIOD] }),
+    'POST /api/commands/setup.get': () => ok(SETUP_DISMISSED),
     'POST /api/commands/journal.list': () => ok({ entries: [listItem()], nextAfterId: null }),
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),

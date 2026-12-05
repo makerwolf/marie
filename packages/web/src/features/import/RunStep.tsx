@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -26,7 +27,14 @@ function BlockerText({ blocker }: { blocker: Blocker }) {
     case 'blocking':
       return <>{t('import.run.blocker.blocking')}</>;
     case 'taxYears':
-      return <>{t('import.run.blocker.taxYears', { years: blocker.years.join(', ') })}</>;
+      return (
+        <>
+          {t('import.run.blocker.taxYears', { years: blocker.years.join(', ') })}{' '}
+          <Link to="/settings/import" search={{ step: 'start' }}>
+            {t('import.run.blocker.taxYears.link')}
+          </Link>
+        </>
+      );
     case 'running':
       return <>{t('import.run.blocker.running')}</>;
   }

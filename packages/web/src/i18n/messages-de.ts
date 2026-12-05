@@ -18,6 +18,7 @@ import { openingDe } from './messages-opening-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
+import { startDe } from './messages-start-de';
 import { companyDe } from './messages-company-de';
 import { assetsDe } from './messages-assets-de';
 
@@ -35,6 +36,7 @@ export const de = {
   ...reopenDe,
   ...advanceDe,
   ...importDe,
+  ...startDe,
   ...companyDe,
   ...assetsDe,
   ...mailDe,
@@ -117,7 +119,7 @@ export const de = {
   'setup.step.authenticator': 'Authenticator',
   'setup.step.codes': 'Wiederherstellungscodes',
   'setup.step.signin': 'Anmelden',
-  'setup.step.organization': 'Steuerangaben',
+  'setup.step.organization': 'Start',
   'setup.progress.label': 'Einrichtung, Schritt {current} von {total}',
   'setup.progress.done': 'Erledigt',
   'setup.progress.current': 'Aktueller Schritt',

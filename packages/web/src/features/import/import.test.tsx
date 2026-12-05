@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { SETUP_DISMISSED, fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -62,6 +62,7 @@ const REPORT = (extra: Record<string, unknown> = {}) => ({
 
 const PREVIEW = (extra: Record<string, unknown> = {}) => ({
   report: REPORT(),
+  startDate: { proposed: '2026-01-01', latest: '2026-01-01' },
   seal: 'ok',
   mappings: { bank: MAPPING('ok'), account: MAPPING('ok'), invoice: MAPPING('missing') },
   undecided: 0,
@@ -86,21 +87,22 @@ function routes(overrides: Record<string, Handler> = {}, scopes = SCOPES) {
 }
 
 describe('import: the steps', () => {
-  it('shows all eight steps with a short state each and keeps the step in the address', async () => {
+  it('shows all nine steps with a short state each and keeps the step in the address', async () => {
     mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 4 })) }));
     const user = userEvent.setup();
     const view = renderApp('/settings/import');
     const nav = await screen.findByRole('navigation', { name: 'Schritte des Imports' });
     const items = within(nav).getAllByRole('listitem');
-    expect(items).toHaveLength(8);
-    expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual(['Export', 'Jahre', 'Bankkonten', 'Buchungskonten', 'Ausgangsrechnungen', 'Probelauf-Bericht', 'Nicht übernommene Belege', 'Import starten']);
+    expect(items).toHaveLength(9);
+    expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual(['Export', 'Jahre', 'Steuerprofil', 'Bankkonten', 'Buchungskonten', 'Ausgangsrechnungen', 'Probelauf-Bericht', 'Nicht übernommene Belege', 'Import starten']);
     expect(within(items[0] as HTMLElement).getByText('Gewählt: export-1')).toBeInTheDocument();
     expect(within(items[1] as HTMLElement).getByText('Umstieg 30.11.2026, abgeschlossen bis 2025')).toBeInTheDocument();
-    expect(within(items[2] as HTMLElement).getByText('Vollständig')).toBeInTheDocument();
-    expect(within(items[4] as HTMLElement).getByText('Nicht gespeichert')).toBeInTheDocument();
-    expect(within(items[5] as HTMLElement).getByText('Bereit zum Ansehen')).toBeInTheDocument();
-    expect(within(items[6] as HTMLElement).getByText('4 offen')).toBeInTheDocument();
-    expect(await within(items[7] as HTMLElement).findByText('Nicht gestartet')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByText('Gilt ab 01.01.2026')).toBeInTheDocument();
+    expect(within(items[3] as HTMLElement).getByText('Vollständig')).toBeInTheDocument();
+    expect(within(items[5] as HTMLElement).getByText('Nicht gespeichert')).toBeInTheDocument();
+    expect(within(items[6] as HTMLElement).getByText('Bereit zum Ansehen')).toBeInTheDocument();
+    expect(within(items[7] as HTMLElement).getByText('4 offen')).toBeInTheDocument();
+    expect(await within(items[8] as HTMLElement).findByText('Nicht gestartet')).toBeInTheDocument();
     expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('aria-current', 'page');
 
     await user.click(within(nav).getByRole('link', { name: /Jahre/u }));
@@ -424,5 +426,85 @@ describe('import: run', () => {
       expect(queryClient.getQueryState(['command', 'account.list', {}])?.isInvalidated).toBe(true);
       expect(api.callsTo('POST /api/commands/import_draft.get').length).toBeGreaterThan(draftCallsBefore);
     });
+  });
+});
+
+describe('import: start (tax profile)', () => {
+  const OPTIONS = {
+    country: 'AT',
+    knowledgeFrom: '2026-01-01',
+    knowledgeUntil: '2027-12-31',
+    schemes: [
+      { key: 'AT:standard', chargesVat: true, mayDeductInputVat: true, forcedProfitVatTreatment: null, defaults: { vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net' } },
+    ],
+  };
+  const startRoutes = (overrides: Record<string, Handler> = {}) => routes(overrides, [...SCOPES, 'ledger:write']);
+  // The move was chosen: the shell does not send a person without a tax profile to the first question.
+  const NONE = {
+    'POST /api/commands/tax_profile.list': () => ok({ periods: [] }),
+    'POST /api/commands/setup.get': () => ok({ ...SETUP_DISMISSED, origin: 'sevdesk', taxProfile: false }),
+  };
+
+  it('shows the existing profile without a form, and the years it leaves open', async () => {
+    mockApi(startRoutes({ 'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ report: REPORT({ blockingTaxYears: [2025] }) })) }));
+    renderApp('/settings/import?step=start');
+    expect(await screen.findByRole('heading', { name: 'Steuerprofil', level: 2 })).toBeInTheDocument();
+    expect((await screen.findAllByText('01.01.2026')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Regelbesteuerung')).toBeInTheDocument();
+    expect(await screen.findByText(/Für 2025 gilt kein Steuerprofil/u)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Gilt ab')).not.toBeInTheDocument();
+  });
+
+  it('says that source and years come first while there is no plan', async () => {
+    mockApi(startRoutes({ ...NONE, 'POST /api/commands/import_draft.get': () => ok(DRAFT()) }));
+    renderApp('/settings/import?step=start');
+    expect(await screen.findByText(/Zuerst brauchen Quelle und Jahre/u)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Gilt ab')).not.toBeInTheDocument();
+  });
+
+  it('offers the form with the date proposed from the export, and creates chart and profile', async () => {
+    const api = mockApi(
+      startRoutes({
+        ...NONE,
+        'POST /api/commands/tax_profile.options': () => ok(OPTIONS),
+        'POST /api/commands/chart.install_country_template': () => ok({ created: 1, existing: 0 }),
+        'POST /api/commands/tax_profile.set': () => ok({ id: 'p' }),
+        'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ startDate: { proposed: '2026-01-01', latest: '2026-01-01' } })),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=start');
+    const date = await screen.findByLabelText('Gilt ab');
+    expect(date).toHaveValue('01.01.2026');
+    expect(screen.getByText(/lassen sich später nur durch eine neue Periode ändern/u)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Steuerprofil anlegen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/tax_profile.set')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/tax_profile.set')[0]?.body).toMatchObject({ validFrom: '2026-01-01', vatScheme: 'AT:standard' });
+  });
+
+  it('refuses a date after the latest one the import accepts, and says why', async () => {
+    const api = mockApi(
+      startRoutes({
+        ...NONE,
+        'POST /api/commands/tax_profile.options': () => ok(OPTIONS),
+        'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ startDate: { proposed: '2026-01-01', latest: '2026-01-01' } })),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=start');
+    const date = await screen.findByLabelText('Gilt ab');
+    await user.clear(date);
+    await user.type(date, '2026-06-01');
+    await user.click(screen.getByRole('button', { name: 'Steuerprofil anlegen' }));
+    expect(await screen.findByText(/Der Import bucht Zahlungen ab 01\.01\.2026\. Ein späterer Beginn ließe sich nachher nicht mehr korrigieren/u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/tax_profile.set')).toHaveLength(0);
+  });
+
+  it('is where the run step sends a person whose years have no tax profile', async () => {
+    mockApi(startRoutes({ ...NONE, 'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ report: REPORT({ blockingTaxYears: [2025, 2026] }) })) }));
+    renderApp('/settings/import?step=run');
+    const form = await screen.findByTestId('import-run-form');
+    const link = await within(form).findByRole('link', { name: 'Steuerprofil festlegen' });
+    expect(link).toHaveAttribute('href', '/settings/import?step=start');
   });
 });

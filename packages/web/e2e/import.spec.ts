@@ -56,12 +56,12 @@ test.afterAll(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-test('the settings page leads to the import, which starts at the export and lists all eight steps', async () => {
+test('the settings page leads to the import, which starts at the export and lists all nine steps', async () => {
   await page.goto('/settings');
   await page.getByTestId('import-link').click();
   await expect(page.getByRole('heading', { name: 'Import aus dem alten System', level: 1 })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Schritte des Imports' });
-  await expect(nav.getByRole('listitem')).toHaveCount(8);
+  await expect(nav.getByRole('listitem')).toHaveCount(9);
   await expect(nav.getByTestId('import-step-source')).toContainText('Noch nicht gewählt');
   await expect(nav.getByTestId('import-step-scope')).toContainText('Noch nicht festgelegt');
   await expect(nav.getByTestId('import-step-report')).toContainText('Wartet auf Export und Jahre');
