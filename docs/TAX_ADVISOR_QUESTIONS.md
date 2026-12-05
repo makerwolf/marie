@@ -1806,3 +1806,22 @@ Findok PDF of 2009 only.
   it with the advisor.
 - **Relies on.** EStR Rz 753, 759 [S].
 - **Priority.** A (before the first real import)
+
+## 20. The year 2027
+
+Added 2026-12-06 with spike notes 0041. RIS read in the version of
+2027-01-01.
+
+### Q-67 VAT returns of 2027 before the U 30 2027 is published
+
+- **Question.** May the monthly returns of 2027 be filed with the
+  Kennzahlen of the U 30 2026 and the XML schema "ab 07/2026" as long as
+  the BMF has published no U 30 for 2027?
+- **Why it matters.** The January return is due on 2027-03-15; the U 30
+  of 2026 was published on 13.03.2026 only.
+- **MARIE assumes.** Yes: the schema is open-ended and FinanzOnline checks
+  the file; the page says that the form is carried over.
+- **Relies on.** BMF, UVA XSD "ab 07/2026" [S]; U 30 2027 not found on
+  2026-12-05 [S]; the assumption itself [?].
+- **Priority.** B
+
