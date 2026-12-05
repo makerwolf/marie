@@ -18,6 +18,8 @@ export type {
 export * from './commands.js';
 export * from './commands-connection.js';
 export * from './commands-fetch.js';
+export * from './commands-fetch-key.js';
+export * from './fetch-key.js';
 export * from './savepoint.js';
 export * from './connection-repository.js';
 export * from './memory.js';

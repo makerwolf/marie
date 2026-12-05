@@ -35,7 +35,7 @@ const entry = (name: string, amount: number, bookingDate: string, reference: str
   entryReference: reference,
 });
 
-const fakeBank: NonNullable<WebServerOptions['bankFetch']> = {
+const fakeBank: ReturnType<NonNullable<WebServerOptions['bankFetch']>['connectionFor']> = {
   async searchBanks() {
     searches += 1;
     return [
@@ -65,11 +65,14 @@ const fakeBank: NonNullable<WebServerOptions['bankFetch']> = {
 };
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
-  harness = await startHarness({ bankFetch: fakeBank });
+  harness = await startHarness({ bankFetch: { connectionFor: () => fakeBank, environment: 'integration' } });
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
   await owner.command('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
+  // The YAXI key of the organization is entered by a person; saving it makes one check call (a search), which the count below leaves out.
+  await owner.command('bank_fetch_key.set', { keyId: 'e2e-key', secret: 'ZTJlLXNlY3JldC1mb3ItdGVzdHM=' });
+  searches = 0;
 });
 
 test.afterAll(async () => {

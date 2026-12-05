@@ -487,6 +487,16 @@ export interface BankAccountTable {
   updated_by_actor_id: Derived<string>;
 }
 
+export interface BankFetchKeyTable {
+  organization_id: string;
+  provider: 'yaxi';
+  key_id: string;
+  secret_sealed: Buffer;
+  set_at: Derived<Date>;
+  set_by_actor_type: Derived<string>;
+  set_by_actor_id: Derived<string>;
+}
+
 export interface BankConnectionTable {
   id: Generated<string>;
   organization_id: string;
@@ -977,6 +987,7 @@ export interface Database {
   mail_settings: MailSettingsTable;
   bank_account: BankAccountTable;
   bank_connection: BankConnectionTable;
+  bank_fetch_key: BankFetchKeyTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

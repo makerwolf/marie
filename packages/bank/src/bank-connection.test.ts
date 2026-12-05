@@ -3,6 +3,7 @@ import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, type BankAccount } f
 import { describe, expect, it } from 'vitest';
 import { registerBankConnectionCommands, type BankConnectionCommandOptions } from './commands-connection.js';
 import { BANK_CONNECTION_STORE, InMemoryBankConnectionRepository } from './connection-repository.js';
+import { BANK_FETCH_KEY_STORE, InMemoryBankFetchKeyRepository, type BankFetchKeySealer } from './fetch-key.js';
 import type { AccountAtBank, BankConnection, ConnectStep } from './connection.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
@@ -41,20 +42,31 @@ function fakeConnection(steps: ConnectStep[]) {
   return { connection, calls, steps };
 }
 
-function setup(over: Partial<BankConnectionCommandOptions> | 'off' = {}, steps: ConnectStep[] = []) {
+const keySealer: BankFetchKeySealer = {
+  seal: (secret) => new TextEncoder().encode(`key:${secret}`),
+  open: (sealed) => new TextDecoder().decode(sealed).replace(/^key:/u, ''),
+};
+
+function setup(over: Partial<BankConnectionCommandOptions> | 'off' | 'nokey' = {}, steps: ConnectStep[] = []) {
   const fake = fakeConnection(steps);
   const banks = new InMemoryBankAccountRepository(async () => ({ oldSystemAfter: 0, fileOnOrBefore: 0, oldSystemStatements: 0 }));
   const connections = new InMemoryBankConnectionRepository();
+  const keys = new InMemoryBankFetchKeyRepository();
+  // The key of the organization (the in-memory save completes at once).
+  if (over !== 'nokey') void keys.save('key-1', keySealer.seal('c2VjcmV0LWtleQ==', ORG));
   const sealed: Array<{ data: string; scope: unknown }> = [];
   const audit = new InMemoryAuditLog();
   const tx = new StoreRegistryHandle([
     [BANK_ACCOUNT_STORE, banks],
     [BANK_CONNECTION_STORE, connections],
+    [BANK_FETCH_KEY_STORE, keys],
   ]);
   const unitOfWork: UnitOfWork = { run: (_context, work) => work({ audit, pending: new InMemoryPendingActionStore(), tx, newId: () => crypto.randomUUID(), actAs: () => undefined }) };
   const options: BankConnectionCommandOptions = {
     provider: 'yaxi',
-    connection: fake.connection,
+    connectionFor: () => fake.connection,
+    keySealer,
+    environment: 'integration',
     sealer: {
       seal: (data, scope) => {
         sealed.push({ data, scope });
@@ -64,14 +76,14 @@ function setup(over: Partial<BankConnectionCommandOptions> | 'off' = {}, steps: 
     },
     external: { run: (call) => call() },
     origin: () => 'https://marie.example/',
-    ...(over === 'off' ? {} : over),
+    ...(over === 'off' || over === 'nokey' ? {} : over),
   };
   const registry = new CommandRegistry();
   registerBankConnectionCommands(registry, over === 'off' ? undefined : options);
   const addAccount = (extra: Partial<{ iban: string | null; currency: string }> = {}): Promise<BankAccount> =>
     banks.insert({ name: 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: extra.currency ?? 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: '2025-01-01', seamDate: null });
   const executor = new CommandExecutor({ registry, unitOfWork });
-  return { ...fake, banks, connections, sealed, audit, registry, addAccount, executor };
+  return { ...fake, banks, connections, keys, sealed, audit, registry, addAccount, executor };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -192,6 +204,30 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' })).toMatchObject({ code: 'unknown_bank_connection' });
   });
 
+  it('refuses the same commands for an organization without a key, and lists the fetch as not available', async () => {
+    const env = setup('nokey');
+    const bankAccount = await env.addAccount();
+    for (const [name, input] of [
+      ['bank_connection.search_banks', { term: 'Beispiel' }],
+      ['bank_connection.start', startInput(bankAccount.id)],
+      ['bank_connection.renew', { bankAccountId: bankAccount.id }],
+      ['bank_connection.continue', { bankAccountId: bankAccount.id }],
+    ] as const) {
+      expect(await refused(env, name, input), name).toMatchObject({ reason: 'domain_error', code: 'bank_fetch_off' });
+    }
+    expect(env.calls).toEqual([]);
+    expect(await run(env, 'bank_connection.list', {})).toMatchObject({ available: false });
+    await env.keys.save('key-1', keySealer.seal('c2VjcmV0LWtleQ==', ORG));
+    expect(await run(env, 'bank_connection.list', {})).toMatchObject({ available: true });
+  });
+
+  it('opens the secret of the key for the factory and hands it nothing else', async () => {
+    const seen: Array<{ keyId: string; secret: string }> = [];
+    const env = setup({ connectionFor: (key) => (seen.push(key), fakeConnection([]).connection) });
+    await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+    expect(seen).toEqual([{ keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==' }]);
+  });
+
   it('is for people only: an agent cannot search, start, continue or end', async () => {
     const env = setup({}, [redirect]);
     const bankAccount = await env.addAccount();
@@ -256,7 +292,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
   });
 
   it('turns an unexpected error of the provider into provider_error without its text', async () => {
-    const env = setup({ connection: { ...fakeConnection([]).connection, searchBanks: async () => Promise.reject(new Error('ticket-secret leaked in a message')) } });
+    const env = setup({ connectionFor: () => ({ ...fakeConnection([]).connection, searchBanks: async () => Promise.reject(new Error('ticket-secret leaked in a message')) }) });
     const result = await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
     expect(result).toEqual({ banks: [], failure: { reason: 'provider_error', message: null } });
   });

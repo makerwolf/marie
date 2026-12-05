@@ -38,6 +38,7 @@ try {
     console.log(`Authenticator secrets: ${report.totpSealed} sealed (were plain text), ${report.totpResealed} re-sealed with the current key.`);
     console.log(`Mail passwords: ${report.mailResealed} re-sealed with the current key.`);
     console.log(`Bank connection data: ${report.bankConnectionsResealed} re-sealed with the current key.`);
+    console.log(`Bank fetch keys: ${report.bankFetchKeysResealed} re-sealed with the current key.`);
   } else {
     const reset = await resetCredentials(pool, email ?? '', { box });
     console.log(`Credentials of ${reset.email} were reset. All their sessions ended. Shown once:`);

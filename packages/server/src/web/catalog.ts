@@ -10,9 +10,9 @@ import { z } from 'zod';
 /**
  * Scopes only owners get, whatever a member may do otherwise: the file access log says who read which document and
  * a member must not be able to read what is written about their own reads. The mail server settings hold the
- * credentials of the organization's mail account.
+ * credentials of the organization's mail account, the bank fetch key the secret of its YAXI account.
  */
-export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write']);
+export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 
 /** Scopes every role holds, because they only concern the user's own agents: disconnecting one must never need write access. */
 export const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set(['agents:write']);
