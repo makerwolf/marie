@@ -16,8 +16,8 @@ deploy/marie <command>
   status              state of the services
   logs [service]      follow the logs
   setup-token         the one-time token of the first-run setup
-  backup [dir] [--unencrypted]  database and files into an encrypted archive
-  restore <archive> [--yes]     replace database and files with a backup
+  backup [dir] [--unencrypted]  database and files into an encrypted archive (needs the backup key of the web app)
+  restore <archive> [--yes]     replace database and files with a backup (may ask for the backup key of the recovery sheet)
   reset-user <email>  new password, authenticator key and recovery codes
 USAGE
 }
@@ -33,6 +33,20 @@ setting() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
 compose() { docker compose --project-name "$project" --env-file "$env_file" -f "$here/compose.yaml" "$@"; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 as_admin() { compose exec -T postgres "$@"; }
+
+# The operator commands of the server image (packages/server/src/admin-main.ts) with the owner role and the secret key of the env file.
+# Neither value appears on a command line. stdin and stdout pass through; the exit status is the command's.
+admin() {
+  MARIE_DATABASE_OWNER_URL="postgres://marie_owner:$(setting MARIE_DB_OWNER_PASSWORD)@postgres:5432/marie" \
+  MARIE_SECRET_KEY="$(setting MARIE_SECRET_KEY)" \
+    compose run --rm --no-deps -T -e MARIE_DATABASE_OWNER_URL -e MARIE_SECRET_KEY --entrypoint node marie \
+      packages/server/dist/admin-main.js "$@"
+}
+# The backup key typed or set in the environment, for backup-crypto.js. The key reaches the container as an environment variable only.
+crypto_with_key() {
+  MARIE_BACKUP_KEY="$1" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie \
+    packages/server/dist/backup-crypto.js "$2"
+}
 
 start_postgres() { compose up -d --wait postgres >&2; }
 has_image() { docker image inspect "$(setting MARIE_IMAGE | grep . || echo marie:local)" >/dev/null 2>&1; }
@@ -75,10 +89,11 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 backup() {
-  target= unencrypted=
+  target= unencrypted= plain_if_no_key=
   for argument in "$@"; do
     case "$argument" in
       --unencrypted) unencrypted=1 ;;
+      --plain-if-no-key) plain_if_no_key=1 ;; # for `update`: no key yet, write a plain archive and say so
       -*) die "Usage: deploy/marie backup [directory] [--unencrypted]" ;;
       *) target="$argument" ;;
     esac
@@ -86,15 +101,27 @@ backup() {
   target="${target:-$(setting MARIE_BACKUP_DIR)}"
   target="${target:-$here/../backups}"
   has_image || die "No MARIE image yet. Run deploy/marie up first."
-  backup_key="${MARIE_BACKUP_KEY:-$(setting MARIE_BACKUP_KEY)}"
+  start_postgres
   if [ -z "$unencrypted" ]; then
-    [ -n "$backup_key" ] || die "MARIE_BACKUP_KEY is not set in $env_file. Generate one (openssl rand -base64 32) or pass --unencrypted."
+    # The key lives in the database, sealed (ADR-0034). Exit status 0: a key is stored, 3: none.
+    key_status=0
+    admin backup-key-exists >/dev/null || key_status=$?
+    case "$key_status" in
+      0) ;;
+      3)
+        if [ -n "$plain_if_no_key" ]; then
+          echo "No backup key is set yet: this backup is NOT encrypted. Create the key in the web app (Settings, page \"Sicherung\")." >&2
+          unencrypted=1
+        else
+          die "No backup key is set. Create it in the web app (Settings, page \"Sicherung\"), or write an unencrypted backup with --unencrypted."
+        fi ;;
+      *) die "Could not ask the database whether a backup key is set (status $key_status). Is MARIE up and migrated?" ;;
+    esac
   fi
   umask 077
   mkdir -p "$target"
   target="$(cd "$target" && pwd)"
   work="$(mktemp -d "$target/.work-XXXXXX")"
-  start_postgres
   # The order matters: stored files are written before their database record and never changed or deleted,
   # so files copied after the dump contain everything the dump refers to. MARIE may keep running.
   as_admin pg_dump -U marie_admin -Fc marie > "$work/database.dump"
@@ -115,17 +142,22 @@ backup() {
     archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar"
     tar -C "$work" -cf "$archive.partial" database.dump files.tar SHA256SUMS
     mv "$archive.partial" "$archive"
+    recorded=(unencrypted)
   else
     archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar.enc"
-    tar -C "$work" -cf - database.dump files.tar SHA256SUMS | \
-      MARIE_BACKUP_KEY="$backup_key" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie \
-        packages/server/dist/backup-crypto.js encrypt > "$archive.partial"
-    MARIE_BACKUP_KEY="$backup_key" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie \
-      packages/server/dist/backup-crypto.js decrypt < "$archive.partial" | tar -tf - >/dev/null \
+    # The server image encrypts with the current stored key and names it on stderr as `key <fingerprint>`.
+    tar -C "$work" -cf - database.dump files.tar SHA256SUMS | admin backup-encrypt > "$archive.partial" 2> "$work/encrypt.err" \
+      || { cat "$work/encrypt.err" >&2; die "The backup could not be encrypted."; }
+    fingerprint="$(sed -n 's/^key //p' "$work/encrypt.err" | tail -n 1)"
+    admin backup-decrypt < "$archive.partial" 2>/dev/null | tar -tf - >/dev/null \
       || die "The encrypted backup archive could not be verified."
     mv "$archive.partial" "$archive"
+    recorded=(encrypted "$fingerprint")
   fi
   rm -rf "$work"; work=
+  # Let the web app show when the last backup was made. A failure here does not fail the backup.
+  admin backup-recorded "$(basename "$archive")" "${recorded[@]}" >/dev/null \
+    || echo "Warning: the backup was written, but the web app could not be told (status $?). Its page \"Sicherung\" will not show this run." >&2
   echo "$archive"
 }
 
@@ -140,13 +172,42 @@ restore() {
   magic="$(LC_ALL=C head -c 8 "$archive" 2>/dev/null || true)"
   if [ "$magic" = "MARIEBK1" ] || case "$archive" in *.enc) true ;; *) false ;; esac; then
     has_image || build
-    backup_key="${MARIE_BACKUP_KEY:-$(setting MARIE_BACKUP_KEY)}"
-    backup_prev="${MARIE_BACKUP_KEY_PREVIOUS:-$(setting MARIE_BACKUP_KEY_PREVIOUS)}"
-    [ -n "$backup_key" ] || [ -n "$backup_prev" ] || die "MARIE_BACKUP_KEY is not set; required to decrypt $archive."
-    MARIE_BACKUP_KEY="$backup_key" MARIE_BACKUP_KEY_PREVIOUS="$backup_prev" \
-      compose run --rm --no-deps -T -e MARIE_BACKUP_KEY -e MARIE_BACKUP_KEY_PREVIOUS --entrypoint node marie \
-        packages/server/dist/backup-crypto.js decrypt < "$archive" \
-      | tar -C "$work" -xf - database.dump files.tar SHA256SUMS
+    plain="$work/archive.tar"
+    # Which key opens the archive is decided here, before anything is replaced (ADR-0034).
+    # 1. MARIE_BACKUP_KEY in the process environment (not the env file): used as given, no other key is tried.
+    # 2. The keys stored in the database, if it is up, holds a key and one of them opens the archive.
+    # 3. Otherwise the backup key of the recovery sheet, typed at a prompt that does not echo.
+    if [ -n "${MARIE_BACKUP_KEY:-}" ]; then
+      crypto_with_key "$MARIE_BACKUP_KEY" decrypt < "$archive" > "$plain" \
+        || die "MARIE_BACKUP_KEY in the environment does not open $archive. Nothing was changed."
+    else
+      start_postgres
+      stored_status=0
+      admin backup-decrypt < "$archive" > "$plain" 2>/dev/null || stored_status=$?
+      if [ "$stored_status" -ne 0 ]; then
+        : > "$plain"
+        case "$stored_status" in
+          3) reason="The database holds no backup key." ;;
+          4) reason="None of the backup keys in the database opens this archive." ;;
+          *) reason="The database cannot be asked for its backup keys (an empty installation, or another MARIE_SECRET_KEY)." ;;
+        esac
+        # No echo, and only from a terminal: a key is never read from a pipe or a file here.
+        if ! { : < /dev/tty; } 2>/dev/null; then
+          die "$reason Set MARIE_BACKUP_KEY in the environment to the backup key of the recovery sheet and run the command again. Nothing was changed."
+        fi
+        echo "$reason" >&2
+        printf 'Backup key of the recovery sheet (not shown while you type): ' >&2
+        typed=
+        IFS= read -rs typed < /dev/tty || true
+        echo >&2
+        [ -n "$typed" ] || die "No backup key entered. Nothing was changed."
+        crypto_with_key "$typed" decrypt < "$archive" > "$plain" \
+          || { typed=; die "That key does not open $archive. Nothing was changed."; }
+        typed=
+      fi
+    fi
+    tar -C "$work" -xf "$plain" database.dump files.tar SHA256SUMS || die "The decrypted archive cannot be read. Nothing was changed."
+    rm -f "$plain"
   else
     tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
   fi
@@ -320,14 +381,14 @@ restore() {
   rm -rf "$work"; work=
   restore_stopped=
   up
-  echo "Restored. MARIE_SECRET_KEY in the env file must be the one that was in use when the backup was made."
+  echo "Restored. MARIE_SECRET_KEY in the env file must be the one that was in use when the backup was made (the one on the recovery sheet); otherwise the sealed values in the database cannot be opened."
 }
 
 case "$command" in
   up) up; echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
   update)
     # The data volume decides, not the containers: after `down` there are none, but the data is still there.
-    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup)"; echo "Backup before the update: $saved"; fi
+    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup --plain-if-no-key)"; echo "Backup before the update: $saved"; fi
     build
     up
     echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
