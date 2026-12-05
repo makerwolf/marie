@@ -76,7 +76,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 async function enterKey(): Promise<void> {
   await page.goto('/settings/bank-fetch');
   await page.getByLabel('Schlüssel-ID').fill('e2e-key');
-  await page.getByLabel('Geheimnis', { exact: true }).fill('ZTJlLXNlY3JldC1mb3ItdGVzdHM=');
+  await page.getByLabel('Geheimnis (Secret)', { exact: true }).fill('ZTJlLXNlY3JldC1mb3ItdGVzdHM=');
   await page.getByTestId('bank-key-save').click();
   await expect(page.getByTestId('bank-key-id')).toHaveText('e2e-key');
   searches = 0;
@@ -90,12 +90,12 @@ test('key: without one the bank page points to the settings; the key is entered 
   await note.getByRole('link', { name: 'Bankabruf einrichten' }).click();
   await expect(page).toHaveURL(/\/settings\/bank-fetch$/u);
   await expect(page.getByTestId('bank-key-integration')).toBeVisible();
-  await expect(page.getByLabel('Geheimnis', { exact: true })).toHaveAttribute('type', 'password');
+  await expect(page.getByLabel('Geheimnis (Secret)', { exact: true })).toHaveAttribute('type', 'password');
   await expectAccessible(page, 'bank fetch key page without a key');
 
   await enterKey();
   await expect(page.getByTestId('bank-key-facts')).toContainText('Geheimnis gespeichert');
-  await expect(page.getByLabel('Geheimnis', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Geheimnis (Secret)', { exact: true })).toHaveCount(0);
   expect(await page.content()).not.toContain('ZTJlLXNlY3JldC1mb3ItdGVzdHM=');
   await expectAccessible(page, 'bank fetch key page with a key');
 });

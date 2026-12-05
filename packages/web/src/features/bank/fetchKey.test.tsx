@@ -37,7 +37,7 @@ describe('the bank fetch key page', () => {
     expect(screen.getByText(/1 000 Aufrufe/u)).toBeInTheDocument();
     expect(screen.getByText(/ruft MARIE einmal YAXI auf/u)).toBeInTheDocument();
     expect(screen.queryByTestId('bank-key-integration')).not.toBeInTheDocument();
-    const secret = screen.getByLabelText('Geheimnis');
+    const secret = screen.getByLabelText('Geheimnis (Secret)');
     expect(secret).toHaveAttribute('type', 'password');
     expect(secret).toHaveValue('');
 
@@ -55,7 +55,7 @@ describe('the bank fetch key page', () => {
     mockApi(routes(NONE, { 'POST /api/commands/bank_fetch_key.set': () => fail(422, 'domain_error', 'The provider did not accept the key.', { code: 'bank_fetch_key_refused' }) }));
     renderApp('/settings/bank-fetch');
     await user.type(await screen.findByLabelText('Schlüssel-ID'), 'key-123');
-    await user.type(screen.getByLabelText('Geheimnis'), 'c2VjcmV0LXRlc3Q=');
+    await user.type(screen.getByLabelText('Geheimnis (Secret)'), 'c2VjcmV0LXRlc3Q=');
     await user.click(screen.getByTestId('bank-key-save'));
     expect(await screen.findByText(/YAXI hat den Schlüssel nicht angenommen/u)).toBeInTheDocument();
     expect(screen.getByTestId('bank-key-form')).toBeInTheDocument();
@@ -67,13 +67,13 @@ describe('the bank fetch key page', () => {
     renderApp('/settings/bank-fetch');
     expect(await screen.findByTestId('bank-key-id')).toHaveTextContent('key-123');
     expect(screen.getByTestId('bank-key-facts')).toHaveTextContent('Geheimnis gespeichert');
-    expect(screen.queryByLabelText('Geheimnis')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Geheimnis (Secret)')).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('bank-key-replace'));
-    expect(screen.getByLabelText('Geheimnis')).toHaveValue('');
+    expect(screen.getByLabelText('Geheimnis (Secret)')).toHaveValue('');
     expect(screen.getByLabelText('Schlüssel-ID')).toHaveValue('');
     await user.type(screen.getByLabelText('Schlüssel-ID'), 'key-456');
-    await user.type(screen.getByLabelText('Geheimnis'), 'bmV1ZXMtZ2VoZWltbmlz');
+    await user.type(screen.getByLabelText('Geheimnis (Secret)'), 'bmV1ZXMtZ2VoZWltbmlz');
     await user.click(screen.getByTestId('bank-key-save'));
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_fetch_key.set')).toHaveLength(1));
     expect(await screen.findByTestId('bank-key-saved')).toBeInTheDocument();
