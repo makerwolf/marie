@@ -5,7 +5,7 @@
  * still plain text) and re-sealed after a key change by the operator command `pnpm secrets:reseal` (`reseal` in
  * admin-main.ts) over the owner role: the long-lived application role cannot read them in bulk (migration 0047).
  */
-import { PgAuthStore, PgSigningKeyStore, listBankConnectionSecrets, listMailSettingsSecrets, resealBankConnection, resealMailSettingsPassword } from '@marie/db';
+import { PgAuthStore, PgSigningKeyStore, listBankConnectionSecrets, listBankFetchKeySecrets, listMailSettingsSecrets, resealBankConnection, resealBankFetchKey, resealMailSettingsPassword } from '@marie/db';
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
 import type { createDatabase } from '@marie/db';
 import { SecretBox } from './secret-box.js';
@@ -22,6 +22,7 @@ const DAY_MS = 86_400_000;
 export const signingKeyAad = (kid: string): string => `oauth_signing_key:${kid}`;
 export const totpAad = (userId: string): string => `user_credential:totp:${userId}`;
 export const mailSettingsAad = (organizationId: string): string => `mail_settings:${organizationId}`;
+export const bankFetchKeyAad = (organizationId: string): string => `bank_fetch_key:${organizationId}`;
 export const bankConnectionAad = (organizationId: string, bankAccountId: string): string => `bank_connection:${organizationId}:${bankAccountId}`;
 
 export interface SigningKeys {
@@ -131,6 +132,22 @@ export async function resealBankConnections(db: Db, box: SecretBox): Promise<{ r
     const plain = box.open(row.connectionSealed, aad);
     if (box.isCurrent(row.connectionSealed)) continue;
     await resealBankConnection(db, row.organizationId, row.bankAccountId, row.connectionSealed, box.seal(plain, aad));
+    resealed += 1;
+  }
+  return { resealed };
+}
+
+/**
+ * Needs an owner connection. Verifies every stored `bank_fetch_key.secret_sealed` against the configured key(s) and re-seals any value sealed with an
+ * older key under the current key (ADR-0032). Throws `SecretBoxError` if a value does not open.
+ */
+export async function resealBankFetchKeys(db: Db, box: SecretBox): Promise<{ readonly resealed: number }> {
+  let resealed = 0;
+  for (const row of await listBankFetchKeySecrets(db)) {
+    const aad = bankFetchKeyAad(row.organizationId);
+    const plain = box.open(row.secretSealed, aad);
+    if (box.isCurrent(row.secretSealed)) continue;
+    await resealBankFetchKey(db, row.organizationId, row.secretSealed, box.seal(plain, aad));
     resealed += 1;
   }
   return { resealed };

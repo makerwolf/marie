@@ -1,4 +1,4 @@
-import { registerBankConnectionCommands, registerBankFetchCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
@@ -35,7 +35,7 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly renderer?: InvoiceRenderer;
   /** The mail transport and the sealer of the mail password; without it sending fails clearly (tools that only read, imports). */
   readonly mail?: MailCommandOptions;
-  /** The provider of the automatic bank fetch (ADR-0032) with its sealer and gate; without it the commands of `bank_connection` are refused with `bank_fetch_off` (except `list` and `end`). */
+  /** The automatic bank fetch (ADR-0032): the provider factory for the key of an organization, the sealers and the gate; without it, or without the key of the organization, the commands of `bank_connection` are refused with `bank_fetch_off` (except `list` and `end`). */
   readonly bankConnection?: BankConnectionCommandOptions;
   /** The plan service of the import draft (needs the import folder, MARIE_IMPORT_DIR); without it the commands of the import draft are refused, except the one that reads the draft. */
   readonly importDraft?: ImportDraftService;
@@ -67,6 +67,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBankImportCommands(registry);
   registerBankConnectionCommands(registry, options.bankConnection);
   registerBankFetchCommands(registry, countries, options.bankConnection);
+  registerBankFetchKeyCommands(registry, options.bankConnection);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);

@@ -7,9 +7,10 @@ import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
 import { PgAuditLog } from './audit-log.js';
-import { BANK_CONNECTION_STORE, BANK_STATEMENT_STORE, SAVEPOINTS, type Savepoints } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, BANK_STATEMENT_STORE, SAVEPOINTS, type Savepoints } from '@marie/bank';
 import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgBankConnectionRepository } from './bank-connection-repository.js';
+import { PgBankFetchKeyRepository } from './bank-fetch-key-repository.js';
 import { PgBankStatementRepository } from './bank-statement-repository.js';
 import { PgFileAccessLog } from './file-access-log.js';
 import { PgFilingRepository } from './filing-repository.js';
@@ -93,6 +94,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [BANK_ACCOUNT_STORE, new PgBankAccountRepository(trx, context.organizationId)],
           [BANK_STATEMENT_STORE, new PgBankStatementRepository(trx, context.organizationId)],
           [BANK_CONNECTION_STORE, new PgBankConnectionRepository(trx, context.organizationId)],
+          [BANK_FETCH_KEY_STORE, new PgBankFetchKeyRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
           [COMMIT_HOOKS, hooks],
           [SAVEPOINTS, savepointsOf(trx)],

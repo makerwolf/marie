@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { addDays, BUSY_MESSAGE, DEADLINE_MESSAGE, isGateError, type BankConnectionCommandOptions } from './commands-connection.js';
 import { BANK_CONNECTION_STORE, type BankConnectionRecord } from './connection-repository.js';
 import type { BankConnectionFailure, BalanceOutcome, FetchOutcome, FetchedEntry } from './connection.js';
+import { resolveBankFetch, type ResolvedBankFetch } from './fetch-key.js';
 import { fetchedContentKey, fetchedIdentityOf, fetchedReferenceKey, squashText } from './helpers.js';
 import { BANK_STATEMENT_STORE, BankError, type BankStatementRepository, type NewBankTransaction, type StatementWarning } from './repository.js';
 import { SAVEPOINTS } from './savepoint.js';
@@ -120,7 +121,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
   const running = new Set<string>();
 
   /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a result, never an exception. */
-  async function call<T>(on: BankConnectionCommandOptions, work: () => Promise<T>): Promise<Called<T>> {
+  async function call<T>(on: ResolvedBankFetch, work: () => Promise<T>): Promise<Called<T>> {
     try {
       return { ok: true, value: await on.external.run(work) };
     } catch (error) {
@@ -136,7 +137,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
       description:
         'Fetch the booked transactions of a connected bank account from the bank now (people and agents). It asks from five days before the newest booking date fetched so far (from the first day of the connection the first time; never more than 89 days back) ' +
         'and stores what is new as a statement of the format fetched; an entry whose key is stored already is only counted (known). Entries dated before the first day of the connection are left out and counted (beforeFirstDay: statement files cover those days). ' +
-        'Refused with bank_fetch_off where the installation has no fetch, unknown_bank_connection without a connection that is not ended, bank_connection_needs_person while the bank asks for the person again (renew the connection on the bank page) and bank_fetch_running while another fetch of the same account runs. ' +
+        'Refused with bank_fetch_off where the organization has not entered its YAXI key, unknown_bank_connection without a connection that is not ended, bank_connection_needs_person while the bank asks for the person again (renew the connection on the bank page) and bank_fetch_running while another fetch of the same account runs. ' +
         'A fetch by a person tells the bank the person is present; one by an agent or by the schedule does not, and counts against the bank\'s limit for fetches without the person (typically four a day: failure.reason limit_reached). ' +
         'Once the bank has answered the command never fails: a problem is the status failed with failure.reason and failure.message, the newest connection data is kept all the same, and the result is recorded on the connection (bank_connection.list). ' +
         'A failed result with reason needs_person puts the connection into the state needs_person; busy and deadline mean nothing was asked. Without new entries nothing is stored (status nothing_new). ' +
@@ -151,10 +152,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
       inverse: 'bank_statement.discard',
       auditOutput: auditFetch,
       handler: async (input, context): Promise<FetchOutput> => {
-        if (options === undefined) {
-          throw new BankError('bank_fetch_off', 'The automatic fetch of bank transactions is not set up in this installation (MARIE_BANK_FETCH). Import statement files instead.');
-        }
-        const on = options;
+        const on = await resolveBankFetch(options, context);
         const account = await requireBankAccount(context, input.bankAccountId);
         const lockKey = `${context.organizationId}:${account.id}`;
         if (running.has(lockKey)) throw new BankError('bank_fetch_running', FETCH_RUNNING_MESSAGE);
@@ -168,7 +166,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
     }),
   );
 
-  async function fetchOne(on: BankConnectionCommandOptions, context: HandlerContext, account: BankAccount): Promise<FetchOutput> {
+  async function fetchOne(on: ResolvedBankFetch, context: HandlerContext, account: BankAccount): Promise<FetchOutput> {
     // Only a person who triggers the fetch is "in session" for the bank; an agent and the schedule are not.
     const userPresent = context.actor.type === 'user';
     const connections = context.tx.get(BANK_CONNECTION_STORE);
@@ -242,7 +240,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
 
   /** Everything after a successful answer: classify, count, ask the balance, store. May throw: the caller turns it into `store_failed`. */
   async function storeFetch(input: {
-    on: BankConnectionCommandOptions;
+    on: ResolvedBankFetch;
     context: HandlerContext;
     countries: CountryRegistry;
     account: BankAccount;
@@ -389,7 +387,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
 
   /** Asks the booked balance and compares it (ADR-0032, section 6). Never throws and never fails the fetch. */
   async function compareBalance(
-    input: { on: BankConnectionCommandOptions; account: BankAccount; connection: BankConnectionRecord; userPresent: boolean; data: () => string; update: (data: string) => void },
+    input: { on: ResolvedBankFetch; account: BankAccount; connection: BankConnectionRecord; userPresent: boolean; data: () => string; update: (data: string) => void },
     statements: BankStatementRepository,
     fresh: ReadonlyArray<FetchedEntry['entry']>,
   ): Promise<Balance> {

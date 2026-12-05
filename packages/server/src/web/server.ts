@@ -15,8 +15,7 @@ import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { BankConnection } from '@marie/bank';
-import { bankConnectionOptions } from '../bank-connection.js';
+import { bankConnectionOptions, type BankFetchSetup } from '../bank-connection.js';
 import { createCommandRegistry } from '../commands.js';
 import type { ExternalCallGate } from '../external-calls.js';
 import type { ExtractionJob } from '../extraction-job.js';
@@ -77,8 +76,8 @@ export interface WebServerOptions {
   readonly fxRateSource?: FxRateSource;
   /** The job that reads documents with a local model (ADR-0030; `startExtraction`); absent: no provider is on. */
   readonly extraction?: ExtractionJob;
-  /** The provider of the automatic bank fetch (ADR-0032; `startBankFetch`, or a fake in tests); absent: the fetch is off. */
-  readonly bankFetch?: BankConnection;
+  /** The factory of the provider of the automatic bank fetch for the key of an organization (ADR-0032; `startBankFetch`, or a fake in tests); absent: the fetch is off. */
+  readonly bankFetch?: BankFetchSetup;
   /** The gate of its calls; default: the one of this process. Tests pass their own. */
   readonly bankFetchGate?: ExternalCallGate;
   readonly auth?: Partial<AuthConfig>;

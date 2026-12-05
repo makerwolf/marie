@@ -113,6 +113,14 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'E-Mail-Server einrichten', text: 'Nur für Personen: die Zugangsdaten des E-Mail-Servers ändern und eine Testnachricht senden.' },
     en: { title: 'Set up the mail server', text: 'People only: change the mail server credentials and send a test message.' },
   },
+  'bank_fetch_key:read': {
+    'de-AT': { title: 'YAXI-Schlüssel ansehen', text: 'Nur für Personen: sehen, ob der Schlüssel des YAXI-Kontos für den Bankabruf eingetragen ist (das Geheimnis wird nie angezeigt).' },
+    en: { title: 'View the YAXI key', text: 'People only: see whether the key of the YAXI account for the bank fetch is entered (the secret is never shown).' },
+  },
+  'bank_fetch_key:write': {
+    'de-AT': { title: 'YAXI-Schlüssel einrichten', text: 'Nur für Personen: den Schlüssel des YAXI-Kontos für den Bankabruf eintragen, ersetzen oder entfernen.' },
+    en: { title: 'Set up the YAXI key', text: 'People only: enter, replace or remove the key of the YAXI account for the bank fetch.' },
+  },
   'file_access:read': {
     'de-AT': { title: 'Zugriffsprotokoll der Dateien ansehen', text: 'Nur für Personen: sehen, wer welche Belegdatei geöffnet hat.' },
     en: { title: 'View the file access log', text: 'People only: see who opened which receipt file.' },

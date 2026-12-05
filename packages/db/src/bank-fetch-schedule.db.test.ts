@@ -4,7 +4,7 @@
  * sealed data and the end of the consent in place, and a fetch by the system actor.
  */
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { registerBankConnectionCommands, registerBankFetchCommands, type BankConnection, type BankConnectionCommandOptions, type ConnectStep } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, type BankConnection, type BankConnectionCommandOptions, type ConnectStep } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore } from '@marie/files';
@@ -15,7 +15,7 @@ import { listBankFetchSchedule } from './bank-connection-repository.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const KEY = randomBytes(32);
 
 /** Stands in for the secret box of the server: a value with its layout (0x01, key id, nonce, ciphertext, tag). */
@@ -70,7 +70,9 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch schedule and renewal on P
     countries.register(austria);
     const options: BankConnectionCommandOptions = {
       provider: 'yaxi',
-      connection,
+      connectionFor: () => connection,
+      keySealer: { seal: (secret) => seal(secret), open: () => 'c2VjcmV0LWtleQ==' },
+      environment: 'integration',
       sealer: { seal: (data) => seal(data), open: () => 'data' },
       external: { run: (call) => call() },
       origin: () => 'https://marie.example',
@@ -80,12 +82,14 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch schedule and renewal on P
     registerBankAccountCommands(registry);
     registerBankConnectionCommands(registry, options);
     registerBankFetchCommands(registry, countries, options);
+    registerBankFetchKeyCommands(registry, options);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     for (const key of ['main', 'other'] as const) {
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
       await t.admin.query(`INSERT INTO account (organization_id, key, name, kind, system_role) VALUES ($1, 'bank', 'Bank', 'asset', 'bank')`, [created.organizationId]);
       accounts[key] = (await run(orgs[key], 'bank_account.create', { name: 'Girokonto', iban: IBANS[key], startDate: '2026-01-01' }))['bankAccount'].id as string;
+      await run(orgs[key], 'bank_fetch_key.set', { keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==' });
       await connect(key);
     }
   });
@@ -105,6 +109,13 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch schedule and renewal on P
     // exactly these columns, as the application role gets them
     const [raw] = (await t.app.query(`SELECT * FROM bank_connection_schedule()`)).rows;
     expect(Object.keys(raw).sort()).toEqual(['bank_account_id', 'fetched_from', 'last_fetch_at', 'last_fetch_result', 'organization_id']);
+  });
+
+  it('leaves out the connections of an organization without a key, and takes them back when the key is entered again', async () => {
+    await run(orgs.other, 'bank_fetch_key.remove', {});
+    expect((await listBankFetchSchedule(t.db)).map((entry) => entry.bankAccountId)).toEqual([accounts.main]);
+    await run(orgs.other, 'bank_fetch_key.set', { keyId: 'key-2', secret: 'c2VjcmV0LWtleQ==' });
+    expect((await listBankFetchSchedule(t.db)).map((entry) => entry.bankAccountId).sort()).toEqual([accounts.main, accounts.other].sort());
   });
 
   it('leaks nothing else: without an organization the table is empty for the application role, and the function is the only way', async () => {

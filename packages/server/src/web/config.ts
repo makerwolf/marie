@@ -11,13 +11,14 @@ export type ExtractionSetting =
   | { readonly state: 'invalid'; readonly reason: string };
 
 /**
- * The fetch of bank transactions of this installation (ADR-0032 section 1). Off by default. A wrong setting never stops the server: it is
- * `invalid`, with a reason that never contains the secret, and the fetch stays off.
+ * The bank fetch of this installation (ADR-0032 section 1, amended 2026-12-05). The key of the YAXI account is not a setting of the installation: a person
+ * enters it per organization (settings page, `bank_fetch_key.set`). What is left here is the environment of the provider. The variables of the first version
+ * (`MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID`, `MARIE_YAXI_SECRET`) are ignored; `ignoredVariables` names those that are still set (never their values).
+ * A wrong setting never stops the server: it is `invalid`, with a reason, and the commands of the fetch are refused.
  */
 export type BankFetchSetting =
-  | { readonly state: 'off' }
-  | { readonly state: 'yaxi'; readonly keyId: string; /** Base64, as the operator's YAXI account shows it. Never log it. */ readonly secret: string; readonly environment: 'production' | 'integration' }
-  | { readonly state: 'invalid'; readonly reason: string };
+  | { readonly state: 'ready'; readonly environment: 'production' | 'integration'; readonly ignoredVariables: readonly string[] }
+  | { readonly state: 'invalid'; readonly reason: string; readonly ignoredVariables: readonly string[] };
 
 export interface ServeConfig {
   readonly databaseUrl: string;
@@ -45,7 +46,7 @@ export interface ServeConfig {
   readonly fxFetch: boolean;
   /** MARIE_EXTRACTION, MARIE_OLLAMA_MODEL, MARIE_OLLAMA_URL: whether a local model reads documents. Off by default. */
   readonly extraction: ExtractionSetting;
-  /** MARIE_BANK_FETCH, MARIE_YAXI_KEY_ID, MARIE_YAXI_SECRET, MARIE_YAXI_ENVIRONMENT: whether bank transactions are fetched through YAXI. Off by default. */
+  /** MARIE_YAXI_ENVIRONMENT: which environment of YAXI the bank fetch talks to (the key itself is entered per organization). */
   readonly bankFetch: BankFetchSetting;
 }
 
@@ -85,23 +86,16 @@ export function readExtractionSetting(env: NodeJS.ProcessEnv): ExtractionSetting
   return { state: 'ollama', model, url: url === undefined || url === '' ? undefined : url };
 }
 
+/** The variables of the first version of the bank fetch, which are ignored now. */
+export const IGNORED_BANK_FETCH_VARIABLES = ['MARIE_BANK_FETCH', 'MARIE_YAXI_KEY_ID', 'MARIE_YAXI_SECRET'] as const;
+
 export function readBankFetchSetting(env: NodeJS.ProcessEnv): BankFetchSetting {
-  const provider = env['MARIE_BANK_FETCH']?.trim().toLowerCase();
-  if (provider === undefined || provider === '' || provider === 'off') return { state: 'off' };
-  if (provider !== 'yaxi') return { state: 'invalid', reason: `MARIE_BANK_FETCH=${env['MARIE_BANK_FETCH']} is not known (use yaxi, or leave it unset or off).` };
-  const keyId = env['MARIE_YAXI_KEY_ID']?.trim();
-  if (keyId === undefined || keyId === '') return { state: 'invalid', reason: 'MARIE_BANK_FETCH=yaxi needs MARIE_YAXI_KEY_ID, the id of the key of your own YAXI account.' };
-  const secret = env['MARIE_YAXI_SECRET']?.trim();
-  if (secret === undefined || secret === '') return { state: 'invalid', reason: 'MARIE_BANK_FETCH=yaxi needs MARIE_YAXI_SECRET, the secret of that key (base64).' };
-  // The reason names the variable only, never its value.
-  if (!/^[A-Za-z0-9+/_-]+={0,2}$/u.test(secret) || Buffer.from(secret, 'base64').length === 0) {
-    return { state: 'invalid', reason: 'MARIE_YAXI_SECRET is not usable (the secret is base64 text, as the YAXI portal shows it).' };
-  }
+  const ignoredVariables = IGNORED_BANK_FETCH_VARIABLES.filter((name) => (env[name] ?? '').trim() !== '');
   const environment = env['MARIE_YAXI_ENVIRONMENT']?.trim().toLowerCase();
   if (environment !== undefined && environment !== '' && environment !== 'production' && environment !== 'integration') {
-    return { state: 'invalid', reason: 'MARIE_YAXI_ENVIRONMENT is not known (use production, or integration for development).' };
+    return { state: 'invalid', reason: 'MARIE_YAXI_ENVIRONMENT is not known (use production, or integration for development).', ignoredVariables };
   }
-  return { state: 'yaxi', keyId, secret, environment: environment === 'integration' ? 'integration' : 'production' };
+  return { state: 'ready', environment: environment === 'integration' ? 'integration' : 'production', ignoredVariables };
 }
 
 /** `repositoryRoot` is where `.data/files` lives by default (the `MARIE_FILE_DIR` default). */

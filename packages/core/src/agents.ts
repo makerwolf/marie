@@ -60,7 +60,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
 }
 
 /** Scopes that only a person holds: never part of a grant. */
-export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write']);
+export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 
 const id = z.uuid();
 

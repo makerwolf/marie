@@ -123,7 +123,8 @@ export const bankConnectionDe = {
   'bankImport.done.allCovered.body': 'Alle Bewegungen dieser Datei liegen an Tagen, die der Abruf bei der Bank abdeckt.',
 
   // --- command errors
-  'error.domain.bank_fetch_off': 'Der automatische Abruf von der Bank ist in dieser Installation nicht eingerichtet. Lesen Sie Kontoauszüge als Datei ein.',
+  'error.domain.bank_fetch_off': 'Der automatische Abruf von der Bank ist für diese Organisation nicht eingerichtet. Tragen Sie den Schlüssel des YAXI-Kontos in den Einstellungen ein oder lesen Sie Kontoauszüge als Datei ein.',
+  'error.domain.bank_fetch_key_refused': 'YAXI hat den Schlüssel nicht angenommen. Prüfen Sie Schlüssel-ID und Geheimnis in Ihrem YAXI-Konto. Es wurde nichts gespeichert.',
   'error.domain.bank_connection_exists': 'Dieses Bankkonto hat schon eine Verbindung. Beenden Sie sie, bevor Sie neu verbinden.',
   'error.domain.unknown_bank_connection': 'Dieses Bankkonto hat keine bestehende Verbindung.',
   'error.domain.bank_account_iban_missing': 'Dieses Bankkonto hat keine IBAN. Tragen Sie sie bei den Bankkonten ein, bevor Sie die Bank verbinden.',

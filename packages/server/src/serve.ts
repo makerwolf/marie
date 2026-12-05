@@ -68,7 +68,7 @@ const app = await startWebServer({
   mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
   ...(extraction.job !== undefined && { extraction: extraction.job }),
-  ...(bankFetch.connection !== undefined && { bankFetch: bankFetch.connection }),
+  ...(bankFetch.setup !== undefined && { bankFetch: bankFetch.setup }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ log: (line) => console.warn(line) }) }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
@@ -82,9 +82,9 @@ const app = await startWebServer({
   return fail(`Start-up failed: ${error instanceof Error ? error.message : String(error)}`);
 });
 
-// The scheduled fetch of bank transactions (ADR-0032, section 5): only where the fetch is on.
+// The scheduled fetch of bank transactions (ADR-0032, section 5): the list holds the connections of organizations that have a key only (migration 0051).
 const bankFetchSchedule =
-  bankFetch.connection === undefined
+  bankFetch.setup === undefined
     ? undefined
     : new BankFetchSchedule({ executor: app.executor, list: () => listBankFetchSchedule(db), log: (line) => console.log(line) });
 bankFetchSchedule?.start();
@@ -98,6 +98,9 @@ if (settings.mailAllowPrivateAddresses) console.warn('Mail: private/local SMTP a
 console.log(settings.fxFetch ? 'Exchange rates: fetched from the ECB reference rates when needed (MARIE_FX_FETCH=off switches this off)' : 'Exchange rates: fetching is off (MARIE_FX_FETCH=off); enter them with fx_rate.set');
 (extraction.warning ? console.warn : console.log)(extraction.warning ? `WARNING: ${extraction.line}` : extraction.line);
 (bankFetch.warning ? console.warn : console.log)(bankFetch.warning ? `WARNING: ${bankFetch.line}` : bankFetch.line);
+if (bankFetch.ignoredVariables.length > 0) {
+  console.warn(`WARNING: ${bankFetch.ignoredVariables.join(', ')} ${bankFetch.ignoredVariables.length === 1 ? 'is' : 'are'} set and ignored: the YAXI key is entered per organization under settings (bank fetch).`);
+}
 console.log(settings.webDirectory === undefined ? 'Web app: none configured (API only; set MARIE_WEB_DIR)' : `Web app: ${settings.webDirectory}`);
 if (settings.publicOrigin === undefined && settings.host !== '127.0.0.1' && settings.host !== '::1') {
   console.warn('WARNING: MARIE_PUBLIC_ORIGIN is not set although the server listens beyond loopback. Without TLS, session cookies and passwords travel in the clear.');

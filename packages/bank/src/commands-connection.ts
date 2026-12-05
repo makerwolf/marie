@@ -6,8 +6,8 @@
  * Scopes: `bank:read` (`bank_connection.search_banks`, `bank_connection.list`) and `bank:write` (`start`, `renew`, `continue`, `end`). The search and the
  * writing commands are for people only: the step ends in the person's online banking, and an agent must not start or finish it.
  *
- * Where the installation has no fetch set up (`options` absent) every command but `bank_connection.list` and `bank_connection.end` is refused
- * with `bank_fetch_off`. Ending needs no provider: it only clears the sealed connection data, so it works whatever the setting is now.
+ * Where the organization has no key of its YAXI account (`bank_fetch_key.set`) or the installation has no options, every command but `bank_connection.list` and
+ * `bank_connection.end` is refused with `bank_fetch_off`; the provider is found per organization inside the handler (`resolveBankFetch`). Ending needs no provider: it only clears the sealed connection data, so it works whatever the setting is now.
  *
  * The provider calls run inside the command's transaction (the executor opens it before the handler). `ExternalCallRunner` is the
  * gate of the server (a capped number of slots, a deadline); `busy` and `deadline` become failure reasons, not exceptions. Connection
@@ -18,6 +18,7 @@ import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie
 import { BANK_ACCOUNT_STORE, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
 import type { AccountAtBank, BankConnection, BankConnectionFailure, ConnectStep } from './connection.js';
+import { BANK_FETCH_KEY_STORE, resolveBankFetch, type BankFetchKey, type BankFetchKeySealer, type ResolvedBankFetch } from './fetch-key.js';
 import { BANK_CONNECTION_STORE, type BankConnectionRecord, type BankConnectionRepository, type BankProvider } from './connection-repository.js';
 import { BankError } from './repository.js';
 import { requireBankAccount } from './transactions.js';
@@ -46,7 +47,15 @@ export interface ExternalCallRunner {
 
 export interface BankConnectionCommandOptions {
   readonly provider: BankProvider;
-  readonly connection: BankConnection;
+  /**
+   * The provider for the key of one organization (ADR-0032, section 1: the key is entered by a person per organization, no longer set in the environment).
+   * The server builds the adapter and may keep what it built; this package knows no network code.
+   */
+  readonly connectionFor: (key: BankFetchKey) => BankConnection;
+  /** Seals the secret of the key of an organization for storage. */
+  readonly keySealer: BankFetchKeySealer;
+  /** Which environment of the provider this installation talks to (a setting of the installation); shown next to the key. */
+  readonly environment: 'production' | 'integration';
   readonly sealer: BankConnectionSealer;
   readonly external: ExternalCallRunner;
   /** The public origin of this installation (`https://marie.example`, no path); read when a connection is started. */
@@ -146,15 +155,8 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     for (const [key, flow] of flows) if (now - flow.startedAt > CONNECT_FLOW_MINUTES * 60_000) flows.delete(key);
   };
 
-  function requireOn(): BankConnectionCommandOptions {
-    if (options === undefined) {
-      throw new BankError('bank_fetch_off', 'The automatic fetch of bank transactions is not set up in this installation (MARIE_BANK_FETCH). Import statement files instead.');
-    }
-    return options;
-  }
-
   /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a failure, never an exception. */
-  async function callProvider<T>(on: BankConnectionCommandOptions, call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: ConnectFailureReason; message: string | null }> {
+  async function callProvider<T>(on: ResolvedBankFetch, call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: ConnectFailureReason; message: string | null }> {
     try {
       return { ok: true, value: await on.external.run(call) };
     } catch (error) {
@@ -165,7 +167,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
   }
 
   /** Turns a step of the provider into the output; keeps or drops the flow; stores the connection when it is done. */
-  async function handleStep(on: BankConnectionCommandOptions, step: ConnectStep, started: Omit<PendingFlow, 'flow'>, account: BankAccount, context: HandlerContext): Promise<StepOutput> {
+  async function handleStep(on: ResolvedBankFetch, step: ConnectStep, started: Omit<PendingFlow, 'flow'>, account: BankAccount, context: HandlerContext): Promise<StepOutput> {
     const key = flowKey(context, account.id);
     switch (step.kind) {
       case 'redirect':
@@ -207,7 +209,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
    * The person confirmed again at the bank. The account the connection is bound to (IBAN and currency as the bank named them) must be among the
    * accounts the bank reports now; otherwise nothing changes. On success the connection data is replaced and the consent runs 180 days from today.
    */
-  async function finishRenewal(on: BankConnectionCommandOptions, accounts: readonly AccountAtBank[], connectionData: string, connectionId: string, account: BankAccount, context: HandlerContext): Promise<StepOutput> {
+  async function finishRenewal(on: ResolvedBankFetch, accounts: readonly AccountAtBank[], connectionData: string, connectionId: string, account: BankAccount, context: HandlerContext): Promise<StepOutput> {
     const store = context.tx.get(BANK_CONNECTION_STORE);
     const open = await store.findOpen(account.id);
     if (open === undefined || open.id !== connectionId) return failed('expired', 'The connection changed while the renewal was open. Start it again.');
@@ -247,7 +249,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       name: 'bank_connection.search_banks',
       description:
         'Search the banks the provider can connect to by name, BIC or bank code (people only). Each listing has the provider id (bankId for bank_connection.start), the name, the country, whether the person signs in at the bank\'s own page (redirect: only these can be connected) and whether the provider marks it as beta. ' +
-        'Refused with bank_fetch_off where the installation has no fetch set up. A failure (busy, deadline, provider_error) is in `failure`, not an error.',
+        'Refused with bank_fetch_off where the organization has not entered its YAXI key. A failure (busy, deadline, provider_error) is in `failure`, not an error.',
       input: z.object({ term: z.string().trim().min(2).max(100) }),
       output: z.object({
         banks: z.array(z.object({ id: z.string(), name: z.string(), country: z.string().nullable(), redirect: z.boolean(), beta: z.boolean() })),
@@ -258,8 +260,8 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       // People only: every search is a call on the operator's account with the provider, and only a person connects a bank.
       actors: ['user'],
       auditOutput: (output) => ({ banks: output.banks.length, failure: output.failure }),
-      handler: async (input) => {
-        const on = requireOn();
+      handler: async (input, context) => {
+        const on = await resolveBankFetch(options, context);
         const result = await callProvider(on, () => on.connection.searchBanks(input.term));
         if (!result.ok) return { banks: [], failure: { reason: result.reason, message: result.message } };
         const banks = result.value.slice(0, 100);
@@ -285,7 +287,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       actors: ['user'],
       auditOutput: auditStep,
       handler: async (input, context) => {
-        const on = requireOn();
+        const on = await resolveBankFetch(options, context);
         const account = await requireConnectable(context, input.bankAccountId);
         sweep(context.now.getTime());
         const started = { bankId: input.bankId, bankName: names.get(input.bankId) ?? input.bankId, fetchedFrom: input.fetchedFrom, startedBy: context.actor.id, startedAt: context.now.getTime() };
@@ -314,7 +316,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       actors: ['user'],
       auditOutput: auditStep,
       handler: async (input, context) => {
-        const on = requireOn();
+        const on = await resolveBankFetch(options, context);
         const account = await requireRenewable(context, input.bankAccountId);
         const open = await context.tx.get(BANK_CONNECTION_STORE).findOpen(account.id);
         if (open === undefined) throw new BankError('unknown_bank_connection', 'This bank account has no connection that is not ended.');
@@ -344,7 +346,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       actors: ['user'],
       auditOutput: auditStep,
       handler: async (input, context) => {
-        const on = requireOn();
+        const on = await resolveBankFetch(options, context);
         // A renewal finishes on a connection that exists; a new connection needs one that does not.
         const renewing = flows.get(flowKey(context, input.bankAccountId))?.renewConnectionId !== undefined;
         const account = renewing ? await requireRenewable(context, input.bankAccountId) : await requireConnectable(context, input.bankAccountId);
@@ -366,7 +368,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       name: 'bank_connection.end',
       description:
         'End the connection of a bank account (people only): sets the last day the fetch was the source for (statement files take over after it) and clears the stored connection data. It cannot be taken back: connect again to fetch again. ' +
-        'Works also where the fetch is switched off in this installation. Refused when the account has no connection that is not ended (unknown_bank_connection).',
+        'Works also without a key of the organization. Refused when the account has no connection that is not ended (unknown_bank_connection).',
       input: z.object({ bankAccountId: id, lastDay: isoDate }),
       output: z.object({ connection: connectionOutput }),
       scope: 'bank:write',
@@ -387,7 +389,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     defineCommand({
       name: 'bank_connection.list',
       description:
-        'Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay, lastFetchAt, lastFetchResult, lastBookingDate): the one that is not ended, else the newest ended one, else null. `available` says whether this installation has the fetch set up at all. ' +
+        'Per bank account its connection (status, bank name, fetchedFrom, consentUntil, lastDay, lastFetchAt, lastFetchResult, lastBookingDate): the one that is not ended, else the newest ended one, else null. `available` says whether this organization has entered the key of its YAXI account (bank_fetch_key.get), without which the fetch is off. ' +
         'Never returns the connection data nor the IBAN as the bank names it.',
       input: z.object({}),
       output: z.object({ available: z.boolean(), accounts: z.array(z.object({ bankAccountId: id, connection: connectionOutput.nullable() })) }),
@@ -401,7 +403,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
           return mine.find((record) => record.status !== 'ended') ?? mine[0];
         };
         return {
-          available: options !== undefined,
+          available: options !== undefined && (await context.tx.tryGet?.(BANK_FETCH_KEY_STORE)?.current()) !== undefined,
           accounts: accounts
             .map((account) => ({ bankAccountId: account.id, connection: current(account.id), active: account.active }))
             .filter((entry) => entry.active || entry.connection !== undefined)

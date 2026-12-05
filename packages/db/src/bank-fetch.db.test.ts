@@ -3,7 +3,7 @@
  * transaction, what the connection records of a fetch, and a whole fetch through the real repositories (stored entries, rotation of the
  * connection data, a failing store that still commits the data, the days the files leave to the fetch, the discard rule).
  */
-import { registerBankConnectionCommands, registerBankFetchCommands, registerBankStatementCommands, type BankConnection, type BankConnectionCommandOptions, type BalanceOutcome, type FetchOutcome, type FetchedEntry, type ParsedEntry } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, registerBankStatementCommands, type BankConnection, type BankConnectionCommandOptions, type BalanceOutcome, type FetchOutcome, type FetchedEntry, type ParsedEntry } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
@@ -13,7 +13,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const IBAN = 'AT611904300234573201';
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -71,7 +71,9 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch on PostgreSQL', () => {
   };
   const options: BankConnectionCommandOptions = {
     provider: 'yaxi',
-    connection: provider,
+    connectionFor: () => provider,
+    keySealer: { seal: (secret) => seal(secret), open: () => 'c2VjcmV0LWtleQ==' },
+    environment: 'integration',
     sealer: { seal: (data) => seal(data), open: (sealed) => open(sealed) },
     external: { run: (call) => call() },
     origin: () => 'https://marie.example',
@@ -101,6 +103,7 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch on PostgreSQL', () => {
     registerBankStatementCommands(registry, countries);
     registerBankConnectionCommands(registry, options);
     registerBankFetchCommands(registry, countries, options);
+    registerBankFetchKeyCommands(registry, options);
     expect(registry.problems()).toEqual([]);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     const created = await createOrganization(t.db, { name: 'main', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'main@example.test', ownerName: 'main' });
@@ -108,6 +111,7 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch on PostgreSQL', () => {
     await run('chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
     await run('tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
     bankAccountId = (await run('bank_account.create', { name: 'Girokonto', iban: IBAN, startDate: '2026-01-01' }))['bankAccount'].id;
+    await run('bank_fetch_key.set', { keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==' });
     connectionId = (
       await asApp((client) =>
         client.query(
