@@ -9,7 +9,7 @@
  */
 import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
 import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
-import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { PgBackupKeyStore, PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -24,6 +24,7 @@ import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.
 import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
 import { createAgentLogin } from './agent-login.js';
+import { BackupKeyService } from './backup-key-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
 import { portInUseError } from './port-in-use.js';
@@ -158,6 +159,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     executor,
     unitOfWork,
     auth,
+    backupKeys: new BackupKeyService({ store: new PgBackupKeyStore(options.db), secrets: options.secrets, auth, unitOfWork }),
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,

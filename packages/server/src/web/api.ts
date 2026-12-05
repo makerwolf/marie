@@ -18,6 +18,7 @@ import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import type { ImportDraftService } from '../import-draft-service.js';
+import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
 import { HttpError, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
@@ -60,6 +61,8 @@ export interface ApiOptions {
   readonly importDrafts?: ImportDraftService | undefined;
   /** How an agent connects (MCP address, authorization server, client id); read per request, because the port is known late. */
   readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
+  /** The backup key of the installation (ADR-0034); absent: its routes answer 404. */
+  readonly backupKeys?: BackupKeyService | undefined;
   readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
   readonly log?: ((line: string) => void) | undefined;
 }
@@ -280,6 +283,27 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       code: stringField(body, 'code', 64),
       address: info.address,
     }));
+  });
+
+  // The backup key of the installation (ADR-0034): people only, by their session; an agent's token reaches neither route.
+  const backupKeys = (): BackupKeyService => {
+    if (options.backupKeys === undefined) throw new HttpError(404, 'not_found', 'No such endpoint.');
+    return options.backupKeys;
+  };
+  route('GET', '/api/installation/backup', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await backupKeys().status(signed), { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/installation/backup-key', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const sheet = await backupKeys().create(signed, {
+      currentPassword: stringField(body, 'currentPassword', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+      origin: [...allowedOriginsOf(req, transport)][0] ?? null,
+    });
+    sendJson(res, 200, sheet, { 'Cache-Control': 'no-store' });
   });
 
   // Commands -------------------------------------------------------------------------------------

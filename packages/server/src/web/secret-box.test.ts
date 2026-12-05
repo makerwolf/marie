@@ -18,6 +18,13 @@ describe('secret box (AES-256-GCM)', () => {
     expect(box.isCurrent(a)).toBe(true);
   });
 
+  it('gives out the current key as the environment writes it, and not an older one', () => {
+    const current = key();
+    const box = new SecretBox(current, [key()]);
+    expect(box.currentKeyForRecoverySheet()).toBe(current.toString('base64'));
+    expect(parseSecretKey(box.currentKeyForRecoverySheet()).equals(current)).toBe(true);
+  });
+
   it('refuses a value moved to another row, a changed byte, a truncated value and plain text', () => {
     const box = new SecretBox(key());
     const sealed = box.seal(randomBytes(20), 'row:1');

@@ -67,6 +67,14 @@ export class SecretBox {
     return keyIdOf(this.#current).toString('hex');
   }
 
+  /**
+   * The current secret key as the environment writes it (base64). Only the recovery sheet of the backup key may call this
+   * (`BackupKeyService.create`): it is the one place where MARIE_SECRET_KEY leaves the server (ADR-0034).
+   */
+  currentKeyForRecoverySheet(): string {
+    return this.#current.toString('base64');
+  }
+
   seal(plaintext: Uint8Array, associatedData: string): Buffer {
     const nonce = randomBytes(NONCE_BYTES);
     const cipher = createCipheriv('aes-256-gcm', this.#current, nonce);
