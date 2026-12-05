@@ -33,6 +33,7 @@ export const bankConnectionDe = {
   'bankConn.beta': 'Beta',
   'bankConn.noRedirect': 'Nicht verbindbar: Diese Bank verlangt die Anmeldedaten in der Anwendung. MARIE gibt sie nicht weiter.',
   'bankConn.fetchFrom': 'Abruf ab',
+  'bankConn.fetchFrom.farBack': 'Dieses Datum liegt mehr als {days} Tage zurück. Die Tage davor können nur als Kontoauszugsdatei kommen.',
   'bankConn.fetchFrom.hint': 'Kontoauszugsdateien gelten für die Tage vor diesem Datum, der Abruf bei der Bank für die Tage ab diesem Datum.',
   'bankConn.privacy': 'Die Daten Ihrer Bank laufen über den Anbieter YAXI. Sie bestätigen den Zugriff danach auf der eigenen Seite Ihrer Bank; Ihre Anmeldedaten sieht MARIE nicht.',
   'bankConn.confirm': 'Weiter zur Bank',

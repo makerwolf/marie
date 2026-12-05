@@ -27,6 +27,7 @@ import { JournalList } from '../features/journal/JournalList';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
+import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
 import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
@@ -292,7 +293,16 @@ const bankRoute = createRoute({
     return <BankPage search={search} />;
   },
 });
-const bankFetchKeyRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-fetch', component: BankFetchKeyPage });
+const bankFetchKeyRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'settings/bank-fetch',
+  // Where the page leads back to is one of a fixed set, never an address (ADR-0033, section 3).
+  validateSearch: (search: Record<string, unknown>): { back?: KeyBackTarget } => (isKeyBackTarget(search['back']) ? { back: search['back'] } : {}),
+  component: function BankFetchKeyRoute() {
+    const { back } = bankFetchKeyRoute.useSearch();
+    return <BankFetchKeyPage back={back} />;
+  },
+});
 const bankAccountsRoute =createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-accounts', component: BankAccountsPage });
 /** Where the bank sends the person back to after confirming the access (ADR-0032). */
 const bankConnectionReturnRoute = createRoute({

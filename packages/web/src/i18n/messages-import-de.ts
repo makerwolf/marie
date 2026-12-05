@@ -301,6 +301,9 @@ export const importDe = {
 
   // --- run
   'import.run.title': 'Import starten',
+  'import.run.bank.title': 'Bankkonten mit der Bank verbinden',
+  'import.run.bank.lead': 'Das ist freiwillig. Der Import ruft die Bank nie selbst ab.',
+  'import.run.bank.none': 'Es gibt kein Bankkonto mit IBAN.',
   'import.run.lead': 'Der Import schreibt Konten, Belege und Buchungen in Ihre Buchhaltung. Wird er unterbrochen, bleibt das Übernommene stehen, und ein neuer Start macht dort weiter. Nichts wird doppelt geschrieben.',
   'import.run.blockers.title': 'Das hält den Start noch auf',
   'import.run.blockers.none': 'Nichts hält den Start auf.',

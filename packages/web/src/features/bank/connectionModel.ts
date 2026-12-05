@@ -23,12 +23,31 @@ export function todayIso(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** The proposal for "fetch from": the day after the newest imported statement ends, else today. */
-export function proposeFetchFrom(statements: readonly Statement[] | undefined, today: string): string {
+/** The bank gives transactions older than this many days only with the person present (ADR-0032, section 4; docs/spikes/0040). */
+export const FETCH_HISTORY_DAYS = 90;
+
+/**
+ * The proposal for "fetch from": the later of the day after the newest imported statement ends and the seam date of the
+ * account (ADR-0033, section 3); if neither exists, today.
+ */
+export function proposeFetchFrom(statements: readonly Statement[] | undefined, seamDate: string | null | undefined, today: string): string {
   const ends = (statements ?? []).filter((statement) => statement.status === 'imported' && statement.periodTo !== null).map((statement) => statement.periodTo as string);
-  if (ends.length === 0) return today;
-  return addDaysIso(ends.reduce((newest, day) => (day > newest ? day : newest)), 1);
+  const candidates: string[] = [];
+  if (ends.length > 0) candidates.push(addDaysIso(ends.reduce((newest, day) => (day > newest ? day : newest)), 1));
+  if (seamDate !== null && seamDate !== undefined) candidates.push(seamDate);
+  if (candidates.length === 0) return today;
+  return candidates.reduce((latest, day) => (day > latest ? day : latest));
 }
+
+/** True where the chosen "fetch from" day lies further back than the bank gives without the person present. */
+export function fetchFromTooFarBack(from: string, today: string): boolean {
+  return daysBetweenIso(from, today) > FETCH_HISTORY_DAYS;
+}
+
+/** Where the page "Bankabruf" leads back to: a fixed set, never an address from outside. */
+export const KEY_BACK_TARGETS = ['import', 'bank-accounts'] as const;
+export type KeyBackTarget = (typeof KEY_BACK_TARGETS)[number];
+export const isKeyBackTarget = (value: unknown): value is KeyBackTarget => typeof value === 'string' && (KEY_BACK_TARGETS as readonly string[]).includes(value);
 
 export type ConsentState = { readonly kind: 'ok' } | { readonly kind: 'soon'; readonly days: number } | { readonly kind: 'over' };
 

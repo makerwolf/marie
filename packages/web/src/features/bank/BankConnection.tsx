@@ -12,7 +12,7 @@ import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import type { BankAccount } from './bankModel';
 import { useRefreshBank } from './bankQueries';
-import { consentState, failureKey, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, fetchParts, type BankConnectionInfo, type BankListing, type ConnectFailure, type FetchResult } from './connectionModel';
+import { consentState, failureKey, fetchFromTooFarBack, FETCH_HISTORY_DAYS, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, fetchParts, type BankConnectionInfo, type BankListing, type ConnectFailure, type FetchResult } from './connectionModel';
 import styles from './Bank.module.css';
 
 /** What went wrong in a step of connecting: MARIE's sentence, and the bank's own words below it where there are some. */
@@ -32,7 +32,7 @@ export function FailureNotice({ failure }: { failure: { reason: Parameters<typeo
 }
 
 /** Dialog "Bank verbinden": search, choose, from which day, then on to the bank. */
-function ConnectDialog({ account, statements, onClose }: { account: BankAccount | undefined; statements: Parameters<typeof proposeFetchFrom>[0]; onClose: () => void }) {
+export function ConnectDialog({ account, statements, onClose }: { account: BankAccount | undefined; statements: Parameters<typeof proposeFetchFrom>[0]; onClose: () => void }) {
   const titleId = useId();
   return (
     <Dialog open={account !== undefined} onClose={onClose} labelledBy={titleId} wide>
@@ -47,7 +47,7 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
   const refresh = useRefreshBank();
   const [term, setTerm] = useState('');
   const [chosen, setChosen] = useState<BankListing | undefined>(undefined);
-  const [fromText, setFromText] = useState(() => isoToInput(proposeFetchFrom(statements, todayIso())));
+  const [fromText, setFromText] = useState(() => isoToInput(proposeFetchFrom(statements, account.seamDate, todayIso())));
   const [showMissing, setShowMissing] = useState(false);
   const [failure, setFailure] = useState<ConnectFailure | undefined>(undefined);
   const [done, setDone] = useState<BankConnectionInfo | undefined>(undefined);
@@ -170,6 +170,11 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
       <form className="stack" onSubmit={submit} noValidate data-testid="connect-form">
         {chosen !== undefined && <p data-testid="bank-chosen">{t('bankConn.picked', { name: chosen.name })}</p>}
         <DateField label={t('bankConn.fetchFrom')} text={fromText} onTextChange={setFromText} hint={t('bankConn.fetchFrom.hint')} required error={showMissing && !from.ok && from.code === 'empty' ? t('form.required') : undefined} />
+        {from.ok && fetchFromTooFarBack(from.iso, todayIso()) && (
+          <p className="hint" data-testid="fetch-from-far-back">
+            {t('bankConn.fetchFrom.farBack', { days: FETCH_HISTORY_DAYS })}
+          </p>
+        )}
         {showMissing && chosen === undefined && (
           <p className="field-error" role="alert">
             {t('bankConn.pickFirst')}

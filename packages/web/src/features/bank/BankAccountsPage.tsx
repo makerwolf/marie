@@ -11,6 +11,7 @@ import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { hasSavedMapping, type BankAccount } from './bankModel';
+import { BankConnectEntry } from './BankConnectEntry';
 import { useBankAccounts, useRefreshBank } from './bankQueries';
 import styles from './Bank.module.css';
 
@@ -150,6 +151,7 @@ export function BankAccountsPage() {
                     <dt>{t('bankAccounts.mapping')}</dt>
                     <dd>{hasSavedMapping(account) ? t('bankAccounts.mapping.saved') : t('bankAccounts.mapping.none')}</dd>
                   </dl>
+                  {account.iban !== null && <BankConnectEntry account={account} back="bank-accounts" />}
                 </div>
                 {canWrite && (
                   <div>

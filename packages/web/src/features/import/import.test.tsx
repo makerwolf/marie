@@ -362,6 +362,39 @@ describe('import: run', () => {
     expect(screen.getByText('Fehlercode: import_run_busy')).toBeInTheDocument();
   });
 
+  it('lists the bank accounts with an IBAN after a finished run, each with the connection entry', async () => {
+    const account = (id: string, name: string, iban: string | null, seamDate: string | null) => ({ id, name, iban, currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', seamDate, csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' });
+    const applied = REPORT({ mode: 'applied', applied: { status: 'completed', accounts: { created: 5, existing: 0 }, receipts: { created: 31, existing: 0 }, entries: { created: 33, existing: 0 }, contacts: { created: 7, existing: 0 }, yearsClosed: [2024, 2025], yearsLeftOpen: [] } });
+    const api = mockApi(
+      routes(
+        {
+          'POST /api/commands/import_draft.run_status': () => ok({ ...IDLE, state: 'finished', origin: 'memory', startedAt: '2026-12-01T09:00:00.000Z', finishedAt: '2026-12-01T09:02:00.000Z', report: applied }),
+          'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [account('ba-1', 'Girokonto', 'AT611904300234573201', '2026-11-30'), account('ba-2', 'Kasse', null, null)] }),
+          'POST /api/commands/bank_connection.list': () => ok({ available: false, accounts: [] }),
+          'POST /api/commands/bank_statement.list': () => ok({ statements: [] }),
+        },
+        [...SCOPES, 'bank:read', 'bank:write', 'bank_fetch_key:read'],
+      ),
+    );
+    renderApp('/settings/import?step=run');
+    const section = await screen.findByTestId('import-connect-banks');
+    expect(within(section).getByText('Das ist freiwillig. Der Import ruft die Bank nie selbst ab.')).toBeInTheDocument();
+    const rows = within(section).getAllByTestId('import-connect-bank');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Girokonto');
+    expect(rows[0]).toHaveTextContent('AT61 1904 3002 3457 3201');
+    expect(rows[0]).toHaveTextContent('30.11.2026');
+    expect(await within(rows[0] as HTMLElement).findByRole('link', { name: 'Bankabruf einrichten' })).toHaveAttribute('href', '/settings/bank-fetch?back=import');
+    expect(api.callsTo('POST /api/commands/bank_connection.start')).toHaveLength(0);
+  });
+
+  it('shows no bank section before a run is finished', async () => {
+    mockApi(routes());
+    renderApp('/settings/import?step=run');
+    await screen.findByTestId('import-run-form');
+    expect(screen.queryByTestId('import-connect-banks')).not.toBeInTheDocument();
+  });
+
   it('invalidates cached command queries when a running import completes', async () => {
     const applied = REPORT({ mode: 'applied', applied: { status: 'completed', accounts: { created: 2, existing: 0 }, receipts: { created: 3, existing: 0 }, entries: { created: 3, existing: 0 }, contacts: { created: 1, existing: 0 }, yearsClosed: [2025], yearsLeftOpen: [] } });
     let finished = false;
