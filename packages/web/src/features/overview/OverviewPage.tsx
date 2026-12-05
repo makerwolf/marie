@@ -5,7 +5,7 @@ import { pendingListQuery } from '../../api/pending';
 import type { CommandOutput } from '../../api/client';
 import { useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
-import { ErrorNotice } from '../../ui/Alert';
+import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
 import { SetupList } from './SetupList';
@@ -267,6 +267,18 @@ function YearSection({ profit, currency }: { profit: Overview['profit']; currenc
   );
 }
 
+/** The country module's rules end soon: asks for an update before the turn of the year. The date comes from the module. */
+function KnowledgeNotice({ knowledge }: { knowledge: Overview['knowledge'] }) {
+  const { t, date, locale } = useI18n();
+  if (!knowledge.endingSoon) return null;
+  const country = new Intl.DisplayNames([locale === 'en' ? 'en' : 'de-AT'], { type: 'region' }).of(knowledge.country) ?? knowledge.country;
+  return (
+    <Alert kind="warn" live={false}>
+      {t('overview.knowledge.ending', { country, date: date(knowledge.until, 'long') })}
+    </Alert>
+  );
+}
+
 /** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request. */
 export function OverviewPage() {
   const { t } = useI18n();
@@ -289,6 +301,7 @@ export function OverviewPage() {
       )}
       {data !== undefined && (
         <div className={`stack-lg ${styles['sections']}`}>
+          <KnowledgeNotice knowledge={data.knowledge} />
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <VatSection vat={data.vat} currency={data.currency} />
           {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}

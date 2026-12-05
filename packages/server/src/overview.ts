@@ -56,6 +56,13 @@ const overviewOutput = z.object({
       }),
     ),
   }),
+  /** What the country module of the organization knows: the last day of its rules, and whether that day is near (from 1 November of its year). */
+  knowledge: z.object({
+    /** ISO code of the country module. */
+    country: z.string(),
+    until: isoDate,
+    endingSoon: z.boolean(),
+  }),
   /** Null without the scope `invoices:read`. */
   invoices: z
     .object({
@@ -85,6 +92,14 @@ const overviewOutput = z.object({
 });
 
 export type Overview = z.output<typeof overviewOutput>;
+
+/**
+ * Whether the rules of the country module end soon: from 1 November of the year of `knowledgeUntil` on (a module whose knowledge
+ * ends on 31 December asks for an update before the turn of the year). Also true once the day lies after the end.
+ */
+export function knowledgeEndsSoon(knowledgeUntil: string, on: string): boolean {
+  return on >= `${knowledgeUntil.slice(0, 4)}-11-01`;
+}
 
 const todayOf = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
 
@@ -173,6 +188,8 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           bankDrafted = coverage.reduce((sum, entry) => sum + entry.draftedCredits.count + entry.draftedDebits.count, 0);
         }
 
+        const knowledgeMeta = countries.get(organization.country).meta;
+        const knowledgeUntil = knowledgeMeta.knowledgeUntil;
         const unposted = await unpostedDepreciation(context, countries, year, on);
 
         return {
@@ -181,6 +198,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           currency,
           profit: { income, expenses, result: profit.result, profitVatTreatment: profit.profitVatTreatment, from, to: on, plannedDepreciation: unposted.notYetInProfit, resultAfterPlanned: profit.result - unposted.notYetInProfit },
           vat: { position, periods },
+          knowledge: { country: knowledgeMeta.code, until: knowledgeUntil, endingSoon: knowledgeEndsSoon(knowledgeUntil, on) },
           invoices,
           todo: {
             receiptsToReview: receipts === undefined ? null : (receipts.inbox ?? 0) + (receipts.needs_review ?? 0),

@@ -36,7 +36,7 @@ import {
   type FilingRepository,
   type FilingSummaryItem,
 } from './filing-repository.js';
-import { computeVatReturn, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
+import { computeVatReturn, formStatusOf, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -403,8 +403,9 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
       // Read-only: what would be locked. Throws when marking would fail.
       preview: async (input, context) => {
         const filing = await checkSubmittable(input, context, countries, { lock: false });
+        const form = countries.get((await organizationOf(context)).country).forms.versions(filing.periodStart).find((version) => version.formKey === filing.formKey && version.version === filing.formVersion);
         return {
-          wouldSubmit: toFilingOutput(filing),
+          wouldSubmit: { ...toFilingOutput(filing), ...(form !== undefined && formStatusOf(form)) },
           submittedOn: input.submittedOn,
           figuresUnchangedSincePrepared: true,
           locksPeriod: { from: filing.periodStart, to: filing.periodEnd },
@@ -482,7 +483,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
       preview: async (input, context) => {
         const { form, dates } = await checkRecordable(input, context, countries);
         return {
-          wouldRecord: { formKey: form.formKey, formVersion: form.version, period: { kind: input.period.kind, from: dates.from, to: dates.to } },
+          wouldRecord: { formKey: form.formKey, formVersion: form.version, ...formStatusOf(form), period: { kind: input.period.kind, from: dates.from, to: dates.to } },
           submittedOn: input.submittedOn,
           reference: input.reference ?? null,
           note: input.note ?? null,

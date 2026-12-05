@@ -68,6 +68,10 @@ export const contributionOutput = z.object({
 export const vatReturnOutput = z.object({
   formKey: z.string(),
   formVersion: z.string(),
+  /** `assumed`: the form was not published yet and the lines of `assumedFrom` were carried over (screens say so). Absent on an older stored result. */
+  formStatus: z.enum(['published', 'assumed']).optional(),
+  /** The version whose lines were carried over; present when `formStatus` is `assumed`. */
+  assumedFrom: z.string().optional(),
   period: z.object({ from: z.iso.date(), to: z.iso.date() }),
   lines: z.array(
     z.object({
@@ -194,6 +198,11 @@ async function cutoverWarning(dates: { from: string; to: string }, context: Hand
   };
 }
 
+/** `formStatus` and `assumedFrom` of a form version, as the outputs and previews carry them. */
+export function formStatusOf(form: FormVersion): { formStatus: 'published' | 'assumed'; assumedFrom?: string } {
+  return { formStatus: form.status, ...(form.status === 'assumed' && form.assumedFrom !== undefined && { assumedFrom: form.assumedFrom }) };
+}
+
 export async function computeVatReturn(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry): Promise<VatReturn> {
   const { module, form, dates } = await resolveReturnForm(period, context, countries);
 
@@ -290,6 +299,7 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
   return {
     formKey: form.formKey,
     formVersion: form.version,
+    ...formStatusOf(form),
     period: dates,
     lines,
     summary: finalized.summary.map((item) => ({ ...item })),

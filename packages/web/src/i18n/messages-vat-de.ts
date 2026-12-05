@@ -53,6 +53,7 @@ export const vatDe = {
   // --- period
   'vat.back': 'Umsatzsteuer',
   'vat.form': 'Formular {form}, Fassung {version}',
+  'vat.form.assumed': 'Das Formular {version} ist noch nicht veröffentlicht. Die Kennzahlen von {assumedFrom} wurden übernommen.',
   'vat.dates': '{from} bis {to}',
   'vat.figures.title': 'Zahlen',
   'vat.figures.live': 'Der aktuelle Stand aus Ihren Buchungen.',

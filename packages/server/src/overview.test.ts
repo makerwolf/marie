@@ -10,6 +10,7 @@ import { encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import type { Account, BankAccount } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { knowledgeEndsSoon } from './overview.js';
 import { PROFILE, austria, run, setup, user, type Env } from './invoicing-setup.js';
 
 const ledgerOnly: Actor = { type: 'user', id: 'u5', scopes: new Set(['ledger:read']) };
@@ -51,6 +52,17 @@ describe('overview.get (in memory, Austrian module)', () => {
     await run(env, 'organization_profile.set', PROFILE);
     main = (await run(env, 'bank_account.create', { name: 'Girokonto', startDate: '2026-01-01' }))['bankAccount'] as BankAccount;
     contactId = (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+  });
+
+  it('says that the knowledge of the module ends soon from 1 November of the year of its end', async () => {
+    const until = austria.meta.knowledgeUntil;
+    const year = until.slice(0, 4);
+    expect(knowledgeEndsSoon(until, `${year}-10-31`)).toBe(false);
+    expect(knowledgeEndsSoon(until, `${year}-11-01`)).toBe(true);
+    expect(knowledgeEndsSoon(until, until)).toBe(true);
+    expect(knowledgeEndsSoon(until, `${Number(year) + 1}-01-01`)).toBe(true);
+    expect(await overview({ on: `${year}-10-31` })).toMatchObject({ knowledge: { country: 'AT', until, endingSoon: false } });
+    expect(await overview({ on: `${year}-11-01` })).toMatchObject({ knowledge: { until, endingSoon: true } });
   });
 
   it('is a read command of ledger:read', () => {

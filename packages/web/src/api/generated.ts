@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "c072b3b45e0257ca";
+export const GENERATED_COMMANDS_VERSION = "97e909852e5ed4d5";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7915,6 +7915,11 @@ export interface CommandTypes {
           overdue: boolean;
         }[];
       };
+      knowledge: {
+        country: string;
+        until: string;
+        endingSoon: boolean;
+      };
       invoices: {
         openCount: number;
         openAmount: number;
@@ -9449,6 +9454,8 @@ export interface CommandTypes {
     output: {
       formKey: string;
       formVersion: string;
+      formStatus?: "published" | "assumed";
+      assumedFrom?: string;
       period: {
         from: string;
         to: string;

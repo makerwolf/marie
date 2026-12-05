@@ -1,6 +1,7 @@
 /** The overview, the first page of the app. German (Austria) first, formal "Sie". */
 export const overviewDe = {
   'nav.overview': 'Übersicht',
+  'overview.knowledge.ending': 'Die Steuerregeln für {country} reichen bis {date}. Bitte MARIE vor dem Jahreswechsel aktualisieren.',
   'overview.title': 'Übersicht',
   'overview.lead': 'Wie das Jahr läuft, was dem Finanzamt gehört, wer Ihnen Geld schuldet und was auf Sie wartet.',
 

@@ -345,7 +345,7 @@ export const bankDe = {
   'bankBook.taxOffice.chooseTax': 'Zuschläge und Zinsen: Wählen Sie die Abgabe, zu der sie gehören. Zur Umsatzsteuer sind sie eine Betriebsausgabe, zur Einkommensteuer privat.',
   'bankBook.taxOffice.reason.name': 'Der Name des Zahlungspartners enthält „Finanzamt“.',
   'bankBook.taxOffice.reason.iban.iban': 'Das Konto steht in der Liste der Finanzämter des Finanzministeriums.',
-  'bankBook.taxOffice.reason.iban.iban_other_period': 'Das Konto steht in der Liste des Finanzministeriums für einen anderen Zeitraum (die Nummern ändern sich am 1. Jänner 2027).',
+  'bankBook.taxOffice.reason.iban.iban_other_period': 'Das Konto steht in der Liste des Finanzministeriums für einen anderen Zeitraum (die Nummern ändern sich zum Jahreswechsel).',
   'bankBook.taxOffice.reason.iban.iban_form': 'Das Konto hat die Form der Finanzamtskonten (Bankleitzahl 01000, Konto 05..), steht aber nicht in der Liste.',
   'bankBook.taxOffice.reason.code': 'Der Verwendungszweck nennt die Abgabenart {code}.',
   'bankBook.taxOffice.reason.codePeriod': 'Der Verwendungszweck nennt die Abgabenart {code} für {period}.',

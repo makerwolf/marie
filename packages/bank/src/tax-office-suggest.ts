@@ -80,7 +80,7 @@ export function proposeTaxOffice(input: {
 }): TaxOfficeProposal {
   const reasons: TaxOfficeReason[] = [];
   if (input.basis === 'name') reasons.push({ code: 'tax_office_name', text: 'The counterparty name contains "Finanzamt".' });
-  else reasons.push({ code: 'tax_office_iban', iban: input.iban ?? '', basis: input.basis, text: input.basis === 'iban' ? 'The counterparty account is on the list of the tax offices (Federal Ministry of Finance).' : input.basis === 'iban_other_period' ? 'The counterparty account is on the ministry\'s list of another period (the number changed on 2027-01-01).' : 'The counterparty account has the form of the tax offices\' numbers (bank code 01000, account 05..) but is not on the ministry\'s list.' });
+  else reasons.push({ code: 'tax_office_iban', iban: input.iban ?? '', basis: input.basis, text: input.basis === 'iban' ? 'The counterparty account is on the list of the tax offices (Federal Ministry of Finance).' : input.basis === 'iban_other_period' ? 'The counterparty account is on the ministry\'s list of another period (the numbers change at the turn of a year).' : 'The counterparty account has the form of the tax offices\' numbers (bank code 01000, account 05..) but is not on the ministry\'s list.' });
 
   type Entry = { part: TaxPart | null; code: string | null; amount: number | null };
   const entries: Entry[] = [];
