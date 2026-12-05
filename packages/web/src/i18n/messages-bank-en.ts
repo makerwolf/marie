@@ -347,7 +347,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankBook.taxOffice.chooseTax': 'Surcharges and interest: choose the tax they belong to. On the VAT they are a business expense, on the income tax they are private.',
   'bankBook.taxOffice.reason.name': 'The counterparty name contains "Finanzamt".',
   'bankBook.taxOffice.reason.iban.iban': 'The account is on the ministry of finance\'s list of tax offices.',
-  'bankBook.taxOffice.reason.iban.iban_other_period': 'The account is on the ministry\'s list for another period (the numbers change on 1 January 2027).',
+  'bankBook.taxOffice.reason.iban.iban_other_period': 'The account is on the ministry\'s list for another period (the numbers change at the turn of a year).',
   'bankBook.taxOffice.reason.iban.iban_form': 'The account has the form of the tax office accounts (bank code 01000, account 05..) but is not on the list.',
   'bankBook.taxOffice.reason.code': 'The remittance names the tax type {code}.',
   'bankBook.taxOffice.reason.codePeriod': 'The remittance names the tax type {code} for {period}.',

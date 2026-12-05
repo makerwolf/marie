@@ -11,6 +11,9 @@ import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial' });
 
+// The server's clock: mid-December 2026, whatever the day of the run (posting 2026 is allowed from 1 December 2026 on).
+const SERVER_START = '2026-12-15T10:00:00Z';
+
 let harness: Harness;
 let owner: Owner;
 let context: BrowserContext;
@@ -19,7 +22,7 @@ let requests: string[] = [];
 let receiptId = '';
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
-  harness = await startHarness();
+  harness = await startHarness({ startAt: SERVER_START });
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
@@ -248,13 +251,8 @@ test('the asset is sold from its detail, shows the disposal and the marker in th
   await expect(page.getByTestId('asset-plan').getByRole('row')).toHaveCount(6);
 });
 
-// The server's clock and the browser's are the real one. Posting 2026 is allowed from 1 December 2026 on, for every later day too.
-const postingReached = new Date() >= new Date(2026, 11, 1);
-const thisYear = new Date().getFullYear();
-
 test('before December of a year the register says when posting becomes possible and offers no button', async () => {
-  // The plan has an amount for 2027 and 2027 cannot have reached December before the end of 2027.
-  test.skip(new Date() >= new Date(2027, 11, 1), 'the year 2027 has reached December');
+  // The plan has an amount for 2027; the server's clock stands in December 2026.
   await page.goto('/assets?year=2027');
   await expect(page.getByTestId('asset-row')).toHaveCount(1);
   await expect(page.getByTestId('post-depreciation-later')).toContainText('Die AfA 2027 kann ab dem 1. Dezember 2027 gebucht werden.');
@@ -263,7 +261,6 @@ test('before December of a year the register says when posting becomes possible 
 });
 
 test('the overview shows the planned depreciation and a waiting item, the register posts it after a preview, and both change', async () => {
-  test.skip(!postingReached || thisYear !== 2026, 'needs the clock to be in December 2026');
   await page.goto('/');
   const planned = page.getByTestId('overview-planned-depreciation');
   await expect(planned).toContainText('Geplante AfA (noch nicht gebucht)');
