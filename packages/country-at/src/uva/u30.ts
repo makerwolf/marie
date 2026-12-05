@@ -6,6 +6,7 @@
  * zero. The rounding rule is NOT stated in the BMF documents read (inferred).
  */
 import type { BasisPoints, MinorUnits } from '@marie/country-api';
+import { KNOWLEDGE_UNTIL } from '../knowledge.js';
 import { type Kz, U30_LINES, isKz } from './lines.js';
 
 export type Cents = MinorUnits;
@@ -16,6 +17,8 @@ export type UvaPeriod =
 
 /** First period the XSD version "ab 07/2026" applies to: month 2026-07 or quarter 2026-Q3. */
 export const FIRST_SUPPORTED_MONTH = '2026-07';
+/** Last month of the module's last U 30 form version (2027, assumed); a later period is refused. */
+export const LAST_SUPPORTED_MONTH = KNOWLEDGE_UNTIL.slice(0, 7);
 
 export class UvaError extends Error {
   override readonly name: string = 'UvaError';
@@ -46,9 +49,14 @@ export function periodRange(period: UvaPeriod): { readonly from: string; readonl
   return { from: `${period.year}-${pad(first)}`, to: `${period.year}-${pad(first + 2)}` };
 }
 
-/** Refuses periods the 07/2026 XSD does not cover (earlier periods use the 01/2022 version). */
+/** Refuses periods the 07/2026 XSD does not cover (earlier periods use the 01/2022 version) and periods after the last U 30 version of the module. */
 export function assertSupportedPeriod(period: UvaPeriod): void {
-  const { from } = periodRange(period);
+  const { from, to } = periodRange(period);
+  if (to > LAST_SUPPORTED_MONTH) {
+    throw new UvaError(
+      `Period ${to} is after ${LAST_SUPPORTED_MONTH}: this module has no U 30 form version beyond that month (the last one is 2027); extend its knowledge range first.`,
+    );
+  }
   if (from < FIRST_SUPPORTED_MONTH) {
     throw new UvaError(
       `Period ${from} is before ${FIRST_SUPPORTED_MONTH}: this module implements the BMF XSD "ab 07/2026" only.`,

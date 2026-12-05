@@ -75,7 +75,7 @@ describe('the account mapping on the command line', () => {
         { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
       ]);
       // the help block: the codes the module lists for input tax (no output-only code), the expense categories of its template (no income category, no system account)
-      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2026-12-31' });
+      expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2027-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
       const codes = file.help.taxCodes.map((code: Row) => code.key);
       expect(codes).toEqual(expect.arrayContaining(['AT:vat.standard', 'AT:vat.reduced_10', 'AT:vat.input.none', 'AT:vat.input.non_deductible']));
