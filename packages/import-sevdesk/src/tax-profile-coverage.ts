@@ -36,6 +36,27 @@ export function bookingYearsOf(plan: ImportPlan): number[] {
   return [...years].sort((a, b) => a - b);
 }
 
+export interface StartDateProposal {
+  /** The proposed start date of the organization (ISO date): 1 January of the earliest open year of the plan, else the cut-over date. */
+  readonly proposed: string;
+  /** The latest start date the import accepts (ISO date): 1 January of the earliest year it books payments into, else the cut-over date. Never before `proposed`. */
+  readonly latest: string;
+}
+
+/**
+ * The start date of the organization as the export suggests it (ADR-0033, section 1). The import refuses a run unless tax profiles cover each year
+ * it books into in full (`import_tax_profile_missing`), and a period cannot be started before an existing one, so a start after `latest`
+ * could never be repaired. `proposed` is never after `latest`.
+ */
+export function startDateProposalOf(plan: ImportPlan): StartDateProposal {
+  const openYears = plan.years.filter((year) => year.mode === 'open').map((year) => year.year);
+  const bookingYears = bookingYearsOf(plan);
+  const latest = bookingYears[0] === undefined ? plan.cutover : `${bookingYears[0]}-01-01`;
+  const earliestOpen = openYears.length === 0 ? undefined : Math.min(...openYears);
+  const proposed = earliestOpen === undefined ? plan.cutover : `${earliestOpen}-01-01`;
+  return { proposed: proposed > latest ? latest : proposed, latest };
+}
+
 /** True when the periods cover every day of the year, without a gap. */
 function covers(periods: readonly TaxProfileSpan[], year: number): boolean {
   const end = `${year + 1}-01-01`;

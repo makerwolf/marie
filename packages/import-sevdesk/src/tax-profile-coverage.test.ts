@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImportPlan } from './plan.js';
-import { bookingYearsOf, taxProfileGapMessage, taxProfileGapsOf, yearsWithoutTaxProfile } from './tax-profile-coverage.js';
+import { bookingYearsOf, startDateProposalOf, taxProfileGapMessage, taxProfileGapsOf, yearsWithoutTaxProfile } from './tax-profile-coverage.js';
 
 const openReceipt = (opts: { state: 'paid' | 'unpaid'; planYear: number; paymentDates?: readonly string[]; hasAsset?: boolean; settlement?: string }) => ({
   state: opts.state,
@@ -43,6 +43,32 @@ describe('the years a run books into', () => {
       ],
     );
     expect(bookingYearsOf(plan)).toEqual([2025, 2026]);
+  });
+});
+
+describe('the start date proposed from the export', () => {
+  const withYears = (years: Array<{ year: number; mode: 'open' | 'closed' }>, cutover: string, base: ImportPlan) => ({ ...base, cutover, years }) as unknown as ImportPlan;
+
+  it('proposes 1 January of the earliest open year, and allows 1 January of the earliest year with a booked payment', () => {
+    const base = planOf([openReceipt({ state: 'paid', planYear: 2025, paymentDates: ['2026-02-10'] })], []);
+    const plan = withYears([{ year: 2024, mode: 'closed' }, { year: 2025, mode: 'open' }, { year: 2026, mode: 'open' }], '2026-12-01', base);
+    expect(startDateProposalOf(plan)).toEqual({ proposed: '2025-01-01', latest: '2026-01-01' });
+  });
+
+  it('never proposes a date after the latest one', () => {
+    const base = planOf([openReceipt({ state: 'paid', planYear: 2024, paymentDates: ['2025-03-01'] })], []);
+    const plan = withYears([{ year: 2026, mode: 'open' }], '2026-12-01', base);
+    expect(startDateProposalOf(plan)).toEqual({ proposed: '2025-01-01', latest: '2025-01-01' });
+  });
+
+  it('falls back to the cut-over date without open years or booked payments', () => {
+    const plan = withYears([{ year: 2025, mode: 'closed' }], '2026-01-01', planOf([], []));
+    expect(startDateProposalOf(plan)).toEqual({ proposed: '2026-01-01', latest: '2026-01-01' });
+  });
+
+  it('takes the latest from the cut-over date when open years exist but nothing is booked', () => {
+    const plan = withYears([{ year: 2026, mode: 'open' }], '2026-12-01', planOf([], []));
+    expect(startDateProposalOf(plan)).toEqual({ proposed: '2026-01-01', latest: '2026-12-01' });
   });
 });
 

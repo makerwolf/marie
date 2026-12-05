@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "a2912890e759a06d";
+export const GENERATED_COMMANDS_VERSION = "4e55343c7a6eccd6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4404,6 +4404,10 @@ export interface CommandTypes {
         stored: number;
         stale: number;
         unknown: number;
+      };
+      startDate: {
+        proposed: string;
+        latest: string;
       };
     };
   };
@@ -9157,6 +9161,43 @@ export interface CommandTypes {
       };
     };
   };
+  /** The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), whether a bank fetch key is entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only. */
+  "setup.get": {
+    input: Record<string, unknown>;
+    output: {
+      origin: ("sevdesk" | "new") | null;
+      listDismissed: boolean;
+      taxProfile: boolean;
+      items: {
+        company: boolean | null;
+        importCompleted: boolean | null;
+        bankAccounts: number | null;
+        bankFetchKey: boolean | null;
+        bankConnections: number | null;
+        mail: boolean | null;
+      };
+    };
+  };
+  /** Hide (true) or show again (false) the set-up list on the overview. Only steers a screen; it undoes itself with the other value. */
+  "setup.set_list_dismissed": {
+    input: {
+      dismissed: boolean;
+    };
+    output: {
+      origin: ("sevdesk" | "new") | null;
+      listDismissed: boolean;
+    };
+  };
+  /** Answer the first question of the guided start: "sevdesk" (move from sevdesk) or "new" (start new). The answer only steers which screens are offered; it may be changed at any time and it undoes itself with the other value. */
+  "setup.set_origin": {
+    input: {
+      origin: "sevdesk" | "new";
+    };
+    output: {
+      origin: ("sevdesk" | "new") | null;
+      listDismissed: boolean;
+    };
+  };
   /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows. */
   "tax_code.list": {
     input: {
@@ -10030,6 +10071,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
+  "setup.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "setup.set_list_dismissed": { scope: "ledger:write", risk: "draft", inverse: "setup.set_list_dismissed" },
+  "setup.set_origin": { scope: "ledger:write", risk: "draft", inverse: "setup.set_origin" },
   "tax_code.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.get": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.list": { scope: "ledger:read", risk: "read", inverse: null },
