@@ -66,8 +66,17 @@
   overflow-wrap: anywhere;
 }
 
+/* The panel fills the width that is left. Running text and the small forms stay readable; the mapping rows (.wide) use all of it. */
 .panel {
-  max-width: 52rem;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.panel p,
+.panel form:not(.wide),
+.panel fieldset,
+.panel .list {
+  max-width: 44rem;
 }
 
 .sources {
@@ -122,7 +131,11 @@
   overflow-wrap: anywhere;
 }
 
-/* The three mapping screens (step 3b): one block per account or combination; blocks stack on a phone and sit in two columns on a wide screen. */
+/*
+ * The three mapping screens (step 3b): one block per account or combination. By the width of the panel: stacked on a
+ * phone, two columns on a medium panel, one row on a wide panel (what the row says on the left, its fields side by side
+ * on the right).
+ */
 .blocks {
   list-style: none;
   margin: 0;
@@ -146,9 +159,23 @@
   border-color: var(--danger);
 }
 
-@media (min-width: 52rem) {
+@container (min-width: 34rem) {
   .block {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@container (min-width: 64rem) {
+  .block {
+    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     align-items: start;
   }
 }
