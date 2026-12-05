@@ -89,7 +89,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     await pay(part['id'], 300_00, '2026-04-20');
 
     const out = await overview();
-    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00 });
+    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00, profitVatTreatment: 'net' });
     // owed: 200 + 50 output VAT, less 20 input VAT
     expect(out['vat']['position']).toBe(230_00);
     expect(out['todo']['journalDrafts']).toBe(1);

@@ -14,6 +14,7 @@ export * from './memory.js';
 export * from './opening.js';
 export * from './organization-setup.js';
 export * from './posting.js';
+export * from './profit.js';
 export * from './repository.js';
 export * from './system-account.js';
 export * from './tax-profile.js';

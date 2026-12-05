@@ -228,6 +228,30 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       { accountId: sales, amount: -a, currency: 'EUR' },
     ];
 
+    it('vatMovements sums the VAT system accounts of posted entries and leaves out opening entries', async () => {
+      const vat = (
+        await t.admin.query<{ id: string }>(
+          `INSERT INTO account (organization_id, key, name, kind, system_role) VALUES ($1, 'vat_payable_t', 'VAT', 'liability', 'vat_payable') RETURNING id`,
+          [org],
+        )
+      ).rows[0]?.id as string;
+      await postedEntry([[bank, 120], [sales, -100], [vat, -20]], '2029-02-01');
+      await postedEntry([[vat, 5], [bank, -5]], '2029-03-01');
+      await postedEntry([[vat, 7], [bank, -7]], '2030-01-01');
+      await inTx(async (client) => {
+        const entry = await client.query<{ id: string }>(
+          `INSERT INTO journal_entry (organization_id, entry_date, description, source_type) VALUES ($1, '2029-01-01', 'carry-over', 'opening') RETURNING id`,
+          [org],
+        );
+        const id = entry.rows[0]?.id as string;
+        await client.query(`INSERT INTO journal_line (organization_id, entry_id, position, account_id, amount, currency) VALUES ($1, $2, 1, $3, -700, 'EUR'), ($1, $2, 2, $4, 700, 'EUR')`, [org, id, vat, bank]);
+        await client.query(`UPDATE journal_entry SET status = 'posted' WHERE id = $1`, [id]);
+      });
+      await inTx((client) => writeEntry(client, [[vat, 1000], [bank, -1000]], { date: '2029-04-01' })); // a draft
+      const movements = await run((repo) => repo.vatMovements({ from: '2029-01-01', to: '2029-12-31' }));
+      expect(movements).toEqual([{ accountId: vat, currency: 'EUR', balance: -15 }]);
+    });
+
     it('posts, then reverses exactly once even when two reversals race', async () => {
       const posted = await run(async (repo) => repo.postEntry((await repo.createDraft({ entryDate: '2027-02-01', description: 'sale', sourceType: 'manual', lines: lines(1200) })).id));
       expect(posted.status).toBe('posted');

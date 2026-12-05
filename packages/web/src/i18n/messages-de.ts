@@ -361,6 +361,8 @@ export const de = {
   'error.domain.unbalanced': 'Soll und Haben sind nicht gleich.',
   'error.domain.tax_profile_overlap': 'Die neue Periode muss nach dem Beginn der letzten Periode starten.',
   'error.domain.tax_profile_invalid': 'Diese Steuerangaben sind nicht zulässig. Prüfen Sie Regelung und Datum.',
+  'error.domain.profit_vat_treatment_change_unsupported': 'Der Wechsel zwischen Brutto- und Nettoverrechnung der Umsatzsteuer in der Gewinnermittlung braucht eine Übergangskorrektur, die MARIE noch nicht berechnet; er ist daher nicht möglich, sobald Buchungen vorliegen. Frühere Jahre behalten ihre Methode.',
+  'error.domain.profit_vat_treatment_change_mid_year': 'Die Verrechnung der Umsatzsteuer in der Gewinnermittlung kann nur zwischen Jahren wechseln: Die neue Periode muss am 1. Jänner beginnen.',
   'error.domain.organization_missing': 'Die Organisation gibt es nicht.',
   'error.domain.duplicate_account_key': 'Ein Konto mit diesem Schlüssel gibt es schon.',
   'error.domain.duplicate_template_key': 'Der Kontenplan enthält einen Schlüssel doppelt.',

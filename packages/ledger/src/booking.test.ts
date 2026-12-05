@@ -132,17 +132,17 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
   it('sets a first period, closes it when the next one starts, and answers by date with an exclusive end', async () => {
     const first = await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt' });
     expect(first).toMatchObject({ validFrom: '2026-01-01', validTo: null, profitVatTreatment: 'gross', profitMethod: 'cash_basis' });
-    await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
 
     const list = (await run(env, 'tax_profile.list', {}))['periods'] as Array<Record<string, unknown>>;
     expect(list.map((p) => [p['validFrom'], p['validTo'], p['vatScheme']])).toEqual([
-      ['2026-01-01', '2026-07-01', 'XX:exempt'],
-      ['2026-07-01', null, 'XX:standard'],
+      ['2026-01-01', '2027-01-01', 'XX:exempt'],
+      ['2027-01-01', null, 'XX:standard'],
     ]);
     const at = async (date: string) => ((await run(env, 'tax_profile.get', { date }))['period'] as { vatScheme: string } | null)?.vatScheme ?? null;
     expect(await at('2025-12-31')).toBeNull();
-    expect(await at('2026-06-30')).toBe('XX:exempt');
-    expect(await at('2026-07-01')).toBe('XX:standard');
+    expect(await at('2026-12-31')).toBe('XX:exempt');
+    expect(await at('2027-01-01')).toBe('XX:standard');
   });
 
   it('rejects a period that does not start after the latest one, or inside a closed one', async () => {
@@ -156,6 +156,44 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
     expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
     expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
     expect(await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:exempt', profitVatTreatment: 'gross' })).toMatchObject({ profitVatTreatment: 'gross' });
+  });
+
+  it('refuses a change of the profit VAT treatment inside a year, also without postings, but not the first period', async () => {
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' })).toMatchObject({
+      reason: 'domain_error',
+      code: 'profit_vat_treatment_change_mid_year',
+    });
+    // The same method may start on any date.
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
+    // A change on 1 January is allowed while nothing is posted.
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
+  });
+
+  it('refuses a change of the profit VAT treatment once an entry is posted, but keeps the method of old years', async () => {
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
+    const bank = await env.ledger.createAccount({ key: 'bank', name: 'Bank', kind: 'asset' });
+    const sales = await env.ledger.createAccount({ key: 'sales', name: 'Sales', kind: 'income' });
+    const draft = await env.ledger.createDraft({
+      entryDate: '2026-03-01',
+      description: 'sale',
+      sourceType: 'manual',
+      lines: [{ accountId: bank.id, amount: 100, currency: 'EUR' }, { accountId: sales.id, amount: -100, currency: 'EUR' }],
+    });
+    await env.ledger.postEntry(draft.id);
+    expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2028-01-01', vatScheme: 'XX:standard', profitVatTreatment: 'net' })).toMatchObject({
+      reason: 'domain_error',
+      code: 'profit_vat_treatment_change_unsupported',
+    });
+    // The same method may continue (also a forced gross after gross), and the old periods are untouched.
+    await run(env, 'tax_profile.set', { ...profile, validFrom: '2028-01-01', vatScheme: 'XX:exempt' });
+    const list = (await run(env, 'tax_profile.list', {}))['periods'] as Array<Record<string, unknown>>;
+    expect(list.map((p) => [p['validFrom'], p['profitVatTreatment']])).toEqual([
+      ['2026-01-01', 'net'],
+      ['2027-01-01', 'gross'],
+      ['2028-01-01', 'gross'],
+    ]);
   });
 
   it('an agent needs a confirmation to set a profile', async () => {
@@ -283,8 +321,8 @@ describe('tax profile and booking commands (in memory, toy country)', () => {
       const out = await run(env, 'booking.record_expense', { paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x', lines: [{ accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] });
       await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-10', vatScheme: 'XX:exempt' }); // the entry is still a draft: allowed
       await run(env, 'journal.post', { id: out['entry'].id });
-      expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'XX:standard', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
-      await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-16', vatScheme: 'XX:standard', profitVatTreatment: 'net' });
+      expect(await refused(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-15', vatScheme: 'XX:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      await run(env, 'tax_profile.set', { ...profile, validFrom: '2026-03-16', vatScheme: 'XX:standard', profitVatTreatment: 'gross' });
     });
   });
 });
