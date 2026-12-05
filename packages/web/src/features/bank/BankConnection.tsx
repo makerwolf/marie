@@ -377,6 +377,7 @@ function LastFetch({ connection }: { connection: BankConnectionInfo }) {
 export function BankConnectionPanel({ account, statements }: { account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
   const { t, date } = useI18n();
   const canWrite = useCan('bank:write');
+  const canReadKey = useCan('bank_fetch_key:read');
   const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
   const [connecting, setConnecting] = useState<BankAccount | undefined>(undefined);
   const [ending, setEnding] = useState<BankAccount | undefined>(undefined);
@@ -385,18 +386,25 @@ export function BankConnectionPanel({ account, statements }: { account: BankAcco
   if (list.data === undefined) return null;
   const connection = list.data.accounts.find((entry) => entry.bankAccountId === account.id)?.connection ?? null;
   const available = list.data.available;
-  if (!available && connection === null) return null;
 
   const open = connection !== null && connection.status !== 'ended';
   const consent = connection !== null && connection.status === 'active' ? consentState(connection, todayIso()) : ({ kind: 'ok' } as const);
   const canConnect = available && canWrite && !open;
+  // Without the key of the YAXI account the fetch is paused (ADR-0032, section 1): fetching and renewing would be refused.
+  const paused = !available && open;
+  const canAct = canWrite && available;
 
   return (
     <section className="card stack" aria-labelledby={headingId} data-testid="bank-connection">
       <h2 id={headingId} className="h3">
         {t('bankConn.title')}
       </h2>
-      {connection === null && <p>{t('bankConn.none')}</p>}
+      {connection === null && available && <p>{t('bankConn.none')}</p>}
+      {!available && !open && (
+        <p data-testid="connection-unavailable">
+          {t('bankConn.unavailable')} {canReadKey && <Link to="/settings/bank-fetch">{t('bankConn.keyLink')}</Link>}
+        </p>
+      )}
       {connection !== null && connection.status === 'ended' && <p className="muted" data-testid="connection-ended">{t('bankConn.ended', { date: connection.lastDay === null ? '' : date(connection.lastDay) })}</p>}
       {open && (
         <dl className={styles['facts']} data-testid="connection-facts">
@@ -408,24 +416,31 @@ export function BankConnectionPanel({ account, statements }: { account: BankAcco
           <dd>{date(connection.consentUntil)}</dd>
         </dl>
       )}
+      {paused && (
+        <Alert kind="warn" live={false}>
+          <span data-testid="connection-paused">
+            {t('bankConn.paused')} {canReadKey && <Link to="/settings/bank-fetch">{t('bankConn.keyLink')}</Link>}
+          </span>
+        </Alert>
+      )}
       {connection !== null && connection.status === 'needs_person' && (
         <Alert kind="warn" title={t('bankConn.needsPerson.title')}>
           <span>{t('bankConn.needsPerson.body')}</span>
-          {canWrite && <RenewAction account={account} />}
+          {canAct && <RenewAction account={account} />}
         </Alert>
       )}
       {open && connection !== null && <LastFetch connection={connection} />}
-      {open && canWrite && <FetchAction account={account} active={connection.status === 'active'} />}
+      {open && canAct && <FetchAction account={account} active={connection.status === 'active'} />}
       {consent.kind === 'soon' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-soon">{t('bankConn.consent.soon', { days: consent.days })}</span>
-          {canWrite && <RenewAction account={account} />}
+          {canAct && <RenewAction account={account} />}
         </Alert>
       )}
       {consent.kind === 'over' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-over">{t('bankConn.consent.over')}</span>
-          {canWrite && <RenewAction account={account} />}
+          {canAct && <RenewAction account={account} />}
         </Alert>
       )}
       {!open && available && account.iban === null && (

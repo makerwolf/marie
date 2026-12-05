@@ -59,18 +59,26 @@ describe('connection model', () => {
     for (const locale of ['de-AT', 'en'] as const) {
       const translator = createTranslator(locale);
       for (const reason of reasons) expect(translator.has(failureKey(reason)), `${locale} ${reason}`).toBe(true);
-      for (const code of ['bank_fetch_off', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_fetch_running', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
+      for (const code of ['bank_fetch_off', 'bank_fetch_key_refused', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_fetch_running', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
     }
   });
 });
 
 describe('the connection on the bank page', () => {
-  it('looks as before where the fetch is not set up and there is no connection', async () => {
+  it('says where the fetch is not set up that it needs the key, with a link to the settings', async () => {
+    mockApi(routes({ available: false }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: [...BANK_SCOPES, 'bank_fetch_key:read'] })) }));
+    renderApp('/bank');
+    const note = await screen.findByTestId('connection-unavailable');
+    expect(note).toHaveTextContent('nicht eingerichtet');
+    expect(within(note).getByRole('link', { name: 'Bankabruf einrichten' })).toHaveAttribute('href', '/settings/bank-fetch');
+    expect(screen.queryByText('Bank verbinden')).not.toBeInTheDocument();
+  });
+
+  it('shows that line without a link to a person who may not read the key', async () => {
     mockApi(routes({ available: false }));
     renderApp('/bank');
-    await screen.findByTestId('bank-strip');
-    await waitFor(() => expect(screen.queryByTestId('bank-connection')).not.toBeInTheDocument());
-    expect(screen.queryByText('Bank verbinden')).not.toBeInTheDocument();
+    const note = await screen.findByTestId('connection-unavailable');
+    expect(within(note).queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('offers to connect a bank where the fetch is set up', async () => {
@@ -168,6 +176,8 @@ describe('the connection on the bank page', () => {
     mockApi(routes({ available: false, connection: connection({ consentUntil: '2099-01-01' }) }));
     renderApp('/bank');
     expect(await screen.findByTestId('connection-facts')).toBeInTheDocument();
+    expect(screen.getByTestId('connection-paused')).toHaveTextContent('Der Abruf ist pausiert');
+    expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Verbindung beenden: Muster Bank/u })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });

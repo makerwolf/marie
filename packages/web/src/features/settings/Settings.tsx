@@ -331,6 +331,26 @@ function MailLink() {
   );
 }
 
+/** "Bankabruf": the key of the organization's own YAXI account, for the people who may read it. */
+function BankFetchKeyLink() {
+  const { t } = useI18n();
+  const canRead = useCan('bank_fetch_key:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-bank-fetch">
+      <h2 id="settings-bank-fetch" className="h3">
+        {t('bankKey.title')}
+      </h2>
+      <p className="muted">{t('bankKey.settingsLead')}</p>
+      <p>
+        <Link to="/settings/bank-fetch" className="btn" data-testid="bank-fetch-link">
+          {t('bankKey.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Bankkonten": the accounts statements are imported for, for the people who may read them. */
 function BankAccountsLink() {
   const { t } = useI18n();
@@ -416,6 +436,7 @@ export function SettingsPage() {
       <div className="stack-lg">
         <CompanyLink />
         <MailLink />
+        <BankFetchKeyLink />
         <BankAccountsLink />
         <OpeningBalancesLink />
         <ImportLink />
