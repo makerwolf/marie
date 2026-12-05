@@ -366,6 +366,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   container on every start); a failing `reseal` that keeps `marie` from
   starting was not tried in a real stack, only the passing case.
 
+- Guided start (ADR-0033, built 2026-12-05, limits in its "As built"):
+  no e2e test of the path without a tax profile (move from sevdesk, the
+  import step "start"); after the bank's confirmation the person lands on
+  the bank page, not where they started; the start step shows its latest
+  date only when the form is sent; the 90 days of the connect dialog are
+  a constant of the web app; pages other than the import were not looked
+  at without a tax profile and a chart of accounts.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
@@ -385,3 +393,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   bookkeeping on the free tier is welcome (and about the bank data and a
   data processing agreement); try connecting and fetching with the real
   account; compare a fetch with a camt.053 file of several entries.
+- Guided start (ADR-0033): go through the first question and the import
+  with the real export on the local server (`pnpm db:migrate` first,
+  migration 0052).
