@@ -488,6 +488,51 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
     });
 
+    describe('suggest: a movement with the tax office', () => {
+      const proposalOf = async (id: string) => (await run(env, 'bank_transaction.suggest', { id }))['taxOffice'];
+
+      it('is null for any other counterparty, and nothing is booked', async () => {
+        const t = await one({ amount: -77_00, bookingDate: '2026-05-10', counterpartyName: 'Muster GmbH', remittance: '1234/567+89U' });
+        expect(await proposalOf(t.id)).toBeNull();
+        expect(await view(t.id)).toMatchObject({ state: 'open', links: [] });
+      });
+
+      it('proposes the part from the code, by name or by the account of the list', async () => {
+        const byName = await one({ amount: -88_00, bookingDate: '2026-05-10', counterpartyName: 'Finanzamt Österreich', remittance: '123456789/0123+0456U' });
+        expect(await proposalOf(byName.id)).toMatchObject({ basis: 'name', parts: [{ part: 'vat', amount: 88_00, code: 'U' }] });
+        const byIban = await one({ amount: -89_00, bookingDate: '2026-05-10', counterpartyIban: 'AT88 0100 0000 0550 4116', remittance: '0123+0456E' });
+        expect(await proposalOf(byIban.id)).toMatchObject({ basis: 'iban', parts: [{ part: 'income_tax', amount: 89_00, code: 'E' }] });
+        const charges = await one({ amount: -90_00, bookingDate: '2026-05-10', counterpartyName: 'Finanzamt', remittance: '0123+0456SZA' });
+        expect(await proposalOf(charges.id)).toMatchObject({ parts: [{ part: null, amount: 90_00, code: 'SZA' }] });
+        const two = await one({ amount: -91_00, bookingDate: '2026-05-10', counterpartyName: 'Finanzamt', remittance: '1/2+3U 1/2+4E' });
+        expect(await proposalOf(two.id)).toMatchObject({ parts: [{ part: 'vat', amount: null }, { part: 'income_tax', amount: null }] });
+        const empty = await one({ amount: -92_00, bookingDate: '2026-05-10', counterpartyName: 'Finanzamt' });
+        expect(await proposalOf(empty.id)).toMatchObject({ parts: [] });
+        expect(await view(empty.id)).toMatchObject({ state: 'open', links: [] });
+      });
+
+      it('proposes vat with the amount when a submitted return shows it as payable', async () => {
+        const form = austria.forms.versions('2026-06-10').find((version) => version.purpose === 'periodic_vat_return');
+        const filing = await env.filings.create({
+          formKey: (form as { formKey: string }).formKey,
+          formVersion: (form as { version: string }).version,
+          periodKind: 'month',
+          periodStart: '2026-04-01',
+          periodEnd: '2026-04-30',
+          lines: [],
+          summary: [{ key: 'payable', label: 'Payable', amount: 321_45, estimate: false }],
+          diagnostics: { problems: [], warnings: [] },
+          correctsFilingId: null,
+          actor: { type: 'user', id: 'u1' },
+        });
+        await env.filings.markSubmitted(filing.id, { submittedOn: '2026-05-12', actor: { type: 'user', id: 'u1' } });
+        const t = await one({ amount: -321_45, bookingDate: '2026-05-15', counterpartyName: 'Finanzamt Österreich' });
+        const proposal = await proposalOf(t.id);
+        expect(proposal).toMatchObject({ parts: [{ part: 'vat', amount: 321_45 }] });
+        expect(proposal.reasons).toContainEqual(expect.objectContaining({ code: 'vat_filing_payable_equal', filingId: filing.id }));
+      });
+    });
+
     describe('a payment to the tax office in parts', () => {
       const role = async (name: string) => (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.systemRole === name) as Account;
       const charges = async () => (await env.ledger.listAccounts({ activeOnly: false })).find((a) => a.templateKey === 'AT:ea.tax_office_charges') as Account;
@@ -790,7 +835,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(((await run(env, 'bank_transaction.suggest', { id: debit.id }))['suggestions'] as Array<{ id: string; step: number }>).map((s) => [s.id, s.step])).toEqual([[expense, 3]]);
       expect(((await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'] as Array<{ id: string }>).map((s) => s.id)).toEqual([note]);
       await match(debit.id, { receiptId: expense });
-      expect(await run(env, 'bank_transaction.suggest', { id: debit.id })).toEqual({ remaining: 0, suggestions: [] });
+      expect(await run(env, 'bank_transaction.suggest', { id: debit.id })).toEqual({ remaining: 0, suggestions: [], taxOffice: null });
       const other = await one({ amount: -120_00, bookingDate: '2026-05-13' });
       expect((await run(env, 'bank_transaction.suggest', { id: other.id }))['suggestions']).toEqual([]);
     });
