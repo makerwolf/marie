@@ -257,30 +257,38 @@ own `oom_score_adj` to 1000, so that the kernel's out-of-memory killer picks the
 ### Bank fetch through YAXI (optional)
 
 By default a bank statement reaches MARIE as a file you upload. An installation can instead fetch booked transactions
-from the bank through the provider YAXI (ADR-0032). It is off unless you set it up, and the file import stays as it is.
+from the bank through the provider YAXI (ADR-0032). It is off for an organization until a person enters the key of the
+organization's own YAXI account under settings, and the file import stays as it is.
 
-**This is your contract, not MARIE's.** You register your own account at <https://yaxi.tech>, create a key and put it
-into the configuration file. MARIE ships no key and is no party to your contract with YAXI. Up to 1 000 service calls a
+**This is your contract, not MARIE's.** You register your own account at <https://yaxi.tech>, create a key and a person
+enters its id and secret in the web app under settings (bank fetch; the secret is base64 text as the portal shows it).
+The key belongs to the organization, not to the installation: nothing about it is in the configuration file. MARIE ships
+no key and is no party to your contract with YAXI. Up to 1 000 service calls a
 month are free; the terms do not exclude business use and do not name it either. Limit the key to the services
 Accounts, Balances and Transactions where YAXI's portal allows it: MARIE asks for no other service and its code cannot
 issue a ticket for a payment.
 
-The four variables (`.env.example`; `deploy/compose.yaml` passes them to the `marie` container):
+**The key.** Saving it makes one call to YAXI to check it and stores nothing if YAXI refuses it. The secret is stored
+sealed with `MARIE_SECRET_KEY`, like the mail password; it is never shown again, never written to the audit log, part of
+the backups and of `pnpm secrets:reseal`. Only a signed-in person (an owner) enters, replaces or removes it; an agent
+cannot. Without a key every command of the fetch is refused with `bank_fetch_off` and the schedule skips the
+organization.
+
+The only setting of the installation (`.env.example`; `deploy/compose.yaml` passes it to the `marie` container):
 
 | Variable | Meaning |
 |---|---|
-| `MARIE_BANK_FETCH` | `yaxi` switches the fetch on; unset or `off` leaves it off |
-| `MARIE_YAXI_KEY_ID` | id of your key |
-| `MARIE_YAXI_SECRET` | secret of your key, base64 as the portal shows it |
 | `MARIE_YAXI_ENVIRONMENT` | `production` (default). `integration` is for development with demo banks and a key of YAXI's integration environment |
 
-A wrong setting is reported at start and leaves the fetch off (the log names the variable, never its value).
+`MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID` and `MARIE_YAXI_SECRET` of the first version are ignored; if one of them is still
+set the start prints one warning naming it (never its value). An unknown `MARIE_YAXI_ENVIRONMENT` is reported at start and
+leaves the fetch off.
 
 **What you agree to.**
 
 - Bank data (account names, IBANs, transactions, balances) passes through YAXI's servers on its way from your bank.
   YAXI says it can neither read nor store it; that statement is on its home page only.
-- YAXI records every call; the setting's note in `.env.example` says for up to seven years, by YAXI's own pages.
+- YAXI records every call; for up to seven years, by YAXI's own pages.
 - YAXI's terms are "as is" and may change.
 - YAXI's privacy policy (read on 2026-12-04, effective 2026-11-14) covers its website, its account portal and contact
   requests. It says nothing about bank data passing through the service, names no role as processor and offers no data
@@ -293,7 +301,7 @@ sign-in details never pass through MARIE. Only banks that use such a redirect ca
 person's browser back to `MARIE_PUBLIC_ORIGIN/bank/connection/return`, so that origin must be reachable by the browser
 of the person who connects. The connection asks for a
 recurring consent of up to 180 days. The connection data YAXI returns is stored sealed with `MARIE_SECRET_KEY`, like the
-mail password; it is part of the backups and of `pnpm secrets:reseal`.
+mail password and the key; it is part of the backups and of `pnpm secrets:reseal`.
 
 **The schedule.** The server looks about every 15 minutes for connections that are due and fetches each one in turn, as
 the system actor `bank-fetch-schedule` (the audit log shows it so). A connection is due when its first day has come and
@@ -309,11 +317,11 @@ again (the consent has ended or it wants a new confirmation) the connection paus
 the schedule then starts at once. For a gap longer than 90 days, end the connection, import statement files up to a day
 and connect again from the day after.
 
-**Switching it off.** Unset `MARIE_BANK_FETCH` (or set `off`) in the configuration file and run `deploy/marie up`. The
-screens for connecting and fetching, their commands and the schedule are then not active. Connections that exist stay
-in the database, and ending one still works (it only clears the sealed connection data and sets the last day, after which
-statement files take over). To remove the stored connection data as well, end every connection before you switch the fetch
-off or while it is off.
+**Switching it off.** A person removes the key of the organization under settings. The screens for connecting and fetching
+and their commands are then refused (`bank_fetch_off`) and the schedule skips the organization; entering a key again
+resumes the fetch. Connections that exist stay in the database, and ending one still works (it only clears the sealed
+connection data and sets the last day, after which statement files take over). To remove the stored connection data as
+well, end every connection before you remove the key or while it is gone.
 
 ### The import folder
 

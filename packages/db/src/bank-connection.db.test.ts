@@ -3,7 +3,7 @@
  * security, the end that clears the data, and the owner-only functions of the key rotation.
  */
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { registerBankConnectionCommands, type BankConnection, type ConnectStep } from '@marie/bank';
+import { registerBankConnectionCommands, registerBankFetchKeyCommands, type BankConnection, type BankConnectionCommandOptions, type ConnectStep } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, type Actor, type CommandContext } from '@marie/core';
 import { registerBankAccountCommands, registerLedgerCommands } from '@marie/ledger';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { listBankConnectionSecrets, resealBankConnection } from './bank-connecti
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const IBAN = 'AT611904300234573201';
 const SECRET_DATA = 'connection-data-that-must-stay-secret';
 const KEY = randomBytes(32);
@@ -65,18 +65,23 @@ describe.skipIf(!databaseTestsEnabled)('bank connections on PostgreSQL', () => {
     const registry = new CommandRegistry();
     registerLedgerCommands(registry);
     registerBankAccountCommands(registry);
-    registerBankConnectionCommands(registry, {
+    const options: BankConnectionCommandOptions = {
       provider: 'yaxi',
-      connection,
+      connectionFor: () => connection,
+      keySealer: { seal: (secret) => seal(secret), open: () => 'c2VjcmV0LWtleQ==' },
+      environment: 'integration',
       sealer: { seal: (data) => seal(data), open: () => SECRET_DATA },
       external: { run: (call) => call() },
       origin: () => 'https://marie.example',
-    });
+    };
+    registerBankConnectionCommands(registry, options);
+    registerBankFetchKeyCommands(registry, options);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db) });
     for (const key of ['main', 'other'] as const) {
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
       await t.admin.query(`INSERT INTO account (organization_id, key, name, kind, system_role) VALUES ($1, 'bank', 'Bank', 'asset', 'bank')`, [created.organizationId]);
+      await run(orgs[key], 'bank_fetch_key.set', { keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==' });
       accounts[key] = (await run(orgs[key], 'bank_account.create', { name: 'Girokonto', iban: key === 'main' ? IBAN : 'DE89370400440532013000', startDate: '2026-01-01' }))['bankAccount'].id as string;
     }
   });

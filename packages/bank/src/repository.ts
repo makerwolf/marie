@@ -43,6 +43,7 @@ export type BankErrorCode =
   | 'statement_option_mismatch'
   | 'not_supported_yet'
   | 'bank_fetch_off'
+  | 'bank_fetch_key_refused'
   | 'bank_connection_exists'
   | 'unknown_bank_connection'
   | 'bank_account_iban_missing'

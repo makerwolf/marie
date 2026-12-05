@@ -6,7 +6,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { PgAuthStore, createDatabase, type createPool } from '@marie/db';
-import { resealBankConnections, resealMailSettings, sealTotpSecrets } from './keys.js';
+import { resealBankConnections, resealBankFetchKeys, resealMailSettings, sealTotpSecrets } from './keys.js';
 import { DEFAULT_PASSWORD_PARAMETERS, hashPassword } from './password.js';
 import type { SecretBox } from './secret-box.js';
 import { base32Encode, generateTotpSecret, otpauthUri, timeStep } from './totp.js';
@@ -83,6 +83,8 @@ export interface ResealReport {
   readonly mailResealed: number;
   /** Bank connection data sealed with another configured key and sealed with the current one now. */
   readonly bankConnectionsResealed: number;
+  /** Secrets of the YAXI keys sealed with another configured key and sealed with the current one now. */
+  readonly bankFetchKeysResealed: number;
 }
 
 /**
@@ -96,5 +98,6 @@ export async function resealSecrets(pool: ReturnType<typeof createPool>, box: Se
   const totp = await sealTotpSecrets(new PgAuthStore(db), box);
   const mail = await resealMailSettings(db, box);
   const bank = await resealBankConnections(db, box);
-  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed };
+  const fetchKeys = await resealBankFetchKeys(db, box);
+  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed, bankFetchKeysResealed: fetchKeys.resealed };
 }

@@ -125,7 +125,8 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankImport.done.allCovered.body': 'Every transaction of this file is dated on a day the fetch from the bank covers.',
 
   // --- command errors
-  'error.domain.bank_fetch_off': 'The automatic fetch from the bank is not set up in this installation. Import statements as files.',
+  'error.domain.bank_fetch_off': 'The automatic fetch from the bank is not set up for this organization. Enter the key of the YAXI account under settings, or import statements as files.',
+  'error.domain.bank_fetch_key_refused': 'YAXI did not accept the key. Check the key id and the secret in your YAXI account. Nothing was saved.',
   'error.domain.bank_connection_exists': 'This bank account has a connection already. End it before connecting again.',
   'error.domain.unknown_bank_connection': 'This bank account has no existing connection.',
   'error.domain.bank_account_iban_missing': 'This bank account has no IBAN. Enter it in the bank accounts before connecting the bank.',

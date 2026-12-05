@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { registerBankStatementCommands } from './commands.js';
 import { registerBankConnectionCommands, type BankConnectionCommandOptions } from './commands-connection.js';
 import { registerBankFetchCommands } from './commands-fetch.js';
+import { BANK_FETCH_KEY_STORE, InMemoryBankFetchKeyRepository, type BankFetchKeySealer } from './fetch-key.js';
 import { BANK_CONNECTION_STORE, InMemoryBankConnectionRepository, type BankConnectionRecord } from './connection-repository.js';
 import type { BalanceOutcome, BankConnection, FetchOutcome, FetchedEntry } from './connection.js';
 import { fetchedContentKey } from './helpers.js';
@@ -39,7 +40,7 @@ const fe = (reference: string | null, bookingDate: string, amount: number, remit
 type FetchAnswer = FetchOutcome | Error;
 type BalanceAnswer = BalanceOutcome | Error;
 
-function setup(options: { off?: boolean; external?: BankConnectionCommandOptions['external'] } = {}) {
+function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnectionCommandOptions['external'] } = {}) {
   const asked: Array<{ from: string; connectionData: string; account: { iban: string; currency: string }; bankId: string }> = [];
   const balanceAsked: string[] = [];
   /** Whether the person was said to be present, per call of the provider. */
@@ -69,11 +70,15 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
   const statements = new InMemoryBankStatementRepository();
   const banks = new InMemoryBankAccountRepository((bankAccountId, seam) => statements.seamConflicts(bankAccountId, seam));
   const connections = new InMemoryBankConnectionRepository();
+  const keySealer: BankFetchKeySealer = { seal: (secret) => enc(`key:${secret}`), open: (sealed) => new TextDecoder().decode(sealed).replace(/^key:/u, '') };
+  const keys = new InMemoryBankFetchKeyRepository();
+  if (options.noKey !== true) void keys.save('key-1', keySealer.seal('c2VjcmV0LWtleQ==', ORG));
   const files = new InMemoryFileStore();
   const tx = new StoreRegistryHandle([
     [BANK_ACCOUNT_STORE, banks],
     [BANK_STATEMENT_STORE, statements],
     [BANK_CONNECTION_STORE, connections],
+    [BANK_FETCH_KEY_STORE, keys],
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
     [FILE_STORE, files],
     [FILE_ACCESS_LOG, new InMemoryFileAccessLog(ORG)],
@@ -86,7 +91,9 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
   const sealedWith: string[] = [];
   const on: BankConnectionCommandOptions = {
     provider: 'yaxi',
-    connection: provider,
+    connectionFor: () => provider,
+    keySealer,
+    environment: 'integration',
     sealer: {
       seal: (data) => {
         sealedWith.push(data);
@@ -106,7 +113,7 @@ function setup(options: { off?: boolean; external?: BankConnectionCommandOptions
     banks.insert({ name: 'Girokonto', iban: extra.iban === undefined ? IBAN : extra.iban, currency: 'EUR', ledgerAccountId: crypto.randomUUID(), startDate: '2025-01-01', seamDate: extra.seamDate ?? null });
   const connect = (bankAccountId: string, extra: { fetchedFrom?: string; data?: string } = {}): Promise<BankConnectionRecord> =>
     connections.insert({ bankAccountId, provider: 'yaxi', providerBankId: 'bank-1', bankName: 'Banque Exemple', iban: IBAN, currency: 'EUR', connectionSealed: enc(`sealed:${extra.data ?? 'data-0'}`), fetchedFrom: extra.fetchedFrom ?? '2026-11-01', consentUntil: '2027-06-02' });
-  return { asked, balanceAsked, presence, fetches, balances, statements, banks, connections, files, audit, sealedWith, executor, addAccount, connect };
+  return { keys, asked, balanceAsked, presence, fetches, balances, statements, banks, connections, files, audit, sealedWith, executor, addAccount, connect };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -302,6 +309,13 @@ describe('bank_connection.fetch (in memory)', () => {
       const off = setup({ off: true });
       const offAccount = await off.addAccount();
       expect(await refusedWith(off, 'bank_connection.fetch', { bankAccountId: offAccount.id })).toBe('bank_fetch_off');
+      // an organization without a key is refused the same way, and its connection stays
+      const keyless = setup({ noKey: true });
+      const keylessAccount = await keyless.addAccount();
+      await keyless.connect(keylessAccount.id);
+      expect(await refusedWith(keyless, 'bank_connection.fetch', { bankAccountId: keylessAccount.id })).toBe('bank_fetch_off');
+      expect(keyless.asked).toEqual([]);
+      expect((await keyless.connections.findOpen(keylessAccount.id))?.status).toBe('active');
       const bare = await env.addAccount({ iban: null });
       expect(await refusedWith(env, 'bank_connection.fetch', { bankAccountId: bare.id })).toBe('unknown_bank_connection');
       await run(env, 'bank_connection.end', { bankAccountId: account.id, lastDay: '2026-12-01' });

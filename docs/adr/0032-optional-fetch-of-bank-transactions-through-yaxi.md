@@ -105,20 +105,33 @@ Three facts of MARIE's code shape the decision:
 If the second run shows data that does not carry the matching, this ADR
 is withdrawn and ADR-0031 stands unchanged.
 
-### 1. Optional, per installation, off by default
+### 1. Optional, per organization, off by default
 
-- The fetch exists only where the operator sets it up: `MARIE_BANK_FETCH=yaxi`
-  with `MARIE_YAXI_KEY_ID` and `MARIE_YAXI_SECRET` from the operator's own
-  YAXI account. Without them no screen, command or dependency call of the
-  fetch is active. MARIE ships no key.
+- The fetch exists only for an organization whose person entered the key
+  of the organization's own YAXI account (key id and secret) on a settings
+  page. Without it no command of the fetch calls YAXI, and the bank page
+  points to the settings. MARIE ships no key. (Amended 2026-12-05, the
+  owner's decision: a key in the server's environment, as first built, is
+  impractical for an installation; the environment variables are dropped.
+  The original rule was "per installation", set by the operator with
+  `MARIE_BANK_FETCH=yaxi`, `MARIE_YAXI_KEY_ID` and `MARIE_YAXI_SECRET`.)
+- The secret is sealed with `MARIE_SECRET_KEY` like the mail password,
+  is never returned by a command or written to the audit log, and is part
+  of `pnpm secrets:reseal`. Only a signed-in person sets, replaces or
+  removes the key; an agent cannot. Saving it makes one call to YAXI to
+  check the key. Removing it keeps the connections; their fetch pauses
+  until a key is entered again.
+- Which YAXI environment is used stays a setting of the installation
+  (`MARIE_YAXI_ENVIRONMENT`, `production` by default, `integration` for
+  development with demo banks).
 - The server issues tickets for the services Accounts, Balances and
   Transactions only. It never issues one for a payment service, and the
-  documentation tells the operator to limit the key to these three where
+  settings page tells the person to limit the key to these three where
   YAXI's portal allows it.
 - The server talks to YAXI's production host only; the integration host
   is a development setting. The calls run outside database transactions,
   share the capped slots of the other external calls and have a deadline.
-- The documentation of the setting says what the operator agrees to: bank
+- The settings page says what the organization agrees to: bank
   data passes through YAXI's enclaves, what YAXI records per call and for
   how long, that the terms are "as is" and may change, and that YAXI's
   privacy policy does not cover the bank data and no data processing
@@ -209,9 +222,9 @@ is withdrawn and ADR-0031 stands unchanged.
 
 ## Consequences
 
-- For an installation that turns this on, bank data no longer flows from
+- For an organization that turns this on, bank data no longer flows from
   the bank to the user's server only (a consequence ADR-0031 names), and
-  the operator has a contract with a small provider whose regulatory
+  the organization has a contract with a small provider whose regulatory
   construction nobody checked for MARIE. If YAXI ends or changes, the
   person ends the connection and uploads files again; nothing stored
   depends on YAXI.
@@ -221,13 +234,13 @@ is withdrawn and ADR-0031 stands unchanged.
   counterparty. Whether the file names one for the same entries is not
   known; where it does, suggestions for fetched transactions are weaker
   than for imported ones.
-- The operator, not MARIE, answers for passing bank data to a provider
+- The organization, not MARIE, answers for passing bank data to a provider
   whose privacy policy is silent on it.
 - Two new runtime dependencies with cryptography of their own enter the
   server image, also for installations that never use them.
-- Two more secrets exist: the API key in the environment and connection
-  data per bank account in the database; the second is part of backups
-  and of `pnpm secrets:reseal`.
+- Two more secrets exist, both sealed in the database: the API key per
+  organization and the connection data per bank account. Both are part of
+  backups and of `pnpm secrets:reseal`.
 - The balance check and the gap warning of ADR-0020 do not exist for
   fetched statements; section 6 is weaker.
 - The fetch cannot be tested end to end in the suites (the demo banks need

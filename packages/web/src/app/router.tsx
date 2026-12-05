@@ -214,7 +214,8 @@ const OpeningBalancesPage = lazyRouteComponent(() => import('../features/setting
 const MailSettingsPage = lazyRouteComponent(() => import('../features/mail/MailSettingsPage'), 'MailSettingsPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
 const BankPage = lazyRouteComponent(() => import('../features/bank/BankPage'), 'BankPage');
-const BankAccountsPage = lazyRouteComponent(() => import('../features/bank/BankAccountsPage'), 'BankAccountsPage');
+const BankFetchKeyPage = lazyRouteComponent(() => import('../features/bank/BankFetchKeyPage'), 'BankFetchKeyPage');
+const BankAccountsPage =lazyRouteComponent(() => import('../features/bank/BankAccountsPage'), 'BankAccountsPage');
 const BankConnectionReturn = lazyRouteComponent(() => import('../features/bank/BankConnectionReturn'), 'BankConnectionReturn');
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -291,7 +292,8 @@ const bankRoute = createRoute({
     return <BankPage search={search} />;
   },
 });
-const bankAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-accounts', component: BankAccountsPage });
+const bankFetchKeyRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-fetch', component: BankFetchKeyPage });
+const bankAccountsRoute =createRoute({ getParentRoute: () => appRoute, path: 'settings/bank-accounts', component: BankAccountsPage });
 /** Where the bank sends the person back to after confirming the access (ADR-0032). */
 const bankConnectionReturnRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -408,7 +410,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
