@@ -31,6 +31,7 @@ import {
 import { BMR_URL, E1A_2025_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
 import { dueDateOf } from './due-dates.js';
+import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
@@ -1082,7 +1083,7 @@ export const austria: CountryModule = {
     },
   },
 
-  taxOffice: { vatChargesCategoryKey: 'AT:ea.tax_office_charges' },
+  taxOffice: { vatChargesCategoryKey: 'AT:ea.tax_office_charges', recognition: { recognise: recogniseTaxOffice, parseRemittance: parseTaxOfficeRemittance } },
 
   invoiceRules,
 

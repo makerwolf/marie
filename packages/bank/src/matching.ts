@@ -12,13 +12,14 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { CONTACT_STORE, DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
-import { LEDGER_STORE, entryOutput, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
+import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { BankError } from './repository.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { rankCandidates, type SuggestCandidate } from './suggest.js';
+import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
 import type { BankTransactionRecord } from './repository.js';
 
@@ -54,6 +55,28 @@ const suggestionOutput = z.object({
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
 });
+
+const taxReasonOutput = z.discriminatedUnion('code', [
+  z.object({ code: z.literal('tax_office_name'), text: z.string() }),
+  z.object({ code: z.literal('tax_office_iban'), iban: z.string(), basis: z.enum(['iban', 'iban_other_period', 'iban_form']), text: z.string() }),
+  z.object({ code: z.literal('remittance_code'), settlementCode: z.string(), period: z.string().nullable(), text: z.string() }),
+  z.object({ code: z.literal('charges_choose_tax'), settlementCode: z.string(), text: z.string() }),
+  z.object({ code: z.literal('unknown_code'), settlementCode: z.string(), text: z.string() }),
+  z.object({ code: z.literal('no_code'), text: z.string() }),
+  z.object({ code: z.literal('several_parts'), text: z.string() }),
+  z.object({ code: z.literal('vat_filing_payable_equal'), filingId: id, from: isoDate, to: isoDate, amount: minor, text: z.string() }),
+  z.object({ code: z.literal('amount_to_choose'), text: z.string() }),
+]);
+
+/** The proposal of a booking of kind `tax_office` for a transaction recognised as a tax-office movement; null for any other. */
+const taxOfficeProposalOutput = z
+  .object({
+    basis: z.enum(['name', 'iban', 'iban_other_period', 'iban_form']),
+    /** Empty: a tax-office movement without a part. `part` null: the person chooses the tax (surcharges and interest). `amount` is filled only when there is one entry. */
+    parts: z.array(z.object({ part: z.enum(['vat', 'vat_charges', 'income_tax', 'income_tax_charges']).nullable(), amount: minor.nullable(), code: z.string().nullable() })),
+    reasons: z.array(taxReasonOutput),
+  })
+  .nullable();
 
 const SHORT_DESCRIPTION = 140;
 
@@ -306,6 +329,37 @@ const settlePart = z.union([
     })
     .strict(),
 ]);
+
+/** The VAT returns that could explain a tax-office payment: submitted, ended before the booking date, with what they say is payable. */
+async function submittedPayables(context: HandlerContext, bookingDate: string): Promise<FilingPayable[]> {
+  const repository = context.tx.get(FILING_STORE);
+  const from = `${Number(bookingDate.slice(0, 4)) - 2}-01-01`;
+  const listed = (await repository.list({ status: 'submitted', from, to: bookingDate, limit: 100 })).filter((filing) => filing.origin === 'marie' && filing.periodEnd < bookingDate);
+  const result: FilingPayable[] = [];
+  for (const filing of listed.slice(-24)) {
+    const payable = (await repository.get(filing.id))?.summary.find((item) => item.key === 'payable');
+    if (payable !== undefined) result.push({ id: filing.id, from: filing.periodStart, to: filing.periodEnd, payable: payable.amount });
+  }
+  return result;
+}
+
+async function proposeTaxOfficeBooking(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number) {
+  const recognition = countries.get((await organizationOf(context)).country).taxOffice?.recognition;
+  if (recognition === undefined) return null;
+  const found = recognition.recognise({ name: transaction.counterpartyName, iban: transaction.counterpartyIban }, transaction.bookingDate);
+  if (!found.recognised || found.basis === null) return null;
+  const segments = recognition.parseRemittance([transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null));
+  const proposal = proposeTaxOffice({
+    basis: found.basis,
+    iban: transaction.counterpartyIban,
+    remaining: Math.abs(openAmount),
+    credit: openAmount > 0,
+    bookingDate: transaction.bookingDate,
+    segments,
+    filings: await submittedPayables(context, transaction.bookingDate),
+  });
+  return { basis: proposal.basis, parts: proposal.parts.map((part) => ({ ...part })), reasons: proposal.reasons.map((reason) => ({ ...reason })) };
+}
 
 export function registerBankMatchingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
@@ -632,16 +686,19 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
         '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
-        'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' + THIRD_PARTY,
+        'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
+        '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
+        'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
+        'and the part vat with the amount when a submitted VAT return of the period shows exactly that amount payable. The proposal is never booked by itself: confirm it with bank_transaction.book (kind tax_office, parts). ' + THIRD_PARTY,
       input: z.object({ id, limit: z.int().min(1).max(50).default(10) }),
-      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput) }),
+      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput }),
       scope: 'bank:read',
       risk: 'read',
       handler: async (input, context) => {
         const transaction = await requireTransaction(context, input.id);
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [] };
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null };
         const credit = derived.openAmount > 0;
         const wanted = Math.abs(derived.openAmount);
         const candidates: SuggestCandidate[] = [];
@@ -705,6 +762,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         }
 
         const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
+        const taxOffice = await proposeTaxOfficeBooking(context, countries, transaction, derived.openAmount);
         const ranked = rankCandidates(
           {
             bookingDate: transaction.bookingDate,
@@ -718,6 +776,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         );
         return {
           remaining: derived.openAmount,
+          taxOffice,
           suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
             kind: candidate.kind,
             id: candidate.id,

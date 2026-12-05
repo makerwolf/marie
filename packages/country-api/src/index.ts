@@ -246,6 +246,30 @@ export type ReturnPeriod =
   | { readonly kind: 'month'; readonly year: number; readonly month: number }
   | { readonly kind: 'quarter'; readonly year: number; readonly quarter: number };
 
+/** How a counterparty was recognised as the tax office: `name`; `iban` (the published list); `iban_other_period` (a list for another date); `iban_form` (only the form of the number, not on the list). */
+export type TaxOfficeBasis = 'name' | 'iban' | 'iban_other_period' | 'iban_form';
+
+export interface TaxOfficeRecognition {
+  readonly recognised: boolean;
+  readonly basis: TaxOfficeBasis | null;
+}
+
+/** What a code of the remittance means for the tax account; `charges` is surcharge or interest whose tax is not named, `other` an unknown code. */
+export type TaxOfficeSegmentKind = 'vat' | 'income_tax' | 'income_tax_charges' | 'charges' | 'other';
+
+export type TaxOfficePeriod =
+  | { readonly kind: 'month'; readonly year: number; readonly month: number }
+  | { readonly kind: 'quarter'; readonly year: number; readonly quarter: number }
+  | { readonly kind: 'year'; readonly year: number };
+
+/** One settlement instruction of a remittance: the code of the kind of tax and, only when an unambiguous pattern was found, its period. */
+export interface TaxOfficeSegment {
+  /** Upper case, as written (for example "U", "E", "SZA"). */
+  readonly code: string;
+  readonly kind: TaxOfficeSegmentKind;
+  readonly period: TaxOfficePeriod | null;
+}
+
 /** First and last day (inclusive) of a return period. Throws `RangeError` for a month or quarter that does not exist. */
 export function returnPeriodDates(period: ReturnPeriod): { readonly from: IsoDate; readonly to: IsoDate } {
   if (!Number.isInteger(period.year) || period.year < 1000 || period.year > 9999) throw new RangeError(`Invalid year: ${period.year}`);
@@ -705,6 +729,16 @@ export interface CountryModule {
   readonly taxOffice?: {
     /** Template key of the expense category for late-payment surcharges and deferral interest on the VAT (Austria: E 1a line 9230). */
     readonly vatChargesCategoryKey: string;
+    /**
+     * Recognising a payment to or from the tax office and reading its remittance. Pure, no storage. Absent where the module does not know
+     * the forms of the remittance; then no tax-office booking is proposed.
+     */
+    readonly recognition?: {
+      /** Whether the counterparty is the tax office: by its name, or by an account number of the authority's published list valid on `on`. */
+      recognise(counterparty: { readonly name: string | null; readonly iban: string | null }, on: IsoDate): TaxOfficeRecognition;
+      /** The settlement instructions (Verrechnungsweisung) found in the remittance texts; third-party text, read tolerantly, never trusted. */
+      parseRemittance(texts: readonly string[]): readonly TaxOfficeSegment[];
+    };
   };
 
   readonly retention: {

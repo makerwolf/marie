@@ -13,6 +13,7 @@ import { BankConnectionPanel } from './BankConnection';
 import { StatementBatchImport } from './StatementBatchImport';
 import { StatementImport, WarningList, type ImportSource } from './StatementImport';
 import { StatementList } from './StatementList';
+import { TaxAccountTransferButton } from './TaxAccountTransfer';
 import { TransactionDetail } from './TransactionDetail';
 import { TransactionList } from './TransactionList';
 import styles from './Bank.module.css';
@@ -111,6 +112,7 @@ export function BankPage({ search }: { search: BankSearch }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const canWrite = useCan('bank:write');
+  const canTransfer = useCan('ledger:write');
   const wide = useWide();
   const { accounts, isPending, isError, error } = useBankAccounts();
   const picker = useRef<HTMLInputElement>(null);
@@ -309,6 +311,7 @@ export function BankPage({ search }: { search: BankSearch }) {
                 <Icon name="download" />
                 <span>{t('bank.upload')}</span>
               </button>
+              {canTransfer && <TaxAccountTransferButton />}
             </>
           ) : undefined
         }

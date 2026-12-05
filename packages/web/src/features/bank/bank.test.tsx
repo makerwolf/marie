@@ -532,37 +532,128 @@ describe('matching', () => {
 });
 
 describe('booking a payment to the tax office', () => {
-  it('prefills the VAT part with the whole amount, shows the rest as private and books the chosen split', async () => {
-    const entry = { id: 'e-tax', entryDate: '2026-03-05', description: 'Muster Bank', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [{ accountId: 'a-bank', amount: -450, currency: 'EUR' }, { accountId: 'a-vat', amount: 450, currency: 'EUR' }] };
-    const api = mockApi(
+  const entry = { id: 'e-tax', entryDate: '2026-03-05', description: 'Muster Bank', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [{ accountId: 'a-bank', amount: -450, currency: 'EUR' }, { accountId: 'a-vat', amount: 450, currency: 'EUR' }] };
+  const OPTIONS = (chargesVat: boolean) => ({ country: 'AT', knowledgeFrom: '2024-01-01', knowledgeUntil: '2027-12-31', schemes: [{ key: 'AT:standard', chargesVat, mayDeductInputVat: chargesVat, forcedProfitVatTreatment: null, defaults: { vatBasis: 'cash', vatFilingFrequency: 'monthly', profitMethod: 'cash_basis', profitVatTreatment: 'net' } }] });
+  const proposal = (parts: Array<{ part: string | null; amount: number | null; code: string | null }>, reasons: unknown[] = [{ code: 'tax_office_name', text: 'name' }]) => ({ basis: 'name', parts, reasons });
+  const setup = (tx: Record<string, unknown>, taxOffice: unknown, extra: Record<string, Handler> = {}) =>
+    mockApi(
       bankRoutes({
-        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ id: 'tx-2', amount: -45_000, openAmount: -45_000, counterpartyName: 'Finanzamt', remittance: 'Zahlung' }) }),
-        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -45_000, suggestions: [] }),
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ id: 'tx-2', counterpartyName: 'Finanzamt', remittance: 'Zahlung', ...tx }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: tx['openAmount'], suggestions: [], taxOffice }),
+        'POST /api/commands/tax_profile.options': () => ok(OPTIONS(true)),
         'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
         'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
         'POST /api/commands/bank_transaction.book': () => ok({ transaction: transaction({ id: 'tx-2', state: 'drafted', amount: -45_000, matchedAmount: -45_000, openAmount: 0 }), entry, otherTransaction: null, warnings: [] }),
         'POST /api/commands/journal.get': () => ok(entry),
+        ...extra,
       }),
     );
-    const user = userEvent.setup();
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
     renderApp('/bank?tx=tx-2');
     await user.click(await screen.findByTestId('book-without-toggle'));
     await user.click(screen.getByRole('radio', { name: /Finanzamt/u }));
-    const field = screen.getByLabelText('davon Umsatzsteuer');
-    expect(field).toHaveValue('450,00');
-    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Rest (Einkommensteuer und andere private Abgaben): 0,00 € → Privat');
+  };
 
-    await user.clear(field);
-    await user.type(field, '600,00');
-    expect(screen.getByText(/mehr als der offene Betrag/u)).toBeInTheDocument();
+  it('without a proposal: the whole amount as VAT, the other parts empty, and books exactly the parts shown', async () => {
+    const api = setup({ amount: -45_000, openAmount: -45_000 }, null);
+    const user = userEvent.setup();
+    await open(user);
+    const vat = screen.getByLabelText('Umsatzsteuer');
+    expect(vat).toHaveValue('450,00');
+    expect(screen.getByLabelText('Einkommensteuer (auch Vorauszahlung)')).toHaveValue('');
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Alles ist verteilt.');
+
+    await user.clear(vat);
+    await user.type(vat, '600,00');
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('mehr als der offene Betrag');
     expect(screen.getByTestId('book-submit')).toBeDisabled();
 
-    await user.clear(field);
-    await user.type(field, '120,50');
-    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('329,50 €');
+    await user.clear(vat);
+    await user.type(vat, '120,50');
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Noch nicht verteilt: 329,50 € von 450,00 €');
+    expect(screen.getByTestId('book-submit')).toBeDisabled();
+    await user.type(screen.getByLabelText('Einkommensteuer (auch Vorauszahlung)'), '329,50');
+    expect(screen.getByTestId('book-submit')).toBeEnabled();
     await user.click(screen.getByTestId('book-submit'));
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book')).toHaveLength(1));
-    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({ id: 'tx-2', booking: { kind: 'tax_office', vatAmount: 120_50 } });
+    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({
+      id: 'tx-2',
+      booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: 120_50 }, { part: 'income_tax', amount: 329_50 }] },
+    });
+  });
+
+  it('is prefilled from the proposal: the part and the amount, with the reasons in words', async () => {
+    const api = setup(
+      { amount: -45_000, openAmount: -45_000 },
+      proposal([{ part: 'income_tax', amount: 45_000, code: 'E' }], [{ code: 'tax_office_name', text: 'x' }, { code: 'remittance_code', settlementCode: 'E', period: '2026', text: 'x' }]),
+    );
+    const user = userEvent.setup();
+    await open(user);
+    await waitFor(() => expect(screen.getByLabelText('Einkommensteuer (auch Vorauszahlung)')).toHaveValue('450,00'));
+    expect(screen.getByLabelText('Umsatzsteuer')).toHaveValue('');
+    expect(screen.getByTestId('tax-office-reasons')).toHaveTextContent('Der Verwendungszweck nennt die Abgabenart E für 2026.');
+    await user.click(screen.getByTestId('book-submit'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({ id: 'tx-2', booking: { kind: 'tax_office', parts: [{ part: 'income_tax', amount: 45_000 }] } });
+  });
+
+  it('leaves the amounts empty for several parts, and asks for the tax of a surcharge', async () => {
+    setup({ amount: -45_000, openAmount: -45_000 }, proposal([{ part: 'vat', amount: null, code: 'U' }, { part: null, amount: null, code: 'SZA' }]));
+    const user = userEvent.setup();
+    await open(user);
+    expect(await screen.findByTestId('tax-office-choose-tax')).toBeInTheDocument();
+    expect(screen.getByLabelText('Umsatzsteuer')).toHaveValue('');
+    expect(screen.getByTestId('book-submit')).toBeDisabled();
+    expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Noch nicht verteilt: 450,00 € von 450,00 €');
+  });
+
+  it('prefills no VAT for a refund when the organization is a small business', async () => {
+    setup({ amount: 45_000, openAmount: 45_000 }, null, { 'POST /api/commands/tax_profile.options': () => ok(OPTIONS(false)) });
+    const user = userEvent.setup();
+    await open(user);
+    await waitFor(() => expect(screen.getByTestId('tax-office-rest')).toHaveTextContent('Noch nicht verteilt'));
+    expect(screen.getByLabelText('Umsatzsteuer')).toHaveValue('');
+    // the part is still there to be filled in
+    expect(screen.getByLabelText('Umsatzsteuer')).toBeEnabled();
+  });
+});
+
+describe('a set-off on the tax account', () => {
+  it('makes the entry and posts it', async () => {
+    const entry = { id: 'e-set', entryDate: '2026-03-05', description: 'Umbuchung', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [] };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/tax_account.transfer': () => ok({ entry }),
+        'POST /api/commands/journal.post': () => ok({ ...entry, status: 'posted', sequenceNo: 7 }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByTestId('tax-transfer-open-dialog'));
+    const dialog = await screen.findByTestId('tax-transfer-form');
+    await user.click(within(dialog).getByTestId('tax-transfer-submit'));
+    expect(api.callsTo('POST /api/commands/tax_account.transfer')).toHaveLength(0);
+    await user.type(within(dialog).getByLabelText('Betrag'), '250,00');
+    await user.selectOptions(within(dialog).getByLabelText('Von (dieses Guthaben wird verwendet)'), 'vat');
+    await user.selectOptions(within(dialog).getByLabelText('Auf (dieser Teil wird bezahlt)'), 'income_tax');
+    const date = within(dialog).getByLabelText(/Datum/u);
+    await user.clear(date);
+    await user.type(date, '05.03.2026');
+    await user.click(within(dialog).getByTestId('tax-transfer-submit'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/tax_account.transfer')[0]?.body).toEqual({ date: '2026-03-05', amount: 250_00, from: 'vat', to: 'income_tax' });
+    expect(api.callsTo('POST /api/commands/journal.post')[0]?.body).toEqual({ id: 'e-set' });
+    expect(await screen.findByTestId('tax-transfer-done')).toBeInTheDocument();
+  });
+
+  it('refuses the same part on both sides', async () => {
+    mockApi(bankRoutes());
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByTestId('tax-transfer-open-dialog'));
+    const dialog = await screen.findByTestId('tax-transfer-form');
+    await user.selectOptions(within(dialog).getByLabelText('Auf (dieser Teil wird bezahlt)'), 'vat');
+    expect(within(dialog).getByText('Von und auf müssen verschieden sein.')).toBeInTheDocument();
   });
 });
 
