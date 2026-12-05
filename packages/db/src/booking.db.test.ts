@@ -63,27 +63,27 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
         profitMethod: 'cash_basis',
         flatRateScheme: null,
       });
-      await run(a, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'AT:standard', profitVatTreatment: 'net' });
+      await run(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard', profitVatTreatment: 'net' });
 
       expect(await rows(`SELECT valid_from::text, valid_to::text, vat_scheme FROM tax_profile_period WHERE organization_id = $1 ORDER BY valid_from`, [a.id])).toEqual([
-        { valid_from: '2026-01-01', valid_to: '2026-07-01', vat_scheme: 'AT:small_business' },
-        { valid_from: '2026-07-01', valid_to: null, vat_scheme: 'AT:standard' },
+        { valid_from: '2026-01-01', valid_to: '2027-01-01', vat_scheme: 'AT:small_business' },
+        { valid_from: '2027-01-01', valid_to: null, vat_scheme: 'AT:standard' },
       ]);
       const at = async (date: string) => (await run(a, 'tax_profile.get', { date }))['period']?.vatScheme ?? null;
       expect(await at('2025-12-31')).toBeNull();
-      expect(await at('2026-06-30')).toBe('AT:small_business');
-      expect(await at('2026-07-01')).toBe('AT:standard');
+      expect(await at('2026-12-31')).toBe('AT:small_business');
+      expect(await at('2027-01-01')).toBe('AT:standard');
       expect(((await run(a, 'tax_profile.list', {}))['periods'] as unknown[]).length).toBe(2);
       expect(await rows(`SELECT count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND command = 'tax_profile.set'`, [a.id])).toEqual([{ n: 2 }]);
     });
 
     it('rejects overlaps, unknown schemes and a net treatment for the small-business scheme', async () => {
       const a = orgs.a;
-      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2026-07-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
       expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2026-03-01', vatScheme: 'AT:standard', profitVatTreatment: 'gross' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_overlap' });
-      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:nope' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
-      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:small_business', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
-      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-01-01', vatScheme: 'AT:standard' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-06-01', vatScheme: 'AT:nope' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-06-01', vatScheme: 'AT:small_business', profitVatTreatment: 'net' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
+      expect(await refused(a, 'tax_profile.set', { ...profile, validFrom: '2027-06-01', vatScheme: 'AT:standard' })).toMatchObject({ reason: 'domain_error', code: 'tax_profile_invalid' });
       expect(await rows(`SELECT count(*)::int AS n FROM tax_profile_period WHERE organization_id = $1`, [a.id])).toEqual([{ n: 2 }]);
     });
 

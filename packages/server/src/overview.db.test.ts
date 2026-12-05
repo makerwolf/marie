@@ -119,7 +119,7 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
 
   it('sums, counts and invoices of the organization, and nothing of another one', async () => {
     const out = await run(orgs.main, 'overview.get', { on: '2026-05-20' });
-    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00 });
+    expect(out['profit']).toEqual({ income: 1250_00, expenses: 100_00, result: 1150_00, from: '2026-01-01', to: '2026-05-20', plannedDepreciation: 0, resultAfterPlanned: 1150_00, profitVatTreatment: 'net' });
     // 250 output VAT less 20 input VAT; the fee of 2 is still a draft.
     expect(out['vat']['position']).toBe(230_00);
     expect(out['invoices']).toEqual({ openCount: 3, openAmount: 900_00 + 600_00 + 240_00, overdueCount: 2, overdueAmount: 900_00 + 600_00, otherCurrencies: 0 });

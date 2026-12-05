@@ -13,7 +13,7 @@
 import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { DOCUMENT_STORE } from '@marie/invoicing';
-import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, unpostedDepreciation, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
+import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, unpostedDepreciation, profitOfRange, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
 
@@ -24,11 +24,14 @@ const overviewOutput = z.object({
   on: isoDate,
   year: z.int(),
   currency: z.string(),
-  /** From 1 January of the year to `on`, posted entries only, net of VAT, before the corrections of the tax return. */
+  /** From 1 January of the year to `on`, posted entries only, before the corrections of the tax return; VAT per the tax profile's treatment (`profitVatTreatment`). */
   profit: z.object({
     income: minor,
     expenses: minor,
+    /** `income - expenses`; under the gross treatment also less the signed VAT lines (VAT received is income, VAT paid an expense). */
     result: minor,
+    /** The treatment of VAT in the profit that applies on `on` (tax profile). */
+    profitVatTreatment: z.enum(['gross', 'net']),
     from: isoDate,
     to: isoDate,
     /** The depreciation planned for the year that `expenses` does not hold yet (ADR-0028): the plan less the posted entries dated up to the day (they are dated 31 December). Zero without assets or once it is in `expenses`. */
@@ -90,7 +93,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'overview.get',
       description:
-        'The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, ' +
+        'The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; ' +
         'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), ' +
         'what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
         '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
@@ -108,20 +111,14 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
         const currency = organization.baseCurrency;
         const ledger = context.tx.get(LEDGER_STORE);
 
-        // Profit: the sums on accounts of kind income and expense, in the currency of the organization.
-        const accounts = await ledger.listAccounts({ activeOnly: false });
-        const kindOf = new Map(accounts.map((account) => [account.id, account.kind]));
+        // Profit: income and expenses on the accounts of those kinds, in the currency of the organization; under the gross treatment of
+        // the tax profile the VAT lines count as well (profitOfRange).
         const from = `${year}-01-01`;
-        let income = 0;
-        let expenses = 0;
-        for (const movement of await ledger.accountMovements({ from, to: on })) {
-          if (movement.currency !== currency) continue;
-          const kind = kindOf.get(movement.accountId);
-          if (kind === 'income') income -= movement.balance;
-          else if (kind === 'expense') expenses += movement.balance;
-        }
+        const profit = await profitOfRange(ledger, context.tx.get(TAX_PROFILE_STORE), { from, to: on }, currency);
+        const { income, expenses } = profit;
 
         // The position at the tax office: the credit balance of the VAT payable account less the debit balance of input VAT.
+        const accounts = await ledger.listAccounts({ activeOnly: false });
         const payableId = accounts.find((account) => account.systemRole === 'vat_payable')?.id;
         const inputId = accounts.find((account) => account.systemRole === 'vat_input')?.id;
         // From the carry-over date on (ADR-0027): the imported years count no more, the opening lines of the periods filed elsewhere do.
@@ -182,7 +179,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           on,
           year,
           currency,
-          profit: { income, expenses, result: income - expenses, from, to: on, plannedDepreciation: unposted.notYetInProfit, resultAfterPlanned: income - expenses - unposted.notYetInProfit },
+          profit: { income, expenses, result: profit.result, profitVatTreatment: profit.profitVatTreatment, from, to: on, plannedDepreciation: unposted.notYetInProfit, resultAfterPlanned: profit.result - unposted.notYetInProfit },
           vat: { position, periods },
           invoices,
           todo: {

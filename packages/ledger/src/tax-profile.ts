@@ -54,7 +54,8 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
         'Start a new tax profile period on a date: it closes the open period on that date. Periods are only appended: ' +
         'the date must be after the start of the latest period and after any posted entry that carries tax. ' +
         'The VAT scheme must be one of the organization\'s country module; a scheme that forces the gross or net ' +
-        'presentation of VAT in the profit calculation sets it (profitVatTreatment may then be left out).',
+        'presentation of VAT in the profit calculation sets it (profitVatTreatment may then be left out). ' +
+        'profitVatTreatment can differ from the latest period\'s only from 1 January (profit_vat_treatment_change_mid_year) and only while no entry is posted (profit_vat_treatment_change_unsupported: the transition correction is not computed).',
       input: z.object({
         validFrom: isoDate,
         vatScheme: z.string().min(1).max(100),
@@ -96,6 +97,22 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
         }
         if (latest?.validTo != null && input.validFrom < latest.validTo) {
           throw new LedgerError('tax_profile_overlap', `The latest period runs until ${latest.validTo}.`);
+        }
+        if (latest !== undefined && treatment !== latest.profitVatTreatment) {
+          // EStR 2000 Rz 760: no change during the running business year (read at Linde and the 2009 Findok PDF; the current wording is not checked in Findok).
+          if (!input.validFrom.endsWith('-01-01')) {
+            throw new LedgerError(
+              'profit_vat_treatment_change_mid_year',
+              `The treatment of VAT in the profit calculation can change only between years, not during a business year (EStR Rz 760): a new period with another treatment must start on 1 January.`,
+            );
+          }
+          // Between years it is allowed (Rz 760 to 762) but needs a transition correction that MARIE does not compute yet.
+          if ((await context.tx.get(LEDGER_STORE).countEntries('posted')) > 0) {
+            throw new LedgerError(
+              'profit_vat_treatment_change_unsupported',
+              `The latest period uses the ${latest.profitVatTreatment} treatment of VAT in the profit calculation. A change between years is allowed by EStR Rz 760 to 762, but needs a transition correction that MARIE does not compute yet (source read at Linde and the 2009 Findok PDF; the current wording is not checked in Findok), so it is not supported once an entry is posted. Earlier years keep their method.`,
+            );
+          }
         }
         const lastTaxed = await context.tx.get(LEDGER_STORE).latestTaxedPostedEntryDate();
         if (lastTaxed !== null && input.validFrom <= lastTaxed) {

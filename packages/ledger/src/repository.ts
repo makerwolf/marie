@@ -188,6 +188,8 @@ export type LedgerErrorCode =
   | 'period_filed'
   | 'filing_wrong_status'
   | 'tax_profile_overlap'
+  | 'profit_vat_treatment_change_unsupported'
+  | 'profit_vat_treatment_change_mid_year'
   | 'tax_profile_invalid'
   | 'tax_profile_missing'
   | 'organization_missing'
@@ -273,6 +275,11 @@ export interface LedgerRepository {
    * left out is open). A reversal is a posted entry of its own and nets the original out. Accounts without a line are absent.
    */
   accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /**
+   * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
+   * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.
+   */
+  vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
   /** Entry date of the earliest posted entry of this source type, or null. */
   earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null>;
   /** How many entries have this status (one count query). */

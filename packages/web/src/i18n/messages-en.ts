@@ -360,6 +360,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.unbalanced': 'Debit and credit are not equal.',
   'error.domain.tax_profile_overlap': 'The new period must start after the start of the latest period.',
   'error.domain.tax_profile_invalid': 'These tax settings are not allowed. Check scheme and date.',
+  'error.domain.profit_vat_treatment_change_unsupported': 'Changing between gross and net VAT in the profit calculation needs a transition correction that MARIE does not compute yet, so it is not possible once entries are posted. Earlier years keep their method.',
+  'error.domain.profit_vat_treatment_change_mid_year': 'The VAT treatment in the profit calculation can change only between years: the new period must start on 1 January.',
   'error.domain.organization_missing': 'The organization does not exist.',
   'error.domain.duplicate_account_key': 'An account with this key already exists.',
   'error.domain.duplicate_template_key': 'The chart of accounts contains a key twice.',

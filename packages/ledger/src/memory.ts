@@ -231,6 +231,22 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return [...sums.values()];
   }
 
+  async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
+    const vatIds = new Set(this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id));
+    const sums = new Map<string, AccountMovement>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.sourceType === 'opening') continue;
+      if ((range.from !== undefined && entry.entryDate < range.from) || (range.to !== undefined && entry.entryDate > range.to)) continue;
+      for (const line of entry.lines) {
+        if (!vatIds.has(line.accountId)) continue;
+        const key = `${line.accountId}|${line.currency}`;
+        const known = sums.get(key);
+        sums.set(key, { accountId: line.accountId, currency: line.currency, balance: (known?.balance ?? 0) + line.amount });
+      }
+    }
+    return [...sums.values()];
+  }
+
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
     const dates = this.#entries.filter((entry) => entry.status === 'posted' && entry.sourceType === sourceType).map((entry) => entry.entryDate);
     return dates.length === 0 ? null : dates.reduce((a, b) => (a < b ? a : b));

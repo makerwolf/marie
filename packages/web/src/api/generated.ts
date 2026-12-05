@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "51447f78dead3a6b";
+export const GENERATED_COMMANDS_VERSION = "11fafd337be17525";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -7793,7 +7793,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds, net of VAT, posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only. */
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only. */
   "overview.get": {
     input: {
       on?: string;
@@ -7806,6 +7806,7 @@ export interface CommandTypes {
         income: number;
         expenses: number;
         result: number;
+        profitVatTreatment: "gross" | "net";
         from: string;
         to: string;
         plannedDepreciation: number;
@@ -9277,7 +9278,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Start a new tax profile period on a date: it closes the open period on that date. Periods are only appended: the date must be after the start of the latest period and after any posted entry that carries tax. The VAT scheme must be one of the organization's country module; a scheme that forces the gross or net presentation of VAT in the profit calculation sets it (profitVatTreatment may then be left out). */
+  /** Start a new tax profile period on a date: it closes the open period on that date. Periods are only appended: the date must be after the start of the latest period and after any posted entry that carries tax. The VAT scheme must be one of the organization's country module; a scheme that forces the gross or net presentation of VAT in the profit calculation sets it (profitVatTreatment may then be left out). profitVatTreatment can differ from the latest period's only from 1 January (profit_vat_treatment_change_mid_year) and only while no entry is posted (profit_vat_treatment_change_unsupported: the transition correction is not computed). */
   "tax_profile.set": {
     input: {
       validFrom: string;

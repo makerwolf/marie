@@ -274,6 +274,24 @@ export class PgLedgerRepository implements LedgerRepository {
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
   }
 
+  async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
+    let query = this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .innerJoin('account as a', 'a.id', 'l.account_id')
+      .select(['l.account_id', 'l.currency'])
+      .select(sql<string | null>`sum(l.amount)`.as('balance'))
+      .where('e.status', '=', 'posted')
+      .where('e.source_type', '<>', 'opening')
+      .where('a.system_role', 'in', ['vat_payable', 'vat_input'])
+      .groupBy(['l.account_id', 'l.currency'])
+      .orderBy('l.account_id')
+      .orderBy('l.currency');
+    if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
+    if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
+    return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
+  }
+
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
     const row = await this.#db
       .selectFrom('journal_entry')
