@@ -240,21 +240,22 @@ ${checkSnippet}
     expect(() => execFileSync('bash', ['-c', harness, '_', workDir], { stdio: 'pipe' })).not.toThrow();
   });
 
-  it('nightly-backup.sh fails with clear setup instructions when MARIE_BACKUP_KEY is missing', () => {
+  it('nightly-backup.sh passes the refusal of marie backup on with a pointer to the page "Sicherung"', () => {
     const dir = mkdtempSync(join(tmpdir(), 'marie-nightly-nokey-'));
     tempDirs.push(dir);
+    mkdirSync(join(dir, 'proxmox'));
     const envFile = join(dir, 'marie.env');
     writeFileSync(envFile, 'MARIE_PUBLIC_ORIGIN=https://marie.lan\n', 'utf8');
+    // A stand-in for deploy/marie that refuses like the real one when no key is stored.
+    writeFileSync(join(dir, 'marie'), '#!/usr/bin/env bash\necho "No backup key is set." >&2\nexit 1\n', 'utf8');
+    chmodSync(join(dir, 'marie'), 0o755);
+    const script = join(dir, 'proxmox', 'nightly-backup.sh');
+    writeFileSync(script, readFileSync(join(REPO_ROOT, 'deploy/proxmox/nightly-backup.sh'), 'utf8'), 'utf8');
 
-    const script = join(REPO_ROOT, 'deploy/proxmox/nightly-backup.sh');
     let exitStatus: number | undefined;
     let stderr = '';
     try {
-      execFileSync('bash', [script], {
-        env: { ...process.env, MARIE_ENV_FILE: envFile, MARIE_BACKUP_KEY: '' },
-        encoding: 'utf8',
-        stdio: 'pipe',
-      });
+      execFileSync('bash', [script], { env: { ...process.env, MARIE_ENV_FILE: envFile }, encoding: 'utf8', stdio: 'pipe' });
     } catch (error) {
       const err = error as { status?: number; stderr?: string };
       exitStatus = err.status;
@@ -262,9 +263,9 @@ ${checkSnippet}
     }
 
     expect(exitStatus).toBe(1);
-    expect(stderr).toContain('MARIE_BACKUP_KEY');
-    expect(stderr).toContain(envFile);
-    expect(stderr).toContain('openssl rand -base64 32');
+    expect(stderr).toContain('No backup key is set.');
+    expect(stderr).toContain('Sicherung');
+    expect(stderr).not.toContain('MARIE_BACKUP_KEY');
   });
 
   it('cleanup leaves service stopped and staging directories intact when interrupted during swap', () => {
