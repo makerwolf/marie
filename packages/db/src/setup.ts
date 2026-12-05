@@ -73,6 +73,8 @@ export async function runSetup(db: Kysely<Database>, input: SetupAccountInput): 
       ownerName: input.displayName,
     });
     await sql`SELECT auth_credential_replace(${created.ownerUserId}, ${input.passwordHash}, ${secretFor(input, created.ownerUserId)}, ${input.now})`.execute(trx);
+    // The person who sets the installation up owns it (migration 0053); no effect if an owner is entered already.
+    await sql`SELECT installation_owner_set_initial(${created.ownerUserId})`.execute(trx);
     return { userId: created.ownerUserId, organizationId: created.organizationId, repeated: false };
   });
 }
