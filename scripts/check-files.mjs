@@ -16,6 +16,17 @@ export function findOffenders(files) {
   );
 }
 
+// Vite names CSS-module classes `<FileBaseName>_<local>` (packages/web/vite.config.ts), which is unique only while no
+// two `*.module.css` files share a base name.
+export function findDuplicateCssModules(files) {
+  const byName = new Map();
+  for (const file of files.filter((f) => f.endsWith('.module.css'))) {
+    const name = file.slice(file.lastIndexOf('/') + 1);
+    byName.set(name, [...(byName.get(name) ?? []), file]);
+  }
+  return [...byName.values()].filter((paths) => paths.length > 1).flat();
+}
+
 function main() {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { encoding: 'utf8' })
     .split('\0')
@@ -27,6 +38,11 @@ function main() {
     console.error(
       'Documents or images outside the allowed folders. Real receipts stay outside the repository:\n' + offenders.join('\n'),
     );
+    process.exit(1);
+  }
+  const duplicates = findDuplicateCssModules(files);
+  if (duplicates.length > 0) {
+    console.error('CSS module files share a base name, so their class names would collide:\n' + duplicates.join('\n'));
     process.exit(1);
   }
   console.log(`Files ok: ${files.length} files, no documents or images outside ${allowedPrefixes.join(', ')}.`);
