@@ -26,6 +26,17 @@ party. Phase 1 is built in large parts: estimates, invoices, receipts, bank
 statements, the VAT return, the asset register, agents through MCP, the
 import from sevdesk and the deployment exist, as commands and as screens.
 
+Next to build (decided 2026-12-05, nothing of it exists yet), before the
+owner's first real import:
+
+- The guided start: every new organization is asked whether it moves from
+  sevdesk, a set-up list on the overview, and the way from the import to
+  the bank connection
+  ([ADR-0033](adr/0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md);
+  its section 5 has the order of work)
+- The backup key and a recovery sheet in the web app
+  ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md))
+
 What stands between this state and the MVP, in this order:
 
 1. **Real data.** The import was never run on the real export, the totals
