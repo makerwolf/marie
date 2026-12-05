@@ -34,12 +34,12 @@ Built on 2026-12-05, before the owner's first real import:
   the bank connection
   ([ADR-0033](adr/0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md),
   "As built" has the limits). Never used with a real export
-
-Next to build (decided 2026-12-05, nothing of it exists yet), also before
-that import:
-
-- The backup key and a recovery sheet in the web app
-  ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md))
+- The backup key and a recovery sheet in the web app: the key is created
+  on the page "Sicherung" and stored sealed, the sheet with both keys is
+  shown once, the scripts read the key from the database, a restore on an
+  empty machine asks for it
+  ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
+  "As built" has the limits). Not tried on a real installation
 
 What stands between this state and the MVP, in this order:
 
@@ -101,9 +101,6 @@ Open:
 - The guided switch between Kleinunternehmer and standard VAT; correcting a
   period of the tax profile
 - The complete export of an organization
-- Encrypted backups: the archive of `deploy/marie backup` is not encrypted
-  today; it should be, with a key kept apart from the archive, so that it
-  can be stored away from the installation
 - A trial on a real Proxmox VM, HTTPS behind a reverse proxy, TrueNAS,
   images from a registry
 
