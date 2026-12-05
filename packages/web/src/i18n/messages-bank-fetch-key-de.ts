@@ -37,4 +37,10 @@ export const bankFetchKeyDe = {
   'bankConn.unavailable': 'Der automatische Abruf von der Bank ist nicht eingerichtet. Dafür tragen Sie den Schlüssel Ihres YAXI-Kontos ein.',
   'bankConn.paused': 'Der Abruf ist pausiert, weil kein Schlüssel eingetragen ist. Die Verbindung bleibt bestehen.',
   'bankConn.keyLink': 'Bankabruf einrichten',
+  'bankKey.backTo.import': 'Zurück zum Import',
+  'bankKey.backTo.bank-accounts': 'Zurück zu den Bankkonten',
+  'bankEntry.connected': 'Verbunden mit {bank}. Der Abruf beginnt am {date}.',
+  'bankEntry.needsPerson': 'Die Verbindung braucht Ihre Bestätigung.',
+  'bankEntry.toBank': 'Zur Seite Bank',
+  'bankEntry.connectLabel': 'Bank verbinden: {name}',
 } as const;

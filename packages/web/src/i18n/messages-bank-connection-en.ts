@@ -35,6 +35,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankConn.beta': 'Beta',
   'bankConn.noRedirect': 'Cannot be connected: this bank asks for the sign-in details in the application. MARIE does not pass them on.',
   'bankConn.fetchFrom': 'Fetch from',
+  'bankConn.fetchFrom.farBack': 'This date is more than {days} days back. The days before it can come as a statement file only.',
   'bankConn.fetchFrom.hint': 'Statement files cover the days before this date, the fetch from the bank covers the days from it.',
   'bankConn.privacy': 'Your bank\'\'s data passes through the provider YAXI. Afterwards you confirm the access on your bank\'\'s own page; MARIE never sees your sign-in details.',
   'bankConn.confirm': 'Continue to the bank',

@@ -9,6 +9,7 @@ import { Dialog } from '../../ui/Dialog';
 import { PasswordField, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from './bankQueries';
+import type { KeyBackTarget } from './connectionModel';
 import styles from './Bank.module.css';
 
 type KeyState = CommandOutput<'bank_fetch_key.get'>;
@@ -175,13 +176,33 @@ function KeyCard({ state, canWrite }: { state: KeyState; canWrite: boolean }) {
 }
 
 /** "Bankabruf": the key of the organization's own YAXI account (ADR-0032, section 1). People only; the secret is never shown. */
-export function BankFetchKeyPage() {
+export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined }) {
   const { t } = useI18n();
   const canWrite = useCan('bank_fetch_key:write');
   const state = useQuery(commandQuery('bank_fetch_key.get', {}, 0));
   return (
     <>
-      <PageHeader title={t('bankKey.title')} lead={t('bankKey.lead')} actions={<Link to="/settings" className="btn btn-sm">{t('bankKey.back')}</Link>} />
+      <PageHeader
+        title={t('bankKey.title')}
+        lead={t('bankKey.lead')}
+        actions={
+          <>
+            {back === 'import' && (
+              <Link to="/settings/import" search={{ step: 'run' }} className="btn btn-sm" data-testid="bank-key-back-to">
+                {t('bankKey.backTo.import')}
+              </Link>
+            )}
+            {back === 'bank-accounts' && (
+              <Link to="/settings/bank-accounts" className="btn btn-sm" data-testid="bank-key-back-to">
+                {t('bankKey.backTo.bank-accounts')}
+              </Link>
+            )}
+            <Link to="/settings" className="btn btn-sm">
+              {t('bankKey.back')}
+            </Link>
+          </>
+        }
+      />
       {state.isError && <ErrorNotice error={state.error} />}
       {state.data === undefined && !state.isError && (
         <p role="status" className="muted">

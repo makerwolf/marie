@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, createAppQueryClient } from '../../app/App';
+import { isoToInput } from '../../lib/dateInput';
 import { hardNavigation } from '../../lib/navigation';
 import { createTranslator } from '../../i18n/translator';
 import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { consentState, failureKey, proposeFetchFrom, todayIso, type ConnectFailure, type FetchFailureReason } from './connectionModel';
+import { consentState, failureKey, fetchFromTooFarBack, isKeyBackTarget, proposeFetchFrom, todayIso, type ConnectFailure, type FetchFailureReason } from './connectionModel';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -41,10 +42,30 @@ function routes(list: { available: boolean; connection?: Record<string, unknown>
 describe('connection model', () => {
   it('proposes the day after the newest imported statement, else today', () => {
     const statement = (periodTo: string | null, status = 'imported') => ({ ...STATEMENT, periodTo, status }) as never;
-    expect(proposeFetchFrom([statement('2026-03-31'), statement('2026-05-31'), statement('2026-06-30', 'discarded')], '2026-12-04')).toBe('2026-06-01');
-    expect(proposeFetchFrom([statement('2026-12-31')], '2026-12-04')).toBe('2027-01-01');
-    expect(proposeFetchFrom([], '2026-12-04')).toBe('2026-12-04');
-    expect(proposeFetchFrom(undefined, '2026-12-04')).toBe('2026-12-04');
+    expect(proposeFetchFrom([statement('2026-03-31'), statement('2026-05-31'), statement('2026-06-30', 'discarded')], null, '2026-12-04')).toBe('2026-06-01');
+    expect(proposeFetchFrom([statement('2026-12-31')], null, '2026-12-04')).toBe('2027-01-01');
+    expect(proposeFetchFrom([], null, '2026-12-04')).toBe('2026-12-04');
+    expect(proposeFetchFrom(undefined, null, '2026-12-04')).toBe('2026-12-04');
+  });
+
+  it('proposes the later of the day after the newest statement and the seam date', () => {
+    const statement = (periodTo: string) => ({ ...STATEMENT, periodTo }) as never;
+    expect(proposeFetchFrom([statement('2026-03-31')], '2026-09-01', '2026-12-04')).toBe('2026-09-01');
+    expect(proposeFetchFrom([statement('2026-10-31')], '2026-09-01', '2026-12-04')).toBe('2026-11-01');
+    expect(proposeFetchFrom([], '2026-09-01', '2026-12-04')).toBe('2026-09-01');
+    expect(proposeFetchFrom(undefined, undefined, '2026-12-04')).toBe('2026-12-04');
+  });
+
+  it('says a day is too far back from more than 90 days', () => {
+    expect(fetchFromTooFarBack('2026-09-05', '2026-12-04')).toBe(false);
+    expect(fetchFromTooFarBack('2026-09-04', '2026-12-04')).toBe(true);
+  });
+
+  it('knows the fixed targets of the way back only', () => {
+    expect(isKeyBackTarget('import')).toBe(true);
+    expect(isKeyBackTarget('bank-accounts')).toBe(true);
+    expect(isKeyBackTarget('https://example.com')).toBe(false);
+    expect(isKeyBackTarget(undefined)).toBe(false);
   });
 
   it('warns from 14 days before the consent ends', () => {
@@ -242,6 +263,22 @@ describe('the dialog "Bank verbinden"', () => {
     expect(within(dialog).getByLabelText(/^Abruf ab/u)).toHaveValue('01.04.2026');
     expect(within(dialog).getByText(/Kontoauszugsdateien gelten für die Tage vor diesem Datum/u)).toBeInTheDocument();
     expect(within(dialog).getByText(/laufen über den Anbieter YAXI/u)).toBeInTheDocument();
+  });
+
+  it('proposes the seam date of the account where it is later than the statements', async () => {
+    const { dialog } = await openDialog({ 'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [{ ...ACCOUNT, seamDate: '2026-09-15' }] }) });
+    expect(within(dialog).getByLabelText(/^Abruf ab/u)).toHaveValue('15.09.2026');
+  });
+
+  it('says that the days before a date more than 90 days back come as files only', async () => {
+    const { user, dialog } = await openDialog();
+    const field = within(dialog).getByLabelText(/^Abruf ab/u);
+    await user.clear(field);
+    await user.type(field, isoToInput(todayIso()));
+    expect(within(dialog).queryByTestId('fetch-from-far-back')).not.toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, '01.01.2020');
+    expect(within(dialog).getByTestId('fetch-from-far-back')).toHaveTextContent('Die Tage davor können nur als Kontoauszugsdatei kommen');
   });
 
   it('asks for a bank before it starts', async () => {
@@ -656,5 +693,50 @@ describe('a statement file next to a fetch', () => {
     await user.click(screen.getByTestId('import-run'));
     const result = await screen.findByTestId('import-result');
     expect(within(result).getByTestId('import-all-covered')).toHaveTextContent('Alle Bewegungen dieser Datei liegen an Tagen, die der Abruf bei der Bank abdeckt.');
+  });
+});
+
+describe('the entry "connect to the bank" on the bank accounts page', () => {
+  const entryRoutes = (list: { available: boolean; connection?: Record<string, unknown> | null }, accounts: unknown[] = [ACCOUNT], scopes: string[] = [...BANK_SCOPES, 'bank_fetch_key:read']) =>
+    routes(list, { 'GET /api/auth/session': () => ok(sessionView({ scopes })), 'POST /api/commands/bank_account.list': () => ok({ bankAccounts: accounts }) });
+
+  it('offers the button for an account with an IBAN and opens the dialog', async () => {
+    mockApi(entryRoutes({ available: true }));
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    await user.click(await screen.findByRole('button', { name: 'Bank verbinden: Girokonto' }));
+    expect(await screen.findByTestId('connect-dialog')).toBeInTheDocument();
+  });
+
+  it('offers nothing for an account without an IBAN', async () => {
+    mockApi(entryRoutes({ available: true }, [{ ...ACCOUNT, iban: null }]));
+    renderApp('/settings/bank-accounts');
+    await screen.findByTestId('bank-account-row');
+    expect(screen.queryByTestId('connect-entry-button')).not.toBeInTheDocument();
+  });
+
+  it('says so without a key and leads to the page that leads back', async () => {
+    mockApi(entryRoutes({ available: false }));
+    const user = userEvent.setup();
+    const view = renderApp('/settings/bank-accounts');
+    const link = within(await screen.findByTestId('connect-entry-unavailable')).getByRole('link', { name: 'Bankabruf einrichten' });
+    expect(link).toHaveAttribute('href', '/settings/bank-fetch?back=bank-accounts');
+    await user.click(link);
+    expect(await screen.findByTestId('bank-key-back-to')).toHaveTextContent('Zurück zu den Bankkonten');
+    expect(view.history.location.search).toContain('back=bank-accounts');
+  });
+
+  it('shows the state of an existing connection instead of the button', async () => {
+    mockApi(entryRoutes({ available: true, connection: connection() }));
+    renderApp('/settings/bank-accounts');
+    expect(await screen.findByTestId('connect-entry-connected')).toHaveTextContent('Verbunden mit Muster Bank. Der Abruf beginnt am 01.04.2026.');
+    expect(screen.queryByTestId('connect-entry-button')).not.toBeInTheDocument();
+  });
+
+  it('ignores an address as the way back', async () => {
+    mockApi({ ...entryRoutes({ available: true }), 'POST /api/commands/bank_fetch_key.get': () => ok({ configured: false, provider: null, keyId: null, setAt: null, environment: 'production' }) });
+    renderApp('/settings/bank-fetch?back=https%3A%2F%2Fevil.example');
+    await screen.findByTestId('bank-key-none');
+    expect(screen.queryByTestId('bank-key-back-to')).not.toBeInTheDocument();
   });
 });
