@@ -5,7 +5,7 @@
  *  - A booking account is a VAT payment account when its name is "bezahlte Umsatzsteuer" (or one of the few names of the same kind) or its
  *    DATEV number is 3500 (the number of the old export).
  *  - A bank transaction probably belongs to the tax account when its payee is a "Finanzamt" or its IBAN has the form of the tax offices'
- *    accounts at the federal computing centre (`AT.. 0100 0000 0550 ....`). Only a hint: the person looks at it.
+ *    accounts at the federal computing centre (`AT.. 0100 0000 05.. ....`; the BMF list of 2026-12-05 has 0550 to 0557 and 0580). Only a hint: the person looks at it.
  */
 
 import type { ImportPlan } from './plan.js';
@@ -22,7 +22,7 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
 }
 
 const TAX_OFFICE_NAME = /finanzamt/iu;
-const TAX_OFFICE_IBAN = /^AT\d{2}010000000550\d{4}$/u;
+const TAX_OFFICE_IBAN = /^AT\d{2}0100000005\d{6}$/u;
 
 /** Whether a payee name or IBAN looks like a tax office (a hint, not a finding). */
 export function looksLikeTaxOffice(payee: { readonly name: string | null; readonly iban: string | null }): boolean {

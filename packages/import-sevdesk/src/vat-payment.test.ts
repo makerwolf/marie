@@ -23,7 +23,9 @@ describe('looksLikeTaxOffice', () => {
   });
   it('does not take anybody else', () => {
     expect(looksLikeTaxOffice({ name: 'Zzyzx Papier', iban: 'AT611904300234573201' })).toBe(false);
-    expect(looksLikeTaxOffice({ name: null, iban: 'AT210100000005514001' })).toBe(false);
+    expect(looksLikeTaxOffice({ name: null, iban: 'AT210100000001234001' })).toBe(false);
+    // Another account at the same bank code is not a tax office account; 0551 to 0557 and 0580 are (BMF list of 2026-12-05).
+    expect(looksLikeTaxOffice({ name: null, iban: 'AT210100000005574001' })).toBe(true);
     expect(looksLikeTaxOffice({ name: null, iban: null })).toBe(false);
   });
 });
