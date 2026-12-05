@@ -1,6 +1,6 @@
 # ADR-0034: The backup key and a recovery sheet in the web app
 
-- Status: Accepted (not built yet)
+- Status: Accepted (built 2026-12-05; not tried on a real installation)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -71,16 +71,77 @@ Adds to the deployment ([docs/DEPLOYMENT.md](../DEPLOYMENT.md),
    [ADR-0033](0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md)
    names the missing key.
 
-## Open, to settle when it is built
+## As built (2026-12-05)
 
-- Who the "owner of the installation" is where an installation has
-  several organizations: the keys belong to the installation, the
-  settings pages so far to an organization.
-- How the server learns the time of the last backup (the script could
-  record it; nothing does today).
-- The format of the sheet (a PDF from the existing renderer, or a page
-  to print).
-- When an older key may be dropped from the database and the sheet.
+The four points left open, settled by the owner on 2026-12-05:
+
+- **The owner of the installation** is the person who set it up. The
+  table `installation` (migration 0053) names that person; the first-run
+  setup enters them, the migration entered the oldest person of an
+  existing installation. Nothing transfers it.
+- **The sheet is a page in the browser**, to print or to copy as text.
+  The server returns its data once and writes no file.
+- **Older keys are never removed.** Every new sheet lists all of them.
+- **The time of the last backup** comes from the script, which records
+  each finished archive (`backup_run`).
+
+What was built:
+
+- `backup_key` holds the keys sealed, append-only; the newest is the
+  current one. A key is shown by its fingerprint, the first eight hex
+  characters of its SHA-256. The application role reaches these tables
+  through functions only; those that hand out sealed keys refuse anyone
+  but the installation owner.
+- `GET /api/installation/backup` (the status, no secrets, any signed-in
+  person) and `POST /api/installation/backup-key` (the installation
+  owner, with the current password and a code, throttled like a
+  sign-in; `Cache-Control: no-store`). Both are routes of the session,
+  not commands: an agent's token does not reach them and no command
+  returns a key. The audit log of the person's organization gets
+  `installation.backup_key_create` with the fingerprint.
+- The page `settings/backup` ("Sicherung"): the status for everybody,
+  the form for the installation owner, the sheet with both keys, the
+  earlier backup keys and the steps of a restore. The sheet lives in the
+  page's state only; leaving before "Ich habe das Blatt gesichert" asks
+  first. The set-up list shows "Backup-Schlüssel" to the installation
+  owner while none exists.
+- The operator commands `backup-key-exists`, `backup-encrypt`,
+  `backup-decrypt` and `backup-recorded` of `admin-main.js`, with the
+  owner role; `reseal` includes the backup keys. No operator command
+  creates a key.
+- `deploy/marie backup` encrypts with the stored key and refuses without
+  one unless `--unencrypted`; `deploy/marie update` then writes a plain
+  archive and says so. `deploy/marie restore` uses `MARIE_BACKUP_KEY`
+  of the process environment if set, else the stored keys, else it asks
+  at a prompt without echo. `deploy/setup.sh --recovery` takes
+  `MARIE_SECRET_KEY` at a prompt or from the process environment and
+  writes no backup key in any case.
+- `deploy/smoke-test.sh` covers the path before a key, a key made
+  through the API, the recorded run, a restore with the stored keys and
+  one onto an empty installation with the key of the sheet.
+
+Known limits:
+
+- Storing the key and writing the audit entry are two steps. If the
+  second fails, the key is stored and current, the person sees an error
+  and no sheet, and must set another key.
+- Two quick requests create two keys; the later sheet lists both.
+- `deploy/marie update` makes its backup with the old image. When that
+  image cannot be asked for a key (one from before this change, or a
+  database that was never migrated), the backup is written plain with a
+  notice. Read from the script, not run against such an image.
+- A restore falls back to the typed key for every failure of the stored
+  keys, also for a wrong `MARIE_SECRET_KEY`. A wrong key and a damaged
+  archive look the same to `backup-decrypt`.
+- The prompts of `restore` and `setup.sh --recovery` were not tried at a
+  terminal (the smoke test passes the keys through the environment);
+  the print layout of the sheet was not looked at in a print preview,
+  and the sheet not on a phone.
+- The date on the sheet is the day of the server's time in UTC.
+- The set-up list leaves the item out when the status cannot be read.
+- `backup-crypto.js` still reads `MARIE_BACKUP_KEY_PREVIOUS`; no script
+  passes it any more.
+- The memory server has no backup key; the routes answer 404 there.
 
 ## Consequences
 

@@ -115,7 +115,14 @@ backup() {
         else
           die "No backup key is set. Create it in the web app (Settings, page \"Sicherung\"), or write an unencrypted backup with --unencrypted."
         fi ;;
-      *) die "Could not ask the database whether a backup key is set (status $key_status). Is MARIE up and migrated?" ;;
+      *)
+        # `update` runs this with the image from before the update: one older than the backup key cannot be asked.
+        if [ -n "$plain_if_no_key" ]; then
+          echo "Could not ask whether a backup key is set (status $key_status; an image from before the backup key?): this backup is NOT encrypted." >&2
+          unencrypted=1
+        else
+          die "Could not ask the database whether a backup key is set (status $key_status). Is MARIE up and migrated?"
+        fi ;;
     esac
   fi
   umask 077

@@ -374,6 +374,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a constant of the web app; pages other than the import were not looked
   at without a tax profile and a chart of accounts.
 
+- Backup key (ADR-0034, built 2026-12-05, limits in its "As built"):
+  no transfer of the installation's owner; no removal of an older key;
+  the key and its audit entry are not one transaction; the prompts of
+  `deploy/marie restore` and `deploy/setup.sh --recovery` were never
+  typed into (the smoke test uses the environment); the print layout of
+  the sheet was not looked at; `MARIE_BACKUP_KEY_PREVIOUS` is still read
+  by `backup-crypto.js` and used by nothing.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
@@ -396,3 +404,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Guided start (ADR-0033): go through the first question and the import
   with the real export on the local server (`pnpm db:migrate` first,
   migration 0052).
+- Backup key (ADR-0034): `pnpm db:migrate` (migration 0053), create the
+  key on the page "Sicherung" of the local server and look at the
+  printed sheet. The development installation under `deploy/` (set up
+  2026-11-30) gets its key the same way after `deploy/marie update`
+  (its backup before that update is not encrypted, the script says so).
