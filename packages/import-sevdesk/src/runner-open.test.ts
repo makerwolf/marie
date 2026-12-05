@@ -1001,3 +1001,136 @@ describe('the check before the first write', () => {
     expect(asked).toContain('import.start_run');
   });
 });
+
+describe('payments to and from the tax office: vouchers on a VAT payment account (account mapping target tax_office_vat)', () => {
+  /** Two payments on "Bezahlte Umsatzsteuer" (3500): 500.00 paid out, and a refund of 300.00 booked as a revenue voucher. */
+  const taxExport = (extend?: (builder: Parameters<NonNullable<Parameters<typeof openYearExport>[0]>>[0]) => void) =>
+    exportOf((b) => {
+      b.accountingType(104, 'Bezahlte Umsatzsteuer', '3500');
+      b.transaction(401, 201, '2026-02-15', { amount: -50000, payee: 'Finanzamt Zzyzx' });
+      b.voucher({ id: 7401, date: '2026-02-15', positions: [{ account: 104, rate: 0, net: 50000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7401, transaction: 401, amount: 50000, date: '2026-02-15' });
+      b.transaction(402, 201, '2026-03-20', { amount: 30000, payee: 'Finanzamt Zzyzx' });
+      b.voucher({ id: 7402, date: '2026-03-20', direction: 'D', positions: [{ account: 104, rate: 0, net: 30000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7402, transaction: 402, amount: 30000, date: '2026-03-20' });
+      extend?.(b);
+    });
+  const asTaxOffice = (row: Record<string, unknown>): void => {
+    if (row['accountId'] !== '104') return;
+    row['target'] = 'tax_office_vat';
+    row['category'] = null;
+    row['taxCodeKey'] = null;
+  };
+  const bankOf = async (env: Env): Promise<Record<string, any>> => ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+  const transactionsOf = async (env: Env): Promise<Array<Record<string, any>>> =>
+    (await call(env, 'bank_transaction.list', { bankAccountId: (await bankOf(env))['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+
+  it('plans the payment and the refund as tax office payments, and makes no receipt for either', () => {
+    const plan = planOf(taxExport(), { mapping: asTaxOffice });
+    expect(plan.taxOfficePayments).toEqual([
+      { sourceId: '7401', year: 2026, date: '2026-02-15', amount: -50000, transactionId: '401', checkAccountId: '201' },
+      { sourceId: '7402', year: 2026, date: '2026-03-20', amount: 30000, transactionId: '402', checkAccountId: '201' },
+    ]);
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7401');
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7402');
+    expect(problemsOf(plan, 'open_receipt_tax_office_vat', 'voucher')).toBe(2);
+    // the two documents leave the list of documents that fall out
+    expect(plan.exceptions.map((exception) => exception.sourceId)).not.toContain('7401');
+    expect(plan.exceptions.map((exception) => exception.sourceId)).not.toContain('7402');
+  });
+
+  it('books a payment as a payment to the tax office (debit VAT payable, credit the bank) and a refund the other way round, posted, with no receipt', async () => {
+    const env = await setup();
+    const exported = taxExport();
+    const plan = planOf(exported, { mapping: asTaxOffice });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+
+    expect(applied.taxOffice).toEqual({ years: [{ year: 2026, booked: 2, existing: 0, skipped: 0, refused: {} }] });
+    const receipts = await receiptsOf(env);
+    expect(receipts.map((receipt) => receipt['documentNumber'])).not.toContain('RN-7401');
+    expect(receipts.map((receipt) => receipt['documentNumber'])).not.toContain('RN-7402');
+
+    const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>;
+    const vat = (accounts.find((account) => account.systemRole === 'vat_payable') as { id: string }).id;
+    const bank = await bankOf(env);
+    const transactions = await transactionsOf(env);
+    for (const [key, date, amount] of [['sevdesk:401', '2026-02-15', -50000], ['sevdesk:402', '2026-03-20', 30000]] as const) {
+      const transaction = transactions.find((candidate) => candidate['bankReference'] === key) as Record<string, any>;
+      expect(transaction['state']).toBe('matched');
+      expect(transaction['links']).toEqual([expect.objectContaining({ entryStatus: 'posted', amount })]);
+      const entry = await call(env, 'journal.get', { id: transaction['links'][0].entryId });
+      expect(entry).toMatchObject({ status: 'posted', entryDate: date });
+      expect(entry['lines'].find((line: any) => line.accountId === bank['ledgerAccountId'])).toMatchObject({ amount });
+      expect(entry['lines'].find((line: any) => line.accountId === vat)).toMatchObject({ amount: -amount });
+    }
+    expect(problemsOf(applied, 'open_tax_office_not_booked')).toBe(0);
+
+    // a second run changes nothing
+    const entriesBefore = ((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length;
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.taxOffice).toEqual({ years: [{ year: 2026, booked: 0, existing: 2, skipped: 0, refused: {} }] });
+    expect(((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length).toBe(entriesBefore);
+  });
+
+  it('posts the draft entry that an earlier run made and did not post, and does not book it twice', async () => {
+    const env = await setup();
+    const exported = taxExport();
+    const plan = planOf(exported, { mapping: asTaxOffice });
+    let refusePosting = true;
+    const ports = portsOf(env, exported, {
+      wrap: async (name, _input, run) => (refusePosting && name === 'journal.post' ? ({ status: 'rejected', code: 'period_closed', reason: 'refused' } as unknown as ExecutionResult) : run()),
+    });
+    const first = await applyPlan(plan, ports);
+    refusePosting = false;
+    expect(first.taxOffice?.years[0]).toMatchObject({ booked: 0 });
+    expect(problemsOf(first, 'rejected:period_closed', 'payment')).toBe(2);
+    expect((await transactionsOf(env)).filter((transaction) => ['sevdesk:401', 'sevdesk:402'].includes(transaction['bankReference'])).map((transaction) => transaction['state'])).toEqual(['drafted', 'drafted']);
+
+    const second = await applyPlan(plan, portsOf(env, exported));
+    expect(second.taxOffice?.years[0]).toMatchObject({ booked: 2, existing: 0, skipped: 0 });
+    expect((await transactionsOf(env)).filter((transaction) => ['sevdesk:401', 'sevdesk:402'].includes(transaction['bankReference'])).map((transaction) => [transaction['state'], transaction['links'].length])).toEqual([['matched', 1], ['matched', 1]]);
+  });
+
+  it('does not plan a voucher that has lines on a VAT payment account and on another', () => {
+    const exported = taxExport((b) => {
+      b.transaction(403, 201, '2026-04-02', { amount: -12000 });
+      b.voucher({ id: 7403, date: '2026-04-02', positions: [{ account: 104, rate: 0, net: 2000 }, { account: 101, rate: 20, net: 8333 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7403, transaction: 403, amount: 12000, date: '2026-04-02' });
+    });
+    const plan = planOf(exported, { mapping: asTaxOffice });
+    expect(plan.taxOfficePayments.map((payment) => payment.sourceId)).toEqual(['7401', '7402']);
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7403');
+    expect(problemsOf(plan, 'open_tax_office_mixed_lines', 'voucher')).toBe(1);
+  });
+
+  it('does not plan a payment that has no single usable transaction (a part payment, no payment)', () => {
+    const exported = taxExport((b) => {
+      b.transaction(404, 201, '2026-05-04', { amount: -20000 });
+      b.voucher({ id: 7404, date: '2026-05-04', positions: [{ account: 104, rate: 0, net: 30000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7404, transaction: 404, amount: 20000, date: '2026-05-04' });
+      b.voucher({ id: 7405, date: '2026-05-05', positions: [{ account: 104, rate: 0, net: 30000 }], file: null });
+    });
+    const plan = planOf(exported, { mapping: asTaxOffice });
+    expect(plan.taxOfficePayments.map((payment) => payment.sourceId)).toEqual(['7401', '7402']);
+    expect(problemsOf(plan, 'open_tax_office_payment_unusable', 'voucher')).toBe(2);
+  });
+
+  it('keeps the old behaviour without the target: the payment is an ordinary receipt, the refund (a revenue voucher) is not planned', () => {
+    const plan = planOf(taxExport());
+    expect(plan.taxOfficePayments).toEqual([]);
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).toContain('7401');
+    expect(problemsOf(plan, 'open_receipt_revenue_voucher', 'voucher')).toBe(1);
+  });
+
+  it('books nothing for a payment whose parts do not add up to the transaction: the command refuses it, counted, and the transaction stays open', async () => {
+    const env = await setup();
+    const exported = taxExport();
+    const plan = planOf(exported, { mapping: asTaxOffice });
+    // the plan says 400.00, the stored transaction is 500.00
+    const changed = { ...plan, taxOfficePayments: plan.taxOfficePayments.map((payment) => (payment.sourceId === '7401' ? { ...payment, amount: -40000 } : payment)) };
+    const applied = await applyPlan(changed, portsOf(env, exported));
+    expect(problemsOf(applied, 'rejected:amount_mismatch', 'payment')).toBe(1);
+    expect(applied.taxOffice?.years[0]).toMatchObject({ booked: 1, refused: { 'rejected:amount_mismatch': 1 } });
+    expect((await transactionsOf(env)).find((transaction) => transaction['bankReference'] === 'sevdesk:401')?.['state']).toBe('open');
+  });
+});

@@ -129,7 +129,7 @@ export class ExportBuilder {
    * (a JSON number, as the real ones are; a string is written as given, for a row that cannot be read); the default is a
    * payment of 1.00 out.
    */
-  transaction(id: number, checkAccount: number, valueDate: string, options: { readonly amount?: number | string; readonly purpose?: string } = {}): this {
+  transaction(id: number, checkAccount: number, valueDate: string, options: { readonly amount?: number | string; readonly purpose?: string; readonly payee?: string; readonly iban?: string } = {}): this {
     const amount = options.amount ?? -100;
     this.resources.checkAccountTransactions.push({
       id: String(id),
@@ -139,8 +139,8 @@ export class ExportBuilder {
       entryDate: at(valueDate),
       amount: typeof amount === 'number' ? amount / 100 : amount,
       status: '100',
-      payeePayerName: 'Xyzzy Lieferant',
-      payeePayerAcctNo: 'AT611904300234573201',
+      payeePayerName: options.payee ?? 'Xyzzy Lieferant',
+      payeePayerAcctNo: options.iban ?? 'AT611904300234573201',
       paymtPurpose: options.purpose ?? 'Plover Verwendungszweck',
     });
     return this;

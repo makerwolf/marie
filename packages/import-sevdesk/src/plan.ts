@@ -31,6 +31,7 @@ import {
 } from './open-invoices.js';
 import { proposeSeriesAll, type SeriesProposals } from './number-series.js';
 import { settlementGroupsOf, type RawLink } from './settlements.js';
+import { isVatPaymentAccount, looksLikeTaxOffice } from './vat-payment.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -130,6 +131,17 @@ export interface PlannedOpenPayment {
 }
 
 /**
+ * A payment of a voucher in an open year as the bank moved it: signed like the bank transaction (money out is negative), with its
+ * transaction and check account. For the vouchers that may be booked through the tax office instead of as a receipt.
+ */
+export interface PlannedBankPayment {
+  readonly date: string;
+  readonly amount: number;
+  readonly transactionId: string | null;
+  readonly checkAccountId: string | null;
+}
+
+/**
  * Why an expense voucher of an open year is not planned as a receipt, whatever the mapping says (ADR-0022, section 3). All
  * flagged: the document keeps its reason of today (`document_in_open_year`, `document_open_at_boundary`).
  */
@@ -182,6 +194,12 @@ export interface OpenCandidate extends ReceiptHeader {
   readonly payments: readonly PlannedOpenPayment[];
   /** Why it cannot be planned whatever the mapping says; `null`: it can. */
   readonly hold: OpenHold | null;
+  /** `C`: an expense voucher; `D`: a revenue voucher (only kept when every position is on a VAT payment account, see `vat-payment.ts`). */
+  readonly direction: 'C' | 'D';
+  /** Every position is on a VAT payment account of the old system (name "bezahlte Umsatzsteuer" or DATEV number 3500). */
+  readonly vatPaymentOnly: boolean;
+  /** The payments before the cut-over that lie in the open years, with the sign the bank moved them (also a refund: a payment of the opposite direction). */
+  readonly bankPayments: readonly PlannedBankPayment[];
 }
 
 export interface PlannedOpenReceiptLine {
@@ -403,6 +421,41 @@ export interface YearSummary {
   readonly paymentsLater: number;
 }
 
+/**
+ * A payment to the tax office (or a refund from it) that the run books through `bank_transaction.book` with the kind `tax_office` and the
+ * part `vat`: the payment of a voucher whose lines the account mapping calls `tax_office_vat`.
+ */
+export interface PlannedTaxOfficePayment {
+  /** The voucher of the old system. */
+  readonly sourceId: string;
+  readonly year: number;
+  readonly date: string;
+  /** Signed like the bank transaction: a payment is negative, a refund (a credit) positive. */
+  readonly amount: number;
+  readonly transactionId: string;
+  readonly checkAccountId: string;
+}
+
+/**
+ * What the old system booked as a payment to the tax office in a closed year, by direction: the entries are imported as booked (expense
+ * accounts and income accounts), so the profit of MARIE counts them as the old system did. Minor units, positive.
+ */
+export interface ClosedVatPaymentYear {
+  readonly year: number;
+  /** Lines on a VAT payment account that the old system counted as an expense. */
+  readonly expense: number;
+  /** Lines on a VAT payment account that the old system counted as income (a refund). */
+  readonly income: number;
+}
+
+/** A bank transaction that looks like a payment to or from the tax office and is not linked to a voucher on a VAT payment account. */
+export interface TaxAccountCandidate {
+  readonly year: number;
+  readonly date: string;
+  /** Signed like the bank transaction. */
+  readonly amount: number;
+}
+
 export interface PlanStats {
   /** Rows read per resource. */
   readonly rows: Readonly<Record<string, number>>;
@@ -457,6 +510,12 @@ export interface ImportPlan {
   readonly settlementGroups: readonly SettlementGroup[];
   /** The settlements of open years on check accounts mapped to a bank account, with the planned receipts and invoices set against them (empty until the mappings are applied). The runner applies those with status `planned` after the invoices. */
   readonly settlements: readonly PlannedSettlement[];
+  /** Payments of vouchers on VAT payment accounts of open years that the account mapping calls `tax_office_vat` (empty until it is applied). The runner books them. */
+  readonly taxOfficePayments: readonly PlannedTaxOfficePayment[];
+  /** What the closed years hold on VAT payment accounts, by year (nothing is changed; the report compares it with the tax profile). */
+  readonly closedVatPayments: readonly ClosedVatPaymentYear[];
+  /** Bank transactions that look like a payment to the tax office without a voucher on a VAT payment account (`probably_tax_account`). */
+  readonly probablyTaxAccount: readonly TaxAccountCandidate[];
   readonly entries: readonly PlannedEntry[];
   /** From the earliest year with an imported record up to the last closed year: closed after the import. Never an open year. */
   readonly closeYears: readonly number[];
@@ -708,6 +767,8 @@ interface PaymentInfo {
   readonly checkAccountId: string | null;
   /** The payment has a link whose bank transaction and check account are in the export. */
   readonly resolved: boolean;
+  /** The amount of a payment link as the bank moved it (signed: money out is negative); `null` for a payment without a link or an unreadable amount. */
+  readonly bankAmount: number | null;
 }
 
 /** Problems of one document, kept apart until the document is known to be kept; with year and amount for the totals. */
@@ -795,7 +856,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const id = row === null ? null : idOf(row['id']);
     if (row !== null && id !== null) checkAccounts.set(id, { name: cleanText(row['name']) });
   }
-  const transactions = new Map<string, { checkAccountId: string | null; valueDate: unknown; amount: number | null; date: string | null }>();
+  const transactions = new Map<string, { checkAccountId: string | null; valueDate: unknown; amount: number | null; date: string | null; payee: string | null; iban: string | null }>();
   for (const raw of data.rows.checkAccountTransactions) {
     const row = asRow(raw);
     const id = row === null ? null : idOf(row['id']);
@@ -806,6 +867,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         valueDate: row['valueDate'] ?? row['entryDate'],
         amount: parseMinorUnits(row['amount']),
         date: calendarDate(value !== undefined && value !== null && value !== '' ? value : row['entryDate']),
+        payee: cleanText(row['payeePayerName']),
+        iban: cleanText(row['payeePayerAcctNo']),
       });
     }
   }
@@ -998,6 +1061,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           transactionId: payment.bankTransaction?.transactionId ?? null,
           checkAccountId: payment.bankTransaction?.checkAccountId ?? null,
           resolved: payment.bankTransaction !== null,
+          bankAmount: payment.bank && payment.amount !== null ? payment.amount : null,
         });
       };
       if (amount === null || amount === 0) {
@@ -1292,7 +1356,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
       // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
-      if (direction === 'C' && reason !== 'document_after_cutover') {
+      const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
+      const vatPaymentOnly = prepared.positions.length > 0 && prepared.positions.every((position) => {
+        const type = typeOfPosition(position);
+        return type !== undefined && isVatPaymentAccount(type);
+      });
+      // a revenue voucher is kept only when it is a refund of VAT (every position on a VAT payment account): it may be booked through the tax office
+      if ((direction === 'C' || vatPaymentOnly) && reason !== 'document_after_cutover') {
         const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
         const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
@@ -1322,6 +1392,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           payments: openPayments,
           relatesTo,
           hold: holdOf(total, payments.infos, valid.length),
+          direction,
+          vatPaymentOnly,
+          bankPayments: payments.infos
+            .filter((info) => (info.outcome === 'open_year' || info.outcome === 'opposite') && info.date !== null && info.date < cutover && !beforeBoundary(info.date) && info.bankAmount !== null)
+            .map((info): PlannedBankPayment => ({ date: info.date as string, amount: info.bankAmount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId })),
         });
       }
       continue;
@@ -1532,6 +1607,38 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     (id) => checkAccounts.has(id),
   );
 
+  // what the closed years hold on VAT payment accounts (imported as booked; the report compares it with the tax profile)
+  const vatTypeIds = new Set([...accountingTypes].filter(([, type]) => isVatPaymentAccount(type)).map(([id]) => id));
+  const closedVat = new Map<number, { expense: number; income: number }>();
+  for (const entry of entries) {
+    for (const line of entry.lines) {
+      if (line.accountRef.kind !== 'booking_account') continue;
+      const [typeId = '', direction = 'expense'] = line.accountRef.id.split(':');
+      if (!vatTypeIds.has(typeId)) continue;
+      const year = Number(entry.entryDate.slice(0, 4));
+      const sums = closedVat.get(year) ?? { expense: 0, income: 0 };
+      if (direction === 'income') sums.income -= line.amount;
+      else sums.expense += line.amount;
+      closedVat.set(year, sums);
+    }
+  }
+  const closedVatPayments: ClosedVatPaymentYear[] = [...closedVat]
+    .sort(([a], [b]) => a - b)
+    .map(([year, sums]) => ({ year, expense: sums.expense, income: sums.income }))
+    .filter((year) => year.expense !== 0 || year.income !== 0);
+
+  // bank transactions that look like the tax account and are not linked to a voucher on a VAT payment account
+  const vatVouchers = new Set<string>();
+  for (const [parentId, positionRows] of voucherPositions.byParent) {
+    if (positionRows.some((position) => vatTypeIds.has(idOf(position['accountingType']) ?? ''))) vatVouchers.add(parentId);
+  }
+  const linkedToVatVoucher = new Set(rawLinks.filter((link) => link.documentKind === 'voucher' && vatVouchers.has(link.documentId)).map((link) => link.transactionId));
+  const probablyTaxAccount: TaxAccountCandidate[] = [...transactions]
+    .filter(([id, transaction]) => transaction.date !== null && transaction.date < cutover && transaction.amount !== null && transaction.amount !== 0 && transaction.checkAccountId !== null && checkAccounts.has(transaction.checkAccountId) && !linkedToVatVoucher.has(id) && looksLikeTaxOffice({ name: transaction.payee, iban: transaction.iban }))
+    .map(([, transaction]) => ({ year: Number((transaction.date as string).slice(0, 4)), date: transaction.date as string, amount: transaction.amount as number }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
+  problems.add('probably_tax_account', 'payment', probablyTaxAccount.length);
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -1559,6 +1666,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openInvoiceYearPlans: [],
     settlementGroups,
     settlements: [],
+    taxOfficePayments: [],
+    closedVatPayments,
+    probablyTaxAccount,
     entries,
     closeYears,
     years: [...years.entries()]

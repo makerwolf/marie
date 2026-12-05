@@ -1,12 +1,15 @@
 /**
  * What a run says about itself. Only reason codes, record kinds, field and resource names, counts and year labels:
- * never a name, an amount, an IBAN, a document number, a description, a file name or an id of the source (the one exception: the pattern
- * and an invented example of the next number of a number series that is taken over). The shapes
+ * never a name, an amount, an IBAN, a document number, a description, a file name or an id of the source (the exceptions: the pattern
+ * and an invented example of the next number of a number series that is taken over, and the section `planned.taxOffice`, which lists
+ * the year and amount of a closed year's VAT payments that the tax profile treats differently, and the date and amount of a bank transaction
+ * that probably belongs to the tax account; no name, no IBAN, no reference). The shapes
  * below leave no room for them, and a test runs a fixture full of distinctive values and looks for any of them.
  */
 import { sampleOf, type SeriesProposal } from './number-series.js';
 import { REASONS, type ProblemCount } from './reasons.js';
 import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
+import { closedYearVatDeviations, type ClosedYearVatDeviation, type TreatmentSpan } from './vat-payment.js';
 
 export interface Created {
   readonly created: number;
@@ -117,6 +120,23 @@ export interface AppliedSettlements {
   readonly years: readonly AppliedSettlementYear[];
 }
 
+/** What the run did for the payments to and from the tax office of one open year (vouchers on VAT payment accounts). Counts only. */
+export interface AppliedTaxOfficeYear {
+  readonly year: number;
+  /** Booked with `bank_transaction.book` (kind `tax_office`, part `vat`) and posted, or posted after an earlier run made the entry. */
+  readonly booked: number;
+  /** Posted by an earlier run already: nothing was written. */
+  readonly existing: number;
+  /** Not booked and not forced: the stored transaction is missing or not open any more, or the entry would move another amount. */
+  readonly skipped: number;
+  /** Refusals of commands for these payments, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
+export interface AppliedTaxOffice {
+  readonly years: readonly AppliedTaxOfficeYear[];
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -135,7 +155,20 @@ export interface AppliedSummary {
   readonly openInvoices?: AppliedOpenInvoices;
   /** Only when the plan has settlements that can be applied. */
   readonly settlements?: AppliedSettlements;
+  /** Only when the plan has payments to or from the tax office. */
+  readonly taxOffice?: AppliedTaxOffice;
+  /** The treatment of VAT in the profit per period of the tax profile, as the run read it (for the comparison with the closed years in the report). */
+  readonly taxTreatments?: readonly TreatmentSpan[];
   readonly problems: readonly ProblemCount[];
+}
+
+export interface TaxOfficeFindings {
+  /** Vouchers of open years whose payment is booked as a payment to or from the tax office (part vat), per year of the payment. */
+  readonly plannedPayments: readonly { readonly year: number; readonly count: number }[];
+  /** Closed years that stay as the old system booked them (nothing is corrected); ask a tax advisor. */
+  readonly closedYearDeviations: readonly ClosedYearVatDeviation[];
+  /** Check account transactions of the old system that look like a payment to or from the tax office and are not linked to a voucher on a VAT payment account. Signed amount. */
+  readonly probablyTaxAccount: readonly { readonly date: string; readonly amount: number }[];
 }
 
 export interface ImportReport {
@@ -180,9 +213,23 @@ export interface ImportReport {
     readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
     /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
     readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
+    /**
+     * Only when there is something to say about the tax office: the payments of open years that are booked as payments to or from the tax office
+     * (per year), the closed years whose VAT payments the old system counted differently from the tax profile (`closed_year_vat_payment_as_expense`),
+     * and the bank transactions that probably belong to the tax account (`probably_tax_account`). Amounts in minor units; for the person only.
+     */
+    readonly taxOffice?: TaxOfficeFindings;
   };
   readonly problems: readonly ProblemCount[];
   readonly applied?: AppliedSummary;
+}
+
+function taxOfficeFindings(plan: ImportPlan, deviations: readonly ClosedYearVatDeviation[]): TaxOfficeFindings | undefined {
+  const years = [...new Set(plan.taxOfficePayments.map((payment) => payment.year))].sort((a, b) => a - b);
+  const plannedPayments = years.map((year) => ({ year, count: plan.taxOfficePayments.filter((payment) => payment.year === year).length }));
+  const probablyTaxAccount = plan.probablyTaxAccount.map((item) => ({ date: item.date, amount: item.amount }));
+  if (plannedPayments.length === 0 && deviations.length === 0 && probablyTaxAccount.length === 0) return undefined;
+  return { plannedPayments, closedYearDeviations: deviations, probablyTaxAccount };
 }
 
 function settlementYears(plan: ImportPlan): NonNullable<ImportReport['planned']['settlements']> {
@@ -215,7 +262,18 @@ function plannedSeries(plan: ImportPlan, proposal: SeriesProposal): PlannedSerie
 }
 
 /** `extraProblems`: findings that do not come from the plan (the manifest check), merged into the report's problems. */
-export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applied?: AppliedSummary, extraProblems: readonly ProblemCount[] = [], blockingTaxYears: readonly number[] = []): ImportReport {
+export function buildReport(
+  plan: ImportPlan,
+  mode: ImportReport['mode'],
+  applied?: AppliedSummary,
+  extraProblems: readonly ProblemCount[] = [],
+  blockingTaxYears: readonly number[] = [],
+  /** The periods of the tax profile (with the treatment of VAT in the profit), to compare the closed years with; without them no deviation is listed. */
+  taxTreatments: readonly TreatmentSpan[] = [],
+): ImportReport {
+  const deviations = closedYearVatDeviations(plan, taxTreatments.length > 0 ? taxTreatments : (applied?.taxTreatments ?? []));
+  const deviationProblems: ProblemCount[] = [{ reason: 'closed_year_vat_payment_as_expense', kind: 'year', count: new Set(deviations.map((deviation) => deviation.year)).size }].filter((problem) => problem.count > 0) as ProblemCount[];
+  const taxOffice = taxOfficeFindings(plan, deviations);
   const count = (kind: string): number => plan.accounts.filter((account) => account.ref.kind === kind).length;
   return {
     sourceSystem: plan.sourceSystem,
@@ -239,6 +297,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
       ...(plan.invoiceMapping && { numberSeries: { invoice: plannedSeries(plan, plan.numberSeries.invoice), estimate: plannedSeries(plan, plan.numberSeries.estimate) } }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
+      ...(taxOffice !== undefined && { taxOffice }),
       ...(plan.bankMapping && {
         bank: {
           accounts: plan.bankAccounts.length,
@@ -247,7 +306,7 @@ export function buildReport(plan: ImportPlan, mode: ImportReport['mode'], applie
         },
       }),
     },
-    problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? []),
+    problems: mergeProblems(plan.problems, extraProblems, applied?.problems ?? [], deviationProblems),
     ...(applied !== undefined && { applied }),
   };
 }
@@ -305,6 +364,16 @@ export function formatReport(report: ImportReport): string {
     lines.push(report.mode === 'applied' ? '  settlements (several payment links of opposite sign on one bank transaction):' : '  settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
     for (const year of planned.settlements) lines.push(`    ${year.year}: ${year.planned} planned, ${year.partNotPlanned} not applied because a document is not planned, ${year.datesDiffer} not applied because the payments are dated on several days`);
   }
+  if (planned.taxOffice !== undefined) {
+    const office = planned.taxOffice;
+    lines.push(report.mode === 'applied' ? '  tax office:' : '  tax office (planned, nothing is written):');
+    for (const year of office.plannedPayments) lines.push(`    ${year.year}: ${year.count} payments to or from the tax office, booked on their bank transactions (part vat, no receipt)`);
+    const money = (minor: number): string => `${minor < 0 ? '-' : ''}${Math.floor(Math.abs(minor) / 100)}.${String(Math.abs(minor) % 100).padStart(2, '0')}`;
+    for (const deviation of office.closedYearDeviations) {
+      lines.push(`    closed year ${deviation.year}: the old system counted ${money(deviation.amount)} paid ${deviation.kind === 'expense' ? 'to' : 'from'} the tax office as ${deviation.kind}, the tax profile treats VAT net (closed_year_vat_payment_as_expense; ask a tax advisor; not corrected by the import)`);
+    }
+    for (const item of office.probablyTaxAccount) lines.push(`    probably the tax account, please check: ${item.date}, ${money(item.amount)} (probably_tax_account)`);
+  }
   if (planned.bank !== undefined) lines.push(`  bank accounts: ${planned.bank.accounts} (${planned.bank.entries} entries move their ledger accounts)`);
   if (planned.bank?.cash !== undefined) lines.push(`  cash box: ${planned.bank.cash.accounts} check accounts (${planned.bank.cash.entries} entries move the cash account)`);
   lines.push('  A year imported as closed can never be opened again.');
@@ -348,6 +417,13 @@ export function formatReport(report: ImportReport): string {
         );
       }
       lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}; estimate number series: ${invoices.estimateSequence}`);
+    }
+    if (applied.taxOffice !== undefined) {
+      lines.push('  tax office payments:');
+      for (const year of applied.taxOffice.years) {
+        const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
+        lines.push(`    ${year.year}: ${year.booked} booked, ${year.existing} already there, ${year.skipped} skipped; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`);
+      }
     }
     if (applied.settlements !== undefined) {
       lines.push('  settlements:');

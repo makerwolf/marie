@@ -31,6 +31,8 @@ export { applyOpenReceipts } from './runner-open.js';
 export { applyOpenInvoices } from './runner-invoices.js';
 export { applySettlements } from './runner-settlements.js';
 export * from './totals.js';
+export * from './vat-payment.js';
+export { applyTaxOfficePayments } from './runner-tax-office.js';
 
 export interface PlanFromDirectoryOptions extends PlanOptions {
   /** Largest file a receipt takes, in bytes. Default as for captured receipts. */

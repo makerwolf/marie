@@ -71,7 +71,7 @@ export function registerImportDraftExecutionCommands(
         if (built.seal.state === 'missing') extra.push({ reason: 'manifest_missing', kind: 'resource', count: 1 });
         if (built.mappings.bank.state !== 'ok') extra.push({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
         const periods = await context.tx.get(TAX_PROFILE_STORE).list();
-        const report = buildReport(built.plan, 'dry_run', undefined, extra, taxProfileGapsOf(built.plan, periods));
+        const report = buildReport(built.plan, 'dry_run', undefined, extra, taxProfileGapsOf(built.plan, periods), periods);
         return {
           report: { ...report, missingResources: [...report.missingResources], blockingResources: [...report.blockingResources], blockingTaxYears: [...report.blockingTaxYears], rowsRead: { ...report.rowsRead }, planned: { ...report.planned }, problems: report.problems.map((problem) => ({ ...problem })) },
           seal: built.seal.state,

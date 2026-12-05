@@ -28,6 +28,7 @@ import {
   RunnerError,
   TAX_PROFILE_MISSING,
   taxProfileGapsOf,
+  type TreatmentSpan,
   applyDecisions,
   applyPlan,
   buildReport,
@@ -301,20 +302,22 @@ function describeError(error: unknown): string {
  * The open years a run would book into that no tax profile covers, for the dry run. Only when a database and an organization are given
  * (a dry run needs neither); a database that cannot be read says nothing here: the real run checks again before it writes.
  */
-async function taxGapsForDryRun(plan: ImportPlan, options: CliOptions): Promise<number[]> {
-  if (options.databaseUrl === undefined || options.databaseUrl === '' || options.organizationId === '' || options.userId === '') return [];
+async function taxGapsForDryRun(plan: ImportPlan, options: CliOptions): Promise<{ readonly years: number[]; readonly periods: TreatmentSpan[] }> {
+  const none = { years: [], periods: [] };
+  if (options.databaseUrl === undefined || options.databaseUrl === '' || options.organizationId === '' || options.userId === '') return none;
   const pool = createPool(options.databaseUrl, { max: 1, applicationName: 'marie-import-sevdesk' });
   try {
     const db = createDatabase(pool);
-    if (!(await organizationExists(db, options.organizationId))) return [];
+    if (!(await organizationExists(db, options.organizationId))) return none;
     const { registry } = createCommandRegistry({ maxFileBytes: 1 });
     const executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(db, []) });
     const actor: Actor = { type: 'user', id: options.userId, scopes: new Set(registry.list().map((command) => command.scope)) };
     const result = await executor.execute('tax_profile.list', {}, { actor, channel: 'job', organizationId: options.organizationId, now: new Date() });
-    if (result.status !== 'executed') return [];
-    return taxProfileGapsOf(plan, (result.output as { periods: Array<{ validFrom: string; validTo: string | null }> }).periods);
+    if (result.status !== 'executed') return none;
+    const periods = (result.output as { periods: Array<{ validFrom: string; validTo: string | null; profitVatTreatment: 'net' | 'gross' }> }).periods;
+    return { years: taxProfileGapsOf(plan, periods), periods };
   } catch {
-    return [];
+    return none;
   } finally {
     await pool.end();
   }
@@ -570,8 +573,8 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
   }
 
   if (options.dryRun) {
-    const taxYears = await taxGapsForDryRun(plan, options);
-    const report = buildReport(plan, 'dry_run', undefined, manifestProblems, taxYears);
+    const { years: taxYears, periods: taxPeriods } = await taxGapsForDryRun(plan, options);
+    const report = buildReport(plan, 'dry_run', undefined, manifestProblems, taxYears, taxPeriods);
     deps.out(formatReport(report));
     const undecided = undecidedByReason(plan);
     deps.out(`Undecided documents that fall out of the import: ${[...undecided.values()].reduce((sum, count) => sum + count, 0)}${formatByReason(undecided)}.\n`);

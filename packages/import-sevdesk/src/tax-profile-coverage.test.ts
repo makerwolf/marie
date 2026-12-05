@@ -19,7 +19,8 @@ const planOf = (
   openReceipts: ReturnType<typeof openReceipt>[],
   openInvoices: ReturnType<typeof openInvoice>[],
   settlements: ReturnType<typeof settlement>[] = [],
-) => ({ openReceipts, openInvoices, settlements }) as unknown as ImportPlan;
+  taxOfficePayments: Array<{ date: string }> = [],
+) => ({ openReceipts, openInvoices, settlements, taxOfficePayments }) as unknown as ImportPlan;
 
 describe('the years a run books into', () => {
   it('uses payment dates of paid receipts, paid or partly paid invoices, and planned settlements', () => {
@@ -43,6 +44,10 @@ describe('the years a run books into', () => {
       ],
     );
     expect(bookingYearsOf(plan)).toEqual([2025, 2026]);
+  });
+
+  it('counts the payments to and from the tax office, which are booked on their payment date', () => {
+    expect(bookingYearsOf(planOf([], [], [], [{ date: '2027-02-10' }, { date: '2026-05-01' }]))).toEqual([2026, 2027]);
   });
 });
 
