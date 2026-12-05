@@ -390,6 +390,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   layout was looked at with three rows of the e2e export at 1920 px, not
   with a real export, and the facts on the left still set the row height.
 
+- Tax account (ADR-0035, built 2026-12-05): no transition correction for
+  a change of gross/net method (refused once anything is posted, Q-63);
+  the payment date decides for a UVA paid in January (Q-64); the E 1a
+  line 9230 of `AT:ea.tax_office_charges` and a refund of charges (Q-65);
+  the remittance layout is not verified (the period is mostly null); the
+  VAT return signal does not check whether a period was paid; the
+  suggestion reasons have English texts in the API; no e2e of the parts
+  form and the set-off dialog; the import step `tax_office_vat` never ran
+  with a real export or in an e2e against PostgreSQL; gross profit of an
+  imported closed year ignores its technical VAT accounts; next slice:
+  the FinanzOnline account information (`ATEXT`).
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
@@ -399,6 +411,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Try the extraction once through the server and the review page
   (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
+- Before the first real import: look at the deviations
+  `closed_year_vat_payment_as_expense` and Q-66; read EStR Rz 744 to 762
+  in the current Findok text (ADR-0035 read Linde and the 2009 PDF).
 - Regenerate the sevdesk token (it appeared in a chat once).
 - FinanzOnline test transmission.
 - Put a real camt.053 statement through the bank import on the local

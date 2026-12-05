@@ -58,3 +58,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0032](0032-optional-fetch-of-bank-transactions-through-yaxi.md) | An optional fetch of bank transactions through YAXI | Accepted |
 | [0033](0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md) | A guided start: the move from sevdesk first, then the bank connection | Accepted |
 | [0034](0034-backup-key-and-recovery-sheet-in-the-web-app.md) | The backup key and a recovery sheet in the web app | Accepted (built) |
+| [0035](0035-payments-on-the-tax-account.md) | Payments on the tax account and the VAT treatment of the profit | Accepted (built) |

@@ -194,7 +194,10 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   several camt.053 files at once, imported oldest period first (2026-12-04)
 - Matching of transactions to invoices, receipts and entries, with
   suggestions by fixed rules; booking without a document
-- Payments to and refunds from the tax office
+- Payments to and refunds from the tax office, split into VAT, charges on
+  VAT, income tax and its charges; recognised by name, IBAN and the codes
+  of the remittance as a proposal; set-offs on the tax account without a
+  bank movement ([ADR-0035](adr/0035-payments-on-the-tax-account.md))
 - Several documents on one transaction, as a command
   ([ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
 
@@ -207,6 +210,9 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   only; never with a real account through MARIE
 
 Open:
+- The account information of the tax account from FinanzOnline (field
+  `ATEXT`: tax type and period per booking) to split payments exactly and
+  to find set-offs (ADR-0035, next slice)
 - A screen for settlements; one transaction for several invoices
 - A real statement of the first user through the import (the parser read
   one camt.053 file of the real account on 2026-12-04)
@@ -240,6 +246,8 @@ declining-balance depreciation, double-entry.
 ### M – Money
 
 Built:
+- The profit by the gross or net method of the tax profile; a change of
+  method only between years and before the first posting (ADR-0035)
 - The overview as the first page: what waits, the VAT position with the
   unsubmitted periods and their due dates, open and overdue invoices, the
   year so far ([notes](spikes/0032-overview-notes.md))

@@ -136,6 +136,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 16 | Questions added on 2026-12-01 | Q-53 to Q-58 |
 | 17 | Foreign currency | Q-59 to Q-61 |
 | 18 | Asset register | Q-62 |
+| 19 | Tax account and the VAT treatment of the profit | Q-63 to Q-66 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -1135,6 +1136,13 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Second check 2026-12-01.** Addition to (c): § 215 Abs 4 BAO (transfer or
   set-off on request) and § 239 BAO (refund) belong next to § 215 Abs 1
   (research agent, RIS) [L].
+- **Built 2026-12-05 (ADR-0035).** The profit follows the method of the
+  tax profile (gross counts the VAT accounts, Rz 745); a transfer is split
+  into VAT, charges on VAT (expense, Rz 755), income tax and charges on
+  income tax (private, EStR Rz 4852 in the numbering of 2009); a set-off
+  without a bank movement is a command of its own. (b) is settled by these
+  sources; (a) and (c) still wait for the advisor. EStR wording read at
+  Linde and in the Findok PDF of 2009 only [S].
 - **Priority.** A
 
 ## 11. Invoices
@@ -1743,3 +1751,58 @@ full text (UStR version of 10 December 2025, EStR version of 21 April 2026).
   year of disposal), § 8 Abs 6 Z 1 EStG [L]; for (a) and (c) [?].
 - **Where from.** ADR-0028.
 - **Priority.** B
+
+## 19. Tax account and the VAT treatment of the profit
+
+Added 2026-12-05 with ADR-0035. EStR wording read at Linde and in the
+Findok PDF of 2009 only.
+
+### Q-63 Change between gross and net method
+
+- **Question.** How is the transition of EStR Rz 760 to 762 to be computed
+  in practice (VAT of November and December of a gross year paid in
+  January of a net year; invoices of the old year paid after the change)?
+- **Why it matters.** MARIE refuses a change of method once anything is
+  posted, because it does not compute the transition.
+- **MARIE assumes.** No change after the first posting; a change only on
+  1 January.
+- **Relies on.** EStR 2000 Rz 760 to 762 [L 2009 / S 2025].
+- **Priority.** B
+
+### Q-64 A UVA liability paid in January under the gross method
+
+- **Question.** Is the VAT liability of November or December, due on
+  15 January or 15 February and paid then, an expense of the earlier year
+  as a regularly recurring expense (§ 19 Abs 2 EStG, EStR Rz 4630 f.)?
+- **Why it matters.** Under the gross method it moves the expense
+  between years.
+- **MARIE assumes.** The payment date decides (cash basis). The EStR name
+  no VAT payment in Rz 4630 to 4632, and the due date is not the turn of
+  the year.
+- **Relies on.** § 19 Abs 2 EStG [S]; EStR Rz 4630, 4631 [L 2009]; [?].
+- **Priority.** B
+
+### Q-65 Surcharges and interest on the tax account
+
+- **Question.** (a) Which E 1a line takes surcharges and deferral interest
+  on VAT (MARIE: 9230)? (b) Is a refund or reduction of such a surcharge
+  income or a reduction of the expense? (c) On which day does a set-off
+  of a VAT credit against the income-tax prepayment (§ 215 BAO) count as
+  paid and received for the cash basis?
+- **Why it matters.** ADR-0035 sections 3 and 4.
+- **MARIE assumes.** (a) 9230 [uncertain]; (b) a reduction of the
+  expense; (c) the day the person enters.
+- **Relies on.** EStR Rz 755 [L 2009 / S]; § 215 BAO [S]; (a) to (c) [?].
+- **Priority.** C
+
+### Q-66 Imported closed years with VAT payments counted as expense
+
+- **Question.** The old system counted payments on its account 3500
+  "bezahlte Umsatzsteuer" as expenses. If a filed year used the net method,
+  what is to be done about the difference?
+- **Why it matters.** The import shows the difference per year
+  (`closed_year_vat_payment_as_expense`) and corrects nothing.
+- **MARIE assumes.** Nothing is changed in the import; the person clears
+  it with the advisor.
+- **Relies on.** EStR Rz 753, 759 [S].
+- **Priority.** A (before the first real import)
