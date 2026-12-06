@@ -617,4 +617,55 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect((await run(env, 'invoice.get', { id: out['id'] }))['document']).toMatchObject({ status: 'issued', number: '2026-0001' });
     });
   });
+  describe('a discount on the whole document (ADR-0037)', () => {
+    const lines = [
+      { description: 'Fotoshooting', unitPrice: 1000_00, taxCodeKey: 'AT:vat.standard' },
+      { description: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
+    ];
+
+    it('takes a percentage off each rate, keeps the lines adding up, and survives issuing, the file and the cancellation', async () => {
+      const contact = await newContact();
+      const out = await draft(contact['id'], { lines, discount: { percentBp: 1000 } });
+      expect(out).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: 150_00, net: 1350_00, tax: 225_00, gross: 1575_00 } });
+      expect(out['lines'].map((l: any) => [l.documentDiscountNet, l.net, l.tax])).toEqual([[100_00, 900_00, 180_00], [50_00, 450_00, 45_00]]);
+      const sum = (key: string) => out['lines'].reduce((acc: number, l: any) => acc + l[key], 0);
+      expect([sum('net'), sum('tax')]).toEqual([out['totals'].net, out['totals'].tax]);
+      const issued = await run(env, 'invoice.issue', { id: out['id'] });
+      expect(issued).toMatchObject({ status: 'issued', discount: { percentBp: 1000 }, totals: { discountNet: 150_00, gross: 1575_00 }, openAmount: 1575_00 });
+      const xml = Buffer.from(decodeBase64((await run(env, 'invoice.get_file', { id: issued['id'] }))['contentBase64'], 10_000_000)).toString('latin1');
+      expect(xml).toContain('factur-x.xml');
+      const cancelled = await run(env, 'invoice.cancel', { id: issued['id'] });
+      expect(cancelled['cancellation']).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: -150_00, net: -1350_00, gross: -1575_00 } });
+      expect(cancelled['cancellation']['lines'].map((l: any) => l.documentDiscountNet)).toEqual([-100_00, -50_00]);
+    });
+
+    it('takes a net amount in net mode and a gross amount in gross mode, changes and removes it on a draft', async () => {
+      const contact = await newContact();
+      const net = await draft(contact['id'], { lines, discount: { amount: 100_00 } });
+      expect(net).toMatchObject({ discount: { amount: 100_00 }, totals: { discountNet: 100_00, net: 1400_00 } });
+      const gross = await draft(contact['id'], { priceMode: 'gross', lines: [{ description: 'Beratung', unitPrice: 1200_00 }], discount: { amount: 120_00 } });
+      expect(gross).toMatchObject({ totals: { discountNet: 100_00, net: 900_00, tax: 180_00, gross: 1080_00 } });
+      const changed = await run(env, 'invoice.draft.update', { id: net['id'], discount: { percentBp: 500 } });
+      expect(changed).toMatchObject({ discount: { percentBp: 500 }, totals: { discountNet: 75_00 } });
+      const untouched = await run(env, 'invoice.draft.update', { id: net['id'], headerText: 'x' });
+      expect(untouched).toMatchObject({ discount: { percentBp: 500 } });
+      const removed = await run(env, 'invoice.draft.update', { id: net['id'], discount: null });
+      expect(removed).toMatchObject({ discount: null, totals: { discountNet: 0, net: 1500_00 } });
+    });
+
+    it('refuses a discount above the lines and one on an advance invoice', async () => {
+      const contact = await newContact();
+      expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines, discount: { amount: 1501_00 } })).toMatchObject({ code: 'invalid_input' });
+      expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }], discount: { percentBp: 100 } })).toMatchObject({ code: 'document_discount_not_allowed' });
+    });
+
+    it('keeps the discount when a reopened invoice is restored', async () => {
+      const contact = await newContact();
+      const issued = await run(env, 'invoice.issue', { id: (await draft(contact['id'], { lines, discount: { percentBp: 1000 } }))['id'] });
+      await run(env, 'invoice.reopen', { id: issued['id'], reason: 'Tippfehler' });
+      await run(env, 'invoice.draft.update', { id: issued['id'], discount: { percentBp: 2000 } });
+      const restored = await run(env, 'invoice.reopen.cancel', { id: issued['id'] });
+      expect(restored['document'] ?? restored).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: 150_00 } });
+    });
+  });
 });

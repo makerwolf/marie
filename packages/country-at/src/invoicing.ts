@@ -474,6 +474,8 @@ const LABELS_DE: InvoiceLabelTable = {
   deductionsHeading: 'Abzug erhaltener Anzahlungen',
   advanceInvoice: 'Anzahlungsrechnung',
   deductedTotal: 'Abzüglich erhaltener Anzahlungen (brutto)',
+  linesTotal: 'Summe der Positionen (netto)',
+  netAfterDiscount: 'Nettobetrag nach Rabatt',
   amountDue: 'Noch zu zahlen',
 };
 
@@ -538,6 +540,8 @@ const LABELS_EN: InvoiceLabelTable = {
   deductionsHeading: 'Deduction of advance payments received',
   advanceInvoice: 'Advance invoice',
   deductedTotal: 'Less advance payments received (gross)',
+  linesTotal: 'Sum of the lines (net)',
+  netAfterDiscount: 'Net amount after discount',
   amountDue: 'Amount due',
 };
 

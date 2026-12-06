@@ -136,6 +136,17 @@ export const lineInput = z.object({
   itemId: id.optional(),
 });
 
+/**
+ * A discount on the whole document (ADR-0037): `{ percentBp }` (basis points, 1 to 10 000: 1000 is 10 %) or `{ amount }` (minor units, net for a document with net prices,
+ * gross for one with gross prices), never both. It is spread over the tax rates and the lines on the server.
+ */
+export const documentDiscountInput = z.union([
+  z.object({ percentBp: z.int().min(1).max(10_000) }).strict(),
+  z.object({ amount: z.int().min(1) }).strict(),
+]);
+
+export const documentDiscountOutput = z.union([z.object({ percentBp: z.int() }), z.object({ amount: z.int() })]);
+
 export const lineOutput = z.object({
   position: z.int(),
   description: z.string(),
@@ -150,6 +161,8 @@ export const lineOutput = z.object({
   rateBp: z.int(),
   unitPriceNet: minorUnits,
   discountNet: minorUnits,
+  /** The share of the line in the discount on the whole document, net; `net` is after it. */
+  documentDiscountNet: minorUnits.default(0),
   net: minorUnits,
   tax: minorUnits,
   gross: minorUnits,
@@ -157,10 +170,14 @@ export const lineOutput = z.object({
 });
 
 export const totalsOutput = z.object({
+  /** After the discount on the whole document. */
   net: minorUnits,
   tax: minorUnits,
   gross: minorUnits,
-  byRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: minorUnits, tax: minorUnits })),
+  /** The discount on the whole document, net (0 without one). */
+  discountNet: minorUnits.default(0),
+  /** `net` is after the discount; `discountNet` is the part of it that fell on this rate. */
+  byRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: minorUnits, tax: minorUnits, discountNet: minorUnits.default(0) })),
 });
 
 export const sourceOutput = z.object({ citation: z.string(), url: z.string(), checkedOn: z.string(), reviewedByTaxAdvisor: z.boolean() });
@@ -280,6 +297,8 @@ export const documentOutput = z.object({
   headerText: z.string().nullable(),
   footerText: z.string().nullable(),
   paymentTerms: z.string().nullable(),
+  /** The discount on the whole document as it was entered (ADR-0037); null: none. What it comes to is `totals.discountNet`. */
+  discount: documentDiscountOutput.nullable(),
   totals: totalsOutput,
   /** Sum of the posted payments. */
   paidAmount: minorUnits,
@@ -331,4 +350,6 @@ export const draftHeaderInput = z.object({
   headerText: z.string().trim().max(2000).nullable().optional(),
   footerText: z.string().trim().max(2000).nullable().optional(),
   paymentTerms: z.string().trim().max(500).nullable().optional(),
+  /** A discount on the whole document (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. Not on advance and final invoices (`document_discount_not_allowed`). */
+  discount: documentDiscountInput.nullable().optional(),
 });

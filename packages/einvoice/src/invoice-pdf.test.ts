@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import { describe, expect, it, vi } from 'vitest';
 import { cancellation, discountedWithPeriod, domesticStandard, smallBusiness } from '../samples/invoices.js';
 import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
+import { discountAmountGrossMode, discountPercentTwoRates, discountPrintable } from '../samples/discount.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import {
   computeTotals,
@@ -271,5 +272,19 @@ describe('advance and final invoices (ADR-0023)', () => {
   it('is reproducible: the same snapshot gives the same bytes', async () => {
     const printable = finalPrintable(finalTwoAdvances);
     expect(sha(await renderInvoicePdf(printable, { ...options, embeddedXml: writeCii(finalTwoAdvances.invoice) }))).toBe(sha(await renderInvoicePdf(printable, { ...options, embeddedXml: writeCii(finalTwoAdvances.invoice) })));
+  });
+});
+
+describe('the page of an invoice with a discount on the whole document', () => {
+  it('renders in German and English, differs from the page without it, and gives the same bytes every time', async () => {
+    const options = { createdAt, producer: 'MARIE' };
+    const german = discountPrintable(discountPercentTwoRates, { percentBp: 1000 });
+    const first = await renderInvoicePdf(german, options);
+    expect(Buffer.from(first).toString('latin1').startsWith('%PDF-1.')).toBe(true);
+    expect(sha(await renderInvoicePdf(german, options))).toBe(sha(first));
+    const without = await renderInvoicePdf({ ...german, documentDiscount: undefined }, options);
+    expect(sha(without)).not.toBe(sha(first));
+    const english = await renderInvoicePdf(discountPrintable(discountAmountGrossMode, { locale: 'en' }), options);
+    expect(pages(english)).toBe(1);
   });
 });

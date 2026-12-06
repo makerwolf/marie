@@ -360,6 +360,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // Totals: kept together on one page.
   const totalRows: Array<{ caption: string; amount: number; bold?: boolean }> = [];
   const taxed = invoice.byRate.filter((rate) => rate.rateBp !== 0 || rate.tax !== 0);
+  // A discount on the whole document (ADR-0037): the sum of the lines, the discount, and with more than one rate the net after it; the rows per rate that follow are after it too.
+  if (invoice.documentDiscount !== undefined) {
+    const discount = invoice.documentDiscount;
+    const percent = discount.percentBp === undefined ? '' : ` ${formatRateText(discount.percentBp, locale)}`;
+    totalRows.push({ caption: label(labels, 'linesTotal'), amount: discount.linesNet });
+    totalRows.push({ caption: `${label(labels, 'discount')}${percent}`, amount: -discount.discountNet });
+    if (invoice.byRate.length > 1) totalRows.push({ caption: label(labels, 'netAfterDiscount'), amount: invoice.netTotal });
+  }
   if (invoice.byRate.length > 1 || taxed.length > 0) {
     for (const rate of invoice.byRate) {
       totalRows.push({ caption: `${label(labels, 'netByRate')} ${formatRateText(rate.rateBp, locale)}`, amount: rate.net });

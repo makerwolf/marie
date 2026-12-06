@@ -130,6 +130,9 @@ export interface DocumentRow {
   tax_total: number;
   gross_total: number;
   totals: DocumentTotals;
+  discount_bp: number | null;
+  discount_amount: number | null;
+  discount_net: number;
   organization_snapshot: DocumentRecord['organizationSnapshot'];
   contact_snapshot: DocumentRecord['contactSnapshot'];
   tax_profile_snapshot: DocumentRecord['taxProfileSnapshot'];
@@ -165,6 +168,7 @@ export interface LineRow {
   tax: number;
   gross: number;
   item_id: string | null;
+  document_discount_net: number;
 }
 
 export interface PaymentRow {
@@ -221,6 +225,9 @@ export function toRecord(row: DocumentRow): DocumentRecord {
     taxTotal: row.tax_total,
     grossTotal: row.gross_total,
     totals: row.totals,
+    discountBp: row.discount_bp,
+    discountAmount: row.discount_amount,
+    discountNet: row.discount_net,
     organizationSnapshot: row.organization_snapshot,
     contactSnapshot: row.contact_snapshot,
     taxProfileSnapshot: row.tax_profile_snapshot,
@@ -249,6 +256,7 @@ export const toLine = (row: LineRow): DocumentLineRecord => ({
   rateBp: row.tax_rate_bp,
   unitPriceNet: row.unit_price_net,
   discountNet: row.discount_net,
+  documentDiscountNet: row.document_discount_net,
   net: row.net,
   tax: row.tax,
   gross: row.gross,

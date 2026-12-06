@@ -164,6 +164,7 @@ export async function applyEstimates(plan: ImportPlan, ports: OpenPartPorts, con
             ...(itemOf(line.partSourceId) !== null && { itemId: itemOf(line.partSourceId) }),
           })),
           totals: { net: estimate.netTotal, tax: estimate.taxTotal, gross: estimate.grossTotal },
+          ...(estimate.discount !== null && { discount: { amount: estimate.discount } }),
           // the tax codes of the cut-over date, not of the date of the estimate (which lies before what the country module knows)
           rateDate: plan.cutover,
           ...(pdf !== undefined && { pdfBase64: pdf }),

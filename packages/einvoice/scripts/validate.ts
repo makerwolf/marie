@@ -14,6 +14,7 @@ import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalLong, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
 import type { PrintableInvoice } from '../src/index.js';
+import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates, discountPrintable } from '../samples/discount.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
 // MARIE_TOOLS_DIR points at a directory with the Mustang CLI jar (default: .tools at the repository root).
@@ -37,6 +38,13 @@ const advanceFinalCases: Array<[string, Invoice, PrintableInvoice]> = [
   ['final-long', finalLong().invoice, finalPrintable(finalLong(), { lines: finalLong().lines })],
 ];
 
+// A discount on the whole document (ADR-0037): BG-20 per rate, a percentage and an amount, and the credit note of the first.
+const discountCases: Array<[string, Invoice, PrintableInvoice]> = [
+  ['discount-percent-two-rates', discountPercentTwoRates, discountPrintable(discountPercentTwoRates, { percentBp: 1000 })],
+  ['discount-amount-gross-mode', discountAmountGrossMode, discountPrintable(discountAmountGrossMode, { locale: 'en' })],
+  ['discount-cancellation', discountCancellation, discountPrintable(discountCancellation, { percentBp: 1000 })],
+];
+
 const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [name, invoice, 'spike']),
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [`layout-${name}`, invoice, 'layout']),
@@ -44,7 +52,7 @@ const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
 ];
 
 let failed = false;
-for (const [name, invoice, kind] of [...cases, ...advanceFinalCases]) {
+for (const [name, invoice, kind] of [...cases, ...advanceFinalCases, ...discountCases]) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);
   writeFileSync(xmlPath, writeCii(invoice));

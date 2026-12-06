@@ -85,4 +85,13 @@ describe('estimate.import_issued (in memory, Austrian module)', () => {
     expect(made).toMatchObject({ created: true, fileStored: false, retentionBasis: null });
     expect((await run(env, 'estimate.get', { id: made['id'] }))['document']).toMatchObject({ contactId: null, pdfFileId: null });
   });
+  it('takes a discount on the whole document: the lines are before it, the totals after it, and the tax is that of the reduced net', async () => {
+    const made = await run(env, 'estimate.import_issued', input('AN-2019-0030', { discount: { amount: 10_00 }, totals: { net: 90_00, tax: 18_00, gross: 108_00 } }), importer);
+    const got = (await run(env, 'estimate.get', { id: made['id'] }))['document'];
+    expect(got).toMatchObject({ discount: { amount: 10_00 }, totals: { discountNet: 10_00, net: 90_00, tax: 18_00, gross: 108_00 } });
+    expect(got['lines'][0]).toMatchObject({ documentDiscountNet: 10_00, net: 90_00, tax: 18_00, gross: 108_00 });
+    // totals that are not what the discount gives are refused, as totals that do not match the lines are
+    expect(await refused(env, 'estimate.import_issued', input('AN-2019-0031', { discount: { amount: 10_00 }, totals: { net: 100_00, tax: 20_00, gross: 120_00 } }), importer)).toMatchObject({ code: 'validation_failed' });
+    expect(await refused(env, 'estimate.import_issued', input('AN-2019-0032', { discount: { amount: 200_00 }, totals: { net: 0, tax: 0, gross: 0 } }), importer)).toMatchObject({ code: 'invalid_input' });
+  });
 });

@@ -8,6 +8,7 @@ import { InvoicingError } from './errors.js';
 import type { DocumentDeliveryRecord, MailSettingsRecord, MailSettingsRepository } from './mail.js';
 import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
 import { DEFAULT_INVOICE_POLICY } from './repository.js';
+import type { DocumentDiscountInput } from './totals.js';
 import type {
   ActorRef,
   AllocatedNumber,
@@ -23,6 +24,7 @@ import type {
   DocumentRecord,
   DocumentRepository,
   DocumentStatus,
+  DocumentTotals,
   DocumentSummary,
   NewDeduction,
   InvoicePolicy,
@@ -90,6 +92,15 @@ export interface InMemoryInvoicing {
   readonly items: ItemRepository;
   readonly documents: DocumentRepository;
   readonly mailSettings: MailSettingsRepository;
+}
+
+/** The columns of a document that hold the discount on the whole document (ADR-0037). */
+function discountFields(discount: DocumentDiscountInput | null, totals: DocumentTotals): Pick<DocumentRecord, 'discountBp' | 'discountAmount' | 'discountNet'> {
+  return {
+    discountBp: discount !== null && 'percentBp' in discount ? discount.percentBp : null,
+    discountAmount: discount !== null && 'amount' in discount ? discount.amount : null,
+    discountNet: totals.discountNet ?? 0,
+  };
 }
 
 export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoicing {
@@ -308,9 +319,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const documents: DocumentRepository = {
     async createDraft(input) {
       if (!contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
-      const { lines, totals, ...header } = input;
+      const { lines, totals, discount, ...header } = input;
       const record: DocumentRecord = {
         ...header,
+        ...discountFields(discount ?? null, totals),
         id: id(),
         status: 'draft',
         origin: 'marie',
@@ -343,9 +355,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async updateDraft(documentId, patch) {
       const stored = draftOf(documentId);
-      const { lines, totals, ...header } = patch;
+      const { lines, totals, discount, ...header } = patch;
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
-      stored.record = { ...stored.record, ...header, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      stored.record = { ...stored.record, ...header, ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
       if (lines !== undefined) stored.lines = [...lines];
       return detail(stored);
     },
@@ -571,6 +583,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         headerText: input.headerText,
         footerText: input.footerText,
         paymentTerms: null,
+        ...discountFields(input.discount ?? null, input.totals),
         netTotal: input.totals.net,
         taxTotal: input.totals.tax,
         grossTotal: input.totals.gross,
@@ -754,7 +767,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const episode = stored?.episodes.find((candidate) => candidate.state === 'open');
       if (stored === undefined || episode === undefined) return false;
       const frozen = (stored.revisions[episode.revision - 1] as StoredRevision).frozen;
-      const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals];
+      const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals, record.discountBp, record.discountAmount];
       const named = (record: DocumentRecord) => JSON.stringify([...record.advanceInvoiceIds].sort());
       return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines) && named(stored.record) === named(frozen.record);
     },

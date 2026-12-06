@@ -566,6 +566,8 @@ export const INVOICE_LABEL_KEYS = [
   'unit.piece', 'unit.hour', 'unit.day', 'unit.month', 'unit.flat', 'unit.km', 'unit.set', 'priceNet', 'priceGross', 'issuedAs',
   // advance and final invoices (ADR-0023)
   'title.advance', 'title.final', 'expectedSupply', 'noSupplyTimeAgreed', 'deductionsHeading', 'advanceInvoice', 'deductedTotal', 'amountDue',
+  // a discount on the whole document (ADR-0037)
+  'linesTotal', 'netAfterDiscount',
 ] as const;
 export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */

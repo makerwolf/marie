@@ -26,7 +26,7 @@ import {
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64 } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type PaymentState } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, spreadDiscountAndTax, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -52,6 +52,7 @@ import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, 
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
 import { toyContactChecks, toyIdentifiers } from './contact-testing.js';
 import { applyInvoiceMapping, buildInvoiceMappingTemplate, invoiceCombinations, parseInvoiceMapping } from './invoice-mapping.js';
+import { discountedSums } from './estimates.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
@@ -1838,6 +1839,44 @@ describe('the estimates of the old system', () => {
     const plan = planOf(withEstimates((b) => b.estimate({ id: 9009, date: '2026-03-15', status: '200', number: 'AN-2026-0009', positions: [ONE], sums: { net: 9999, tax: 2000, gross: 11999 } })));
     expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0009')).toBeUndefined();
     expect(plan.estimateCounts.notPlanned['estimate_sums_mismatch']).toBe(1);
+  });
+
+  it('plans an amount discount on the whole order when the positions less it give the sums of the order (ADR-0037)', () => {
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9020, date: '2026-03-15', status: '200', number: 'AN-2026-0020', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '10.00' } })));
+    const planned = plan.estimates.find((estimate) => estimate.number === 'AN-2026-0020');
+    expect(planned).toMatchObject({ discount: 1000, netTotal: 9000, taxTotal: 1800, grossTotal: 10800 });
+    expect(planned?.lines[0]?.net).toBe(10000);
+    expect(plan.estimates.filter((estimate) => estimate.number !== 'AN-2026-0020').every((estimate) => estimate.discount === null)).toBe(true);
+  });
+
+  it('leaves an estimate out whose discount does not give its header sums', () => {
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9021, date: '2026-03-15', status: '200', number: 'AN-2026-0021', positions: [ONE], sums: { net: 9500, tax: 1900, gross: 11400 }, extra: { sumDiscounts: '10.00' } })));
+    expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0021')).toBeUndefined();
+    expect(plan.estimateCounts.notPlanned['estimate_sums_mismatch']).toBe(1);
+  });
+
+  it('works out the discounted sums as MARIE does for its own discount', () => {
+    const cases: Array<[Array<{ net: number; rateBp: number }>, number]> = [
+      [[{ net: 10000, rateBp: 2000 }], 1000],
+      [[{ net: 100000, rateBp: 2000 }, { net: 50000, rateBp: 1000 }], 7777],
+      [[{ net: 3333, rateBp: 2000 }, { net: 3333, rateBp: 1000 }, { net: 3334, rateBp: 0 }], 101],
+      [[{ net: 3333, rateBp: 2000 }, { net: 3334, rateBp: 2000 }], 3333 + 3334],
+    ];
+    for (const [positions, discount] of cases) {
+      const spread = spreadDiscountAndTax(positions.map((position) => ({ net: position.net, taxCodeKey: `r${position.rateBp}`, rateBp: position.rateBp })), 'net', { amount: discount });
+      const net = positions.reduce((sum, position) => sum + position.net, 0) - discount;
+      const tax = spread.tax.reduce((sum, value) => sum + value, 0);
+      expect(discountedSums(positions, discount)).toEqual({ net, tax, gross: net + tax });
+    }
+    expect(discountedSums([{ net: 100, rateBp: 2000 }], 101)).toBeNull();
+  });
+
+  it('makes an issued estimate with the discount on the whole document', async () => {
+    const env = await setup();
+    const exported = withEstimates((b) => b.estimate({ id: 9022, date: '2026-03-15', status: '200', number: 'AN-2026-0022', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '10.00' } }));
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(byNumber(await estimatesOf(env), 'AN-2026-0022')).toMatchObject({ discount: { amount: 1000 }, totals: expect.objectContaining({ discountNet: 1000, net: 9000, tax: 1800, gross: 10800 }) });
   });
 
   it('makes issued estimates in the old status with the original PDF, and nothing is booked', async () => {

@@ -28,6 +28,7 @@ import {
   inputOfLine,
   logoOf,
   materializeLines,
+  totalsOutputOf,
   profileOf,
   requireContact,
   requireDocument,
@@ -38,9 +39,10 @@ import {
 } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
+import { discountOf } from './totals.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
-import { deliveryOutput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { deliveryOutput, documentDiscountInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
 
 /** How long an estimate holds when the person does not say. */
@@ -60,6 +62,8 @@ const estimateHeaderInput = z.object({
   headerText: z.string().trim().max(2000).nullable().optional(),
   footerText: z.string().trim().max(2000).nullable().optional(),
   paymentTerms: z.string().trim().max(500).nullable().optional(),
+  /** A discount on the whole estimate (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. */
+  discount: documentDiscountInput.nullable().optional(),
 });
 
 const listedDocument = documentOutput.omit({ lines: true, payments: true, links: true, organizationSnapshot: true, contactSnapshot: true, legalNotes: true, acknowledgedWarnings: true });
@@ -120,7 +124,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       requiredNotes: notes,
       numberToBe: await numberToBeOf(context, document),
       recipient: recipientOf(contact),
-      totals: { ...document.totals, byRate: [...document.totals.byRate] },
+      totals: totalsOutputOf(document.totals),
       checked,
       contact,
       profile,
@@ -149,7 +153,8 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         if (validUntil !== null && validUntil < issueDate) throw new InvoicingError('invalid_input', 'The validity ends before the estimate date.');
         const priceMode = input.priceMode ?? 'net';
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines, profile);
+        const discount = input.discount ?? null;
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines, profile, [], discount);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           type: 'estimate',
           contactId: contact.id,
@@ -164,6 +169,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: input.headerText ?? null,
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
+          discount,
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -203,7 +209,8 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         if (validUntil !== null && validUntil < issueDate) throw new InvoicingError('invalid_input', 'The validity ends before the estimate date.');
         const priceMode = input.priceMode ?? draft.priceMode;
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines ?? draft.lines.map(inputOfLine), profile, draft.lines);
+        const discount = input.discount !== undefined ? input.discount : discountOf(draft);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines ?? draft.lines.map(inputOfLine), profile, draft.lines, discount);
         const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, {
           contactId,
           issueDate,
@@ -217,6 +224,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: input.headerText !== undefined ? input.headerText : draft.headerText,
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
+          discount,
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -477,7 +485,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const issueDate = input.issueDate ?? todayOf(context);
         const days = contact.defaultPaymentDays ?? profile?.defaultPaymentDays ?? null;
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: estimate.priceMode }, estimate.lines.map(inputOfLine), profile, estimate.lines);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: estimate.priceMode }, estimate.lines.map(inputOfLine), profile, estimate.lines, discountOf(estimate));
         const documents = context.tx.get(DOCUMENT_STORE);
         const invoice = await documents.createDraft({
           type: 'invoice',
@@ -493,6 +501,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: estimate.headerText,
           footerText: estimate.footerText,
           paymentTerms: estimate.paymentTerms,
+          discount: discountOf(estimate),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -523,7 +532,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const profile = await profileOf(context);
         const issueDate = todayOf(context);
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: source.priceMode }, source.lines.map(inputOfLine), profile, source.lines);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: source.priceMode }, source.lines.map(inputOfLine), profile, source.lines, discountOf(source));
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           type: 'estimate',
           contactId: contact.id,
@@ -538,6 +547,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: source.headerText,
           footerText: source.footerText,
           paymentTerms: source.paymentTerms,
+          discount: discountOf(source),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',

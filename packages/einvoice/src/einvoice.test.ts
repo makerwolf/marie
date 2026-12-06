@@ -1,6 +1,7 @@
 import { XMLValidator } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
+import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates } from '../samples/discount.js';
 import { domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import {
   computeTotals,
@@ -164,5 +165,36 @@ describe('advance and final invoices (EN 16931)', () => {
   it('writes no prepaid amount on an ordinary invoice', () => {
     expect(writeCii(domesticStandard)).not.toContain('TotalPrepaidAmount');
     expect(computeTotals(domesticStandard).duePayable).toBe(1152_00);
+  });
+});
+
+describe('a discount on the whole document (BG-20, ADR-0037)', () => {
+  it('writes one allowance per rate with the percentage, the base and the amount, and the allowance total', () => {
+    const xml = writeCii(discountPercentTwoRates);
+    expect(xml.match(/<ram:SpecifiedTradeAllowanceCharge>/g)).toHaveLength(2);
+    expect(xml).toContain('<ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator><ram:CalculationPercent>10</ram:CalculationPercent><ram:BasisAmount>1000.00</ram:BasisAmount><ram:ActualAmount>100.00</ram:ActualAmount><ram:ReasonCode>95</ram:ReasonCode><ram:Reason>Rabatt</ram:Reason><ram:CategoryTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>20</ram:RateApplicablePercent></ram:CategoryTradeTax></ram:SpecifiedTradeAllowanceCharge>');
+    expect(xml).toContain('<ram:LineTotalAmount>1500.00</ram:LineTotalAmount><ram:AllowanceTotalAmount>150.00</ram:AllowanceTotalAmount><ram:TaxBasisTotalAmount>1350.00</ram:TaxBasisTotalAmount>');
+    expect(xml).toContain('<ram:GrandTotalAmount>1575.00</ram:GrandTotalAmount>');
+  });
+
+  it('reduces the basis of each rate by its allowance, so the tax is that of the reduced net', () => {
+    const totals = computeTotals(discountPercentTwoRates);
+    expect(totals).toMatchObject({ lineTotal: 1500_00, allowanceTotal: 150_00, taxBasisTotal: 1350_00, taxTotal: 225_00, grandTotal: 1575_00 });
+    expect(totals.vatBreakdown.map((g) => [g.rate, g.basis, g.tax])).toEqual([[2000, 900_00, 180_00], [1000, 450_00, 45_00]]);
+  });
+
+  it('writes an amount without a percentage or a base, and a credit note with the same positive amounts', () => {
+    const amount = writeCii(discountAmountGrossMode);
+    expect(amount).toContain('<ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator><ram:ActualAmount>100.00</ram:ActualAmount>');
+    expect(amount).not.toContain('CalculationPercent');
+    expect(computeTotals(discountAmountGrossMode)).toMatchObject({ taxBasisTotal: 900_00, taxTotal: 180_00, grandTotal: 1080_00 });
+    const credit = writeCii(discountCancellation);
+    expect(credit).toContain('<ram:TypeCode>381</ram:TypeCode>');
+    expect(credit).toContain('<ram:AllowanceTotalAmount>150.00</ram:AllowanceTotalAmount>');
+  });
+
+  it('refuses an allowance for a rate no line has, and writes nothing without allowances', () => {
+    expect(() => computeTotals({ ...discountAmountGrossMode, documentAllowances: [{ amount: 1, vatCategory: 'S', vatRate: 1000, reason: 'Rabatt' }] })).toThrow(RangeError);
+    expect(writeCii(domesticStandard)).not.toContain('AllowanceTotalAmount');
   });
 });

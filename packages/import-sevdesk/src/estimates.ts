@@ -12,6 +12,7 @@
  *
  * Counts, codes and year labels only: nothing of a record is put into a problem. Nothing here is a legal or tax statement.
  */
+import { apportion, divideRounded } from '@marie/core';
 import { sumAmounts, type Amounts } from './allocate.js';
 import { answers, type OpenYearCountry } from './account-mapping.js';
 import { invoiceCombinationKey } from './combination-key.js';
@@ -66,9 +67,12 @@ export interface EstimateCandidate {
   readonly smallSettlement: boolean;
   /** Without the optional positions. */
   readonly lines: readonly OpenInvoiceLine[];
+  /** After the discount on the whole order, when there is one. */
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** The discount on the whole order (`sumDiscounts`), net, when it is not zero and the positions less it give the sums of the order (ADR-0037, point 8); `null`: none. */
+  readonly discount: number | null;
   /** Name of the PDF under `files/` (`order-<id>.pdf`), when the export has a usable one. */
   readonly fileName: string | null;
   /** The finding about its PDF, flagged if the estimate is planned. */
@@ -119,6 +123,8 @@ export interface PlannedEstimate {
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** The discount on the whole estimate, net (an amount); `null`: none. The `net` of the lines is before it, the totals are after it. */
+  readonly discount: number | null;
   readonly fileName: string | null;
 }
 
@@ -249,6 +255,28 @@ function parsePositions(rows: readonly Row[], problems: Problems): { readonly pa
   return unreadable ? null : { parsed, optional };
 }
 
+/**
+ * The sums of an order whose positions carry `discount` as a discount on the whole order: net less the discount, tax per rate on the net of the rate after its part of the
+ * discount (the part is the discount in proportion to the nets of the rates, largest remainder, ties to the earlier rate), as MARIE works out its own discount
+ * (`spreadDiscountAndTax` of `@marie/invoicing`, ADR-0037; tested against it). `null` when the discount is more than the positions are worth.
+ */
+export function discountedSums(positions: readonly { readonly net: number; readonly rateBp: number }[], discount: number): Amounts | null {
+  const groups = new Map<number, number>();
+  for (const position of positions) groups.set(position.rateBp, (groups.get(position.rateBp) ?? 0) + position.net);
+  const rates = [...groups.keys()];
+  const nets = rates.map((rate) => groups.get(rate) as number);
+  if (!Number.isSafeInteger(discount) || discount < 1 || nets.some((net) => net < 0) || discount > nets.reduce((sum, net) => sum + net, 0)) return null;
+  const parts = apportion(discount, nets);
+  let net = 0;
+  let tax = 0;
+  rates.forEach((rate, index) => {
+    const after = (nets[index] as number) - (parts[index] as number);
+    net += after;
+    tax += Number(divideRounded(BigInt(after) * BigInt(rate), 10_000n));
+  });
+  return { net, tax, gross: net + tax };
+}
+
 /** The candidates of the export, and what is only counted. Pure; the files are looked at by the caller. */
 export function scanEstimates(input: EstimateScanInput): EstimateScan {
   const { problems, cutover } = input;
@@ -304,6 +332,16 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
       }
     }
     const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
+    // A discount on the whole order (ADR-0037, point 8): it comes in as an amount discount when the positions less it give the sums of the order; else the sums do not match, as before.
+    const sumDiscounts = parseMinorUnits(row['sumDiscounts']);
+    let discount: number | null = null;
+    if (sumDiscounts !== null && sumDiscounts !== 0 && parsed !== null && lines.length > 0) {
+      const discounted = sumDiscounts > 0 ? discountedSums(parsed.parsed.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), sumDiscounts) : null;
+      if (discounted !== null && header.every((value) => value !== null) && header[0] === discounted.net && header[1] === discounted.tax && header[2] === discounted.gross) {
+        discount = sumDiscounts;
+        totals = discounted;
+      }
+    }
     const negativeLine = lines.some((line) => line.net < 0);
     if (statusText === null || mapped === undefined) hold = 'estimate_status_unknown';
     else if (date === null) hold = 'estimate_date_unusable';
@@ -336,6 +374,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
       netTotal: totals.net,
       taxTotal: totals.tax,
       grossTotal: totals.gross,
+      discount,
       truncated: truncated || tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100),
       detailsDiffer,
       unitAssumed,
@@ -418,8 +457,10 @@ export function planEstimates(
       netTotal: candidate.netTotal,
       taxTotal: candidate.taxTotal,
       grossTotal: candidate.grossTotal,
+      discount: candidate.discount,
       fileName: candidate.fileName,
     });
+    if (candidate.discount !== null) problems.add('estimate_document_discount', 'estimate');
     if (candidate.contactSourceId === null) problems.add('estimate_contact_missing', 'estimate');
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'estimate');

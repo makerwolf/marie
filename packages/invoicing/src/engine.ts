@@ -26,6 +26,7 @@ import {
   type DocumentDetail,
   type DocumentLineRecord,
   type DocumentSummary,
+  type DocumentTotals,
   type ItemRecord,
   type Language,
   type NewDocumentLine,
@@ -34,8 +35,8 @@ import {
   type RenderInput,
 } from './repository.js';
 import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
-import { computeDocumentAmounts, type LineInput, type PriceMode } from './totals.js';
-import { documentOutput, lineInput, parseQuantity, quantityString, type issueOutput } from './schemas.js';
+import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
+import { documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
 
 export type LineInputData = z.output<typeof lineInput>;
 export type DocumentOutput = z.output<typeof documentOutput>;
@@ -140,6 +141,8 @@ export async function materializeLines(
   profile: OrganizationProfileFields | undefined,
   /** Lines the new ones replace: an item they name may be archived since (a line that is kept as it is must not fail for it). */
   existing: readonly Pick<DocumentLineRecord, 'itemId'>[] = [],
+  /** The discount on the whole document (ADR-0037), already allowed for the kind of document (see `assertDiscountAllowed`). */
+  discount: DocumentDiscountInput | null = null,
 ): Promise<{ lines: NewDocumentLine[]; totals: ReturnType<typeof computeDocumentAmounts> }> {
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   const resolution = environment.module.tax.resolve(supplyContextOf(environment, contact, header.serviceTo, environment.organization.country));
@@ -201,6 +204,18 @@ export async function materializeLines(
     if (error instanceof RangeError) throw new InvoicingError('invalid_line', error.message);
     throw error;
   }
+  if (discount !== null) {
+    try {
+      totals = computeDocumentAmounts(
+        prepared.map((line) => line.amountInput),
+        header.priceMode,
+        discount,
+      );
+    } catch (error) {
+      if (error instanceof RangeError) throw new InvoicingError('invalid_input', `The discount on the document: ${error.message}`);
+      throw error;
+    }
+  }
   const lines = prepared.map((line, index): NewDocumentLine => {
     const amounts = totals.lines[index] as (typeof totals.lines)[number];
     return {
@@ -219,6 +234,13 @@ export async function materializeLines(
     };
   });
   return { lines, totals };
+}
+
+/** Advance and final invoices take no discount on the whole document yet (ADR-0037, point 1). */
+export function assertDiscountAllowed(discount: DocumentDiscountInput | null, kind: string): void {
+  if (discount !== null && kind !== 'regular') {
+    throw new InvoicingError('document_discount_not_allowed', 'An advance or a final invoice takes no discount on the whole document (ADR-0037). Put the discount on the lines, or take it away.');
+  }
 }
 
 /** The line inputs that would recreate a stored draft line (used to recompute when the header changes). */
@@ -367,6 +389,11 @@ export function describeIssues(issues: readonly IssueOutput[]): string {
   return issues.map((issue) => `${issue.path}: ${issue.message['en'] ?? Object.values(issue.message)[0] ?? issue.messageKey}`).join(' ');
 }
 
+/** The totals of a stored document as the commands answer them (a document without a discount has 0 where the stored totals say nothing). */
+export function totalsOutputOf(totals: DocumentTotals): z.output<typeof totalsOutput> {
+  return { net: totals.net, tax: totals.tax, gross: totals.gross, discountNet: totals.discountNet ?? 0, byRate: totals.byRate.map((rate) => ({ ...rate, discountNet: rate.discountNet ?? 0 })) };
+}
+
 export async function toDocumentOutput(context: HandlerContext, document: DocumentDetail | (DocumentSummary & { lines?: readonly DocumentLineRecord[] })): Promise<DocumentOutput> {
   const detail = document as DocumentDetail;
   const contact = document.contactId === null ? undefined : await context.tx.get(CONTACT_STORE).get(document.contactId);
@@ -409,6 +436,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     headerText: document.headerText,
     footerText: document.footerText,
     paymentTerms: document.paymentTerms,
+    discount: discountOf(document),
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,

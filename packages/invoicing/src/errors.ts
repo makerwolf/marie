@@ -52,7 +52,8 @@ export type InvoicingErrorCode =
   | 'deduction_rate_not_in_lines'
   | 'deduction_exceeds_lines'
   | 'advance_has_draft_payment'
-  | 'final_needs_advance_invoice';
+  | 'final_needs_advance_invoice'
+  | 'document_discount_not_allowed';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class InvoicingError extends DomainError<InvoicingErrorCode> {
