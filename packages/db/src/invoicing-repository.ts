@@ -119,10 +119,10 @@ export class PgDocumentRepository implements DocumentRepository {
       const row = (
         await sql<{ id: string }>`
           INSERT INTO document (organization_id, type, kind, expected_supply, advance_invoice_ids, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
-            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net)
+            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net, scan_to_pay)
           VALUES (${this.#organizationId}, ${input.type}, ${input.kind}, ${input.expectedSupply}, ${uuidArray(input.advanceInvoiceIds)}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
             ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)},
-            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0})
+            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0}, ${input.scanToPay ?? null})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
@@ -137,6 +137,7 @@ export class PgDocumentRepository implements DocumentRepository {
           due_date = ${patch.dueDate}, valid_until = ${patch.validUntil}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
           gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}, discount_net = ${patch.totals.discountNet ?? 0}${
+            patch.scanToPay === undefined ? sql`` : sql`, scan_to_pay = ${patch.scanToPay}`}${
             patch.discount === undefined ? sql`` : sql`, discount_bp = ${bpOf(patch.discount)}, discount_amount = ${amountOf(patch.discount)}`}
         WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING id`.execute(this.#db);
       if (updated.rows.length === 0) throw new InvoicingError('not_found', `No document ${id}.`);

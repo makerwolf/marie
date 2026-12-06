@@ -64,6 +64,7 @@ import {
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
 import { discountOf } from './totals.js';
+import { printsScanToPay } from '@marie/einvoice';
 import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
@@ -188,6 +189,7 @@ export const profileFields = (profile: OrganizationProfileFields): OrganizationP
   defaultPaymentDays: profile.defaultPaymentDays,
   defaultIncomeAccountId: profile.defaultIncomeAccountId,
   logoFileId: profile.logoFileId ?? null,
+  scanToPay: profile.scanToPay ?? false,
 });
 
 export function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate']; discountNet?: number | undefined }): DocumentTotals {
@@ -309,10 +311,13 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const xml = en16931Of(input, environment.codes);
     const advanceFinal = advanceFinalOf(view);
     const logo = await logoOf(context, args.organization.logoFileId);
+    const printable = printableOf(input);
+    // ADR-0039: whether the page carries the payment code is frozen with the document (the switch, an IBAN, euro, an amount to pay).
+    const scanToPay = printsScanToPay(printable);
     let bytes: Uint8Array;
     try {
       // The creation date of the PDF is a fixed date: the issue date, or the day of the re-issue, so the same snapshot gives the same bytes.
-      bytes = await renderer.render({ printable: printableOf(input), en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), logo });
+      bytes = await renderer.render({ printable, en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), logo });
     } catch (error) {
       if (error instanceof InvoicingError) throw error;
       throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
@@ -328,7 +333,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       contact: args.contact,
       taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
       legalNotes: args.notes,
-      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }) },
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }) },
       acknowledgedWarnings: [...args.acknowledged],
       pdf: {
         sha256: blob.sha256,
@@ -409,6 +414,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
           discount,
+          scanToPay: input.scanToPay ?? null,
           totals: totalsOf(totals),
           lines,
         });
@@ -478,7 +484,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
         return toDocumentOutput(context, updated);
       },
     }),

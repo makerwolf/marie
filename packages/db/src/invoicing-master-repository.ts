@@ -46,6 +46,7 @@ interface ProfileRow {
   default_payment_days: number | null;
   default_income_account_id: string | null;
   logo_file_id: string | null;
+  scan_to_pay: boolean;
   created_by_actor_type: string;
   created_by_actor_id: string;
 }
@@ -72,6 +73,7 @@ const toProfile = (row: ProfileRow): OrganizationProfile => ({
   defaultPaymentDays: row.default_payment_days,
   defaultIncomeAccountId: row.default_income_account_id,
   logoFileId: row.logo_file_id,
+  scanToPay: row.scan_to_pay,
   createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
 });
 
@@ -100,9 +102,9 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
       const row = (
         await sql<ProfileRow>`
           INSERT INTO organization_profile (organization_id, legal_name, address_line1, address_line2, postal_code, city, country, vat_id, tax_number, email, phone, web,
-            bank_account_holder, iban, bic, company_register_number, invoice_footer_text, default_payment_days, default_income_account_id, logo_file_id)
+            bank_account_holder, iban, bic, company_register_number, invoice_footer_text, default_payment_days, default_income_account_id, logo_file_id, scan_to_pay)
           VALUES (${this.#organizationId}, ${f.legalName}, ${f.addressLine1}, ${f.addressLine2}, ${f.postalCode}, ${f.city}, ${f.country}, ${f.vatId}, ${f.taxNumber}, ${f.email}, ${f.phone}, ${f.web},
-            ${f.bankAccountHolder}, ${f.iban}, ${f.bic}, ${f.companyRegisterNumber}, ${f.invoiceFooterText}, ${f.defaultPaymentDays}, ${f.defaultIncomeAccountId}, ${f.logoFileId})
+            ${f.bankAccountHolder}, ${f.iban}, ${f.bic}, ${f.companyRegisterNumber}, ${f.invoiceFooterText}, ${f.defaultPaymentDays}, ${f.defaultIncomeAccountId}, ${f.logoFileId}, ${f.scanToPay ?? false})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ProfileRow;
       return toProfile(row);

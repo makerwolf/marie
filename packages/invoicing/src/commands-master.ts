@@ -204,6 +204,9 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       inverse: 'organization_profile.set',
       handler: async (input, context) => {
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        if (input.scanToPay && (input.iban === null || input.iban.trim() === '')) {
+          throw new InvoicingError('scan_to_pay_needs_iban', 'The payment code "Zahlen mit Code" needs the IBAN of the organization: enter it first, or leave the code off.');
+        }
         if (input.defaultIncomeAccountId !== null) {
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
           const account = accounts.find((candidate) => candidate.id === input.defaultIncomeAccountId);

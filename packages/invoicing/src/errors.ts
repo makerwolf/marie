@@ -13,6 +13,7 @@ export type InvoicingErrorCode =
   | 'wrong_status'
   | 'frozen'
   | 'invalid_input'
+  | 'scan_to_pay_needs_iban'
   | 'unsupported_logo'
   | 'invalid_line'
   | 'tax_code_not_allowed'
