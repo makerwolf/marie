@@ -1,6 +1,6 @@
 # ADR-0036: An items catalogue as a template for document lines
 
-- Status: Accepted
+- Status: Accepted (slice 1 built 2026-12-06)
 - Date: 2026-12-06
 - Decided by: project owner (2026-12-06, four questions on scope, import,
   stock and price kind)
@@ -52,7 +52,8 @@ Closes the open point "An items catalogue" of ROADMAP section I.
    `item.create`, `item.update` (with `expectedVersion`), `item.archive`,
    `item.restore`, `item.delete` (unused only), `item.list` (search over
    number, name and description, accent-insensitive like the contact
-   search; active by default), `item.get`. All of risk `normal`; audit
+   search; active by default), `item.get`. All of risk `draft` (the class
+   contacts use); audit
    entries as for contacts.
 8. **Import from sevdesk.** The import draft gets a step for items: each
    part becomes an item (number, name, text as description, unit through
@@ -89,3 +90,22 @@ Closes the open point "An items catalogue" of ROADMAP section I.
   the PDF and the e-invoice are unchanged.
 - Agents can create invoices by item (`itemId` plus quantity) and still
   set their own price.
+
+## As built
+
+Slice 1 (server, 2026-12-06):
+
+- Scopes `items:read` and `items:write`; the read-only accountant role
+  gets `items:read`. Risk `draft` (there is no class `normal`).
+- `item.update` requires `expectedVersion`; archive and restore raise the
+  version. `item.get` returns `inUse`.
+- `document_line.item_id` has a foreign key without cascade, so a used
+  item cannot be deleted. `document_lines_json()` leaves the key out for a
+  line without an item, so revisions issued before migration 0055 still
+  equal their documents. Such an old revision, reopened and issued again,
+  has no `itemId` on its lines.
+- The preferred tax code is free text, checked only when a line uses it.
+  It counts as offered when it is among the resolver's suggestions.
+- A kept line (header change, duplicate, convert) may keep an item that
+  was archived since; a new line with an archived item is refused
+  (`item_archived`).
