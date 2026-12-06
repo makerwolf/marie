@@ -304,7 +304,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
   );
 
   const optionTax = z.object({ key: z.string(), ratePercent: z.number().nullable(), reverseCharge: z.boolean(), label: z.string().nullable() });
-  const optionCategory = z.object({ key: z.string(), label: z.string().nullable(), examples: z.string().nullable() });
+  const optionCategory = z.object({ key: z.string(), label: z.string().nullable(), examples: z.string().nullable(), defaultTaxCodeKey: z.string().nullable() });
   const rowState = z.enum(['undecided', 'decided', 'invalid']);
 
   registry.register(

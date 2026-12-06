@@ -163,6 +163,8 @@ describe('the commands of the import draft', () => {
         expect(entry['categories'].length).toBeGreaterThan(0);
         // the plain-language examples of a category travel with the option (null where the template has none)
         expect(entry['categories'].find((category: any) => category.key === 'AT:ea.office_supplies')).toMatchObject({ examples: expect.stringContaining('Druckerpatronen') });
+        // the chart's default tax code of a category travels with the option (null where the category has none)
+        expect(entry['categories'].find((category: any) => category.key === 'AT:ea.vehicle_costs')).toMatchObject({ defaultTaxCodeKey: 'AT:vat.input.non_deductible' });
         for (const code of entry['taxCodes']) {
           // a code that does not fit the rate of the source is not offered
           // (a code that is not input-deductible is also offered for a source at 0 %: a reinterpretation)

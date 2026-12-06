@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isVatPaymentAccount, isVehicleCostAccount, looksLikeTaxOffice } from './vat-payment.js';
+import { isVatPaymentAccount, isVehicleCostAccount, looksLikeTaxOffice, vehicleAccountKind } from './vat-payment.js';
 
 describe('isVatPaymentAccount', () => {
   it('knows the account by its number or its name', () => {
@@ -32,11 +32,23 @@ describe('looksLikeTaxOffice', () => {
 
 describe('isVehicleCostAccount', () => {
   it('knows accounts of fuel and vehicle costs by name, in any case', () => {
-    for (const name of ['Benzin', '7320 Benzin', 'KFZ-Kosten', 'Treibstoffe', 'Kraftstoff', 'Diesel', 'Tanken', 'PKW Betriebskosten', 'Fahrzeugkosten']) expect(isVehicleCostAccount({ name, number: null }), name).toBe(true);
+    for (const name of ['Benzin', '7320 Benzin', 'KFZ-Kosten', 'Treibstoffe', 'Kraftstoff', 'Diesel', 'Tanken', 'PKW Betriebskosten', 'Fahrzeugkosten', 'Kfz-Reparatur', 'Inspektion', 'Service Auto', 'Wartung Fahrzeug']) expect(isVehicleCostAccount({ name, number: null }), name).toBe(true);
   });
   it('does not take other accounts, and ignores the number', () => {
     expect(isVehicleCostAccount({ name: 'Büromaterial', number: '7320' })).toBe(false);
     for (const name of ['Kfz-Versicherung', 'KFZ Steuer', 'Fahrzeugversicherung']) expect(isVehicleCostAccount({ name, number: null }), name).toBe(false);
     expect(isVehicleCostAccount({ name: null, number: '7320' })).toBe(false);
+  });
+});
+
+describe('vehicleAccountKind', () => {
+  const kind = (name: string | null) => vehicleAccountKind({ name, number: null });
+  it('tells costs (fuel, repair, service) from a vehicle insurance', () => {
+    for (const name of ['Benzin', 'Reparatur', 'KFZ-Inspektion', 'Service', 'wartung']) expect(kind(name), name).toBe('costs');
+    for (const name of ['Kfz-Versicherung', 'PKW Versicherung', 'Fahrzeugversicherung', 'Autoversicherung', 'Versicherung Auto']) expect(kind(name), name).toBe('insurance');
+  });
+  it('gives nothing for a plain insurance, a tax, or another account; insurance is not a cost account', () => {
+    for (const name of ['Versicherung', 'Haftpflichtversicherung', 'Kfz-Steuer', 'Motorbezogene Versicherungssteuer', 'Büromaterial', null]) expect(kind(name), String(name)).toBeNull();
+    expect(isVehicleCostAccount({ name: 'Kfz-Versicherung', number: null })).toBe(false);
   });
 });

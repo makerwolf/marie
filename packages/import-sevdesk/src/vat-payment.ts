@@ -21,17 +21,31 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
   return account.name !== null && VAT_PAYMENT_NAME.test(account.name);
 }
 
-const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|\bkfz\b|\bpkw\b|fahrzeug/iu;
-/** Vehicle accounts whose costs carry no VAT at all (insurance, the motor-related insurance tax, the vehicle tax): never proposed. */
-const VEHICLE_NO_VAT_NAME = /versicherung|steuer/iu;
+const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|inspektion|reparatur|service|wartung|\bkfz\b|\bpkw\b|fahrzeug/iu;
+/** Names that say the account is about a vehicle (for insurance, where the word of the cost itself is "Versicherung"). */
+const VEHICLE_WORD = /\bkfz\b|\bpkw\b|fahrzeug|\bauto(?:\b|versicherung)/iu;
+const INSURANCE_NAME = /versicherung/iu;
+/** Vehicle accounts whose costs carry no VAT at all in the way of fuel: the motor-related insurance tax and the vehicle tax are never proposed. */
+const VEHICLE_TAX_NAME = /steuer/iu;
+
+/** `costs`: fuel, car, repair or service (input tax possible); `insurance`: a vehicle insurance (carries no VAT); `null`: neither. */
+export type VehicleAccountKind = 'costs' | 'insurance';
 
 /**
- * Whether a booking account (by its name in the export) looks like one for the costs of a vehicle (fuel, car). Only a proposal for the account
- * mapping: the person decides, and nothing here is a tax statement (not reviewed by a tax advisor). The number is not used: the numbers of
- * the old export differ between charts. Names that speak of insurance or a tax are left out: such costs carry no VAT.
+ * What kind of vehicle account a booking account looks like (by its name in the export). Only a proposal for the account mapping: the person
+ * decides, and nothing here is a tax statement (not reviewed by a tax advisor). The number is not used: the numbers of the old export differ
+ * between charts. A plain insurance (no vehicle word) and every name with "Steuer" (Kfz-Steuer, motor-related insurance tax) give `null`.
  */
+export function vehicleAccountKind(account: { readonly name: string | null; readonly number: string | null }): VehicleAccountKind | null {
+  const name = account.name;
+  if (name === null || VEHICLE_TAX_NAME.test(name)) return null;
+  if (INSURANCE_NAME.test(name)) return VEHICLE_WORD.test(name) ? 'insurance' : null;
+  return VEHICLE_COST_NAME.test(name) ? 'costs' : null;
+}
+
+/** Whether a booking account looks like one for the costs of a vehicle that can show VAT (fuel, car, repair, service); insurance is not one. */
 export function isVehicleCostAccount(account: { readonly name: string | null; readonly number: string | null }): boolean {
-  return account.name !== null && VEHICLE_COST_NAME.test(account.name) && !VEHICLE_NO_VAT_NAME.test(account.name);
+  return vehicleAccountKind(account) === 'costs';
 }
 
 const TAX_OFFICE_NAME = /finanzamt/iu;

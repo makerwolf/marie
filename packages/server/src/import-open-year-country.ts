@@ -39,7 +39,7 @@ function categoriesOf(module: Module, on: string, locale: string, kind: 'expense
   const found = new Map<string, OpenYearCategory>();
   for (const scheme of module.taxProfile.schemes()) {
     for (const account of module.chart.template(scheme.key, on)) {
-      if (account.kind === kind && account.systemRole === undefined && !found.has(account.key)) found.set(account.key, { key: account.key, label: account.labels[locale] ?? null, examples: account.examples?.[locale] ?? null });
+      if (account.kind === kind && account.systemRole === undefined && !found.has(account.key)) found.set(account.key, { key: account.key, label: account.labels[locale] ?? null, examples: account.examples?.[locale] ?? null, defaultTaxCode: account.defaultTaxCode ?? null });
     }
   }
   return [...found.values()];
