@@ -32,11 +32,11 @@ _Avoid_: source (used for the export), provenance
 
 ## Invoicing
 
-**ScanToPay** (ScanToPay):
+**Scan to pay** (Zahlen mit Code):
 A QR code on an invoice that a banking app reads as a ready-made transfer: the
 recipient, the IBAN, the amount to pay and the payment reference. The invoice
-prints it with the Austrian mark "Zahlen mit Code" ("Scan to pay" in English).
-_Avoid_: GiroCode, QR invoice, payment code
+prints it framed with the same words, the Austrian mark.
+_Avoid_: ScanToPay, GiroCode, QR invoice, payment code
 
 ## Organization
 
