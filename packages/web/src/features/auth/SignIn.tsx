@@ -5,7 +5,7 @@ import { ApiError } from '../../api/errors';
 import { useI18n } from '../../i18n';
 import { useCountdown } from '../../lib/hooks';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { CodeField, PasswordField, TextField } from '../../ui/Field';
+import { CodeField, PasswordField, TextField, UsernameHint } from '../../ui/Field';
 import { AuthPage } from './AuthPage';
 import { normalizeCode } from './code';
 
@@ -104,6 +104,7 @@ export function SecondFactorStep({
       <p className="muted">{t('signin.code.lead', { email })}</p>
       {hint !== undefined && <Alert kind="info">{hint}</Alert>}
       {failure !== null && failure !== undefined && <ErrorNotice error={failure} />}
+      <UsernameHint email={email} />
       <div ref={input}>
         <CodeField
           label={recovery ? t('signin.recovery.label') : t('signin.code.label')}

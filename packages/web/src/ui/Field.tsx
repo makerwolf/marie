@@ -79,6 +79,14 @@ export function PasswordField({ label, hint, error, ...input }: Omit<TextFieldPr
 }
 
 /**
+ * The account's e-mail address for password managers, in a form without a visible e-mail field. Without it a password
+ * manager takes the first text field (the code) for the user name and fills the address there.
+ */
+export function UsernameHint({ email }: { email: string }) {
+  return <input type="email" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" className="visually-hidden" />;
+}
+
+/**
  * The 6-digit code of the authenticator app, or a recovery code. `inputMode` stays text because a recovery code has
  * letters; the browser still offers the one-time-code autofill.
  */
