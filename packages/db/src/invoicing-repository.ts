@@ -361,7 +361,11 @@ export class PgDocumentRepository implements DocumentRepository {
     return this.#byNumber('cancellation', numbers);
   }
 
-  async #byNumber(type: 'invoice' | 'cancellation', numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+  estimatesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
+    return this.#byNumber('estimate', numbers);
+  }
+
+  async #byNumber(type: 'invoice' | 'cancellation' | 'estimate', numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]> {
     if (numbers.length === 0) return [];
     const rows = (
       await sql<{ id: string; number: string; origin: InvoiceNumberHit['origin'] }>`

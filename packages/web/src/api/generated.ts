@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "63c20f22bb6d0979";
+export const GENERATED_COMMANDS_VERSION = "fdc95e9c16dcc5b2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3166,6 +3166,24 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
+  /** Read only: which of these estimate numbers exist already, whatever their origin, with the id of the estimate, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. Used to check the numbers of estimates that are about to be imported against the estimates that exist. */
+  "estimate.find_by_number": {
+    input: {
+      numbers: string[];
+    };
+    output: {
+      found: {
+        number: string;
+        id: string;
+        origin: "marie" | "import";
+        reference: {
+          sourceSystem: string;
+          sourceKind: string;
+          sourceId: string;
+        } | null;
+      }[];
+    };
+  };
   /** One estimate with its lines, frozen snapshots (when issued), the id of the issued PDF (read it with invoice.get_file) and the links to the invoice drafts made from it. For a draft: the problems issuing would raise and the number it would get. `expired` is derived from validUntil; it is not a status. */
   "estimate.get": {
     input: {
@@ -3351,6 +3369,55 @@ export interface CommandTypes {
           id: string;
         };
       }[];
+    };
+  };
+  /** Bring in an estimate (Angebot) that another system issued (docs/spikes/0017-import-sevdesk-notes.md, "Estimates"). It becomes an ISSUED estimate of origin import: the number of the other system exactly as it is (nothing is taken from MARIE's estimate sequence), the date, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). It has no validity (validUntil is empty) and no snapshot of the seller, the buyer or the tax profile; MARIE does not render it. status says what the other system had made of it: issued, accepted or declined (estimate.mark changes it afterwards, like for any estimate). The tax codes are checked on rateDate (default: the estimate date), because the date of an old estimate may lie before what the country module knows. The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. A number that another estimate has is refused (number_conflict). */
+  "estimate.import_issued": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      number: string;
+      contactId: string | null;
+      buyerAddress: string | null;
+      issueDate: string;
+      currency: string;
+      language?: "de-AT" | "en";
+      headerText: string | null;
+      footerText: string | null;
+      status: "issued" | "accepted" | "declined";
+      lines: {
+        description: string;
+        quantityMilli: number;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPrice: number;
+        discountBp: number | null;
+        discountAmount: number | null;
+        accountId: string;
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+        itemId?: string | null;
+      }[];
+      totals: {
+        net: number;
+        tax: number;
+        gross: number;
+      };
+      pdfBase64?: string;
+      rateDate?: string;
+    };
+    output: {
+      id: string;
+      created: boolean;
+      number: string;
+      status: string;
+      fileStored: boolean;
+      fileShared: boolean;
+      retentionBasis: ("record_date" | "capture_date") | null;
+      retentionExpired: boolean;
     };
   };
   /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
@@ -10345,7 +10412,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "estimate.draft.discard": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.create" },
   "estimate.draft.update": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.update" },
   "estimate.duplicate": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.discard" },
+  "estimate.find_by_number": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.get": { scope: "estimates:read", risk: "read", inverse: null },
+  "estimate.import_issued": { scope: "import:write", risk: "irreversible", inverse: null },
   "estimate.issue": { scope: "estimates:issue", risk: "irreversible", inverse: null },
   "estimate.list": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.mark": { scope: "estimates:write", risk: "draft", inverse: "estimate.mark" },

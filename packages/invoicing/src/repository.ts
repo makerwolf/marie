@@ -591,7 +591,7 @@ export interface FreezeInput {
  * A cancellation is linked to its invoice afterwards (`linkCancellation`) in the same unit of work.
  */
 export interface ImportedInvoiceInput {
-  readonly type: 'invoice' | 'cancellation';
+  readonly type: 'invoice' | 'cancellation' | 'estimate';
   /** Invoices only: `advance` for an invoice the other system issued as an advance invoice. */
   readonly kind: 'regular' | 'advance';
   readonly number: string;
@@ -678,6 +678,8 @@ export interface DocumentRepository {
   invoicesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
   /** The cancellation documents, of whatever origin, that carry one of these numbers. */
   cancellationsByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
+  /** The estimates, of whatever origin, that carry one of these numbers. */
+  estimatesByNumber(numbers: readonly string[]): Promise<readonly InvoiceNumberHit[]>;
   // --- policy, revisions, reopening (ADR-0019) ---
   currentPolicy(): Promise<InvoicePolicy>;
   /** Records the change with the policy it replaces. */

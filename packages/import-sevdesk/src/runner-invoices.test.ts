@@ -151,7 +151,7 @@ function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYe
   };
 }
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'documents:send']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'documents:send']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
 
@@ -1778,5 +1778,133 @@ describe('taking over the number series of the old system', () => {
       const plan = planOf(pairExport());
       expect(plan.cancellationsShareInvoiceSeries).toBe(false);
     });
+  });
+});
+
+describe('the estimates of the old system', () => {
+  const withEstimates = (extend?: (b: Parameters<NonNullable<Parameters<typeof exportOf>[0]>>[0]) => void): SyntheticExport =>
+    exportOf((b) => {
+      b.estimate({ id: 9001, date: '2025-02-01', status: '200', number: 'AN-2025-0001', positions: [ONE] });
+      b.estimate({ id: 9002, date: '2026-01-10', status: '300', number: 'AN-2026-0002', contact: 34, positions: [ONE] });
+      b.estimate({ id: 9003, date: '2026-02-10', status: '500', number: 'AN-2026-0003', positions: [ONE, { rate: 20, net: 5000, optional: true }] });
+      b.estimate({ id: 9004, date: '2026-03-10', status: '1000', number: 'AN-2026-0004', file: null, positions: [{ rate: 10, net: 2000 }] });
+      b.estimate({ id: 9005, date: '2026-03-11', status: '100', number: 'AN-2026-0005', positions: [ONE] });
+      b.estimate({ id: 9006, date: '2026-03-12', status: '200', type: 'AB', number: 'AB-2026-0006', positions: [ONE] });
+      b.estimate({ id: 9007, date: '2026-03-13', status: '200', number: null, positions: [ONE] });
+      b.estimate({ id: 9008, date: '2026-03-14', status: '200', number: 'AN-2026-0008', positions: [{ rate: 20, net: 0 }] });
+      extend?.(b);
+    });
+  const estimatesOf = async (env: Env) => {
+    const listed = (await call(env, 'estimate.list', { limit: 200 }))['documents'] as Array<Record<string, any>>;
+    return Promise.all(listed.map(async (document) => (await call(env, 'estimate.get', { id: document['id'] }))['document'] as Record<string, any>));
+  };
+
+  it('plans the estimates of any year by status, leaves out drafts, other types and unusable ones, and counts the reasons', () => {
+    const plan = planOf(withEstimates());
+    expect(plan.estimates.map((estimate) => `${estimate.number}:${estimate.status}`).sort()).toEqual([
+      'AN-2025-0001:issued', 'AN-2026-0002:declined', 'AN-2026-0003:accepted', 'AN-2026-0004:accepted',
+    ]);
+    expect(plan.estimateCounts).toMatchObject({ drafts: 1, otherTypes: 1, planned: { issued: 1, accepted: 2, declined: 1 } });
+    expect(plan.estimateCounts.notPlanned['estimate_number_missing']).toBe(1);
+    expect(Object.values(plan.estimateCounts.notPlanned).reduce((sum, count) => sum + count, 0)).toBe(2);
+    // the optional position is not a line; the total is the one of the counted positions
+    const counted = plan.estimates.find((estimate) => estimate.number === 'AN-2026-0003');
+    expect(counted?.lines.map((line) => line.net)).toEqual([10000]);
+    expect([counted?.netTotal, counted?.taxTotal, counted?.grossTotal]).toEqual([10000, 2000, 12000]);
+    expect(plan.problems.find((problem) => problem.reason === 'estimate_optional_left_out')).toMatchObject({ kind: 'position', count: 1 });
+    expect(plan.problems.find((problem) => problem.reason === 'estimate_draft')).toMatchObject({ kind: 'estimate', count: 1 });
+    expect(plan.problems.find((problem) => problem.reason === 'estimate_type_not_imported')).toMatchObject({ kind: 'estimate', count: 1 });
+    const text = formatReport(buildReport(plan, 'dry_run'));
+    expect(text).toContain('estimate');
+    expect(text).not.toContain('AN-2026');
+  });
+
+  it('lists a combination only estimates use in the mapping template, checked on the cut-over date', () => {
+    const exported = withEstimates((b) => b.estimate({ id: 9010, date: '2026-03-16', status: '200', number: 'AN-2026-0010', positions: [{ rate: 13, net: 1000 }] }));
+    const base = planOf(exported, { withoutInvoiceMapping: true });
+    const rows = invoiceCombinations(base, portOf());
+    const row = rows.find((candidate) => candidate.rateBp === 1300);
+    expect(row).toBeDefined();
+    expect(row?.lastDate && row.lastDate >= UNTIL).toBe(true);
+  });
+
+  it('only counts them while there is no invoice mapping', () => {
+    const plan = planOf(withEstimates(), { withoutInvoiceMapping: true });
+    expect(plan.estimates).toEqual([]);
+    expect(plan.estimateCounts.found).toBeGreaterThan(0);
+  });
+
+  it('leaves an estimate out that disagrees with its header sums', () => {
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9009, date: '2026-03-15', status: '200', number: 'AN-2026-0009', positions: [ONE], sums: { net: 9999, tax: 2000, gross: 11999 } })));
+    expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0009')).toBeUndefined();
+    expect(plan.estimateCounts.notPlanned['estimate_sums_mismatch']).toBe(1);
+  });
+
+  it('makes issued estimates in the old status with the original PDF, and nothing is booked', async () => {
+    const env = await setup();
+    const exported = withEstimates();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.estimates).toMatchObject({ stopped: false, estimates: { created: 4, existing: 0 }, issued: 1, accepted: 2, declined: 1, other: 0, withoutFile: 1, refused: {} });
+    const estimates = await estimatesOf(env);
+    expect(estimates.every((estimate) => estimate['origin'] === 'import' && estimate['validUntil'] === null && estimate['organizationSnapshot'] === null)).toBe(true);
+    expect(byNumber(estimates, 'AN-2026-0002')).toMatchObject({ status: 'declined', issueDate: '2026-01-10' });
+    expect(byNumber(estimates, 'AN-2025-0001')).toMatchObject({ status: 'issued', issueDate: '2025-02-01', buyerAddress: 'Corge Kunde GmbH\nGrault Strasse 7\n1010 Wien' });
+    expect(byNumber(estimates, 'AN-2026-0003')).toMatchObject({ status: 'accepted', totals: expect.objectContaining({ net: 10000 }) });
+    expect(byNumber(estimates, 'AN-2026-0004')).toMatchObject({ pdfFileId: null });
+    const file = await call(env, 'invoice.get_file', { id: byNumber(estimates, 'AN-2025-0001')['id'] });
+    expect(Buffer.from(file['contentBase64'], 'base64').equals(Buffer.from(exported.files.get('order-9001.pdf') as Uint8Array))).toBe(true);
+    // an estimate books nothing and is no invoice
+    expect((await invoicesOf(env)).filter((invoice) => invoice['type'] === 'estimate')).toEqual([]);
+    expect(problemsOf(applied, 'estimate_without_file', 'estimate')).toBe(1);
+  });
+
+  it('changes nothing in a second run', async () => {
+    const env = await setup();
+    const exported = withEstimates();
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const before = await estimatesOf(env);
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(second.estimates).toMatchObject({ stopped: false, estimates: { created: 0, existing: 4 }, issued: 1, accepted: 2, declined: 1 });
+    expect(await estimatesOf(env)).toEqual(before);
+  });
+
+  it('counts a refusal of the command as rejected:<code> and goes on', async () => {
+    const env = await setup();
+    const exported = withEstimates();
+    const wrap = (name: string, input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> =>
+      name === 'estimate.import_issued' && (input as { number: string }).number === 'AN-2026-0003'
+        ? Promise.resolve({ status: 'rejected', code: 'number_conflict', reason: 'refused for the test' } as unknown as ExecutionResult)
+        : run();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap }));
+    expect(applied.estimates).toMatchObject({ stopped: false, estimates: { created: 3, existing: 0 }, refused: { 'rejected:number_conflict': 1 } });
+    expect(problemsOf(applied, 'rejected:number_conflict', 'estimate')).toBe(1);
+    expect((await estimatesOf(env)).map((estimate) => estimate['number']).sort()).toEqual(['AN-2025-0001', 'AN-2026-0002', 'AN-2026-0004']);
+  });
+
+  it('stops this part, and only this part, when a number belongs to an estimate that is not from the source', async () => {
+    const env = await setup();
+    await env.invoicing.documents.importIssued({
+      type: 'estimate', kind: 'regular', number: 'AN-2026-0002', contactId: null, buyerAddress: null, issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', language: 'de-AT', headerText: null, footerText: null,
+      totals: { net: 100, tax: 20, gross: 120, byRate: [] }, lines: [], pdf: null,
+    });
+    const exported = withEstimates();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.estimates).toMatchObject({ stopped: true, estimates: { created: 0, existing: 0 } });
+    expect(problemsOf(applied, 'estimate_number_collision', 'estimate')).toBe(1);
+    expect((await invoicesOf(env)).filter((invoice) => invoice['type'] === 'invoice')).toHaveLength(10);
+  });
+
+  it('takes the estimate series over from the old numbers', async () => {
+    const env = await setup();
+    const exported = withEstimates((b) => b.sequence('Order', 'AN', 'AN-%YYYY-%NUMBER', '0003').sequence('Invoice', 'RE', 'RE-%YYYY-%NUMBER', '0011'));
+    const plan = planOf(exported);
+    expect(plan.estimateNumberFormats.length).toBeGreaterThan(0);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.openInvoices?.estimateSequence).toBe('taken_over');
+    const sequence = ((await call(env, 'number_sequence.list'))['sequences'] as Array<Record<string, any>>).find((entry) => entry['scope'] === 'estimate');
+    expect(sequence).toMatchObject({ pattern: 'AN-{YYYY}-{seq:4}' });
+    // never at or below the highest old number of the cut-over year (0008, planned or not)
+    expect(sequence?.['nextValue']).toBeGreaterThan(8);
   });
 });

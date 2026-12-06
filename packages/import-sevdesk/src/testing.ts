@@ -401,6 +401,76 @@ export class ExportBuilder {
     return this;
   }
 
+  /**
+   * An order of the old system (`orders.json`, `orderPositions.json`): by default an estimate (`AN`) that was sent (status 200). `optional`
+   * marks a position as optional ("1"): it is not in the sums of the order, so the header sums leave it out. `sums` overrides the
+   * header sums (cents) for a mismatch. The PDF is `order-<id>.pdf`; `file: null` leaves it out.
+   */
+  estimate(spec: {
+    readonly id: number;
+    readonly date: string;
+    readonly status?: string;
+    /** `AN` (the default), `AB`, `LI` and so on. */
+    readonly type?: string;
+    /** The number; `null`: none. Default `AN-<id>`. */
+    readonly number?: string | null;
+    readonly taxType?: string;
+    readonly positions: readonly { readonly rate: number; readonly net: number; readonly optional?: boolean; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly part?: number }[];
+    /** The contact id; `null`: none. Default 33. */
+    readonly contact?: number | null;
+    readonly currency?: string | null;
+    readonly sums?: { readonly net: number; readonly tax: number; readonly gross: number };
+    readonly file?: Uint8Array | null;
+    readonly extra?: Record<string, unknown>;
+  }): this {
+    const counted = spec.positions.filter((p) => p.optional !== true);
+    const net = counted.reduce((sum, p) => sum + p.net, 0);
+    const tax = counted.reduce((sum, p) => sum + taxOf(p.net, p.rate), 0);
+    const sums = spec.sums ?? { net, tax, gross: net + tax };
+    this.resources.orders.push({
+      id: String(spec.id),
+      objectName: 'Order',
+      orderNumber: spec.number === undefined ? `AN-${spec.id}` : spec.number,
+      orderDate: at(spec.date),
+      orderType: spec.type ?? 'AN',
+      status: spec.status ?? '200',
+      currency: spec.currency === undefined ? 'EUR' : spec.currency,
+      taxType: spec.taxType ?? 'default',
+      smallSettlement: '0',
+      sumNet: cents(sums.net),
+      sumTax: cents(sums.tax),
+      sumGross: cents(sums.gross),
+      address: 'Corge Kunde GmbH\nGrault Strasse 7\n1010 Wien',
+      headText: 'Waldo Angebot Marke Fred',
+      footText: 'Garply Angebotsende',
+      ...(spec.contact !== null && { contact: ref(spec.contact ?? 33, 'Contact') }),
+      unknownColumn: null,
+      ...spec.extra,
+    });
+    spec.positions.forEach((p, index) => {
+      this.#position += 1;
+      const posTax = taxOf(p.net, p.rate);
+      this.resources.orderPositions.push({
+        id: String(85000 + this.#position),
+        order: ref(spec.id, 'Order'),
+        positionNumber: String(index),
+        taxRate: String(p.rate),
+        priceNet: cents(p.price ?? p.net),
+        quantity: p.quantity ?? '1',
+        optional: p.optional === true ? '1' : '0',
+        ...(p.discount !== undefined && { discount: p.discount, isPercentage: p.isPercentage === true ? '1' : '0' }),
+        ...(p.unit !== undefined && { unity: ref(p.unit, 'Unity') }),
+        ...(p.part !== undefined && { part: ref(p.part, 'Part') }),
+        sumNet: cents(p.net),
+        sumTax: cents(posTax),
+        sumGross: cents(p.net + posTax),
+        name: 'Quux Angebot',
+      });
+    });
+    if (spec.file !== null) this.files.set(`order-${spec.id}.pdf`, spec.file ?? samplePdf(`order-${spec.id}`));
+    return this;
+  }
+
   build(): SyntheticExport {
     return { resources: this.resources, files: this.files };
   }
@@ -669,13 +739,16 @@ export function largeSyntheticExport(documents: number): SyntheticExport {
 export function toExportData(exported: SyntheticExport): ExportData {
   const voucherFiles = new Map<string, string>();
   const invoiceFiles = new Map<string, string>();
+  const orderFiles = new Map<string, string>();
   for (const name of exported.files.keys()) {
     const match = /^voucher-([^.]+)\./.exec(name);
     if (match?.[1] !== undefined) voucherFiles.set(match[1], name);
     const invoice = /^invoice-([^.]+)\./.exec(name);
     if (invoice?.[1] !== undefined) invoiceFiles.set(invoice[1], name);
+    const order = /^order-([^.]+)\./.exec(name);
+    if (order?.[1] !== undefined) orderFiles.set(order[1], name);
   }
-  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles, invoiceFiles };
+  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles, invoiceFiles, orderFiles };
 }
 
 export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1024): Map<string, FileCheck> {
@@ -683,6 +756,7 @@ export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1
   const data = toExportData(exported);
   for (const [voucherId, name] of data.voucherFiles) checks.set(voucherId, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
   for (const [invoiceId, name] of data.invoiceFiles) checks.set(`invoice:${invoiceId}`, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
+  for (const [orderId, name] of data.orderFiles) checks.set(`order:${orderId}`, checkFileBytes(exported.files.get(name) as Uint8Array, maxBytes));
   return checks;
 }
 

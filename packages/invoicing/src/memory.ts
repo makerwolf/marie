@@ -297,7 +297,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return { value: sequence.nextValue, year };
   }
 
-  function byNumber(type: 'invoice' | 'cancellation', numbers: readonly string[]): InvoiceNumberHit[] {
+  function byNumber(type: 'invoice' | 'cancellation' | 'estimate', numbers: readonly string[]): InvoiceNumberHit[] {
     const hits: InvoiceNumberHit[] = [];
     for (const stored of documentRows.values()) {
       if (stored.record.type === type && stored.record.number !== null && numbers.includes(stored.record.number)) hits.push({ id: stored.record.id, number: stored.record.number, origin: stored.record.origin });
@@ -619,6 +619,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     invoicesByNumber: async (numbers) => byNumber('invoice', numbers),
     cancellationsByNumber: async (numbers) => byNumber('cancellation', numbers),
+    estimatesByNumber: async (numbers) => byNumber('estimate', numbers),
 
     currentPolicy: async () => policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY,
 

@@ -342,7 +342,7 @@ describe('import_draft.start_run and run_status', () => {
           ['mail_settings.get', {}],
           ['audit.verify', {}],
           ['agent.list_grants', {}],
-          ['estimate.list', {}],
+          ['estimate.issue', { id: '00000000-0000-7000-8000-000000000001' }],
           ['document.send', { id: '00000000-0000-7000-8000-000000000001' }],
           ['vat_return.prepare', { period: { kind: 'month', year: 2026, month: 3 } }],
           ['import_draft.get', {}],
@@ -363,7 +363,7 @@ describe('import_draft.start_run and run_status', () => {
       await prepare(scopedEnv);
       await scopedEnv.run('import_draft.start_run', { confirmClosedThroughYear: 2025 });
       await settle(scopedEnv, 'finished');
-      for (const command of ['mail_settings.get', 'audit.verify', 'agent.list_grants', 'estimate.list', 'document.send', 'vat_return.prepare', 'import_draft.get']) {
+      for (const command of ['mail_settings.get', 'audit.verify', 'agent.list_grants', 'estimate.issue', 'document.send', 'vat_return.prepare', 'import_draft.get']) {
         expect(results[command], command).toMatchObject({ status: 'rejected', reason: 'forbidden' });
       }
       expect(results['tax_profile.list']).toMatchObject({ status: 'executed' });

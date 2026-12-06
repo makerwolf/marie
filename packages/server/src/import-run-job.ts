@@ -77,9 +77,10 @@ const MAX_PROGRESS = 200;
  * The exact scopes required by the commands `applyPlan` invokes:
  * - `bank:read`: `bank_account.list`, `import.find_bank_transaction`
  * - `bank:write`: `bank_account.update`, `bank_statement.upload`, `bank_statement.import`, `bank_transaction.match`, `bank_transaction.settle`
- * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`
+ * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`, `estimate.import_issued`
  * - `invoices:read`: `invoice.find_by_number`, `invoice.find_cancellation_by_number`, `invoice.get`, `number_sequence.list`
  * - `invoices:issue`: `number_sequence.set`
+ * - `estimates:read`: `estimate.find_by_number`, `estimate.get`
  * - `ledger:read`: `tax_profile.list`, `import.list_refs`, `account.list`, `fiscal_year.list`
  * - `ledger:write`: `account.set_active`, `invoice.record_payment`, `journal.draft.discard`
  * - `ledger:post`: `fiscal_year.close`, `journal.post`
@@ -89,6 +90,7 @@ const MAX_PROGRESS = 200;
 export const IMPORT_RUN_SCOPES: ReadonlySet<string> = new Set([
   'bank:read',
   'bank:write',
+  'estimates:read',
   'import:write',
   'invoices:issue',
   'invoices:read',

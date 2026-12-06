@@ -190,6 +190,7 @@ const emptyExport = (): ExportData => ({
   unreadable: [],
   voucherFiles: new Map(),
   invoiceFiles: new Map(),
+  orderFiles: new Map(),
 });
 
 /** Whether a cut-over date and a last closed year pass the checks of the plan; throws `ImportDraftError`. */
@@ -400,6 +401,7 @@ export class ImportDraftService {
       data = await loadExport(directory);
       const checks = await inspectFiles(directory, data.voucherFiles, maxBytes);
       for (const [id, check] of await inspectFiles(directory, data.invoiceFiles, maxBytes, 'invoice:')) checks.set(id, check);
+      for (const [id, check] of await inspectFiles(directory, data.orderFiles, maxBytes, 'order:')) checks.set(id, check);
       base = buildPlan(data, checks, options);
     } catch (error) {
       if (error instanceof PlanOptionsError) throw new ImportDraftError('import_scope_invalid', error.message);
