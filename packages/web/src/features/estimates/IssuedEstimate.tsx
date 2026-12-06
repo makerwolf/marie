@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { fetchFileBytes } from '../../api/files';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan } from '../../api/hooks';
@@ -14,6 +14,7 @@ import type { Doc } from '../invoices/model';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { useIssuedPdfShown } from '../invoices/useIssuedPdfShown';
 import styles from '../invoices/Invoices.module.css';
 
 function StatusWord({ doc }: { doc: Doc }) {
@@ -35,6 +36,8 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
   const canWrite = useCan('estimates:write');
   const canConvert = useCan('invoices:write');
   const [downloading, setDownloading] = useState(false);
+  const [pdfShown, setPdfShown] = useIssuedPdfShown();
+  const pdfRegionId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const refresh = async (): Promise<void> => {
     await client.invalidateQueries({ queryKey: ['command', 'estimate.get'] });
@@ -117,7 +120,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
         }
       />
       {error !== null && <ErrorNotice error={error} />}
-      <div className={styles['issued']}>
+      <div className={styles['issued']} data-pdf={pdfShown ? 'shown' : 'hidden'}>
         <div className="stack-lg">
           <section className="card stack" aria-labelledby="estimate-facts">
             <h2 id="estimate-facts" className="h3">
@@ -222,20 +225,23 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
           <Deliveries deliveries={deliveries} showRevision={false} />
         </div>
 
-        <div className={styles['issuedPdf']}>
+        <div className={styles['issuedPdf']} data-pdf={pdfShown ? 'shown' : 'hidden'}>
           {doc.pdfFileId === null ? (
             <p className="muted">{t('estimate.view.noPdf')}</p>
           ) : (
-            <div className="stack-sm" style={{ height: '100%' }}>
-              <div className="cluster">
+            <div className="stack-sm" style={pdfShown ? { height: '100%' } : undefined}>
+              <div className={pdfShown ? 'cluster' : 'stack-sm'}>
                 <button type="button" className="btn" disabled={downloading} onClick={() => void download()} data-testid="download-pdf">
                   <Icon name="download" />
                   <span>{t('estimate.view.download')}</span>
                 </button>
+                <button type="button" className="btn" aria-expanded={pdfShown} aria-controls={pdfRegionId} onClick={() => setPdfShown(!pdfShown)} data-testid="toggle-pdf">
+                  {pdfShown ? t('invoice.preview.hide') : t('invoice.preview.show')}
+                </button>
               </div>
               {downloadFailed !== undefined && <ErrorNotice error={downloadFailed} />}
-              <div style={{ flex: 1, minHeight: 0 }}>
-                <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />
+              <div id={pdfRegionId} style={{ flex: 1, minHeight: 0 }}>
+                {pdfShown && <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />}
               </div>
             </div>
           )}

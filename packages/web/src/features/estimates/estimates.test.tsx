@@ -221,6 +221,27 @@ describe('an issued estimate', () => {
     await waitFor(() => expect(screen.queryByTestId('convert-estimate')).not.toBeInTheDocument());
   });
 
+  it('folds the PDF away, keeps the download button, and remembers the choice for the next visit', async () => {
+    const user = userEvent.setup();
+    mockApi(issuedRoutes(ISSUED()));
+    const { unmount } = renderApp('/estimates/est-1');
+    const toggle = await screen.findByTestId('toggle-pdf');
+    const region = () => document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Vorschau ausblenden');
+    expect(region()?.childElementCount).toBeGreaterThan(0);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('Vorschau einblenden');
+    expect(region()?.childElementCount).toBe(0);
+    expect(screen.getByTestId('download-pdf')).toBeInTheDocument();
+    expect(globalThis.localStorage.getItem('marie.issued.pdf')).toBe('off');
+    unmount();
+    mockApi(issuedRoutes(ISSUED()));
+    renderApp('/estimates/est-1');
+    expect(await screen.findByTestId('toggle-pdf')).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('says "abgelaufen" next to the state of an expired estimate', async () => {
     mockApi(issuedRoutes(ISSUED({ expired: true, validUntil: '2026-11-01' })));
     renderApp('/estimates/est-1');

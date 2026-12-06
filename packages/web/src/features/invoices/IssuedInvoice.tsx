@@ -27,6 +27,7 @@ import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
 import { RevisionHistory } from './RevisionHistory';
+import { useIssuedPdfShown } from './useIssuedPdfShown';
 import styles from './Invoices.module.css';
 
 type Entry = CommandOutput<'journal.get'>;
@@ -331,6 +332,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   // issued in another system: the PDF is the original, MARIE did not render it and prints no new version of it
   const imported = doc.origin === 'import';
   const [downloading, setDownloading] = useState(false);
+  const [pdfShown, setPdfShown] = useIssuedPdfShown();
+  const pdfRegionId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const copy = useMutation({
     mutationFn: () =>
@@ -428,7 +431,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         }
       />
       {copy.error !== null && <ErrorNotice error={copy.error} />}
-      <div className={styles['issued']}>
+      <div className={styles['issued']} data-pdf={pdfShown ? 'shown' : 'hidden'}>
         <div className="stack-lg">
           {imported && (
             <Alert kind="info" live={false} title={t('invoice.imported.title')}>
@@ -684,15 +687,18 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
           {contact.isError && <ErrorNotice error={contact.error} />}
         </div>
 
-        <div className={styles['issuedPdf']}>
+        <div className={styles['issuedPdf']} data-pdf={pdfShown ? 'shown' : 'hidden'}>
           {doc.pdfFileId === null ? (
             <p className="muted">{t('invoice.view.noPdf')}</p>
           ) : (
-            <div className="stack-sm" style={{ height: '100%' }}>
-              <div className="cluster">
+            <div className="stack-sm" style={pdfShown ? { height: '100%' } : undefined}>
+              <div className={pdfShown ? 'cluster' : 'stack-sm'}>
                 <button type="button" className="btn" disabled={downloading} onClick={() => void download()} data-testid="download-pdf">
                   <Icon name="download" />
                   <span>{t('invoice.view.download')}</span>
+                </button>
+                <button type="button" className="btn" aria-expanded={pdfShown} aria-controls={pdfRegionId} onClick={() => setPdfShown(!pdfShown)} data-testid="toggle-pdf">
+                  {pdfShown ? t('invoice.preview.hide') : t('invoice.preview.show')}
                 </button>
                 <span className="muted">{imported ? t('invoice.imported.noXml') : doc.embeddedXml ? t('invoice.view.xml') : (doc.xmlSkippedReason ?? t('invoice.view.noXml'))}</span>
               </div>
@@ -702,8 +708,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 </p>
               )}
               {downloadFailed !== undefined && <ErrorNotice error={downloadFailed} />}
-              <div style={{ flex: 1, minHeight: 0 }}>
-                <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />
+              <div id={pdfRegionId} style={{ flex: 1, minHeight: 0 }}>
+                {pdfShown && <DocumentViewer fileId={doc.pdfFileId} mimeType="application/pdf" fileName={fileName} />}
               </div>
             </div>
           )}
