@@ -15,6 +15,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
 import { addressLines, localized } from '../contacts/model';
 import { TaxSuggestionNote } from '../invoices/InvoiceEditor';
+import { useItemChoices } from '../items/model';
 import { LineEditor } from '../invoices/LineEditor';
 import { SplitView } from '../invoices/SplitView';
 import { ValidationPanel } from '../invoices/ValidationPanel';
@@ -59,7 +60,7 @@ const rowsKey = (estimateId: string): string => `marie.estimate.rows.${estimateI
 function readSessionRows(estimateId: string): Row[] {
   try {
     const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(estimateId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, key: blankRow().key })) : [];
+    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, itemId: typeof row.itemId === 'string' ? row.itemId : '', key: blankRow().key })) : [];
   } catch {
     return [];
   }
@@ -93,6 +94,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const [doc, setDoc] = useState<Doc>(initial);
   const [header, setHeader] = useState<Header>(() => headerOf(initial));
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
+  const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
 
   const issueParsed = parseDateText(header.issueDate);
@@ -500,6 +502,8 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                     priceMode={header.priceMode}
                     suggestion={suggestion.data}
                     accounts={incomeAccounts}
+                    items={itemChoices.items}
+                    itemsLoading={itemChoices.loading}
                     disabled={!canWrite}
                     dragging={dragFrom === index}
                     onChange={(patch) => setRow(index, patch)}

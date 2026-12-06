@@ -7,6 +7,7 @@
 import { receiptsDe } from './messages-receipts-de';
 import { agentsDe } from './messages-agents-de';
 import { estimatesDe } from './messages-estimates-de';
+import { itemsDe } from './messages-items-de';
 import { invoicesDe } from './messages-invoices-de';
 import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
@@ -35,6 +36,7 @@ export const de = {
   ...agentsDe,
   ...invoicesDe,
   ...estimatesDe,
+  ...itemsDe,
   ...reopenDe,
   ...advanceDe,
   ...importDe,

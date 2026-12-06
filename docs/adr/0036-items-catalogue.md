@@ -109,3 +109,19 @@ Slice 1 (server, 2026-12-06):
 - A kept line (header change, duplicate, convert) may keep an item that
   was archived since; a new line with an archived item is refused
   (`item_archived`).
+
+Slice 2 (web, 2026-12-06):
+
+- Page "Artikel" at `/items` (navigation, records group, chord `g t`, shown
+  with `items:read`), form at `/items/new` and `/items/$itemId`; the list
+  shows active or archived items; delete only while `inUse`, with a
+  confirmation; a version conflict offers "Aktuelle Fassung laden".
+- The description of a line finds items while typing (list under the field,
+  arrows, Enter chooses only a shown option, Escape closes, Tab leaves). It
+  copies description (name, then text), unit, price, account and `itemId`;
+  the preferred tax code only when the resolver's suggestions hold it. The
+  gross price uses the rate of the line's code; without a rate (no
+  suggestion yet) a gross document keeps the price field as it is.
+- Limits: the picker reads the first 200 active items; the screen filters
+  archived ones client-side per page; no screenshot review of the list
+  under the field in the narrow card layout.
