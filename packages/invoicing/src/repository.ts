@@ -171,6 +171,52 @@ export interface ContactRepository {
   list(filter: ContactFilter): Promise<readonly ContactRecord[]>;
 }
 
+// --- items -------------------------------------------------------------------------------------------------------
+
+export interface ItemFields {
+  /** The person's own number or article code; unique within the organization when set. */
+  readonly number: string | null;
+  readonly name: string;
+  readonly description: string | null;
+  readonly unit: Unit;
+  /** Net price per unit in minor units of the base currency. */
+  readonly unitPriceNet: number;
+  readonly accountId: string | null;
+  /** The tax code used for a line when the resolver offers it for that line. */
+  readonly taxCodeKey: string | null;
+}
+
+export interface ItemRecord extends ItemFields {
+  readonly id: string;
+  readonly archivedAt: string | null;
+  /** Starts at 1; every change adds one. */
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ItemFilter {
+  /** Matches the number, the name or the description, case- and accent-insensitively, anywhere. */
+  readonly search?: string | undefined;
+  readonly includeArchived: boolean;
+  readonly limit: number;
+  /** Keyset cursor on (name, id). */
+  readonly after?: { readonly name: string; readonly id: string } | undefined;
+}
+
+export interface ItemRepository {
+  create(fields: ItemFields): Promise<ItemRecord>;
+  /** Replaces the fields when the stored version is `expectedVersion`; `item_version_conflict` otherwise. */
+  update(id: string, fields: ItemFields, expectedVersion: number): Promise<ItemRecord>;
+  get(id: string): Promise<ItemRecord | undefined>;
+  setArchived(id: string, archived: boolean): Promise<ItemRecord>;
+  /** Deletes an item no line uses; `item_in_use` when a line (of a draft or an issued document) names it. */
+  delete(id: string): Promise<void>;
+  /** Whether any document line names the item. */
+  inUse(id: string): Promise<boolean>;
+  list(filter: ItemFilter): Promise<readonly ItemRecord[]>;
+}
+
 // --- documents ---------------------------------------------------------------------------------------------------
 
 export interface DocumentLineRecord {
@@ -191,6 +237,8 @@ export interface DocumentLineRecord {
   readonly net: number;
   readonly tax: number;
   readonly gross: number;
+  /** The catalogue item the line was started from (ADR-0036); never changes an amount. Absent or null: none. */
+  readonly itemId?: string | null;
 }
 
 export type NewDocumentLine = DocumentLineRecord;
@@ -673,6 +721,7 @@ export interface DocumentRepository {
 
 export const ORGANIZATION_PROFILE_STORE = storeKey<OrganizationProfileRepository>('organization-profile');
 export const CONTACT_STORE = storeKey<ContactRepository>('contact');
+export const ITEM_STORE = storeKey<ItemRepository>('item');
 export const DOCUMENT_STORE = storeKey<DocumentRepository>('document');
 
 /** For the country rules: what a snapshot says about the lines' categories. */

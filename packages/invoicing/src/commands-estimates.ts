@@ -203,7 +203,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         if (validUntil !== null && validUntil < issueDate) throw new InvoicingError('invalid_input', 'The validity ends before the estimate date.');
         const priceMode = input.priceMode ?? draft.priceMode;
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines ?? draft.lines.map(inputOfLine), profile);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines ?? draft.lines.map(inputOfLine), profile, draft.lines);
         const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, {
           contactId,
           issueDate,
@@ -477,7 +477,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const issueDate = input.issueDate ?? todayOf(context);
         const days = contact.defaultPaymentDays ?? profile?.defaultPaymentDays ?? null;
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: estimate.priceMode }, estimate.lines.map(inputOfLine), profile);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: estimate.priceMode }, estimate.lines.map(inputOfLine), profile, estimate.lines);
         const documents = context.tx.get(DOCUMENT_STORE);
         const invoice = await documents.createDraft({
           type: 'invoice',
@@ -523,7 +523,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const profile = await profileOf(context);
         const issueDate = todayOf(context);
         const environment = await taxEnvironment(context, countries, issueDate);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: source.priceMode }, source.lines.map(inputOfLine), profile);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode: source.priceMode }, source.lines.map(inputOfLine), profile, source.lines);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           type: 'estimate',
           contactId: contact.id,

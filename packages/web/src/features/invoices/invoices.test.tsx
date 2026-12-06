@@ -17,7 +17,7 @@ afterEach(() => {
 
 const LINE = (overrides: Partial<DocLine> = {}): DocLine => ({
   position: 1, description: 'Beratung', quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
-  unitPriceNet: 12_000, discountNet: 1800, net: 16_200, tax: 3240, gross: 19_440, ...overrides,
+  unitPriceNet: 12_000, discountNet: 1800, net: 16_200, tax: 3240, gross: 19_440, itemId: null, ...overrides,
 });
 
 const SUGGESTION = (overrides: Partial<Suggestion> = {}): Suggestion => ({

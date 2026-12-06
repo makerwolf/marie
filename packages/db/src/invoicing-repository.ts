@@ -73,9 +73,9 @@ export class PgDocumentRepository implements DocumentRepository {
     for (const line of lines) {
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, net, tax, gross)
+          tax_rate_bp, unit_price_net, discount_net, net, tax, gross, item_id)
         VALUES (${this.#organizationId}, ${documentId}, ${line.position}, ${line.description}, ${line.quantityMilli}, ${line.unit}, ${line.unitPrice}, ${line.discountBp}, ${line.discountAmount},
-          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.net}, ${line.tax}, ${line.gross})`.execute(this.#db);
+          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null})`.execute(this.#db);
     }
   }
 
@@ -531,9 +531,9 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, net, tax, gross)
+          tax_rate_bp, unit_price_net, discount_net, net, tax, gross, item_id)
         SELECT ${org}, ${documentId}, l.position, l.description, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
-          l.tax_rate_bp, l.unit_price_net, l.discount_net, l.net, l.tax, l.gross
+          l.tax_rate_bp, l.unit_price_net, l.discount_net, l.net, l.tax, l.gross, l.item_id
         FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
         WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`UPDATE document SET status = 'issued' WHERE organization_id = ${org} AND id = ${documentId} AND status = 'reopened'`.execute(this.#db);

@@ -4,6 +4,7 @@ import { registerEstimateCommands } from './commands-estimates.js';
 import { registerDocumentCommands, type InvoiceCommandOptions } from './commands-documents.js';
 import { registerContactImportCommands } from './commands-import.js';
 import { registerInvoiceImportCommands, type InvoiceImportOptions } from './commands-import-invoice.js';
+import { registerItemCommands } from './commands-items.js';
 import { registerMasterDataCommands } from './commands-master.js';
 import { registerReopenCommands } from './commands-reopen.js';
 import { noMail, type MailCommandOptions } from './mail.js';
@@ -14,6 +15,7 @@ export * from './commands-documents.js';
 export * from './commands-estimates.js';
 export * from './commands-import.js';
 export * from './commands-import-invoice.js';
+export * from './commands-items.js';
 export * from './commands-mail.js';
 export * from './commands-master.js';
 export * from './commands-payments.js';
@@ -33,6 +35,7 @@ export * from './totals.js';
 /** Registers every invoicing command: profile, contacts, number sequences, estimates, invoices, payments. */
 export function registerInvoicingCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions & InvoiceImportOptions & { readonly mail?: MailCommandOptions }): void {
   registerMasterDataCommands(registry, countries);
+  registerItemCommands(registry);
   registerContactImportCommands(registry, countries);
   registerInvoiceImportCommands(registry, countries, options);
   registerDocumentCommands(registry, countries, options);

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "eae32c3055b2c7cd";
+export const GENERATED_COMMANDS_VERSION = "41d148932e7e548f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2418,6 +2418,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -2568,6 +2569,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -2667,6 +2669,7 @@ export interface CommandTypes {
         discountAmount?: number;
         accountId?: string;
         taxCodeKey?: string;
+        itemId?: string;
       }[];
     };
     output: {
@@ -2742,6 +2745,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -2850,6 +2854,7 @@ export interface CommandTypes {
         discountAmount?: number;
         accountId?: string;
         taxCodeKey?: string;
+        itemId?: string;
       }[];
     };
     output: {
@@ -2925,6 +2930,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -3081,6 +3087,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -3238,6 +3245,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -3424,6 +3432,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -3663,6 +3672,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -4764,6 +4774,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -4914,6 +4925,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -5022,6 +5034,7 @@ export interface CommandTypes {
         discountAmount?: number;
         accountId?: string;
         taxCodeKey?: string;
+        itemId?: string;
       }[];
     };
     output: {
@@ -5097,6 +5110,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -5214,6 +5228,7 @@ export interface CommandTypes {
         discountAmount?: number;
         accountId?: string;
         taxCodeKey?: string;
+        itemId?: string;
       }[];
     };
     output: {
@@ -5289,6 +5304,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -5482,6 +5498,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -5820,6 +5837,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -5970,6 +5988,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -6181,6 +6200,7 @@ export interface CommandTypes {
         net: number;
         tax: number;
         gross: number;
+        itemId: string | null;
       }[];
       organizationSnapshot: {
         legalName: string;
@@ -6443,6 +6463,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -6660,6 +6681,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -6870,6 +6892,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -7052,6 +7075,7 @@ export interface CommandTypes {
           net: number;
           tax: number;
           gross: number;
+          itemId: string | null;
         }[];
         organizationSnapshot: {
           legalName: string;
@@ -7256,6 +7280,172 @@ export interface CommandTypes {
       changedBy: {
         type: string;
         id: string;
+      };
+    };
+  };
+  /** Archive an item: it is no longer offered for new lines; documents that use it are not touched. Bring it back with item.restore. */
+  "item.archive": {
+    input: {
+      id: string;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Create an item of the catalogue: a template for invoice and estimate lines (number, name, description, unit, net unit price, income account, preferred tax code). A line copies what you send; the item changes no document. */
+  "item.create": {
+    input: {
+      number?: string | null;
+      name: string;
+      description?: string | null;
+      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unitPriceNet: number;
+      accountId?: string | null;
+      taxCodeKey?: string | null;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Delete an item that no document line uses (`item_in_use` otherwise: archive it instead). */
+  "item.delete": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+    };
+  };
+  /** One item, with whether any document line uses it. */
+  "item.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      };
+      inUse: boolean;
+    };
+  };
+  /** List items by name. `search` finds a part of the number, the name or the description (accents and case ignored). Archived items are left out unless asked for. Page with `after` (the name and id of the last item of the previous page). */
+  "item.list": {
+    input: {
+      search?: string;
+      includeArchived?: boolean;
+      limit?: number;
+      after?: {
+        name: string;
+        id: string;
+      };
+    };
+    output: {
+      items: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      }[];
+      next: {
+        name: string;
+        id: string;
+      } | null;
+    };
+  };
+  /** Bring an archived item back. */
+  "item.restore": {
+    input: {
+      id: string;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Change an item. Give the whole item as it should be (as item.create) and the version you read (`expectedVersion`); a changed item changes no draft and no issued document. */
+  "item.update": {
+    input: {
+      number?: string | null;
+      name: string;
+      description?: string | null;
+      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unitPriceNet: number;
+      accountId?: string | null;
+      taxCodeKey?: string | null;
+      id: string;
+      expectedVersion: number;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
       };
     };
   };
@@ -10184,6 +10374,13 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "invoice.validate": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice_policy.get": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice_policy.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
+  "item.archive": { scope: "items:write", risk: "draft", inverse: "item.restore" },
+  "item.create": { scope: "items:write", risk: "draft", inverse: "item.delete" },
+  "item.delete": { scope: "items:write", risk: "draft", inverse: "item.create" },
+  "item.get": { scope: "items:read", risk: "read", inverse: null },
+  "item.list": { scope: "items:read", risk: "read", inverse: null },
+  "item.restore": { scope: "items:write", risk: "draft", inverse: "item.archive" },
+  "item.update": { scope: "items:write", risk: "draft", inverse: "item.update" },
   "journal.draft.create": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "journal.draft.discard": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.create" },
   "journal.get": { scope: "ledger:read", risk: "read", inverse: null },

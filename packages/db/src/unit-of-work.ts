@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, COMMIT_HOOKS, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
@@ -20,7 +20,7 @@ import { PgAssetRepository } from './asset-repository.js';
 import { PgVatCarryOverRepository } from './vat-carry-over-repository.js';
 import { PgImportDraftRepository } from './import-draft-repository.js';
 import { PgImportRepository } from './import-repository.js';
-import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
+import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgItemRepository, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
 import { PgLedgerRepository } from './ledger-repository.js';
 import { PgPendingActionStore } from './pending-store.js';
 import { PgReceiptRepository } from './receipt-repository.js';
@@ -86,6 +86,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [FILE_ACCESS_LOG, new PgFileAccessLog(trx, context.organizationId)],
           [ORGANIZATION_PROFILE_STORE, new PgOrganizationProfileRepository(trx, context.organizationId)],
           [CONTACT_STORE, new PgContactRepository(trx, context.organizationId)],
+          [ITEM_STORE, new PgItemRepository(trx, context.organizationId)],
           [DOCUMENT_STORE, new PgDocumentRepository(trx, context.organizationId)],
           [MAIL_SETTINGS_STORE, new PgMailSettingsRepository(trx, context.organizationId)],
           [FILE_LOCATOR, new PgFileLocator(trx, context.organizationId)],

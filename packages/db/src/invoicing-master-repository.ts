@@ -5,6 +5,10 @@ import {
   type ContactFilter,
   type ContactRecord,
   type ContactRepository,
+  type ItemFields,
+  type ItemFilter,
+  type ItemRecord,
+  type ItemRepository,
   type LogoFile,
   type MailSecurity,
   type MailSettingsFields,
@@ -250,6 +254,124 @@ export class PgContactRepository implements ContactRepository {
         ORDER BY lower(name), id LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map(toContact);
+  }
+}
+
+// --- items --------------------------------------------------------------------------------------------------------
+
+interface ItemRow {
+  id: string;
+  number: string | null;
+  name: string;
+  description: string | null;
+  unit: ItemRecord['unit'];
+  unit_price_net: number | string;
+  account_id: string | null;
+  tax_code_key: string | null;
+  archived_at: Date | null;
+  version: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const toItem = (row: ItemRow): ItemRecord => ({
+  id: row.id,
+  number: row.number,
+  name: row.name,
+  description: row.description,
+  unit: row.unit,
+  unitPriceNet: Number(row.unit_price_net),
+  accountId: row.account_id,
+  taxCodeKey: row.tax_code_key,
+  archivedAt: iso(row.archived_at),
+  version: row.version,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+});
+
+export class PgItemRepository implements ItemRepository {
+  readonly #db: Db;
+  readonly #organizationId: string;
+
+  constructor(db: Db, organizationId: string) {
+    this.#db = db;
+    this.#organizationId = organizationId;
+  }
+
+  create(f: ItemFields): Promise<ItemRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ItemRow>`
+          INSERT INTO item (organization_id, number, name, description, unit, unit_price_net, account_id, tax_code_key)
+          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${f.description}, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
+          RETURNING *`.execute(this.#db)
+      ).rows[0] as ItemRow;
+      return toItem(row);
+    });
+  }
+
+  update(id: string, f: ItemFields, expectedVersion: number): Promise<ItemRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ItemRow>`
+          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${f.description}, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
+            account_id = ${f.accountId}, tax_code_key = ${f.taxCodeKey}, version = version + 1, updated_at = now()
+          WHERE organization_id = ${this.#organizationId} AND id = ${id} AND version = ${expectedVersion} RETURNING *`.execute(this.#db)
+      ).rows[0];
+      if (row !== undefined) return toItem(row);
+      const current = await this.get(id);
+      if (current === undefined) throw new InvoicingError('item_not_found', `No item ${id}.`);
+      throw new InvoicingError('item_version_conflict', `The item is at version ${current.version}, not ${expectedVersion}. Read it again (item.get) and repeat the change.`);
+    });
+  }
+
+  async get(id: string): Promise<ItemRecord | undefined> {
+    const row = (await sql<ItemRow>`SELECT * FROM item WHERE organization_id = ${this.#organizationId} AND id = ${id}`.execute(this.#db)).rows[0];
+    return row === undefined ? undefined : toItem(row);
+  }
+
+  setArchived(id: string, archived: boolean): Promise<ItemRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ItemRow>`
+          UPDATE item SET archived_at = ${archived ? sql`now()` : sql`NULL`}, version = version + 1, updated_at = now()
+          WHERE organization_id = ${this.#organizationId} AND id = ${id} AND (archived_at IS NULL) = ${archived} RETURNING *`.execute(this.#db)
+      ).rows[0];
+      if (row !== undefined) return toItem(row);
+      // Nothing changed: either there is no such item, or it is in the state asked for already.
+      const current = await this.get(id);
+      if (current === undefined) throw new InvoicingError('item_not_found', `No item ${id}.`);
+      return current;
+    });
+  }
+
+  async inUse(id: string): Promise<boolean> {
+    const row = (
+      await sql<{ used: boolean }>`SELECT EXISTS (SELECT FROM document_line WHERE organization_id = ${this.#organizationId} AND item_id = ${id}) AS used`.execute(this.#db)
+    ).rows[0];
+    return row?.used ?? false;
+  }
+
+  delete(id: string): Promise<void> {
+    return guarded(async () => {
+      if ((await this.get(id)) === undefined) throw new InvoicingError('item_not_found', `No item ${id}.`);
+      if (await this.inUse(id)) throw new InvoicingError('item_in_use', 'A document line uses this item. Archive it instead (item.archive).');
+      await sql`DELETE FROM item WHERE organization_id = ${this.#organizationId} AND id = ${id}`.execute(this.#db);
+    });
+  }
+
+  async list(filter: ItemFilter): Promise<readonly ItemRecord[]> {
+    const pattern = filter.search === undefined ? undefined : `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
+    const search =
+      pattern === undefined ? sql`` : sql`AND (unaccent(coalesce(number, '')) ILIKE unaccent(${pattern}) OR unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(coalesce(description, '')) ILIKE unaccent(${pattern}))`;
+    const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
+    const after = filter.after === undefined ? sql`` : sql`AND (lower(name), id) > (lower(${filter.after.name}), ${filter.after.id}::uuid)`;
+    const rows = (
+      await sql<ItemRow>`
+        SELECT * FROM item WHERE organization_id = ${this.#organizationId} ${archived} ${search} ${after}
+        ORDER BY lower(name), id LIMIT ${filter.limit}`.execute(this.#db)
+    ).rows;
+    return rows.map(toItem);
   }
 }
 

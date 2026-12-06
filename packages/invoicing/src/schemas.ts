@@ -71,6 +71,31 @@ export const contactOutput = contactFieldsInput.extend({
   updatedAt: z.string(),
 });
 
+// --- items -------------------------------------------------------------------------------------------------------
+
+export const itemFieldsInput = z.object({
+  /** Your own article number; unique among your items. */
+  number: optionalText(50).default(null),
+  name: z.string().trim().min(1).max(200),
+  /** A longer text; printed on the lines after the name when an editor copies it. */
+  description: optionalText(2000).default(null),
+  unit: z.enum(UNITS).default('piece'),
+  /** Net price per unit in minor units of the base currency (cents). A starting value: the line may change it. */
+  unitPriceNet: z.int().min(0),
+  /** The income account lines of this item are booked on; null: the default of the organization. */
+  accountId: id.nullable().default(null),
+  /** The preferred tax code; used only where the tax resolver offers it for the line. */
+  taxCodeKey: z.string().trim().min(1).max(100).nullable().default(null),
+});
+
+export const itemOutput = itemFieldsInput.extend({
+  id,
+  archivedAt: z.string().nullable(),
+  version: z.int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 /** What the identifier check has to say about a value; a hint, never a refusal. */
 export const hintOutput = z.object({ path: z.string(), message: z.record(z.string(), z.string()), verified: z.boolean() });
 
@@ -104,6 +129,11 @@ export const lineInput = z.object({
   accountId: id.optional(),
   /** Tax code; default: the resolver's suggestion for this customer and date. */
   taxCodeKey: z.string().min(1).max(100).optional(),
+  /**
+   * The catalogue item (`item.list`) this line was started from. It changes no amount and copies nothing: send the values you want on the line. Without `taxCodeKey`
+   * the item's preferred tax code is used when it is allowed for this line. An archived or unknown item is refused.
+   */
+  itemId: id.optional(),
 });
 
 export const lineOutput = z.object({
@@ -123,6 +153,7 @@ export const lineOutput = z.object({
   net: minorUnits,
   tax: minorUnits,
   gross: minorUnits,
+  itemId: id.nullable(),
 });
 
 export const totalsOutput = z.object({

@@ -25,7 +25,7 @@ describe('roles to scopes', () => {
     // and the commands that change anything are all out of reach
     // (the one exception: disconnecting one's own agents is allowed to everybody)
     for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
-    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'ledger:read', 'receipts:read']);
+    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
   });
 
   it('finds no scope that mixes reads and writes in the registry (such a scope would be left out and listed here)', () => {

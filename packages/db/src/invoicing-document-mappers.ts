@@ -30,7 +30,10 @@ export function translateInvoicingDbError(error: unknown): unknown {
   if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique')) {
     return new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
   }
+  if (pg.code === '23505' && pg.constraint === 'item_number_unique') return new InvoicingError('item_number_taken', 'Another item has this number.');
   if (pg.code === '23503') {
+    if (pg.constraint === 'document_line_item_fk') return new InvoicingError('item_not_found', 'A line refers to an item that does not exist (or an item that a line uses cannot be deleted: archive it).');
+    if (pg.constraint === 'item_organization_id_account_id_fkey') return new InvoicingError('account_not_found', 'The account of the item does not exist.');
     if (pg.constraint === 'document_organization_id_contact_id_fkey') return new InvoicingError('contact_not_found', 'The contact does not exist.');
     if (pg.constraint === 'document_line_organization_id_account_id_fkey') return new InvoicingError('account_not_found', 'A line refers to an account that does not exist.');
     if (pg.constraint === 'organization_profile_organization_id_default_income_account_id_fkey') return new InvoicingError('account_not_found', 'The default income account does not exist.');
@@ -161,6 +164,7 @@ export interface LineRow {
   net: number;
   tax: number;
   gross: number;
+  item_id: string | null;
 }
 
 export interface PaymentRow {
@@ -248,6 +252,7 @@ export const toLine = (row: LineRow): DocumentLineRecord => ({
   net: row.net,
   tax: row.tax,
   gross: row.gross,
+  itemId: row.item_id,
 });
 
 export const toPayment = (row: PaymentRow): DocumentPayment => ({
