@@ -146,7 +146,7 @@ Built ([notes](spikes/0024-invoices-notes.md),
 - Open and overdue invoices on the overview
 
 Open:
-- An items catalogue
+- An items catalogue ([ADR-0036](adr/0036-items-catalogue.md), decided 2026-12-06, not built)
 - The VAT-ID check against the EU service (today the format only)
 - A change of the tax rate between advance and supply (refused today); the
   cancellation document of a final invoice; the legal points of Q-52
