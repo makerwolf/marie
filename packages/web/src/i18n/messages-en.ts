@@ -383,6 +383,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.import_seal_mismatch': 'The files of the export do not match its manifest. Fetch the export again.',
   'error.domain.import_source_missing': 'Choose the export first.',
   'error.domain.import_scope_missing': 'Choose the cut-over date and the last closed year first.',
+  'error.domain.import_proposal_invalid': 'At least one proposal does not fit its row (an invalid or incomplete category or tax code). Nothing was stored.',
+  'error.domain.import_mapping_unusable': 'The saved mapping cannot be extended. Open the page of the mapping and save it once.',
   'error.domain.import_draft_changed': 'The import draft was changed by someone else in the meantime. The view has been reloaded; check the mapping and save again.',
   'error.domain.import_scope_invalid': 'The cut-over date or the last closed year do not fit: the year must end before the cut-over date.',
   'error.domain.import_plan_failed': 'The export could not be read.',

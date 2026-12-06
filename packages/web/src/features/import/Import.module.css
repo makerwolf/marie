@@ -299,3 +299,29 @@
   height: min(70vh, 40rem);
   min-height: 18rem;
 }
+
+.agentBox {
+  padding: var(--space-3) var(--space-4);
+}
+
+.agentBox summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.agentBox[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.command {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  max-width: 60rem;
+}
+
+.commandLine {
+  width: 100%;
+  resize: vertical;
+  font-size: var(--text-sm);
+}

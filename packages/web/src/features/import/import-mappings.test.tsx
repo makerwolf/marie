@@ -705,3 +705,65 @@ describe('import: bank accounts', () => {
     expect(screen.queryByTestId('import-mapping-save')).not.toBeInTheDocument();
   });
 });
+
+describe('import: an agent for the mappings (ADR-0038, section 7)', () => {
+  it('shows a folded box with what the provider sees while a row is open, on both mapping pages', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    const { unmount } = renderApp('/settings/import?step=accounts');
+    const box = await screen.findByTestId('import-agent-box');
+    expect(box.tagName).toBe('DETAILS');
+    expect(box).not.toHaveAttribute('open');
+    await user.click(within(box).getByText('Mit einem Agenten bearbeiten (freiwillig)'));
+    expect(box).toHaveAttribute('open');
+    expect(within(box).getByText(/Namen der Buchungskonten, die Namen Ihrer Lieferanten und die Texte der Positionen/u)).toBeInTheDocument();
+    expect(within(box).getByText(/Jede Zeile bestätigen Sie selbst, einzeln/u)).toBeInTheDocument();
+    expect(within(box).getByTestId('import-agent-help-link')).toHaveAttribute('href', '/settings/import/agent');
+    unmount();
+
+    renderApp('/settings/import?step=invoices');
+    const invoiceBox = await screen.findByTestId('import-agent-box');
+    await user.click(within(invoiceBox).getByText('Mit einem Agenten bearbeiten (freiwillig)'));
+    expect(within(invoiceBox).getByText(/Namen Ihrer Kunden und die Texte der Positionen/u)).toBeInTheDocument();
+  });
+
+  it('is gone once every row is decided', async () => {
+    const decided = [ACCOUNT_ROW('acc-2', 'Reisen', { category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' }, { state: 'decided' })];
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(decided)) }));
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/7700 Reisen/u);
+    expect(screen.queryByTestId('import-agent-box')).not.toBeInTheDocument();
+  });
+
+  it('confirms an agent proposal row by row: it is never in a group', async () => {
+    const rows = [
+      ACCOUNT_ROW('acc-5', 'Bewirtung', { category: 'at:ea.hospitality', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('agent', 'sieht nach Essen aus') }, { state: 'proposal', groupable: false, computed: false }),
+      ACCOUNT_ROW('acc-6', 'Telefon', { category: 'at:ea.office', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('agent', 'Telefonrechnung') }, { state: 'proposal', groupable: false, computed: false }),
+    ];
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(rows)) }));
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/7700 Bewirtung/u);
+    expect(screen.queryByTestId('import-proposal-group')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('import-proposal-singles')).getByRole('heading', { name: 'Vorschläge einzeln bestätigen (2)' })).toBeInTheDocument();
+  });
+
+  it('has a help page with the command for this installation and a copy button', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/settings/import/agent');
+    const command = `claude mcp add --transport http --client-id marie-local-agent --callback-port 43111 marie ${window.location.origin}/mcp`;
+    expect(await screen.findByRole('heading', { name: 'Agent für die Zuordnungen' })).toBeInTheDocument();
+    expect(screen.getByTestId('import-agent-command')).toHaveValue(command);
+    expect((screen.getByTestId('import-agent-request') as HTMLTextAreaElement).value).toContain('„Import begleiten“');
+    await user.click(screen.getAllByRole('button', { name: 'Kopieren' })[0] as HTMLElement);
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(command));
+  });
+
+  it('is complete in English', async () => {
+    mockApi(routes());
+    renderApp('/settings/import/agent', { locale: 'en' });
+    expect(await screen.findByRole('heading', { name: 'Agent for the mappings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '3. What the agent may and may not do' })).toBeInTheDocument();
+    expect((screen.getByTestId('import-agent-request') as HTMLTextAreaElement).value).toContain('"Import begleiten"');
+  });
+});
