@@ -21,7 +21,11 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
   return account.name !== null && VAT_PAYMENT_NAME.test(account.name);
 }
 
-const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|inspektion|reparatur|service|wartung|\bkfz\b|\bpkw\b|fahrzeug/iu;
+const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|inspektion|\bkfz\b|\bpkw\b|fahrzeug|\bauto(?:\b|reparatur|service|wartung|kosten)/iu;
+/**
+ * Repair and service words count only together with a vehicle word or "Inspektion" (already in `VEHICLE_COST_NAME`): alone they also name
+ * the repair of an office or an IT service, whose input tax is deductible.
+ */
 /** Names that say the account is about a vehicle (for insurance, where the word of the cost itself is "Versicherung"). */
 const VEHICLE_WORD = /\bkfz\b|\bpkw\b|fahrzeug|\bauto(?:\b|versicherung)/iu;
 const INSURANCE_NAME = /versicherung/iu;

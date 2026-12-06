@@ -706,7 +706,7 @@ describe('a vehicle account booked at 0 % (taken over as input tax that is not d
     expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, categories, [{ key: 'XX:vat.standard' }])).toBeNull();
     expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, [{ key: 'XX:ea.office_supplies' }], codes)).toBeNull();
     // repair and service are costs, too
-    for (const accountName of ['Reparatur', 'Service', 'Kfz-Wartung', 'Inspektion']) expect(proposedVehicleChoice({ accountName, accountNumber: null }, categories, codes), accountName).toMatchObject({ taxCodeKey: 'XX:vat.input.non_deductible' });
+    for (const accountName of ['Inspektion/Reparatur', 'Autoservice', 'Kfz-Wartung', 'Inspektion']) expect(proposedVehicleChoice({ accountName, accountNumber: null }, categories, codes), accountName).toMatchObject({ taxCodeKey: 'XX:vat.input.non_deductible' });
   });
 
   it('proposes vehicle_costs with the code for no input tax for a vehicle insurance, and nothing for a plain insurance or a vehicle tax', () => {

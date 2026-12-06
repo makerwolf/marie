@@ -44,7 +44,8 @@ describe('isVehicleCostAccount', () => {
 describe('vehicleAccountKind', () => {
   const kind = (name: string | null) => vehicleAccountKind({ name, number: null });
   it('tells costs (fuel, repair, service) from a vehicle insurance', () => {
-    for (const name of ['Benzin', 'Reparatur', 'KFZ-Inspektion', 'Service', 'wartung']) expect(kind(name), name).toBe('costs');
+    for (const name of ['Benzin', 'Inspektion/Reparatur', 'KFZ-Inspektion', 'Service Auto', 'Autoreparatur', 'Fahrzeugwartung']) expect(kind(name), name).toBe('costs');
+    for (const name of ['Reparatur', 'IT-Service', 'Wartung Software', 'Automat']) expect(kind(name), name).toBeNull();
     for (const name of ['Kfz-Versicherung', 'PKW Versicherung', 'Fahrzeugversicherung', 'Autoversicherung', 'Versicherung Auto']) expect(kind(name), name).toBe('insurance');
   });
   it('gives nothing for a plain insurance, a tax, or another account; insurance is not a cost account', () => {
