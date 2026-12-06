@@ -32,12 +32,12 @@ test.afterAll(async () => {
   await harness.stop();
 });
 
-test('navigation: twelve areas in three groups, and "Meine Firma" under Einstellungen', async () => {
+test('navigation: thirteen areas in three groups, and "Meine Firma" under Einstellungen', async () => {
   await page.goto('/journal');
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
-  await expect(nav.getByRole('link')).toHaveCount(12);
+  await expect(nav.getByRole('link')).toHaveCount(13);
   const names = await nav.getByRole('link').allTextContents();
-  expect(names.map((name) => name.trim())).toEqual(['Übersicht', 'Belege', 'Bank', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Anlagen', 'Umsatzsteuer', 'Kontakte', 'Agenten', 'Einstellungen']);
+  expect(names.map((name) => name.trim())).toEqual(['Übersicht', 'Belege', 'Bank', 'Rechnungen', 'Angebote', 'Freigaben', 'Journal', 'Anlagen', 'Umsatzsteuer', 'Kontakte', 'Artikel', 'Agenten', 'Einstellungen']);
   await nav.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByTestId('company-link').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Meine Firma' })).toBeVisible();

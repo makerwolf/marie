@@ -1,9 +1,13 @@
 import { useId, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { localized } from '../contacts/model';
+import { ItemDescriptionField } from '../items/ItemDescriptionField';
+import { rowPatchFromItem, type Item } from '../items/model';
 import { UNITS, type DocLine, type Row, type RowProblem, type Suggestion } from './model';
 import { RowMenu } from './RowMenu';
 import styles from './Invoices.module.css';
+
+const NO_ITEMS: readonly Item[] = [];
 
 export interface AccountOption {
   readonly id: string;
@@ -30,6 +34,8 @@ export function LineEditor({
   priceMode,
   suggestion,
   accounts,
+  items = NO_ITEMS,
+  itemsLoading = false,
   disabled,
   onChange,
   onMove,
@@ -51,6 +57,9 @@ export function LineEditor({
   priceMode: 'net' | 'gross';
   suggestion: Suggestion | undefined;
   accounts: readonly AccountOption[];
+  /** The active items of the catalogue, for the choice in the description. */
+  items?: readonly Item[];
+  itemsLoading?: boolean;
   disabled: boolean;
   onChange: (patch: Partial<Row>) => void;
   onMove: (delta: -1 | 1) => void;
@@ -74,6 +83,17 @@ export function LineEditor({
   const chosenCode = codes.find((code) => code.key === (row.taxCodeKey === '' ? defaultCode : row.taxCodeKey));
   const chosenLabel = chosenCode === undefined ? '' : localized(chosenCode.labels, locale) || chosenCode.key;
   const suggested = row.taxCodeKey === '' && defaultCode !== undefined;
+
+  // An item is a template: its values are copied into the row and stay editable. The tax code of the item counts only when the resolver offers it.
+  const chooseItem = (item: Item): void => {
+    const offered = item.taxCodeKey !== null && (suggestion?.suggestions.some((entry) => entry.taxCodeKey === item.taxCodeKey) ?? false);
+    const effectiveKey = offered && item.taxCodeKey !== null ? item.taxCodeKey : row.taxCodeKey === '' ? defaultCode : row.taxCodeKey;
+    const rateBp = codes.find((code) => code.key === effectiveKey)?.rateBp;
+    const patch = rowPatchFromItem(item, { priceMode, rateBp, locale, taxCodeOffered: offered });
+    if (patch.taxCodeKey !== undefined && patch.taxCodeKey === defaultCode) patch.taxCodeKey = '';
+    onChange(patch);
+    if (patch.accountId !== undefined) setDetailsOpen(true);
+  };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -111,15 +131,16 @@ export function LineEditor({
         <label className="visually-hidden" htmlFor={`${base}-description`}>
           {t('invoice.line.description')}
         </label>
-        <textarea
+        <ItemDescriptionField
           id={`${base}-description`}
-          className="input"
-          rows={1}
           value={row.description}
           disabled={disabled}
-          aria-invalid={has('description') ? true : undefined}
-          aria-describedby={has('description') ? errorId : undefined}
-          onChange={(event) => onChange({ description: event.target.value })}
+          invalid={has('description')}
+          describedBy={has('description') ? errorId : undefined}
+          onChange={(description) => onChange({ description })}
+          onChoose={chooseItem}
+          items={items}
+          loading={itemsLoading}
         />
         {has('description') && (
           <div className="field-error" id={errorId}>

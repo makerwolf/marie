@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { useI18n } from '../../i18n';
+import type { Item } from '../items/model';
 import { LineEditor, type AccountOption } from './LineEditor';
 import { TaxSuggestionNote } from './TaxSuggestionNote';
 import type { Header } from './invoiceEditorState';
@@ -19,6 +20,8 @@ interface Props {
   suggestion: Suggestion | undefined;
   suggestionLoading: boolean;
   incomeAccounts: readonly AccountOption[];
+  items: readonly Item[];
+  itemsLoading: boolean;
   canWrite: boolean;
   dragFrom: number | undefined;
   ratesCode: ReadonlyMap<string, string>;
@@ -44,6 +47,8 @@ export function InvoiceLinesSection({
   suggestion,
   suggestionLoading,
   incomeAccounts,
+  items,
+  itemsLoading,
   canWrite,
   dragFrom,
   ratesCode,
@@ -108,6 +113,8 @@ export function InvoiceLinesSection({
                   priceMode={priceMode}
                   suggestion={suggestion}
                   accounts={incomeAccounts}
+                  items={items}
+                  itemsLoading={itemsLoading}
                   disabled={!canWrite}
                   dragging={dragFrom === index}
                   onChange={(patch) => onRowChange(index, patch)}

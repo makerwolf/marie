@@ -37,13 +37,15 @@ export interface Row {
   accountId: string;
   /** '' = the resolver's suggestion for this customer and date. */
   taxCodeKey: string;
+  /** The item of the catalogue this line was started from ('' = none). It never changes an amount. */
+  itemId: string;
 }
 
 let counter = 0;
 export const newKey = (): string => `row-${(counter += 1)}`;
 
 export function blankRow(): Row {
-  return { key: newKey(), description: '', quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '' };
+  return { key: newKey(), description: '', quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
 }
 
 /** A stored line as an editable row. A tax code or account the person never chose stays automatic only if it equals the default. */
@@ -59,6 +61,7 @@ export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKe
     discount: line.discountBp !== null ? basisPointsToInput(line.discountBp, locale) : line.discountAmount !== null ? minorToInput(line.discountAmount, locale) : '',
     accountId: line.accountId === defaults.accountId ? '' : line.accountId,
     taxCodeKey: line.taxCodeKey === defaults.taxCodeKey ? '' : line.taxCodeKey,
+    itemId: line.itemId ?? '',
   };
 }
 
@@ -107,6 +110,7 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
       ...(discount.amount !== undefined && { discountAmount: discount.amount }),
       ...(row.accountId !== '' && { accountId: row.accountId }),
       ...(row.taxCodeKey !== '' && { taxCodeKey: row.taxCodeKey }),
+      ...(row.itemId !== '' && { itemId: row.itemId }),
     },
   };
 }

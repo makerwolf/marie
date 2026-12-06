@@ -11,6 +11,7 @@ const PATHS = {
   invoice: 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h3 M15 16h.01',
   estimate: 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 17c1.5-2.2 2.5-2.2 3 0s1.5 1.5 3-.5',
   contacts: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5 M17 8h4 M17 12h4',
+  items: 'M4 8l8-4 8 4v8l-8 4-8-4V8z M4 8l8 4 8-4 M12 12v8',
   agents: 'M5 8h14v11H5z M12 4v4 M9 13h.01 M15 13h.01 M9.5 16.5h5 M3 12v3 M21 12v3',
   settings: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4v6 M9 14v6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16.5 16.5L21 21',

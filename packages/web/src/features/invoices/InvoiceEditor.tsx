@@ -16,6 +16,7 @@ import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AdvanceSection } from './AdvanceSection';
 import { InvoiceHeaderSection } from './InvoiceHeaderSection';
+import { useItemChoices } from '../items/model';
 import { InvoiceLinesSection } from './InvoiceLinesSection';
 import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type Header, type SaveState } from './invoiceEditorState';
 import { IssueDialog } from './IssueDialog';
@@ -46,6 +47,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const [doc, setDoc] = useState<Doc>(initial);
   const [header, setHeader] = useState<Header>(() => headerOf(initial));
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
+  const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
 
   const serviceFromIso = parseDateText(header.serviceFrom);
@@ -417,6 +419,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         suggestion={suggestion.data}
         suggestionLoading={suggestion.isPending && header.contactId !== ''}
         incomeAccounts={incomeAccounts}
+        items={itemChoices.items}
+        itemsLoading={itemChoices.loading}
         canWrite={canWrite}
         dragFrom={dragFrom}
         ratesCode={ratesCode}

@@ -15,6 +15,7 @@ import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
+import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
 import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
@@ -224,6 +225,7 @@ const InvoicePage = lazyRouteComponent(() => import('../features/invoices/Invoic
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
 const EstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'EstimatePage');
 const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'NewEstimatePage');
+const ItemPage = lazyRouteComponent(() => import('../features/items/ItemPage'), 'ItemPage');
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
 const OpeningBalancesPage = lazyRouteComponent(() => import('../features/settings/OpeningBalancesPage'), 'OpeningBalancesPage');
 const MailSettingsPage = lazyRouteComponent(() => import('../features/mail/MailSettingsPage'), 'MailSettingsPage');
@@ -348,6 +350,16 @@ const contactRoute = createRoute({
     return <ContactPage contactId={contactId} />;
   },
 });
+const itemsRoute = createRoute({ getParentRoute: () => appRoute, path: 'items', component: ItemsPage });
+const newItemRoute = createRoute({ getParentRoute: () => appRoute, path: 'items/new', component: NewItemPage });
+const itemRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'items/$itemId',
+  component: function ItemRoute() {
+    const { itemId } = itemRoute.useParams();
+    return <ItemPage itemId={itemId} />;
+  },
+});
 const companyRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/company', component: CompanyPage });
 const openingBalancesRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/opening-balances', component: OpeningBalancesPage });
 const mailSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/mail', component: MailSettingsPage });
@@ -435,7 +447,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, openingBalancesRoute, importRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
