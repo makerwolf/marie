@@ -45,6 +45,8 @@ export interface OpenInvoicesContext {
   readonly cash?: { readonly checkAccountIds: ReadonlySet<string>; readonly ledgerAccountId: string | undefined };
   /** The contacts of MARIE by the source id of the contact (made by this run or an earlier one). */
   readonly contactIds: ReadonlyMap<string, string>;
+  /** The item of MARIE per part id of the export (the parts that were imported); a line whose part is not there comes in without an item. */
+  readonly itemIds: ReadonlyMap<string, string>;
   /** The invoice references that exist already (invoices of the earlier runs), by source id. */
   readonly knownInvoices: ReadonlyMap<string, string>;
   readonly log: (line: string) => void;
@@ -221,6 +223,9 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
       year.invoices.existing += 1;
     } else {
       const contactId = invoice.contactSourceId === null ? null : (context.contactIds.get(invoice.contactSourceId) ?? null);
+      /** The item of a line: the one of its part; a part that was not imported leaves the line without one. */
+      const itemOf = (partSourceId: string | null): string | null => (partSourceId === null ? null : (context.itemIds.get(partSourceId) ?? null));
+      const itemLess = invoice.lines.filter((line) => line.partSourceId !== null && itemOf(line.partSourceId) === null).length;
       if (invoice.contactSourceId !== null && contactId === null) problems.add('open_invoice_contact_not_imported', 'invoice');
       const service = servicePeriodOf(invoice);
       const pdf = invoice.fileName === null ? undefined : encodeBase64(await ports.readFile(invoice.fileName));
@@ -253,6 +258,7 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
             rateBp: line.rateBp,
             net: line.net,
             tax: line.tax,
+            ...(itemOf(line.partSourceId) !== null && { itemId: itemOf(line.partSourceId) }),
           })),
           totals: { net: invoice.netTotal, tax: invoice.taxTotal, gross: invoice.grossTotal },
           relatesTo: invoice.relatesTo,
@@ -274,6 +280,7 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
         if (made['fileShared'] === true) problems.add('file_content_shared', 'file');
         if (made['retentionBasis'] === 'capture_date') problems.add('retention_capture_date_used', 'file');
         if (made['retentionExpired'] === true) problems.add('retention_already_expired', 'file');
+        problems.add('open_invoice_item_not_imported', 'invoice', itemLess);
       }
     }
     const cancellationId = invoice.cancellation === null ? null : await importCancellation(invoice.cancellation, id, year, context, ports);

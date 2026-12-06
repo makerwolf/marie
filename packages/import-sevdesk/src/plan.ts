@@ -16,6 +16,7 @@ import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
+import { planItems, type PlannedItem } from './items.js';
 import {
   addressBlockOf,
   buildInvoiceLines,
@@ -499,6 +500,10 @@ export interface ImportPlan {
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
   /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
   readonly contacts: readonly PlannedContact[];
+  /** Every part of the export that MARIE can represent as an item, whatever years are open (ADR-0036, decision 8). The runner applies them before the invoices, whose lines refer to them by `partSourceId`. */
+  readonly items: readonly PlannedItem[];
+  /** How many parts of the export have stock keeping (the stock is not taken over). */
+  readonly partsWithStock: number;
   /** The number formats of all invoices of the export; with an invoice mapping the planned ones are counted in, too. */
   readonly invoiceNumberFormats: readonly InvoiceNumberFormat[];
   /** The same for the cancellation invoices (type `SR`) of the export; with an invoice mapping the planned ones are counted in, too. */
@@ -1451,6 +1456,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
   const unitOf = unitResolver(data.rows.units);
   const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays }, problems, options.contactChecks);
+  const itemPlan = planItems({ parts: data.rows.parts, units: data.rows.units }, problems);
   const contactOf = contactPlan.find;
   const contactNameOf = (invoice: Row): string | null => {
     const contactId = idOf(invoice['contact']);
@@ -1663,6 +1669,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openYearPlans: [],
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
+    items: itemPlan.items,
+    partsWithStock: itemPlan.stockEnabled,
     invoiceNumberFormats: summarizeNumbers(allNumbers),
     cancellationNumberFormats: summarizeNumbers(cancellationNumbers),
     cancellationsShareInvoiceSeries,

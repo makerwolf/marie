@@ -24,6 +24,8 @@ export const RESOURCE_FILES = {
   contactAddresses: 'contactAddresses.json',
   communicationWays: 'communicationWays.json',
   units: 'undocumented_Unity.json',
+  // the parts of the old system become items (ADR-0036); not essential
+  parts: 'parts.json',
   // the number series of the old system (spike notes 0017, "Number series taken over"); not essential
   sequences: 'undocumented_SevSequence.json',
 } as const;

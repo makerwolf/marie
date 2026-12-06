@@ -23,7 +23,7 @@ import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
+import { DOCUMENT_STORE, ITEM_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
 import { documentOutput, id, isoDate } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
@@ -76,6 +76,8 @@ const importedLine = z.object({
   /** Net and tax of the line as the other system has them. */
   net: z.int(),
   tax: z.int(),
+  /** The item of the catalogue the position of the other system pointed at (ADR-0036); it may be archived. */
+  itemId: id.nullable().optional(),
 });
 
 export function registerInvoiceImportCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceImportOptions = {}): void {
@@ -172,6 +174,10 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           throw error;
         }
         const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+        const itemStore = context.tx.get(ITEM_STORE);
+        for (const [index, line] of input.lines.entries()) {
+          if (line.itemId !== undefined && line.itemId !== null && (await itemStore.get(line.itemId)) === undefined) throw new InvoicingError('item_not_found', `Line ${index + 1}: no item ${line.itemId}.`);
+        }
         const lines: NewDocumentLine[] = input.lines.map((line, index) => {
           const at = `Line ${index + 1}`;
           const account = accounts.find((candidate) => candidate.id === line.accountId);
@@ -201,6 +207,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
             net: line.net,
             tax: line.tax,
             gross: line.net + line.tax,
+            ...(line.itemId !== undefined && line.itemId !== null && { itemId: line.itemId }),
           };
         });
         const net = lines.reduce((sum, line) => sum + line.net, 0);

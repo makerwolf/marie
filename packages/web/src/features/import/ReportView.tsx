@@ -17,6 +17,8 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
     ['receipts', num(planned['receipts'])],
     ['receiptsWithFile', num(planned['receiptsWithFile'])],
     ['contacts', num(planned['contacts'])],
+    ['items', num(planned['items'])],
+    ['partsWithStock', num(planned['partsWithStock'])],
     ['entries', num(planned['entries'])],
     ['entryLines', num(planned['entryLines'])],
   ];
@@ -206,7 +208,7 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
   );
 }
 
-const KINDS = { resource: 1, row: 1, voucher: 1, invoice: 1, position: 1, payment: 1, account: 1, file: 1, receipt: 1, entry: 1, year: 1, contact: 1 } as const;
+const KINDS = { resource: 1, row: 1, voucher: 1, invoice: 1, position: 1, payment: 1, account: 1, file: 1, receipt: 1, entry: 1, year: 1, contact: 1, item: 1 } as const;
 
 /** The sentence where there is one, and always the code beside it so that support and the command line report match. */
 function ReasonCell({ code }: { code: string }) {
@@ -241,6 +243,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     [t('import.report.applied.receipts'), created('receipts')],
     [t('import.report.applied.entries'), created('entries')],
     [t('import.report.applied.contacts'), created('contacts')],
+    [t('import.report.applied.items'), created('items')],
     [t('import.report.applied.yearsClosed'), years('yearsClosed')],
     [t('import.report.applied.yearsLeftOpen'), years('yearsLeftOpen')],
   ];

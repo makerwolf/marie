@@ -126,3 +126,35 @@ Slice 2 (web, 2026-12-06):
   archived ones client-side per page; no screenshot review of the list
   under the field in the narrow card layout; account and tax code are
   shown only with `ledger:read`.
+
+Slice 3 (import, 2026-12-06):
+
+- `parts.json` is a resource of the export reader (not essential). Every part
+  becomes an item through the new command `item.import` (scope
+  `import:write`, risk `irreversible` like `contact.import`; migration 0056
+  lets an external reference point at an item, source kind `part`, the part
+  number as source number). It is idempotent by source id; an item made
+  before is never touched, a changed part row is only counted
+  (`item_source_changed`). Items come before the invoices in `applyPlan`;
+  `IMPORT_RUN_SCOPES` needed no change.
+- Taken over: number, name, text as description, unit (through
+  `undocumented_Unity.json`; unknown: `piece`, flagged), net price (`priceNet`,
+  else `price`, none at all is 0) and the status (100 active, else archived).
+  No tax code, no account. Left out with a reason: no name, a price that is
+  unreadable or negative. A repeated number: the first part (by id) keeps it,
+  the others come without (`item_number_duplicate`); a number that an item
+  of MARIE holds already is dropped as well (`item_number_taken`).
+- Invoice lines whose position has `part.id` carry the `itemId` of that item
+  (`invoice.import_issued` takes an optional `itemId` per line; an archived
+  item is allowed); the cancellation document copies the lines of its
+  invoice and so the link. A line whose part was not imported comes without
+  an item (`open_invoice_item_not_imported`). Estimates (orders) are not
+  imported at all yet, so they carry no link.
+- The report and the dry run count the items and the parts with
+  `stockEnabled` (`planned.items`, `planned.partsWithStock`, `applied.items`);
+  the report screen shows them next to the contacts (German and English).
+- Limits: not tried with a real export; the unit of a part is looked up like
+  that of a position (an unknown code falls back to `piece`); the tax rate,
+  category, purchase price and image of a part are not taken over; an item
+  keeps no link to the part after a later run (a changed price is not
+  carried over).

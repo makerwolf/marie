@@ -5,7 +5,7 @@
  */
 
 /** What a record is, in the words of the export. */
-export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year', 'contact'] as const;
+export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year', 'contact', 'item'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /**
@@ -54,7 +54,7 @@ export const REASONS = {
   position_asset_open_year: { disposition: 'flagged', text: 'A voucher position of an open year is marked as an asset: the receipt is kept in review and is not booked or matched, so the person capitalises the line or books it as a low-value asset (ADR-0027, section 4). Count: positions.' },
   document_total_zero: { disposition: 'flagged', text: 'The gross total is zero: no entry can be derived.' },
   invoice_document_not_stored: { disposition: 'flagged', text: 'The issued invoice is imported through its payment entries only; its PDF has no home in MARIE yet (the unchanged export is the archive).' },
-  field_truncated: { disposition: 'flagged', text: 'A text of a voucher, a planned issued invoice or a contact was longer than MARIE stores and was cut.' },
+  field_truncated: { disposition: 'flagged', text: 'A text of a voucher, a planned issued invoice, a contact or an item was longer than MARIE stores and was cut.' },
   // payments
   payment_link_document_missing: { disposition: 'skipped', text: 'A payment link points at a voucher or invoice that is not in the export (or has been skipped for another reason).' },
   payment_link_unsupported_object: { disposition: 'skipped', text: 'A payment link points at something other than a voucher or an invoice (a credit note, for example).' },
@@ -169,6 +169,15 @@ export const REASONS = {
   contact_vat_id_shared: { disposition: 'flagged', text: 'Another contact of the export has the same VAT number: both are imported, nothing is merged. Count: contacts.' },
   contact_name_shared: { disposition: 'flagged', text: 'Another contact of the export has exactly the same name: both are imported, nothing is merged. Count: contacts.' },
   contact_matches_existing: { disposition: 'flagged', text: 'A contact that was in MARIE before has the same VAT number as the contact that was just imported: the imported one is made all the same, nothing is merged or changed.' },
+  // the items (ADR-0036, decision 8; always planned, applied in every real run)
+  item_name_missing: { disposition: 'skipped', text: 'A part of the export has no name: it is not imported as an item.' },
+  item_price_invalid: { disposition: 'skipped', text: 'The price of a part is not a decimal number with at most two decimals, or is negative: it is not imported as an item.' },
+  item_unit_assumed: { disposition: 'flagged', text: 'The unit of a part is not in the export or is not one of MARIE: the item gets the unit piece.' },
+  item_number_duplicate: { disposition: 'flagged', text: 'Another part of the export has the same number: the first one keeps it, the others are imported without a number.' },
+  item_number_taken: { disposition: 'flagged', text: 'An item that was in MARIE before has the number of an imported part: the imported item is made without a number.' },
+  item_stock_not_taken_over: { disposition: 'info', text: 'Parts with stock keeping: the item is imported, the stock (and the purchase price, category and image) is not taken over. Count: parts.' },
+  item_source_changed: { disposition: 'info', text: 'An item imported by an earlier run has another part row in this export: the item in MARIE is left as it is (it may have been edited there), nothing is overwritten.' },
+  open_invoice_item_not_imported: { disposition: 'flagged', text: 'The part of an invoice position was not imported as an item (left out or refused): the line comes in without an item reference. Count: lines.' },
   contact_source_changed: { disposition: 'info', text: 'A contact imported by an earlier run has another row in this export: the contact in MARIE is left as it is (it may have been edited there), nothing is overwritten.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },

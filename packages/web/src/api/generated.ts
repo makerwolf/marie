@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "41d148932e7e548f";
+export const GENERATED_COMMANDS_VERSION = "63c20f22bb6d0979";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4028,7 +4028,7 @@ export interface CommandTypes {
         sourceId: string;
         sourceNumber: string | null;
         sourceFingerprint: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -6099,6 +6099,7 @@ export interface CommandTypes {
         rateBp: number;
         net: number;
         tax: number;
+        itemId?: string | null;
       }[];
       totals: {
         net: number;
@@ -7363,6 +7364,41 @@ export interface CommandTypes {
         updatedAt: string;
       };
       inUse: boolean;
+    };
+  };
+  /** Import an item (a part) of another system as an ordinary item of the catalogue (editable, archivable, usable on documents), with an external reference written in the same transaction. If the source record was imported before, nothing changes and the existing item is returned (created: false). A number that another item holds already is not used (numberDropped: true). archived: true imports it archived. */
+  "item.import": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      sourceNumber?: string;
+      sourceFingerprint?: string;
+      number: string | null;
+      name: string;
+      description: string | null;
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unitPriceNet: number;
+      archived: boolean;
+    };
+    output: {
+      item: {
+        number: string | null;
+        name: string;
+        description: string | null;
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unitPriceNet: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        id: string;
+        archivedAt: string | null;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+      };
+      created: boolean;
+      numberDropped: boolean;
     };
   };
   /** List items by name. `search` finds a part of the number, the name or the description (accents and case ignored). Archived items are left out unless asked for. Page with `after` (the name and id of the last item of the previous page). */
@@ -10378,6 +10414,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "item.create": { scope: "items:write", risk: "draft", inverse: "item.delete" },
   "item.delete": { scope: "items:write", risk: "draft", inverse: "item.create" },
   "item.get": { scope: "items:read", risk: "read", inverse: null },
+  "item.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "item.list": { scope: "items:read", risk: "read", inverse: null },
   "item.restore": { scope: "items:write", risk: "draft", inverse: "item.archive" },
   "item.update": { scope: "items:write", risk: "draft", inverse: "item.update" },

@@ -173,6 +173,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --max-file-mb <n>                largest file a receipt takes, default 20
 Every contact of the export is planned, whatever the years and mappings; a real run imports them as ordinary contacts (after the closed part, before the
 receipts and invoices of open years). A contact that an earlier run made is never changed or overwritten. A dry run only plans them.
+Every part of the export becomes an item of the catalogue in the same way (ADR-0036); invoice lines that point at a part carry its item. The report counts the
+items and the parts with stock keeping (the stock is not taken over). A dry run only plans them.
 `;
 
 export function parseArguments(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): CliOptions {

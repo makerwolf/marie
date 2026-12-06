@@ -2,7 +2,7 @@ import type { CommandRegistry, CountryRegistry } from '@marie/core';
 import { registerMailCommands } from './commands-mail.js';
 import { registerEstimateCommands } from './commands-estimates.js';
 import { registerDocumentCommands, type InvoiceCommandOptions } from './commands-documents.js';
-import { registerContactImportCommands } from './commands-import.js';
+import { registerContactImportCommands, registerItemImportCommands } from './commands-import.js';
 import { registerInvoiceImportCommands, type InvoiceImportOptions } from './commands-import-invoice.js';
 import { registerItemCommands } from './commands-items.js';
 import { registerMasterDataCommands } from './commands-master.js';
@@ -37,6 +37,7 @@ export function registerInvoicingCommands(registry: CommandRegistry, countries: 
   registerMasterDataCommands(registry, countries);
   registerItemCommands(registry);
   registerContactImportCommands(registry, countries);
+  registerItemImportCommands(registry);
   registerInvoiceImportCommands(registry, countries, options);
   registerDocumentCommands(registry, countries, options);
   registerEstimateCommands(registry, countries, options);

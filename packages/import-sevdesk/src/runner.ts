@@ -70,7 +70,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     throw new RunnerError('The plan has receipts or invoices of open years but the runner has no country to check their tax codes against.');
   }
   const problems = new Problems();
-  const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 }, contacts: { created: 0, existing: 0 } };
+  const counts = { accounts: { created: 0, existing: 0 }, receipts: { created: 0, existing: 0 }, entries: { created: 0, existing: 0 }, contacts: { created: 0, existing: 0 }, items: { created: 0, existing: 0 } };
   let filesStored = 0;
   let archived = 0;
   const failedYears = new Set<number>();
@@ -108,13 +108,13 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         const page = await call('import.list_refs', { sourceSystem: SOURCE_SYSTEM, sourceKind: kind, limit: 1000, ...(afterId !== undefined && { afterId }) });
         for (const reference of page['references'] as Array<{ sourceId: string; targetId: string; sourceFingerprint: string | null }>) {
           found.set(reference.sourceId, reference.targetId);
-          if (kind === 'contact') fingerprints.set(reference.sourceId, reference.sourceFingerprint);
+          if (kind === 'contact' || kind === 'part') fingerprints.set(reference.sourceId, reference.sourceFingerprint);
         }
         afterId = (page['nextAfterId'] as string | null) ?? undefined;
         if (afterId === undefined) return found;
       }
     };
-    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'invoice']) known.set(kind, await refsOf(kind));
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'part', 'invoice']) known.set(kind, await refsOf(kind));
 
     // accounts
     const accountIds = new Map<string, string>();
@@ -438,6 +438,43 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     }
     log(`contacts: ${counts.contacts.created} created, ${counts.contacts.existing} already there`);
 
+    // the items (the parts of the export), whatever the years: ordinary items, before the invoices, whose lines point at them. Like the contacts:
+    // an item that an earlier run made is never touched again, a changed source row is only counted.
+    const knownItems = known.get('part') as Map<string, string>;
+    /** The item of MARIE per part id, for the lines of the invoices (those an earlier run made and those this run makes). */
+    const itemIds = new Map<string, string>(knownItems);
+    for (const item of plan.items) {
+      if (knownItems.has(item.sourceId)) {
+        counts.items.existing += 1;
+        const earlier = fingerprints.get(item.sourceId);
+        if (earlier !== null && earlier !== undefined && earlier !== item.fingerprint) problems.add('item_source_changed', 'item');
+        continue;
+      }
+      try {
+        const output = await call('item.import', {
+          runId,
+          sourceSystem: SOURCE_SYSTEM,
+          sourceKind: 'part',
+          sourceId: item.sourceId,
+          ...(item.number !== null && { sourceNumber: item.number }),
+          sourceFingerprint: item.fingerprint,
+          number: item.number,
+          name: item.name,
+          description: item.description,
+          unit: item.unit,
+          unitPriceNet: item.unitPriceNet,
+          archived: item.archived,
+        });
+        counts.items[output['created'] === true ? 'created' : 'existing'] += 1;
+        itemIds.set(item.sourceId, (output['item'] as { id: string }).id);
+        if (output['numberDropped'] === true) problems.add('item_number_taken', 'item');
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.add(rejectedReason(error.code), 'item');
+      }
+    }
+    log(`items: ${counts.items.created} created, ${counts.items.existing} already there`);
+
     // the receipts of open years: ordinary receipts, after the closed part, which they do not change
     const openReceiptsStage = await beginOpenReceipts(
       plan,
@@ -458,7 +495,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const openInvoicesStage = await beginOpenInvoices(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
-      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, itemIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
     );
 
     // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
@@ -478,6 +515,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       receipts: counts.receipts,
       entries: counts.entries,
       contacts: counts.contacts,
+      items: counts.items,
       receiptsWithFileStored: filesStored,
       accountsArchived: archived,
       yearsClosed,
@@ -513,6 +551,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     receipts: summary.receipts,
     entries: summary.entries,
     contacts: summary.contacts,
+    items: summary.items,
     filesStored: summary.receiptsWithFileStored,
     accountsArchived: summary.accountsArchived,
     yearsClosed: summary.yearsClosed,
