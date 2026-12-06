@@ -463,9 +463,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   of the settings page or the import box. The older backlog item
   "Vehicle accounts in the import mapping" holds where it speaks of the
   command line and the 0 % reinterpretation.
+- Agent proposals (ADR-0038 slice 2, built 2026-12-07): the access log
+  entry `import_context` names neither the mapping nor the rows and is
+  written for people calling the API too; the skill `marie-import` was
+  never run by an agent; never tried with a real MCP client or export.
 
 ## Waiting for the owner
 
+- Try "Import begleiten" once: connect Claude Code as on the page
+  `/settings/import/agent` (`pnpm db:migrate` first, migrations 0060 and
+  0061) and let it propose for the real export.
 - Check the standard table
   (`packages/import-sevdesk/src/standard-accounts-at.data.ts`, ADR-0038):
   set `state` to `checked` per entry you agree with; doubtful ones are the

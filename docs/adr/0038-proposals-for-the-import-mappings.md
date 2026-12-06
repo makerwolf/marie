@@ -1,6 +1,6 @@
 # ADR-0038: Proposals for the import mappings
 
-- Status: Accepted, slices 1 and 3 built (2026-12-06, 2026-12-07)
+- Status: Accepted, built (slice 1 2026-12-06, slices 2 and 3 2026-12-07)
 - Date: 2026-12-06
 - Decided by: project owner (2026-12-06: MARIE is built for other people
   moving from sevdesk too, so the move must be as easy as possible)
@@ -197,3 +197,27 @@ exceptions of lit b, the cost limits (Q-31) and whether a vehicle is a
 light truck are not checked; the read command gives vehicle names to
 every holder of `import:read`; no link to the asset register; not looked
 at by eye or on a phone.
+
+## As built (2026-12-07, slice 2)
+
+- `import_draft.account_mapping_context` and `invoice_mapping_context`
+  (scope `import:read`) give per combination up to five names (supplier
+  or customer) and five position texts with counts, no amounts; each
+  call writes an access log entry of kind `import_context` without file
+  or content (migration 0061).
+- `import_draft.propose_account_mapping` and `propose_invoice_mapping`
+  (risk `draft`, `expectedVersion` required, `reason` up to 200
+  characters, at most 500 rows) write rows of origin *agent*,
+  unconfirmed, into open combinations or ones holding a proposal; decided
+  and unknown combinations are skipped and reported; one invalid row
+  refuses the call. They merge into the stored mapping.
+- A foldable box on both mapping pages and the page
+  `/settings/import/agent` with the connect line (client id from the
+  server) and the request for the skill `.claude/skills/marie-import`
+  ("Import begleiten").
+
+Limits: the access log entry does not say which mapping or how many
+rows, and is also written for a person calling the API; never tried
+with a real MCP client, real sign-in or the real export; the skill was
+not run by an agent; the command line knows no agent commands; the box
+and help page were not looked at by eye or on a phone.
