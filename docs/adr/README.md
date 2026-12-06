@@ -60,3 +60,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0034](0034-backup-key-and-recovery-sheet-in-the-web-app.md) | The backup key and a recovery sheet in the web app | Accepted (built) |
 | [0035](0035-payments-on-the-tax-account.md) | Payments on the tax account and the VAT treatment of the profit | Accepted (built) |
 | [0036](0036-items-catalogue.md) | An items catalogue as a template for document lines | Accepted (built) |
+| [0037](0037-discount-on-the-whole-document.md) | A discount on the whole document | Accepted |
