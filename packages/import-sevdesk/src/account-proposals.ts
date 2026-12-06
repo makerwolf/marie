@@ -5,7 +5,7 @@
  *  - Origin `standard`: the combination's booking account is one of the old system's built-in chart and the standard table has an entry for
  *    it (same id, same `translationCode`). The table replaces the name search for such accounts.
  *  - Origin `rule`: the name search (`proposedTarget`, `proposedVehicleChoice`) for the customer's own accounts and for built-in accounts the
- *    table has no usable entry for, and the single tax code that fits a combination of tax type `default`.
+ *    table does not list (an entry without a target proposes nothing), and the single tax code that fits a combination of tax type `default`.
  *
  * Nothing here is a legal or tax statement; none of it was reviewed by a tax advisor. The proposals are the usual mapping, not the correct one.
  */
@@ -23,7 +23,7 @@ const byId = new WeakMap<readonly StandardAccountEntry[], ReadonlyMap<string, St
 
 /**
  * The entry of the standard table that applies to a combination: its account is built in, the export's `translationCode` is the entry's (a changed
- * id is noticed: no entry then) and the entry proposes something (a target). `undefined`: none.
+ * id is noticed: no entry then). An entry without a target says on purpose that nothing is proposed for the account. `undefined`: none.
  */
 export function standardEntryFor(combination: Pick<AccountCombination, 'accountId' | 'builtIn' | 'translationCode'>, table: readonly StandardAccountEntry[] = STANDARD_ACCOUNTS_AT): StandardAccountEntry | undefined {
   if (!combination.builtIn || combination.translationCode === null) return undefined;
@@ -33,7 +33,7 @@ export function standardEntryFor(combination: Pick<AccountCombination, 'accountI
     byId.set(table, index);
   }
   const entry = index.get(combination.accountId);
-  return entry !== undefined && entry.translationCode === combination.translationCode && entry.target !== null ? entry : undefined;
+  return entry !== undefined && entry.translationCode === combination.translationCode ? entry : undefined;
 }
 
 /** Whether a proposal of the standard table may be confirmed together with others: the owner has looked at its entry. */
@@ -77,7 +77,7 @@ export function proposeAccountRow(
   table: readonly StandardAccountEntry[] = STANDARD_ACCOUNTS_AT,
 ): AccountRowProposal | null {
   const entry = standardEntryFor(combination, table);
-  if (entry !== undefined) {
+  if (entry !== undefined && entry.target !== null) {
     const reason = `standard_${entry.state}`;
     const groupable = standardEntryGroupable(entry);
     if (entry.target === 'not_an_expense' || entry.target === 'tax_office_vat') return { origin: 'standard', reason, target: entry.target, category: null, taxCodeKey: null, groupable, complete: true };
@@ -87,9 +87,9 @@ export function proposeAccountRow(
     if (category === undefined && taxCodeKey === null) return null;
     return { origin: 'standard', reason, target: 'receipt', category: category?.key ?? null, taxCodeKey, groupable, complete: category !== undefined && taxCodeKey !== null };
   }
-  // the name search: the customer's own accounts and the built-in accounts the table says nothing about
-  if (proposedTarget(combination) === 'tax_office_vat') return { origin: 'rule', reason: 'rule_name_vat_payment', target: 'tax_office_vat', category: null, taxCodeKey: null, groupable: true, complete: true };
-  const vehicle = proposedVehicleChoice(combination, categories, taxCodes);
+  // the name search: the customer's own accounts and the built-in accounts the table does not list (an entry without a target proposes nothing)
+  if (entry === undefined && proposedTarget(combination) === 'tax_office_vat') return { origin: 'rule', reason: 'rule_name_vat_payment', target: 'tax_office_vat', category: null, taxCodeKey: null, groupable: true, complete: true };
+  const vehicle = entry === undefined ? proposedVehicleChoice(combination, categories, taxCodes) : null;
   if (vehicle !== null) return { origin: 'rule', reason: 'rule_name_vehicle', target: 'receipt', category: vehicle.category, taxCodeKey: vehicle.taxCodeKey, groupable: true, complete: true };
   if (combination.taxType === 'default' && taxCodes.length === 1) return { origin: 'rule', reason: 'rule_single_tax_code', target: 'receipt', category: null, taxCodeKey: (taxCodes[0] as { key: string }).key, groupable: true, complete: false };
   return null;

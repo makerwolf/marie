@@ -70,7 +70,6 @@ describe('the standard table', () => {
     expect(standardEntryFor(combo({ translationCode: 'T_OTHER' }), TABLE)).toBeUndefined();
     expect(standardEntryFor(combo({ translationCode: null }), TABLE)).toBeUndefined();
     expect(standardEntryFor(combo({ builtIn: false }), TABLE)).toBeUndefined();
-    expect(standardEntryFor(combo({ accountId: '7', translationCode: 'T_7' }), TABLE)).toBeUndefined();
     expect(standardEntryFor(combo({ accountId: '99', translationCode: 'T_99' }), TABLE)).toBeUndefined();
     // no standard proposal: a mismatch is no entry, the name search (none here) and the rule decide
     expect(proposeAccountRow(combo({ translationCode: 'T_OTHER', taxType: 'custom' }), CATEGORIES, TAX_CODES, TABLE)).toBeNull();
@@ -92,6 +91,12 @@ describe('the standard table', () => {
 });
 
 describe('the rules', () => {
+  it('proposes nothing by name for a built-in account whose entry has no target (on purpose: for example a car that must be capitalised)', () => {
+    expect(standardEntryFor(combo({ accountId: '7', translationCode: 'T_7' }), TABLE)?.target).toBeNull();
+    expect(proposeAccountRow(combo({ accountId: '7', translationCode: 'T_7', accountName: 'Benzin', taxType: 'custom' }), CATEGORIES, TAX_CODES, TABLE)).toBeNull();
+    expect(proposeAccountRow(combo({ accountId: '7', translationCode: 'T_7', accountName: 'bezahlte Umsatzsteuer', taxType: 'custom' }), CATEGORIES, TAX_CODES, TABLE)).toBeNull();
+  });
+
   it('keep the name search for the customer\'s own accounts and for built-in accounts without an entry (origin rule)', () => {
     expect(proposeAccountRow(combo({ builtIn: false, accountName: 'bezahlte Umsatzsteuer' }), CATEGORIES, TAX_CODES, TABLE)).toEqual({ origin: 'rule', reason: 'rule_name_vat_payment', target: 'tax_office_vat', category: null, taxCodeKey: null, groupable: true, complete: true });
     expect(proposeAccountRow(combo({ builtIn: false, accountName: 'Benzin', taxType: 'custom' }), CATEGORIES, TAX_CODES, TABLE)).toMatchObject({ origin: 'rule', reason: 'rule_name_vehicle', category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.input.non_deductible', complete: true, groupable: true });
