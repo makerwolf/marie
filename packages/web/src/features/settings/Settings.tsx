@@ -6,7 +6,7 @@ import { callCommand } from '../../api/client';
 import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { CodeField, PasswordField } from '../../ui/Field';
+import { CodeField, PasswordField, UsernameHint } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { LanguageSelect, ThemeSelect } from '../../ui/Preferences';
 import { PASSWORD_MAX, PASSWORD_MIN, normalizeCode, passwordProblem, passwordStrength } from '../auth/code';
@@ -31,6 +31,7 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
 /** Password and a code: the re-authentication every change of the sign-in asks for. */
 export function useReauthFields() {
   const { t } = useI18n();
+  const { user } = useSession();
   const [currentPassword, setCurrentPassword] = useState('');
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<{ password?: string; code?: string }>({});
@@ -46,6 +47,7 @@ export function useReauthFields() {
   };
   const fields = (
     <>
+      <UsernameHint email={user.email} />
       <PasswordField label={t('settings.reauth.password')} name="currentPassword" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.password} />
       <CodeField label={t('settings.reauth.code')} hint={t('settings.reauth.codeHint')} recovery name="code" value={code} onChange={(event) => setCode(event.target.value)} error={errors.code} />
     </>
