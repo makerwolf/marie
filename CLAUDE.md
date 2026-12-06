@@ -456,6 +456,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `custom`); group layout not looked at by eye; the fill dialogue's origin
   texts are English. The fetch test of `import.spec.ts` failed once
   (one export fewer in the list than expected) and passed on the rerun.
+- Vehicles (ADR-0038 slice 3, built 2026-12-07, limits in its "As
+  built"): the command-line fill dialogue knows no vehicles; a vehicle
+  change drops unsaved row input on the mapping screen; a light truck
+  goes to `vehicle_costs` with the deductible code (assumption); no e2e
+  of the settings page or the import box. The older backlog item
+  "Vehicle accounts in the import mapping" holds where it speaks of the
+  command line and the 0 % reinterpretation.
 
 ## Waiting for the owner
 

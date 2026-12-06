@@ -1,6 +1,6 @@
 # ADR-0038: Proposals for the import mappings
 
-- Status: Accepted, slice 1 built (2026-12-06)
+- Status: Accepted, slices 1 and 3 built (2026-12-06, 2026-12-07)
 - Date: 2026-12-06
 - Decided by: project owner (2026-12-06: MARIE is built for other people
   moving from sevdesk too, so the move must be as easy as possible)
@@ -172,3 +172,28 @@ Limits: the e2e exports use tax type `custom`, so no proposal is shown
 end to end; the screens were not looked at by eye or on a phone; a row
 stays in its group after a local change; the command-line dialogue
 names origin and reason in English; no real export was mapped with it.
+
+## As built (2026-12-07, slice 3)
+
+- A vehicle (`name`, `kind`, `from`, `until`) is stored per organization
+  (migration 0060, commands `vehicle.list/create/update/delete`, risk
+  `draft`) and edited on the settings page "Fahrzeuge" and in a box at
+  the top of the account mapping, shown when vehicle combinations occur.
+- The country module says per kind whether input tax is deductible and
+  which category the costs go to (`packages/country-at/src/vehicles.ts`,
+  § 12 Abs 2 Z 2 lit b and Z 2a UStG and BGBl II 2002/193 § 1, read at
+  RIS on 2026-12-07). A light truck goes to `vehicle_costs` with the
+  deductible code (an assumption, marked there).
+- A combination with a vehicle category and a code with a rate gets the
+  kind's category and code (origin *rule*, `rule_vehicle_<kind>`) when
+  exactly one vehicle covers its dates; with none or several the tax code
+  stays open and the row says why. A code without a rate (insurance,
+  vehicle tax) stays as proposed.
+
+Limits: `--fill-account-mapping` knows no vehicles and keeps the
+non-deductible default; a change of the vehicles reloads the form and
+drops unsaved row input; no e2e of the settings page or the box; the
+exceptions of lit b, the cost limits (Q-31) and whether a vehicle is a
+light truck are not checked; the read command gives vehicle names to
+every holder of `import:read`; no link to the asset register; not looked
+at by eye or on a phone.

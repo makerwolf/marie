@@ -320,12 +320,12 @@ Built ([notes](spikes/0017-import-sevdesk-notes.md)):
   ([ADR-0038](adr/0038-proposals-for-the-import-mappings.md), slice 1):
   proposal and decision with their origin, the standard table of sevdesk's
   built-in Austrian accounts (draft, not checked by the owner), grouped
-  confirmation, mapping file version 2
+  confirmation, mapping file version 2; slice 3: the vehicles of the
+  organization and the tax code they decide
 
 Open:
 - ADR-0038 slice 2 (an agent proposes: read command, `propose_*`, the box,
-  the help page, the skill) and slice 3 (vehicles); the owner's check of
-  the standard table
+  the help page, the skill); the owner's check of the standard table
 - The real run, and the comparison of its totals with the filed figures
 - A real fetch of the export
 - Partial and final invoices, cancellations of paid invoices, credits and
