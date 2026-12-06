@@ -22,6 +22,7 @@ export function openYearCountryOf(module: Module): OpenYearCountry {
         rateBp: code.rate,
         // The document shows no tax and the booking computes it (posting policy: category reverse_charge or intra_community).
         reverseCharge: code.category === 'reverse_charge' || code.category === 'intra_community',
+        inputDeductible: code.inputDeductible ?? true,
         validFrom: code.validFrom,
         validUntil: code.validUntil ?? null,
         label: code.labels?.[locale] ?? null,

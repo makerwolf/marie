@@ -104,6 +104,7 @@ export const receiptsDe = {
   'extraction.problem.date_invalid': 'Ein Datum in der Datei ist ungültig. Es wurde nicht übernommen.',
   'extraction.problem.breakdown_differs_from_totals': 'Die Summe der Steuerzeilen stimmt nicht mit den Gesamtbeträgen überein.',
   'extraction.problem.gross_differs': 'Netto plus Steuer ergibt nicht den Bruttobetrag der Datei.',
+  'review.import.zeroRateReinterpreted': 'Im alten System mit 0 % gebucht, als 20 % nicht abziehbar übernommen. Bitte prüfen, ob der Beleg wirklich 20 % ausweist.',
   'extraction.problem.buyer_not_organization': 'Die UID des Empfängers in der Datei weicht von Ihrer UID ab. Prüfen Sie, ob der Beleg für Sie bestimmt ist.',
   'extraction.specification': 'Profil laut Datei (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'Die Zeilen wurden nicht übernommen. Erfassen Sie sie von Hand.',

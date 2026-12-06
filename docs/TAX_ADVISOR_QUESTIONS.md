@@ -1825,3 +1825,25 @@ Added 2026-12-06 with spike notes 0041. RIS read in the version of
   2026-12-05 [S]; the assumption itself [?].
 - **Priority.** B
 
+
+## 21. Vehicle receipts booked at 0 % in the old system
+
+Added 2026-12-06 with the vehicle proposal of the import mapping.
+
+### Q-68 Fuel receipts that show 20 % VAT, booked at 0 %
+
+- **Question.** The owner booked fuel and other car receipts (no 0 g CO2
+  car) in the old system at 0 % although the receipt shows 20 % VAT; the
+  advisor corrected them. Is taking them over as "input tax not
+  deductible, 20 %" with the gross amount unchanged (net and tax split
+  off the gross) the same as the advisor's correction? Did the advisor
+  change any amount, or the tax code only?
+- **Why it matters.** The import proposes this for accounts whose name
+  speaks of fuel or vehicles (not insurance or a tax) and leaves each
+  such receipt in review with a note.
+- **MARIE assumes.** The gross amount is the expense (E 1a line 9170) and
+  the non-deductible tax reaches no line of the VAT return, so the
+  profit and the returns do not change.
+- **Relies on.** § 12 Abs 2 Z 2 lit b UStG [S]; that the tax is part of
+  the expense [?].
+- **Priority.** A (before the first real import)

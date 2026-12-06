@@ -262,6 +262,7 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.accounts.target.not_an_expense': 'Not an expense',
   'import.accounts.target.not_an_expense.hint': 'No receipt is made for this account; the payment stays open and is booked in MARIE through bank matching.',
   'import.accounts.target.tax_office_vat': 'VAT to the tax office',
+  'import.mapping.vehicleZeroRate': 'Booked at 0 % in the old system. The receipt usually shows 20 % input tax, which is not deductible for a vehicle.',
   'import.accounts.target.tax_office_vat.hint': 'No receipt is made for this account; the payment (or the credit) on the bank transaction is booked as a payment to the tax office, part VAT. For accounts such as "bezahlte Umsatzsteuer" (3500). None of this was reviewed by a tax advisor.',
   'import.invoices.lead': 'For every combination of tax type, rate and small-business flag, say which income category and output tax code apply to the issued invoices of open years. MARIE offers only what the check accepts; the choice is yours. None of it was reviewed by a tax advisor.',
   'import.invoices.none': 'The issued invoices of open years need no mapping.',

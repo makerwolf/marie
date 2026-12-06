@@ -255,6 +255,11 @@ export function ReviewFields({
     <form className={styles['fields']} onSubmit={submit} noValidate data-testid="review-form">
       {save.error !== null && !(save.error instanceof FormProblems) && <ErrorNotice error={save.error} />}
       {markReady.error !== null && !(markReady.error instanceof FormProblems) && <ErrorNotice error={markReady.error} />}
+      {receipt.paymentHints.note === 'import:zero_rate_reinterpreted' && (
+        <Alert kind="warn" live={false}>
+          <span data-testid="import-zero-rate-note">{t('review.import.zeroRateReinterpreted')}</span>
+        </Alert>
+      )}
       {receipt.status === 'ready' && dirty && !readOnly && (
         <Alert kind="warn" live={false}>
           <span>{t('review.changeUnreadies')}</span>

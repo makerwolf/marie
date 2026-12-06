@@ -11,19 +11,22 @@ import {
   buildAccountMappingTemplate,
   combinationKey,
   parseAccountMapping,
+  proposedVehicleChoice,
+  splitGross,
+  taxCodeFits,
   type AccountMapping,
   type AccountMappingFile,
   type OpenYearCountry,
   type OpenYearTaxCode,
 } from './account-mapping.js';
-import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
+import { buildPlan, type ImportPlan, type PlanOptions, type PlannedOpenReceipt } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { buildTotals, totalsToCsv, totalsToJson } from './totals.js';
 import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
 const OPTIONS: PlanOptions = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' };
 
-const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
+const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
 /** A country that is not any real one: it answers for 2026 (and for 2027 with `until`). */
 function toy(over: { from?: string; until?: string; codes?: readonly OpenYearTaxCode[] } = {}): OpenYearCountry {
   const codes = over.codes ?? [
@@ -663,5 +666,70 @@ describe('a voucher paid on a check account mapped to the cash box', () => {
     const result = apply(cash, country, filled(cash, country));
     expect(result.openReceipts.find((r) => r.sourceId === '7008')).toMatchObject({ state: 'paid', payments: [{ date: '2026-06-01', amount: 12000, transactionId: '304', checkAccountId: '202' }] });
     expect(count(result, 'open_receipt_payment_unresolved')).toBe(count(apply(plain, country, filled(plain, country)), 'open_receipt_payment_unresolved') - 1);
+  });
+});
+
+describe('a vehicle account booked at 0 % (taken over as input tax that is not deducted)', () => {
+  const nd = code('XX:nd', { direction: 'input', inputDeductible: false });
+  const country = toy({ codes: [code('XX:std'), code('XX:zero', { rateBp: 0 }), nd, code('XX:ndzero', { rateBp: 0, inputDeductible: false }), code('XX:ndout', { direction: 'output', inputDeductible: false })] });
+  const zeroSource = { rateBp: 0, taxZero: true };
+
+  it('lets a code that is not deducted and has a rate take a source with rate 0 and tax 0, and nothing else', () => {
+    expect(taxCodeFits(nd, zeroSource)).toBe(true);
+    // a deductible code with a rate stays refused on a 0 % source
+    expect(taxCodeFits(code('XX:std'), zeroSource)).toBe(false);
+    // a source that shows tax, a rate of 0 on the code or an output code are no reinterpretation
+    expect(taxCodeFits(nd, { rateBp: 0, taxZero: false })).toBe(false);
+    expect(taxCodeFits(nd, { rateBp: 1000, taxZero: false })).toBe(false);
+    expect(taxCodeFits(code('XX:ndzero', { rateBp: 0, inputDeductible: false }), zeroSource)).toBe(true);
+    expect(taxCodeFits(code('XX:ndout', { direction: 'output', inputDeductible: false }), zeroSource)).toBe(false);
+    // the reverse-charge rule is as it was
+    expect(taxCodeFits(code('XX:rc', { reverseCharge: true }), zeroSource)).toBe(true);
+    expect(taxCodeFits(code('XX:rc', { reverseCharge: true }), { rateBp: 1000, taxZero: false })).toBe(false);
+  });
+
+  it('splits the gross amount, the net rounded half up, and keeps net plus tax equal to the gross', () => {
+    expect(splitGross(6000, 2000)).toEqual({ net: 5000, tax: 1000 });
+    expect(splitGross(1, 2000)).toEqual({ net: 1, tax: 0 });
+    expect(splitGross(2, 2000)).toEqual({ net: 2, tax: 0 });
+    expect(splitGross(7, 2000)).toEqual({ net: 6, tax: 1 }); // 5.83 -> 6
+    expect(splitGross(1234, 2000)).toEqual({ net: 1028, tax: 206 }); // 1028.33 -> 1028
+    expect(splitGross(-6000, 2000)).toEqual({ net: -5000, tax: -1000 });
+    for (const gross of [1, 5, 99, 1000, 12_345, 99_999]) expect(splitGross(gross, 2000).net + splitGross(gross, 2000).tax).toBe(gross);
+  });
+
+  it('proposes vehicle_costs and the code only for a vehicle account, and only when both are offered', () => {
+    const categories = [{ key: 'XX:ea.office_supplies' }, { key: 'XX:ea.vehicle_costs' }];
+    const codes = [{ key: 'XX:vat.standard' }, { key: 'XX:vat.input.non_deductible' }];
+    expect(proposedVehicleChoice({ accountName: '7320 Benzin', accountNumber: null }, categories, codes)).toEqual({ category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.input.non_deductible' });
+    expect(proposedVehicleChoice({ accountName: 'Büromaterial', accountNumber: '6000' }, categories, codes)).toBeNull();
+    expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, categories, [{ key: 'XX:vat.standard' }])).toBeNull();
+    expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, [{ key: 'XX:ea.office_supplies' }], codes)).toBeNull();
+  });
+
+  it('is planned with the gross kept, net and tax split per line, the totals moved and the receipt flagged', () => {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Benzin', '7320').accountingType(102, 'Zzyzx Papier', '6000');
+    b.voucher({ id: 1, date: '2026-03-01', status: '100', positions: [{ account: 101, rate: 0, net: 6000 }, { account: 102, rate: 20, net: 10000 }] });
+    const plan = planOf(b.build());
+    const result = apply(plan, country, filled(plan, country, (row) => Object.assign(row, row['accountId'] === '101' ? { category: 'XX:travel', taxCodeKey: 'XX:nd' } : { taxCodeKey: 'XX:std' })));
+    const receipt = result.openReceipts[0] as PlannedOpenReceipt;
+    expect(receipt.lines.map((line) => [line.net, line.tax, line.rateBp])).toEqual([
+      [5000, 1000, 2000],
+      [10000, 2000, 2000],
+    ]);
+    expect(receipt).toMatchObject({ zeroRateReinterpreted: true, grossTotal: 18000, netTotal: 15000, taxTotal: 3000 });
+    expect(receipt.netTotal + receipt.taxTotal).toBe(receipt.grossTotal);
+    expect(count(result, 'open_receipt_zero_rate_reinterpreted', 'voucher')).toBe(1);
+  });
+
+  it('leaves an ordinary 0 % receipt alone', () => {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Benzin', '7320');
+    b.voucher({ id: 1, date: '2026-03-01', status: '100', positions: [{ account: 101, rate: 0, net: 6000 }] });
+    const plan = planOf(b.build());
+    const result = apply(plan, country, filled(plan, country, (row) => Object.assign(row, { category: 'XX:travel', taxCodeKey: 'XX:zero' })));
+    expect(result.openReceipts[0]).toMatchObject({ netTotal: 6000, taxTotal: 0, lines: [{ net: 6000, tax: 0, rateBp: 0 }] });
+    expect(result.openReceipts[0]?.zeroRateReinterpreted).toBeUndefined();
   });
 });

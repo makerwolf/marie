@@ -260,6 +260,7 @@ export const importDe = {
   'import.accounts.target.not_an_expense': 'Keine Ausgabe',
   'import.accounts.target.not_an_expense.hint': 'Zu diesem Konto wird kein Beleg angelegt; die Zahlung bleibt offen und wird in MARIE über den Bankabgleich gebucht.',
   'import.accounts.target.tax_office_vat': 'Umsatzsteuer ans Finanzamt',
+  'import.mapping.vehicleZeroRate': 'Im alten System mit 0 % gebucht. Der Beleg weist meist 20 % Vorsteuer aus, die beim Fahrzeug nicht abziehbar ist.',
   'import.accounts.target.tax_office_vat.hint': 'Zu diesem Konto wird kein Beleg angelegt; die Zahlung (oder die Gutschrift) auf der Banktransaktion wird als Zahlung an das Finanzamt gebucht, Teil Umsatzsteuer. Für Konten wie „bezahlte Umsatzsteuer“ (3500). Nichts davon wurde von einer Steuerberatung geprüft.',
   'import.invoices.lead': 'Legen Sie für jede Kombination aus Steuerart, Steuersatz und Kleinunternehmer-Kennzeichen fest, welche Erlöskategorie und welcher Ausgangssteuercode für die Ausgangsrechnungen offener Jahre gilt. MARIE bietet nur an, was die Prüfung annimmt; die Wahl treffen Sie. Nichts davon wurde von einer Steuerberatung geprüft.',
   'import.invoices.none': 'Die Ausgangsrechnungen offener Jahre brauchen keine Zuordnung.',

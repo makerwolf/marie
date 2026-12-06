@@ -14,7 +14,7 @@ import { buildReport, formatReport } from './report.js';
 import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
 
 const OPTIONS = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' } as const;
-const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
+const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
 const country: OpenYearCountry = {
   knowledgeFrom: '2026-01-01',
   knowledgeUntil: '2026-12-31',

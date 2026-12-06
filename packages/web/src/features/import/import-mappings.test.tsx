@@ -221,6 +221,29 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'tax_office_vat', category: null, taxCodeKey: null });
   });
 
+  it('a vehicle account booked at 0 % shows the hint, a proposal in the fields, and sends the proposal when saved', async () => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () =>
+          ok(ACCOUNT_READ([ACCOUNT_ROW('acc-1', 'Benzin', { ratePercent: 0, category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' }, { vehicleZeroRate: true }), ACCOUNT_ROW('acc-2', 'Reisen')])),
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Benzin/u);
+    expect(row.getByTestId('import-vehicle-zero-rate')).toHaveTextContent('Im alten System mit 0 % gebucht. Der Beleg weist meist 20 % Vorsteuer aus');
+    // a row without the flag has no hint
+    expect((await rowOf(/7700 Reisen/u)).queryByTestId('import-vehicle-zero-rate')).not.toBeInTheDocument();
+        await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[0]).toMatchObject({ accountId: 'acc-1', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' });
+  });
+
   it('asks before another step is opened while input is unsaved; staying keeps it, discarding leaves', async () => {
     mockApi(routes());
     const user = userEvent.setup();

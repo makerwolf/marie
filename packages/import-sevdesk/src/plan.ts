@@ -246,6 +246,12 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
    * Flagged `position_asset_open_year`. Absent: no.
    */
   readonly hasAsset?: boolean;
+  /**
+   * A line was booked at 0 % in the old system and is taken over with a tax code whose input tax is not deducted (`reinterpretZeroRated`): the gross
+   * amount is kept, net and tax are split off it. The receipt is made and left in review with a note, never booked or matched by the run. Flagged
+   * `open_receipt_zero_rate_reinterpreted`. Absent: no.
+   */
+  readonly zeroRateReinterpreted?: boolean;
 }
 
 /**

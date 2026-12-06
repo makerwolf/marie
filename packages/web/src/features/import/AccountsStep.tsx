@@ -37,6 +37,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         problems: entry.problems,
         categories: entry.categories,
         taxCodes: entry.taxCodes,
+        vehicleZeroRate: entry.vehicleZeroRate,
       };
     }) ?? [];
 

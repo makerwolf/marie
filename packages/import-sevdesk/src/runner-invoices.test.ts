@@ -137,6 +137,7 @@ function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYe
         direction: code.direction,
         rateBp: code.rate,
         reverseCharge: code.category === 'reverse_charge' || code.category === 'intra_community',
+        inputDeductible: code.inputDeductible ?? true,
         validFrom: code.validFrom,
         validUntil: code.validUntil ?? null,
         label: null,

@@ -143,7 +143,7 @@ describe('bank transactions that probably belong to the tax account', () => {
 
 describe('the account mapping target tax_office_vat', () => {
   const OPEN: PlanOptions = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' };
-  const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, validFrom: '2025-01-01', validUntil: null, label: null, ...over });
+  const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'both', rateBp: 2000, reverseCharge: false, inputDeductible: true, validFrom: '2025-01-01', validUntil: null, label: null, ...over });
   const country: OpenYearCountry = {
     knowledgeFrom: '2025-01-01',
     knowledgeUntil: '2026-12-31',

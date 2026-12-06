@@ -242,6 +242,15 @@ from the company record of the old system, which a person looks at on the
 company page and saves by hand; the country and the VAT scheme are never
 taken. Spike notes 0035, "Company data".
 
+Vehicle accounts (2026-12-06): an account whose name speaks of fuel or a
+vehicle (`isVehicleCostAccount`; not insurance or a tax) is proposed with
+the category `vehicle_costs` and the code for input tax that is not
+deducted, as the tax office account is proposed with its target. A source
+at 0 % with no tax may take such a code (`taxCodeFits`): the receipt keeps
+its gross amount, net and tax are split off it at the code's rate
+(`splitGross`), and it stays in review with a note (not booked, its bank
+transaction open), as a receipt with an asset position does. Q-68.
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

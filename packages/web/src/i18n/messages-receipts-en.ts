@@ -105,6 +105,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.problem.date_invalid': 'A date in the file is invalid. It was not taken over.',
   'extraction.problem.breakdown_differs_from_totals': 'The sum of the tax rows does not match the totals.',
   'extraction.problem.gross_differs': 'Net plus tax does not equal the gross amount of the file.',
+  'review.import.zeroRateReinterpreted': 'Booked at 0 % in the old system, taken over as 20 % not deductible. Please check that the document really shows 20 %.',
   'extraction.problem.buyer_not_organization': 'The buyer VAT id in the file differs from your VAT id. Check that the document is meant for you.',
   'extraction.specification': 'Profile named by the file (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'The lines were not taken over. Enter them by hand.',

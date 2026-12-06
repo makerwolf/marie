@@ -24,7 +24,7 @@ import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport
 
 const OPTIONS: PlanOptions = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' };
 
-const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'output', rateBp: 2000, reverseCharge: false, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
+const code = (key: string, over: Partial<OpenYearTaxCode> = {}): OpenYearTaxCode => ({ key, direction: 'output', rateBp: 2000, reverseCharge: false, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, label: null, ...over });
 /** A country that is not any real one: it answers for 2026 (and for 2027 with `until`). */
 function toy(over: { from?: string; until?: string } = {}): OpenYearCountry {
   const codes = [

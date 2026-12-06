@@ -20,9 +20,12 @@ import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js'
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, PlannedTaxOfficePayment, ReceiptHeader } from './plan.js';
 import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
-import { isVatPaymentAccount } from './vat-payment.js';
+import { isVatPaymentAccount, isVehicleCostAccount } from './vat-payment.js';
 
 export const ACCOUNT_MAPPING_VERSION = 1;
+
+/** The note an imported receipt carries in its payment hints when a 0 % line was taken over with a tax code that is not deducted; the review screen shows a text for it. */
+export const ZERO_RATE_REINTERPRETED_NOTE = 'import:zero_rate_reinterpreted';
 
 /** A tax code as the port gives it. */
 export interface OpenYearTaxCode {
@@ -36,6 +39,8 @@ export interface OpenYearTaxCode {
    * booking computes it from the net amount at the rate of the code. Such a code may be chosen for a source whose rate and tax are 0.
    */
   readonly reverseCharge: boolean;
+  /** The input tax of the code may be deducted. `false`: the tax is part of the cost (for example passenger cars); output codes are `true`. */
+  readonly inputDeductible: boolean;
   readonly validFrom: string;
   readonly validUntil: string | null;
   readonly label: string | null;
@@ -70,13 +75,52 @@ export interface OpenYearCountry {
 
 /**
  * Whether a tax code fits a line of the source: the rates are equal, or the code carries no rate of its own and the source shows
- * no tax, or the code is of the reverse-charge kind and the source shows neither a rate nor a tax. Shared by the check of the
+ * no tax, or the code is of the reverse-charge kind and the source shows neither a rate nor a tax, or the code is an input code whose tax may not be
+ * deducted, has a rate and the source shows neither a rate nor a tax (a receipt booked at 0 % that shows tax: it is taken over with the tax split off
+ * the gross amount, `splitGross`; the tax stays part of the cost). Shared by the check of the
  * mapping file and the check before the receipts are applied.
  */
 export function taxCodeFits(code: OpenYearTaxCode, source: { readonly rateBp: number; readonly taxZero: boolean }): boolean {
   if (code.rateBp === null) return source.taxZero;
   if (code.rateBp === source.rateBp) return true;
-  return code.reverseCharge && source.rateBp === 0 && source.taxZero;
+  if (source.rateBp !== 0 || !source.taxZero) return false;
+  return code.reverseCharge || (!code.inputDeductible && code.direction !== 'output' && code.rateBp > 0);
+}
+
+/** Net and tax of a gross amount at a rate, in minor units, the net rounded half up (away from zero for a negative amount); gross = net + tax. */
+export function splitGross(gross: number, rateBp: number): { readonly net: number; readonly tax: number } {
+  const sign = gross < 0 ? -1 : 1;
+  const net = sign * Math.floor((Math.abs(gross) * 10_000 * 2 + (10_000 + rateBp)) / (2 * (10_000 + rateBp)));
+  return { net, tax: gross - net };
+}
+
+/** Whether a line of the source (rate 0 and no tax) is taken over with this code as a reinterpretation (see `taxCodeFits`): the code carries a rate the source does not. */
+const isReinterpreted = (code: OpenYearTaxCode | undefined, line: { readonly rateBp: number; readonly tax: number }): code is OpenYearTaxCode & { rateBp: number } =>
+  code !== undefined && !code.reverseCharge && !code.inputDeductible && code.direction !== 'output' && code.rateBp !== null && code.rateBp > 0 && line.rateBp === 0 && line.tax === 0;
+
+/**
+ * The lines of a receipt with the reinterpretation applied: a line at rate 0 and tax 0 whose chosen code is not input-deductible and has a rate keeps its
+ * gross amount and gets net and tax split off it at the rate of the code. The totals of the header move by the same amounts, so gross stays as it was.
+ * `changed` says whether any line was reinterpreted.
+ */
+export function reinterpretZeroRated<L extends { readonly net: number; readonly tax: number; readonly rateBp: number; readonly taxCodeKey: string | null }>(
+  lines: readonly L[],
+  totals: { readonly netTotal: number; readonly taxTotal: number },
+  codeOf: (key: string) => OpenYearTaxCode | undefined,
+): { readonly lines: L[]; readonly netTotal: number; readonly taxTotal: number; readonly changed: boolean } {
+  let netTotal = totals.netTotal;
+  let taxTotal = totals.taxTotal;
+  let changed = false;
+  const out = lines.map((line) => {
+    const code = line.taxCodeKey === null ? undefined : codeOf(line.taxCodeKey);
+    if (!isReinterpreted(code, line)) return line;
+    const split = splitGross(line.net + line.tax, code.rateBp);
+    netTotal += split.net - line.net;
+    taxTotal += split.tax - line.tax;
+    changed = true;
+    return { ...line, net: split.net, tax: split.tax, rateBp: code.rateBp };
+  });
+  return { lines: out, netTotal, taxTotal, changed };
 }
 
 /** What a refusal of a mapping says: a code and how many places it was found in. Never a value of the file or the export. */
@@ -263,6 +307,25 @@ export type AccountMappingRowTarget = 'receipt' | 'not_an_expense' | 'tax_office
  */
 export const proposedTarget = (combination: Pick<AccountCombination, 'accountName' | 'accountNumber'>): AccountMappingRowTarget =>
   isVatPaymentAccount({ name: combination.accountName, number: combination.accountNumber }) ? 'tax_office_vat' : 'receipt';
+
+/** The template key of the category of a vehicle's costs and the tax code that keeps its input tax out of the deduction, as the country module names them (suffixes). */
+const VEHICLE_CATEGORY_SUFFIX = '.vehicle_costs';
+const VEHICLE_TAX_CODE_SUFFIX = ':vat.input.non_deductible';
+
+/**
+ * The category and tax code a vehicle account is proposed with (its name looks like fuel or car costs): `vehicle_costs` and the code for input tax that
+ * is not deducted, when both pass the checks of the combination (`categoriesFor`, `taxCodesFor`). `null` otherwise. Only a proposal: the person decides.
+ */
+export function proposedVehicleChoice(
+  combination: Pick<AccountCombination, 'accountName' | 'accountNumber'>,
+  categories: readonly { readonly key: string }[],
+  taxCodes: readonly { readonly key: string }[],
+): { readonly category: string; readonly taxCodeKey: string } | null {
+  if (!isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber })) return null;
+  const category = categories.find((entry) => entry.key.endsWith(VEHICLE_CATEGORY_SUFFIX));
+  const taxCode = taxCodes.find((entry) => entry.key.endsWith(VEHICLE_TAX_CODE_SUFFIX));
+  return category === undefined || taxCode === undefined ? null : { category: category.key, taxCodeKey: taxCode.key };
+}
 
 export interface AccountMappingRow {
   readonly accountId: string;
@@ -648,6 +711,15 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       return { description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) };
     });
     const { planYear, relatesTo, fileName, fileProblem, truncated, payments } = candidate;
+    const taxDate = before ? (paymentDates as string[])[0] : candidate.issueDate;
+    const taxCodes = ((): readonly OpenYearTaxCode[] => {
+      try {
+        return taxDate === undefined ? [] : country.taxCodes(taxDate);
+      } catch {
+        return [];
+      }
+    })();
+    const reinterpreted = reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
     const header: ReceiptHeader = {
       sourceId: candidate.sourceId,
       kind: candidate.kind,
@@ -657,14 +729,15 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       issueDate: candidate.issueDate,
       dueDate: candidate.dueDate,
       currency: candidate.currency,
-      netTotal: candidate.netTotal,
-      taxTotal: candidate.taxTotal,
+      netTotal: reinterpreted.netTotal,
+      taxTotal: reinterpreted.taxTotal,
       grossTotal: candidate.grossTotal,
       iban: candidate.iban,
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(before && { rateFromSource: true }) });
+    receipts.push({ ...header, state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }) });
+    if (reinterpreted.changed) problems.add('open_receipt_zero_rate_reinterpreted', 'voucher');
     if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
