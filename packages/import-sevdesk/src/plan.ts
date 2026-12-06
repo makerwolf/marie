@@ -276,6 +276,18 @@ export interface PlannedCancellation {
   readonly fileName: string | null;
 }
 
+/** An invoice of the export and the order it was made from (the `origin` of the invoice). */
+export interface EstimateOrigin {
+  readonly invoiceSourceId: string;
+  readonly orderSourceId: string;
+}
+
+/** A planned link from an imported estimate to an imported invoice (source ids of the export). */
+export interface EstimateLink {
+  readonly invoiceSourceId: string;
+  readonly estimateSourceId: string;
+}
+
 export interface PlannedOpenInvoice {
   readonly sourceId: string;
   readonly number: string;
@@ -521,6 +533,12 @@ export interface ImportPlan {
   readonly estimateCounts: EstimateCounts;
   /** The planned estimates (empty without an invoice mapping). The runner applies them after the invoices (`runner-estimates.ts`). */
   readonly estimates: readonly PlannedEstimate[];
+  /** Every invoice of the export (not a draft, not a cancellation invoice, any year) whose `origin` is an order, with that order: input of `applyInvoiceMapping`; the runner does not read it. */
+  readonly estimateOrigins: readonly EstimateOrigin[];
+  /** The planned links from an estimate to the planned invoice made from it (empty without an invoice mapping): both are planned documents. The runner links them after the invoices (`runner-estimate-links.ts`). */
+  readonly estimateLinks: readonly EstimateLink[];
+  /** Invoices whose origin order is a planned estimate but that are not documents of MARIE (a closed year, held back or not planned): counted only, never linked. */
+  readonly estimateLinksInvoiceNotImported: number;
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
   /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
@@ -1640,6 +1658,15 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
   });
   const estimateNumberFormats = summarizeNumbers(scannedEstimates.numbers);
+  // The invoices that name an order as their origin (the estimate they were made from); the links are planned with the invoice mapping.
+  const estimateOrigins: EstimateOrigin[] = [];
+  for (const invoiceSourceId of invoiceIds) {
+    const row = invoices.get(invoiceSourceId) as Row;
+    if (scalarText(row['invoiceType']) === 'SR' || scalarText(row['status']) === DRAFT_INVOICE) continue;
+    const origin = asRow(row['origin']);
+    const orderSourceId = origin === null || origin['objectName'] !== 'Order' ? null : idOf(origin);
+    if (orderSourceId !== null) estimateOrigins.push({ invoiceSourceId, orderSourceId });
+  }
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const cancellationNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) === 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const otherNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) !== 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
@@ -1718,6 +1745,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     estimateCandidates,
     estimateCounts: scannedEstimates.counts,
     estimates: [],
+    estimateOrigins,
+    estimateLinks: [],
+    estimateLinksInvoiceNotImported: 0,
     invoiceMapping: false,
     openInvoices: [],
     openInvoiceYearPlans: [],

@@ -47,6 +47,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       'estimate.convert': ['invoices:write', 'draft'],
       'estimate.duplicate': ['estimates:write', 'draft'],
       'estimate.import_issued': ['import:write', 'irreversible'],
+      'estimate.import_link': ['import:write', 'irreversible'],
       'estimate.find_by_number': ['estimates:read', 'read'],
     });
   });

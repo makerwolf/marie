@@ -568,6 +568,36 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
 
   registry.register(
     defineCommand({
+      name: 'estimate.import_link',
+      description:
+        'Link an estimate that another system issued to the invoice that was made from it there (relation converted_to, like estimate.convert makes it; docs/spikes/0017-import-sevdesk-notes.md, "Estimates"). ' +
+        'Both documents must have been brought in (origin import): the estimate with estimate.import_issued, the invoice with invoice.import_issued. The invoice may be in any status but draft, the estimate is issued, accepted or declined; ' +
+        'its status does not change. Several invoices may come from one estimate. Such a link is never deleted. A second call for the same pair changes nothing and answers created: false. ' +
+        'Refused: a document that does not exist (not_found), a document that is not of origin import or of the wrong type (invalid_input).',
+      input: z.object({ runId: id.optional(), estimateId: id, invoiceId: id }),
+      output: z.object({ estimateId: id, invoiceId: id, created: z.boolean() }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const estimate = await requireDocument(context, input.estimateId, { forUpdate: true });
+        const invoice = await requireDocument(context, input.invoiceId, { forUpdate: true });
+        if (estimate.type !== 'estimate' || invoice.type !== 'invoice') throw new InvoicingError('invalid_input', 'An estimate is linked to an invoice.');
+        if (estimate.origin !== 'import' || invoice.origin !== 'import') {
+          throw new InvoicingError('invalid_input', 'Only an estimate and an invoice that were brought in from another system are linked this way; estimate.convert makes the link for the documents of MARIE.');
+        }
+        if (estimate.links.some((link) => link.relation === 'converted_to' && link.fromDocumentId === estimate.id && link.toDocumentId === invoice.id)) {
+          return { estimateId: estimate.id, invoiceId: invoice.id, created: false };
+        }
+        if (estimate.status === 'draft' || invoice.status === 'draft') throw new InvoicingError('invalid_input', 'A draft is not linked.');
+        await documents.linkConversion(estimate.id, invoice.id);
+        return { estimateId: estimate.id, invoiceId: invoice.id, created: true };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'estimate.find_by_number',
       description:
         'Read only: which of these estimate numbers exist already, whatever their origin, with the id of the estimate, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. ' +

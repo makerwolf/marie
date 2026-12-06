@@ -23,7 +23,7 @@ import { invoiceCombinationKey } from './combination-key.js';
 import { estimateCombinationKey, plannableEstimates, planEstimates } from './estimates.js';
 import { exceptionKey, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
-import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
+import type { EstimateLink, ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
 import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
@@ -570,10 +570,23 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
     }));
   const estimatePlan = planEstimates(plan.estimateCandidates, plan.estimateCounts, plan.estimateNumberFormats, mapping, plan.cutover, country, problems);
+  // The links from the planned estimates to the planned invoices made from them; an invoice that is no document of MARIE is only counted.
+  const estimateIds = new Set(estimatePlan.estimates.map((estimate) => estimate.sourceId));
+  const plannedInvoiceIds = new Set(invoices.map((invoice) => invoice.sourceId));
+  const estimateLinks: EstimateLink[] = [];
+  let estimateLinksInvoiceNotImported = 0;
+  for (const origin of plan.estimateOrigins) {
+    if (!estimateIds.has(origin.orderSourceId)) continue;
+    if (plannedInvoiceIds.has(origin.invoiceSourceId)) estimateLinks.push({ invoiceSourceId: origin.invoiceSourceId, estimateSourceId: origin.orderSourceId });
+    else estimateLinksInvoiceNotImported += 1;
+  }
+  problems.add('estimate_link_invoice_not_imported', 'invoice', estimateLinksInvoiceNotImported);
   return planSettlements({
     ...plan,
     invoiceMapping: true,
     estimates: estimatePlan.estimates,
+    estimateLinks,
+    estimateLinksInvoiceNotImported,
     estimateCounts: estimatePlan.counts,
     estimateNumberFormats: estimatePlan.numberFormats,
     exceptions: refineExceptions(plan.exceptions, outcomes),
