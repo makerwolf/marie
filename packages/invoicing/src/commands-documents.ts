@@ -456,7 +456,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         if ((input.advanceInvoiceIds ?? []).length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
         await loadAdvances(context, advanceInvoiceIds, { finalId: draft.id, contactId: contact.id, currency: draft.currency });
         const lineInputs = input.lines ?? draft.lines.map(inputOfLine);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile, draft.lines);
         const header: HeaderFields = {
           contactId,
           issueDate,

@@ -20,11 +20,13 @@ import { InvoicingError } from './errors.js';
 import {
   CONTACT_STORE,
   DOCUMENT_STORE,
+  ITEM_STORE,
   ORGANIZATION_PROFILE_STORE,
   type ContactRecord,
   type DocumentDetail,
   type DocumentLineRecord,
   type DocumentSummary,
+  type ItemRecord,
   type Language,
   type NewDocumentLine,
   type OrganizationProfile,
@@ -136,15 +138,33 @@ export async function materializeLines(
   header: Pick<HeaderFields, 'serviceTo' | 'priceMode'>,
   inputs: readonly LineInputData[],
   profile: OrganizationProfileFields | undefined,
+  /** Lines the new ones replace: an item they name may be archived since (a line that is kept as it is must not fail for it). */
+  existing: readonly Pick<DocumentLineRecord, 'itemId'>[] = [],
 ): Promise<{ lines: NewDocumentLine[]; totals: ReturnType<typeof computeDocumentAmounts> }> {
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   const resolution = environment.module.tax.resolve(supplyContextOf(environment, contact, header.serviceTo, environment.organization.country));
   const suggested = resolution.suggestions.find((suggestion) => suggestion.isDefault)?.taxCodeKey;
   const fallbackAccount = await defaultIncomeAccount(context, environment, profile, 'service', accounts);
 
+  const kept = new Set(existing.flatMap((line) => (line.itemId === undefined || line.itemId === null ? [] : [line.itemId])));
+  const items = new Map<string, ItemRecord>();
+  for (const [index, input] of inputs.entries()) {
+    if (input.itemId === undefined || items.has(input.itemId)) continue;
+    const item = await context.tx.get(ITEM_STORE).get(input.itemId);
+    if (item === undefined) throw new InvoicingError('item_not_found', `Line ${index + 1}: no item ${input.itemId}.`);
+    if (item.archivedAt !== null && !kept.has(item.id)) {
+      throw new InvoicingError('item_archived', `Line ${index + 1}: the item ${item.name} is archived. Restore it (item.restore) or leave itemId out.`);
+    }
+    items.set(item.id, item);
+  }
+  const offered = new Set(resolution.suggestions.map((suggestion) => suggestion.taxCodeKey));
+
   const prepared = inputs.map((input, index) => {
     const at = `Line ${index + 1}`;
-    const taxCodeKey = input.taxCodeKey ?? suggested;
+    const item = input.itemId === undefined ? undefined : items.get(input.itemId);
+    // ADR-0036 point 4: the item's preferred code only where the resolver offers it for this line; otherwise the resolver's default.
+    const preferred = item?.taxCodeKey != null && offered.has(item.taxCodeKey) ? item.taxCodeKey : undefined;
+    const taxCodeKey = input.taxCodeKey ?? preferred ?? suggested;
     if (taxCodeKey === undefined) {
       const reason = resolution.noSuggestionReason?.['en'] ?? 'no suggestion';
       throw new InvoicingError('tax_code_not_allowed', `${at}: the country module suggests no tax code (${reason}). Choose taxCodeKey yourself.`);
@@ -194,6 +214,7 @@ export async function materializeLines(
       accountId: line.account.id,
       taxCodeKey: line.amountInput.taxCodeKey,
       rateBp: line.amountInput.rateBp,
+      itemId: line.input.itemId ?? null,
       ...amounts,
     };
   });
@@ -211,6 +232,7 @@ export function inputOfLine(line: DocumentLineRecord): LineInputData {
     ...(line.discountAmount !== null && { discountAmount: line.discountAmount }),
     accountId: line.accountId,
     taxCodeKey: line.taxCodeKey,
+    ...(line.itemId != null && { itemId: line.itemId }),
   };
 }
 
@@ -390,7 +412,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,
-    lines: (detail.lines ?? []).map((line) => ({ ...line, quantity: quantityString(line.quantityMilli) })),
+    lines: (detail.lines ?? []).map((line) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
     organizationSnapshot: document.organizationSnapshot,
     contactSnapshot: document.contactSnapshot,
     taxProfileSnapshot: document.taxProfileSnapshot,

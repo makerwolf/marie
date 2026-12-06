@@ -654,6 +654,22 @@ export interface ContactTable {
   is_business: boolean;
 }
 
+export interface ItemTable {
+  id: Generated<string>;
+  organization_id: string;
+  number: string | null;
+  name: string;
+  description: string | null;
+  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
+  unit_price_net: number;
+  account_id: string | null;
+  tax_code_key: string | null;
+  archived_at: Date | null;
+  version: Generated<number>;
+  created_at: Created;
+  updated_at: Generated<Date>;
+}
+
 export interface NumberSequenceTable {
   id: Generated<string>;
   organization_id: string;
@@ -730,6 +746,7 @@ export interface DocumentLineTable {
   net: number;
   tax: number;
   gross: number;
+  item_id: string | null;
 }
 
 export interface DocumentLinkTable {
@@ -1007,6 +1024,7 @@ export interface Database {
   audit_event: AuditEventTable;
   account: AccountTable;
   contact: ContactTable;
+  item: ItemTable;
   number_sequence: NumberSequenceTable;
   document: DocumentTable;
   document_line: DocumentLineTable;

@@ -53,6 +53,14 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Kontakte anlegen und ändern', text: 'Kontakte anlegen, ändern und archivieren. Bereits ausgestellte Rechnungen behalten ihre Daten.' },
     en: { title: 'Create and edit contacts', text: 'Create, change and archive contacts. Invoices already issued keep their data.' },
   },
+  'items:read': {
+    'de-AT': { title: 'Artikel ansehen', text: 'Den Artikelstamm lesen: Nummer, Name, Text, Einheit, Nettopreis, Konto und Steuercode.' },
+    en: { title: 'View items', text: 'Read the items catalogue: number, name, text, unit, net price, account and tax code.' },
+  },
+  'items:write': {
+    'de-AT': { title: 'Artikel anlegen und ändern', text: 'Artikel anlegen, ändern, archivieren und löschen, solange keine Rechnung und kein Angebot sie verwendet. Bereits geschriebene Belege ändern sich dadurch nicht.' },
+    en: { title: 'Create and edit items', text: 'Create, change, archive and delete items as long as no invoice or estimate uses them. Documents already written do not change.' },
+  },
   'invoices:read': {
     'de-AT': { title: 'Rechnungen ansehen', text: 'Rechnungen mit Positionen, Beträgen, Status und Zahlungen lesen, Entwürfe prüfen und als Vorschau ansehen, eigene Firmendaten und Nummernkreise lesen.' },
     en: { title: 'View invoices', text: 'Read invoices with lines, amounts, status and payments, check drafts and preview them, read your own business data and number series.' },

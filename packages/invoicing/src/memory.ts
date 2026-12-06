@@ -14,6 +14,9 @@ import type {
   ContactFields,
   ContactRecord,
   ContactRepository,
+  ItemFields,
+  ItemRecord,
+  ItemRepository,
   DocumentDetail,
   DocumentLineRecord,
   DocumentPayment,
@@ -84,6 +87,7 @@ interface StoredSequence extends NumberSequence {
 export interface InMemoryInvoicing {
   readonly profiles: OrganizationProfileRepository;
   readonly contacts: ContactRepository;
+  readonly items: ItemRepository;
   readonly documents: DocumentRepository;
   readonly mailSettings: MailSettingsRepository;
 }
@@ -95,6 +99,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const profileRows: OrganizationProfile[] = [];
   const logoFiles = new Map<string, LogoFile>();
   const contactRows = new Map<string, ContactRecord>();
+  const itemRows = new Map<string, ItemRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
   const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' | 'final_for' }> = [];
@@ -153,6 +158,56 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle))
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
+        .slice(0, filter.limit);
+    },
+  };
+
+  const itemInUse = (itemId: string): boolean => [...documentRows.values()].some((stored) => stored.lines.some((line) => line.itemId === itemId));
+  const items: ItemRepository = {
+    async create(fields: ItemFields) {
+      if (fields.number !== null && [...itemRows.values()].some((item) => item.number === fields.number)) {
+        throw new InvoicingError('item_number_taken', `Another item has the number ${fields.number}.`);
+      }
+      const stamp = now().toISOString();
+      const record: ItemRecord = { ...fields, id: id(), archivedAt: null, version: 1, createdAt: stamp, updatedAt: stamp };
+      itemRows.set(record.id, record);
+      return record;
+    },
+    async update(itemId, fields, expectedVersion) {
+      const existing = itemRows.get(itemId);
+      if (existing === undefined) throw new InvoicingError('item_not_found', `No item ${itemId}.`);
+      if (existing.version !== expectedVersion) {
+        throw new InvoicingError('item_version_conflict', `The item is at version ${existing.version}, not ${expectedVersion}. Read it again (item.get) and repeat the change.`);
+      }
+      if (fields.number !== null && [...itemRows.values()].some((item) => item.id !== itemId && item.number === fields.number)) {
+        throw new InvoicingError('item_number_taken', `Another item has the number ${fields.number}.`);
+      }
+      const record: ItemRecord = { ...existing, ...fields, version: existing.version + 1, updatedAt: now().toISOString() };
+      itemRows.set(itemId, record);
+      return record;
+    },
+    get: async (itemId) => itemRows.get(itemId),
+    async setArchived(itemId, archived) {
+      const existing = itemRows.get(itemId);
+      if (existing === undefined) throw new InvoicingError('item_not_found', `No item ${itemId}.`);
+      if ((existing.archivedAt !== null) === archived) return existing;
+      const record: ItemRecord = { ...existing, archivedAt: archived ? now().toISOString() : null, version: existing.version + 1, updatedAt: now().toISOString() };
+      itemRows.set(itemId, record);
+      return record;
+    },
+    async delete(itemId) {
+      if (!itemRows.has(itemId)) throw new InvoicingError('item_not_found', `No item ${itemId}.`);
+      if (itemInUse(itemId)) throw new InvoicingError('item_in_use', 'A document line uses this item. Archive it instead (item.archive).');
+      itemRows.delete(itemId);
+    },
+    inUse: async (itemId) => itemInUse(itemId),
+    async list(filter) {
+      const needle = filter.search === undefined ? undefined : fold(filter.search);
+      return [...itemRows.values()]
+        .filter((item) => filter.includeArchived || item.archivedAt === null)
+        .filter((item) => needle === undefined || [item.number ?? '', item.name, item.description ?? ''].some((text) => fold(text).includes(needle)))
+        .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
+        .filter((item) => filter.after === undefined || item.name > filter.after.name || (item.name === filter.after.name && item.id > filter.after.id))
         .slice(0, filter.limit);
     },
   };
@@ -725,5 +780,5 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
   };
 
-  return { profiles, contacts, documents, mailSettings };
+  return { profiles, contacts, items, documents, mailSettings };
 }
