@@ -333,12 +333,14 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
     }
     const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
     // A discount on the whole order (ADR-0037, point 8): it comes in as an amount discount when the positions less it give the sums of the order; else the sums do not match, as before.
+    // The old system stores the discount with a negative sign (seen in the owner's export: `sumNet` = positions + `sumDiscounts`); a positive value would be a
+    // surcharge, which MARIE does not have: the sums then do not match.
     const sumDiscounts = parseMinorUnits(row['sumDiscounts']);
     let discount: number | null = null;
     if (sumDiscounts !== null && sumDiscounts !== 0 && parsed !== null && lines.length > 0) {
-      const discounted = sumDiscounts > 0 ? discountedSums(parsed.parsed.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), sumDiscounts) : null;
+      const discounted = sumDiscounts < 0 ? discountedSums(parsed.parsed.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), -sumDiscounts) : null;
       if (discounted !== null && header.every((value) => value !== null) && header[0] === discounted.net && header[1] === discounted.tax && header[2] === discounted.gross) {
-        discount = sumDiscounts;
+        discount = -sumDiscounts;
         totals = discounted;
       }
     }

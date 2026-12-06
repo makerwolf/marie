@@ -1842,7 +1842,7 @@ describe('the estimates of the old system', () => {
   });
 
   it('plans an amount discount on the whole order when the positions less it give the sums of the order (ADR-0037)', () => {
-    const plan = planOf(withEstimates((b) => b.estimate({ id: 9020, date: '2026-03-15', status: '200', number: 'AN-2026-0020', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '10.00' } })));
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9020, date: '2026-03-15', status: '200', number: 'AN-2026-0020', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '-10.00' } })));
     const planned = plan.estimates.find((estimate) => estimate.number === 'AN-2026-0020');
     expect(planned).toMatchObject({ discount: 1000, netTotal: 9000, taxTotal: 1800, grossTotal: 10800 });
     expect(planned?.lines[0]?.net).toBe(10000);
@@ -1850,8 +1850,14 @@ describe('the estimates of the old system', () => {
   });
 
   it('leaves an estimate out whose discount does not give its header sums', () => {
-    const plan = planOf(withEstimates((b) => b.estimate({ id: 9021, date: '2026-03-15', status: '200', number: 'AN-2026-0021', positions: [ONE], sums: { net: 9500, tax: 1900, gross: 11400 }, extra: { sumDiscounts: '10.00' } })));
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9021, date: '2026-03-15', status: '200', number: 'AN-2026-0021', positions: [ONE], sums: { net: 9500, tax: 1900, gross: 11400 }, extra: { sumDiscounts: '-10.00' } })));
     expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0021')).toBeUndefined();
+    expect(plan.estimateCounts.notPlanned['estimate_sums_mismatch']).toBe(1);
+  });
+
+  it('leaves an estimate out whose sumDiscounts is positive (a surcharge, which MARIE does not have)', () => {
+    const plan = planOf(withEstimates((b) => b.estimate({ id: 9023, date: '2026-03-15', status: '200', number: 'AN-2026-0023', positions: [ONE], sums: { net: 11000, tax: 2200, gross: 13200 }, extra: { sumDiscounts: '10.00' } })));
+    expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0023')).toBeUndefined();
     expect(plan.estimateCounts.notPlanned['estimate_sums_mismatch']).toBe(1);
   });
 
@@ -1873,7 +1879,7 @@ describe('the estimates of the old system', () => {
 
   it('makes an issued estimate with the discount on the whole document', async () => {
     const env = await setup();
-    const exported = withEstimates((b) => b.estimate({ id: 9022, date: '2026-03-15', status: '200', number: 'AN-2026-0022', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '10.00' } }));
+    const exported = withEstimates((b) => b.estimate({ id: 9022, date: '2026-03-15', status: '200', number: 'AN-2026-0022', positions: [ONE], sums: { net: 9000, tax: 1800, gross: 10800 }, extra: { sumDiscounts: '-10.00' } }));
     const applied = await applyPlan(planOf(exported), portsOf(env, exported));
     expect(applied.status).toBe('completed');
     expect(byNumber(await estimatesOf(env), 'AN-2026-0022')).toMatchObject({ discount: { amount: 1000 }, totals: expect.objectContaining({ discountNet: 1000, net: 9000, tax: 1800, gross: 10800 }) });

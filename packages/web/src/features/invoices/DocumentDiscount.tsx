@@ -66,6 +66,11 @@ export function DiscountTotalsRows({ doc }: { doc: Pick<Doc, 'totals' | 'discoun
         <dt>{doc.discount !== null && 'percentBp' in doc.discount ? t('invoice.totals.docDiscountPercent', { rate: percentBp(doc.discount.percentBp) }) : t('invoice.totals.docDiscount')}</dt>
         <dd className="num">{money(-doc.totals.discountNet, doc.currency)}</dd>
       </div>
+      {/* the web shows each line after its share (the PDF shows the lines before it): say so where the discount is shown */}
+      <div className={`muted ${styles['totalsNote']}`} data-testid="totals-doc-discount-note">
+        <dt className="visually-hidden">{t('invoice.totals.docDiscount')}</dt>
+        <dd>{t('invoice.docDiscount.sharesNote')}</dd>
+      </div>
     </>
   );
 }

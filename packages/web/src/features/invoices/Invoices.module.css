@@ -937,3 +937,15 @@
     white-space: normal;
   }
 }
+
+/* the note under the discount rows (ADR-0037): one column, wrapping text */
+.totals > div.totalsNote,
+div.totalsNote {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.totalsNote dd {
+  white-space: normal;
+  text-align: left;
+  font-size: var(--text-sm, 0.875rem);
+}

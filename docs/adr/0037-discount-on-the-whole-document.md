@@ -12,7 +12,8 @@
 - The old system knows a discount on the whole document. In the owner's
   export one estimate carries one (the import holds it back with
   `estimate_sums_mismatch`), two invoices of closed years do. The export
-  gives the amount only (`sumDiscounts`, net), not whether it was a
+  gives the amount only (`sumDiscounts`, net, stored with a negative
+  sign), not whether it was a
   percentage.
 - Austrian law: the tax is measured on the Entgelt (§ 4 Abs 1 UStG 1994),
   and an invoice states the Entgelt and the rate that applies
@@ -126,8 +127,11 @@ not decided there:
   "discount" in the totals of the editors and the issued views; the issue
   dialogs name the discount. Copying an issued invoice into a new draft
   keeps it.
-- **Import.** `sumDiscounts` becomes an amount discount when the positions
-  less it give the header sums (flagged `estimate_document_discount`);
+- **Import.** A negative `sumDiscounts` (the old system's sign for a
+  discount, seen in the owner's export) becomes an amount discount when the
+  positions less it give the header sums (flagged
+  `estimate_document_discount`); a positive one (a surcharge) stays out
+  with `estimate_sums_mismatch`;
   `estimate.import_issued` takes `discount: {amount}` and checks the totals.
 
 Tests: `discount.test.ts` (totals, with a random check of the sums),
@@ -139,9 +143,10 @@ specs.
 
 Limits:
 
-- The line amounts in the editors and issued views are the reduced ones;
-  the hint `invoice.docDiscount.sharesNote` appears in the editor only, not
-  on the issued views.
+- The line amounts in the editors and issued views are the reduced ones
+  (the PDF shows them before the discount); the hint
+  `invoice.docDiscount.sharesNote` below the discount rows of every totals
+  list says so.
 - A percentage per group can differ by a cent from the percentage of the
   whole net (as noted above). A gross amount is rounded per group when
   turned into net, so the gross of the document can differ from "gross
