@@ -539,6 +539,61 @@ describe('import: proposals (ADR-0038)', () => {
   });
 });
 
+describe('import: vehicles (ADR-0038, section 8)', () => {
+  const VEHICLE_ROW = (vehicle: 'none' | 'several' | 'covered') =>
+    ACCOUNT_ROW('acc-1', 'Benzin', vehicle === 'covered' ? { category: 'at:ea.vehicle', taxCodeKey: 'AT:vat.input.20', origin: 'rule', reason: 'rule_vehicle_passenger_car', confirmed: false } : { category: 'at:ea.vehicle', taxCodeKey: null, origin: 'rule', reason: 'rule_name_vehicle', confirmed: false }, { vehicle, state: 'proposal', groupable: vehicle === 'covered', computed: true });
+
+  it('asks for the vehicles above the rows, says why a tax code stays open, and reads the mapping again after a vehicle was added', async () => {
+    let vehicles: any[] = [];
+    let reads = 0;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () => {
+          reads += 1;
+          return ok({ ...ACCOUNT_READ([VEHICLE_ROW(vehicles.length === 0 ? 'none' : 'covered')]), vehicleQuestion: true, vehicles });
+        },
+        'POST /api/commands/vehicle.list': () => ok({ vehicles }),
+        'POST /api/commands/vehicle.create': (call) => {
+          const created = { id: '0198f0a0-0000-7000-8000-000000000003', createdAt: '2026-12-07T08:00:00.000Z', ...call.body };
+          vehicles = [created];
+          return ok({ vehicle: created });
+        },
+      }, [...SCOPES, 'ledger:write']),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const box = await screen.findByTestId('import-vehicles');
+    expect(within(box).getByRole('heading', { name: 'Fahrzeuge' })).toBeInTheDocument();
+    const row = await rowOf(/4200 Benzin/u);
+    expect(row.getByTestId('import-vehicle-open')).toHaveTextContent('Kein Fahrzeug war im ganzen Zeitraum');
+
+    const before = reads;
+    await user.click(within(box).getByTestId('vehicle-new'));
+    const form = within(box).getByTestId('vehicle-form');
+    await user.type(within(form).getByLabelText(/Bezeichnung/u), 'Kombi');
+    await user.type(within(form).getByLabelText(/Genutzt ab/u), '1.1.2026');
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/vehicle.create')).toHaveLength(1));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByTestId('import-vehicle-open')).not.toBeInTheDocument());
+    expect(within(await screen.findByTestId('import-vehicles')).getAllByTestId('vehicle-row')).toHaveLength(1);
+  });
+
+  it('has no box when no vehicle combination occurs', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok({ ...ACCOUNT_READ(), vehicleQuestion: false, vehicles: [] }) }));
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/4200 Büromaterial/u);
+    expect(screen.queryByTestId('import-vehicles')).not.toBeInTheDocument();
+  });
+
+  it('names the reason of a vehicle proposal and a tax code that stays open for several vehicles', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok({ ...ACCOUNT_READ([VEHICLE_ROW('several')]), vehicleQuestion: true, vehicles: [] }), 'POST /api/commands/vehicle.list': () => ok({ vehicles: [] }) }));
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Benzin/u);
+    expect(row.getByTestId('import-vehicle-open')).toHaveTextContent('Mehrere Fahrzeuge waren im Zeitraum');
+  });
+});
+
 describe('import: issued invoices', () => {
   it('has no target, only category and output tax code from the offer, and saves them', async () => {
     let saved: any;
