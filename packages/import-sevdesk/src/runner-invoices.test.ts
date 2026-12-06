@@ -1869,6 +1869,92 @@ describe('the estimates of the old system', () => {
     expect(await estimatesOf(env)).toEqual(before);
   });
 
+  describe('links to the invoices made from them', () => {
+    /** 8001 and 8002 were made from estimate 9001 (open year), 8020 too (closed year: no document), 8003 from a draft estimate, 8004 from an order that is not in the export. */
+    const linked = (): SyntheticExport =>
+      withEstimates((b) => {
+        b.invoice({ id: 8101, date: '2026-06-10', status: '200', number: 'RE-2026-0101', originOrder: 9001, positions: [ONE] });
+        b.invoice({ id: 8102, date: '2026-06-11', status: '200', number: 'RE-2026-0102', originOrder: 9001, positions: [ONE] });
+        b.invoice({ id: 8103, date: '2026-06-12', status: '200', number: 'RE-2026-0103', originOrder: 9005, positions: [ONE] });
+        b.invoice({ id: 8104, date: '2026-06-13', status: '200', number: 'RE-2026-0104', originOrder: 9999, positions: [ONE] });
+        b.invoice({ id: 8105, date: '2026-06-14', status: '100', number: 'RE-2026-0105', originOrder: 9001, positions: [ONE] });
+        b.invoice({ id: 8106, date: '2026-06-15', status: '200', number: 'RE-2026-0106', originOrder: 9002, positions: [ONE] });
+        b.invoice({ id: 8021, date: '2025-07-01', number: 'RE-2025-0301', originOrder: 9001, positions: [ONE] });
+        b.transaction(411, 201, '2025-07-05', { amount: 12000 });
+        b.link({ object: 'Invoice', documentId: 8021, transaction: 411, amount: 12000, date: '2025-07-05' });
+      });
+    const linksOf = async (env: Env, number: string) => {
+      const estimate = byNumber(await estimatesOf(env), number);
+      return (estimate['links'] as Array<Record<string, any>>).filter((link) => link['relation'] === 'converted_to');
+    };
+
+    it('plans a link per planned invoice whose origin is a planned estimate, and counts the invoices that are no documents', () => {
+      const plan = planOf(linked());
+      expect(plan.estimateLinks).toHaveLength(3);
+      expect(plan.estimateLinks.map((link) => `${link.invoiceSourceId}>${link.estimateSourceId}`).sort()).toEqual(['8101>9001', '8102>9001', '8106>9002']);
+      // 8021 is of a closed year: counted, not linked
+      expect(plan.estimateLinksInvoiceNotImported).toBe(1);
+      expect(plan.problems.find((problem) => problem.reason === 'estimate_link_invoice_not_imported')).toMatchObject({ kind: 'invoice', count: 1 });
+      const text = formatReport(buildReport(plan, 'dry_run'));
+      expect(text).toContain('estimate links: 3 planned');
+      expect(text).not.toContain('RE-2026-0101');
+    });
+
+    it('plans none without links in the export', () => {
+      const plan = planOf(withEstimates());
+      expect(plan.estimateLinks).toEqual([]);
+      expect(plan.estimateLinksInvoiceNotImported).toBe(0);
+    });
+
+    it('links the estimates and the invoices, leaves their status, and a second run changes nothing', async () => {
+      const env = await setup();
+      const exported = linked();
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.estimates?.links).toEqual({ planned: 3, created: 3, existing: 0, skipped: 0, invoiceNotImported: 1, refused: {} });
+      const first = await linksOf(env, 'AN-2025-0001');
+      expect(first).toHaveLength(2);
+      const invoices = await invoicesOf(env);
+      expect(first.map((link) => link['toDocumentId']).sort()).toEqual([byNumber(invoices, 'RE-2026-0101')['id'], byNumber(invoices, 'RE-2026-0102')['id']].sort());
+      expect(byNumber(await estimatesOf(env), 'AN-2025-0001')['status']).toBe('issued');
+      expect(await linksOf(env, 'AN-2026-0002')).toHaveLength(1);
+      expect(byNumber(await estimatesOf(env), 'AN-2026-0002')['status']).toBe('declined');
+      const second = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(second.estimates?.links).toMatchObject({ planned: 3, created: 0, existing: 3, skipped: 0 });
+      expect(await linksOf(env, 'AN-2025-0001')).toHaveLength(2);
+    });
+
+    it('counts a refusal as rejected:<code> and goes on', async () => {
+      const env = await setup();
+      const exported = linked();
+      let refusedOnce = false;
+      const wrap = (name: string, _input: unknown, run: () => Promise<ExecutionResult>): Promise<ExecutionResult> => {
+        if (name === 'estimate.import_link' && !refusedOnce) {
+          refusedOnce = true;
+          return Promise.resolve({ status: 'rejected', code: 'invalid_input', reason: 'refused for the test' } as unknown as ExecutionResult);
+        }
+        return run();
+      };
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap }));
+      expect(applied.estimates?.links).toMatchObject({ planned: 3, created: 2, existing: 0, refused: { 'rejected:invalid_input': 1 } });
+      expect(problemsOf(applied, 'rejected:invalid_input', 'estimate')).toBe(1);
+      // the next run completes the missing link
+      const next = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(next.estimates?.links).toMatchObject({ created: 1, existing: 2 });
+    });
+
+    it('refuses the wrong types', async () => {
+      const env = await setup();
+      const exported = linked();
+      await applyPlan(planOf(exported), portsOf(env, exported));
+      const invoices = await invoicesOf(env);
+      const estimates = await estimatesOf(env);
+      const estimateId = byNumber(estimates, 'AN-2025-0001')['id'];
+      const invoiceId = byNumber(invoices, 'RE-2026-0101')['id'];
+      const swapped = await env.executor.execute('estimate.import_link', { estimateId: invoiceId, invoiceId: estimateId }, context());
+      expect(swapped).toMatchObject({ status: 'rejected', code: 'invalid_input' });
+    });
+  });
+
   it('counts a refusal of the command as rejected:<code> and goes on', async () => {
     const env = await setup();
     const exported = withEstimates();

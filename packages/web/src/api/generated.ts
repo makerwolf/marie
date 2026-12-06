@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "fdc95e9c16dcc5b2";
+export const GENERATED_COMMANDS_VERSION = "cb70149551a91810";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3418,6 +3418,19 @@ export interface CommandTypes {
       fileShared: boolean;
       retentionBasis: ("record_date" | "capture_date") | null;
       retentionExpired: boolean;
+    };
+  };
+  /** Link an estimate that another system issued to the invoice that was made from it there (relation converted_to, like estimate.convert makes it; docs/spikes/0017-import-sevdesk-notes.md, "Estimates"). Both documents must have been brought in (origin import): the estimate with estimate.import_issued, the invoice with invoice.import_issued. The invoice may be in any status but draft, the estimate is issued, accepted or declined; its status does not change. Several invoices may come from one estimate. Such a link is never deleted. A second call for the same pair changes nothing and answers created: false. Refused: a document that does not exist (not_found), a document that is not of origin import or of the wrong type (invalid_input). */
+  "estimate.import_link": {
+    input: {
+      runId?: string;
+      estimateId: string;
+      invoiceId: string;
+    };
+    output: {
+      estimateId: string;
+      invoiceId: string;
+      created: boolean;
     };
   };
   /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
@@ -10415,6 +10428,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "estimate.find_by_number": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.get": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.import_issued": { scope: "import:write", risk: "irreversible", inverse: null },
+  "estimate.import_link": { scope: "import:write", risk: "irreversible", inverse: null },
   "estimate.issue": { scope: "estimates:issue", risk: "irreversible", inverse: null },
   "estimate.list": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.mark": { scope: "estimates:write", risk: "draft", inverse: "estimate.mark" },

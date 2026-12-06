@@ -19,6 +19,7 @@ import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { Refused, beginOpenReceipts } from './runner-open.js';
+import { applyEstimateLinks } from './runner-estimate-links.js';
 import { applyEstimates } from './runner-estimates.js';
 import { beginOpenInvoices } from './runner-invoices.js';
 import { applySettlements } from './runner-settlements.js';
@@ -500,11 +501,17 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     );
 
     // the estimates of the old system: issued with their original PDF, whatever year they are in (nothing is booked)
-    const estimates = await applyEstimates(
+    const appliedEstimates = await applyEstimates(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
       { runId, sourceSystem: SOURCE_SYSTEM, problems, contactIds, itemIds, knownEstimates: known.get('estimate') as Map<string, string>, log },
     );
+    // each estimate is linked to the invoices made from it (both are documents of the old system now)
+    const estimateLinks =
+      appliedEstimates === undefined || appliedEstimates.stopped
+        ? undefined
+        : await applyEstimateLinks(plan, { call }, { runId, problems, estimateIds: await refsOf('estimate'), invoiceIds: await refsOf('invoice'), log });
+    const estimates = appliedEstimates === undefined ? undefined : estimateLinks === undefined ? appliedEstimates : { ...appliedEstimates, links: estimateLinks };
 
     // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
     const settlements = await applySettlements(

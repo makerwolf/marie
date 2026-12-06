@@ -719,7 +719,12 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const estimate = documentRows.get(estimateId);
       const target = documentRows.get(invoiceDraftId);
       if (estimate === undefined || target === undefined) throw new InvoicingError('not_found', 'No such document.');
-      if (estimate.record.type !== 'estimate' || (estimate.record.status !== 'issued' && estimate.record.status !== 'accepted') || target.record.type !== 'invoice' || target.record.status !== 'draft') {
+      // the database guard (0058): two documents of the old system are linked whatever the status of the invoice (issued or later) and of the estimate
+      const imported = estimate.record.origin === 'import' && target.record.origin === 'import';
+      if (estimate.record.type !== 'estimate' || target.record.type !== 'invoice') throw new InvoicingError('wrong_status', 'An issued or accepted estimate is converted to an invoice draft.');
+      if (imported) {
+        if (estimate.record.status === 'draft' || target.record.status === 'draft') throw new InvoicingError('wrong_status', 'An estimate of the old system is linked to an issued invoice of the old system.');
+      } else if ((estimate.record.status !== 'issued' && estimate.record.status !== 'accepted') || target.record.status !== 'draft') {
         throw new InvoicingError('wrong_status', 'An issued or accepted estimate is converted to an invoice draft.');
       }
       links.push({ from: estimateId, to: invoiceDraftId, relation: 'converted_to' });
