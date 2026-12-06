@@ -1,16 +1,18 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
+import { agentConnectionQuery } from '../../api/pending';
 import { useI18n } from '../../i18n';
 import { useCopy } from '../../lib/hooks';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { CALLBACK_PORT } from '../agents/AgentsPage';
+import { CALLBACK_PORT, connectCommand } from '../agents/AgentsPage';
 import styles from './Import.module.css';
 
-/** The client id of the application the server registers for Claude Code on a local installation (docs/DEPLOYMENT.md). */
+/** The client id of a local installation (docs/DEPLOYMENT.md), used only until the server has said its own (`agentConnectionQuery`, as the agents page does). */
 export const AGENT_CLIENT_ID = 'marie-local-agent';
 
-/** The line for Claude Code, with the address of this installation (the page's own origin). */
+/** The line for Claude Code with the page's own origin, until the server's connection data has loaded. */
 export const agentConnectLine = (origin: string): string => `claude mcp add --transport http --client-id ${AGENT_CLIENT_ID} --callback-port ${CALLBACK_PORT} marie ${origin}/mcp`;
 
 function CopyLine({ label, text, rows, testId }: { label: string; text: string; rows: number; testId: string }) {
@@ -35,7 +37,8 @@ function CopyLine({ label, text, rows, testId }: { label: string; text: string; 
 /** How to connect an agent to this installation for the mappings of the import (ADR-0038, section 7). */
 export function AgentHelpPage() {
   const { t } = useI18n();
-  const line = agentConnectLine(window.location.origin);
+  const connection = useQuery(agentConnectionQuery);
+  const line = connection.data === undefined ? agentConnectLine(window.location.origin) : connectCommand(connection.data);
   return (
     <>
       <PageHeader
