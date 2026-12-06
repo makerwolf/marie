@@ -500,6 +500,11 @@ function scanToPayBox(modules: number): ScanToPayBox {
   return { width: padding + modules * SCAN_MODULE + padding + strip, height: padding * 2 + modules * SCAN_MODULE, padding, strip };
 }
 
+/** True when the page prints the payment code: what the issue freezes into the snapshot (ADR-0039). */
+export function printsScanToPay(invoice: PrintableInvoice): boolean {
+  return scanToPayMatrixOf(invoice) !== undefined;
+}
+
 /** The matrix of the code to print, or undefined: the invoice does not ask for one, is not one to pay, or no valid code can be made (the page is then printed without). */
 function scanToPayMatrixOf(invoice: PrintableInvoice): boolean[][] | undefined {
   if (invoice.scanToPay !== true || invoice.isDraft || invoice.kind === 'estimate' || invoice.number === undefined) return undefined;
