@@ -185,7 +185,16 @@
   gap: var(--space-3);
 }
 
-/* After the rules above, which it overrides. */
+/* The kind select is as high as the two search fields next to it. */
+.fields :global(.select),
+.fields :global(.input) {
+  height: var(--tap);
+}
+
+/*
+ * After the rules above, which it overrides. On a wide panel the fields are one row: the kind is a narrow column, the
+ * category (the main decision, with its examples below) takes what is left, the tax code has a fixed medium width.
+ */
 @container (min-width: 64rem) {
   .block {
     grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
@@ -195,8 +204,21 @@
 
   .fields {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    grid-template-columns: 14rem minmax(0, 1fr) 18rem;
     align-items: start;
+  }
+
+  .fields[data-target='no'] {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+
+  /* A hint belongs to the fields right of the kind. */
+  .fields[data-target='yes'] > p {
+    grid-column: 2 / -1;
+  }
+
+  .fields[data-target='no'] > p {
+    grid-column: 1 / -1;
   }
 }
 
