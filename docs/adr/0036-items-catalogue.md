@@ -148,8 +148,9 @@ Slice 3 (import, 2026-12-06):
   (`invoice.import_issued` takes an optional `itemId` per line; an archived
   item is allowed); the cancellation document copies the lines of its
   invoice and so the link. A line whose part was not imported comes without
-  an item (`open_invoice_item_not_imported`). Estimates (orders) are not
-  imported at all yet, so they carry no link.
+  an item (`open_invoice_item_not_imported`). Estimates (orders) are
+  imported since 2026-12-06 and link their lines to items the same way
+  (`estimate_item_not_imported`).
 - The report and the dry run count the items and the parts with
   `stockEnabled` (`planned.items`, `planned.partsWithStock`, `applied.items`);
   the report screen shows them next to the contacts (German and English).

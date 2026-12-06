@@ -423,9 +423,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Items catalogue (ADR-0036, built 2026-12-06): not tried with the real
   export; a changed part in a later export is counted, not applied; the
   import draft has no step of its own for items (counts in the report);
-  estimates are not imported, so only invoice lines link to items; the
-  editor's item list reads the first 200 active items; the dropdown was
+  the editor's item list reads the first 200 active items; the dropdown was
   not looked at on a phone.
+
+- sevdesk import of estimates (2026-12-06, spike notes 0017 "Estimates",
+  migration 0057): dry run against the real export plans all but one (a
+  discount on the whole estimate: `estimate_sums_mismatch`); not applied
+  to a database with the real export yet. A combination used only by
+  estimates (EU, 0 %) needs a target in the invoice mapping file, so the
+  owner's filled file must be written again; tax codes are checked on the
+  cut-over date, not the estimate's date; `validUntil` is empty (sevdesk
+  has none), so old sent estimates never expire; statuses 750 and 1000
+  count as accepted; optional positions are left out (they stay in the
+  PDF); no `converted_to` link to the invoice; the estimate series is
+  taken over only in a run that plans invoices; estimates are not in the
+  import draft's list of documents that fall out; no e2e.
 
 ## Waiting for the owner
 

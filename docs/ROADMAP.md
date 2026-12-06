@@ -146,7 +146,7 @@ Built ([notes](spikes/0024-invoices-notes.md),
 - Open and overdue invoices on the overview
 
 Open:
-- An items catalogue ([ADR-0036](adr/0036-items-catalogue.md); built 2026-12-06; estimates are not imported, so only invoice lines link to items)
+- An items catalogue ([ADR-0036](adr/0036-items-catalogue.md); built 2026-12-06)
 - The VAT-ID check against the EU service (today the format only)
 - A change of the tax rate between advance and supply (refused today); the
   cancellation document of a final invoice; the legal points of Q-52
@@ -301,6 +301,9 @@ Built ([notes](spikes/0017-import-sevdesk-notes.md)):
   ([ADR-0022](adr/0022-open-years-from-another-system.md)): issued
   invoices with their original PDF and their payments, cancellations of
   unpaid invoices, advance invoices
+- Estimates of every year as issued estimates with their original PDF and
+  status (issued, accepted, declined); the estimate number series
+  continues after the old numbers
 - Contacts; periods filed in the old system recorded as filed elsewhere
 - The carry-over into the first MARIE year
   ([ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md)): opening
@@ -320,6 +323,8 @@ Open:
   the opening entry of the old system
 - Settlements with part payments or fees; receipts in a foreign currency
 - The country of a contact
+- The link from an estimate to the invoice made from it; order
+  confirmations and delivery notes
 - The correction of a period filed in the old system
 
 ### Mobile
