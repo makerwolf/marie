@@ -140,6 +140,8 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
           const changed = JSON.stringify(choice) !== JSON.stringify(initial[row.id]);
           const titleId = `import-${kind}-${row.id.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
           const expense = !row.hasTarget || choice.target === 'receipt';
+          // The examples of the chosen category stay readable under the field: the category is the main decision of the row.
+          const chosenExamples = row.categories.find((category) => category.key === choice.category)?.examples ?? null;
           return (
             <li key={row.id}>
               <section className={styles['block']} aria-labelledby={titleId} data-state={row.state}>
@@ -168,7 +170,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                     </ul>
                   )}
                 </div>
-                <div className={styles['fields']}>
+                <div className={styles['fields']} data-target={row.hasTarget ? 'yes' : 'no'}>
                   {row.hasTarget && (
                     <Field label={t('import.accounts.target')}>
                       {(aria) => (
@@ -182,7 +184,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                   )}
                   {expense && (
                     <>
-                      <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => change(row.id, { category: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
+                      <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => change(row.id, { category: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
                       <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
                     </>
                   )}
