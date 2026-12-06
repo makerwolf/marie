@@ -1,6 +1,6 @@
 # ADR-0036: An items catalogue as a template for document lines
 
-- Status: Accepted (slice 1 built 2026-12-06)
+- Status: Accepted (built 2026-12-06; not tried with a real export)
 - Date: 2026-12-06
 - Decided by: project owner (2026-12-06, four questions on scope, import,
   stock and price kind)
