@@ -288,3 +288,66 @@ describe('the page of an invoice with a discount on the whole document', () => {
     expect(pages(english)).toBe(1);
   });
 });
+
+describe('the payment code "Zahlen mit Code" (ADR-0039)', () => {
+  const options = { createdAt, producer: 'MARIE test' };
+  const invoice: PrintableInvoice = { ...toPrintable(domesticStandard), scanToPay: true };
+
+  /** The frames drawn and the strings written, for a render. */
+  async function render(printable: PrintableInvoice): Promise<{ frames: number; texts: string[]; pages: number; bytes: Uint8Array }> {
+    const frame = vi.spyOn(PDFDocument.prototype, 'roundedRect');
+    const text = vi.spyOn(PDFDocument.prototype, 'text');
+    try {
+      const bytes = await renderInvoicePdf(printable, options);
+      return { frames: frame.mock.calls.length, texts: text.mock.calls.map((call) => String(call[0])), pages: pages(bytes), bytes };
+    } finally {
+      frame.mockRestore();
+      text.mockRestore();
+    }
+  }
+
+  it('prints the code with its frame and the mark on an issued invoice, and nothing without the switch', async () => {
+    const on = await render(invoice);
+    expect(on.frames).toBe(1);
+    expect(on.texts).toContain('Zahlen mit Code');
+    expect(on.pages).toBe(1);
+    const off = await render({ ...invoice, scanToPay: false });
+    expect(off.frames).toBe(0);
+    expect(off.texts).not.toContain('Zahlen mit Code');
+    // a snapshot from before the feature has no value at all and renders as it did
+    const { scanToPay: _omitted, ...old } = invoice;
+    const before = await render(old);
+    expect(before.frames).toBe(0);
+    expect(sha(before.bytes)).toBe(sha(off.bytes));
+    expect(sha(on.bytes)).not.toBe(sha(off.bytes));
+  });
+
+  it('gives the same bytes for the same snapshot and the English mark in English', async () => {
+    expect(sha((await render(invoice)).bytes)).toBe(sha((await render(invoice)).bytes));
+    const english = await render({ ...toPrintable(domesticStandard, { locale: 'en' }), scanToPay: true });
+    expect(english.texts).toContain('Scan to pay');
+  });
+
+  it('prints none on a draft, an estimate, another currency, without a bank account or when nothing is to pay', async () => {
+    expect((await render({ ...invoice, isDraft: true })).frames).toBe(0);
+    expect((await render({ ...invoice, kind: 'estimate' })).frames).toBe(0);
+    expect((await render({ ...invoice, currency: 'USD' })).frames).toBe(0);
+    const { bank: _bank, ...seller } = invoice.seller;
+    expect((await render({ ...invoice, seller })).frames).toBe(0);
+    expect((await render({ ...invoice, grossTotal: 0 })).frames).toBe(0);
+    expect((await render({ ...invoice, grossTotal: -100 })).frames).toBe(0);
+    // a final invoice is paid by its amount due: 0 here, more than 0 there
+    expect((await render({ ...finalPrintable(finalCovered), scanToPay: true })).frames).toBe(0);
+    expect((await render({ ...finalPrintable(finalTwoAdvances), scanToPay: true })).frames).toBe(1);
+  });
+
+  it('draws the code on the last page of a long invoice, and on a page of its own when the content reaches into its corner', async () => {
+    const long = { ...toPrintable(longInvoice(64)), scanToPay: true };
+    expect((await render(long)).frames).toBe(1);
+    const crowded = { ...invoice, notes: Array.from({ length: 12 }, (_, index) => `Hinweis ${index + 1}`) };
+    const crowdedOff = await render({ ...crowded, scanToPay: false });
+    const crowdedOn = await render(crowded);
+    expect(crowdedOn.frames).toBe(1);
+    expect(crowdedOn.pages).toBe(crowdedOff.pages + 1);
+  });
+});

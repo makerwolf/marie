@@ -476,6 +476,7 @@ const LABELS_DE: InvoiceLabelTable = {
   deductedTotal: 'Abzüglich erhaltener Anzahlungen (brutto)',
   linesTotal: 'Summe der Positionen (netto)',
   netAfterDiscount: 'Nettobetrag nach Rabatt',
+  scanToPay: 'Zahlen mit Code',
   amountDue: 'Noch zu zahlen',
 };
 
@@ -542,6 +543,7 @@ const LABELS_EN: InvoiceLabelTable = {
   deductedTotal: 'Less advance payments received (gross)',
   linesTotal: 'Sum of the lines (net)',
   netAfterDiscount: 'Net amount after discount',
+  scanToPay: 'Scan to pay',
   amountDue: 'Amount due',
 };
 

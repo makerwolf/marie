@@ -120,4 +120,9 @@ export interface PrintableInvoice {
   readonly notes: readonly string[];
   readonly paymentTerms?: string | undefined;
   readonly footerText?: string | undefined;
+  /**
+   * Print the ScanToPay code (ADR-0039): the value frozen at the issue. Absent or false: no code. The renderer prints it only on an issued
+   * document with a number, a bank account, the currency EUR and an amount to pay above 0 (the final amount due of a final invoice).
+   */
+  readonly scanToPay?: boolean | undefined;
 }

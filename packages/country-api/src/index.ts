@@ -568,6 +568,8 @@ export const INVOICE_LABEL_KEYS = [
   'title.advance', 'title.final', 'expectedSupply', 'noSupplyTimeAgreed', 'deductionsHeading', 'advanceInvoice', 'deductedTotal', 'amountDue',
   // a discount on the whole document (ADR-0037)
   'linesTotal', 'netAfterDiscount',
+  // a payment QR code (ADR-0039)
+  'scanToPay',
 ] as const;
 export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */

@@ -16,6 +16,7 @@ import { writeCii } from './cii.js';
 import type { Invoice } from './model.js';
 import { FONT_BOLD, FONT_REGULAR, XML_FILE_NAME, facturXMetadata } from './pdf.js';
 import type { PrintLabels, PrintableAdvanceFinal, PrintableInvoice, PrintableLine } from './printable.js';
+import { ScanToPayError, scanToPayMatrix, scanToPayPayload } from './scan-to-pay.js';
 
 const MM = 72 / 25.4;
 const PAGE_WIDTH = 595.28;
@@ -149,6 +150,37 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   };
   const rule = (y: number, color = RULE, width = 0.5): void => {
     doc.moveTo(LEFT, y).lineTo(RIGHT, y).lineWidth(width).strokeColor(color).stroke();
+  };
+
+  /** The code in its PSA frame, bottom right: the frame with rounded corners, the code, and the mark written from bottom to top on the right. */
+  const drawScanToPay = (matrix: readonly (readonly boolean[])[], box: ScanToPayBox): void => {
+    const left = RIGHT - box.width;
+    const top = FOOTER_TOP - 14 - box.height;
+    doc.roundedRect(left, top, box.width, box.height, 6).lineWidth(0.8).strokeColor(INK).stroke();
+    const originX = left + box.padding;
+    const originY = top + box.padding;
+    doc.fillColor('#000000');
+    matrix.forEach((cells, row) => {
+      let column = 0;
+      while (column < cells.length) {
+        if (cells[column] !== true) {
+          column += 1;
+          continue;
+        }
+        let end = column;
+        while (end < cells.length && cells[end] === true) end += 1;
+        doc.rect(originX + column * SCAN_MODULE, originY + row * SCAN_MODULE, (end - column) * SCAN_MODULE, SCAN_MODULE);
+        column = end;
+      }
+    });
+    doc.fill();
+    // The mark, 7 pt sans serif, rotated so that it reads from bottom to top.
+    const stripCenterX = left + box.width - box.strip / 2;
+    const centerY = top + box.height / 2;
+    doc.save();
+    doc.translate(stripCenterX, centerY).rotate(-90);
+    text(label(labels, 'scanToPay'), -box.height / 2, -4, { size: 7, color: INK, width: box.height, align: 'center', font: 'bold' });
+    doc.restore();
   };
 
   const watermark = (): void => {
@@ -408,6 +440,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   y += 4;
   for (const row of paymentBlock) y += text(row, LEFT, y, { size: 8.5, color: GRAY }) + 2;
 
+  // ScanToPay (ADR-0039): lower right corner of the last page, above the footer; a page of its own when the content reaches into it.
+  const scan = scanToPayMatrixOf(invoice);
+  if (scan !== undefined) {
+    const box = scanToPayBox(scan.length);
+    if (y > FOOTER_TOP - 14 - box.height - 8) plainPage();
+    drawScanToPay(scan, box);
+  }
+
   // Footer and page numbers on every page.
   const range = doc.bufferedPageRange();
   for (let index = 0; index < range.count; index += 1) {
@@ -440,6 +480,40 @@ export function renderIssuedInvoice(
     ...(input.logo !== undefined && { logo: input.logo }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });
+}
+
+/** Module width of the code: 0.4 mm (the PSA asks for 0.38 to 0.51 mm). */
+const SCAN_MODULE = 0.4 * MM;
+
+interface ScanToPayBox {
+  readonly width: number;
+  readonly height: number;
+  /** Space between the frame and the code on the left, top and bottom, and between the code and the mark: four modules. */
+  readonly padding: number;
+  /** The strip on the right that carries the mark. */
+  readonly strip: number;
+}
+
+function scanToPayBox(modules: number): ScanToPayBox {
+  const padding = 4 * SCAN_MODULE;
+  const strip = 11;
+  return { width: padding + modules * SCAN_MODULE + padding + strip, height: padding * 2 + modules * SCAN_MODULE, padding, strip };
+}
+
+/** The matrix of the code to print, or undefined: the invoice does not ask for one, is not one to pay, or no valid code can be made (the page is then printed without). */
+function scanToPayMatrixOf(invoice: PrintableInvoice): boolean[][] | undefined {
+  if (invoice.scanToPay !== true || invoice.isDraft || invoice.kind === 'estimate' || invoice.number === undefined) return undefined;
+  const bank = invoice.seller.bank;
+  if (bank === undefined) return undefined;
+  const amountMinor = invoice.advanceFinal?.kind === 'final' ? invoice.advanceFinal.amountDue : invoice.grossTotal;
+  try {
+    return scanToPayMatrix(
+      scanToPayPayload({ name: bank.accountHolder ?? invoice.seller.name, iban: bank.iban, bic: bank.bic, amountMinor, currency: invoice.currency, remittance: invoice.number }),
+    );
+  } catch (error) {
+    if (error instanceof ScanToPayError) return undefined;
+    throw error;
+  }
 }
 
 function paymentLines(invoice: PrintableInvoice): string[] {
