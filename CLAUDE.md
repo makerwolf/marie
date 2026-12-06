@@ -410,6 +410,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   2027 holidays were not checked against an outside calendar. Before
   October 2027: extend to 2028 (the test "EARLY WARNING" turns red then).
 
+- Vehicle accounts in the import mapping (2026-12-06, Q-68): the command-line
+  dialogue (`account-mapping-fill.ts`) makes no vehicle proposal; a 0 % line
+  is always reinterpreted at the code's own rate (20 %); such receipts stay
+  in review unbooked (the owner may prefer them booked with the note); no
+  e2e test (the harness export has no vehicle account); not tried with the
+  real export.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
