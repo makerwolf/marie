@@ -1,0 +1,133 @@
+# ADR-0038: Proposals for the import mappings
+
+- Status: Accepted, not built
+- Date: 2026-12-06
+- Decided by: project owner (2026-12-06: MARIE is built for other people
+  moving from sevdesk too, so the move must be as easy as possible)
+
+## Context
+
+- The account mapping and the invoice mapping (ADR-0022 section 3,
+  ADR-0024, terms in `CONTEXT.md`) ask a person, for every combination of
+  an old booking account, tax type, tax set and rate, for a category and a
+  tax code. Today nothing is proposed except the single tax code that fits
+  and a vehicle guess by account name (Q-68). A person who is not a tax
+  advisor cannot answer most of these rows alone.
+- The owner's filled mapping (shares only): the category depends almost
+  only on the account (3 % of accounts end in more than one category);
+  43 % of the rows use a tax set of their own (`custom`); vehicle costs are
+  the largest group (21 %).
+- The export holds more than the import reads (structure probe of
+  2026-12-06, field names and shares only):
+  - `undocumented_AccountingType.json`: 99 % of the accounts carry no
+    `sevClient`; they are sevdesk's built-in chart, presumably with the same
+    `id` for every customer (seen in one export only), with `skrAt`,
+    `translationCode` and `taxCodeType`. The import reads name and `skrAt`.
+  - `undocumented_TaxSet.json`: every tax set belongs to the customer, but
+    carries the field of the VAT return (`vatReportFieldNet`,
+    `vatReportFieldTax`), `taxSetCode` and `untdidTaxCategoryCode`. The
+    import fetches the file and does not read it.
+- The mapping commands `import_draft.set_*` are of risk `draft`: an agent
+  may write a mapping without approval; the import run needs one.
+
+## Decision
+
+1. **Scope.** The account mapping and the invoice mapping. The bank
+   mapping stays as it is.
+2. **Proposal and decision.** Every value of a combination is a proposal
+   or a decision and carries its origin: *standard*, *rule*, *agent* or
+   *person*. Only decisions are imported; the run is refused while a
+   combination holds a proposal. A confirmed proposal keeps its origin
+   ("agent, confirmed").
+3. **Standard table.** A data file in `packages/import-sevdesk`, for
+   sevdesk's Austrian chart only: sevdesk account `id`, `translationCode`
+   (checked against the export, so a changed id is noticed), the target
+   (`receipt` with a category key, `not_an_expense`, `tax_office_vat`;
+   income categories for the invoice mapping) and a state *checked* or
+   *unchecked*. Its first draft is extracted by a script from the built-in
+   accounts of the owner's export (those without `sevClient`: sevdesk's
+   chart, not the owner's bookkeeping) and checked by the owner. It
+   replaces the name search (`isVatPaymentAccount`, `vehicleAccountKind`)
+   for built-in accounts; the name search stays for accounts of the
+   customer. A test checks that every category key exists in the country
+   template. Other charts (SKR03, SKR04, Switzerland) get no table.
+4. **Tax set rule.** The country module maps the VAT return field of an
+   old tax set to a tax code (for example the field of reverse-charge
+   services to `vat.reverse_charge.foreign_service`), each entry citing the
+   U 30 form. For tax type `default` the rate decides, as today.
+5. **Grouped confirmation.** Proposals of origin *standard* (checked
+   entries only) and *rule* are shown filled in and grouped; one action
+   confirms a group, single rows can be set otherwise. Proposals of origin
+   *agent* are confirmed row by row. The screen says "usual mapping", not
+   "correct".
+6. **When proposals are made.** When the draft reads the export. A newer
+   export proposes for new combinations and recomputes proposals; it never
+   touches a decision.
+7. **Agent.** MARIE has no model of its own for the mappings in this step;
+   a person may let an external agent (MCP) help.
+   - A read command gives per combination, besides what
+     `import_draft.account_mapping` gives today, up to five most frequent
+     supplier names and up to five position texts, no amounts. It uses the
+     existing read scope of the import and is recorded in the file access
+     log.
+   - A new command `import_draft.propose_account_mapping` (and its invoice
+     counterpart), risk `draft`, writes proposals with a short reason per
+     row, only into combinations that are open or hold a proposal, never
+     over a decision. `expectedVersion` is required.
+   - The pages "Buchungskonten zuordnen" and the invoice mapping open with
+     a box that can be folded: an agent can propose, the person confirms
+     each row, the agent's provider sees account names, suppliers and
+     position texts; a link to a help page with the `claude mcp add`
+     command for this installation and a request to copy. It stays until
+     every row is decided.
+   - A skill "Import begleiten" in the repository, like `marie-booking`:
+     what the agent asks (vehicles first) and what it never does (confirm,
+     start the run).
+8. **Vehicles.** A vehicle is a fact of the organization: kind (passenger
+   car, zero-emission, light truck, motorcycle), from, until, a name. A
+   plain list in the organization settings; the account mapping asks for
+   it at the top when vehicle accounts occur. When exactly one vehicle
+   covers the dates of a combination its tax code is proposed (origin
+   *rule*); otherwise the row stays open. No link to the asset register
+   (ADR-0028) yet; the cost limits of zero-emission vehicles (Q-31) stay
+   out.
+9. **Other fact questions** are not stored. § 109a is not asked: the
+   standard table proposes `revenue_services`, agent or person set
+   `revenue_services_109a` per account.
+10. **Mapping file.** Version 2 with `origin` and `reason` per combination;
+    version 1 is still read, every value in it counts as a decision of the
+    person. `--fill-account-mapping` offers proposals as its default.
+11. **Tax advisor.** The standard table and the tax set rule are tax
+    statements: a question in `docs/TAX_ADVISOR_QUESTIONS.md` presents
+    them; none of it was reviewed by a tax advisor.
+
+## Slices
+
+1. Proposal, decision and origin in the draft and the screens; standard
+   table; tax set rule; mapping file version 2.
+2. Agent: read command, `propose_*`, the box, the help page, the skill.
+3. Vehicles: the fact, the settings list, the question in the import, the
+   proposed tax code. Independent of slice 2.
+
+## Considered options
+
+- **One fixed mapping for everybody.** Refused: a third of the decisions
+  depend on facts outside the export (vehicles, private use, foreign
+  suppliers).
+- **A model inside MARIE (ADR-0030 provider) in the first step.** Later:
+  the provider has not run through the server yet, and an external agent
+  works today.
+- **The agent writes through `set_*_mapping`.** Refused: it replaces the
+  whole mapping and could overwrite a person's decision.
+- **One vehicle answer instead of a list.** Refused: a change of vehicle
+  inside the open years cannot be said with it.
+
+## Consequences
+
+- The import reads `TaxSet` and more of `AccountingType`; the field names
+  were seen in one export only.
+- An agent's provider receives account names, supplier names and position
+  texts of the open years, on the person's choice.
+- Whether sevdesk account ids are the same for every customer is an
+  assumption until a second export is seen; the `translationCode` check
+  turns a wrong assumption into an open row, not a wrong proposal.
