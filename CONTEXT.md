@@ -30,6 +30,14 @@ system's built-in accounts), *rule* (derived from the old tax set), *agent* or
 *person*. A confirmed proposal keeps its origin.
 _Avoid_: source (used for the export), provenance
 
+## Invoicing
+
+**ScanToPay** (ScanToPay):
+A QR code on an invoice that a banking app reads as a ready-made transfer: the
+recipient, the IBAN, the amount to pay and the payment reference. The invoice
+prints it with the Austrian mark "Zahlen mit Code" ("Scan to pay" in English).
+_Avoid_: GiroCode, QR invoice, payment code
+
 ## Organization
 
 **Vehicle** (Fahrzeug):
