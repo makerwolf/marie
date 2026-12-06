@@ -451,7 +451,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   imported with it; the PDF was not looked at by eye, the editor not on a
   real phone; received e-invoices with document allowances are not read.
 
+- Proposals in the import mappings (ADR-0038 slice 1, built 2026-12-06,
+  limits in its "As built"): no e2e shows a proposal (harness exports use
+  `custom`); group layout not looked at by eye; the fill dialogue's origin
+  texts are English. The fetch test of `import.spec.ts` failed once
+  (one export fewer in the list than expected) and passed on the rerun.
+
 ## Waiting for the owner
+
+- Check the standard table
+  (`packages/import-sevdesk/src/standard-accounts-at.data.ts`, ADR-0038):
+  set `state` to `checked` per entry you agree with; doubtful ones are the
+  wage accounts, vehicle leasing/parking without a tax code, freight under
+  postage, "Kleingeräte" as low-value assets.
 
 - First installation on the real Proxmox VM (not tested there yet,
   docs/spikes/0033-deployment-notes.md).

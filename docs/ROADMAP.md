@@ -316,8 +316,16 @@ Built ([notes](spikes/0017-import-sevdesk-notes.md)):
   the server can fetch the export with a token a person types in
   ([notes](spikes/0035-import-fetch-notes.md))
 - The company record of the old system as a proposal for the company page
+- Proposals in the account and invoice mappings
+  ([ADR-0038](adr/0038-proposals-for-the-import-mappings.md), slice 1):
+  proposal and decision with their origin, the standard table of sevdesk's
+  built-in Austrian accounts (draft, not checked by the owner), grouped
+  confirmation, mapping file version 2
 
 Open:
+- ADR-0038 slice 2 (an agent proposes: read command, `propose_*`, the box,
+  the help page, the skill) and slice 3 (vehicles); the owner's check of
+  the standard table
 - The real run, and the comparison of its totals with the filed figures
 - A real fetch of the export
 - Partial and final invoices, cancellations of paid invoices, credits and
