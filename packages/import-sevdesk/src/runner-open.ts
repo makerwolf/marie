@@ -24,7 +24,7 @@
  */
 import { encodeBase64 } from '@marie/files';
 import type { OpenYearCountry } from './account-mapping.js';
-import { taxCodeFits } from './account-mapping.js';
+import { ZERO_RATE_REINTERPRETED_NOTE, taxCodeFits } from './account-mapping.js';
 import type { ImportPlan, PlannedOpenReceipt } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedOpen, AppliedOpenYear } from './report.js';
@@ -207,7 +207,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
         netTotal: receipt.netTotal,
         taxTotal: receipt.taxTotal,
         grossTotal: receipt.grossTotal,
-        paymentHints: receipt.iban === null ? {} : { iban: receipt.iban },
+        paymentHints: { ...(receipt.iban !== null && { iban: receipt.iban }), ...(receipt.zeroRateReinterpreted === true && { note: ZERO_RATE_REINTERPRETED_NOTE }) },
         lines: receipt.lines.map((line) => ({
           description: line.description,
           accountId: line.categoryKey === null ? null : (resolved.accountOf.get(line.categoryKey) as string),
@@ -218,7 +218,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
         })),
         relatesTo: receipt.relatesTo,
         // A receipt that comes in by a person's decision stays in review, whatever the checks say; the command keeps it there.
-        ...((receipt.byDecision || receipt.hasAsset === true) && { leaveInReview: true }),
+        ...((receipt.byDecision || receipt.hasAsset === true || receipt.zeroRateReinterpreted === true) && { leaveInReview: true }),
         ...(file !== undefined && { file }),
       });
       if (made === undefined) continue;
@@ -233,7 +233,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
     year.planned.push({ id, receipt });
     // a payment of a settlement is booked together with the others of its transaction, never alone (ADR-0025)
     // a receipt with an asset position is the person's: its bank transaction stays unmatched (ADR-0027, section 4)
-    if (receipt.state === 'paid' && receipt.hasAsset !== true && receipt.payments[0]?.settlement === undefined) await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
+    if (receipt.state === 'paid' && receipt.hasAsset !== true && receipt.zeroRateReinterpreted !== true && receipt.payments[0]?.settlement === undefined) await bookPaid(receipt, id, context, ports, (code) => refuse(receipt.planYear, code));
   }
 
   return {
@@ -250,7 +250,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
             if (receipt.state === 'paid') problems.add('open_receipt_not_booked', 'receipt');
           } else if (detail.status === 'needs_review') {
             tally.inReview += 1;
-            if (!receipt.byDecision && receipt.hasAsset !== true) problems.add('open_receipt_needs_review', 'receipt');
+            if (!receipt.byDecision && receipt.hasAsset !== true && receipt.zeroRateReinterpreted !== true) problems.add('open_receipt_needs_review', 'receipt');
           } else tally.other += 1;
         }
         years.push({ year: yearNumber, receipts: year.receipts, ...tally, refused: year.refused });

@@ -21,6 +21,17 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
   return account.name !== null && VAT_PAYMENT_NAME.test(account.name);
 }
 
+const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|\bkfz\b|\bpkw\b|fahrzeug/iu;
+
+/**
+ * Whether a booking account (by its name in the export) looks like one for the costs of a vehicle (fuel, car). Only a proposal for the account
+ * mapping: the person decides, and nothing here is a tax statement (not reviewed by a tax advisor). The number is not used: the numbers of
+ * the old export differ between charts.
+ */
+export function isVehicleCostAccount(account: { readonly name: string | null; readonly number: string | null }): boolean {
+  return account.name !== null && VEHICLE_COST_NAME.test(account.name);
+}
+
 const TAX_OFFICE_NAME = /finanzamt/iu;
 const TAX_OFFICE_IBAN = /^AT\d{2}0100000005\d{6}$/u;
 

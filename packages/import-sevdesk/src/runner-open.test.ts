@@ -49,7 +49,7 @@ import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
-import { accountCombinations, applyAccountMapping, parseAccountMapping, buildAccountMappingTemplate, type OpenYearCountry } from './account-mapping.js';
+import { ZERO_RATE_REINTERPRETED_NOTE, accountCombinations, applyAccountMapping, parseAccountMapping, buildAccountMappingTemplate, type OpenYearCountry } from './account-mapping.js';
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { applyDecisions } from './decisions.js';
@@ -127,6 +127,7 @@ function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYe
         direction: code.direction,
         rateBp: code.rate,
         reverseCharge: code.category === 'reverse_charge' || code.category === 'intra_community',
+        inputDeductible: code.inputDeductible ?? true,
         validFrom: code.validFrom,
         validUntil: code.validUntil ?? null,
         label: null,
@@ -1132,5 +1133,26 @@ describe('payments to and from the tax office: vouchers on a VAT payment account
     expect(problemsOf(applied, 'rejected:amount_mismatch', 'payment')).toBe(1);
     expect(applied.taxOffice?.years[0]).toMatchObject({ booked: 1, refused: { 'rejected:amount_mismatch': 1 } });
     expect((await transactionsOf(env)).find((transaction) => transaction['bankReference'] === 'sevdesk:401')?.['state']).toBe('open');
+  });
+});
+
+describe('a line booked at 0 % that is taken over with input tax that is not deducted (vehicle accounts)', () => {
+  const codes = (): readonly TaxCode[] => [...CODES, taxCode('XX:nd', { direction: 'input', inputDeductible: false })];
+  const exported = () => exportOf((b) => void b.voucher({ id: 7040, date: '2026-06-02', status: '100', positions: [{ account: 103, rate: 0, net: 6000 }], file: null }));
+  const planFor = (data: SyntheticExport): ImportPlan => planOf(data, { codes, mapping: (row) => void (row['accountId'] === '103' && row['ratePercent'] === 0 && Object.assign(row, { taxCodeKey: 'XX:nd' })) });
+
+  it('keeps the gross, splits net and tax, stays in review with the note, and is not booked', async () => {
+    const env = await setup();
+    const data = exported();
+    const plan = planFor(data);
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7040')).toMatchObject({ grossTotal: 6000, netTotal: 5000, taxTotal: 1000, zeroRateReinterpreted: true, lines: [{ net: 5000, tax: 1000, rateBp: 2000 }] });
+    expect(problemsOf(plan, 'open_receipt_zero_rate_reinterpreted', 'voucher')).toBe(1);
+    const applied = await applyPlan(plan, portsOf(env, data, { country: portOf(codes) }));
+    expect(problemsOf(applied, 'open_receipt_needs_review')).toBe(0);
+    const receipt = byNumber(await receiptsOf(env), 'RN-7040');
+    expect(receipt).toMatchObject({ status: 'needs_review', journalEntryId: null, grossTotal: 6000, netTotal: 5000, taxTotal: 1000, paymentHints: { note: ZERO_RATE_REINTERPRETED_NOTE } });
+    expect(receipt['lines'][0]).toMatchObject({ net: 5000, tax: 1000, taxCodeKey: 'XX:nd' });
+    // an ordinary receipt has no note
+    expect(byNumber(await receiptsOf(env), 'RN-7001')['paymentHints']['note']).toBeUndefined();
   });
 });

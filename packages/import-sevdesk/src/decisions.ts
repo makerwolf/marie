@@ -2,7 +2,7 @@
  * Decisions of a person about the documents that fall out (ADR-0024, section 5), as input of the plan, like a mapping: the same
  * export, the same mappings and the same decisions give the same plan. Called after the mappings. Pure.
  */
-import { canBePlannedByDecision, combinationKey, type OpenYearCountry } from './account-mapping.js';
+import { canBePlannedByDecision, combinationKey, reinterpretZeroRated, type OpenYearCountry } from './account-mapping.js';
 import { exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, PlannedOpenReceipt } from './plan.js';
 import { planSettlements } from './settlements.js';
@@ -28,6 +28,14 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
     if (target === undefined && !line.asset) return null;
     lines.push({ description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) });
   }
+  const codes = ((): ReturnType<OpenYearCountry['taxCodes']> => {
+    try {
+      return country.taxCodes(candidate.issueDate);
+    } catch {
+      return [];
+    }
+  })();
+  const reinterpreted = reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => codes.find((code) => code.key === key));
   return {
     sourceId: candidate.sourceId,
     kind: candidate.kind,
@@ -37,19 +45,20 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
     issueDate: candidate.issueDate,
     dueDate: candidate.dueDate,
     currency: candidate.currency,
-    netTotal: candidate.netTotal,
-    taxTotal: candidate.taxTotal,
+    netTotal: reinterpreted.netTotal,
+    taxTotal: reinterpreted.taxTotal,
     grossTotal: candidate.grossTotal,
     iban: candidate.iban,
     state: 'unpaid',
     planYear: candidate.planYear,
-    lines,
+    lines: reinterpreted.lines,
     fileName: candidate.fileName,
     // no payment is imported for it: the document's own date is what its file's retention relates to
     relatesTo: candidate.issueDate,
     payments: [],
     byDecision: true,
     ...(candidate.assetPositions > 0 && { hasAsset: true }),
+    ...(reinterpreted.changed && { zeroRateReinterpreted: true }),
   };
 }
 

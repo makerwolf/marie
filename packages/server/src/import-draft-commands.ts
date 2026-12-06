@@ -14,6 +14,8 @@ import { defineCommand, type CommandRegistry } from '@marie/core';
 import {
   accountMappingTemplateRow,
   proposedTarget,
+  proposedVehicleChoice,
+  isVehicleCostAccount,
   categoriesFor,
   inspectAccountMapping,
   invoiceCombinationKey,
@@ -339,6 +341,8 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             problems: z.array(z.string()),
             categories: z.array(optionCategory),
             taxCodes: z.array(optionTax),
+            /** The booking account looks like a vehicle account and the source rate is 0 %: the screen says the receipt probably shows 20 % tax. */
+            vehicleZeroRate: z.boolean(),
           }),
         ),
       }),
@@ -357,12 +361,19 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           rows: built.accountCombinations.map((combination: AccountCombination) => {
             const saved = inspection.rows.get(combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
             const template = accountMappingTemplateRow(combination);
+            const categories = categoriesFor(built.country, combination);
+            const taxCodes = taxCodesFor(built.country, combination);
+            const proposal = proposedTarget(combination) === 'receipt' ? proposedVehicleChoice(combination, categories, taxCodes) : null;
             return {
-              row: saved === undefined ? { ...template, target: proposedTarget(combination) } : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
+              row:
+                saved === undefined
+                  ? { ...template, target: proposedTarget(combination), ...(proposal !== null && { category: proposal.category, taxCodeKey: proposal.taxCodeKey }) }
+                  : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
               state: saved === undefined || saved.undecided ? ('undecided' as const) : saved.problems.length > 0 ? ('invalid' as const) : ('decided' as const),
               problems: saved === undefined ? [] : [...saved.problems],
-              categories: categoriesFor(built.country, combination).map(categoryOption),
-              taxCodes: taxCodesFor(built.country, combination).map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
+              categories: categories.map(categoryOption),
+              taxCodes: taxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
+              vehicleZeroRate: combination.rateBp === 0 && combination.taxAllZero && isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber }),
             };
           }),
         };

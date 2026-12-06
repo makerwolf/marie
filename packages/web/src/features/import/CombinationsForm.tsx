@@ -41,6 +41,8 @@ export interface CombinationRow {
   readonly problems: readonly string[];
   readonly categories: readonly OptionCategory[];
   readonly taxCodes: readonly OptionTax[];
+  /** A vehicle account booked at 0 %: the screen points out that the receipt probably shows tax that is not deductible. */
+  readonly vehicleZeroRate?: boolean;
 }
 
 export interface CombinationsData {
@@ -183,6 +185,11 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                       <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => change(row.id, { category: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
                       <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
                     </>
+                  )}
+                  {expense && row.vehicleZeroRate === true && (
+                    <p className="hint" data-testid="import-vehicle-zero-rate">
+                      {t('import.mapping.vehicleZeroRate')}
+                    </p>
                   )}
                   {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
                 </div>
