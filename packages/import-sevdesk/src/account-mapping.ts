@@ -58,6 +58,31 @@ export interface OpenYearCategory {
   readonly defaultTaxCode?: string | null;
 }
 
+/** The kinds of a vehicle of the organization (CONTEXT.md, Vehicle); the country says what each kind means for input tax. */
+export const VEHICLE_KINDS = ['passenger_car', 'zero_emission', 'light_truck', 'motorcycle'] as const;
+export type VehicleKind = (typeof VEHICLE_KINDS)[number];
+
+/** A vehicle as the proposals need it: what the organization told. `until` null: still in use. Both dates inclusive. */
+export interface MappingVehicle {
+  readonly kind: VehicleKind;
+  readonly from: string;
+  readonly until: string | null;
+}
+
+/** What a country says about input tax on the costs of one kind of vehicle (ADR-0038, section 8). */
+export interface OpenYearVehicleTreatment {
+  /** Input tax on its costs may be deducted. */
+  readonly inputTaxDeductible: boolean;
+  /** The template key of the expense category its costs go to. */
+  readonly categoryKey: string;
+}
+
+/** The vehicle knowledge of a country: the categories whose combinations the vehicles decide, and the treatment per kind. */
+export interface OpenYearVehicles {
+  readonly categoryKeys: readonly string[];
+  treatment(kind: VehicleKind): OpenYearVehicleTreatment;
+}
+
 /**
  * What the plan for open years needs from a country, as a port: the range the module answers for, the tax codes valid on a
  * date and the expense categories of its chart template on a date. Both lists may throw outside the range; the caller asks
@@ -66,6 +91,8 @@ export interface OpenYearCategory {
 export interface OpenYearCountry {
   readonly knowledgeFrom: string;
   readonly knowledgeUntil: string;
+  /** What the kinds of vehicle mean for input tax; absent: the country has no such knowledge and the vehicles of the organization are not asked. */
+  readonly vehicles?: OpenYearVehicles;
   taxCodes(on: string): readonly OpenYearTaxCode[];
   expenseCategories(on: string): readonly OpenYearCategory[];
   /** The income categories of its chart template on a date (for the invoice mapping). The key is the template key, as for the expense categories. */
