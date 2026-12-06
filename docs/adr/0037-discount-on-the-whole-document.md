@@ -1,6 +1,6 @@
 # ADR-0037: A discount on the whole document
 
-- Status: Accepted (not built yet)
+- Status: Accepted, built 2026-12-06
 - Date: 2026-12-06
 - Decided by: project owner (2026-12-06: a discount on the whole document
   for estimates and invoices, used by the import as well)
@@ -88,3 +88,72 @@
 - A percentage applied per group can differ by a cent from the percentage
   of the whole net; the PDF and the XML show the per-group amounts, which
   add up.
+
+## As built (2026-12-06)
+
+Built as decided, points 1 to 8. What differs from the text above, or was
+not decided there:
+
+- **Shares.** `spreadDiscountAndTax` in `packages/invoicing/src/totals.ts`
+  is the one stage for the normal computation and for the import (line nets
+  given, shares and tax worked out). A line's `net` is after its share,
+  `documentDiscountNet` is the share; `net + tax = gross` per line holds.
+  The sevdesk planner has its own `discountedSums` (same rule, grouped by
+  rate); a test checks it against `spreadDiscountAndTax`.
+- **Storage.** Migration 0059: `discount_bp`, `discount_amount`,
+  `discount_net` on `document` and `document_revision`,
+  `document_discount_net` on `document_line`; checks that at most one of
+  percent and amount is set and that the stored net is stated; the guard
+  compares the sum of the shares with `discount_net` at issue and at
+  re-issue. `document_lines_json` omits the share key while it is 0, so
+  revisions stored before the migration still compare equal to an
+  unchanged document.
+- **Refusals.** A discount above the lines is `invalid_input`; one on an
+  advance or final invoice is `document_discount_not_allowed`. In the
+  import a discount above the lines is `invalid_input` too, totals that are
+  not what the discount gives are `validation_failed`.
+- **E-invoice.** BG-20 per category and rate with BT-92, BT-93 and BT-94
+  (the last two for a percentage only), reason code 95, and BT-107 in the
+  totals. The Mustang validator accepted all three new cases (a percentage
+  over two rates, an amount in gross mode, the credit note 381 with the
+  same positive values); nothing contradicted the ADR.
+- **PDF.** The lines show the amount before the discount; the totals block
+  shows the sum of the lines, the discount (with its percentage), with more
+  than one rate the net after it, then the rows per rate. The block is net
+  always, also for a document with gross prices.
+- **Screens.** A field below the lines (none, percent, amount; German and
+  English) in the invoice and estimate editors; rows "sum before" and
+  "discount" in the totals of the editors and the issued views; the issue
+  dialogs name the discount. Copying an issued invoice into a new draft
+  keeps it.
+- **Import.** `sumDiscounts` becomes an amount discount when the positions
+  less it give the header sums (flagged `estimate_document_discount`);
+  `estimate.import_issued` takes `discount: {amount}` and checks the totals.
+
+Tests: `discount.test.ts` (totals, with a random check of the sums),
+estimate and invoice command tests, `invoice-discount.db.test.ts`
+(migration, guard, reopen restore, cancellation), CII and PDF tests, three
+validator cases in `pnpm --filter @marie/einvoice validate`, the import
+plan and command tests, and one e2e case each in the invoice and estimate
+specs.
+
+Limits:
+
+- The line amounts in the editors and issued views are the reduced ones;
+  the hint `invoice.docDiscount.sharesNote` appears in the editor only, not
+  on the issued views.
+- A percentage per group can differ by a cent from the percentage of the
+  whole net (as noted above). A gross amount is rounded per group when
+  turned into net, so the gross of the document can differ from "gross
+  before minus the amount" by up to two cents.
+- There is no duplicate command for invoices; copying an issued invoice goes
+  through the web app, which sends the discount with the lines.
+- The import recomputes the tax of the lines when a discount is present;
+  the planner groups by rate, MARIE by tax code and rate. Where two tax
+  codes share a rate the results may differ by a cent, and the import would
+  then refuse the estimate with `validation_failed` (not tried).
+- Invoices of open years with a discount on the whole document are not
+  imported with it (unchanged from point 8).
+- Not looked at: the PDF of a discounted invoice by eye, the editor on a
+  real phone, the issued estimate with a discount in the sevdesk import
+  against the real export.

@@ -485,3 +485,26 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
   await expectAccessible(page, 'contacts on a phone');
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test('a discount on the whole invoice: shown in the field, changed to an amount and removed, the totals follow; it fits at 360 px', async () => {
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ description: 'Workshop', unitPrice: 100_00 }, { description: 'Buch', unitPrice: 50_00, taxCodeKey: 'AT:vat.reduced_10' }], discount: { percentBp: 1000 } });
+  await page.goto(`/invoices/${draft.id}`);
+  await expect(page.locator('#invoice-discount-value')).toHaveValue('10');
+  // 150,00 net less 10 % = 135,00; tax 18,00 + 4,50; gross 157,50
+  await expect(page.getByTestId('total-gross')).toContainText(/157,50\s€/u);
+  await expect(page.getByTestId('totals-doc-discount')).toContainText(/-15,00\s€/u);
+  await page.locator('#invoice-discount-mode').selectOption('amount');
+  await page.locator('#invoice-discount-value').fill('30,00');
+  await saved(page);
+  await expect(page.getByTestId('total-gross')).toContainText(/140,00\s€/u);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.reload();
+  await expect(page.locator('#invoice-discount-value')).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('#invoice-discount-value').fill('');
+  await saved(page);
+  await expect(page.getByTestId('totals-doc-discount')).toHaveCount(0);
+  await expect(page.getByTestId('total-gross')).toContainText(/175,00\s€/u);
+  await owner.command('invoice.draft.discard', { id: draft.id });
+});
