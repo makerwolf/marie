@@ -39,6 +39,9 @@ import {
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
   registerBankAccountCommands,
+  registerVehicleCommands,
+  InMemoryVehicleRepository,
+  VEHICLE_STORE,
   registerFxRateCommands,
   registerLedgerCommands,
   registerTaxProfileCommands,
@@ -119,6 +122,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     [FX_RATE_STORE, new InMemoryFxRateRepository()],
     [VAT_CARRY_OVER_STORE, new InMemoryVatCarryOverRepository()],
     [ASSET_STORE, new InMemoryAssetRepository()],
+    [VEHICLE_STORE, new InMemoryVehicleRepository()],
     ...(options.fxSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxSource] as const]),
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
     [ORGANIZATION_SETUP_STORE, new InMemoryOrganizationSetupRepository()],
@@ -165,6 +169,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerLedgerCommands(registry, countries);
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
+  registerVehicleCommands(registry);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...(options.extraction !== undefined && { extraction: options.extraction }) });

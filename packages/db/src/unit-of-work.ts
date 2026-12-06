@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_GRANT_STORE, COMMIT_HOOKS, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
-import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE } from '@marie/ledger';
+import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE, VEHICLE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { RECEIPT_STORE } from '@marie/receipts';
@@ -18,6 +18,7 @@ import { PgFilingRepository } from './filing-repository.js';
 import { PgFxRateRepository } from './fx-rate-repository.js';
 import { PgAssetRepository } from './asset-repository.js';
 import { PgVatCarryOverRepository } from './vat-carry-over-repository.js';
+import { PgVehicleRepository } from './vehicle-repository.js';
 import { PgImportDraftRepository } from './import-draft-repository.js';
 import { PgImportRepository } from './import-repository.js';
 import { PgContactRepository, PgDocumentRepository, PgFileLocator, PgItemRepository, PgMailSettingsRepository, PgOrganizationProfileRepository } from './invoicing-repository.js';
@@ -80,6 +81,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [FX_RATE_STORE, new PgFxRateRepository(trx, context.organizationId)],
           [VAT_CARRY_OVER_STORE, new PgVatCarryOverRepository(trx, context.organizationId)],
           [ASSET_STORE, new PgAssetRepository(trx, context.organizationId)],
+          [VEHICLE_STORE, new PgVehicleRepository(trx, context.organizationId)],
           [RECEIPT_STORE, new PgReceiptRepository(trx, context.organizationId)],
           [IMPORT_STORE, new PgImportRepository(trx, context.organizationId)],
           [IMPORT_DRAFT_STORE, new PgImportDraftRepository(trx, context.organizationId)],
