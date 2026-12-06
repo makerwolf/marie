@@ -1847,3 +1847,26 @@ Added 2026-12-06 with the vehicle proposal of the import mapping.
 - **Relies on.** § 12 Abs 2 Z 2 lit b UStG [S]; that the tax is part of
   the expense [?].
 - **Priority.** A (before the first real import)
+
+## 22. The usual mapping of the old system's built-in accounts
+
+Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
+
+### Q-69 The standard table of sevdesk's Austrian accounts
+
+- **Question.** MARIE proposes, for each built-in account of sevdesk's
+  Austrian chart (127 accounts), the usual target in MARIE: an expense
+  category of the E 1a, "not an expense" (private, equity, loans,
+  income tax) or "VAT paid to the tax office", for some vehicle
+  accounts also the tax code "input tax not deductible". Is the table
+  (`packages/import-sevdesk/src/standard-accounts-at.data.ts`, one line
+  per account) the usual mapping for a sole proprietor under cash-basis
+  accounting? Which entries would you change?
+- **Why it matters.** People moving from sevdesk confirm checked entries
+  in groups; a wrong entry would be taken over by many of them.
+- **MARIE assumes.** The account name and its SKR number say enough about
+  what was booked on it; the person still confirms every row and can
+  change it.
+- **Relies on.** The account names of sevdesk's chart and the E 1a
+  lines of the country module [?]; no entry was checked at a source.
+- **Priority.** B (before other people use the import)
