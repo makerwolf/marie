@@ -347,6 +347,8 @@ export class ExportBuilder {
     readonly contact?: number | null;
     /** The invoice this one cancels (`origin`). */
     readonly origin?: number;
+    /** The order (estimate) this invoice was made from (`origin` with `objectName` `Order`). */
+    readonly originOrder?: number;
     /** A PDF with this salt is stored for the invoice; `null`: none. Default: a PDF. */
     readonly file?: Uint8Array | null;
     readonly extra?: Record<string, unknown>;
@@ -374,6 +376,7 @@ export class ExportBuilder {
       ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
       ...(spec.contact !== null && { contact: ref(spec.contact ?? 33, 'Contact') }),
       ...(spec.origin !== undefined && { origin: ref(spec.origin, 'Invoice') }),
+      ...(spec.originOrder !== undefined && { origin: ref(spec.originOrder, 'Order') }),
       unknownColumn: null,
       ...spec.extra,
     });

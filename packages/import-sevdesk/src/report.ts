@@ -119,6 +119,23 @@ export interface AppliedEstimates {
   readonly withoutFile: number;
   /** Refusals of `estimate.import_issued`, by `rejected:<code>`. */
   readonly refused: Readonly<Record<string, number>>;
+  /** The links from the estimates to the invoices made from them (`estimate.import_link`); absent when the plan has none. */
+  readonly links?: AppliedEstimateLinks;
+}
+
+/** The links from imported estimates to imported invoices (`estimate.import_link`). Counts only. */
+export interface AppliedEstimateLinks {
+  /** Links in the plan. */
+  readonly planned: number;
+  readonly created: number;
+  /** Linked already (an earlier run). */
+  readonly existing: number;
+  /** Planned, but the estimate or the invoice is not a document of MARIE (its import was refused or left out): not linked. */
+  readonly skipped: number;
+  /** Invoices of the export made from a planned estimate that are not documents of MARIE (a closed year, held back or not planned): never linked. */
+  readonly invoiceNotImported: number;
+  /** Refusals of `estimate.import_link`, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
 }
 
 /** What the run did for the settlements of one open year (ADR-0025, section 5). Counts only. */
@@ -241,6 +258,8 @@ export interface ImportReport {
      * are not imported, and, with an invoice mapping, how many are planned by the status they get in MARIE and how many are left for later, by flagged reason.
      */
     readonly estimates?: EstimateCounts;
+    /** Only with an invoice mapping that plans links from estimates to invoices (or leaves invoices unlinked): counts only. */
+    readonly estimateLinks?: { readonly planned: number; readonly invoiceNotImported: number };
     /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
     readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
     /**
@@ -329,6 +348,7 @@ export function buildReport(
       ...(plan.invoiceMapping && { numberSeries: { invoice: plannedSeries(plan, plan.numberSeries.invoice), estimate: plannedSeries(plan, plan.numberSeries.estimate) } }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.estimateCounts.found + plan.estimateCounts.drafts + plan.estimateCounts.otherTypes + plan.estimateCounts.afterCutover > 0 && { estimates: plan.estimateCounts }),
+      ...(plan.estimateLinks.length + plan.estimateLinksInvoiceNotImported > 0 && { estimateLinks: { planned: plan.estimateLinks.length, invoiceNotImported: plan.estimateLinksInvoiceNotImported } }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(plan.bankMapping && {
@@ -393,6 +413,9 @@ export function formatReport(report: ImportReport): string {
       lines.push(`    number series of the old system, if the series of MARIE has given out no number yet${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}: invoices ${describe(planned.numberSeries.invoice)}; estimates ${describe(planned.numberSeries.estimate)}`);
     }
     if (planned.openInvoiceTotals !== undefined) lines.push(`    contacts of the planned invoices: ${planned.openInvoiceTotals.contacts}; number formats recognised: ${planned.openInvoiceTotals.numberFormats}; cancellation number formats: ${planned.openInvoiceTotals.cancellationNumberFormats}`);
+  }
+  if (planned.estimateLinks !== undefined) {
+    lines.push(`  estimate links: ${planned.estimateLinks.planned} planned (an estimate to the invoice made from it)${planned.estimateLinks.invoiceNotImported > 0 ? `; ${planned.estimateLinks.invoiceNotImported} invoices made from an estimate are not documents of MARIE and stay unlinked` : ''}${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
   }
   if (planned.settlements !== undefined) {
     lines.push(report.mode === 'applied' ? '  settlements (several payment links of opposite sign on one bank transaction):' : '  settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
@@ -460,6 +483,11 @@ export function formatReport(report: ImportReport): string {
         `  estimates${estimates.stopped ? ' (NOT applied: a check before the estimates failed, see the reason codes)' : ''}: ${estimates.estimates.created} created, ${estimates.estimates.existing} already there; now ${estimates.issued} issued, ${estimates.accepted} accepted, ${estimates.declined} declined${estimates.other > 0 ? `, ${estimates.other} otherwise` : ''}` +
           `; ${estimates.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
       );
+      if (estimates.links !== undefined) {
+        const links = estimates.links;
+        const linkRefused = Object.entries(links.refused).map(([reason, count]) => `${reason} ${count}`);
+        lines.push(`    estimate links: ${links.planned} planned, ${links.created} created, ${links.existing} already there, ${links.skipped} skipped; refused: ${linkRefused.length === 0 ? 'none' : linkRefused.join(', ')}`);
+      }
     }
     if (applied.taxOffice !== undefined) {
       lines.push('  tax office payments:');

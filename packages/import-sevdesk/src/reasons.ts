@@ -183,6 +183,7 @@ export const REASONS = {
   estimate_draft: { disposition: 'info', text: 'A draft estimate (status 100) of the old system is not imported. Count: estimates.' },
   estimate_type_not_imported: { disposition: 'info', text: 'An order of another type than an estimate (AN) is not imported: an order confirmation (AB), a delivery note (LI) or an unknown type. Count: orders.' },
   estimate_after_cutover: { disposition: 'info', text: 'An estimate is dated on or after the cut-over date: it is not imported. Count: estimates.' },
+  estimate_link_invoice_not_imported: { disposition: 'info', text: 'An invoice of the old system was made from an estimate that is imported, but the invoice is not a document of MARIE (a closed year, held back or not planned): the estimate is not linked to it. Count: invoices.' },
   estimate_optional_left_out: { disposition: 'info', text: 'A position of an estimate is marked optional in the old system (it is not in the sums of the estimate): it is left out of the lines. Count: positions.' },
   estimate_status_unknown: { disposition: 'flagged', text: 'An estimate has a status that is not one of the old system (draft, delivered, rejected, accepted, partially calculated, calculated): it is not planned. Count: estimates.' },
   estimate_date_unusable: { disposition: 'flagged', text: 'An estimate has no date, or one outside the plausible range: it is not planned. Count: estimates.' },
