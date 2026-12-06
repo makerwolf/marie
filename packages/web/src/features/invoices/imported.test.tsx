@@ -16,8 +16,8 @@ afterEach(() => {
 const DOC = (overrides: Record<string, unknown> = {}) => ({
   id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 12_000, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
   buyerAddress: 'Muster Handels GmbH\nBeispielgasse 3\n1010 Wien', issueDate: '2026-03-02', serviceFrom: '2026-03-01', serviceTo: '2026-03-01', dueDate: '2026-03-16', validUntil: null, currency: 'EUR', language: 'de-AT',
-  priceMode: 'net', headerText: null, footerText: null, paymentTerms: null,
-  totals: { net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,
+  priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null,
+  totals: { discountNet: 0, net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,
   lines: [{ position: 1, description: 'Fotoshooting', quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 10_000, discountBp: null, discountAmount: null, accountId: 'a-1', taxCodeKey: 'AT:vat.standard', rateBp: 2000, unitPriceNet: 10_000, discountNet: 0, net: 10_000, tax: 2000, gross: 12_000 }],
   organizationSnapshot: null, contactSnapshot: null, taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: 'file-9', contentHash: 'abc', embeddedXml: null, xmlSkippedReason: null,
   issuedAt: '2026-11-30T10:00:00.000Z', payments: [], links: [], createdAt: '', ...overrides,
@@ -135,7 +135,7 @@ describe('an invoice that another system issued', () => {
   it('shows an imported cancellation document as issued elsewhere, with the original PDF and nothing that is refused: no payment, no cancelling, no copy, no reopening', async () => {
     const cancellation = DOC({
       id: 'st-9', type: 'cancellation', number: 'GS-2026-0007', status: 'issued', dueDate: null, paidAmount: 0, openAmount: 0, pdfFileId: 'file-9',
-      totals: { net: -10_000, tax: -2000, gross: -12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: -10_000, tax: -2000 }] },
+      totals: { discountNet: 0, net: -10_000, tax: -2000, gross: -12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: -10_000, tax: -2000 }] },
       links: [{ fromDocumentId: 'st-9', toDocumentId: 'inv-9', relation: 'cancels', fromNumber: 'GS-2026-0007', toNumber: 'RE-2026-0042' }],
     });
     mockApi(routes(DETAIL(cancellation)));

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "fdc95e9c16dcc5b2";
+export const GENERATED_COMMANDS_VERSION = "63a089c6a750d8cc";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2388,15 +2388,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -2415,6 +2422,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -2539,15 +2547,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -2566,6 +2581,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -2660,6 +2676,11 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      discount?: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       lines?: {
         description: string;
         quantity?: string;
@@ -2715,15 +2736,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -2742,6 +2770,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -2844,6 +2873,11 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      discount?: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       id: string;
       lines?: {
         description: string;
@@ -2900,15 +2934,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -2927,6 +2968,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -3057,15 +3099,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -3084,6 +3133,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -3233,15 +3283,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -3260,6 +3317,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -3406,6 +3464,9 @@ export interface CommandTypes {
         tax: number;
         gross: number;
       };
+      discount?: {
+        amount: number;
+      } | null;
       pdfBase64?: string;
       rateDate?: string;
     };
@@ -3469,15 +3530,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -3496,6 +3564,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -3633,15 +3702,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -3709,15 +3785,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -3736,6 +3819,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -4811,15 +4895,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -4838,6 +4929,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -4962,15 +5054,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -4989,6 +5088,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -5086,6 +5186,11 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      discount?: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -5147,15 +5252,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -5174,6 +5286,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -5279,6 +5392,11 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      discount?: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -5341,15 +5459,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -5368,6 +5493,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -5535,15 +5661,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -5562,6 +5695,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -5874,15 +6008,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -5901,6 +6042,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -6025,15 +6167,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -6052,6 +6201,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -6238,15 +6388,22 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      discount: ({
+        percentBp: number;
+      } | {
+        amount: number;
+      }) | null;
       totals: {
         net: number;
         tax: number;
         gross: number;
+        discountNet: number;
         byRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
           tax: number;
+          discountNet: number;
         }[];
       };
       paidAmount: number;
@@ -6265,6 +6422,7 @@ export interface CommandTypes {
         rateBp: number;
         unitPriceNet: number;
         discountNet: number;
+        documentDiscountNet: number;
         net: number;
         tax: number;
         gross: number;
@@ -6404,15 +6562,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -6501,15 +6666,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -6528,6 +6700,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -6719,15 +6892,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -6746,6 +6926,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -6930,15 +7111,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -6957,6 +7145,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;
@@ -7113,15 +7302,22 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        discount: ({
+          percentBp: number;
+        } | {
+          amount: number;
+        }) | null;
         totals: {
           net: number;
           tax: number;
           gross: number;
+          discountNet: number;
           byRate: {
             taxCodeKey: string;
             rateBp: number;
             net: number;
             tax: number;
+            discountNet: number;
           }[];
         };
         paidAmount: number;
@@ -7140,6 +7336,7 @@ export interface CommandTypes {
           rateBp: number;
           unitPriceNet: number;
           discountNet: number;
+          documentDiscountNet: number;
           net: number;
           tax: number;
           gross: number;

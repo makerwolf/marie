@@ -22,7 +22,7 @@ import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type 
 import { IssueDialog } from './IssueDialog';
 import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
-import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row } from './model';
+import { blankRow, readDocumentDiscount, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row } from './model';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
 
@@ -45,7 +45,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const id = initial.id;
 
   const [doc, setDoc] = useState<Doc>(initial);
-  const [header, setHeader] = useState<Header>(() => headerOf(initial));
+  const [header, setHeader] = useState<Header>(() => headerOf(initial, locale));
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
@@ -144,6 +144,12 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       setSaveState('invalid');
       return;
     }
+    // A discount on the whole document belongs to ordinary invoices (ADR-0037): another kind sends none, which takes a stored one away.
+    const discount = h.kind === 'regular' ? readDocumentDiscount(h.discountMode, h.discountText) : null;
+    if (discount === undefined) {
+      setSaveState('invalid');
+      return;
+    }
     const read = current.map((row) => ({ row, read: readRow(row, code) }));
     const sendable = read.filter((entry) => entry.read.input !== undefined);
     const started = version.current;
@@ -164,6 +170,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
+        discount,
         lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
       });
       setDoc(result);
@@ -234,7 +241,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     return () => document.removeEventListener('keydown', onKey);
   }, [save]);
 
-  const setH = <K extends keyof Header>(patch: Pick<Header, K>): void => {
+  const setH = (patch: Partial<Header>): void => {
     setHeader((state) => ({ ...state, ...patch }));
     touch();
   };
@@ -424,6 +431,13 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         canWrite={canWrite}
         dragFrom={dragFrom}
         ratesCode={ratesCode}
+        discount={{
+          show: header.kind === 'regular',
+          mode: header.discountMode,
+          text: header.discountText,
+          invalid: readDocumentDiscount(header.discountMode, header.discountText) === undefined,
+          onChange: (patch) => setH(patch),
+        }}
         onRowChange={setRow}
         onMoveRow={move}
         onDuplicateRow={(index, duplicated) => {

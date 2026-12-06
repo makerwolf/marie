@@ -105,7 +105,7 @@ describe('the mail settings screen', () => {
 
 const DOC = {
   id: 'est-1', type: 'estimate', status: 'issued', reopened: false, overdue: false, expired: false, number: 'AN-2026-0001', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26',
-  dueDate: null, validUntil: '2026-12-26', currency: 'EUR', language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, totals: { net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0,
+  dueDate: null, validUntil: '2026-12-26', currency: 'EUR', language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0,
   lines: [], organizationSnapshot: null, contactSnapshot: null, taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: 'file-1', contentHash: 'abc', embeddedXml: null, xmlSkippedReason: null, issuedAt: '2026-11-26T10:00:00.000Z',
   payments: [], links: [], createdAt: '',
 };

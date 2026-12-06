@@ -4,7 +4,8 @@ import type { Item } from '../items/model';
 import { LineEditor, type AccountOption } from './LineEditor';
 import { TaxSuggestionNote } from './TaxSuggestionNote';
 import type { Header } from './invoiceEditorState';
-import { blankRow, readRow, type Doc, type DocLine, type Row, type Suggestion } from './model';
+import { DiscountTotalsRows, DocumentDiscountField } from './DocumentDiscount';
+import { blankRow, readRow, type DiscountMode, type Doc, type DocLine, type Row, type Suggestion } from './model';
 import styles from './Invoices.module.css';
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
   canWrite: boolean;
   dragFrom: number | undefined;
   ratesCode: ReadonlyMap<string, string>;
+  /** The discount on the whole document (ADR-0037); `show` is false for advance and final invoices. */
+  discount: { show: boolean; mode: DiscountMode; text: string; invalid: boolean; onChange: (patch: { discountMode?: DiscountMode; discountText?: string }) => void };
   onRowChange: (index: number, patch: Partial<Row>) => void;
   onMoveRow: (from: number, to: number) => void;
   onDuplicateRow: (index: number, row: Row) => void;
@@ -52,6 +55,7 @@ export function InvoiceLinesSection({
   canWrite,
   dragFrom,
   ratesCode,
+  discount,
   onRowChange,
   onMoveRow,
   onDuplicateRow,
@@ -144,6 +148,9 @@ export function InvoiceLinesSection({
               {t('invoice.line.add')}
             </button>
           )}
+          {discount.show && (canWrite || discount.text.trim() !== '') && (
+            <DocumentDiscountField idPrefix="invoice" mode={discount.mode} text={discount.text} currency={doc.currency} priceMode={priceMode} disabled={!canWrite} invalid={discount.invalid} onChange={discount.onChange} />
+          )}
         </div>
         <section className={styles['totalsBox']} aria-labelledby="invoice-totals" data-testid="invoice-totals">
           <h3 id="invoice-totals" className="visually-hidden">
@@ -153,6 +160,7 @@ export function InvoiceLinesSection({
             <p className="muted">{t('invoice.totals.pending')}</p>
           ) : (
             <dl className={styles['totals']}>
+              <DiscountTotalsRows doc={doc} />
               {doc.totals.byRate.map((rate) => (
                 <div key={`${rate.taxCodeKey}`}>
                   <dt>{t('invoice.totals.rate', { rate: percentBp(rate.rateBp), code: ratesCode.get(rate.taxCodeKey) ?? rate.taxCodeKey })}</dt>

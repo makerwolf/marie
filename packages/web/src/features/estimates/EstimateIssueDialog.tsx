@@ -81,6 +81,7 @@ export function EstimateIssueDialog({
           <div>
             <dt className="muted">{t('invoice.totals')}</dt>
             <dd>
+              {doc.totals.discountNet !== 0 && <div data-testid="issue-discount">{t('invoice.docDiscount.issue', { amount: money(doc.totals.discountNet, doc.currency) })}</div>}
               {doc.totals.byRate.map((rate) => (
                 <div key={rate.taxCodeKey}>{t('invoice.issue.rateLine', { rate: percentBp(rate.rateBp), net: money(rate.net, doc.currency), tax: money(rate.tax, doc.currency) })}</div>
               ))}

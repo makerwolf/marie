@@ -17,7 +17,7 @@ afterEach(() => {
 
 const LINE = (overrides: Partial<DocLine> = {}): DocLine => ({
   position: 1, description: 'Beratung', quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
-  unitPriceNet: 12_000, discountNet: 1800, net: 16_200, tax: 3240, gross: 19_440, itemId: null, ...overrides,
+  unitPriceNet: 12_000, discountNet: 1800, documentDiscountNet: 0, net: 16_200, tax: 3240, gross: 19_440, itemId: null, ...overrides,
 });
 
 const SUGGESTION = (overrides: Partial<Suggestion> = {}): Suggestion => ({
@@ -227,7 +227,7 @@ describe('the contact picker', () => {
 describe('the draft editor', () => {
   const DRAFT = (overrides: Record<string, unknown> = {}) => ({
     id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', overdue: false, number: null, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', currency: 'EUR',
-    language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, totals: { net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0, lines: [], organizationSnapshot: null, contactSnapshot: null,
+    language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0, lines: [], organizationSnapshot: null, contactSnapshot: null,
     taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: null, contentHash: null, embeddedXml: null, xmlSkippedReason: null, issuedAt: null, payments: [], links: [], createdAt: '', ...overrides,
   });
   const routes = (overrides: Record<string, Handler> = {}) =>
@@ -257,7 +257,7 @@ describe('the draft editor', () => {
       routes({
         'POST /api/commands/invoice.draft.update': (call) => {
           saved.push(call.body);
-          return ok(DRAFT({ lines: [LINE({ description: 'Beratung', unitPrice: 5000, discountBp: null, unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000, quantity: '1', quantityMilli: 1000, unit: 'piece' })], totals: { net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] } }));
+          return ok(DRAFT({ lines: [LINE({ description: 'Beratung', unitPrice: 5000, discountBp: null, unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000, quantity: '1', quantityMilli: 1000, unit: 'piece' })], totals: { discountNet: 0, net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] } }));
         },
       }),
     );
@@ -322,7 +322,7 @@ describe('the draft editor', () => {
     const user = userEvent.setup();
     mockApi(
       routes({
-        'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ lines: [LINE()], totals: { net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] } }), issues: [], numberToBe: '2026-0001' }),
+        'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ lines: [LINE()], totals: { discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] } }), issues: [], numberToBe: '2026-0001' }),
         'POST /api/commands/invoice.validate': () => ok(VALIDATION({ issues: [{ id: 'w@x', severity: 'warning', path: 'issueDate', messageKey: 'w', message: { 'de-AT': 'Spät ausgestellt.', en: 'Late.' }, source: null }], canIssue: true })),
         'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', kind: 'company', isBusiness: true, name: 'Muster GmbH', addressLine1: 'Hauptstraße 1', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678' }, inUse: false }),
         'POST /api/commands/invoice.issue': (call) => {

@@ -16,11 +16,11 @@ const LINE = {
   position: 1, description: 'Beratung', quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 5000, discountBp: null, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
   unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000,
 };
-const TOTALS = { net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] };
+const TOTALS = { discountNet: 0, net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] };
 
 const DOC = (overrides: Record<string, unknown> = {}) => ({
   id: 'est-1', type: 'estimate', status: 'draft', reopened: false, overdue: false, expired: false, number: null, revision: 1, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26',
-  dueDate: null, validUntil: '2026-12-26', currency: 'EUR', language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, totals: { net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0,
+  dueDate: null, validUntil: '2026-12-26', currency: 'EUR', language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0,
   lines: [], organizationSnapshot: null, contactSnapshot: null, taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: null, contentHash: null, embeddedXml: null, xmlSkippedReason: null, issuedAt: null,
   payments: [], links: [], createdAt: '', ...overrides,
 });

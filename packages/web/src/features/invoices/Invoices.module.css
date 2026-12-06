@@ -393,6 +393,22 @@
   white-space: nowrap;
 }
 
+/* The discount on the whole document (ADR-0037), below the lines. */
+.docDiscount {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 20rem;
+  margin-top: var(--space-3);
+}
+
+.docDiscountLabel {
+  font-weight: 600;
+}
+
+.docDiscount .discountPair {
+  grid-template-columns: minmax(0, 1fr) 4rem;
+}
+
 .amountCell > div {
   display: grid;
   gap: 0;
