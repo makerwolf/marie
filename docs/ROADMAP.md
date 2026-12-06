@@ -302,8 +302,9 @@ Built ([notes](spikes/0017-import-sevdesk-notes.md)):
   invoices with their original PDF and their payments, cancellations of
   unpaid invoices, advance invoices
 - Estimates of every year as issued estimates with their original PDF and
-  status (issued, accepted, declined); the estimate number series
-  continues after the old numbers
+  status (issued, accepted, declined) and their link to the invoices of
+  open years made from them; the estimate number series continues after
+  the old numbers
 - Contacts; periods filed in the old system recorded as filed elsewhere
 - The carry-over into the first MARIE year
   ([ADR-0027](adr/0027-carry-over-into-the-first-marie-year.md)): opening
@@ -323,8 +324,7 @@ Open:
   the opening entry of the old system
 - Settlements with part payments or fees; receipts in a foreign currency
 - The country of a contact
-- The link from an estimate to the invoice made from it; order
-  confirmations and delivery notes
+- Order confirmations and delivery notes
 - The correction of a period filed in the old system
 
 ### Mobile

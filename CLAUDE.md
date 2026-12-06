@@ -427,17 +427,29 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not looked at on a phone.
 
 - sevdesk import of estimates (2026-12-06, spike notes 0017 "Estimates",
-  migration 0057): dry run against the real export plans all but one (a
-  discount on the whole estimate: `estimate_sums_mismatch`); not applied
-  to a database with the real export yet. A combination used only by
+  migrations 0057 and 0058): dry run against the real export plans all of
+  them and 69 links to invoices; not applied to a database with the real
+  export yet. A link rests on `Invoice.origin` only; an invoice of a closed
+  year is no document and stays unlinked (counted); no links when the
+  estimates part stops. A combination used only by
   estimates (EU, 0 %) needs a target in the invoice mapping file, so the
   owner's filled file must be written again; tax codes are checked on the
   cut-over date, not the estimate's date; `validUntil` is empty (sevdesk
   has none), so old sent estimates never expire; statuses 750 and 1000
   count as accepted; optional positions are left out (they stay in the
-  PDF); no `converted_to` link to the invoice; the estimate series is
+  PDF); the estimate series is
   taken over only in a run that plans invoices; estimates are not in the
   import draft's list of documents that fall out; no e2e.
+
+- Discount on the whole document (ADR-0037, migration 0059, built
+  2026-12-06, limits in its "As built"): not on advance and final
+  invoices; the web shows line amounts after their share (a note says
+  so), the PDF before it; a gross amount can differ by up to two cents
+  from "gross before minus the amount"; the old system's discount is read
+  as negative `sumDiscounts` (one estimate seen), a positive one is a
+  surcharge and stays out; invoices of open years with a discount are not
+  imported with it; the PDF was not looked at by eye, the editor not on a
+  real phone; received e-invoices with document allowances are not read.
 
 ## Waiting for the owner
 
