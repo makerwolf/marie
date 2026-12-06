@@ -10,9 +10,10 @@ import { storeKey, type ActorType, type Channel } from '@marie/core';
  * How the bytes of a file were read. `view`: shown inside the application (the viewer of the web app). `download`: an
  * explicit download by a person. `export`: part of an export (the complete export, an export for the tax advisor).
  * `send`: sent to someone (no sending exists yet). `agent`: fetched by an agent. Everything but `view` means the file
- * has left MARIE (ADR-0019); an agent's read always counts, whatever the kind says.
+ * has left MARIE (ADR-0019); an agent's read always counts, whatever the kind says. `import_context`: the names and position texts of the
+ * import mappings were read (ADR-0038); no file and no owner record belong to it, and the content is not part of the entry.
  */
-export const FILE_ACCESS_KINDS = ['view', 'download', 'agent', 'export', 'send'] as const;
+export const FILE_ACCESS_KINDS = ['view', 'download', 'agent', 'export', 'send', 'import_context'] as const;
 export type FileAccessKind = (typeof FILE_ACCESS_KINDS)[number];
 
 export interface FileAccessEntry {
@@ -22,7 +23,8 @@ export interface FileAccessEntry {
   readonly onBehalfOfUserId?: string | undefined;
   readonly grantId?: string | undefined;
   readonly channel: Channel;
-  readonly fileId: string;
+  /** Absent for the kind `import_context` only. */
+  readonly fileId?: string | undefined;
   /** The record the file belongs to: exactly one of the three is set. */
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;

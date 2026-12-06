@@ -923,10 +923,10 @@ export interface FileAccessLogTable {
   on_behalf_of_user_id: string | null;
   grant_id: string | null;
   channel: 'ui' | 'api' | 'mcp' | 'mail' | 'job';
-  file_id: string;
+  file_id: string | null;
   receipt_id: string | null;
   document_id: string | null;
-  kind: Generated<'view' | 'download' | 'agent' | 'export' | 'send'>;
+  kind: Generated<'view' | 'download' | 'agent' | 'export' | 'send' | 'import_context'>;
   bank_statement_id: string | null;
 }
 

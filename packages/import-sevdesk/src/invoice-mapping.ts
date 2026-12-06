@@ -18,7 +18,7 @@
  * category is an income category of the template, that the tax code is one the country lists as valid for output tax on the
  * dates the combination is used on, and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
-import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
+import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type CombinationObserver, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { estimateCombinationKey, plannableEstimates, planEstimates } from './estimates.js';
 import { exceptionKey, refineExceptions } from './exceptions.js';
@@ -186,8 +186,10 @@ function classify(plan: ImportPlan, country: OpenYearCountry): Classified[] {
 }
 
 /** Every combination (tax type, tax set, small settlement, rate) that the invoices which can be planned use. */
-export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry): InvoiceCombination[] {
+export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry, observe?: CombinationObserver): InvoiceCombination[] {
   const found = new Map<string, InvoiceCombination>();
+  const names = observe === undefined ? undefined : new Map(plan.contacts.map((contact) => [contact.sourceId, contact.name]));
+  const nameOfContact = (sourceId: string | null): string | null => (sourceId === null ? null : (names?.get(sourceId) ?? null));
   for (const { candidate, reason, role } of classify(plan, country)) {
     // a cancellation invoice that is planned with its invoice has no lines of its own in the plan
     if (reason !== null || role === 'cancellation') continue;
@@ -198,6 +200,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry):
     for (const line of candidate.lines) {
       const key = keyOfCandidate(candidate, line.rateBp);
       const earlier = found.get(key);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
@@ -216,6 +219,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry):
     for (const line of candidate.lines) {
       const key = estimateCombinationKey(candidate, line.rateBp);
       const earlier = found.get(key);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
