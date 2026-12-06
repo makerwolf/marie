@@ -420,6 +420,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   2026-12-06). Choosing `vehicle_costs` by hand on a 0 % insurance row gives
   the non-deductible code and splits off tax; the review note shows it.
 
+- Items catalogue (ADR-0036, built 2026-12-06): not tried with the real
+  export; a changed part in a later export is counted, not applied; the
+  import draft has no step of its own for items (counts in the report);
+  estimates are not imported, so only invoice lines link to items; the
+  editor's item list reads the first 200 active items; the dropdown was
+  not looked at on a phone.
+
 ## Waiting for the owner
 
 - First installation on the real Proxmox VM (not tested there yet,
@@ -450,10 +457,3 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   printed sheet. The development installation under `deploy/` (set up
   2026-11-30) gets its key the same way after `deploy/marie update`
   (its backup before that update is not encrypted, the script says so).
-
-- Items catalogue (ADR-0036, built 2026-12-06): not tried with the real
-  export; a changed part in a later export is counted, not applied; the
-  import draft has no step of its own for items (counts in the report);
-  estimates are not imported, so only invoice lines link to items; the
-  editor's item list reads the first 200 active items; the dropdown was
-  not looked at on a phone.
