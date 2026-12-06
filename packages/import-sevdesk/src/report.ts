@@ -144,6 +144,8 @@ export interface AppliedSummary {
   readonly entries: Created;
   /** The contacts of the export (ADR-0022, section 3): `existing` are those an earlier run made. */
   readonly contacts: Created;
+  /** The items of the parts of the export (ADR-0036, decision 8): `existing` are those an earlier run made. */
+  readonly items: Created;
   readonly receiptsWithFileStored: number;
   readonly accountsArchived: number;
   readonly yearsClosed: readonly number[];
@@ -188,6 +190,9 @@ export interface ImportReport {
     readonly receiptsWithFile: number;
     /** The contacts of the export that MARIE can represent; a real run applies them whatever the years. */
     readonly contacts: number;
+    /** The parts of the export that become items (ADR-0036), and how many parts keep a stock there (the stock is not taken over). */
+    readonly items: number;
+    readonly partsWithStock: number;
     readonly entries: number;
     readonly entryLines: number;
     readonly years: readonly YearSummary[];
@@ -289,6 +294,8 @@ export function buildReport(
       receipts: plan.receipts.length,
       receiptsWithFile: plan.receipts.filter((receipt) => receipt.fileName !== null).length,
       contacts: plan.contacts.length,
+      items: plan.items.length,
+      partsWithStock: plan.partsWithStock,
       entries: plan.entries.length,
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
@@ -327,6 +334,7 @@ export function formatReport(report: ImportReport): string {
   lines.push(`  accounts: ${planned.accounts.booking} booking, ${planned.accounts.check} check, ${planned.accounts.technical} technical`);
   lines.push(`  receipts: ${planned.receipts} (${planned.receiptsWithFile} with a file)`);
   lines.push(`  contacts: ${planned.contacts}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}`);
+  lines.push(`  items: ${planned.items}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}; parts with stock keeping: ${planned.partsWithStock} (the stock is not taken over)`);
   lines.push(`  entries: ${planned.entries} (${planned.entryLines} lines)`);
   lines.push(`  closed through: ${report.closedThroughYear ?? 'none'}`);
   lines.push(`  years to close: ${planned.yearsToClose.length === 0 ? 'none' : planned.yearsToClose.join(', ')}`);
@@ -385,6 +393,7 @@ export function formatReport(report: ImportReport): string {
     lines.push(`  receipts: ${applied.receipts.created} created, ${applied.receipts.existing} already there, ${applied.receiptsWithFileStored} files stored`);
     lines.push(`  entries: ${applied.entries.created} created, ${applied.entries.existing} already there`);
     lines.push(`  contacts: ${applied.contacts.created} created, ${applied.contacts.existing} already there`);
+    lines.push(`  items: ${applied.items.created} created, ${applied.items.existing} already there`);
     if (applied.bank !== undefined) {
       const bank = applied.bank;
       const unreadable = Object.entries(bank.transactions.unreadable).map(([reason, count]) => `${reason} ${count}`);

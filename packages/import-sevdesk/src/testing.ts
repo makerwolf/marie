@@ -301,12 +301,43 @@ export class ExportBuilder {
     return this;
   }
 
+  /** A part of the export (`parts.json`; ADR-0036). `price` is the net price in cents; `stock` marks stock keeping; `status` defaults to 100 (active). */
+  part(spec: {
+    readonly id: number;
+    readonly name?: string | null;
+    readonly number?: string | null;
+    readonly text?: string;
+    readonly price?: number | string | null;
+    readonly priceGross?: number;
+    readonly unit?: number;
+    readonly status?: string;
+    readonly stock?: boolean;
+  }): this {
+    this.resources.parts.push({
+      id: String(spec.id),
+      objectName: 'Part',
+      ...(spec.name !== null && { name: spec.name ?? 'Zork Artikel' }),
+      partNumber: spec.number === undefined ? `ART-${spec.id}` : spec.number,
+      ...(spec.text !== undefined && { text: spec.text }),
+      ...(spec.unit !== undefined && { unity: ref(spec.unit, 'Unity') }),
+      ...(spec.price !== null && { priceNet: typeof spec.price === 'string' ? spec.price : cents(spec.price ?? 5000) }),
+      ...(spec.priceGross !== undefined && { price: cents(spec.priceGross) }),
+      taxRate: '20',
+      status: spec.status ?? '100',
+      stockEnabled: spec.stock === true ? '1' : '0',
+      pricePurchase: '1.50',
+      category: ref(77, 'Category'),
+      futureField: 1,
+    });
+    return this;
+  }
+
   invoice(spec: {
     readonly id: number;
     readonly date: string;
     readonly status?: string;
     readonly taxType?: string;
-    readonly positions: readonly { readonly rate: number; readonly net: number; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly text?: string }[];
+    readonly positions: readonly { readonly rate: number; readonly net: number; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly text?: string; readonly part?: number }[];
     readonly payDate?: string;
     /** `RE` (the default), `SR`, `AR` and so on. */
     readonly type?: string;
@@ -358,6 +389,7 @@ export class ExportBuilder {
         quantity: p.quantity ?? '1',
         ...(p.discount !== undefined && { discount: p.discount, isPercentage: p.isPercentage === true ? '1' : '0' }),
         ...(p.unit !== undefined && { unity: ref(p.unit, 'Unity') }),
+        ...(p.part !== undefined && { part: ref(p.part, 'Part') }),
         sumNet: cents(p.net),
         sumTax: cents(tax),
         sumGross: cents(p.net + tax),
@@ -688,8 +720,9 @@ const FAKE_ENDPOINTS: Readonly<Record<string, ResourceName>> = {
   '/ContactAddress': 'contactAddresses',
   '/CommunicationWay': 'communicationWays',
   '/Unity': 'units',
+  '/Part': 'parts',
 };
-const FAKE_DOCUMENTED_EMPTY = new Set(['/CommunicationWayKey', '/AccountingContact', '/ContactCustomField', '/ContactCustomFieldSetting', '/Part', '/Order', '/CreditNote', '/PrivateTransactionRule', '/Tag', '/TagRelation', '/OrderPos', '/CreditNotePos', '/ReceiptGuidance/forAllAccounts']);
+const FAKE_DOCUMENTED_EMPTY = new Set(['/CommunicationWayKey', '/AccountingContact', '/ContactCustomField', '/ContactCustomFieldSetting', '/Order', '/CreditNote', '/PrivateTransactionRule', '/Tag', '/TagRelation', '/OrderPos', '/CreditNotePos', '/ReceiptGuidance/forAllAccounts']);
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 

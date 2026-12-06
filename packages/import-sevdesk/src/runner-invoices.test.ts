@@ -26,7 +26,7 @@ import {
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64 } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type PaymentState } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -151,7 +151,7 @@ function portOf(codes: (on: string) => readonly TaxCode[] = () => CODES): OpenYe
   };
 }
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write', 'documents:send']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'documents:send']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-29T10:00:00Z') });
 
@@ -238,6 +238,7 @@ async function setup(options: Setup = {}) {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, invoicing.contacts],
+          [ITEM_STORE, invoicing.items],
           [DOCUMENT_STORE, invoicing.documents],
           [ORGANIZATION_PROFILE_STORE, invoicing.profiles],
           [MAIL_SETTINGS_STORE, invoicing.mailSettings],
@@ -882,6 +883,95 @@ const pairExport = (options: { cancellationFile?: null } = {}): SyntheticExport 
   });
 
 const documentsOf = async (env: Env) => (await call(env, 'invoice.list', { limit: 200 }))['documents'] as Array<Record<string, any>>;
+
+describe('the parts of the export become items (ADR-0036, decision 8)', () => {
+  const ones = (partId: number) => ({ rate: 20, net: 10000, part: partId });
+  /** Parts 1 (active), 2 (archived, stock), 3 (a number that exists in MARIE already), 4 (left out: no name); invoices 8101 to 8103 point at them. */
+  const withParts = () =>
+    exportOf((b) => {
+      b.part({ id: 1, number: 'A-1', name: 'Zork Beratung', unit: 2, price: 10000 });
+      b.part({ id: 2, number: 'A-2', name: 'Zork Altteil', status: '50', stock: true, price: 2500 });
+      b.part({ id: 3, number: 'TAKEN', name: 'Zork Nummer', price: 100 });
+      b.part({ id: 4, name: null });
+      b.invoice({ id: 8101, date: '2026-06-01', status: '200', number: 'RE-2026-0101', positions: [ones(1), { rate: 20, net: 5000 }] });
+      b.invoice({ id: 8102, date: '2026-06-02', status: '200', number: 'RE-2026-0102', positions: [ones(2), ones(1)] });
+      b.invoice({ id: 8103, date: '2026-06-03', status: '200', number: 'RE-2026-0103', positions: [ones(4)] });
+    });
+  const itemsOf = async (env: Env): Promise<Array<Record<string, any>>> => (await call(env, 'item.list', { includeArchived: true, limit: 200 }))['items'];
+  const prepare = async (env: Env) => {
+    await call(env, 'item.create', { number: 'TAKEN', name: 'Schon da', unitPriceNet: 1 });
+  };
+
+  it('imports every part as an item, links the lines of the invoices to them and counts what it leaves behind', async () => {
+    const env = await setup();
+    await prepare(env);
+    const exported = withParts();
+    const plan = planOf(exported);
+    expect(plan.items.map((item) => item.sourceId)).toEqual(['1', '2', '3']);
+    expect(plan.partsWithStock).toBe(1);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.items).toEqual({ created: 3, existing: 0 });
+    expect(problemsOf(applied, 'item_number_taken', 'item')).toBe(1);
+    const reported = buildReport(plan, 'applied', applied);
+    expect(problemsOf(reported, 'item_stock_not_taken_over', 'item')).toBe(1);
+    expect(problemsOf(reported, 'item_name_missing', 'item')).toBe(1);
+    expect(problemsOf(applied, 'open_invoice_item_not_imported', 'invoice')).toBe(1);
+
+    const items = await itemsOf(env);
+    const byName = (name: string) => items.find((item) => item['name'] === name) as Record<string, any>;
+    expect(byName('Zork Beratung')).toMatchObject({ number: 'A-1', unit: 'hour', unitPriceNet: 10000, archivedAt: null, accountId: null, taxCodeKey: null });
+    expect(byName('Zork Altteil')).toMatchObject({ number: 'A-2', unitPriceNet: 2500 });
+    expect(byName('Zork Altteil')['archivedAt']).not.toBeNull();
+    // the number of the item that was there before is not taken from it
+    expect(byName('Zork Nummer')['number']).toBeNull();
+    expect(byName('Schon da')['number']).toBe('TAKEN');
+
+    const invoices = await invoicesOf(env);
+    const lineItems = (number: string): unknown[] => byNumber(invoices, number)['lines'].map((line: any) => line.itemId ?? null);
+    expect(lineItems('RE-2026-0101')).toEqual([byName('Zork Beratung')['id'], null]);
+    expect(lineItems('RE-2026-0102')).toEqual([byName('Zork Altteil')['id'], byName('Zork Beratung')['id']]);
+    expect(lineItems('RE-2026-0103')).toEqual([null]);
+
+    const references = (await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'part' }))['references'] as Array<Record<string, any>>;
+    expect(references).toHaveLength(3);
+    expect(references.every((reference) => reference['targetType'] === 'item' && /^[0-9a-f]{64}$/.test(reference['sourceFingerprint']))).toBe(true);
+    const text = formatReport(buildReport(plan, 'applied', applied));
+    expect(text).toContain('items: 3 created, 0 already there');
+    for (const secret of ['Zork Beratung', 'Zork Altteil', 'A-1', 'TAKEN']) expect(text).not.toContain(secret);
+  });
+
+  it('creates nothing and changes nothing on a second run, even after the items were edited', async () => {
+    const env = await setup();
+    const exported = withParts();
+    const plan = planOf(exported);
+    await applyPlan(plan, portsOf(env, exported));
+    const first = await itemsOf(env);
+    const edited = first.find((item) => item['name'] === 'Zork Beratung') as Record<string, any>;
+    await call(env, 'item.update', { id: edited['id'], expectedVersion: edited['version'], number: 'A-1', name: 'Umbenannt', unitPriceNet: 1, unit: 'piece' });
+    const before = await snapshot(env);
+    const second = await applyPlan(plan, portsOf(env, exported));
+    expect(second.items).toEqual({ created: 0, existing: 3 });
+    expect(await snapshot(env)).toEqual(before);
+    const after = await itemsOf(env);
+    expect(after).toHaveLength(first.length);
+    expect(after.find((item) => item['id'] === edited['id'])).toMatchObject({ name: 'Umbenannt', unitPriceNet: 1 });
+    expect(problemsOf(second, 'item_source_changed')).toBe(0);
+    // a newer export with another row for a part is only counted
+    const changed = withParts();
+    (changed.resources.parts[0] as Record<string, unknown>)['priceNet'] = '99.00';
+    const third = await applyPlan(planOf(changed), portsOf(env, changed));
+    expect(problemsOf(third, 'item_source_changed', 'item')).toBe(1);
+    expect((await itemsOf(env)).find((item) => item['id'] === edited['id'])).toMatchObject({ unitPriceNet: 1 });
+  });
+
+  it('imports without parts as before (no item, no reference)', async () => {
+    const env = await setup();
+    const exported = exportOf();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.items).toEqual({ created: 0, existing: 0 });
+    expect(await itemsOf(env)).toEqual([]);
+  });
+});
 
 describe('cancellation pairs and advance invoices of the old system', () => {
   it('brings in the invoice and then the cancellation document with its original PDF; nothing is booked for it', async () => {

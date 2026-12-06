@@ -12,6 +12,7 @@ export * from './bank-mapping.js';
 export * from './company.js';
 export * from './company-fetch.js';
 export * from './contacts.js';
+export * from './items.js';
 export * from './decimal.js';
 export * from './decisions.js';
 export * from './exceptions.js';

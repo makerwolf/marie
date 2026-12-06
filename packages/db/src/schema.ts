@@ -463,7 +463,7 @@ export interface ExternalReferenceTable {
   source_id: string;
   source_number: string | null;
   source_fingerprint: string | null;
-  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document';
+  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document' | 'item';
   target_id: string;
   import_run_id: string | null;
   created_at: Created;

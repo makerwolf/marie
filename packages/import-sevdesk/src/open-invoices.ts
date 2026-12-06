@@ -52,6 +52,8 @@ export interface OpenInvoiceLine {
   readonly tax: number;
   /** The rate of the source, in basis points. */
   readonly rateBp: number;
+  /** The part of the position (`part.id`): the item of MARIE that the line points at once that part is imported; `null`: the position has none. */
+  readonly partSourceId: string | null;
 }
 
 /**
@@ -245,6 +247,7 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
     const description = clipText(whole === '' ? null : whole, 2000) ?? `Position ${index + 1}`;
     const unit = unitOf(row);
     if (unit === null) unitAssumed = true;
+    const partSourceId = idOf(row['part']);
     if (amounts.net < 0) negative = true;
 
     const quantityMilli = parseMilli(row['quantity']);
@@ -268,11 +271,11 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
       const base = lineBase(quantityMilli, unitPrice);
       const discount = discountBp !== null ? Math.round((base * discountBp) / 10_000) : (discountAmount ?? 0);
       if (base - discount === amounts.net) {
-        return { description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp };
+        return { description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
       }
     }
     differ += 1;
-    return { description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp };
+    return { description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
   });
   return { lines, differ, unitAssumed, negative, truncated };
 }

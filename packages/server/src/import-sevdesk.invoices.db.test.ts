@@ -83,7 +83,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     return { code, out, err };
   };
   const tally = async (org: Org) => {
-    const tables = ['account', 'journal_entry', 'journal_line', 'receipt', 'external_reference', 'bank_account', 'bank_statement', 'bank_transaction', 'bank_match', 'file', 'contact', 'document', 'document_line', 'document_payment', 'document_revision', 'number_sequence'];
+    const tables = ['account', 'journal_entry', 'journal_line', 'receipt', 'external_reference', 'bank_account', 'bank_statement', 'bank_transaction', 'bank_match', 'file', 'contact', 'document', 'document_line', 'item', 'document_payment', 'document_revision', 'number_sequence'];
     const counts: Record<string, number> = {};
     for (const table of tables) counts[table] = await count(`SELECT count(*) AS n FROM ${table} WHERE organization_id = $1`, [org.id]);
     return {
@@ -119,10 +119,14 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
         // the contacts, and the issued invoices of the open year
         b.contact({ id: 33, name: 'Corge Kunde GmbH', customerNumber: 'KD-33', vatNumber: '' }).contact({ id: 34, person: true, surename: 'Erika', familyname: 'Mustermann', customerNumber: 'KD-34', vatNumber: '' });
         b.unit(1, 'C62').unit(2, 'HUR');
+        // the parts of the old system: 21 is active (hours), 22 is archived and keeps a stock, 23 has no name (left out); invoice positions point at them
+        b.part({ id: 21, number: 'ZORK-1', name: 'Zork Dienstleistung', unit: 2, price: 4000 });
+        b.part({ id: 22, number: 'ZORK-2', name: 'Zork Altartikel', status: '50', stock: true, price: 2500 });
+        b.part({ id: 23, name: null });
         b.transaction(501, 201, '2026-04-10', { amount: 12000 }).transaction(502, 201, '2026-05-10', { amount: 4000 });
         b.transaction(503, 201, '2026-05-20', { amount: 5000 }).transaction(504, 201, '2026-05-25', { amount: 6500 });
         // 8001 unpaid; 8002 paid in full on 501; 8003 partly paid on 502; 8004 paid on two transactions (a person as the contact, two rates)
-        b.invoice({ id: 8001, date: '2026-03-01', status: '200', number: 'RE-2026-0001', positions: [{ rate: 20, net: 10000 }] });
+        b.invoice({ id: 8001, date: '2026-03-01', status: '200', number: 'RE-2026-0001', positions: [{ rate: 20, net: 10000, part: 21 }] });
         b.invoice({ id: 8002, date: '2026-03-02', number: 'RE-2026-0002', positions: [{ rate: 20, net: 10000 }] });
         b.link({ object: 'Invoice', documentId: 8002, transaction: 501, amount: 12000, date: '2026-04-10' });
         b.invoice({ id: 8003, date: '2026-03-03', status: '750', number: 'RE-2026-0003', positions: [{ rate: 10, net: 10000 }] });
@@ -133,8 +137,8 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
           number: 'RE-2026-0004',
           contact: 34,
           positions: [
-            { rate: 20, net: 5000, quantity: '2', price: 2500, unit: 1 },
-            { rate: 10, net: 5000, quantity: '1.25', price: 4000, unit: 2 },
+            { rate: 20, net: 5000, quantity: '2', price: 2500, unit: 1, part: 22 },
+            { rate: 10, net: 5000, quantity: '1.25', price: 4000, unit: 2, part: 23 },
           ],
         });
         b.link({ object: 'Invoice', documentId: 8004, transaction: 503, amount: 5000, date: '2026-05-20' });
@@ -241,6 +245,32 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect((await rows(`SELECT a.template_key FROM document_line l JOIN account a ON a.id = l.account_id WHERE l.organization_id = $1 GROUP BY a.template_key`, [org.id])).map((row) => row.template_key)).toEqual(['AT:ea.revenue_services']);
     // retention as for an issued invoice, source import
     expect((await rows(`SELECT f.source, f.mime_type FROM file f JOIN document d ON d.rendered_pdf_file_id = f.id WHERE d.organization_id = $1 GROUP BY f.source, f.mime_type`, [org.id]))).toEqual([{ source: 'import', mime_type: 'application/pdf' }]);
+  });
+
+  it('imports the parts as items and links the lines of the invoices to them; the stock and what is left out are counted, not named', async () => {
+    expect(first.out).toContain('items: 2 created, 0 already there');
+    expect(first.out).toContain('items: 2; parts with stock keeping: 1');
+    const items = await rows(`SELECT number, name, unit, unit_price_net::int AS price, archived_at IS NOT NULL AS archived, account_id, tax_code_key FROM item WHERE organization_id = $1 ORDER BY number`, [org.id]);
+    expect(items).toEqual([
+      { number: 'ZORK-1', name: 'Zork Dienstleistung', unit: 'hour', price: 4000, archived: false, account_id: null, tax_code_key: null },
+      { number: 'ZORK-2', name: 'Zork Altartikel', unit: 'piece', price: 2500, archived: true, account_id: null, tax_code_key: null },
+    ]);
+    // one reference per item, kind part, the part number as its number; the part without a name has none
+    expect(await rows(`SELECT source_kind, source_id, source_number FROM external_reference WHERE organization_id = $1 AND target_type = 'item' ORDER BY source_id`, [org.id])).toEqual([
+      { source_kind: 'part', source_id: '21', source_number: 'ZORK-1' },
+      { source_kind: 'part', source_id: '22', source_number: 'ZORK-2' },
+    ]);
+    const id = async (number: string) => (await rows(`SELECT id FROM item WHERE organization_id = $1 AND number = $2`, [org.id, number]))[0]?.id;
+    expect(((await invoiceOf(org, 'RE-2026-0001'))['lines'] as Array<Record<string, any>>).map((line) => line['itemId'])).toEqual([await id('ZORK-1')]);
+    // the position of the part that was left out has no item; the archived item is linked all the same
+    expect(((await invoiceOf(org, 'RE-2026-0004'))['lines'] as Array<Record<string, any>>).map((line) => line['itemId'])).toEqual([await id('ZORK-2'), null]);
+    expect(await count(`SELECT count(*) AS n FROM document_line WHERE organization_id = $1 AND item_id IS NOT NULL`, [org.id])).toBe(2);
+    // the item is used: it is archived rather than deleted
+    expect(await refused(org, 'item.delete', { id: await id('ZORK-1') })).toMatchObject({ code: 'item_in_use' });
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    expect(report.planned).toMatchObject({ items: 2, partsWithStock: 1 });
+    expect(report.applied.items).toEqual({ created: 2, existing: 0 });
+    expect(report.problems).toEqual(expect.arrayContaining([expect.objectContaining({ reason: 'item_name_missing', kind: 'item', count: 1 }), expect.objectContaining({ reason: 'item_stock_not_taken_over', kind: 'item', count: 1 })]));
   });
 
   it('books the payments the ordinary way: posted entries on the bank account, the stored transactions are matched, the status follows', async () => {
@@ -372,7 +402,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
 
   it('keeps the report, the console and the run record to codes and counts: no name, number, address, text, category or tax code', async () => {
     const report = await readFile(reportPath, 'utf8');
-    const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026', 'RE-2025', 'ST-2026', 'AR-2026', 'Corge', 'Grault', 'Mustermann', 'KD-33', 'Waldo', 'Garply', 'invoice-8001.pdf', '%PDF'];
+    const secrets = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'AT:ea.revenue_services', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:vat.reduced_10', 'RE-2026', 'RE-2025', 'ST-2026', 'AR-2026', 'Corge', 'Grault', 'Mustermann', 'Zork Dienstleistung', 'Zork Altartikel', 'ZORK-1', 'ZORK-2', 'KD-33', 'Waldo', 'Garply', 'invoice-8001.pdf', '%PDF'];
     for (const secret of secrets) {
       expect(first.out, secret).not.toContain(secret);
       expect(report, secret).not.toContain(secret);
@@ -385,6 +415,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(await cli(fresh)).toMatchObject({ code: 0, err: '' });
     const before = await tally(fresh);
     expect(before.counts['document']).toBe(8);
+    expect(before.counts['item']).toBe(2);
     expect(before.counts['document_payment']).toBe(5);
     const again = await cli(fresh);
     expect(again).toMatchObject({ code: 0, err: '' });
