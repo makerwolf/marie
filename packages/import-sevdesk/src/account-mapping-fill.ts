@@ -6,9 +6,11 @@
  * The lines hold names of booking accounts: whoever wires `print` must make sure they go to a terminal and nowhere else. The
  * result holds counts and codes only.
  *
- * Nothing is guessed. The only defaults are the category (or "not an expense") another row of the same booking account has (the person
- * decided it a moment ago) and the single tax code that fits. The checks are those of `parseAccountMapping`. Nothing here is a legal or tax
- * statement; none of it was reviewed by a tax advisor.
+ * The defaults are the proposal the row holds (a row of the file that is not confirmed), the category (or "not an expense") another row of
+ * the same booking account has (the person decided it a moment ago) and the usual mapping of `proposeAccountRow` (ADR-0038: the standard
+ * table, the name search, the single tax code that fits). A proposal that is accepted as it is keeps its origin and is confirmed; any other
+ * answer is the person's. The checks are those of `parseAccountMapping`. Nothing here is a legal or tax statement; none of it was reviewed by
+ * a tax advisor.
  */
 import {
   AccountMappingError,
@@ -18,7 +20,6 @@ import {
   formatAccountMappingProblems,
   inspectAccountMapping,
   parseAccountMapping,
-  proposedTarget,
   sortedProblems,
   taxCodeFits,
   type AccountCombination,
@@ -29,6 +30,14 @@ import {
   type OpenYearTaxCode,
   type ParseAccountMappingOptions,
 } from './account-mapping.js';
+import { proposeAccountRow, type AccountRowProposal } from './account-proposals.js';
+import { MAPPING_VERSION, PERSON_DECISION, hasValue, type MappingOrigin } from './provenance.js';
+import type { StandardAccountEntry } from './standard-accounts.js';
+
+export interface FillAccountMappingOptions extends ParseAccountMappingOptions {
+  /** The standard table the proposals are made from; the real one when absent. */
+  readonly standardTable?: readonly StandardAccountEntry[];
+}
 
 export interface FillAccountMappingIo {
   /** Asks one question; `null`: no more input (end of input or Ctrl-C), treated as `q`. */
@@ -50,7 +59,7 @@ export type FillAccountMappingResult =
       readonly problems: readonly AccountMappingProblem[];
     };
 
-const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..]; n not an expense: no receipt is made; t VAT paid to or refunded by the tax office: no receipt, the payment is booked as a tax office payment; s skip this row; b back to the previous row; q save and quit; ? this help.';
+const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..] (a proposal: the usual mapping, not a statement that it is right); n not an expense: no receipt is made; t VAT paid to or refunded by the tax office: no receipt, the payment is booked as a tax office payment; s skip this row; b back to the previous row; q save and quit; ? this help.';
 const percentText = (rateBp: number | null): string => (rateBp === null ? 'no rate' : `${rateBp / 100} %`);
 
 type Choice = { readonly kind: 'pick'; readonly key: string } | { readonly kind: 'not_an_expense' } | { readonly kind: 'tax_office_vat' } | { readonly kind: 'skip' } | { readonly kind: 'back' } | { readonly kind: 'quit' };
@@ -88,10 +97,15 @@ export function taxCodesFor(country: OpenYearCountry, combination: AccountCombin
  * without asking anything, when the file does not match the run: another `until` or `closedThrough`, an unknown field, an unknown
  * or a duplicate combination. Rows already decided and valid are kept.
  */
-export async function fillAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: ParseAccountMappingOptions, io: FillAccountMappingIo): Promise<FillAccountMappingResult> {
+export async function fillAccountMapping(raw: unknown, combinations: readonly AccountCombination[], country: OpenYearCountry, options: FillAccountMappingOptions, io: FillAccountMappingIo): Promise<FillAccountMappingResult> {
   const inspection = inspectAccountMapping(raw, combinations, country, options);
   if (inspection.structural.size > 0) return { status: 'refused', problems: sortedProblems(inspection.structural) };
-  const file = JSON.parse(JSON.stringify(raw)) as { combinations: Record<string, unknown>[] };
+  const file = JSON.parse(JSON.stringify(raw)) as { version: number; combinations: Record<string, unknown>[] };
+  // a file of version 1 is written as version 2: what it holds is a decision of the person
+  if (file.version < MAPPING_VERSION) {
+    file.version = MAPPING_VERSION;
+    for (const row of file.combinations) if (typeof row === 'object' && row !== null) Object.assign(row, PERSON_DECISION);
+  }
   // a combination in use that the file lacks is added, undecided
   for (const combination of inspection.missing) file.combinations.push({ ...accountMappingTemplateRow(combination) });
   const rows = inspectAccountMapping(file, combinations, country, options).rows;
@@ -99,13 +113,21 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
   const keys = combinations.map((combination) => combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
   const entryOf = (index: number): Record<string, unknown> => (rows.get(keys[index] as string) as { entry: Record<string, unknown> }).entry;
 
-  const stateOf = (index: number): { target: 'receipt' | 'not_an_expense' | 'tax_office_vat'; category: string | null; taxCodeKey: string | null } => {
+  const stateOf = (index: number): { target: 'receipt' | 'not_an_expense' | 'tax_office_vat'; category: string | null; taxCodeKey: string | null; confirmed: boolean; origin: MappingOrigin; reason: string | null } => {
     const entry = entryOf(index);
-    return { target: entry['target'] === 'not_an_expense' ? 'not_an_expense' : entry['target'] === 'tax_office_vat' ? 'tax_office_vat' : 'receipt', category: typeof entry['category'] === 'string' ? entry['category'] : null, taxCodeKey: typeof entry['taxCodeKey'] === 'string' ? entry['taxCodeKey'] : null };
+    return {
+      target: entry['target'] === 'not_an_expense' ? 'not_an_expense' : entry['target'] === 'tax_office_vat' ? 'tax_office_vat' : 'receipt',
+      category: typeof entry['category'] === 'string' ? entry['category'] : null,
+      taxCodeKey: typeof entry['taxCodeKey'] === 'string' ? entry['taxCodeKey'] : null,
+      confirmed: entry['confirmed'] !== false,
+      origin: entry['origin'] === 'standard' || entry['origin'] === 'rule' || entry['origin'] === 'agent' ? entry['origin'] : 'person',
+      reason: typeof entry['reason'] === 'string' ? entry['reason'] : null,
+    };
   };
-  /** `[]`: decided and valid; else the codes (undecided, or the problems of the decided row). */
+  /** `[]`: decided and valid; else the codes (undecided, a proposal that is not confirmed, or the problems of the decided row). */
   const problemsOf = (index: number): AccountMappingProblemCode[] => {
-    const { target, category, taxCodeKey } = stateOf(index);
+    const { target, category, taxCodeKey, confirmed } = stateOf(index);
+    if (!confirmed && (target !== 'receipt' || hasValue(category) || hasValue(taxCodeKey))) return ['account_mapping_proposal_open'];
     if (target === 'not_an_expense' || target === 'tax_office_vat') return (category ?? '').trim() === '' && (taxCodeKey ?? '').trim() === '' ? [] : ['account_mapping_target_conflict'];
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') return ['account_mapping_undecided'];
     return accountMappingRowProblems(combinations[index] as AccountCombination, category, taxCodeKey, country);
@@ -170,34 +192,51 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
             : `decided: ${state.category}, ${state.taxCodeKey}`
         : problems[0] === 'account_mapping_undecided'
           ? 'undecided'
-          : `decided, but invalid: ${problems.join(', ')}`;
+          : problems[0] === 'account_mapping_proposal_open'
+            ? 'proposal, not confirmed'
+            : `decided, but invalid: ${problems.join(', ')}`;
     io.print(`Row ${index + 1} of ${total} (${status})`);
     io.print(`  Account ${combination.accountNumber ?? '(no number)'} ${combination.accountName ?? '(no name)'}`);
     io.print(`  Tax type ${combination.taxType}${combination.taxSetId === null ? '' : `, tax set ${combination.taxSetId}`}, rate ${percentText(combination.rateBp)}`);
     io.print(`  ${combination.positions} position${combination.positions === 1 ? '' : 's'}, ${combination.firstDate} to ${combination.lastDate}`);
 
-    const decideNot = async (): Promise<{ readonly kind: 'done' }> => {
+    // what the row is proposed with: the proposal the file holds (not confirmed), else the usual mapping of MARIE
+    const codes = taxCodesFor(country, combination);
+    const categories = categoriesFor(country, combination);
+    const held = !state.confirmed && state.origin !== 'person' ? { origin: state.origin, reason: state.reason } : null;
+    const proposal: AccountRowProposal | null = proposeAccountRow(combination, categories, codes, options.standardTable);
+    /** The origin the answer carries: a proposal accepted as it is keeps its origin; anything else is the person's. */
+    const provenanceOf = (answer: { readonly target: string; readonly category: string | null; readonly taxCodeKey: string | null }): { origin: MappingOrigin; reason: string | null } => {
+      const same = (other: { readonly target: string; readonly category: string | null; readonly taxCodeKey: string | null }): boolean => other.target === answer.target && other.category === answer.category && other.taxCodeKey === answer.taxCodeKey;
+      if (held !== null && same(state)) return held;
+      if (held === null && proposal !== null && same(proposal)) return { origin: proposal.origin, reason: proposal.reason };
+      return { origin: 'person', reason: null };
+    };
+    const write = (answer: { readonly target: 'receipt' | 'not_an_expense' | 'tax_office_vat'; readonly category: string | null; readonly taxCodeKey: string | null }): void => {
       const entry = entryOf(index);
-      entry['target'] = 'not_an_expense';
-      entry['category'] = null;
-      entry['taxCodeKey'] = null;
+      const { origin, reason } = provenanceOf(answer);
+      entry['target'] = answer.target;
+      entry['category'] = answer.category;
+      entry['taxCodeKey'] = answer.taxCodeKey;
+      entry['origin'] = origin;
+      entry['reason'] = reason;
+      entry['confirmed'] = true;
+    };
+
+    const decideNot = async (): Promise<{ readonly kind: 'done' }> => {
+      write({ target: 'not_an_expense', category: null, taxCodeKey: null });
       await io.save(file);
       io.print('  Saved: not an expense (no receipt is made).');
       return { kind: 'done' };
     };
 
     const decideTax = async (): Promise<{ readonly kind: 'done' }> => {
-      const entry = entryOf(index);
-      entry['target'] = 'tax_office_vat';
-      entry['category'] = null;
-      entry['taxCodeKey'] = null;
+      write({ target: 'tax_office_vat', category: null, taxCodeKey: null });
       await io.save(file);
       io.print('  Saved: tax office payment (no receipt is made; the payment is booked as VAT paid to or refunded by the tax office).');
       return { kind: 'done' };
     };
 
-    const codes = taxCodesFor(country, combination);
-    const categories = categoriesFor(country, combination);
     // what another row of the same booking account that is decided and valid has: a category, or "not an expense"
     const sameAccount = keys
       .map((_, other) => other)
@@ -209,25 +248,28 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
         return earlier.category !== null && categories.some((entry) => entry.key === earlier.category) ? { category: earlier.category } : undefined;
       })
       .find((found) => found !== undefined);
-    const ownNot = state.target === 'not_an_expense' && problems.length === 0;
-    // the booking account of payments to the tax office (name or number 3500): proposed, never decided without the person
-    const defaultTax = state.target === 'tax_office_vat' || (state.target === 'receipt' && (sameAccount === undefined ? proposedTarget(combination) === 'tax_office_vat' : 'tax' in sameAccount));
+    const ownNot = state.target === 'not_an_expense' && (problems.length === 0 || problems[0] === 'account_mapping_proposal_open');
+    // the booking account of payments to the tax office (standard table, or name or number 3500): proposed, never decided without the person
+    const proposedTax = state.target === 'receipt' && proposal !== null && proposal.target === 'tax_office_vat';
+    const defaultTax = state.target === 'tax_office_vat' || (state.target === 'receipt' && (sameAccount === undefined ? proposedTax : 'tax' in sameAccount));
     if (defaultTax) io.print('  This looks like VAT paid to or refunded by the tax office (t = tax office payment: no receipt; Enter takes it).');
+    const proposedNot = state.target === 'receipt' && proposal !== null && proposal.target === 'not_an_expense' && sameAccount === undefined;
+    if (proposal !== null && problems.length > 0 && !defaultTax) io.print(`  Usual mapping (${proposal.origin}, ${proposal.reason}): ${proposal.target === 'receipt' ? `${proposal.category ?? '(no category)'}, ${proposal.taxCodeKey ?? '(no tax code)'}` : proposal.target}. A proposal, not a statement that it is right.`);
     if (codes.length === 0 || categories.length === 0) {
       io.print(codes.length === 0 ? '  No tax code of the country fits this rate on both dates: the row stays undecided.' : '  No expense category is valid on both dates: the row stays undecided.');
       io.print('  n = not an expense: no receipt is made for a voucher with this combination (s skips the row).');
-      const only = await choose('Category', [], null, true, ownNot || (sameAccount !== undefined && 'not' in sameAccount), defaultTax);
+      const only = await choose('Category', [], null, true, ownNot || proposedNot || (sameAccount !== undefined && 'not' in sameAccount), defaultTax);
       return only.kind === 'not_an_expense' ? decideNot() : only.kind === 'tax_office_vat' ? decideTax() : only.kind === 'pick' ? { kind: 'skip' } : only;
     }
     io.print('  Expense categories:');
     categories.forEach((category, number) => io.print(`    ${number + 1}. ${category.key}${category.label === null ? '' : `  ${category.label}`}`));
     const own = state.target === 'receipt' && state.category !== null && categories.some((entry) => entry.key === state.category) ? state.category : null;
     const sameCategory = sameAccount !== undefined && 'category' in sameAccount ? sameAccount.category : null;
-    const sameNot = sameAccount !== undefined && 'not' in sameAccount;
+    const sameNot = (sameAccount !== undefined && 'not' in sameAccount) || proposedNot;
     if (own === null && !ownNot && sameCategory !== null) io.print(`  (Enter takes ${sameCategory}: another row of this account has it.)`);
     if (own === null && !ownNot && sameNot) io.print('  (Enter takes "not an expense": another row of this account is.)');
     io.print('  n = not an expense: no receipt is made for a voucher with this combination.');
-    const category = await choose('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameCategory, true, ownNot || (own === null && sameNot), defaultTax && own === null);
+    const category = await choose('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameCategory ?? (proposal !== null && proposal.target === 'receipt' && state.target === 'receipt' ? proposal.category : null), true, ownNot || (own === null && sameNot), defaultTax && own === null);
     if (category.kind === 'not_an_expense') return decideNot();
     if (category.kind === 'tax_office_vat') return decideTax();
     if (category.kind !== 'pick') return category;
@@ -235,13 +277,11 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     io.print('  Tax codes that fit:');
     codes.forEach((code, number) => io.print(`    ${number + 1}. ${code.key}  ${percentText(code.rateBp)}${code.label === null ? '' : `  ${code.label}`}${code.reverseCharge ? '  [reverse charge]' : ''}`));
     const ownCode = state.target === 'receipt' && state.taxCodeKey !== null && codes.some((code) => code.key === state.taxCodeKey) ? state.taxCodeKey : null;
-    const code = await choose('Tax code', codes.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), ownCode ?? (codes.length === 1 ? (codes[0] as OpenYearTaxCode).key : null));
+    const proposedCode = proposal !== null && proposal.target === 'receipt' && proposal.category === category.key && proposal.taxCodeKey !== null && codes.some((entry) => entry.key === proposal.taxCodeKey) ? proposal.taxCodeKey : null;
+    const code = await choose('Tax code', codes.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), ownCode ?? proposedCode ?? (codes.length === 1 ? (codes[0] as OpenYearTaxCode).key : null));
     if (code.kind !== 'pick') return code;
 
-    const entry = entryOf(index);
-    entry['target'] = 'receipt';
-    entry['category'] = category.key;
-    entry['taxCodeKey'] = code.key;
+    write({ target: 'receipt', category: category.key, taxCodeKey: code.key });
     await io.save(file);
     io.print(`  Saved: ${category.key}, ${code.key}.`);
     return { kind: 'done' };

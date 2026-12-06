@@ -24,14 +24,16 @@ import { estimateCombinationKey, plannableEstimates, planEstimates } from './est
 import { exceptionKey, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { EstimateLink, ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
+import { MAPPING_VERSION, MAPPING_VERSIONS_READ, PERSON_DECISION, PROVENANCE_KEYS, hasValue, readProvenance, type RowProposal, type RowProvenance } from './provenance.js';
 import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
-export const INVOICE_MAPPING_VERSION = 1;
+/** The version of the file that is written (2: origin, reason and confirmed per row, ADR-0038); version 1 is still read, every value in it is a decision of the person. */
+export const INVOICE_MAPPING_VERSION = MAPPING_VERSION;
 
 /** What a refusal of an invoice mapping says: a code and how many places it was found in. Never a value of the file or the export. */
 export const INVOICE_MAPPING_PROBLEMS = {
-  invoice_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1, "until", "closedThrough" and the list "combinations"; every combination with taxType, taxSetId, ratePercent).',
+  invoice_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1 or 2, "until", "closedThrough" and the list "combinations"; every combination with taxType, taxSetId, ratePercent).',
   invoice_mapping_wrong_until: 'The "until" of the file is not the --until of this run: the template was made for another cut-over date.',
   invoice_mapping_wrong_closed_through: 'The "closedThrough" of the file is not the --closed-through of this run.',
   invoice_mapping_unknown_field: 'A field the mapping does not have (a typo would otherwise be ignored).',
@@ -39,6 +41,7 @@ export const INVOICE_MAPPING_PROBLEMS = {
   invoice_mapping_unknown_combination: 'A combination is listed that the issued invoices of the open years do not use.',
   invoice_mapping_target_invalid: 'A category or tax code key is neither a text nor null.',
   invoice_mapping_undecided: 'A combination in use has no category or no tax code key (null), or is missing from the file.',
+  invoice_mapping_proposal_open: 'A combination still holds a proposal (a row with "confirmed": false that has a value): a person has not confirmed it yet.',
   invoice_mapping_category_unknown: 'A category key is not an income category of the country template. (The real chart of the organization is checked when the plan is applied.)',
   invoice_mapping_tax_code_invalid: 'A tax code key is not one the country lists as valid for output tax on a date the combination is used on.',
   invoice_mapping_tax_code_rate_mismatch: 'The rate of the tax code differs from the rate of the source (a code without a rate needs a source whose tax is 0; a reverse-charge code also fits a source with rate 0 and tax 0).',
@@ -243,6 +246,10 @@ export interface InvoiceMappingRow {
   readonly category: string | null;
   /** The key of an output tax code of the country; `null`: not decided. */
   readonly taxCodeKey: string | null;
+  /** Where the values came from; a row that is not `confirmed` and has a value is a proposal (ADR-0038). */
+  readonly origin: RowProvenance['origin'];
+  readonly reason: string | null;
+  readonly confirmed: boolean;
 }
 
 export interface InvoiceMappingHelp {
@@ -285,7 +292,7 @@ export function buildInvoiceMappingTemplate(plan: ImportPlan, country: OpenYearC
     until: plan.cutover,
     closedThrough: plan.closedThroughYear,
     help: {
-      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". MARIE checks only that the category is an income category of the country template, that the tax code is valid for output tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The combination is the tax type of the invoice, its tax set (tax type custom only), its small-settlement flag and the tax rate of the position. The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
+      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". MARIE checks only that the category is an income category of the country template, that the tax code is valid for output tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The combination is the tax type of the invoice, its tax set (tax type custom only), its small-settlement flag and the tax rate of the position. Every row also has "origin", "reason" and "confirmed" (version 2): a value you write is your decision (origin "person", confirmed true); a row that holds a proposal has "confirmed": false and the import refuses while one is open - set "confirmed" to true to accept it. The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
       knowledge: { from: country.knowledgeFrom, until: country.knowledgeUntil },
       openYears: plan.openYears.map((year) => ({ year, inside: inside.has(year) })),
       taxCodes: [...codes.values()].sort(byKey),
@@ -301,6 +308,7 @@ export function buildInvoiceMappingTemplate(plan: ImportPlan, country: OpenYearC
       lastDate: combination.lastDate,
       category: null,
       taxCodeKey: null,
+      ...PERSON_DECISION,
     })),
   };
 }
@@ -311,7 +319,8 @@ export interface InvoiceMapping {
 }
 
 const FILE_KEYS = new Set(['version', 'until', 'closedThrough', 'help', 'combinations']);
-const ROW_KEYS = new Set(['taxType', 'taxSetId', 'smallSettlement', 'ratePercent', 'positions', 'firstDate', 'lastDate', 'category', 'taxCodeKey']);
+const ROW_KEYS_V1 = new Set(['taxType', 'taxSetId', 'smallSettlement', 'ratePercent', 'positions', 'firstDate', 'lastDate', 'category', 'taxCodeKey']);
+const ROW_KEYS_V2 = new Set([...ROW_KEYS_V1, ...PROVENANCE_KEYS]);
 
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -364,7 +373,8 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
     throw new InvoiceMappingError([...found.entries()].map(([code, count]) => ({ code, count })).sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)));
   };
 
-  if (!isRow(raw) || raw['version'] !== INVOICE_MAPPING_VERSION || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
+  const version = isRow(raw) && typeof raw['version'] === 'number' && MAPPING_VERSIONS_READ.includes(raw['version']) ? raw['version'] : null;
+  if (!isRow(raw) || version === null || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
     problem('invoice_mapping_unreadable');
     return fail();
   }
@@ -380,7 +390,7 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
       problem('invoice_mapping_unreadable');
       continue;
     }
-    for (const key of Object.keys(entry)) if (!ROW_KEYS.has(key)) problem('invoice_mapping_unknown_field');
+    for (const key of Object.keys(entry)) if (!(version >= 2 ? ROW_KEYS_V2 : ROW_KEYS_V1).has(key)) problem('invoice_mapping_unknown_field');
     const taxType = entry['taxType'];
     const taxSetRaw = entry['taxSetId'];
     const smallRaw = entry['smallSettlement'];
@@ -410,8 +420,14 @@ export function parseInvoiceMapping(raw: unknown, combinations: readonly Invoice
     }
     const category = entry['category'];
     const taxCodeKey = entry['taxCodeKey'];
-    if ((category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string')) {
+    const provenance = readProvenance(entry, version);
+    if ((category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string') || provenance === null) {
       problem('invoice_mapping_target_invalid');
+      continue;
+    }
+    // an unconfirmed row with a value is a proposal: the run is refused while one is open
+    if (!provenance.confirmed && (hasValue(category) || hasValue(taxCodeKey))) {
+      problem('invoice_mapping_proposal_open');
       continue;
     }
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') {
@@ -596,4 +612,20 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     cancellationNumberFormats: cancellationFormats,
     problems: problems.list(),
   });
+}
+
+/** The category of an income category list that the usual mapping of a default tax type proposes (services; the key of the chart template ends with it). */
+const REVENUE_SERVICES_SUFFIX = '.revenue_services';
+
+/**
+ * What a combination of the invoice mapping is proposed with (ADR-0038, section 4), or `null`: for tax type `default` the category for services and the single
+ * output tax code that fits, origin `rule`. `categories` and `taxCodes` are the lists the combination may take. A proposal may be partial. Pure, computed when the
+ * mapping is read and never stored. Not a tax statement, not reviewed by a tax advisor.
+ */
+export function proposeInvoiceRow(combination: Pick<InvoiceCombination, 'taxType'>, categories: readonly { readonly key: string }[], taxCodes: readonly { readonly key: string }[]): RowProposal | null {
+  if (combination.taxType !== 'default') return null;
+  const category = categories.find((candidate) => candidate.key.endsWith(REVENUE_SERVICES_SUFFIX))?.key ?? null;
+  const taxCodeKey = taxCodes.length === 1 ? (taxCodes[0] as { key: string }).key : null;
+  if (category === null && taxCodeKey === null) return null;
+  return { origin: 'rule', reason: 'rule_default_services', category, taxCodeKey, groupable: true, complete: category !== null && taxCodeKey !== null };
 }

@@ -835,12 +835,12 @@ describe('the template', () => {
   const template = buildInvoiceMappingTemplate(plan, country);
 
   it('lists one row per combination that the invoices which can be planned use, with what is known and nothing decided', () => {
-    expect(template).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
+    expect(template).toMatchObject({ version: 2, until: '2026-11-30', closedThrough: 2025 });
     expect(template.combinations).toEqual([
       // 8010 has a position at 10 %; 8001, 8002, 8003 and so on are at 20 %; the ones held back for a reason of their own add none
       { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-05-07', lastDate: '2026-05-07', category: null, taxCodeKey: null },
       { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 12, firstDate: '2026-02-10', lastDate: '2026-07-01', category: null, taxCodeKey: null },
-    ]);
+    ].map((row) => ({ ...row, origin: 'person', reason: null, confirmed: true })));
   });
 
   it('adds a help block from the country: the output tax codes (no input-only code), the income categories (no expense category), the open years and the range', () => {
@@ -941,7 +941,7 @@ describe('the strict reading', () => {
   it('refuses a file that is not JSON of the shape, a wrong until or closed-through, an unknown field', () => {
     const good = filled(plan, country);
     expect(refusal(plan, country, null)).toEqual({ invoice_mapping_unreadable: 1 });
-    expect(refusal(plan, country, { ...good, version: 2 })).toEqual({ invoice_mapping_unreadable: 1 });
+    expect(refusal(plan, country, { ...good, version: 3 })).toEqual({ invoice_mapping_unreadable: 1 });
     expect(refusal(plan, country, { ...good, until: '2026-12-01' })).toEqual({ invoice_mapping_wrong_until: 1 });
     expect(refusal(plan, country, { ...good, closedThrough: 2024 })).toEqual({ invoice_mapping_wrong_closed_through: 1 });
     expect(refusal(plan, country, { ...good, closedThrough: null })).toEqual({ invoice_mapping_wrong_closed_through: 1 });

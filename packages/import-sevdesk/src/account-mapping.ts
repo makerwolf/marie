@@ -19,10 +19,12 @@
 import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, PlannedTaxOfficePayment, ReceiptHeader } from './plan.js';
 import { planSettlements } from './settlements.js';
+import { MAPPING_VERSION, MAPPING_VERSIONS_READ, PERSON_DECISION, PROVENANCE_KEYS, hasValue, readProvenance, type RowProvenance } from './provenance.js';
 import { Problems, type ReasonCode } from './reasons.js';
 import { isVatPaymentAccount, vehicleAccountKind } from './vat-payment.js';
 
-export const ACCOUNT_MAPPING_VERSION = 1;
+/** The version of the file that is written (2: origin, reason and confirmed per row, ADR-0038); version 1 is still read, every value in it is a decision of the person. */
+export const ACCOUNT_MAPPING_VERSION = MAPPING_VERSION;
 
 /** The note an imported receipt carries in its payment hints when a 0 % line was taken over with a tax code that is not deducted; the review screen shows a text for it. */
 export const ZERO_RATE_REINTERPRETED_NOTE = 'import:zero_rate_reinterpreted';
@@ -127,7 +129,7 @@ export function reinterpretZeroRated<L extends { readonly net: number; readonly 
 
 /** What a refusal of a mapping says: a code and how many places it was found in. Never a value of the file or the export. */
 export const ACCOUNT_MAPPING_PROBLEMS = {
-  account_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1, "until", "closedThrough" and the list "combinations"; every combination with accountId, taxType, taxSetId and ratePercent).',
+  account_mapping_unreadable: 'The file is not JSON of the expected shape (an object with "version" 1 or 2, "until", "closedThrough" and the list "combinations"; every combination with accountId, taxType, taxSetId and ratePercent).',
   account_mapping_wrong_until: 'The "until" of the file is not the --until of this run: the template was made for another cut-over date.',
   account_mapping_wrong_closed_through: 'The "closedThrough" of the file is not the --closed-through of this run.',
   account_mapping_unknown_field: 'A field the mapping does not have (a typo would otherwise be ignored).',
@@ -136,6 +138,7 @@ export const ACCOUNT_MAPPING_PROBLEMS = {
   account_mapping_target_invalid: 'A category or tax code key is neither a text nor null, or the "target" of a row is none of "receipt", "not_an_expense" and "tax_office_vat".',
   account_mapping_target_conflict: 'A row with the target "not_an_expense" or "tax_office_vat" also has a category or a tax code key: it must have none (null), since no receipt is made for it.',
   account_mapping_undecided: 'A combination in use has no category or no tax code key (null), or is missing from the file.',
+  account_mapping_proposal_open: 'A combination still holds a proposal (a row with "confirmed": false that has a value): a person has not confirmed it yet.',
   account_mapping_category_unknown: 'A category key is not an expense category of the country template. (The real chart of the organization is checked when the plan is applied.)',
   account_mapping_tax_code_invalid: 'A tax code key is not one the country lists as valid for input tax on a date the combination is used on.',
   account_mapping_tax_code_rate_mismatch: 'The rate of the tax code differs from the rate of the source (a code without a rate needs a source whose tax is 0; a reverse-charge code also fits a source with rate 0 and tax 0).',
@@ -170,6 +173,10 @@ export interface AccountCombination {
   readonly lastDate: string;
   /** Every position of the combination has a tax of zero. */
   readonly taxAllZero: boolean;
+  /** The account is one of the old system's built-in chart (no `sevClient` in the export). */
+  readonly builtIn: boolean;
+  /** The account's `translationCode` in the export; the standard table checks it. */
+  readonly translationCode: string | null;
 }
 
 export const combinationKey = (accountId: string, taxType: string, taxSetId: string | null, rateBp: number): string => JSON.stringify([accountId, taxType, taxSetId, rateBp]);
@@ -291,6 +298,8 @@ export function accountCombinations(plan: ImportPlan, country: OpenYearCountry):
           firstDate: earlier === undefined || first < earlier.firstDate ? first : earlier.firstDate,
           lastDate: earlier === undefined || last > earlier.lastDate ? last : earlier.lastDate,
           taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
+          builtIn: line.accountBuiltIn,
+          translationCode: line.accountTranslationCode,
         },
       });
     }
@@ -358,6 +367,10 @@ export interface AccountMappingRow {
   readonly category: string | null;
   /** The key of a tax code of the country; `null`: not decided. */
   readonly taxCodeKey: string | null;
+  /** Where the values came from; a row that is not `confirmed` and has a value is a proposal (ADR-0038). */
+  readonly origin: RowProvenance['origin'];
+  readonly reason: string | null;
+  readonly confirmed: boolean;
 }
 
 export interface AccountMappingHelp {
@@ -408,6 +421,7 @@ export const accountMappingTemplateRow = (combination: AccountCombination): Acco
   target: 'receipt',
   category: null,
   taxCodeKey: null,
+  ...PERSON_DECISION,
 });
 
 /** The file the person edits: every combination in use, nothing decided, and what the country offers. */
@@ -428,7 +442,7 @@ export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearC
     until: plan.cutover,
     closedThrough: plan.closedThroughYear,
     help: {
-      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". Every row has "target": "receipt" (the default: the combination is an expense and becomes a receipt). If a booking account holds payments of VAT to the tax office (for example "bezahlte Umsatzsteuer", 3500), set "target": "tax_office_vat" and leave "category" and "taxCodeKey" null: no receipt is made, the payment on its bank transaction is booked as a payment to the tax office (a refund for money in), part VAT. If a booking account is not an expense at all (income tax, a private withdrawal), set "target": "not_an_expense" and leave "category" and "taxCodeKey" null: the whole voucher is then not planned as a receipt (flagged open_receipt_not_an_expense), its bank transaction is stored through the bank mapping and stays open, and you book it in MARIE through bank matching (kinds private and tax_office). MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
+      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". Every row also has "origin", "reason" and "confirmed" (version 2): a value you write is your decision (origin "person", confirmed true); a row that holds a proposal has "confirmed": false and the import refuses while one is open - set "confirmed" to true to accept it. Every row has "target": "receipt" (the default: the combination is an expense and becomes a receipt). If a booking account holds payments of VAT to the tax office (for example "bezahlte Umsatzsteuer", 3500), set "target": "tax_office_vat" and leave "category" and "taxCodeKey" null: no receipt is made, the payment on its bank transaction is booked as a payment to the tax office (a refund for money in), part VAT. If a booking account is not an expense at all (income tax, a private withdrawal), set "target": "not_an_expense" and leave "category" and "taxCodeKey" null: the whole voucher is then not planned as a receipt (flagged open_receipt_not_an_expense), its bank transaction is stored through the bank mapping and stays open, and you book it in MARIE through bank matching (kinds private and tax_office). MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The choice is yours; nothing here was reviewed by a tax advisor. This block is not read back.',
       knowledge: { from: country.knowledgeFrom, until: country.knowledgeUntil },
       openYears: plan.openYears.map((year) => ({ year, inside: insideYears(plan, country).has(year) })),
       taxCodes: [...codes.values()].sort(byKey),
@@ -449,7 +463,8 @@ export interface AccountMapping {
 }
 
 const FILE_KEYS = new Set(['version', 'until', 'closedThrough', 'help', 'combinations']);
-const ROW_KEYS = new Set(['accountId', 'accountNumber', 'accountName', 'taxType', 'taxSetId', 'ratePercent', 'positions', 'firstDate', 'lastDate', 'target', 'category', 'taxCodeKey']);
+const ROW_KEYS_V1 = new Set(['accountId', 'accountNumber', 'accountName', 'taxType', 'taxSetId', 'ratePercent', 'positions', 'firstDate', 'lastDate', 'target', 'category', 'taxCodeKey']);
+const ROW_KEYS_V2 = new Set([...ROW_KEYS_V1, ...PROVENANCE_KEYS]);
 
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -497,8 +512,11 @@ export interface InspectedMappingRow {
   readonly target: AccountMappingRowTarget;
   readonly category: string | null;
   readonly taxCodeKey: string | null;
-  /** The row is a receipt row and has no category or no tax code key. A `not_an_expense` row is decided. */
+  /** The row is a receipt row and has no category or no tax code key, and is no proposal. A `not_an_expense` row is decided. */
   readonly undecided: boolean;
+  readonly provenance: RowProvenance;
+  /** The row is not confirmed and holds a value (a category, a tax code, or another target than `receipt`): the run refuses while it is open. */
+  readonly proposal: boolean;
   /** Only for a decided row. */
   readonly problems: readonly AccountMappingRowProblem[];
 }
@@ -522,7 +540,8 @@ export function inspectAccountMapping(raw: unknown, combinations: readonly Accou
     structural.set(code, (structural.get(code) ?? 0) + 1);
   };
   const rows = new Map<string, InspectedMappingRow>();
-  if (!isRow(raw) || raw['version'] !== ACCOUNT_MAPPING_VERSION || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
+  const version = isRow(raw) && typeof raw['version'] === 'number' && MAPPING_VERSIONS_READ.includes(raw['version']) ? raw['version'] : null;
+  if (!isRow(raw) || version === null || typeof raw['until'] !== 'string' || !Array.isArray(raw['combinations'])) {
     problem('account_mapping_unreadable');
     return { structural, rows, missing: [] };
   }
@@ -537,7 +556,7 @@ export function inspectAccountMapping(raw: unknown, combinations: readonly Accou
       problem('account_mapping_unreadable');
       continue;
     }
-    for (const key of Object.keys(entry)) if (!ROW_KEYS.has(key)) problem('account_mapping_unknown_field');
+    for (const key of Object.keys(entry)) if (!(version >= 2 ? ROW_KEYS_V2 : ROW_KEYS_V1).has(key)) problem('account_mapping_unknown_field');
     const accountId = typeof entry['accountId'] === 'string' ? entry['accountId'].trim() : null;
     const taxType = entry['taxType'];
     const taxSetRaw = entry['taxSetId'];
@@ -568,20 +587,23 @@ export function inspectAccountMapping(raw: unknown, combinations: readonly Accou
     const target = entry['target'] === undefined ? 'receipt' : entry['target'];
     const category = entry['category'];
     const taxCodeKey = entry['taxCodeKey'];
-    if ((target !== 'receipt' && target !== 'not_an_expense' && target !== 'tax_office_vat') || (category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string')) {
+    const provenance = readProvenance(entry, version);
+    if ((target !== 'receipt' && target !== 'not_an_expense' && target !== 'tax_office_vat') || (category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string') || provenance === null) {
       problem('account_mapping_target_invalid');
       continue;
     }
     if (target === 'not_an_expense' || target === 'tax_office_vat') {
       const blank = (value: string | null): boolean => value === null || value.trim() === '';
-      rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, problems: blank(category) && blank(taxCodeKey) ? [] : ['account_mapping_target_conflict'] });
+      rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, provenance, proposal: !provenance.confirmed, problems: blank(category) && blank(taxCodeKey) ? [] : ['account_mapping_target_conflict'] });
       continue;
     }
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') {
-      rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: true, problems: [] });
+      // an unconfirmed row with one of the two values is a proposal (partial); one with none is just open
+      const proposal = !provenance.confirmed && (hasValue(category) || hasValue(taxCodeKey));
+      rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: !proposal, provenance, proposal, problems: [] });
       continue;
     }
-    rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, problems: accountMappingRowProblems(combination, category, taxCodeKey, country) });
+    rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, provenance, proposal: !provenance.confirmed, problems: accountMappingRowProblems(combination, category, taxCodeKey, country) });
   }
   const missing = [...known.entries()].filter(([key]) => !seen.has(key)).map(([, combination]) => combination);
   return { structural, rows, missing };
@@ -599,7 +621,8 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
   const notAnExpense = new Set<string>();
   const taxOfficeVat = new Set<string>();
   for (const [key, row] of inspection.rows) {
-    if (row.undecided) add('account_mapping_undecided');
+    if (row.proposal) add('account_mapping_proposal_open');
+    else if (row.undecided) add('account_mapping_undecided');
     else {
       for (const code of row.problems) add(code);
       if (row.target === 'not_an_expense') notAnExpense.add(key);
