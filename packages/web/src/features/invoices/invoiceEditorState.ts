@@ -1,5 +1,6 @@
 import { isoToInput } from '../../lib/dateInput';
-import { blankRow, type Doc, type Kind, type Row } from './model';
+import type { Locale } from '../../i18n';
+import { blankRow, discountFieldOf, type Doc, type DiscountMode, type Kind, type Row } from './model';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
 
@@ -21,13 +22,17 @@ export interface Header {
   headerText: string;
   footerText: string;
   paymentTerms: string;
+  /** The discount on the whole document (ADR-0037): the unit and the text; an empty text is none. */
+  discountMode: DiscountMode;
+  discountText: string;
 }
 
 /** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
 export const hasServiceDates = (doc: Doc): boolean => doc.kind !== 'advance' || doc.expectedSupply === 'dated';
 
-export function headerOf(doc: Doc): Header {
+export function headerOf(doc: Doc, locale: Locale): Header {
   return {
+    ...discountFieldOf(doc, locale),
     kind: doc.kind,
     noSupply: doc.kind === 'advance' && doc.expectedSupply === 'none_agreed',
     advanceIds: [...doc.advanceInvoiceIds],

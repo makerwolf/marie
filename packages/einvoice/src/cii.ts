@@ -109,6 +109,23 @@ export function writeCii(invoice: Invoice): string {
     )
     .join('');
 
+  // BG-20, in the order of the schema: indicator, percentage, base, amount, reason code, reason, category and rate.
+  const allowances = (invoice.documentAllowances ?? [])
+    .map((allowance) =>
+      el(
+        'ram:SpecifiedTradeAllowanceCharge',
+        el('ram:ChargeIndicator', '<udt:Indicator>false</udt:Indicator>') +
+          (allowance.percentBp === undefined ? '' : el('ram:CalculationPercent', formatRate(allowance.percentBp))) +
+          (allowance.baseAmount === undefined ? '' : el('ram:BasisAmount', formatAmount(allowance.baseAmount))) +
+          el('ram:ActualAmount', formatAmount(allowance.amount)) +
+          // UNCL 5189 code 95: discount.
+          el('ram:ReasonCode', '95') +
+          text('ram:Reason', allowance.reason) +
+          el('ram:CategoryTradeTax', el('ram:TypeCode', 'VAT') + el('ram:CategoryCode', allowance.vatCategory) + el('ram:RateApplicablePercent', formatRate(allowance.vatRate))),
+      ),
+    )
+    .join('');
+
   const document =
     el(
       'rsm:ExchangedDocumentContext',
@@ -150,6 +167,7 @@ export function writeCii(invoice: Invoice): string {
             (invoice.servicePeriod === undefined || invoice.servicePeriod.from === invoice.servicePeriod.to
               ? ''
               : el('ram:BillingSpecifiedPeriod', el('ram:StartDateTime', date(invoice.servicePeriod.from)) + el('ram:EndDateTime', date(invoice.servicePeriod.to)))) +
+            allowances +
             el(
               'ram:SpecifiedTradePaymentTerms',
               text('ram:Description', invoice.paymentTerms) +
@@ -158,6 +176,7 @@ export function writeCii(invoice: Invoice): string {
             el(
               'ram:SpecifiedTradeSettlementHeaderMonetarySummation',
               el('ram:LineTotalAmount', formatAmount(totals.lineTotal)) +
+                (invoice.documentAllowances === undefined || invoice.documentAllowances.length === 0 ? '' : el('ram:AllowanceTotalAmount', formatAmount(totals.allowanceTotal))) +
                 el('ram:TaxBasisTotalAmount', formatAmount(totals.taxBasisTotal)) +
                 el('ram:TaxTotalAmount', formatAmount(totals.taxTotal), ` currencyID="${currency}"`) +
                 el('ram:GrandTotalAmount', formatAmount(totals.grandTotal)) +

@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
-import { useI18n } from '../../i18n';
+import { useI18n, type Locale } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { addDaysIso, daysBetweenIso } from '../../lib/dates';
 import { readStored, writeStored } from '../../lib/storage';
@@ -19,7 +19,8 @@ import { useItemChoices } from '../items/model';
 import { LineEditor } from '../invoices/LineEditor';
 import { SplitView } from '../invoices/SplitView';
 import { ValidationPanel } from '../invoices/ValidationPanel';
-import { blankRow, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
+import { DiscountTotalsRows, DocumentDiscountField } from '../invoices/DocumentDiscount';
+import { blankRow, discountFieldOf, readDocumentDiscount, readRow, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { EstimateIssueDialog } from './EstimateIssueDialog';
 import { FromEstimate } from './FromEstimate';
@@ -38,10 +39,14 @@ interface Header {
   headerText: string;
   footerText: string;
   paymentTerms: string;
+  /** The discount on the whole document (ADR-0037): the unit and the text; an empty text is none. */
+  discountMode: DiscountMode;
+  discountText: string;
 }
 
-function headerOf(doc: Doc): Header {
+function headerOf(doc: Doc, locale: Locale): Header {
   return {
+    ...discountFieldOf(doc, locale),
     contactId: doc.contactId ?? '',
     issueDate: isoToInput(doc.issueDate),
     validUntil: doc.validUntil === null ? '' : isoToInput(doc.validUntil),
@@ -92,7 +97,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const id = initial.id;
 
   const [doc, setDoc] = useState<Doc>(initial);
-  const [header, setHeader] = useState<Header>(() => headerOf(initial));
+  const [header, setHeader] = useState<Header>(() => headerOf(initial, locale));
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
@@ -176,6 +181,11 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       setSaveState('invalid');
       return;
     }
+    const discount = readDocumentDiscount(h.discountMode, h.discountText);
+    if (discount === undefined) {
+      setSaveState('invalid');
+      return;
+    }
     const read = current.map((row) => ({ row, read: readRow(row, code) }));
     const sendable = read.filter((entry) => entry.read.input !== undefined);
     const started = version.current;
@@ -193,6 +203,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
+        discount,
         lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
       });
       setDoc(result);
@@ -261,7 +272,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [save]);
 
-  const setH = <K extends keyof Header>(patch: Pick<Header, K>): void => {
+  const setH = (patch: Partial<Header>): void => {
     setHeader((state) => ({ ...state, ...patch }));
     touch();
   };
@@ -556,6 +567,18 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                 {t('invoice.line.add')}
               </button>
             )}
+            {(canWrite || header.discountText.trim() !== '') && (
+              <DocumentDiscountField
+                idPrefix="estimate"
+                mode={header.discountMode}
+                text={header.discountText}
+                currency={doc.currency}
+                priceMode={header.priceMode}
+                disabled={!canWrite}
+                invalid={readDocumentDiscount(header.discountMode, header.discountText) === undefined}
+                onChange={(patch) => setH(patch)}
+              />
+            )}
           </div>
           <section className={styles['totalsBox']} aria-labelledby="estimate-totals" data-testid="estimate-totals">
             <h3 id="estimate-totals" className="visually-hidden">
@@ -565,6 +588,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
               <p className="muted">{t('invoice.totals.pending')}</p>
             ) : (
               <dl className={styles['totals']}>
+                <DiscountTotalsRows doc={doc} />
                 {doc.totals.byRate.map((rate) => (
                   <div key={`${rate.taxCodeKey}`}>
                     <dt>{t('invoice.totals.rate', { rate: percentBp(rate.rateBp), code: ratesCode.get(rate.taxCodeKey) ?? rate.taxCodeKey })}</dt>

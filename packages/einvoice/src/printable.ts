@@ -71,6 +71,15 @@ export interface PrintableDeduction {
   readonly gross: number;
 }
 
+export interface PrintableDocumentDiscount {
+  /** The net of the lines, before the discount. */
+  readonly linesNet: number;
+  /** The discount, net, positive (negative on a cancellation document). */
+  readonly discountNet: number;
+  /** Set when the discount was a percentage, in basis points. */
+  readonly percentBp?: number | undefined;
+}
+
 export interface PrintableInvoice {
   /** Resolved heading, e.g. `Rechnung`. */
   readonly title: string;
@@ -105,6 +114,8 @@ export interface PrintableInvoice {
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** A discount on the whole document (ADR-0037): shown below the lines, before the tax. `netTotal` and `byRate` are after it. Amounts are net, as the totals are. */
+  readonly documentDiscount?: PrintableDocumentDiscount | undefined;
   /** Legal notes (exemption, recipient liability), printed below the totals. */
   readonly notes: readonly string[];
   readonly paymentTerms?: string | undefined;

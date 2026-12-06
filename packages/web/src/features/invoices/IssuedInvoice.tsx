@@ -21,6 +21,7 @@ import { EntryLines } from '../journal/JournalDetail';
 import { periodName, periodParams } from '../vat/vatModel';
 import { periodRefOf, useSubmittedFilings } from '../journal/lock';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { DiscountTotalsRows } from './DocumentDiscount';
 import { InvoiceProtocol } from './InvoiceProtocol';
 import { type Doc } from './model';
 import { Deliveries } from '../mail/Deliveries';
@@ -341,6 +342,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         contactId: doc.contactId ?? '',
         language: doc.language,
         priceMode: doc.priceMode,
+        ...(doc.discount !== null && { discount: doc.discount }),
         ...(doc.headerText !== null && { headerText: doc.headerText }),
         ...(doc.footerText !== null && { footerText: doc.footerText }),
         ...(doc.paymentTerms !== null && { paymentTerms: doc.paymentTerms }),
@@ -571,6 +573,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
               </table>
             </div>
             <dl className={styles['totals']}>
+              <DiscountTotalsRows doc={doc} />
               {doc.totals.byRate.map((rate) => (
                 <div key={rate.taxCodeKey}>
                   <dt>{t('invoice.totals.rateOnly', { rate: percentBp(rate.rateBp) })}</dt>

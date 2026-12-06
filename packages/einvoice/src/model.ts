@@ -67,6 +67,22 @@ export interface InvoiceLine {
   readonly allowance?: number;
 }
 
+/** BG-20: a discount on the whole document, one per VAT category and rate. */
+export interface DocumentAllowance {
+  /** BT-92, positive (negative on a credit note that mirrors an invoice with a discount, as its lines do). */
+  readonly amount: number;
+  /** BT-93: the amount the percentage is taken from. */
+  readonly baseAmount?: number;
+  /** BT-94 in basis points: 1000 is 10 %. */
+  readonly percentBp?: number;
+  /** BT-95. */
+  readonly vatCategory: VatCategory;
+  /** BT-96 in basis points; 0 for categories without tax. */
+  readonly vatRate: number;
+  /** BT-97. */
+  readonly reason: string;
+}
+
 export interface Invoice {
   /** BT-1. */
   readonly number: string;
@@ -106,6 +122,8 @@ export interface Invoice {
   readonly exemptionReasons?: Partial<Record<VatCategory, string>>;
   /** BG-25. */
   readonly lines: readonly InvoiceLine[];
+  /** BG-20: the discounts on the whole document, one per VAT category and rate that a line uses. They reduce the VAT basis of their group (BT-116). */
+  readonly documentAllowances?: readonly DocumentAllowance[];
 }
 
 export interface VatBreakdown {
@@ -122,6 +140,8 @@ export interface InvoiceTotals {
   readonly lineNets: readonly number[];
   /** BT-106. */
   readonly lineTotal: number;
+  /** BT-107: the sum of the document level allowances (0 without any). */
+  readonly allowanceTotal: number;
   /** BT-109. */
   readonly taxBasisTotal: number;
   /** BT-110. */
@@ -177,6 +197,13 @@ export function computeTotals(invoice: Invoice): InvoiceTotals {
     groups.set(key, group);
   });
 
+  for (const allowance of invoice.documentAllowances ?? []) {
+    assertInteger(allowance.amount, 'document allowance');
+    const group = groups.get(`${allowance.vatCategory}|${allowance.vatRate}`);
+    if (group === undefined) throw new RangeError(`A document allowance names VAT category ${allowance.vatCategory} at ${allowance.vatRate}, which no line uses (BR-32, BR-DEC).`);
+    group.basis -= allowance.amount;
+  }
+
   const vatBreakdown = [...groups.values()].map((group): VatBreakdown => {
     const tax = Number(divRound(BigInt(group.basis) * BigInt(group.rate), 10000n));
     const reason = invoice.exemptionReasons?.[group.category];
@@ -187,11 +214,13 @@ export function computeTotals(invoice: Invoice): InvoiceTotals {
   });
 
   const lineTotal = lineNets.reduce((sum, net) => sum + net, 0);
+  const allowanceTotal = (invoice.documentAllowances ?? []).reduce((sum, allowance) => sum + allowance.amount, 0);
   const taxTotal = vatBreakdown.reduce((sum, group) => sum + group.tax, 0);
-  const grandTotal = lineTotal + taxTotal;
+  const taxBasisTotal = lineTotal - allowanceTotal;
+  const grandTotal = taxBasisTotal + taxTotal;
   const prepaid = invoice.prepaidAmount ?? 0;
   assertInteger(prepaid, 'prepaidAmount');
-  return { lineNets, lineTotal, taxBasisTotal: lineTotal, taxTotal, grandTotal, prepaid, duePayable: grandTotal - prepaid, vatBreakdown };
+  return { lineNets, lineTotal, allowanceTotal, taxBasisTotal, taxTotal, grandTotal, prepaid, duePayable: grandTotal - prepaid, vatBreakdown };
 }
 
 /** Minor units as a decimal string with two places: 12345 becomes `123.45`. */

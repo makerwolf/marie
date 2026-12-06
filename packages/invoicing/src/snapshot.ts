@@ -17,6 +17,7 @@ import {
   type VatCategory,
 } from '@marie/einvoice';
 import { UNIT_CODES } from './repository.js';
+import { discountOf, type DocumentDiscountInput } from './totals.js';
 import type {
   ContactSnapshot,
   DocumentKind,
@@ -69,6 +70,8 @@ export interface DocumentView {
   readonly footerText: string | null;
   readonly paymentTerms: string | null;
   readonly totals: DocumentTotals;
+  /** The discount on the whole document as it was entered (ADR-0037); what it comes to is `totals.discountNet`. */
+  readonly discount?: DocumentDiscountInput | null | undefined;
   readonly lines: readonly DocumentLineRecord[];
   /** The invoice a cancellation cancels. */
   readonly cancels: { readonly number: string; readonly issueDate: string } | null;
@@ -95,6 +98,7 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
     footerText: document.footerText,
     paymentTerms: document.paymentTerms,
     totals: document.totals,
+    discount: discountOf(document),
     lines: document.lines,
     cancels,
     replaces,
@@ -216,6 +220,19 @@ export function advanceFinalOf(view: DocumentView): PrintableAdvanceFinal | unde
   };
 }
 
+/** Half away from zero, for a share that may be negative (a cancellation document). */
+const roundShare = (numerator: number, denominator: number): number => Math.sign(numerator) * Math.floor((2 * Math.abs(numerator) + denominator) / (2 * denominator));
+
+/**
+ * The amount a line shows on the page: before the discount on the whole document (the page shows that discount below the lines). With gross prices it is the gross
+ * of the line before the discount: its gross plus its share and the tax on the share.
+ */
+export function lineAmountBeforeDiscount(line: DocumentLineRecord, priceMode: 'net' | 'gross'): number {
+  const share = line.documentDiscountNet ?? 0;
+  if (priceMode === 'net') return line.net + share;
+  return line.gross + share + roundShare(share * line.rateBp, 10_000);
+}
+
 export function printableOf(input: PrintInput): PrintableInvoice {
   const { view, organization, contact, labels } = input;
   const locale = view.language;
@@ -233,7 +250,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
       unitPrice: line.unitPrice,
       ...(discountText !== undefined && { discountText }),
       rateBp: line.rateBp,
-      amount: view.priceMode === 'gross' ? line.gross : line.net,
+      amount: lineAmountBeforeDiscount(line, view.priceMode),
     };
   });
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
@@ -282,6 +299,13 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     netTotal: view.totals.net,
     taxTotal: view.totals.tax,
     grossTotal: view.totals.gross,
+    ...((view.totals.discountNet ?? 0) !== 0 && {
+      documentDiscount: {
+        linesNet: view.totals.net + (view.totals.discountNet as number),
+        discountNet: view.totals.discountNet as number,
+        ...(view.discount != null && 'percentBp' in view.discount && { percentBp: view.discount.percentBp }),
+      },
+    }),
     ...(advanceFinal !== undefined && { advanceFinal }),
     ...(view.kind === 'advance' && view.expectedSupply === 'none_agreed' && { hideServiceDate: true }),
     notes: [...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
@@ -312,6 +336,7 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   }
   const exemptionReasons: Partial<Record<VatCategory, string>> = {};
   const invoiceLines: InvoiceLine[] = [];
+  const documentAllowances = new Map<string, { amount: number; baseAmount: number; vatCategory: VatCategory; vatRate: number }>();
   for (const line of view.lines) {
     const code = codeOf(codes, line.taxCodeKey);
     if (code === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} is not known on the date of supply.` };
@@ -338,6 +363,15 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       vatRate: category === 'S' ? line.rateBp : 0,
       ...(line.discountNet !== 0 && { allowance: sign * line.discountNet }),
     });
+    // BG-20: the discount on the whole document, per VAT category and rate: the shares of the lines, and the net they were taken from
+    const share = line.documentDiscountNet ?? 0;
+    if (share !== 0) {
+      const vatRate = category === 'S' ? line.rateBp : 0;
+      const group = documentAllowances.get(`${category}|${vatRate}`) ?? { amount: 0, baseAmount: 0, vatCategory: category, vatRate };
+      group.amount += share;
+      group.baseAmount += line.net + share;
+      documentAllowances.set(`${category}|${vatRate}`, group);
+    }
   }
   const seller: Party = {
     name: organization.legalName,
@@ -377,6 +411,16 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       prepaidAmount: final.deductedGross,
     }),
     lines: invoiceLines,
+    ...(documentAllowances.size > 0 && {
+      documentAllowances: [...documentAllowances.values()].map((group) => ({
+        amount: (cancellation ? -1 : 1) * group.amount,
+        baseAmount: (cancellation ? -1 : 1) * group.baseAmount,
+        ...(view.discount != null && 'percentBp' in view.discount && { percentBp: view.discount.percentBp }),
+        vatCategory: group.vatCategory,
+        vatRate: group.vatRate,
+        reason: view.language === 'en' ? 'Discount' : 'Rabatt',
+      })),
+    }),
   };
   return { invoice };
 }

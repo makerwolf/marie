@@ -4,7 +4,7 @@
  */
 import { storeKey } from '@marie/core';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
-import type { PriceMode, RateTotal } from './totals.js';
+import type { DocumentDiscountInput, PriceMode, RateTotal } from './totals.js';
 import type { SequenceReset } from './numbering.js';
 import type { DocumentDeliveryRecord, NewDocumentDelivery } from './mail.js';
 
@@ -234,6 +234,8 @@ export interface DocumentLineRecord {
   readonly rateBp: number;
   readonly unitPriceNet: number;
   readonly discountNet: number;
+  /** The share of the line in the discount on the whole document, net (ADR-0037); absent or 0 without one. `net` is after it. */
+  readonly documentDiscountNet?: number | undefined;
   readonly net: number;
   readonly tax: number;
   readonly gross: number;
@@ -288,10 +290,13 @@ export interface LegalNoteSnapshot {
 }
 
 export interface DocumentTotals {
+  /** After the discount on the whole document (ADR-0037). */
   readonly net: number;
   readonly tax: number;
   readonly gross: number;
   readonly byRate: readonly RateTotal[];
+  /** The discount on the whole document, net, positive (negative on a cancellation document, which mirrors its invoice); absent or 0 without one. */
+  readonly discountNet?: number | undefined;
 }
 
 export interface RenderingSummary {
@@ -335,6 +340,10 @@ export interface DocumentRecord {
   readonly headerText: string | null;
   readonly footerText: string | null;
   readonly paymentTerms: string | null;
+  /** The discount on the whole document (ADR-0037): a percentage in basis points or an amount in minor units in the price mode, one of them or neither; `discountNet` is what it comes to, net. */
+  readonly discountBp: number | null;
+  readonly discountAmount: number | null;
+  readonly discountNet: number;
   /** The tax code the user or the resolver chose for new lines is not stored; each line carries its own. */
   readonly netTotal: number;
   readonly taxTotal: number;
@@ -513,6 +522,8 @@ export interface NewDraft {
   readonly footerText: string | null;
   readonly paymentTerms: string | null;
   readonly totals: DocumentTotals;
+  /** The discount on the whole document (ADR-0037); `null`: none. Absent in a patch: unchanged. What it comes to is `totals.discountNet`. */
+  readonly discount?: DocumentDiscountInput | null | undefined;
   readonly lines: readonly NewDocumentLine[];
   /** Invoices: `regular` unless chosen otherwise; every other type: `regular`. */
   readonly kind: DocumentKind;
@@ -606,6 +617,8 @@ export interface ImportedInvoiceInput {
   readonly headerText: string | null;
   readonly footerText: string | null;
   readonly totals: DocumentTotals;
+  /** The discount on the whole document (ADR-0037), when the other system had one. */
+  readonly discount?: DocumentDiscountInput | null | undefined;
   readonly lines: readonly NewDocumentLine[];
   /** The original file of the other system, stored write-once; none if the export had none. */
   readonly pdf: NewStoredFile | null;

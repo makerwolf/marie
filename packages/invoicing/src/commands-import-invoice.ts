@@ -22,6 +22,7 @@ import { DEFAULT_MAX_FILE_BYTES, FILE_STORE, base64Length, checkUpload, decodeBa
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
+import { spreadDiscountAndTax } from './totals.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, ITEM_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
 import { documentOutput, id, isoDate } from './schemas.js';
@@ -92,6 +93,8 @@ async function prepareImportedLines(
   input: readonly ImportedLine[],
   rateOn: string,
   expected: { readonly net: number; readonly tax: number; readonly gross: number },
+  /** An amount discount on the whole document, net (ADR-0037, point 8): the net of the lines is then BEFORE it, and their tax is worked out again here (the tax of the lines the caller gives is not used). */
+  discount: { readonly amount: number } | null = null,
 ): Promise<{ lines: NewDocumentLine[]; totals: DocumentTotals }> {
   let codes: readonly { key: string; direction: string }[];
   try {
@@ -105,7 +108,7 @@ async function prepareImportedLines(
   for (const [index, line] of input.entries()) {
     if (line.itemId !== undefined && line.itemId !== null && (await itemStore.get(line.itemId)) === undefined) throw new InvoicingError('item_not_found', `Line ${index + 1}: no item ${line.itemId}.`);
   }
-  const lines: NewDocumentLine[] = input.map((line, index) => {
+  let lines: NewDocumentLine[] = input.map((line, index) => {
     const at = `Line ${index + 1}`;
     const account = accounts.find((candidate) => candidate.id === line.accountId);
     if (account === undefined) throw new InvoicingError('account_not_found', `${at}: no account ${line.accountId}.`);
@@ -137,6 +140,21 @@ async function prepareImportedLines(
       ...(line.itemId !== undefined && line.itemId !== null && { itemId: line.itemId }),
     };
   });
+  let spread: ReturnType<typeof spreadDiscountAndTax> | undefined;
+  if (discount !== null) {
+    try {
+      spread = spreadDiscountAndTax(lines.map((line) => ({ net: line.net, taxCodeKey: line.taxCodeKey, rateBp: line.rateBp })), 'net', discount);
+    } catch (error) {
+      if (error instanceof RangeError) throw new InvoicingError('invalid_input', `The discount on the document: ${error.message}`);
+      throw error;
+    }
+    const shares = spread.shares;
+    const taxes = spread.tax;
+    lines = lines.map((line, index) => {
+      const net = line.net - (shares[index] as number);
+      return { ...line, documentDiscountNet: shares[index] as number, net, tax: taxes[index] as number, gross: net + (taxes[index] as number) };
+    });
+  }
   const net = lines.reduce((sum, line) => sum + line.net, 0);
   const tax = lines.reduce((sum, line) => sum + line.tax, 0);
   if (net !== expected.net || tax !== expected.tax || net + tax !== expected.gross) {
@@ -149,6 +167,7 @@ async function prepareImportedLines(
     const group = groups.get(key) ?? { taxCodeKey: line.taxCodeKey, rateBp: line.rateBp, net: 0, tax: 0 };
     groups.set(key, { ...group, net: group.net + line.net, tax: group.tax + line.tax });
   }
+  if (spread !== undefined) return { lines, totals: { net, tax, gross: net + tax, byRate: spread.byRate, discountNet: spread.discountNet } };
   return { lines, totals: { net, tax, gross: net + tax, byRate: [...groups.values()] } };
 }
 
@@ -445,7 +464,13 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         footerText: z.string().trim().min(1).max(2000).nullable(),
         status: z.enum(['issued', 'accepted', 'declined']),
         lines: z.array(importedLine).min(1).max(200),
+        /** What the other system shows as the totals: after the discount on the whole document, when there is one. */
         totals: z.object({ net: z.int(), tax: z.int(), gross: z.int() }),
+        /**
+         * A discount on the whole estimate, as an amount in net (ADR-0037, point 8). The `net` of each line is then before it, and MARIE spreads it over the tax rates and the lines
+         * as it does for its own estimates and works out the tax again (`tax` of the lines is not used); the result must give `totals`, or nothing is imported (`validation_failed`).
+         */
+        discount: z.object({ amount: z.int().min(1) }).strict().nullable().optional(),
         /** The original PDF, base64. */
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
         /** The date whose tax codes the lines are checked against, instead of the estimate date (old estimates lie before what the country module knows): the cut-over date. */
@@ -486,7 +511,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           throw new InvoicingError('number_conflict', 'An estimate with this number exists already. Nothing was imported.');
         }
         const module = countries.get(organization.country);
-        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.issueDate, input.totals);
+        const discount = input.discount ?? null;
+        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.issueDate, input.totals, discount);
         const { pdf, retentionBasis, retentionExpired } = await storeOriginalPdf(context, module, {
           pdfBase64: input.pdfBase64,
           relatesTo: input.issueDate,
@@ -510,6 +536,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           headerText: input.headerText,
           footerText: input.footerText,
           totals,
+          discount,
           lines,
           pdf,
         });

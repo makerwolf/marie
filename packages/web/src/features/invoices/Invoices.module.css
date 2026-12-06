@@ -393,6 +393,22 @@
   white-space: nowrap;
 }
 
+/* The discount on the whole document (ADR-0037), below the lines. */
+.docDiscount {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 20rem;
+  margin-top: var(--space-3);
+}
+
+.docDiscountLabel {
+  font-weight: 600;
+}
+
+.docDiscount .discountPair {
+  grid-template-columns: minmax(0, 1fr) 4rem;
+}
+
 .amountCell > div {
   display: grid;
   gap: 0;
@@ -920,4 +936,16 @@
     text-align: left;
     white-space: normal;
   }
+}
+
+/* the note under the discount rows (ADR-0037): one column, wrapping text */
+.totals > div.totalsNote,
+div.totalsNote {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.totalsNote dd {
+  white-space: normal;
+  text-align: left;
+  font-size: var(--text-sm, 0.875rem);
 }

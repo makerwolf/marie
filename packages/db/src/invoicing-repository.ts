@@ -5,6 +5,7 @@ import {
   type AllocatedNumber,
   type ActorRef,
   type DocumentDeduction,
+  type DocumentDiscountInput,
   type DocumentDetail,
   type DocumentFilter,
   type DocumentLineRecord,
@@ -60,6 +61,9 @@ import {
 export { translateInvoicingDbError } from './invoicing-document-mappers.js';
 export * from './invoicing-master-repository.js';
 
+const bpOf = (discount: DocumentDiscountInput | null | undefined): number | null => (discount === null || discount === undefined || !('percentBp' in discount) ? null : discount.percentBp);
+const amountOf = (discount: DocumentDiscountInput | null | undefined): number | null => (discount === null || discount === undefined || !('amount' in discount) ? null : discount.amount);
+
 export class PgDocumentRepository implements DocumentRepository {
   readonly #db: Db;
   readonly #organizationId: string;
@@ -73,9 +77,9 @@ export class PgDocumentRepository implements DocumentRepository {
     for (const line of lines) {
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, net, tax, gross, item_id)
+          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
         VALUES (${this.#organizationId}, ${documentId}, ${line.position}, ${line.description}, ${line.quantityMilli}, ${line.unit}, ${line.unitPrice}, ${line.discountBp}, ${line.discountAmount},
-          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null})`.execute(this.#db);
+          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.documentDiscountNet ?? 0}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null})`.execute(this.#db);
     }
   }
 
@@ -115,9 +119,10 @@ export class PgDocumentRepository implements DocumentRepository {
       const row = (
         await sql<{ id: string }>`
           INSERT INTO document (organization_id, type, kind, expected_supply, advance_invoice_ids, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
-            payment_terms, net_total, tax_total, gross_total, totals)
+            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net)
           VALUES (${this.#organizationId}, ${input.type}, ${input.kind}, ${input.expectedSupply}, ${uuidArray(input.advanceInvoiceIds)}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
-            ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
+            ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)},
+            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
@@ -131,7 +136,8 @@ export class PgDocumentRepository implements DocumentRepository {
         UPDATE document SET kind = ${patch.kind}, expected_supply = ${patch.expectedSupply}, advance_invoice_ids = ${uuidArray(patch.advanceInvoiceIds)}, contact_id = ${patch.contactId}, issue_date = ${patch.issueDate}, service_date_from = ${patch.serviceFrom}, service_date_to = ${patch.serviceTo},
           due_date = ${patch.dueDate}, valid_until = ${patch.validUntil}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
-          gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}
+          gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}, discount_net = ${patch.totals.discountNet ?? 0}${
+            patch.discount === undefined ? sql`` : sql`, discount_bp = ${bpOf(patch.discount)}, discount_amount = ${amountOf(patch.discount)}`}
         WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING id`.execute(this.#db);
       if (updated.rows.length === 0) throw new InvoicingError('not_found', `No document ${id}.`);
       if (patch.lines !== undefined) {
@@ -329,9 +335,10 @@ export class PgDocumentRepository implements DocumentRepository {
       const row = (
         await sql<{ id: string }>`
           INSERT INTO document (organization_id, type, origin, kind, buyer_address, contact_id, issue_date, service_date_from, service_date_to, due_date, currency, language, price_mode, header_text, footer_text,
-            payment_terms, net_total, tax_total, gross_total, totals)
+            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net)
           VALUES (${org}, ${input.type}, 'import', ${input.kind}, ${input.buyerAddress}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.currency}, ${input.language},
-            'net', ${input.headerText}, ${input.footerText}, NULL, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)})
+            'net', ${input.headerText}, ${input.footerText}, NULL, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)},
+            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
@@ -529,15 +536,16 @@ export class PgDocumentRepository implements DocumentRepository {
         UPDATE document d SET contact_id = r.contact_id, issue_date = r.issue_date, service_date_from = r.service_date_from, service_date_to = r.service_date_to, due_date = r.due_date,
           currency = r.currency, language = r.language, price_mode = r.price_mode, header_text = r.header_text, footer_text = r.footer_text, payment_terms = r.payment_terms,
           net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals,
+          discount_bp = r.discount_bp, discount_amount = r.discount_amount, discount_net = r.discount_net,
           advance_invoice_ids = coalesce((SELECT array_agg(l.to_document_id ORDER BY l.to_document_id) FROM document_link l WHERE l.organization_id = d.organization_id AND l.from_document_id = d.id AND l.relation = 'final_for'), '{}')
         FROM document_revision r
         WHERE d.organization_id = ${org} AND d.id = ${documentId} AND r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, net, tax, gross, item_id)
+          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
         SELECT ${org}, ${documentId}, l.position, l.description, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
-          l.tax_rate_bp, l.unit_price_net, l.discount_net, l.net, l.tax, l.gross, l.item_id
+          l.tax_rate_bp, l.unit_price_net, l.discount_net, coalesce(l.document_discount_net, 0), l.net, l.tax, l.gross, l.item_id
         FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
         WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`UPDATE document SET status = 'issued' WHERE organization_id = ${org} AND id = ${documentId} AND status = 'reopened'`.execute(this.#db);
@@ -585,9 +593,9 @@ export class PgDocumentRepository implements DocumentRepository {
   async sameAsCurrentRevision(documentId: string): Promise<boolean> {
     const row = (
       await sql<{ same: boolean }>`
-        SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, document_lines_json(d.organization_id, d.id))
+        SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, d.discount_bp, d.discount_amount, d.discount_net, document_lines_json(d.organization_id, d.id))
                IS NOT DISTINCT FROM
-               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.lines)
+               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.discount_bp, r.discount_amount, r.discount_net, r.lines)
                -- a final invoice whose list of advance invoices changed is not the revision it was reopened from
                AND (SELECT coalesce(array_agg(x ORDER BY x), '{}') FROM unnest(d.advance_invoice_ids) x)
                  IS NOT DISTINCT FROM (SELECT coalesce(array_agg(l.to_document_id ORDER BY l.to_document_id), '{}') FROM document_link l

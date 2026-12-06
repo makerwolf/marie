@@ -77,3 +77,24 @@ test('accepted: the list moves it to its tab, and it is converted into an invoic
   await expect(page.getByRole('heading', { level: 1, name: `AN-${YEAR}-0001` })).toBeVisible();
   await expect(page.getByTestId('estimate-invoices').getByRole('link')).toHaveCount(1);
 });
+
+test('a discount on the whole estimate: typed as a percentage, the server takes it off the net and the tax follows; it shows on the issued estimate', async () => {
+  await page.goto('/estimates');
+  await page.getByTestId('new-estimate').click();
+  await page.getByRole('combobox', { name: 'Kunde' }).fill('moser');
+  await page.getByRole('option', { name: /Kundin Moser GmbH/u }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Angebot bearbeiten' })).toBeVisible();
+  await page.getByTestId('add-line').click();
+  await page.locator('#line-0-description').fill('Workshop');
+  await page.locator('#line-0-price').fill('100,00');
+  await page.locator('#estimate-discount-value').fill('10');
+  await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
+  await expect(page.getByTestId('total-gross')).toContainText(/108,00\s€/u);
+  await expect(page.getByTestId('totals-doc-discount')).toContainText(/-10,00\s€/u);
+  await page.getByTestId('open-issue').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('issue-discount')).toContainText(/10,00\s€/u);
+  await dialog.getByTestId('confirm-issue').click();
+  await expect(page.getByTestId('issued-gross')).toContainText(/108,00\s€/u);
+  await expect(page.getByTestId('totals-doc-discount')).toBeVisible();
+});

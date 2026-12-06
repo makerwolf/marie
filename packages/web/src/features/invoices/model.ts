@@ -65,6 +65,25 @@ export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKe
   };
 }
 
+export type DocumentDiscountInput = NonNullable<CommandInput<'invoice.draft.update'>['discount']>;
+
+/** The discount on the whole document as the two inputs of the editors: the unit and the text (ADR-0037). */
+export function discountFieldOf(doc: Pick<Doc, 'discount'>, locale: Locale): { discountMode: DiscountMode; discountText: string } {
+  if (doc.discount === null) return { discountMode: 'none', discountText: '' };
+  return 'percentBp' in doc.discount ? { discountMode: 'percent', discountText: basisPointsToInput(doc.discount.percentBp, locale) } : { discountMode: 'amount', discountText: minorToInput(doc.discount.amount, locale) };
+}
+
+/** Reads the two inputs: nothing typed is no discount (`null`); `undefined` when the text cannot be read (the field is marked and nothing is saved). A value with no unit chosen is a percentage. */
+export function readDocumentDiscount(mode: DiscountMode, text: string): DocumentDiscountInput | null | undefined {
+  if (text.trim() === '') return null;
+  if (mode === 'amount') {
+    const parsed = parseMoneyText(text);
+    return parsed.ok && parsed.minor >= 1 ? { amount: parsed.minor } : undefined;
+  }
+  const parsed = parsePercentText(text);
+  return parsed.ok ? { percentBp: parsed.basisPoints } : undefined;
+}
+
 export type RowProblem = 'description' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
 
 export interface ReadRow {

@@ -725,6 +725,9 @@ export interface DocumentTable {
   kind: Generated<'regular' | 'advance' | 'final'>;
   expected_supply: 'dated' | 'none_agreed' | null;
   advance_invoice_ids: Generated<string[]>;
+  discount_bp: number | null;
+  discount_amount: number | null;
+  discount_net: Generated<number>;
 }
 
 export interface DocumentLineTable {
@@ -747,6 +750,7 @@ export interface DocumentLineTable {
   tax: number;
   gross: number;
   item_id: string | null;
+  document_discount_net: Generated<number>;
 }
 
 export interface DocumentLinkTable {
@@ -832,6 +836,9 @@ export interface DocumentRevisionTable {
   left_marie_kind: string | null;
   valid_until: string | null;
   origin: Generated<'marie' | 'import'>;
+  discount_bp: number | null;
+  discount_amount: number | null;
+  discount_net: Generated<number>;
 }
 
 export interface DocumentReopenTable {

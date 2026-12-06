@@ -10,6 +10,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { addressLines } from '../contacts/model';
+import { DiscountTotalsRows } from '../invoices/DocumentDiscount';
 import type { Doc } from '../invoices/model';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
@@ -212,6 +213,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
               </table>
             </div>
             <dl className={styles['totals']}>
+              <DiscountTotalsRows doc={doc} />
               {doc.totals.byRate.map((rate) => (
                 <div key={rate.taxCodeKey}>
                   <dt>{t('invoice.totals.rateOnly', { rate: percentBp(rate.rateBp) })}</dt>

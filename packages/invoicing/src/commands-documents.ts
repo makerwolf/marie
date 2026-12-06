@@ -21,6 +21,7 @@ import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import {
   addDays,
+  assertDiscountAllowed,
   assertKindSupported,
   checkDocument,
   contactIdOf,
@@ -36,6 +37,7 @@ import {
   taxEnvironment,
   todayOf,
   toDocumentOutput,
+  totalsOutputOf,
   type Checked,
   type HeaderFields,
   type IssueOutput,
@@ -61,6 +63,7 @@ import {
 } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
+import { discountOf } from './totals.js';
 import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
@@ -187,8 +190,9 @@ export const profileFields = (profile: OrganizationProfileFields): OrganizationP
   logoFileId: profile.logoFileId ?? null,
 });
 
-export function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate'] }): DocumentTotals {
-  return { net: amounts.net, tax: amounts.tax, gross: amounts.gross, byRate: amounts.byRate };
+export function totalsOf(amounts: { net: number; tax: number; gross: number; byRate: DocumentTotals['byRate']; discountNet?: number | undefined }): DocumentTotals {
+  // `discountNet` is left out without a discount, so that a document without one keeps the shape it always had.
+  return { net: amounts.net, tax: amounts.tax, gross: amounts.gross, byRate: amounts.byRate, ...(amounts.discountNet !== undefined && amounts.discountNet !== 0 && { discountNet: amounts.discountNet }) };
 }
 
 /** A draft, or an invoice that was reopened (it keeps its number and is edited like a draft). */
@@ -264,7 +268,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       simplified,
       numberToBe,
       recipient: recipientOf(contact),
-      totals: { ...document.totals, byRate: [...document.totals.byRate] },
+      totals: totalsOutputOf(document.totals),
       embeddedXml: embedded,
       xmlSkippedReason: skipped,
       checked,
@@ -384,7 +388,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const advanceInvoiceIds = [...new Set(input.advanceInvoiceIds ?? [])];
         if (advanceInvoiceIds.length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
         await loadAdvances(context, advanceInvoiceIds, { contactId: contact.id, currency: environment.organization.baseCurrency });
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile);
+        const discount = input.discount ?? null;
+        assertDiscountAllowed(discount, kind);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile, [], discount);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           kind,
           expectedSupply: supply.expectedSupply,
@@ -402,6 +408,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           headerText: input.headerText ?? null,
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
+          discount,
           totals: totalsOf(totals),
           lines,
         });
@@ -456,7 +463,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         if ((input.advanceInvoiceIds ?? []).length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
         await loadAdvances(context, advanceInvoiceIds, { finalId: draft.id, contactId: contact.id, currency: draft.currency });
         const lineInputs = input.lines ?? draft.lines.map(inputOfLine);
-        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile, draft.lines);
+        const discount = input.discount !== undefined ? input.discount : discountOf(draft);
+        assertDiscountAllowed(discount, kind);
+        const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile, draft.lines, discount);
         const header: HeaderFields = {
           contactId,
           issueDate,
@@ -469,7 +478,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -919,6 +928,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       quantityMilli: -line.quantityMilli,
       discountAmount: line.discountAmount === null ? null : -line.discountAmount,
       discountNet: -line.discountNet,
+      documentDiscountNet: 0 - (line.documentDiscountNet ?? 0),
       net: -line.net,
       tax: -line.tax,
       gross: -line.gross,
@@ -927,7 +937,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       net: -original.totals.net,
       tax: -original.totals.tax,
       gross: -original.totals.gross,
-      byRate: original.totals.byRate.map((rate) => ({ ...rate, net: -rate.net, tax: -rate.tax })),
+      byRate: original.totals.byRate.map((rate) => ({ ...rate, net: -rate.net, tax: -rate.tax, ...(rate.discountNet !== undefined && rate.discountNet !== 0 && { discountNet: -rate.discountNet }) })),
+      // a cancellation document mirrors the discount on the whole document too (ADR-0037, point 1)
+      ...(original.discountNet !== 0 && { discountNet: -original.discountNet }),
     };
     const draft = {
       type: 'cancellation' as const,
@@ -944,6 +956,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       footerText: original.footerText,
       paymentTerms: null,
       totals,
+      discount: original.discountBp !== null ? { percentBp: original.discountBp } : original.discountAmount !== null ? { amount: -original.discountAmount } : null,
       lines,
       kind: 'regular' as const,
       expectedSupply: null,
@@ -963,6 +976,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       footerText: draft.footerText,
       paymentTerms: null,
       totals,
+      discount: draft.discount,
       lines,
       cancels: { number: original.number, issueDate: original.issueDate },
     };

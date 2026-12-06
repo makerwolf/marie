@@ -230,4 +230,24 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       expect(await run(env, 'estimate.list', { contactId: contact['id'], from: '2026-05-01', to: '2026-05-31', limit: 1 })).toMatchObject({ nextAfterId: sent['id'] });
     });
   });
+  describe('a discount on the whole document (ADR-0037)', () => {
+    const lines = [
+      { description: 'Fotoshooting', unitPrice: 1000_00 },
+      { description: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
+    ];
+
+    it('carries the discount through issuing, converting and duplicating', async () => {
+      const contact = await newContact();
+      const sent = await issued(contact['id'], { lines, discount: { percentBp: 1000 } });
+      expect(sent).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: 150_00, net: 1350_00, gross: 1575_00 } });
+      const converted = await run(env, 'estimate.convert', { id: sent['id'] });
+      expect(converted['invoice']).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: 150_00, gross: 1575_00 } });
+      const copy = await run(env, 'estimate.duplicate', { id: sent['id'] });
+      expect(copy).toMatchObject({ discount: { percentBp: 1000 }, totals: { discountNet: 150_00 } });
+      const changed = await run(env, 'estimate.draft.update', { id: copy['id'], discount: { amount: 50_00 } });
+      expect(changed).toMatchObject({ discount: { amount: 50_00 }, totals: { discountNet: 50_00, net: 1450_00 } });
+      expect(await refused(env, 'estimate.draft.update', { id: copy['id'], discount: { amount: 9999_00 } })).toMatchObject({ code: 'invalid_input' });
+      expect(await run(env, 'estimate.draft.update', { id: copy['id'], discount: null })).toMatchObject({ discount: null, totals: { discountNet: 0 } });
+    });
+  });
 });

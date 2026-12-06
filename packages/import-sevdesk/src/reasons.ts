@@ -199,6 +199,7 @@ export const REASONS = {
   estimate_outside_knowledge: { disposition: 'flagged', text: 'The cut-over date lies outside what the country module knows: its tax codes cannot be checked, so no estimate is planned. Count: estimates.' },
   estimate_contact_missing: { disposition: 'flagged', text: 'The contact of a planned estimate is not in the export (or has no name): the estimate is planned without a contact reference; the address block of the old system is kept. Count: estimates.' },
   estimate_line_details_differ: { disposition: 'flagged', text: 'Quantity, unit price or discount of a position of a planned estimate cannot be read, or do not give its net amount: the position is planned as quantity 1 at its net amount. Count: positions.' },
+  estimate_document_discount: { disposition: 'flagged', text: 'A planned estimate has a discount on the whole order: it is imported as a discount of that amount (net), spread over its tax rates and lines by MARIE. Count: estimates.' },
   estimate_unit_assumed: { disposition: 'flagged', text: 'The unit of a position of a planned estimate is not in the export or not one MARIE knows: the unit "piece" is planned. Count: estimates.' },
   estimate_category_missing: { disposition: 'flagged', text: 'A category key of the invoice mapping that estimates use is not in the chart of the organization: the estimates are not applied. Count: keys.' },
   estimate_category_archived: { disposition: 'flagged', text: 'The account of a category key that estimates use is archived: the estimates are not applied. Count: keys.' },
