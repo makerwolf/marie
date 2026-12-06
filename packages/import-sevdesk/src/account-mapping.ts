@@ -206,6 +206,9 @@ export interface AccountCombination {
   readonly translationCode: string | null;
 }
 
+/** Called once per position of a combination while the combinations are built: the name of the other party of the document and the text of the position (for the context an agent reads). */
+export type CombinationObserver = (key: string, partyName: string | null, positionText: string) => void;
+
 export const combinationKey = (accountId: string, taxType: string, taxSetId: string | null, rateBp: number): string => JSON.stringify([accountId, taxType, taxSetId, rateBp]);
 
 /** The last day before a date. */
@@ -305,7 +308,7 @@ function plannable(plan: ImportPlan, country: OpenYearCountry): Array<{ candidat
  * does not answer for) adds none. Whether its check account is mapped to a bank account is not asked here: a combination
  * that only such vouchers use still has to be decided, so the list does not change with the bank mapping.
  */
-export function accountCombinations(plan: ImportPlan, country: OpenYearCountry): AccountCombination[] {
+export function accountCombinations(plan: ImportPlan, country: OpenYearCountry, observe?: CombinationObserver): AccountCombination[] {
   const found = new Map<string, { combination: AccountCombination }>();
   for (const { candidate, dates } of plannable(plan, country)) {
     const first = [...dates].sort()[0] as string;
@@ -313,6 +316,7 @@ export function accountCombinations(plan: ImportPlan, country: OpenYearCountry):
     for (const line of candidate.candidateLines) {
       const key = combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp);
       const earlier = found.get(key)?.combination;
+      observe?.(key, candidate.supplierName, line.description);
       found.set(key, {
         combination: {
           accountId: line.accountingTypeId,

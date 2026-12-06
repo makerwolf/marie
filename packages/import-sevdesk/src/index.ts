@@ -22,6 +22,7 @@ export * from './export-reader.js';
 export * from './fetch-export.js';
 export * from './invoice-mapping.js';
 export * from './manifest.js';
+export { accountMappingContext, invoiceMappingContext, noContext, CONTEXT_TOP, CONTEXT_TEXT_LENGTH, type CombinationContext, type FrequentText } from './mapping-context.js';
 export * from './number-series.js';
 export * from './open-invoices.js';
 export * from './plan.js';

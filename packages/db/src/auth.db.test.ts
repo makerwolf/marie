@@ -404,5 +404,14 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
       }
       await expect(t.admin.query('DELETE FROM file_access_log')).rejects.toThrow(/file_access_log_append_only/);
     });
+
+    it('takes the read of the import context without a file and refuses a half-filled entry (migration 0061)', async () => {
+      await inOrganization(t.app, alice.organizationId, (client) => client.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, grant_id, channel, kind) VALUES ($1, 'agent', 'client-1', 'g1', 'mcp', 'import_context')`, [alice.organizationId]));
+      expect((await inOrganization(t.app, alice.organizationId, (client) => client.query(`SELECT count(*)::int AS n FROM file_access_log WHERE kind = 'import_context' AND file_id IS NULL`))).rows[0]).toEqual({ n: 1 });
+      // a file or an owner on an import context entry is refused, too
+      await expect(inOrganization(t.app, alice.organizationId, (client) => client.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, channel, kind, file_id) VALUES ($1, 'agent', 'a', 'mcp', 'import_context', gen_random_uuid())`, [alice.organizationId]))).rejects.toThrow();
+      // every other kind still needs its file and exactly one owner; the import context has neither
+      await expect(inOrganization(t.app, alice.organizationId, (client) => client.query(`INSERT INTO file_access_log (organization_id, actor_type, actor_id, channel, kind) VALUES ($1, 'user', 'u', 'ui', 'view')`, [alice.organizationId]))).rejects.toThrow(/file_access_log_one_owner/);
+    });
   });
 });

@@ -34,6 +34,7 @@ import { z } from 'zod';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, validateScope, type ImportDraftService } from './import-draft-service.js';
+import { registerImportDraftAgentCommands } from './import-draft-agent-commands.js';
 import { registerImportDraftExecutionCommands } from './import-draft-execution-commands.js';
 import {
   incomeCategoriesFor,
@@ -516,5 +517,6 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
     }),
   );
 
+  registerImportDraftAgentCommands(registry, importer);
   registerImportDraftExecutionCommands(registry, importer, job, fetchJob, companyFetch);
 }

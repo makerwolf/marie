@@ -11,7 +11,7 @@ import { useActorLabel } from '../invoices/reopen';
 
 type Entry = CommandOutput<'file_access.list'>['entries'][number];
 type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
-const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send'];
+const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send', 'import_context'];
 
 interface Filters {
   subject: '' | 'document' | 'receipt';
@@ -71,6 +71,7 @@ export function AccessLogPage() {
   const entries: Entry[] = list.data?.pages.flatMap((page) => page.entries) ?? [];
 
   const what = (entry: Entry): string => {
+    if (entry.kind === 'import_context') return t('accessLog.what.importContext');
     if (entry.documentId !== null) {
       return entry.documentRevision === null ? t('accessLog.what.documentNoRevision', { number: entry.documentNumber ?? '' }) : t('accessLog.what.document', { number: entry.documentNumber ?? '', revision: entry.documentRevision });
     }

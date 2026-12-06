@@ -38,6 +38,10 @@ describe('the commands of the import draft', () => {
       'import_draft.set_account_mapping': ['import:write', 'draft', 'import_draft.set_account_mapping'],
       'import_draft.invoice_mapping': ['import:read', 'read', null],
       'import_draft.set_invoice_mapping': ['import:write', 'draft', 'import_draft.set_invoice_mapping'],
+      'import_draft.account_mapping_context': ['import:read', 'read', null],
+      'import_draft.invoice_mapping_context': ['import:read', 'read', null],
+      'import_draft.propose_account_mapping': ['import:write', 'draft', 'import_draft.set_account_mapping'],
+      'import_draft.propose_invoice_mapping': ['import:write', 'draft', 'import_draft.set_invoice_mapping'],
       'import_draft.preview': ['import:read', 'read', null],
       'import_draft.list_exceptions': ['import:read', 'read', null],
       'import_draft.decide': ['import:write', 'draft', 'import_draft.undecide'],
@@ -64,7 +68,7 @@ describe('the commands of the import draft', () => {
       const draft = await env.run('import_draft.get');
       expect(draft).toMatchObject({ configured: true, draft: null, plan: { state: 'source_missing' }, undecided: null, source: { exportName: null, seal: 'unchecked' }, scope: { closedThroughChosen: false } });
       expect(draft['mappings']).toEqual({ bank: { state: 'missing', problems: [], rows: null }, account: { state: 'missing', problems: [], rows: null }, invoice: { state: 'missing', problems: [], rows: null } });
-      for (const name of ['import_draft.preview', 'import_draft.list_exceptions', 'import_draft.bank_mapping', 'import_draft.account_mapping', 'import_draft.invoice_mapping']) {
+      for (const name of ['import_draft.preview', 'import_draft.list_exceptions', 'import_draft.bank_mapping', 'import_draft.account_mapping', 'import_draft.invoice_mapping', 'import_draft.account_mapping_context', 'import_draft.invoice_mapping_context']) {
         expect(await reasonOf(env.attempt(name, {})), name).toBe('import_source_missing');
       }
       expect(await reasonOf(env.attempt('import_draft.decide', { decisions: [{ sourceKind: 'voucher', sourceId: '1', reason: 'x', choice: 'leave_out' }] }))).toBe('import_source_missing');

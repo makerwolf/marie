@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "144fb61e48acdec8";
+export const GENERATED_COMMANDS_VERSION = "122f37b53194c1d6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3936,7 +3936,7 @@ export interface CommandTypes {
       documentId?: string;
       receiptId?: string;
       bankStatementId?: string;
-      kind?: "view" | "download" | "agent" | "export" | "send";
+      kind?: "view" | "download" | "agent" | "export" | "send" | "import_context";
       subject?: "document" | "receipt" | "bank_statement";
       actorId?: string;
       grantId?: string;
@@ -3957,8 +3957,8 @@ export interface CommandTypes {
         onBehalfOfUserId: string | null;
         grantId: string | null;
         channel: "ui" | "api" | "mcp" | "mail" | "job";
-        fileId: string;
-        kind: "view" | "download" | "agent" | "export" | "send";
+        fileId: string | null;
+        kind: "view" | "download" | "agent" | "export" | "send" | "import_context";
         receiptId: string | null;
         documentId: string | null;
         bankStatementId: string | null;
@@ -4312,6 +4312,26 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** What helps to propose the account mapping (ADR-0038): per combination (the same fields as import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent) up to five most frequent supplier names and up to five most frequent position texts of the expense vouchers of open years, each with the number of positions it occurs in. No amounts, no numbers, no dates. These are names and texts of third parties: the call is recorded in the file access log (kind import_context, without the content), and the model you run on sees them. Needs the export and the years. Read-only. */
+  "import_draft.account_mapping_context": {
+    input: Record<string, unknown>;
+    output: {
+      rows: {
+        accountId: string;
+        taxType: string;
+        taxSetId: string | null;
+        ratePercent: number;
+        names: {
+          text: string;
+          count: number;
+        }[];
+        positionTexts: {
+          text: string;
+          count: number;
+        }[];
+      }[];
+    };
+  };
   /** The bank mapping of the import draft as a form: every check account of the export (name, IBAN, type, number and dates of its transactions before the cut-over date), what the template proposes (bank account name and IBAN, seam date) merged with what is saved, and the state of the saved mapping with its problem codes and counts. Needs the export and the years. Send the `mapping` back to `import_draft.set_bank_mapping` after changes. Read-only. */
   "import_draft.bank_mapping": {
     input: Record<string, unknown>;
@@ -4569,6 +4589,26 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** What helps to propose the invoice mapping (ADR-0038): per combination (the same fields as import_draft.invoice_mapping: taxType, taxSetId, smallSettlement, ratePercent) up to five most frequent customer names and up to five most frequent position texts of the issued invoices and estimates of open years, each with the number of positions it occurs in. No amounts, no numbers, no dates. These are names and texts of third parties: the call is recorded in the file access log (kind import_context, without the content), and the model you run on sees them. Needs the export and the years. Read-only. */
+  "import_draft.invoice_mapping_context": {
+    input: Record<string, unknown>;
+    output: {
+      rows: {
+        taxType: string;
+        taxSetId: string | null;
+        smallSettlement: boolean;
+        ratePercent: number;
+        names: {
+          text: string;
+          count: number;
+        }[];
+        positionTexts: {
+          text: string;
+          count: number;
+        }[];
+      }[];
+    };
+  };
   /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
   "import_draft.list_exceptions": {
     input: {
@@ -4675,6 +4715,108 @@ export interface CommandTypes {
         proposed: string;
         latest: string;
       };
+    };
+  };
+  /** Propose targets for combinations of the account mapping (ADR-0038). Each row is stored as origin "agent", confirmed false, with your reason: a proposal that only a person confirms (the import run is refused while one is open). Written only into combinations that are open or hold a proposal; a combination that holds a decision is skipped and listed in `skippedDecided`, a row that names no combination in `skippedUnknown`. Category and tax code are checked as the mapping check does (receipt rows need both): one invalid row refuses the call (import_proposal_invalid, with row numbers and codes) and nothing is stored. Other rows of the stored mapping are kept. `expectedVersion` is required. Read the form first (import_draft.account_mapping, import_draft.account_mapping_context). The audit log keeps counts only. */
+  "import_draft.propose_account_mapping": {
+    input: {
+      rows: {
+        accountId: string;
+        taxType: string;
+        taxSetId: string | null;
+        ratePercent: number;
+        /** Default "receipt". For the other two targets leave category and taxCodeKey out (null). */
+        target?: "receipt" | "not_an_expense" | "tax_office_vat";
+        /** A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt"). */
+        category?: string | null;
+        /** A tax code key of `taxCodes` of the row (required for target "receipt"). */
+        taxCodeKey?: string | null;
+        /** Why, in one or two sentences the person can check (at most 200 characters). Shown beside the row. */
+        reason: string;
+      }[];
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. Required: if the draft changed since, the call is refused with import_draft_changed and nothing is stored. */
+      expectedVersion: number;
+    };
+    output: {
+      written: number;
+      skippedDecided: {
+        count: number;
+        rows: {
+          accountId: string;
+          taxType: string;
+          taxSetId: string | null;
+          ratePercent: number;
+        }[];
+      };
+      skippedUnknown: {
+        count: number;
+        rows: {
+          accountId: string;
+          taxType: string;
+          taxSetId: string | null;
+          ratePercent: number;
+        }[];
+      };
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      version: number;
+    };
+  };
+  /** Propose category and tax code for combinations of the invoice mapping (ADR-0038). Each row is stored as origin "agent", confirmed false, with your reason: a proposal that only a person confirms (the import run is refused while one is open). Written only into combinations that are open or hold a proposal; a combination that holds a decision is skipped and listed in `skippedDecided`, a row that names no combination in `skippedUnknown`. Category and tax code are checked as the mapping check does: one invalid row refuses the call (import_proposal_invalid, with row numbers and codes) and nothing is stored. Other rows of the stored mapping are kept. `expectedVersion` is required. Read the form first (import_draft.invoice_mapping, import_draft.invoice_mapping_context). The audit log keeps counts only. */
+  "import_draft.propose_invoice_mapping": {
+    input: {
+      rows: {
+        taxType: string;
+        taxSetId: string | null;
+        smallSettlement: boolean;
+        ratePercent: number;
+        /** An income category key of `categories` of the row in import_draft.invoice_mapping. */
+        category: string;
+        /** An output tax code key of `taxCodes` of the row. */
+        taxCodeKey: string;
+        /** Why, in one or two sentences the person can check (at most 200 characters). Shown beside the row. */
+        reason: string;
+      }[];
+      /** The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. Required: if the draft changed since, the call is refused with import_draft_changed and nothing is stored. */
+      expectedVersion: number;
+    };
+    output: {
+      written: number;
+      skippedDecided: {
+        count: number;
+        rows: {
+          taxType: string;
+          taxSetId: string | null;
+          smallSettlement: boolean;
+          ratePercent: number;
+        }[];
+      };
+      skippedUnknown: {
+        count: number;
+        rows: {
+          taxType: string;
+          taxSetId: string | null;
+          smallSettlement: boolean;
+          ratePercent: number;
+        }[];
+      };
+      state: "missing" | "incomplete" | "ok" | "unchecked";
+      problems: {
+        code: string;
+        count: number;
+      }[];
+      plan: {
+        state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
+        code: string | null;
+      };
+      version: number;
     };
   };
   /** The state of the import run of this organization: idle, running, finished or failed, when it started and finished, the last progress lines of the runner (counts only), the report of a finished run and, for a failed one, a short code. The state is in the memory of the server process. After a restart it is answered from the newest import run of the source system in the database: `unknown_after_restart` when that run is still marked running (it was interrupted or is not known to be working), otherwise finished or failed, with its counts and without progress lines. Read-only. */
@@ -10728,6 +10870,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.account_mapping_context": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
   "import_draft.company_proposal": { scope: "import:read", risk: "read", inverse: null },
@@ -10737,9 +10880,12 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.fetch_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.get": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.invoice_mapping": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.invoice_mapping_context": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.list_exceptions": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.list_sources": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.preview": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.propose_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
+  "import_draft.propose_invoice_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_invoice_mapping" },
   "import_draft.run_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.set_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
   "import_draft.set_bank_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_bank_mapping" },

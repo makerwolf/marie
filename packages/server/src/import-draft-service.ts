@@ -21,6 +21,8 @@ import {
   RESOURCE_NAMES,
   STANDARD_ACCOUNTS_AT,
   accountCombinations,
+  accountMappingContext,
+  invoiceMappingContext,
   applyAccountMapping,
   applyBankMapping,
   applyDecisions,
@@ -40,6 +42,7 @@ import {
   verifyManifest,
   type AccountCombination,
   type AccountMappingFile,
+  type CombinationContext,
   type BankMappingFile,
   type ContactChecks,
   type ExportData,
@@ -68,6 +71,8 @@ export type ImportDraftErrorCode =
   | 'import_scope_missing'
   | 'import_scope_invalid'
   | 'import_draft_changed'
+  | 'import_proposal_invalid'
+  | 'import_mapping_unusable'
   | 'import_plan_failed'
   | 'import_cursor_invalid'
   | 'import_decision_input'
@@ -161,6 +166,8 @@ export interface DraftPlan {
   readonly accountCombinations: readonly AccountCombination[];
   readonly accountTemplate: AccountMappingFile;
   readonly invoiceCombinations: readonly InvoiceCombination[];
+  /** The names and position texts per combination (ADR-0038, section 7), computed when asked: what an agent may read. Keys as in `combinationKey` and `invoiceCombinationKey`. */
+  readonly mappingContext: { readonly account: () => ReadonlyMap<string, CombinationContext>; readonly invoice: () => ReadonlyMap<string, CombinationContext> };
   readonly mappings: { readonly bank: MappingStatus; readonly account: MappingStatus; readonly invoice: MappingStatus };
   /** Stored decisions that do not count (the reason changed, the choice is not offered) and that name no document on the list. */
   readonly stale: number;
@@ -445,6 +452,7 @@ export class ImportDraftService {
       }
     }
 
+    const planForInvoices = plan;
     const invoiceCombos = invoiceCombinations(plan, country);
     let invoice: MappingStatus;
     if (draft.invoiceMapping === null || draft.invoiceMapping === undefined) invoice = stateOf([], null, invoiceCombos.length);
@@ -471,6 +479,7 @@ export class ImportDraftService {
       accountCombinations: accountCombos,
       accountTemplate,
       invoiceCombinations: invoiceCombos,
+      mappingContext: { account: () => accountMappingContext(afterBank, country), invoice: () => invoiceMappingContext(planForInvoices, country) },
       mappings: { bank, account, invoice },
       stale: applied.stale,
       unknown: applied.unknown,

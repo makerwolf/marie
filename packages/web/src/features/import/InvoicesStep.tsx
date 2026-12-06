@@ -4,6 +4,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { CombinationsForm, type CombinationRow } from './CombinationsForm';
 import { taxTypeText, type Draft } from './importModel';
 import { useInvoiceMapping, useRefreshImport } from './importQueries';
+import { AgentBox } from './AgentBox';
 import { PlanGate } from './MappingParts';
 
 /** Issued invoices of open years: one row per combination of tax type, tax set and rate; category and output tax code (ADR-0024, section 6). */
@@ -55,6 +56,7 @@ export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: bool
             {t('common.loading')}
           </p>
         )}
+        {read.data !== undefined && read.data.rows.some((entry) => entry.state !== 'decided') && <AgentBox kind="invoice" />}
         {read.data !== undefined && (
           <CombinationsForm
             key={JSON.stringify(read.data.rows.map((entry) => [entry.row.category, entry.row.taxCodeKey, entry.row.origin, entry.row.confirmed, entry.state]))}

@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { FILE_ACCESS_LOG, InMemoryFileAccessLog } from '@marie/files';
 import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, InMemoryVehicleRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE, VEHICLE_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { createCommandRegistry } from './commands.js';
@@ -77,6 +78,8 @@ export interface ImportDraftEnv {
   readonly transaction: { open: boolean };
   readonly repository: InMemoryImportDraftRepository;
   readonly audit: InMemoryAuditLog;
+  /** The file access log of the organization (the reads of the import context land here). */
+  readonly accessLog: InMemoryFileAccessLog;
   readonly executor: CommandExecutor;
   readonly registry: ReturnType<typeof createCommandRegistry>['registry'];
   run(name: string, input?: unknown, actor?: Actor): Promise<Record<string, any>>;
@@ -103,6 +106,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   const pending = new InMemoryPendingActionStore();
   const transaction = { open: false };
   const imports = new InMemoryImportRepository();
+  const accessLog = new InMemoryFileAccessLog(ORG);
   const vehicles = new InMemoryVehicleRepository();
   // a tax profile for the open year of the exports (the run is refused without one); `taxProfile: false` leaves the organization without
   const taxProfiles = new InMemoryTaxProfileRepository();
@@ -115,7 +119,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
       transaction.open = true;
       let result: Awaited<ReturnType<typeof work>>;
       try {
-        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [VEHICLE_STORE, vehicles], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [VEHICLE_STORE, vehicles], [FILE_ACCESS_LOG, accessLog], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
       } catch (error) {
         transaction.open = false;
         hooks.rolledBack();
@@ -143,6 +147,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
     transaction,
     repository,
     audit,
+    accessLog,
     executor,
     registry,
     attempt,

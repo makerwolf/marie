@@ -421,7 +421,7 @@ export function registerReceiptImportAndFileCommands(
         documentId: id.optional(),
         receiptId: id.optional(),
         bankStatementId: id.optional(),
-        /** Only one kind of read: view, download, agent, export or send. */
+        /** Only one kind of read: view, download, agent, export, send or import_context. */
         kind: z.enum(FILE_ACCESS_KINDS).optional(),
         /** Only the reads of issued documents (`document`), of receipts (`receipt`) or of bank statement files (`bank_statement`). */
         subject: z.enum(['document', 'receipt', 'bank_statement']).optional(),
@@ -452,7 +452,8 @@ export function registerReceiptImportAndFileCommands(
             onBehalfOfUserId: z.string().nullable(),
             grantId: z.string().nullable(),
             channel: z.enum(['ui', 'api', 'mcp', 'mail', 'job']),
-            fileId: id,
+            /** Null for the kind `import_context` (no file was read). */
+            fileId: id.nullable(),
             /** How the bytes were read; everything but `view` means the file left MARIE. */
             kind: z.enum(FILE_ACCESS_KINDS),
             /** The file belongs to a receipt, an issued document or a bank statement: exactly one of the three is set. */
@@ -482,7 +483,7 @@ export function registerReceiptImportAndFileCommands(
             onBehalfOfUserId: record.onBehalfOfUserId ?? null,
             grantId: record.grantId ?? null,
             channel: record.channel,
-            fileId: record.fileId,
+            fileId: record.fileId ?? null,
             kind: record.kind,
             receiptId: record.receiptId ?? null,
             documentId: record.documentId ?? null,

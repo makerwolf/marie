@@ -31,6 +31,15 @@ describe('the access log agent filter', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/file_access.list').some((call) => (call.body as { grantId?: string } | undefined)?.grantId === 'g-2')).toBe(true));
   });
 
+  it('shows the read of the import context as an entry without a file', async () => {
+    const entry = { id: 'a-1', occurredAt: '2026-12-07T08:00:00.000Z', actorName: 'Claude Code', documentNumber: null, documentRevision: null, receiptLabel: null, bankStatementLabel: null, actorType: 'agent', actorId: 'c-1', onBehalfOfUserId: null, grantId: 'g-1', channel: 'mcp', fileId: null, kind: 'import_context', receiptId: null, documentId: null, bankStatementId: null };
+    mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['file_access:read'] })), 'POST /api/commands/file_access.list': () => ok({ entries: [entry], nextBeforeId: null }) }));
+    renderApp('/settings/access-log');
+    const table = await screen.findByTestId('access-table');
+    expect(within(table).getByText(/Lieferanten, Kunden und Positionstexte der Zuordnung beim Import \(ohne Beträge\)/u)).toBeInTheDocument();
+    expect(within(table).getByText('Namen und Texte des Imports gelesen')).toBeInTheDocument();
+  });
+
   it('hides the select from people who may not read the agents', async () => {
     mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['file_access:read'] })), ...LOG }));
     renderApp('/settings/access-log');

@@ -4,6 +4,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { CombinationsForm, type CombinationRow } from './CombinationsForm';
 import { taxTypeText, type Draft } from './importModel';
 import { useAccountMapping, useRefreshImport } from './importQueries';
+import { AgentBox } from './AgentBox';
 import { PlanGate } from './MappingParts';
 import { VehiclesEditor } from '../vehicles/VehiclesEditor';
 
@@ -68,6 +69,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
             <VehiclesEditor />
           </section>
         )}
+        {read.data !== undefined && read.data.rows.some((entry) => entry.state !== 'decided') && <AgentBox kind="account" />}
         {read.data !== undefined && (
           <CombinationsForm
             key={JSON.stringify(read.data.rows.map((entry) => [entry.row.target, entry.row.category, entry.row.taxCodeKey, entry.row.origin, entry.row.confirmed, entry.state]))}

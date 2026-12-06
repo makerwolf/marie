@@ -221,6 +221,8 @@ test('booking accounts: the offers come from the check, the filter hides decided
   expect(count).toBeGreaterThan(0);
   await expect(form.getByRole('combobox', { name: 'Kategorie' }).first()).toHaveValue('');
   await expect(form.getByText('Offen').first()).toBeVisible();
+  // the box for an agent is folded at the top while a row is open
+  await expect(page.getByTestId('import-agent-box')).toBeVisible();
 
   // Saving an incomplete mapping is possible: decide the first row only.
   await chooseFirstOffers(rows.first());
@@ -237,6 +239,7 @@ test('booking accounts: the offers come from the check, the filter hides decided
     await expect(form.getByText('Die Zuordnung ist gespeichert.')).toBeVisible();
   }
   await expect(page.getByTestId('import-step-accounts')).toContainText('Vollständig');
+  await expect(page.getByTestId('import-agent-box')).toHaveCount(0);
   await capture('94b-import-accounts');
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(form.locator('section[data-state]').first()).toBeVisible();
