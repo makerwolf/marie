@@ -16,6 +16,7 @@ import {
   hasValue,
   proposalGroupable,
   proposeAccountRow,
+  isVehicleCategory,
   proposeInvoiceRow,
   readProvenance,
   isVehicleCostAccount,
@@ -28,7 +29,7 @@ import {
   type AccountCombination,
   type InvoiceCombination,
 } from '@marie/import-sevdesk';
-import { IMPORT_DRAFT_STORE } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, VEHICLE_STORE } from '@marie/ledger';
 import { z } from 'zod';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
@@ -325,7 +326,9 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, ' +
         'with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
         'A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system\'s built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). ' +
-        'only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
+        'A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). ' +
+        '`vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. ' +
+        'Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
       input: z.object({}),
       output: z.object({
         state: mappingStatusSchema.shape.state,
@@ -333,6 +336,9 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         until: isoDate,
         closedThroughYear: z.int().nullable(),
         openYears: z.array(z.object({ year: z.int(), inside: z.boolean() })),
+        /** Vehicle combinations occur (the country knows vehicles and a row is of a vehicle category): the screen asks for the vehicles. */
+        vehicleQuestion: z.boolean(),
+        vehicles: z.array(z.object({ id: z.uuid(), name: z.string(), kind: z.enum(['passenger_car', 'zero_emission', 'light_truck', 'motorcycle']), from: isoDate, until: isoDate.nullable() })),
         rows: z.array(
           z.object({
             row: z.object({
@@ -357,6 +363,8 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             taxCodes: z.array(optionTax),
             /** The booking account looks like a vehicle account and the source rate is 0 %: the screen says the receipt probably shows 20 % tax. */
             vehicleZeroRate: z.boolean(),
+            /** The row is a vehicle combination: null when it is none, else what the vehicles of the organization say for its dates. */
+            vehicle: z.enum(['covered', 'none', 'several']).nullable(),
           }),
         ),
       }),
@@ -366,21 +374,22 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         const { draft, built } = await needPlan(service(importer), context);
         const options = { until: built.plan.cutover, closedThroughYear: built.plan.closedThroughYear };
         const inspection = inspectAccountMapping(draft.accountMapping, built.accountCombinations, built.country, options);
-        return {
-          state: built.mappings.account.state,
-          problems: [...built.mappings.account.problems],
-          until: options.until,
-          closedThroughYear: options.closedThroughYear,
-          openYears: built.accountTemplate.help.openYears.map((year) => ({ ...year })),
-          rows: built.accountCombinations.map((combination: AccountCombination) => {
+        const knowledge = built.country.vehicles;
+        const vehicles = knowledge === undefined ? [] : await context.tx.get(VEHICLE_STORE).list();
+        const vehicleContext = knowledge === undefined ? undefined : { knowledge, vehicles };
+        let vehicleQuestion = false;
+        const rows = built.accountCombinations.map((combination: AccountCombination) => {
             const saved = inspection.rows.get(combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
             const template = accountMappingTemplateRow(combination);
             const categories = categoriesFor(built.country, combination);
             const taxCodes = taxCodesFor(built.country, combination);
             // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6)
             const open = saved === undefined || (saved.undecided && !hasValue(saved.category) && !hasValue(saved.taxCodeKey));
-            const proposal = open ? proposeAccountRow(combination, categories, taxCodes, built.standardTable) : null;
+            const proposal = open ? proposeAccountRow(combination, categories, taxCodes, built.standardTable, vehicleContext) : null;
             const kept = saved !== undefined && !open ? saved : undefined;
+            const shownCategory = kept !== undefined ? kept.category : (proposal?.category ?? null);
+            const isVehicleRow = isVehicleCategory(shownCategory, knowledge);
+            if (isVehicleRow) vehicleQuestion = true;
             return {
               row:
                 kept !== undefined
@@ -395,8 +404,18 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               categories: categories.map(categoryOption),
               taxCodes: taxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
               vehicleZeroRate: combination.rateBp === 0 && combination.taxAllZero && isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber }),
+              vehicle: isVehicleRow ? (proposal?.vehicle ?? null) : null,
             };
-          }),
+          });
+        return {
+          state: built.mappings.account.state,
+          problems: [...built.mappings.account.problems],
+          until: options.until,
+          closedThroughYear: options.closedThroughYear,
+          openYears: built.accountTemplate.help.openYears.map((year) => ({ ...year })),
+          vehicleQuestion,
+          vehicles: vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, kind: vehicle.kind, from: vehicle.from, until: vehicle.until })),
+          rows,
         };
       },
     }),

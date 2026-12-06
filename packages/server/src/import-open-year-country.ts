@@ -4,7 +4,7 @@
  * "Open years"). The category identifier is the template key of the chart (`AT:ea.office_supplies`): the organization's account
  * carries it as `templateKey`, so the apply step finds the real account by it.
  */
-import type { austria } from '@marie/country-at';
+import { vehicleKnowledge, type austria } from '@marie/country-at';
 import type { OpenYearCategory, OpenYearCountry, OpenYearTaxCode } from '@marie/import-sevdesk';
 
 /** A country module (the type of the Austrian one is the interface `CountryModule`). */
@@ -15,6 +15,7 @@ export function openYearCountryOf(module: Module): OpenYearCountry {
   return {
     knowledgeFrom: module.meta.knowledgeFrom,
     knowledgeUntil: module.meta.knowledgeUntil,
+    vehicles: vehicleKnowledge,
     taxCodes: (on): readonly OpenYearTaxCode[] =>
       module.tax.codes(on).map((code) => ({
         key: code.key,
