@@ -753,16 +753,30 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
+  /* Folded away: the details take the room and the toolbar keeps a narrow column. */
+  .issued[data-pdf='hidden'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .issuedPdf {
     position: sticky;
     top: 5rem;
     height: calc(100vh - 7rem);
+  }
+
+  .issuedPdf[data-pdf='hidden'] {
+    position: static;
+    height: auto;
   }
 }
 
 .issuedPdf {
   min-width: 0;
   height: 70vh;
+}
+
+.issuedPdf[data-pdf='hidden'] {
+  height: auto;
 }
 
 @media (max-width: 40rem) {
