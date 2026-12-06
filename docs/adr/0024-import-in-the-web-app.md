@@ -251,6 +251,15 @@ its gross amount, net and tax are split off it at the code's rate
 (`splitGross`), and it stays in review with a note (not booked, its bank
 transaction open), as a receipt with an asset position does. Q-68.
 
+Since the same day: names with "Inspektion", or a repair, service or
+maintenance word together with a vehicle word, are vehicle cost accounts
+too; a vehicle insurance (a vehicle word and "Versicherung") is proposed
+with `vehicle_costs` and the code for no input tax (`vehicleAccountKind`);
+a name with "Steuer" gets no proposal. In both mapping screens a category
+chosen by hand brings its default tax code (`defaultTaxCodeKey` of the
+chart) when the row offers it and the tax field is empty or still holds
+the default of the category chosen before.
+
 ## Alternatives considered
 
 - **Upload of the export through the browser:** works without access to the

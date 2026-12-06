@@ -415,7 +415,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   is always reinterpreted at the code's own rate (20 %); such receipts stay
   in review unbooked (the owner may prefer them booked with the note); no
   e2e test (the harness export has no vehicle account); not tried with the
-  real export.
+  real export. The proposal is made for every source rate (a 20 % row of a
+  deductible car is also proposed as not deductible: the owner keeps it so,
+  2026-12-06). Choosing `vehicle_costs` by hand on a 0 % insurance row gives
+  the non-deductible code and splits off tax; the review note shows it.
 
 ## Waiting for the owner
 
