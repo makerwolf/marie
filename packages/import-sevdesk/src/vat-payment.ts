@@ -22,14 +22,16 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
 }
 
 const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|\bkfz\b|\bpkw\b|fahrzeug/iu;
+/** Vehicle accounts whose costs carry no VAT at all (insurance, the motor-related insurance tax, the vehicle tax): never proposed. */
+const VEHICLE_NO_VAT_NAME = /versicherung|steuer/iu;
 
 /**
  * Whether a booking account (by its name in the export) looks like one for the costs of a vehicle (fuel, car). Only a proposal for the account
  * mapping: the person decides, and nothing here is a tax statement (not reviewed by a tax advisor). The number is not used: the numbers of
- * the old export differ between charts.
+ * the old export differ between charts. Names that speak of insurance or a tax are left out: such costs carry no VAT.
  */
 export function isVehicleCostAccount(account: { readonly name: string | null; readonly number: string | null }): boolean {
-  return account.name !== null && VEHICLE_COST_NAME.test(account.name);
+  return account.name !== null && VEHICLE_COST_NAME.test(account.name) && !VEHICLE_NO_VAT_NAME.test(account.name);
 }
 
 const TAX_OFFICE_NAME = /finanzamt/iu;

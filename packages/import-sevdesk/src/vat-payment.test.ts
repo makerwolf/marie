@@ -36,6 +36,7 @@ describe('isVehicleCostAccount', () => {
   });
   it('does not take other accounts, and ignores the number', () => {
     expect(isVehicleCostAccount({ name: 'Büromaterial', number: '7320' })).toBe(false);
+    for (const name of ['Kfz-Versicherung', 'KFZ Steuer', 'Fahrzeugversicherung']) expect(isVehicleCostAccount({ name, number: null }), name).toBe(false);
     expect(isVehicleCostAccount({ name: null, number: '7320' })).toBe(false);
   });
 });
