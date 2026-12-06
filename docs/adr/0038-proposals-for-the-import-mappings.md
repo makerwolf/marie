@@ -42,19 +42,27 @@
 3. **Standard table.** A data file in `packages/import-sevdesk`, for
    sevdesk's Austrian chart only: sevdesk account `id`, `translationCode`
    (checked against the export, so a changed id is noticed), the target
-   (`receipt` with a category key, `not_an_expense`, `tax_office_vat`;
-   income categories for the invoice mapping) and a state *checked* or
-   *unchecked*. Its first draft is extracted by a script from the built-in
+   (`receipt` with a category key and optionally a tax code,
+   `not_an_expense`, `tax_office_vat`; the invoice mapping has no booking
+   account in its combinations, so the table serves the account mapping only) and a state *checked* or
+   *unchecked*. The table holds the chart that carries `skrAt` numbers
+   (one of several built-in charts of the export; 91 % of the accounts the
+   owner's vouchers use). An *unchecked* entry is proposed too, but is
+   confirmed row by row like an agent's proposal. Its first draft is extracted by a script from the built-in
    accounts of the owner's export (those without `sevClient`: sevdesk's
    chart, not the owner's bookkeeping) and checked by the owner. It
    replaces the name search (`isVatPaymentAccount`, `vehicleAccountKind`)
    for built-in accounts; the name search stays for accounts of the
    customer. A test checks that every category key exists in the country
    template. Other charts (SKR03, SKR04, Switzerland) get no table.
-4. **Tax set rule.** The country module maps the VAT return field of an
-   old tax set to a tax code (for example the field of reverse-charge
-   services to `vat.reverse_charge.foreign_service`), each entry citing the
-   U 30 form. For tax type `default` the rate decides, as today.
+4. **Tax set rule.** Dropped (owner, 2026-12-06). The structure probe of
+   the owner's export found `vatReportFieldNet`, `vatReportFieldTax`,
+   `taxSetCode`, `accountingExportVatField` and `specialCase` empty in
+   every tax set; a tax set carries only the customer's own text, a short
+   code and a rate. Nothing can be derived from it without guessing.
+   Combinations with a tax set of their own stay open (or get an agent's
+   proposal, slice 2). For tax type `default` the rate decides, as today
+   (origin *rule*).
 5. **Grouped confirmation.** Proposals of origin *standard* (checked
    entries only) and *rule* are shown filled in and grouped; one action
    confirms a group, single rows can be set otherwise. Proposals of origin
@@ -97,14 +105,14 @@
 10. **Mapping file.** Version 2 with `origin` and `reason` per combination;
     version 1 is still read, every value in it counts as a decision of the
     person. `--fill-account-mapping` offers proposals as its default.
-11. **Tax advisor.** The standard table and the tax set rule are tax
-    statements: a question in `docs/TAX_ADVISOR_QUESTIONS.md` presents
-    them; none of it was reviewed by a tax advisor.
+11. **Tax advisor.** The standard table is a tax
+    statement: a question in `docs/TAX_ADVISOR_QUESTIONS.md` presents
+    it; none of it was reviewed by a tax advisor.
 
 ## Slices
 
 1. Proposal, decision and origin in the draft and the screens; standard
-   table; tax set rule; mapping file version 2.
+   table; mapping file version 2. (The tax set rule was dropped, section 4.)
 2. Agent: read command, `propose_*`, the box, the help page, the skill.
 3. Vehicles: the fact, the settings list, the question in the import, the
    proposed tax code. Independent of slice 2.
