@@ -10,7 +10,7 @@
  * Nothing here is a legal or tax statement; none of it was reviewed by a tax advisor. The proposals are the usual mapping, not the correct one.
  */
 import { proposedTarget, proposedVehicleChoice, type AccountCombination, type AccountMappingRowTarget } from './account-mapping.js';
-import type { RowProposal } from './provenance.js';
+import type { MappingOrigin, RowProposal } from './provenance.js';
 import { STANDARD_ACCOUNTS_AT } from './standard-accounts-at.data.js';
 import type { StandardAccountEntry } from './standard-accounts.js';
 
@@ -38,6 +38,17 @@ export function standardEntryFor(combination: Pick<AccountCombination, 'accountI
 
 /** Whether a proposal of the standard table may be confirmed together with others: the owner has looked at its entry. */
 export const standardEntryGroupable = (entry: StandardAccountEntry): boolean => entry.state === 'checked';
+
+/**
+ * Whether a proposal that a file holds (not confirmed) may be confirmed together with others of its kind: origin `rule`, or origin `standard` while the
+ * entry of the table that applies to the combination is checked. A proposal of an agent never is.
+ */
+export function proposalGroupable(origin: MappingOrigin, combination: Pick<AccountCombination, 'accountId' | 'builtIn' | 'translationCode'>, table: readonly StandardAccountEntry[] = STANDARD_ACCOUNTS_AT): boolean {
+  if (origin === 'rule') return true;
+  if (origin !== 'standard') return false;
+  const entry = standardEntryFor(combination, table);
+  return entry !== undefined && standardEntryGroupable(entry);
+}
 
 interface CategoryChoice {
   readonly key: string;

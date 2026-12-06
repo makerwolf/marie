@@ -87,12 +87,12 @@ describe('the invoice mapping on the command line', () => {
       expect(result.out).toMatch(/^Invoice mapping template written: 3 combinations to decide\.$/m);
       expect((await stat(target)).mode & 0o777).toBe(0o600);
       const file = JSON.parse(await readFile(target, 'utf8'));
-      expect(file).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
+      expect(file).toMatchObject({ version: 2, until: '2026-11-30', closedThrough: 2025 });
       expect(file.combinations).toEqual([
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 0, positions: 1, firstDate: '2026-03-03', lastDate: '2026-03-03', category: null, taxCodeKey: null },
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 10, positions: 1, firstDate: '2026-03-02', lastDate: '2026-03-02', category: null, taxCodeKey: null },
         { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 3, firstDate: '2026-03-01', lastDate: '2026-03-05', category: null, taxCodeKey: null },
-      ]);
+      ].map((row) => ({ ...row, origin: 'person', reason: null, confirmed: true })));
       expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2027-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);
       // the codes the module lists for output tax (no input-only code), the income categories of its template (no expense category, no system account)

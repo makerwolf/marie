@@ -87,7 +87,7 @@ describe.skipIf(!databaseTestsEnabled)('the run from the import draft on Postgre
     expect(await run('import_draft.set_bank_mapping', { mapping: bank })).toMatchObject({ state: 'ok' });
     const form = await run('import_draft.account_mapping');
     const combinations = form['rows'].map((entry: any) => ({ ...entry['row'], category: entry['categories'][0].key, taxCodeKey: entry['taxCodes'][0]?.key ?? null }));
-    expect(await run('import_draft.set_account_mapping', { mapping: { version: 1, until: form['until'], closedThrough: form['closedThroughYear'], combinations } })).toMatchObject({ state: 'ok' });
+    expect(await run('import_draft.set_account_mapping', { mapping: { version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations } })).toMatchObject({ state: 'ok' });
     expect(await run('import_draft.set_invoice_mapping', { mapping: { version: 1, until: '2026-11-30', closedThrough: 2025, combinations: [] } })).toMatchObject({ state: 'ok' });
 
     const result = await attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 });

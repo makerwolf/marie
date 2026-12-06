@@ -68,12 +68,12 @@ describe('the account mapping on the command line', () => {
       expect(result.out).toMatch(/^Account mapping template written: 3 combinations to decide\.$/m);
       expect((await stat(target)).mode & 0o777).toBe(0o600);
       const file = JSON.parse(await readFile(target, 'utf8'));
-      expect(file).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
+      expect(file).toMatchObject({ version: 2, until: '2026-11-30', closedThrough: 2025 });
       expect(file.combinations).toEqual([
         { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
         { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 6, firstDate: '2025-12-20', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
         { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
-      ]);
+      ].map((row) => ({ ...row, origin: 'person', reason: null, confirmed: true })));
       // the help block: the codes the module lists for input tax (no output-only code), the expense categories of its template (no income category, no system account)
       expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2027-12-31' });
       expect(file.help.openYears).toEqual([{ year: 2026, inside: true }]);

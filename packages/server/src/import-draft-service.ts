@@ -19,6 +19,7 @@ import {
   PlanOptionsError,
   RESOURCE_FILES,
   RESOURCE_NAMES,
+  STANDARD_ACCOUNTS_AT,
   accountCombinations,
   applyAccountMapping,
   applyBankMapping,
@@ -48,6 +49,7 @@ import {
   type OpenYearCountry,
   type PlanOptions,
   type ReasonCode,
+  type StandardAccountEntry,
 } from '@marie/import-sevdesk';
 import { DomainError } from '@marie/core';
 import type { ImportDraft, StoredImportDecision } from '@marie/ledger';
@@ -152,6 +154,8 @@ export interface DraftPlan {
   /** The plan after the bank mapping, before the account mapping (what its template is made from). */
   readonly afterBank: ImportPlan;
   readonly country: OpenYearCountry;
+  /** The standard table the proposals of the account mapping are made from (ADR-0038). */
+  readonly standardTable: readonly StandardAccountEntry[];
   readonly seal: { readonly state: 'ok' | 'missing'; readonly manifestSha256: string | null };
   readonly bankTemplate: BankMappingFile;
   readonly accountCombinations: readonly AccountCombination[];
@@ -170,6 +174,8 @@ export interface ImportDraftServiceOptions {
   readonly today?: () => string;
   /** For tests: another country for open years / another check of a VAT number. */
   readonly openYearCountry?: OpenYearCountry;
+  /** For tests: another standard table of the old system's built-in accounts than the real one. */
+  readonly standardAccounts?: readonly StandardAccountEntry[];
   readonly contactChecks?: ContactChecks;
   readonly maxFileBytes?: number;
   /** Maximum cached plans kept in memory (LRU eviction). Defaults to `IMPORT_DRAFT_CACHE_MAX_ENTRIES`. */
@@ -459,6 +465,7 @@ export class ImportDraftService {
       base: plan,
       afterBank,
       country,
+      standardTable: this.#options.standardAccounts ?? STANDARD_ACCOUNTS_AT,
       seal: { state: seal.status === 'ok' ? 'ok' : 'missing', manifestSha256 },
       bankTemplate,
       accountCombinations: accountCombos,

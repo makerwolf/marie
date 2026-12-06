@@ -13,8 +13,11 @@
 import { defineCommand, type CommandRegistry } from '@marie/core';
 import {
   accountMappingTemplateRow,
-  proposedTarget,
-  proposedVehicleChoice,
+  hasValue,
+  proposalGroupable,
+  proposeAccountRow,
+  proposeInvoiceRow,
+  readProvenance,
   isVehicleCostAccount,
   categoriesFor,
   inspectAccountMapping,
@@ -231,14 +234,14 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
     'account',
     'accountMapping',
     'combinations',
-    'Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with target, category, taxCodeKey). ' +
+    'Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 2, until, closedThrough, combinations with target, category, taxCodeKey, origin, reason, confirmed; version 1 is read as decisions of the person). A row with confirmed false and a value is a proposal: it is stored, but the import run is refused while one is open. ' +
       'It is stored even when it is not complete (a person fills it in over time); the answer says its state and the problem codes with counts. Names of booking accounts are not copied to the audit log.',
   );
   registerSetMapping(
     'invoice',
     'invoiceMapping',
     'combinations',
-    'Save the invoice mapping (issued invoices of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with category, taxCodeKey). ' +
+    'Save the invoice mapping (issued invoices of open years) of the import draft: the same JSON as the file of the command line (version 2, until, closedThrough, combinations with category, taxCodeKey, origin, reason, confirmed; version 1 is read as decisions of the person). A row with confirmed false and a value is a proposal: it is stored, but the import run is refused while one is open. ' +
       'It is stored even when it is not complete; the answer says its state and the problem codes with counts.',
   );
 
@@ -305,14 +308,23 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
 
   const optionTax = z.object({ key: z.string(), ratePercent: z.number().nullable(), reverseCharge: z.boolean(), label: z.string().nullable() });
   const optionCategory = z.object({ key: z.string(), label: z.string().nullable(), examples: z.string().nullable(), defaultTaxCodeKey: z.string().nullable() });
-  const rowState = z.enum(['undecided', 'decided', 'invalid']);
+  /** `proposal`: the row holds a value that is not confirmed (ADR-0038); only a confirmed value is a decision. */
+  const rowState = z.enum(['undecided', 'proposal', 'decided', 'invalid']);
+  const provenanceFields = { origin: z.enum(['standard', 'rule', 'agent', 'person']), reason: z.string().nullable(), confirmed: z.boolean() };
+  const proposalFields = {
+    /** The proposal may be confirmed together with others of its kind (origin rule, or standard from a checked entry). */
+    groupable: z.boolean(),
+    /** The proposal was computed when the mapping was read and is not stored; it is stored when the person confirms or changes it. */
+    computed: z.boolean(),
+  };
 
   registry.register(
     defineCommand({
       name: 'import_draft.account_mapping',
       description:
         'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, ' +
-        'with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey), whether the row is decided, and the targets it may take: ' +
+        'with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
+        'A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system\'s built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). ' +
         'only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
       input: z.object({}),
       output: z.object({
@@ -336,9 +348,11 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat']),
               category: z.string().nullable(),
               taxCodeKey: z.string().nullable(),
+              ...provenanceFields,
             }),
             state: rowState,
             problems: z.array(z.string()),
+            ...proposalFields,
             categories: z.array(optionCategory),
             taxCodes: z.array(optionTax),
             /** The booking account looks like a vehicle account and the source rate is 0 %: the screen says the receipt probably shows 20 % tax. */
@@ -363,14 +377,21 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             const template = accountMappingTemplateRow(combination);
             const categories = categoriesFor(built.country, combination);
             const taxCodes = taxCodesFor(built.country, combination);
-            const proposal = proposedTarget(combination) === 'receipt' ? proposedVehicleChoice(combination, categories, taxCodes) : null;
+            // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6)
+            const open = saved === undefined || (saved.undecided && !hasValue(saved.category) && !hasValue(saved.taxCodeKey));
+            const proposal = open ? proposeAccountRow(combination, categories, taxCodes, built.standardTable) : null;
+            const kept = saved !== undefined && !open ? saved : undefined;
             return {
               row:
-                saved === undefined
-                  ? { ...template, target: proposedTarget(combination), ...(proposal !== null && { category: proposal.category, taxCodeKey: proposal.taxCodeKey }) }
-                  : { ...template, target: saved.target, category: saved.category, taxCodeKey: saved.taxCodeKey },
-              state: saved === undefined || saved.undecided ? ('undecided' as const) : saved.problems.length > 0 ? ('invalid' as const) : ('decided' as const),
-              problems: saved === undefined ? [] : [...saved.problems],
+                kept !== undefined
+                  ? { ...template, target: kept.target, category: kept.category, taxCodeKey: kept.taxCodeKey, ...kept.provenance }
+                  : proposal !== null
+                    ? { ...template, target: proposal.target, category: proposal.category, taxCodeKey: proposal.taxCodeKey, origin: proposal.origin, reason: proposal.reason, confirmed: false }
+                    : template,
+              state: kept !== undefined ? (kept.proposal ? ('proposal' as const) : kept.undecided ? ('undecided' as const) : kept.problems.length > 0 ? ('invalid' as const) : ('decided' as const)) : proposal !== null ? ('proposal' as const) : ('undecided' as const),
+              problems: kept === undefined ? [] : [...kept.problems],
+              groupable: kept !== undefined ? kept.proposal && proposalGroupable(kept.provenance.origin, combination, built.standardTable) : proposal?.groupable === true,
+              computed: kept === undefined && proposal !== null,
               categories: categories.map(categoryOption),
               taxCodes: taxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
               vehicleZeroRate: combination.rateBp === 0 && combination.taxAllZero && isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber }),
@@ -406,9 +427,11 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               lastDate: isoDate,
               category: z.string().nullable(),
               taxCodeKey: z.string().nullable(),
+              ...provenanceFields,
             }),
             state: rowState,
             problems: z.array(z.string()),
+            ...proposalFields,
             categories: z.array(optionCategory),
             taxCodes: z.array(optionTax),
           }),
@@ -418,14 +441,16 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       risk: 'read',
       handler: async (_input, context) => {
         const { draft, built } = await needPlan(service(importer), context);
-        const saved = new Map<string, { readonly category: string | null; readonly taxCodeKey: string | null }>();
+        const saved = new Map<string, { readonly category: string | null; readonly taxCodeKey: string | null; readonly origin: 'standard' | 'rule' | 'agent' | 'person'; readonly reason: string | null; readonly confirmed: boolean }>();
         const raw = draft.invoiceMapping;
         if (isObject(raw) && Array.isArray(raw['combinations'])) {
+          const version = typeof raw['version'] === 'number' ? raw['version'] : 1;
           for (const entry of raw['combinations']) {
             if (!isObject(entry) || typeof entry['taxType'] !== 'string' || typeof entry['ratePercent'] !== 'number') continue;
             const taxSet = entry['taxSetId'] === undefined ? null : entry['taxSetId'];
             if (taxSet !== null && typeof taxSet !== 'string') continue;
-            saved.set(invoiceCombinationKey(entry['taxType'], taxSet, entry['smallSettlement'] === true, Math.round(entry['ratePercent'] * 100)), { category: stringOrNull(entry['category']), taxCodeKey: stringOrNull(entry['taxCodeKey']) });
+            const provenance = readProvenance(entry, version) ?? { origin: 'person' as const, reason: null, confirmed: true };
+            saved.set(invoiceCombinationKey(entry['taxType'], taxSet, entry['smallSettlement'] === true, Math.round(entry['ratePercent'] * 100)), { category: stringOrNull(entry['category']), taxCodeKey: stringOrNull(entry['taxCodeKey']), ...provenance });
           }
         }
         const country = built.country;
@@ -436,8 +461,15 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           closedThroughYear: built.plan.closedThroughYear,
           openYears: built.accountTemplate.help.openYears.map((year) => ({ ...year })),
           rows: built.invoiceCombinations.map((combination: InvoiceCombination) => {
-            const entry = saved.get(invoiceCombinationKey(combination.taxType, combination.taxSetId, combination.smallSettlement, combination.rateBp));
-            const decided = entry !== undefined && entry.category !== null && entry.taxCodeKey !== null && entry.category.trim() !== '' && entry.taxCodeKey.trim() !== '';
+            const stored = saved.get(invoiceCombinationKey(combination.taxType, combination.taxSetId, combination.smallSettlement, combination.rateBp));
+            const categories = incomeCategoriesFor(country, combination);
+            const taxCodes = outputTaxCodesFor(country, combination);
+            // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6)
+            const open = stored === undefined || (!hasValue(stored.category) && !hasValue(stored.taxCodeKey));
+            const proposal = open ? proposeInvoiceRow(combination, categories, taxCodes) : null;
+            const entry = open ? undefined : stored;
+            const isProposal = entry !== undefined && !entry.confirmed;
+            const decided = entry !== undefined && !isProposal && entry.category !== null && entry.taxCodeKey !== null && entry.category.trim() !== '' && entry.taxCodeKey.trim() !== '';
             const problems = decided ? invoiceMappingRowProblems(combination, entry.category as string, entry.taxCodeKey as string, country) : [];
             return {
               row: {
@@ -448,13 +480,16 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
                 positions: combination.positions,
                 firstDate: combination.firstDate,
                 lastDate: combination.lastDate,
-                category: entry?.category ?? null,
-                taxCodeKey: entry?.taxCodeKey ?? null,
+                category: entry?.category ?? proposal?.category ?? null,
+                taxCodeKey: entry?.taxCodeKey ?? proposal?.taxCodeKey ?? null,
+                ...(entry !== undefined ? { origin: entry.origin, reason: entry.reason, confirmed: entry.confirmed } : proposal !== null ? { origin: proposal.origin, reason: proposal.reason, confirmed: false } : { origin: 'person' as const, reason: null, confirmed: true }),
               },
-              state: !decided ? ('undecided' as const) : problems.length > 0 ? ('invalid' as const) : ('decided' as const),
+              state: isProposal || (entry === undefined && proposal !== null) ? ('proposal' as const) : !decided ? ('undecided' as const) : problems.length > 0 ? ('invalid' as const) : ('decided' as const),
               problems,
-              categories: incomeCategoriesFor(country, combination).map(categoryOption),
-              taxCodes: outputTaxCodesFor(country, combination).map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
+              groupable: entry !== undefined ? isProposal && entry.origin === 'rule' : proposal?.groupable === true,
+              computed: entry === undefined && proposal !== null,
+              categories: categories.map(categoryOption),
+              taxCodes: taxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
             };
           }),
         };
