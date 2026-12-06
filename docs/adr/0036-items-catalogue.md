@@ -114,7 +114,7 @@ Slice 2 (web, 2026-12-06):
 
 - Page "Artikel" at `/items` (navigation, records group, chord `g t`, shown
   with `items:read`), form at `/items/new` and `/items/$itemId`; the list
-  shows active or archived items; delete only while `inUse`, with a
+  shows active or archived items; delete only while no line uses the item, with a
   confirmation; a version conflict offers "Aktuelle Fassung laden".
 - The description of a line finds items while typing (list under the field,
   arrows, Enter chooses only a shown option, Escape closes, Tab leaves). It
@@ -124,4 +124,5 @@ Slice 2 (web, 2026-12-06):
   suggestion yet) a gross document keeps the price field as it is.
 - Limits: the picker reads the first 200 active items; the screen filters
   archived ones client-side per page; no screenshot review of the list
-  under the field in the narrow card layout.
+  under the field in the narrow card layout; account and tax code are
+  shown only with `ledger:read`.
