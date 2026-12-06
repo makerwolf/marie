@@ -25,6 +25,8 @@ const SCOPES = ['ledger:read', 'import:read', 'import:write'];
 const CATEGORIES = [
   { key: 'at:ea.office', label: 'Büromaterial', examples: 'z. B. Papier, Stifte, Druckerpatronen, Ordner' },
   { key: 'at:ea.travel', label: 'Reisekosten', examples: null },
+  { key: 'at:ea.vehicle', label: 'Kfz-Kosten', examples: null, defaultTaxCodeKey: 'AT:vat.input.0' },
+  { key: 'at:ea.hospitality', label: 'Bewirtung', examples: null, defaultTaxCodeKey: 'AT:vat.input.20' },
 ];
 const TAX_CODES = [
   { key: 'AT:vat.input.20', ratePercent: 20, reverseCharge: false, label: 'Vorsteuer 20 %' },
@@ -129,7 +131,7 @@ describe('import: booking accounts', () => {
     expect(row.getByRole('combobox', { name: 'Steuercode' })).toHaveValue('');
     expect(row.getByRole('combobox', { name: 'Art' })).toHaveValue('receipt');
     await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
-    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterialz. B. Papier, Stifte, Druckerpatronen, Ordner', 'Reisekosten']);
+    expect(within(row.getByRole('listbox', { name: 'Kategorie' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Büromaterialz. B. Papier, Stifte, Druckerpatronen, Ordner', 'Reisekosten', 'Kfz-Kosten', 'Bewirtung']);
     // the examples are searched: a word that is not in any name finds the category
     await user.keyboard('{Escape}');
     await user.type(row.getByRole('combobox', { name: 'Kategorie' }), 'Druckerpatronen');
@@ -242,6 +244,37 @@ describe('import: booking accounts', () => {
         await user.click(screen.getByTestId('import-mapping-save'));
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved.combinations[0]).toMatchObject({ accountId: 'acc-1', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' });
+  });
+
+  it('sets the default tax code of a chosen category while the field is empty or holds the default of the category chosen before, and keeps a code of the person', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Büromaterial/u);
+    const category = async (name: RegExp) => {
+      await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
+      await user.click(row.getByRole('option', { name }));
+    };
+    const tax = () => row.getByRole('combobox', { name: 'Steuercode' });
+    // a category without a default leaves an empty field empty
+    await category(/Reisekosten/u);
+    expect(tax()).toHaveValue('');
+    // empty: set to the default of the category
+    await category(/Kfz-Kosten/u);
+    expect(tax()).toHaveValue('AT:vat.input.0 (0 %)');
+    // still the default of the category before: follows the next default
+    await category(/Bewirtung/u);
+    expect(tax()).toHaveValue('Vorsteuer 20 % (20 %)');
+    // a category without a default keeps what is there
+    await category(/Reisekosten/u);
+    expect(tax()).toHaveValue('Vorsteuer 20 % (20 %)');
+    // a code of the person's own stays
+    await user.click(tax());
+    await user.click(row.getByRole('option', { name: /^AT:vat\.input\.0/u }));
+    await category(/Bewirtung/u);
+    expect(tax()).toHaveValue('AT:vat.input.0 (0 %)');
+    await category(/Kfz-Kosten/u);
+    expect(tax()).toHaveValue('AT:vat.input.0 (0 %)');
   });
 
   it('asks before another step is opened while input is unsaved; staying keeps it, discarding leaves', async () => {

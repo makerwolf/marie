@@ -705,6 +705,18 @@ describe('a vehicle account booked at 0 % (taken over as input tax that is not d
     expect(proposedVehicleChoice({ accountName: 'Büromaterial', accountNumber: '6000' }, categories, codes)).toBeNull();
     expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, categories, [{ key: 'XX:vat.standard' }])).toBeNull();
     expect(proposedVehicleChoice({ accountName: 'Benzin', accountNumber: null }, [{ key: 'XX:ea.office_supplies' }], codes)).toBeNull();
+    // repair and service are costs, too
+    for (const accountName of ['Inspektion/Reparatur', 'Autoservice', 'Kfz-Wartung', 'Inspektion']) expect(proposedVehicleChoice({ accountName, accountNumber: null }, categories, codes), accountName).toMatchObject({ taxCodeKey: 'XX:vat.input.non_deductible' });
+  });
+
+  it('proposes vehicle_costs with the code for no input tax for a vehicle insurance, and nothing for a plain insurance or a vehicle tax', () => {
+    const categories = [{ key: 'XX:ea.vehicle_costs' }];
+    const codes = [{ key: 'XX:vat.input.non_deductible' }, { key: 'XX:vat.input.none' }];
+    expect(proposedVehicleChoice({ accountName: 'Kfz-Versicherung', accountNumber: null }, categories, codes)).toEqual({ category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.input.none' });
+    // the code does not fit the combination: no proposal
+    expect(proposedVehicleChoice({ accountName: 'Kfz-Versicherung', accountNumber: null }, categories, [codes[0] as { key: string }])).toBeNull();
+    expect(proposedVehicleChoice({ accountName: 'Versicherung', accountNumber: null }, categories, codes)).toBeNull();
+    expect(proposedVehicleChoice({ accountName: 'Kfz-Steuer', accountNumber: null }, categories, codes)).toBeNull();
   });
 
   it('is planned with the gross kept, net and tax split per line, the totals moved and the receipt flagged', () => {

@@ -16,6 +16,8 @@ export interface OptionCategory {
   readonly label: string | null;
   /** Plain-language examples of what belongs to the category; shown under the name and searched. */
   readonly examples: string | null;
+  /** The tax code the chart gives the category by default; chosen with the category when it is offered and the person has not chosen a code of their own. */
+  readonly defaultTaxCodeKey?: string | null;
 }
 export interface OptionTax {
   readonly key: string;
@@ -83,6 +85,18 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   const [onlyUndecided, setOnlyUndecided] = useState(false);
   const dirty = JSON.stringify(choices) !== JSON.stringify(initial);
   const change = (id: string, patch: Partial<Choice>): void => setChoices((current) => ({ ...current, [id]: { ...(current[id] as Choice), ...patch } }));
+  // The tax code follows the category's default while the field is empty or still holds the default of the category chosen before.
+  const defaultTaxCodeOf = (row: CombinationRow, category: string | null): string | null => {
+    const key = row.categories.find((entry) => entry.key === category)?.defaultTaxCodeKey ?? null;
+    return key !== null && row.taxCodes.some((code) => code.key === key) ? key : null;
+  };
+  const chooseCategory = (row: CombinationRow, category: string | null): void => {
+    const current = choices[row.id] as Choice;
+    const previousDefault = defaultTaxCodeOf(row, current.category);
+    const next = defaultTaxCodeOf(row, category);
+    const follows = current.taxCodeKey === null || current.taxCodeKey === previousDefault;
+    change(row.id, { category, ...(follows && next !== null && { taxCodeKey: next }) });
+  };
   const undecided = data.rows.filter((row) => row.state === 'undecided').length;
   // The filter follows what is saved, not what is typed: a row does not jump away while the person is deciding it.
   const shown = onlyUndecided ? data.rows.filter((row) => row.state === 'undecided') : data.rows;
@@ -184,7 +198,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                   )}
                   {expense && (
                     <>
-                      <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => change(row.id, { category: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
+                      <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
                       <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
                     </>
                   )}

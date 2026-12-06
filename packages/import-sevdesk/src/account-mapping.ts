@@ -20,7 +20,7 @@ import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js'
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, PlannedTaxOfficePayment, ReceiptHeader } from './plan.js';
 import { planSettlements } from './settlements.js';
 import { Problems, type ReasonCode } from './reasons.js';
-import { isVatPaymentAccount, isVehicleCostAccount } from './vat-payment.js';
+import { isVatPaymentAccount, vehicleAccountKind } from './vat-payment.js';
 
 export const ACCOUNT_MAPPING_VERSION = 1;
 
@@ -52,6 +52,8 @@ export interface OpenYearCategory {
   readonly label: string | null;
   /** Plain-language examples of what belongs here, in the same locale as the label; shown when a person chooses. */
   readonly examples?: string | null;
+  /** The key of the tax code the chart gives the category by default (for example `AT:vat.input.non_deductible`); `null`: none. */
+  readonly defaultTaxCode?: string | null;
 }
 
 /**
@@ -311,19 +313,24 @@ export const proposedTarget = (combination: Pick<AccountCombination, 'accountNam
 /** The template key of the category of a vehicle's costs and the tax code that keeps its input tax out of the deduction, as the country module names them (suffixes). */
 const VEHICLE_CATEGORY_SUFFIX = '.vehicle_costs';
 const VEHICLE_TAX_CODE_SUFFIX = ':vat.input.non_deductible';
+/** The code for an input without tax (an insurance): no reinterpretation of the source rate. */
+const VEHICLE_INSURANCE_TAX_CODE_SUFFIX = ':vat.input.none';
 
 /**
- * The category and tax code a vehicle account is proposed with (its name looks like fuel or car costs): `vehicle_costs` and the code for input tax that
- * is not deducted, when both pass the checks of the combination (`categoriesFor`, `taxCodesFor`). `null` otherwise. Only a proposal: the person decides.
+ * The category and tax code a vehicle account is proposed with (its name looks like fuel, car, repair or service costs): `vehicle_costs` and the code
+ * for input tax that is not deducted; for a vehicle insurance `vehicle_costs` and the code for no input tax. Only when both pass the checks of the
+ * combination (`categoriesFor`, `taxCodesFor`), `null` otherwise. Only a proposal: the person decides.
  */
 export function proposedVehicleChoice(
   combination: Pick<AccountCombination, 'accountName' | 'accountNumber'>,
   categories: readonly { readonly key: string }[],
   taxCodes: readonly { readonly key: string }[],
 ): { readonly category: string; readonly taxCodeKey: string } | null {
-  if (!isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber })) return null;
+  const kind = vehicleAccountKind({ name: combination.accountName, number: combination.accountNumber });
+  if (kind === null) return null;
   const category = categories.find((entry) => entry.key.endsWith(VEHICLE_CATEGORY_SUFFIX));
-  const taxCode = taxCodes.find((entry) => entry.key.endsWith(VEHICLE_TAX_CODE_SUFFIX));
+  const suffix = kind === 'insurance' ? VEHICLE_INSURANCE_TAX_CODE_SUFFIX : VEHICLE_TAX_CODE_SUFFIX;
+  const taxCode = taxCodes.find((entry) => entry.key.endsWith(suffix));
   return category === undefined || taxCode === undefined ? null : { category: category.key, taxCodeKey: taxCode.key };
 }
 
