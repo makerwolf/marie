@@ -1256,3 +1256,4 @@ export const austria: CountryModule = {
   },
 };
 export * from "./uva/index.js";
+export * from './vehicles.js';

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
 import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevdesk/testing';
-import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
+import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, InMemoryVehicleRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE, VEHICLE_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { createCommandRegistry } from './commands.js';
 import type { ExternalCallGate } from './external-calls.js';
 import { ImportDraftService, type ImportDraftServiceOptions } from './import-draft-service.js';
@@ -103,6 +103,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   const pending = new InMemoryPendingActionStore();
   const transaction = { open: false };
   const imports = new InMemoryImportRepository();
+  const vehicles = new InMemoryVehicleRepository();
   // a tax profile for the open year of the exports (the run is refused without one); `taxProfile: false` leaves the organization without
   const taxProfiles = new InMemoryTaxProfileRepository();
   if (options.taxProfile !== false) {
@@ -114,7 +115,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
       transaction.open = true;
       let result: Awaited<ReturnType<typeof work>>;
       try {
-        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [VEHICLE_STORE, vehicles], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
       } catch (error) {
         transaction.open = false;
         hooks.rolledBack();

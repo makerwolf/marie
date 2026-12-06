@@ -323,6 +323,18 @@ export interface VatCarryOverTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface VehicleTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  kind: 'passenger_car' | 'zero_emission' | 'light_truck' | 'motorcycle';
+  used_from: string;
+  used_until: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
 export interface FxRateTable {
   id: Generated<string>;
   organization_id: string;
@@ -1052,6 +1064,7 @@ export interface Database {
   bank_match: BankMatchTable;
   fx_rate: FxRateTable;
   vat_carry_over: VatCarryOverTable;
+  vehicle: VehicleTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

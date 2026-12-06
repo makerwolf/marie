@@ -3,7 +3,7 @@ import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/
 import { austria } from '@marie/country-at';
 import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
-import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands, registerVehicleCommands } from '@marie/ledger';
 import { readPdfAttachmentsIsolated } from './pdf-isolation.js';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
@@ -62,6 +62,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerTaxProfileCommands(registry, countries);
   registerBankAccountCommands(registry);
   registerOpeningCommands(registry, countries);
+  registerVehicleCommands(registry);
   registerAssetCommands(registry, countries, { registerPdf: registerPdfRenderer });
   registerBankStatementCommands(registry, countries, options);
   registerBankMatchingCommands(registry, countries);

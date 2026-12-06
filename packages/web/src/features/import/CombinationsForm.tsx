@@ -55,6 +55,8 @@ export interface CombinationRow {
   readonly taxCodes: readonly OptionTax[];
   /** A vehicle account booked at 0 %: the screen points out that the receipt probably shows tax that is not deductible. */
   readonly vehicleZeroRate?: boolean;
+  /** A vehicle combination: what the vehicles of the organization say for its dates (ADR-0038, section 8); `none` and `several` leave the tax code open. */
+  readonly vehicle?: 'covered' | 'none' | 'several' | null;
 }
 
 export interface CombinationsData {
@@ -275,6 +277,11 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
                 <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
               </>
+            )}
+            {expense && (row.vehicle === 'none' || row.vehicle === 'several') && choice.taxCodeKey === null && (
+              <p className="hint" data-testid="import-vehicle-open">
+                {t(`import.mapping.vehicle.${row.vehicle}`)}
+              </p>
             )}
             {expense && row.vehicleZeroRate === true && (
               <p className="hint" data-testid="import-vehicle-zero-rate">

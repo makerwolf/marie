@@ -1,7 +1,24 @@
 import { OutsideKnowledgeError, runConformance } from '@marie/country-api';
 import { describe, expect, it } from 'vitest';
 import { austria } from './index.js';
+import { VEHICLE_CATEGORY_KEYS, vehicleTreatment } from './vehicles.js';
 import { isKz, lineOf } from './uva/index.js';
+
+describe('vehicle knowledge', () => {
+  it('names a source for every kind and keeps its categories in the chart', () => {
+    const keys = new Set(austria.chart.template('AT:standard', '2026-12-01').map((account) => account.key));
+    for (const kind of ['passenger_car', 'zero_emission', 'light_truck', 'motorcycle'] as const) {
+      const treatment = vehicleTreatment(kind);
+      expect(treatment.source.url, kind).toMatch(/^https:\/\/www\.ris\.bka\.gv\.at\//);
+      expect(keys.has(treatment.categoryKey), kind).toBe(true);
+      expect(VEHICLE_CATEGORY_KEYS).toContain(treatment.categoryKey);
+    }
+    expect(vehicleTreatment('passenger_car').inputTaxDeductible).toBe(false);
+    expect(vehicleTreatment('motorcycle').inputTaxDeductible).toBe(false);
+    expect(vehicleTreatment('zero_emission').inputTaxDeductible).toBe(true);
+    expect(vehicleTreatment('light_truck').inputTaxDeductible).toBe(true);
+  });
+});
 
 describe('country module AT', () => {
   it('passes the conformance suite', () => {

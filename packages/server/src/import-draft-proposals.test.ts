@@ -135,3 +135,47 @@ describe('the real standard table', () => {
     }
   });
 });
+
+describe('the vehicles in the account mapping (ADR-0038, section 8)', () => {
+  let env: ImportDraftEnv;
+  const TABLE_WITH_VEHICLE: readonly StandardAccountEntry[] = [entry({ id: '101', translationCode: 'T_101', category: 'vehicle_costs', taxCodeKey: 'vat.input.non_deductible' })];
+  beforeAll(async () => {
+    env = await importDraftEnv({ standardAccounts: TABLE_WITH_VEHICLE });
+    await writeExport(
+      join(env.orgRoot, 'vehicles'),
+      openYearExport((b) => {
+        for (const type of b.resources.accountingTypes as Row[]) if (type['id'] === '101') type['translationCode'] = 'T_101';
+      }),
+    );
+    await env.run('import_draft.set_source', { exportName: 'vehicles' });
+    await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+  });
+  afterAll(() => env.dispose());
+
+  const row101 = (form: Record<string, any>): Row => form['rows'].find((item: Row) => item['row']['accountId'] === '101' && item['row']['ratePercent'] === 20);
+
+  it('asks for the vehicles, leaves the tax code open while none covers the dates, then follows the one vehicle that does', async () => {
+    let form = await env.run('import_draft.account_mapping');
+    expect(form).toMatchObject({ vehicleQuestion: true, vehicles: [] });
+    expect(row101(form)).toMatchObject({ vehicle: 'none', state: 'proposal', row: { category: 'AT:ea.vehicle_costs', taxCodeKey: null } });
+
+    const start = row101(form)['row']['firstDate'] as string;
+    const car = (await env.run('vehicle.create', { name: 'Pkw', kind: 'passenger_car', from: start }))['vehicle'];
+    form = await env.run('import_draft.account_mapping');
+    expect(form['vehicles']).toHaveLength(1);
+    expect(row101(form)).toMatchObject({ vehicle: 'covered', groupable: true, row: { origin: 'rule', reason: 'rule_vehicle_passenger_car', category: 'AT:ea.vehicle_costs', taxCodeKey: 'AT:vat.input.non_deductible', confirmed: false } });
+
+    await env.run('vehicle.update', { id: car.id, kind: 'zero_emission' });
+    expect(row101(await env.run('import_draft.account_mapping'))).toMatchObject({ vehicle: 'covered', row: { reason: 'rule_vehicle_zero_emission', category: 'AT:ea.vehicle_costs_zero_emission', taxCodeKey: 'AT:vat.standard' } });
+
+    await env.run('vehicle.create', { name: 'Zweitwagen', kind: 'passenger_car', from: start });
+    expect(row101(await env.run('import_draft.account_mapping'))).toMatchObject({ vehicle: 'several', row: { category: 'AT:ea.vehicle_costs', taxCodeKey: null } });
+  });
+
+  it('never touches a decision', async () => {
+    const form = await env.run('import_draft.account_mapping');
+    const decided = { ...row101(form)['row'], category: 'AT:ea.vehicle_costs', taxCodeKey: 'AT:vat.input.non_deductible', origin: 'person', reason: null, confirmed: true };
+    await env.run('import_draft.set_account_mapping', { mapping: { version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations: [decided] } });
+    expect(row101(await env.run('import_draft.account_mapping'))).toMatchObject({ state: 'decided', computed: false, vehicle: null, row: { origin: 'person', taxCodeKey: 'AT:vat.input.non_deductible' } });
+  });
+});

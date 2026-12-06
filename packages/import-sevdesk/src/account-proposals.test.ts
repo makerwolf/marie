@@ -119,6 +119,49 @@ describe('the rules', () => {
   });
 });
 
+describe('the vehicles (ADR-0038, section 8)', () => {
+  const knowledge = {
+    categoryKeys: ['XX:ea.vehicle_costs', 'XX:ea.vehicle_costs_zero'],
+    treatment: (kind: string) => (kind === 'zero_emission' || kind === 'light_truck' ? { inputTaxDeductible: true, categoryKey: kind === 'zero_emission' ? 'XX:ea.vehicle_costs_zero' : 'XX:ea.vehicle_costs' } : { inputTaxDeductible: false, categoryKey: 'XX:ea.vehicle_costs' }),
+  };
+  const cats = [...CATEGORIES, { key: 'XX:ea.vehicle_costs_zero' }];
+  const codes = [
+    { key: 'XX:vat.std', rateBp: 2000, inputDeductible: true, reverseCharge: false, direction: 'input' as const },
+    { key: 'XX:vat.input.non_deductible', rateBp: 2000, inputDeductible: false, reverseCharge: false, direction: 'input' as const },
+    { key: 'XX:vat.input.none', rateBp: null, inputDeductible: true, reverseCharge: false, direction: 'input' as const },
+  ];
+  const car = (over: Partial<{ kind: 'passenger_car' | 'zero_emission' | 'light_truck' | 'motorcycle'; from: string; until: string | null }> = {}) => ({ kind: 'passenger_car' as const, from: '2025-01-01', until: null, ...over });
+  const propose = (vehicles: ReturnType<typeof car>[], over: Partial<AccountCombination> = {}) =>
+    proposeAccountRow(combo({ accountId: '8', translationCode: 'T_8', ...over }), cats, codes, TABLE, { knowledge, vehicles });
+
+  it('proposes the non-deductible code of a passenger car when exactly one vehicle covers the dates', () => {
+    expect(propose([car()])).toEqual({ origin: 'rule', reason: 'rule_vehicle_passenger_car', target: 'receipt', category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.input.non_deductible', groupable: true, complete: true, vehicle: 'covered' });
+  });
+
+  it('proposes the category and the deductible code of a zero-emission vehicle or a light truck', () => {
+    expect(propose([car({ kind: 'zero_emission' })])).toMatchObject({ reason: 'rule_vehicle_zero_emission', category: 'XX:ea.vehicle_costs_zero', taxCodeKey: 'XX:vat.std' });
+    expect(propose([car({ kind: 'light_truck' })])).toMatchObject({ reason: 'rule_vehicle_light_truck', category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.std' });
+  });
+
+  it('leaves the tax code open when no vehicle or several vehicles cover the dates, or the period only touches them', () => {
+    expect(propose([])).toMatchObject({ origin: 'standard', category: 'XX:ea.vehicle_costs', taxCodeKey: null, complete: false, vehicle: 'none' });
+    expect(propose([car(), car({ kind: 'zero_emission' })])).toMatchObject({ category: 'XX:ea.vehicle_costs', taxCodeKey: null, vehicle: 'several' });
+    expect(propose([car({ until: '2026-01-31' })])).toMatchObject({ taxCodeKey: null, vehicle: 'none' });
+    expect(propose([car({ from: '2026-01-06' })])).toMatchObject({ taxCodeKey: null, vehicle: 'none' });
+    expect(propose([car({ from: '2026-01-05', until: '2026-02-05' })])).toMatchObject({ vehicle: 'covered' });
+  });
+
+  it('does not propose a code that fails the check, and keeps the code for no input tax', () => {
+    expect(proposeAccountRow(combo({ accountId: '8', translationCode: 'T_8' }), cats, [codes[0] as (typeof codes)[0]], TABLE, { knowledge, vehicles: [car()] })).toMatchObject({ category: 'XX:ea.vehicle_costs', taxCodeKey: null, complete: false });
+    expect(proposeAccountRow(combo({ builtIn: false, accountName: 'Kfz-Versicherung', taxType: 'custom' }), cats, codes, TABLE, { knowledge, vehicles: [] })).toMatchObject({ reason: 'rule_name_vehicle', taxCodeKey: 'XX:vat.input.none' });
+  });
+
+  it('touches no row that is not a vehicle combination, and keeps the old default without vehicle knowledge', () => {
+    expect(proposeAccountRow(combo(), cats, codes, TABLE, { knowledge, vehicles: [] })).toMatchObject({ category: 'XX:ea.office', taxCodeKey: 'XX:vat.std' });
+    expect(proposeAccountRow(combo({ accountId: '8', translationCode: 'T_8' }), cats, codes, TABLE)).toMatchObject({ taxCodeKey: 'XX:vat.input.non_deductible' });
+  });
+});
+
 describe('the provenance of a row of a file', () => {
   it('is a decision of the person in version 1, and has its defaults in version 2', () => {
     expect(readProvenance({}, 1)).toEqual({ origin: 'person', reason: null, confirmed: true });

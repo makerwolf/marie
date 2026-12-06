@@ -374,6 +374,26 @@ function BankAccountsLink() {
   );
 }
 
+/** "Fahrzeuge": the vehicles of the business and when they were used (ADR-0038, section 8). */
+function VehiclesLink() {
+  const { t } = useI18n();
+  const canRead = useCan('ledger:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-vehicles">
+      <h2 id="settings-vehicles" className="h3">
+        {t('vehicles.title')}
+      </h2>
+      <p className="muted">{t('vehicles.settingsLead')}</p>
+      <p>
+        <Link to="/settings/vehicles" className="btn" data-testid="vehicles-link">
+          {t('vehicles.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Eröffnungssalden": the balances of the bank accounts and the cash box on the first day MARIE keeps. */
 function OpeningBalancesLink() {
   const { t } = useI18n();
@@ -486,6 +506,7 @@ export function SettingsPage() {
         <MailLink />
         <BankFetchKeyLink />
         <BankAccountsLink />
+        <VehiclesLink />
         <OpeningBalancesLink />
         <ImportLink />
         <SetupListLink />

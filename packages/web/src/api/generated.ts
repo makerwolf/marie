@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "758854279fc63a41";
+export const GENERATED_COMMANDS_VERSION = "144fb61e48acdec8";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4250,7 +4250,7 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
-  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
   "import_draft.account_mapping": {
     input: Record<string, unknown>;
     output: {
@@ -4264,6 +4264,14 @@ export interface CommandTypes {
       openYears: {
         year: number;
         inside: boolean;
+      }[];
+      vehicleQuestion: boolean;
+      vehicles: {
+        id: string;
+        name: string;
+        kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        from: string;
+        until: string | null;
       }[];
       rows: {
         row: {
@@ -4300,6 +4308,7 @@ export interface CommandTypes {
           label: string | null;
         }[];
         vehicleZeroRate: boolean;
+        vehicle: ("covered" | "none" | "several") | null;
       }[];
     };
   };
@@ -10561,6 +10570,68 @@ export interface CommandTypes {
       withdrawnReason: string | null;
     };
   };
+  /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */
+  "vehicle.create": {
+    input: {
+      name: string;
+      kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+      from: string;
+      until?: string | null;
+    };
+    output: {
+      vehicle: {
+        id: string;
+        name: string;
+        kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        from: string;
+        until: string | null;
+        createdAt: string;
+      };
+    };
+  };
+  /** Delete a vehicle. Nothing is booked from it; the proposals of the import that used it are computed again. */
+  "vehicle.delete": {
+    input: {
+      id: string;
+    };
+    output: {
+      deleted: true;
+    };
+  };
+  /** The vehicles of the organization: name, kind (passenger_car, zero_emission, light_truck, motorcycle) and the period of use (from, until; until null: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted. Today the import uses them to propose the tax code of vehicle accounts. Read-only. */
+  "vehicle.list": {
+    input: Record<string, unknown>;
+    output: {
+      vehicles: {
+        id: string;
+        name: string;
+        kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        from: string;
+        until: string | null;
+        createdAt: string;
+      }[];
+    };
+  };
+  /** Change a vehicle: name, kind, from, until (null: still in use). What is left out stays. */
+  "vehicle.update": {
+    input: {
+      id: string;
+      name?: string;
+      kind?: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+      from?: string;
+      until?: string | null;
+    };
+    output: {
+      vehicle: {
+        id: string;
+        name: string;
+        kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        from: string;
+        until: string | null;
+        createdAt: string;
+      };
+    };
+  };
 }
 
 export type CommandName = keyof CommandTypes;
@@ -10760,4 +10831,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "vat_return.record_external": { scope: "filings:write", risk: "irreversible", inverse: null },
   "vat_return.start_correction": { scope: "filings:write", risk: "irreversible", inverse: null },
   "vat_return.withdraw_external": { scope: "filings:write", risk: "irreversible", inverse: null },
+  "vehicle.create": { scope: "ledger:write", risk: "draft", inverse: "vehicle.delete" },
+  "vehicle.delete": { scope: "ledger:write", risk: "draft", inverse: "vehicle.create" },
+  "vehicle.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "vehicle.update": { scope: "ledger:write", risk: "draft", inverse: "vehicle.update" },
 };

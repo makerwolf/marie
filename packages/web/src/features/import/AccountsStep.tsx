@@ -5,6 +5,7 @@ import { CombinationsForm, type CombinationRow } from './CombinationsForm';
 import { taxTypeText, type Draft } from './importModel';
 import { useAccountMapping, useRefreshImport } from './importQueries';
 import { PlanGate } from './MappingParts';
+import { VehiclesEditor } from '../vehicles/VehiclesEditor';
 
 /** Booking accounts of the expense vouchers of open years: one row per combination of account, tax type and rate (ADR-0024, section 6). */
 export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
@@ -43,6 +44,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         categories: entry.categories,
         taxCodes: entry.taxCodes,
         vehicleZeroRate: entry.vehicleZeroRate,
+        vehicle: entry.vehicle,
       };
     }) ?? [];
 
@@ -55,6 +57,16 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
           <p role="status" className="muted">
             {t('common.loading')}
           </p>
+        )}
+        {read.data !== undefined && read.data.vehicleQuestion && (
+          <section className="card stack" aria-labelledby="import-vehicles-title" data-testid="import-vehicles">
+            <h2 id="import-vehicles-title" className="h3">
+              {t('import.vehicles.title')}
+            </h2>
+            <p className="muted">{t('import.vehicles.lead')}</p>
+            <p className="muted">{t('vehicles.lead')}</p>
+            <VehiclesEditor />
+          </section>
         )}
         {read.data !== undefined && (
           <CombinationsForm

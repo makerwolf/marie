@@ -21,3 +21,4 @@ export * from './tax-profile.js';
 export * from './report-lines.js';
 export * from './vat-return-figures.js';
 export * from './vat-return.js';
+export * from './vehicles.js';
