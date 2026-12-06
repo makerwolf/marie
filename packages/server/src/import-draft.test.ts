@@ -172,7 +172,7 @@ describe('the commands of the import draft', () => {
         }
       }
       const rows = form['rows'].map((entry: any) => ({ ...entry['row'] }));
-      const file = (combinations: unknown[]) => ({ version: 1, until: form['until'], closedThrough: form['closedThroughYear'], combinations });
+      const file = (combinations: unknown[]) => ({ version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations });
 
       // nothing decided: stored, incomplete
       const undecided = await env.run('import_draft.set_account_mapping', { mapping: file(rows) });
@@ -539,7 +539,7 @@ describe('the tax profile check before the run', () => {
     const decided = form['rows'].map((entry: any) =>
       entry['taxCodes'].length > 0 ? { ...entry['row'], target: 'receipt', category: entry['categories'][0].key, taxCodeKey: entry['taxCodes'][0].key } : { ...entry['row'], target: 'not_an_expense', category: null, taxCodeKey: null },
     );
-    await env.run('import_draft.set_account_mapping', { mapping: { version: 1, until: form['until'], closedThrough: form['closedThroughYear'], combinations: decided } });
+    await env.run('import_draft.set_account_mapping', { mapping: { version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations: decided } });
     for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
   }
 

@@ -11,7 +11,7 @@ import { openYearExport, syntheticExport, writeExport } from '@marie/import-sevd
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE, type ImportDecisionKey, type ImportDraft, type ImportDraftPatch, type ImportDraftRepository, type NewImportDecision, type StoredImportDecision } from '@marie/ledger';
 import { createCommandRegistry } from './commands.js';
 import type { ExternalCallGate } from './external-calls.js';
-import { ImportDraftService } from './import-draft-service.js';
+import { ImportDraftService, type ImportDraftServiceOptions } from './import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from './import-fetch-job.js';
 import { ImportRunJob, type ImportRunJobOptions } from './import-run-job.js';
 
@@ -86,7 +86,7 @@ export interface ImportDraftEnv {
 }
 
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
-export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly companyGate?: ExternalCallGate; readonly companyDeadlineMarginMs?: number; readonly taxProfile?: boolean } = {}): Promise<ImportDraftEnv> {
+export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly companyGate?: ExternalCallGate; readonly companyDeadlineMarginMs?: number; readonly taxProfile?: boolean; readonly standardAccounts?: ImportDraftServiceOptions['standardAccounts'] } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
   const orgRoot = join(root, ORG);
@@ -94,7 +94,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   await writeExport(join(orgRoot, 'open-year'), openYearExport());
   await writeExport(join(orgRoot, 'plain'), syntheticExport());
   await writeExport(join(orgRoot, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
-  const service = new ImportDraftService({ root, today: () => TODAY });
+  const service = new ImportDraftService({ root, today: () => TODAY, ...(options.standardAccounts !== undefined && { standardAccounts: options.standardAccounts }) });
   const job = new ImportRunJob({ importDraft: service, ...(options.apply !== undefined && { apply: options.apply }), ...(options.log !== undefined && { log: options.log }) });
   const fetchJob = new ImportFetchJob({ importDraft: service, clock: () => new Date('2026-11-29T10:15:00Z'), delayMs: 0, sleep: async () => undefined, ...(options.log !== undefined && { log: options.log }), ...options.fetching });
   const { registry } = createCommandRegistry({ ...(options.fetching?.fetch !== undefined && { companyFetch: { fetch: options.fetching.fetch, ...(options.companyTimeoutMs !== undefined && { timeoutMs: options.companyTimeoutMs }), ...(options.companyGate !== undefined && { gate: options.companyGate }), ...(options.companyDeadlineMarginMs !== undefined && { deadlineMarginMs: options.companyDeadlineMarginMs }) } }), ...(options.configured === false ? {} : { importDraft: service, importRun: job, importFetch: fetchJob }) });

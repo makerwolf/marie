@@ -74,7 +74,7 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
     // the account mapping, half and then whole
     const form = await run(orgA, 'import_draft.account_mapping');
     const rows = form['rows'].map((entry: any, index: number) => ({ ...entry['row'], ...(index === 0 ? {} : { category: entry['categories'][0].key, taxCodeKey: entry['taxCodes'][0]?.key ?? null }) }));
-    const file = { version: 1, until: form['until'], closedThrough: form['closedThroughYear'], combinations: rows };
+    const file = { version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations: rows };
     expect(await run(orgA, 'import_draft.set_account_mapping', { mapping: file })).toMatchObject({ state: 'incomplete', problems: [{ code: 'account_mapping_undecided', count: 1 }] });
     file.combinations[0] = { ...file.combinations[0], category: form['rows'][0]['categories'][0].key, taxCodeKey: form['rows'][0]['taxCodes'][0]?.key ?? null };
     expect(await run(orgA, 'import_draft.set_account_mapping', { mapping: file })).toMatchObject({ state: 'ok' });

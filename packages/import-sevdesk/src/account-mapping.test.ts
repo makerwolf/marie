@@ -119,7 +119,7 @@ describe('the candidates of an open year', () => {
       payments: [{ date: '2026-03-10', amount: 12000, transactionId: '301', checkAccountId: '201' }],
     });
     expect(paid?.fileName).toBe('voucher-7002.pdf');
-    expect(paid?.candidateLines).toEqual([{ description: 'Bürobedarf Marke Foo', accountingTypeId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', net: 10000, tax: 2000, rateBp: 2000, asset: false }]);
+    expect(paid?.candidateLines).toEqual([{ description: 'Bürobedarf Marke Foo', accountingTypeId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', accountTranslationCode: null, accountBuiltIn: true, net: 10000, tax: 2000, rateBp: 2000, asset: false }]);
     expect(plan.openCandidates.find((c) => c.sourceId === '7006')).toMatchObject({ taxSetId: '55', payments: [], hold: null });
     expect(plan.openCandidates.find((c) => c.sourceId === '7015')?.fileName).toBeNull();
     // a document dated before the boundary and unpaid belongs to the first open year
@@ -264,12 +264,12 @@ describe('the template', () => {
   const template = buildAccountMappingTemplate(plan, country);
 
   it('lists one row per combination that the plannable expense vouchers use, with what is known and nothing decided', () => {
-    expect(template).toMatchObject({ version: 1, until: '2026-11-30', closedThrough: 2025 });
+    expect(template).toMatchObject({ version: 2, until: '2026-11-30', closedThrough: 2025 });
     expect(template.combinations).toEqual([
       { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
       { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 5, firstDate: '2026-02-02', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
       { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: null, ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
-    ].map((row) => (row.accountId === '103' ? { ...row, taxSetId: '55' } : row)));
+    ].map((row) => ({ ...(row.accountId === '103' ? { ...row, taxSetId: '55' } : row), origin: 'person', reason: null, confirmed: true })));
   });
 
   it('adds a help block from the country: the input tax codes (no output code), the expense categories, the open years and the range', () => {
@@ -311,7 +311,7 @@ describe('the strict reading', () => {
   it('refuses a file that is not JSON of the shape, a wrong until or closed-through, an unknown field', () => {
     const good = filled(plan, country);
     expect(refusal(plan, country, null)).toEqual({ account_mapping_unreadable: 1 });
-    expect(refusal(plan, country, { ...good, version: 2 })).toEqual({ account_mapping_unreadable: 1 });
+    expect(refusal(plan, country, { ...good, version: 3 })).toEqual({ account_mapping_unreadable: 1 });
     expect(refusal(plan, country, { ...good, until: '2026-12-01' })).toEqual({ account_mapping_wrong_until: 1 });
     expect(refusal(plan, country, { ...good, closedThrough: 2024 })).toEqual({ account_mapping_wrong_closed_through: 1 });
     expect(refusal(plan, country, { ...good, closedThrough: null })).toEqual({ account_mapping_wrong_closed_through: 1 });

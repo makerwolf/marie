@@ -245,6 +245,22 @@
   background: var(--accent-soft);
 }
 
+.tag-proposal {
+  border-style: dashed;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.groupHead h3 {
+  margin: 0;
+}
+
 .problems {
   font-weight: 600;
 }

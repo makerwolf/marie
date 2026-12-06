@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "531bb3c62a1d4ee3";
+export const GENERATED_COMMANDS_VERSION = "758854279fc63a41";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4250,7 +4250,7 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
-  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey), whether the row is decided, and the targets it may take: only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
   "import_draft.account_mapping": {
     input: Record<string, unknown>;
     output: {
@@ -4279,9 +4279,14 @@ export interface CommandTypes {
           target: "receipt" | "not_an_expense" | "tax_office_vat";
           category: string | null;
           taxCodeKey: string | null;
+          origin: "standard" | "rule" | "agent" | "person";
+          reason: string | null;
+          confirmed: boolean;
         };
-        state: "undecided" | "decided" | "invalid";
+        state: "undecided" | "proposal" | "decided" | "invalid";
         problems: string[];
+        groupable: boolean;
+        computed: boolean;
         categories: {
           key: string;
           label: string | null;
@@ -4532,9 +4537,14 @@ export interface CommandTypes {
           lastDate: string;
           category: string | null;
           taxCodeKey: string | null;
+          origin: "standard" | "rule" | "agent" | "person";
+          reason: string | null;
+          confirmed: boolean;
         };
-        state: "undecided" | "decided" | "invalid";
+        state: "undecided" | "proposal" | "decided" | "invalid";
         problems: string[];
+        groupable: boolean;
+        computed: boolean;
         categories: {
           key: string;
           label: string | null;
@@ -4707,7 +4717,7 @@ export interface CommandTypes {
       } | null;
     };
   };
-  /** Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with target, category, taxCodeKey). It is stored even when it is not complete (a person fills it in over time); the answer says its state and the problem codes with counts. Names of booking accounts are not copied to the audit log. */
+  /** Save the account mapping (expense vouchers of open years) of the import draft: the same JSON as the file of the command line (version 2, until, closedThrough, combinations with target, category, taxCodeKey, origin, reason, confirmed; version 1 is read as decisions of the person). A row with confirmed false and a value is a proposal: it is stored, but the import run is refused while one is open. It is stored even when it is not complete (a person fills it in over time); the answer says its state and the problem codes with counts. Names of booking accounts are not copied to the audit log. */
   "import_draft.set_account_mapping": {
     input: {
       mapping: {
@@ -4753,7 +4763,7 @@ export interface CommandTypes {
       version: number;
     };
   };
-  /** Save the invoice mapping (issued invoices of open years) of the import draft: the same JSON as the file of the command line (version 1, until, closedThrough, combinations with category, taxCodeKey). It is stored even when it is not complete; the answer says its state and the problem codes with counts. */
+  /** Save the invoice mapping (issued invoices of open years) of the import draft: the same JSON as the file of the command line (version 2, until, closedThrough, combinations with category, taxCodeKey, origin, reason, confirmed; version 1 is read as decisions of the person). A row with confirmed false and a value is a proposal: it is stored, but the import run is refused while one is open. It is stored even when it is not complete; the answer says its state and the problem codes with counts. */
   "import_draft.set_invoice_mapping": {
     input: {
       mapping: {

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { accountCombinations, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { categoriesFor, fillAccountMapping, formatFillResult, type FillAccountMappingResult } from './account-mapping-fill.js';
 import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
+import type { StandardAccountEntry } from './standard-accounts.js';
 import { fileChecksOf, openYearExport, toExportData } from './testing.js';
 
 const OPTIONS: PlanOptions = { cutover: '2026-11-30', closedThroughYear: 2025, today: '2026-11-29' };
@@ -46,12 +47,12 @@ interface Run {
   readonly saves: FileShape[];
 }
 /** Runs the dialogue with scripted answers; the input ends after the last answer (as if the person closed the terminal). */
-async function run(file: unknown, answers: readonly string[]): Promise<Run> {
+async function run(file: unknown, answers: readonly string[], extra: { combinations?: typeof combinations; standardTable?: readonly StandardAccountEntry[] } = {}): Promise<Run> {
   const lines: string[] = [];
   const prompts: string[] = [];
   const saves: FileShape[] = [];
   let next = 0;
-  const result = await fillAccountMapping(file, combinations, country, options, {
+  const result = await fillAccountMapping(file, extra.combinations ?? combinations, country, { ...options, ...(extra.standardTable !== undefined && { standardTable: extra.standardTable }) }, {
     ask: async (prompt) => {
       prompts.push(prompt);
       return answers[next++] ?? null;
@@ -62,6 +63,7 @@ async function run(file: unknown, answers: readonly string[]): Promise<Run> {
   return { result, lines, prompts, saves };
 }
 const last = (saves: FileShape[]): FileShape => saves[saves.length - 1] as FileShape;
+const first = (saves: FileShape[]): FileShape => saves[0] as FileShape;
 const decision = (file: FileShape, index: number): [unknown, unknown] => [file.combinations[index]?.['category'], file.combinations[index]?.['taxCodeKey']];
 const decidedCount = (file: FileShape): number => file.combinations.filter((row) => row['category'] !== null).length;
 
@@ -341,7 +343,7 @@ describe('filling in the account mapping', () => {
     it('another until, another closedThrough, another version, an unknown field', async () => {
       expect(await refuse({ ...template(), until: '2026-12-31' })).toEqual({ account_mapping_wrong_until: 1 });
       expect(await refuse({ ...template(), closedThrough: 2024 })).toEqual({ account_mapping_wrong_closed_through: 1 });
-      expect(await refuse({ ...template(), version: 2 })).toEqual({ account_mapping_unreadable: 1 });
+      expect(await refuse({ ...template(), version: 3 })).toEqual({ account_mapping_unreadable: 1 });
       expect(await refuse({ ...template(), extra: 1 })).toEqual({ account_mapping_unknown_field: 1 });
       const typo = template();
       typo.combinations[0]!['categroy'] = 'XX:office';
@@ -356,5 +358,48 @@ describe('filling in the account mapping', () => {
       expect(await refuse(duplicate)).toEqual({ account_mapping_duplicate_combination: 1 });
       expect(await refuse('nonsense')).toEqual({ account_mapping_unreadable: 1 });
     });
+  });
+});
+
+describe('proposals as the default answer (ADR-0038)', () => {
+  const entry = (over: Partial<StandardAccountEntry>): StandardAccountEntry => ({ id: '101', translationCode: 'T_101', name: null, skrAt: null, type: null, target: 'receipt', category: 'office', taxCodeKey: 'std', state: 'checked', note: null, ...over });
+  const standard = combinations.map((combination) => ({ ...combination, translationCode: 'T_101' }));
+
+  it('offers the standard entry as the default, and keeps its origin when Enter accepts it', async () => {
+    const done = await run(template(), ['XX:office', 'XX:zero', '', '', 'q'], { combinations: standard, standardTable: [entry({})] });
+    expect(done.prompts[2]).toBe('Category [XX:office]> ');
+    expect(done.prompts[3]).toBe('Tax code [XX:std]> ');
+    expect(done.lines.some((line) => line.includes('Usual mapping (standard, standard_checked)'))).toBe(true);
+    const file = last(done.saves);
+    expect(file.combinations[1]).toMatchObject({ category: 'XX:office', taxCodeKey: 'XX:std', origin: 'standard', reason: 'standard_checked', confirmed: true });
+  });
+
+  it('makes the answer the person\'s when it differs from the proposal', async () => {
+    const done = await run(template(), ['XX:travel', 'XX:zero', 'q'], { combinations: standard, standardTable: [entry({})] });
+    expect(done.saves.find((file) => file.combinations[0]?.['category'] === 'XX:travel')?.combinations[0]).toMatchObject({ origin: 'person', reason: null, confirmed: true });
+  });
+
+  it('offers "not an expense" from the table, and asks again for a proposal that is not confirmed', async () => {
+    const done = await run(template(), ['', 'q'], { combinations: standard, standardTable: [entry({ target: 'not_an_expense', category: null, taxCodeKey: null, state: 'unchecked' })] });
+    expect(done.prompts[0]).toBe('Category [not an expense]> ');
+    expect(last(done.saves).combinations[0]).toMatchObject({ target: 'not_an_expense', origin: 'standard', reason: 'standard_unchecked', confirmed: true });
+
+    const proposed = template();
+    Object.assign(proposed.combinations[1] as Row, { category: 'XX:travel', taxCodeKey: 'XX:std', origin: 'agent', reason: 'looks like a trip', confirmed: false });
+    const again = await run(proposed, ['q']);
+    expect(again.lines.some((line) => line.includes('proposal, not confirmed'))).toBe(false);
+    const second = await run(proposed, ['s', '', '', 'q']);
+    expect(second.lines.some((line) => line.includes('proposal, not confirmed'))).toBe(true);
+    expect(last(second.saves).combinations[1]).toMatchObject({ category: 'XX:travel', taxCodeKey: 'XX:std', origin: 'agent', reason: 'looks like a trip', confirmed: true });
+  });
+
+  it('writes a file of version 1 as version 2, every value in it a decision of the person', async () => {
+    const old = template();
+    old['version'] = 1;
+    for (const row of old.combinations) for (const key of ['origin', 'reason', 'confirmed']) delete row[key];
+    Object.assign(old.combinations[0] as Row, { category: 'XX:office', taxCodeKey: 'XX:zero' });
+    const done = await run(old, ['q']);
+    expect(first(done.saves)['version']).toBe(2);
+    expect(first(done.saves).combinations[0]).toMatchObject({ category: 'XX:office', origin: 'person', confirmed: true });
   });
 });

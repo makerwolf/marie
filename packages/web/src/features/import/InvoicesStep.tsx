@@ -33,6 +33,11 @@ export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         target: 'receipt',
         category: row.category,
         taxCodeKey: row.taxCodeKey,
+        origin: row.origin,
+        reason: row.reason,
+        confirmed: row.confirmed,
+        groupable: entry.groupable,
+        computed: entry.computed,
         state: entry.state,
         problems: entry.problems,
         categories: entry.categories,
@@ -52,7 +57,7 @@ export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         )}
         {read.data !== undefined && (
           <CombinationsForm
-            key={JSON.stringify(read.data.rows.map((entry) => [entry.row.category, entry.row.taxCodeKey, entry.state]))}
+            key={JSON.stringify(read.data.rows.map((entry) => [entry.row.category, entry.row.taxCodeKey, entry.row.origin, entry.row.confirmed, entry.state]))}
             kind="invoice"
             data={{ state: read.data.state, problems: read.data.problems, savedRows: draft.mappings.invoice.rows, until: read.data.until, closedThroughYear: read.data.closedThroughYear, rows }}
             canWrite={canWrite}

@@ -160,6 +160,10 @@ export interface OpenCandidateLine {
   readonly accountingTypeId: string;
   readonly accountNumber: string | null;
   readonly accountName: string | null;
+  /** The account's `translationCode` in the export (built-in accounts carry one); the standard table checks it. */
+  readonly accountTranslationCode: string | null;
+  /** The account is one of the old system's built-in chart (the export row has no `sevClient`), not one of the customer. */
+  readonly accountBuiltIn: boolean;
   readonly net: number;
   readonly tax: number;
   readonly rateBp: number;
@@ -882,11 +886,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const voucherPositions = positionsByParent(data.rows.voucherPositions, 'voucher', vouchers, problems);
   const invoicePositions = positionsByParent(data.rows.invoicePositions, 'invoice', invoices, problems);
 
-  const accountingTypes = new Map<string, { name: string | null; number: string | null }>();
+  const accountingTypes = new Map<string, { name: string | null; number: string | null; translationCode: string | null; builtIn: boolean }>();
   for (const raw of data.rows.accountingTypes) {
     const row = asRow(raw);
     const id = row === null ? null : idOf(row['id']);
-    if (row !== null && id !== null) accountingTypes.set(id, { name: cleanText(row['name']), number: scalarText(row['skrAt']) });
+    if (row !== null && id !== null) accountingTypes.set(id, { name: cleanText(row['name']), number: scalarText(row['skrAt']), translationCode: cleanText(row['translationCode']), builtIn: row['sevClient'] === null || row['sevClient'] === undefined });
   }
   const checkAccounts = new Map<string, { name: string | null }>();
   for (const raw of data.rows.checkAccounts) {
@@ -1430,6 +1434,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
               accountingTypeId: typeId,
               accountNumber: clip(type?.number ?? null, 100),
               accountName: clip(type?.name ?? null, 200),
+              accountTranslationCode: clip(type?.translationCode ?? null, 100),
+              accountBuiltIn: type?.builtIn ?? false,
               net: position.amounts.net,
               tax: position.amounts.tax,
               rateBp: position.rateBp,
