@@ -132,4 +132,36 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
     // reads leave no trace in this chain
     expect(rows.some((row) => ['import_draft.get', 'import_draft.preview', 'import_draft.list_exceptions'].includes(row.command))).toBe(false);
   });
+
+  it('lets an agent read the context (logged without a file) and propose, and keeps the counts only in the audit log (ADR-0038)', async () => {
+    const agent: Actor = { type: 'agent', id: 'client-x', onBehalfOfUserId: orgB.user, scopes };
+    const asAgent = async (name: string, input: unknown = {}): Promise<Record<string, any>> => {
+      const result = await executor.execute(name, input, { ...ctx(orgB), actor: agent, channel: 'mcp' });
+      if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+      return result.output as Record<string, any>;
+    };
+    await run(orgB, 'import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+    const context = await asAgent('import_draft.account_mapping_context');
+    expect(context['rows'].length).toBeGreaterThan(0);
+    const logged = (await t.admin.query(`SELECT kind, file_id, receipt_id, document_id, actor_type, channel FROM file_access_log WHERE organization_id = $1 AND kind = 'import_context'`, [orgB.id])).rows;
+    expect(logged).toEqual([{ kind: 'import_context', file_id: null, receipt_id: null, document_id: null, actor_type: 'agent', channel: 'mcp' }]);
+    // the log shows it through its command, without a file
+    const listed = await run(orgB, 'file_access.list', { kind: 'import_context' });
+    expect(listed['entries']).toMatchObject([{ kind: 'import_context', fileId: null, actorType: 'agent' }]);
+
+    const form = await asAgent('import_draft.account_mapping');
+    const target = form['rows'].find((entry: any) => entry['categories'].length > 0 && entry['taxCodes'].length > 0 && entry['state'] !== 'decided');
+    const version = (await asAgent('import_draft.get'))['draft'].version;
+    const row = target['row'];
+    const out = await asAgent('import_draft.propose_account_mapping', {
+      rows: [{ accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent, target: 'not_an_expense', reason: 'Privatentnahme laut Kontoname' }],
+      expectedVersion: version,
+    });
+    expect(out).toMatchObject({ written: 1, version: version + 1 });
+    expect((await asAgent('import_draft.account_mapping'))['rows'].find((entry: any) => entry['row'].accountId === row.accountId && entry['row'].ratePercent === row.ratePercent)).toMatchObject({ state: 'proposal', row: { origin: 'agent', confirmed: false } });
+    const audit = (await t.admin.query(`SELECT entry -> 'input' AS input, entry -> 'output' AS output FROM audit_event WHERE organization_id = $1 AND command = 'import_draft.propose_account_mapping'`, [orgB.id])).rows;
+    expect(audit).toHaveLength(1);
+    expect(JSON.stringify(audit)).not.toContain('Privatentnahme');
+    expect(audit[0]?.input).toEqual({ rows: 1, expectedVersion: version });
+  });
 });
