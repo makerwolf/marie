@@ -91,7 +91,7 @@ const readSequence = (row: unknown): OldSequence => {
 
 /**
  * The proposal for one scope. `formats`: the number formats of the issued old numbers that belong to the scope (the invoices for `invoice`;
- * `null` for a scope whose numbers the export does not have: the digits of `nextSequence` give the width and the next value is `nextSequence`).
+ * `null` or empty for a scope whose numbers the export does not have: the digits of `nextSequence` give the width and the next value is `nextSequence`).
  * `year`: the year MARIE's next document is dated in (the year of the cut-over day).
  */
 export function proposeSeries(rows: readonly unknown[], scope: SeriesScope, formats: readonly InvoiceNumberFormat[] | null, year: number): SeriesProposal {
@@ -124,9 +124,12 @@ export function proposeSeries(rows: readonly unknown[], scope: SeriesScope, form
   return { status: 'proposal', pattern: withWidth(converted.template, width), reset: 'never', nextValue: Math.max(next, highest + 1) };
 }
 
-/** The proposals for the scopes `invoice` (counter width from the old invoice numbers) and `estimate` (the digits of `nextSequence`). */
-export function proposeSeriesAll(rows: readonly unknown[], invoiceFormats: readonly InvoiceNumberFormat[], year: number): SeriesProposals {
-  return { invoice: proposeSeries(rows, 'invoice', invoiceFormats, year), estimate: proposeSeries(rows, 'estimate', null, year) };
+/**
+ * The proposals for the scopes `invoice` (counter width from the old invoice numbers) and `estimate` (counter width from the old estimate numbers, the digits
+ * of `nextSequence` when the export has none). The next value of both is never at or below the highest old number of the year of the cut-over.
+ */
+export function proposeSeriesAll(rows: readonly unknown[], invoiceFormats: readonly InvoiceNumberFormat[], estimateFormats: readonly InvoiceNumberFormat[], year: number): SeriesProposals {
+  return { invoice: proposeSeries(rows, 'invoice', invoiceFormats, year), estimate: proposeSeries(rows, 'estimate', estimateFormats, year) };
 }
 
 /** The pattern of a number series as the sample it prints: `{YYYY}`, `{YY}` and `{seq:N}` are the only tokens. The package knows no country. */

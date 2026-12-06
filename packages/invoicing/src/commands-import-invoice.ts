@@ -32,12 +32,12 @@ const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, dig
 async function storeOriginalPdf(
   context: HandlerContext,
   module: ReturnType<CountryRegistry['get']>,
-  args: { readonly pdfBase64: string | undefined; readonly relatesTo: string; readonly fileName: string; readonly maxFileBytes: number },
+  args: { readonly pdfBase64: string | undefined; readonly relatesTo: string; readonly fileName: string; readonly maxFileBytes: number; readonly label?: string },
 ): Promise<{ pdf: ImportedInvoiceInput['pdf']; retentionBasis: 'record_date' | 'capture_date' | null; retentionExpired: boolean }> {
   if (args.pdfBase64 === undefined) return { pdf: null, retentionBasis: null, retentionExpired: false };
   const bytes = decodeBase64(args.pdfBase64, args.maxFileBytes);
   const mimeType = checkUpload(bytes, { maxBytes: args.maxFileBytes });
-  if (mimeType !== 'application/pdf') throw new InvoicingError('invalid_input', 'The original file of an invoice must be a PDF.');
+  if (mimeType !== 'application/pdf') throw new InvoicingError('invalid_input', `The original file of ${args.label ?? 'an invoice'} must be a PDF.`);
   let until: string;
   let retentionBasis: 'record_date' | 'capture_date';
   try {
@@ -79,6 +79,78 @@ const importedLine = z.object({
   /** The item of the catalogue the position of the other system pointed at (ADR-0036); it may be archived. */
   itemId: id.nullable().optional(),
 });
+
+type ImportedLine = z.infer<typeof importedLine>;
+
+/**
+ * The lines of an imported invoice or estimate: the tax codes are checked on `rateOn` (output tax only), the accounts are active income accounts, the items exist, the
+ * net of a line is at most quantity times price, and the lines add up to the totals the caller gave. Everything the other system printed is kept as it is.
+ */
+async function prepareImportedLines(
+  context: HandlerContext,
+  module: ReturnType<CountryRegistry['get']>,
+  input: readonly ImportedLine[],
+  rateOn: string,
+  expected: { readonly net: number; readonly tax: number; readonly gross: number },
+): Promise<{ lines: NewDocumentLine[]; totals: DocumentTotals }> {
+  let codes: readonly { key: string; direction: string }[];
+  try {
+    codes = module.tax.codes(module.tax.rateDate({ paymentDate: rateOn, supplyDate: rateOn }).date);
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
+    throw error;
+  }
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  const itemStore = context.tx.get(ITEM_STORE);
+  for (const [index, line] of input.entries()) {
+    if (line.itemId !== undefined && line.itemId !== null && (await itemStore.get(line.itemId)) === undefined) throw new InvoicingError('item_not_found', `Line ${index + 1}: no item ${line.itemId}.`);
+  }
+  const lines: NewDocumentLine[] = input.map((line, index) => {
+    const at = `Line ${index + 1}`;
+    const account = accounts.find((candidate) => candidate.id === line.accountId);
+    if (account === undefined) throw new InvoicingError('account_not_found', `${at}: no account ${line.accountId}.`);
+    if (account.kind !== 'income' || !account.active) throw new InvoicingError('invalid_line', `${at}: account ${account.key} must be an active income account.`);
+    const code = codes.find((candidate) => candidate.key === line.taxCodeKey);
+    if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is not valid on ${rateOn}.`);
+    if (code.direction === 'input') throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is for purchases and cannot be used on an invoice.`);
+    if (line.discountBp !== null && line.discountAmount !== null) throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
+    // quantity times price is the amount before the discount; what the other system calls the net is that less the discount
+    const base = Number(divideRounded(BigInt(line.quantityMilli) * BigInt(line.unitPrice), 1000n));
+    const discountNet = base - line.net;
+    if (discountNet < 0) throw new InvoicingError('invalid_line', `${at}: the net amount is more than quantity times price.`);
+    return {
+      position: index + 1,
+      description: line.description,
+      quantityMilli: line.quantityMilli,
+      unit: line.unit,
+      unitPrice: line.unitPrice,
+      discountBp: line.discountBp,
+      discountAmount: line.discountAmount,
+      accountId: account.id,
+      taxCodeKey: line.taxCodeKey,
+      rateBp: line.rateBp,
+      unitPriceNet: line.unitPrice,
+      discountNet,
+      net: line.net,
+      tax: line.tax,
+      gross: line.net + line.tax,
+      ...(line.itemId !== undefined && line.itemId !== null && { itemId: line.itemId }),
+    };
+  });
+  const net = lines.reduce((sum, line) => sum + line.net, 0);
+  const tax = lines.reduce((sum, line) => sum + line.tax, 0);
+  if (net !== expected.net || tax !== expected.tax || net + tax !== expected.gross) {
+    throw new InvoicingError('validation_failed', 'The lines of the document do not add up to its totals.');
+  }
+  if (expected.gross <= 0) throw new InvoicingError('validation_failed', 'The total must be above zero.');
+  const groups = new Map<string, { taxCodeKey: string; rateBp: number; net: number; tax: number }>();
+  for (const line of lines) {
+    const key = `${line.taxCodeKey}|${line.rateBp}`;
+    const group = groups.get(key) ?? { taxCodeKey: line.taxCodeKey, rateBp: line.rateBp, net: 0, tax: 0 };
+    groups.set(key, { ...group, net: group.net + line.net, tax: group.tax + line.tax });
+  }
+  return { lines, totals: { net, tax, gross: net + tax, byRate: [...groups.values()] } };
+}
 
 export function registerInvoiceImportCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceImportOptions = {}): void {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
@@ -165,64 +237,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           throw new InvoicingError('number_conflict', 'An invoice with this number exists already. Nothing was imported.');
         }
         const module = countries.get(organization.country);
-        let codes: readonly { key: string; direction: string }[];
-        try {
-          const rateOn = input.rateDate ?? input.serviceTo;
-          codes = module.tax.codes(module.tax.rateDate({ paymentDate: rateOn, supplyDate: rateOn }).date);
-        } catch (error) {
-          if (error instanceof OutsideKnowledgeError) throw new InvoicingError('outside_knowledge', error.message);
-          throw error;
-        }
-        const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
-        const itemStore = context.tx.get(ITEM_STORE);
-        for (const [index, line] of input.lines.entries()) {
-          if (line.itemId !== undefined && line.itemId !== null && (await itemStore.get(line.itemId)) === undefined) throw new InvoicingError('item_not_found', `Line ${index + 1}: no item ${line.itemId}.`);
-        }
-        const lines: NewDocumentLine[] = input.lines.map((line, index) => {
-          const at = `Line ${index + 1}`;
-          const account = accounts.find((candidate) => candidate.id === line.accountId);
-          if (account === undefined) throw new InvoicingError('account_not_found', `${at}: no account ${line.accountId}.`);
-          if (account.kind !== 'income' || !account.active) throw new InvoicingError('invalid_line', `${at}: account ${account.key} must be an active income account.`);
-          const code = codes.find((candidate) => candidate.key === line.taxCodeKey);
-          if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is not valid on ${input.rateDate ?? input.serviceTo}.`);
-          if (code.direction === 'input') throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is for purchases and cannot be used on an invoice.`);
-          if (line.discountBp !== null && line.discountAmount !== null) throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
-          // quantity times price is the amount before the discount; what the other system calls the net is that less the discount
-          const base = Number(divideRounded(BigInt(line.quantityMilli) * BigInt(line.unitPrice), 1000n));
-          const discountNet = base - line.net;
-          if (discountNet < 0) throw new InvoicingError('invalid_line', `${at}: the net amount is more than quantity times price.`);
-          return {
-            position: index + 1,
-            description: line.description,
-            quantityMilli: line.quantityMilli,
-            unit: line.unit,
-            unitPrice: line.unitPrice,
-            discountBp: line.discountBp,
-            discountAmount: line.discountAmount,
-            accountId: account.id,
-            taxCodeKey: line.taxCodeKey,
-            rateBp: line.rateBp,
-            unitPriceNet: line.unitPrice,
-            discountNet,
-            net: line.net,
-            tax: line.tax,
-            gross: line.net + line.tax,
-            ...(line.itemId !== undefined && line.itemId !== null && { itemId: line.itemId }),
-          };
-        });
-        const net = lines.reduce((sum, line) => sum + line.net, 0);
-        const tax = lines.reduce((sum, line) => sum + line.tax, 0);
-        if (net !== input.totals.net || tax !== input.totals.tax || net + tax !== input.totals.gross) {
-          throw new InvoicingError('validation_failed', 'The lines of the document do not add up to its totals.');
-        }
-        if (input.totals.gross <= 0) throw new InvoicingError('validation_failed', 'The total must be above zero.');
-        const groups = new Map<string, { taxCodeKey: string; rateBp: number; net: number; tax: number }>();
-        for (const line of lines) {
-          const key = `${line.taxCodeKey}|${line.rateBp}`;
-          const group = groups.get(key) ?? { taxCodeKey: line.taxCodeKey, rateBp: line.rateBp, net: 0, tax: 0 };
-          groups.set(key, { ...group, net: group.net + line.net, tax: group.tax + line.tax });
-        }
-        const totals: DocumentTotals = { net, tax, gross: net + tax, byRate: [...groups.values()] };
+        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.serviceTo, input.totals);
 
         const stored = await storeOriginalPdf(context, module, { pdfBase64: input.pdfBase64, relatesTo: input.relatesTo, fileName: `invoice-${input.number}.pdf`, maxFileBytes });
         const { pdf, retentionBasis, retentionExpired } = stored;
@@ -397,6 +412,166 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           original: await toDocumentOutput(context, await requireDocument(context, original.id)),
           created: true,
         };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'estimate.import_issued',
+      description:
+        'Bring in an estimate (Angebot) that another system issued (docs/spikes/0017-import-sevdesk-notes.md, "Estimates"). It becomes an ISSUED estimate of origin import: the number of the other system exactly as it is ' +
+        "(nothing is taken from MARIE's estimate sequence), the date, the contact if there is one, the buyer's address as it was printed, the texts, the lines (income account, tax code, net, tax and rate as the other system has them), " +
+        'the totals, and the ORIGINAL PDF as its file (stored write-once with the retention of an issued invoice). It has no validity (validUntil is empty) and no snapshot of the seller, the buyer or the tax profile; MARIE does not render it. ' +
+        'status says what the other system had made of it: issued, accepted or declined (estimate.mark changes it afterwards, like for any estimate). ' +
+        'The tax codes are checked on rateDate (default: the estimate date), because the date of an old estimate may lie before what the country module knows. ' +
+        'The external reference (source kind of the caller, target type document) is written in the same transaction; a second call for the same source record changes nothing. ' +
+        'A number that another estimate has is refused (number_conflict).',
+      input: z.object({
+        runId: id.optional(),
+        sourceSystem: name,
+        sourceKind: name,
+        sourceId: z.string().min(1).max(200),
+        number: z.string().trim().min(1).max(100),
+        /** The contact in MARIE; null when there is none (the address as printed is kept). */
+        contactId: id.nullable(),
+        /** The buyer's address block as printed, lines separated by a line feed. */
+        buyerAddress: z.string().trim().min(1).max(1000).nullable(),
+        issueDate: isoDate,
+        currency: z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case'),
+        /** The language of the original is not known to MARIE: German unless the caller says otherwise. */
+        language: z.enum(['de-AT', 'en']).default('de-AT'),
+        headerText: z.string().trim().min(1).max(2000).nullable(),
+        footerText: z.string().trim().min(1).max(2000).nullable(),
+        status: z.enum(['issued', 'accepted', 'declined']),
+        lines: z.array(importedLine).min(1).max(200),
+        totals: z.object({ net: z.int(), tax: z.int(), gross: z.int() }),
+        /** The original PDF, base64. */
+        pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
+        /** The date whose tax codes the lines are checked against, instead of the estimate date (old estimates lie before what the country module knows): the cut-over date. */
+        rateDate: isoDate.optional(),
+      }),
+      output: z.object({
+        id,
+        /** False when the source record was imported before. */
+        created: z.boolean(),
+        number: z.string(),
+        status: z.string(),
+        fileStored: z.boolean(),
+        /** The bytes belong to another file already (the hash is unique): the estimate has no file. */
+        fileShared: z.boolean(),
+        retentionBasis: z.enum(['record_date', 'capture_date']).nullable(),
+        retentionExpired: z.boolean(),
+      }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      auditInput: (input) => {
+        const { pdfBase64, ...rest } = input;
+        const bytes = pdfBase64 === undefined ? undefined : Buffer.from(pdfBase64, 'base64');
+        return { ...rest, pdf: bytes === undefined ? null : { size: bytes.length, sha256: sha256Hex(bytes) } };
+      },
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const existing = await imports.findReference(input);
+        if (existing !== undefined) {
+          const found = await documents.get(existing.targetId);
+          if (found === undefined || found.type !== 'estimate' || found.number === null) throw new InvoicingError('not_found', 'The estimate of this reference does not exist.');
+          return { id: found.id, created: false, number: found.number, status: found.status, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
+        }
+        const organization = await organizationOf(context);
+        if (input.currency !== organization.baseCurrency) throw new InvoicingError('foreign_currency_unsupported', 'Foreign currencies are not supported yet.');
+        if (input.contactId !== null) await requireContact(context, input.contactId, { allowArchived: true });
+        if ((await documents.estimatesByNumber([input.number])).length > 0) {
+          throw new InvoicingError('number_conflict', 'An estimate with this number exists already. Nothing was imported.');
+        }
+        const module = countries.get(organization.country);
+        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.issueDate, input.totals);
+        const { pdf, retentionBasis, retentionExpired } = await storeOriginalPdf(context, module, {
+          pdfBase64: input.pdfBase64,
+          relatesTo: input.issueDate,
+          fileName: `estimate-${input.number}.pdf`,
+          maxFileBytes,
+          label: 'an estimate',
+        });
+        const created = await documents.importIssued({
+          type: 'estimate',
+          kind: 'regular',
+          number: input.number,
+          contactId: input.contactId,
+          buyerAddress: input.buyerAddress,
+          issueDate: input.issueDate,
+          // an estimate has no due date, and its date of supply is its date (a rule of the database)
+          serviceFrom: input.issueDate,
+          serviceTo: input.issueDate,
+          dueDate: null,
+          currency: input.currency,
+          language: input.language,
+          headerText: input.headerText,
+          footerText: input.footerText,
+          totals,
+          lines,
+          pdf,
+        });
+        await imports.addReference({
+          sourceSystem: input.sourceSystem,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          sourceNumber: input.number,
+          sourceFingerprint: null,
+          targetType: 'document',
+          targetId: created.id,
+          importRunId: input.runId ?? null,
+        });
+        const document = input.status === 'issued' ? created : await documents.setEstimateStatus(created.id, input.status);
+        const fileStored = pdf !== null && document.renderedPdfFileId !== null;
+        return {
+          id: document.id,
+          created: true,
+          number: input.number,
+          status: document.status,
+          fileStored,
+          fileShared: pdf !== null && document.renderedPdfFileId === null,
+          retentionBasis: fileStored ? retentionBasis : null,
+          retentionExpired: fileStored && retentionExpired,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'estimate.find_by_number',
+      description:
+        'Read only: which of these estimate numbers exist already, whatever their origin, with the id of the estimate, whether it was issued by MARIE or imported, and the external reference it was imported from (source system, kind and id), if any. ' +
+        'Used to check the numbers of estimates that are about to be imported against the estimates that exist.',
+      input: z.object({ numbers: z.array(z.string().min(1).max(100)).min(1).max(1000) }),
+      output: z.object({
+        found: z.array(
+          z.object({
+            number: z.string(),
+            id,
+            origin: z.enum(['marie', 'import']),
+            reference: z.object({ sourceSystem: z.string(), sourceKind: z.string(), sourceId: z.string() }).nullable(),
+          }),
+        ),
+      }),
+      scope: 'estimates:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const imports = context.tx.get(IMPORT_STORE);
+        const hits = await context.tx.get(DOCUMENT_STORE).estimatesByNumber(input.numbers);
+        const found = [];
+        for (const hit of hits) {
+          const reference = await imports.findReferenceByTarget({ targetType: 'document', targetId: hit.id });
+          found.push({
+            number: hit.number,
+            id: hit.id,
+            origin: hit.origin,
+            reference: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind, sourceId: reference.sourceId },
+          });
+        }
+        return { found };
       },
     }),
   );

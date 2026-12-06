@@ -19,6 +19,7 @@ import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { Refused, beginOpenReceipts } from './runner-open.js';
+import { applyEstimates } from './runner-estimates.js';
 import { beginOpenInvoices } from './runner-invoices.js';
 import { applySettlements } from './runner-settlements.js';
 import { applyTaxOfficePayments } from './runner-tax-office.js';
@@ -66,7 +67,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
   if (plan.blockingResources.length > 0) {
     throw new RunnerError(`The export lacks essential resources (${plan.blockingResources.join(', ')}); refusing to import a plan built without them.`);
   }
-  if ((plan.openReceipts.length > 0 || plan.openInvoices.length > 0) && ports.openYearCountry === undefined) {
+  if ((plan.openReceipts.length > 0 || plan.openInvoices.length > 0 || plan.estimates.length > 0) && ports.openYearCountry === undefined) {
     throw new RunnerError('The plan has receipts or invoices of open years but the runner has no country to check their tax codes against.');
   }
   const problems = new Problems();
@@ -114,7 +115,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         if (afterId === undefined) return found;
       }
     };
-    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'part', 'invoice']) known.set(kind, await refsOf(kind));
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'part', 'invoice', 'estimate']) known.set(kind, await refsOf(kind));
 
     // accounts
     const accountIds = new Map<string, string>();
@@ -498,6 +499,13 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, itemIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
     );
 
+    // the estimates of the old system: issued with their original PDF, whatever year they are in (nothing is booked)
+    const estimates = await applyEstimates(
+      plan,
+      { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, contactIds, itemIds, knownEstimates: known.get('estimate') as Map<string, string>, log },
+    );
+
     // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
     const settlements = await applySettlements(
       plan,
@@ -523,6 +531,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
       ...(open !== undefined && { open }),
       ...(openInvoices !== undefined && { openInvoices }),
+      ...(estimates !== undefined && { estimates }),
       ...(settlements !== undefined && { settlements }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(taxTreatments.length > 0 && { taxTreatments }),
@@ -559,6 +568,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.bank !== undefined && { bank: summary.bank }),
     ...(summary.open !== undefined && { open: summary.open }),
     ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
+    ...(summary.estimates !== undefined && { estimates: summary.estimates }),
     ...(summary.settlements !== undefined && { settlements: summary.settlements }),
     ...(summary.taxOffice !== undefined && { taxOffice: summary.taxOffice }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),

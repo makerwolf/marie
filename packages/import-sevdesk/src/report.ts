@@ -8,6 +8,7 @@
  */
 import { sampleOf, type SeriesProposal } from './number-series.js';
 import { REASONS, type ProblemCount } from './reasons.js';
+import type { EstimateCounts } from './estimates.js';
 import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
 import { closedYearVatDeviations, type ClosedYearVatDeviation, type TreatmentSpan } from './vat-payment.js';
 
@@ -103,6 +104,23 @@ export interface AppliedOpenInvoices {
   readonly estimateSequence: SequenceOutcome;
 }
 
+/** What the run did for the estimates of the old system (docs/spikes/0017-import-sevdesk-notes.md, "Estimates"), whatever year they are dated in. Counts only. */
+export interface AppliedEstimates {
+  /** The check before the estimates failed (a category, a tax code or a number): nothing of this part was applied; the rest of the run is as usual. */
+  readonly stopped: boolean;
+  /** `estimate.import_issued` made them (`created`) or an earlier run did (`existing`). */
+  readonly estimates: Created;
+  /** What the planned estimates are now, by status (a person may have changed some): issued, accepted, declined, or otherwise. */
+  readonly issued: number;
+  readonly accepted: number;
+  readonly declined: number;
+  readonly other: number;
+  /** Estimates that have no original PDF in MARIE. */
+  readonly withoutFile: number;
+  /** Refusals of `estimate.import_issued`, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
 /** What the run did for the settlements of one open year (ADR-0025, section 5). Counts only. */
 export interface AppliedSettlementYear {
   readonly year: number;
@@ -155,6 +173,8 @@ export interface AppliedSummary {
   readonly open?: AppliedOpen;
   /** Only with an invoice mapping that planned invoices of open years. */
   readonly openInvoices?: AppliedOpenInvoices;
+  /** Only with an invoice mapping that planned estimates. */
+  readonly estimates?: AppliedEstimates;
   /** Only when the plan has settlements that can be applied. */
   readonly settlements?: AppliedSettlements;
   /** Only when the plan has payments to or from the tax office. */
@@ -216,6 +236,11 @@ export interface ImportReport {
     readonly settlements?: readonly { readonly year: number; readonly planned: number; readonly partNotPlanned: number; readonly datesDiffer: number }[];
     /** Only with an invoice mapping: the contacts of the planned invoices, and the number formats of the issued invoices that were recognised (counts only). */
     readonly openInvoiceTotals?: { readonly contacts: number; readonly numberFormats: number; readonly cancellationNumberFormats: number };
+    /**
+     * Only when the export has estimates (orders of type AN): how many there are, how many drafts, orders of other types and estimates dated on or after the cut-over
+     * are not imported, and, with an invoice mapping, how many are planned by the status they get in MARIE and how many are left for later, by flagged reason.
+     */
+    readonly estimates?: EstimateCounts;
     /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
     readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
     /**
@@ -303,6 +328,7 @@ export function buildReport(
       ...(plan.accountMapping && { openYearPlans: plan.openYearPlans }),
       ...(plan.invoiceMapping && { numberSeries: { invoice: plannedSeries(plan, plan.numberSeries.invoice), estimate: plannedSeries(plan, plan.numberSeries.estimate) } }),
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
+      ...(plan.estimateCounts.found + plan.estimateCounts.drafts + plan.estimateCounts.otherTypes + plan.estimateCounts.afterCutover > 0 && { estimates: plan.estimateCounts }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(plan.bankMapping && {
@@ -426,6 +452,14 @@ export function formatReport(report: ImportReport): string {
         );
       }
       lines.push(`    number series: ${invoices.sequence}; cancellation number series: ${invoices.cancellationSequence}; estimate number series: ${invoices.estimateSequence}`);
+    }
+    if (applied.estimates !== undefined) {
+      const estimates = applied.estimates;
+      const refused = Object.entries(estimates.refused).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(
+        `  estimates${estimates.stopped ? ' (NOT applied: a check before the estimates failed, see the reason codes)' : ''}: ${estimates.estimates.created} created, ${estimates.estimates.existing} already there; now ${estimates.issued} issued, ${estimates.accepted} accepted, ${estimates.declined} declined${estimates.other > 0 ? `, ${estimates.other} otherwise` : ''}` +
+          `; ${estimates.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
+      );
     }
     if (applied.taxOffice !== undefined) {
       lines.push('  tax office payments:');

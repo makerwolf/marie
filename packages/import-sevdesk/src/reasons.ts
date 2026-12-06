@@ -5,7 +5,7 @@
  */
 
 /** What a record is, in the words of the export. */
-export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year', 'contact', 'item'] as const;
+export const RECORD_KINDS = ['resource', 'row', 'voucher', 'invoice', 'position', 'payment', 'account', 'file', 'receipt', 'entry', 'year', 'contact', 'item', 'estimate'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /**
@@ -179,6 +179,37 @@ export const REASONS = {
   item_source_changed: { disposition: 'info', text: 'An item imported by an earlier run has another part row in this export: the item in MARIE is left as it is (it may have been edited there), nothing is overwritten.' },
   open_invoice_item_not_imported: { disposition: 'flagged', text: 'The part of an invoice position was not imported as an item (left out or refused): the line comes in without an item reference. Count: lines.' },
   contact_source_changed: { disposition: 'info', text: 'A contact imported by an earlier run has another row in this export: the contact in MARIE is left as it is (it may have been edited there), nothing is overwritten.' },
+  // estimates of the old system (orders of type AN; spike notes 0017, "Estimates")
+  estimate_draft: { disposition: 'info', text: 'A draft estimate (status 100) of the old system is not imported. Count: estimates.' },
+  estimate_type_not_imported: { disposition: 'info', text: 'An order of another type than an estimate (AN) is not imported: an order confirmation (AB), a delivery note (LI) or an unknown type. Count: orders.' },
+  estimate_after_cutover: { disposition: 'info', text: 'An estimate is dated on or after the cut-over date: it is not imported. Count: estimates.' },
+  estimate_optional_left_out: { disposition: 'info', text: 'A position of an estimate is marked optional in the old system (it is not in the sums of the estimate): it is left out of the lines. Count: positions.' },
+  estimate_status_unknown: { disposition: 'flagged', text: 'An estimate has a status that is not one of the old system (draft, delivered, rejected, accepted, partially calculated, calculated): it is not planned. Count: estimates.' },
+  estimate_date_unusable: { disposition: 'flagged', text: 'An estimate has no date, or one outside the plausible range: it is not planned. Count: estimates.' },
+  estimate_number_missing: { disposition: 'flagged', text: 'An estimate has no number: it is not planned (it would have no identity). Count: estimates.' },
+  estimate_number_duplicate: { disposition: 'flagged', text: 'Two or more estimates that would be planned have the same number: none of them is planned. Count: estimates.' },
+  estimate_without_positions: { disposition: 'flagged', text: 'An estimate has no positions in the export (or only optional ones, or conflicting rows): it is not planned. Count: estimates.' },
+  estimate_positions_unusable: { disposition: 'flagged', text: 'An amount, a tax rate or a sum of a position of an estimate cannot be read, or net plus tax is not gross: the estimate is not planned. Count: estimates.' },
+  estimate_sums_mismatch: { disposition: 'flagged', text: 'The sums of an estimate differ from the sum of its positions (without the optional ones): it is not planned. Count: estimates.' },
+  estimate_not_positive: { disposition: 'flagged', text: 'An estimate has a negative or a zero total, or a position with a negative amount: it is not planned. Count: estimates.' },
+  estimate_currency_unusable: { disposition: 'flagged', text: 'An estimate has no currency or one other than the base currency: it is not planned. Count: estimates.' },
+  estimate_conflicting_rows: { disposition: 'flagged', text: 'Two different rows of the export claim the same id of an estimate or one of its positions: the estimate is not planned. Count: estimates.' },
+  estimate_combination_unmapped: { disposition: 'flagged', text: 'The combination of tax type and tax rate of a position of an estimate has no category and tax code in the invoice mapping: the estimate is not planned. Count: estimates.' },
+  estimate_outside_knowledge: { disposition: 'flagged', text: 'The cut-over date lies outside what the country module knows: its tax codes cannot be checked, so no estimate is planned. Count: estimates.' },
+  estimate_contact_missing: { disposition: 'flagged', text: 'The contact of a planned estimate is not in the export (or has no name): the estimate is planned without a contact reference; the address block of the old system is kept. Count: estimates.' },
+  estimate_line_details_differ: { disposition: 'flagged', text: 'Quantity, unit price or discount of a position of a planned estimate cannot be read, or do not give its net amount: the position is planned as quantity 1 at its net amount. Count: positions.' },
+  estimate_unit_assumed: { disposition: 'flagged', text: 'The unit of a position of a planned estimate is not in the export or not one MARIE knows: the unit "piece" is planned. Count: estimates.' },
+  estimate_category_missing: { disposition: 'flagged', text: 'A category key of the invoice mapping that estimates use is not in the chart of the organization: the estimates are not applied. Count: keys.' },
+  estimate_category_archived: { disposition: 'flagged', text: 'The account of a category key that estimates use is archived: the estimates are not applied. Count: keys.' },
+  estimate_category_not_income: { disposition: 'flagged', text: 'The account of a category key that estimates use is not an income category: the estimates are not applied. Count: keys.' },
+  estimate_tax_code_invalid: { disposition: 'flagged', text: 'A tax code of the invoice mapping that estimates use is not valid for output tax on the cut-over date: the estimates are not applied. Count: estimates.' },
+  estimate_number_collision: { disposition: 'flagged', text: 'The number of a planned estimate belongs to an estimate that exists in MARIE and was not imported from this record: the estimates are not applied. Count: estimates.' },
+  estimate_part_not_applied: { disposition: 'flagged', text: 'The estimates were planned but not applied, because the check before them failed (see the codes above). Count: runs.' },
+  estimate_contact_not_imported: { disposition: 'flagged', text: 'The contact of an estimate could not be found among the imported contacts (its import was refused): the estimate is imported without a contact; the address block of the old system is kept. Count: estimates.' },
+  estimate_item_not_imported: { disposition: 'flagged', text: 'The part of an estimate position was not imported as an item (left out or refused): the line comes in without an item reference. Count: lines.' },
+  estimate_without_file: { disposition: 'flagged', text: 'An estimate was imported without its original PDF (the export has none, it is unusable, or its bytes belong to another file): it cannot be sent or downloaded. Count: estimates.' },
+  estimate_sequence_format_differs: { disposition: 'flagged', text: 'The estimate number series of MARIE has not the format of any number format of the old estimates: it was not changed. Set the pattern and the next number by hand. Count: series.' },
+  estimate_sequence_not_moved: { disposition: 'flagged', text: 'The estimate number series of MARIE has the format of the old estimates but could not be moved beyond the highest old number: the person sets it. Count: series.' },
   // applying the plan
   year_already_closed: { disposition: 'skipped', text: 'The year of the entry was closed already (an earlier import closed it): nothing can be posted into it.' },
   dependency_failed: { disposition: 'skipped', text: 'An account or receipt the record needs was not imported.' },

@@ -16,6 +16,7 @@ export * from './items.js';
 export * from './decimal.js';
 export * from './decisions.js';
 export * from './exceptions.js';
+export * from './estimates.js';
 export * from './export-reader.js';
 export * from './fetch-export.js';
 export * from './invoice-mapping.js';
@@ -65,6 +66,7 @@ export async function planFromDirectory(exportDir: string, options: PlanFromDire
   const maxBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const checks = await inspectFiles(exportDir, data.voucherFiles, maxBytes);
   for (const [key, check] of await inspectFiles(exportDir, data.invoiceFiles, maxBytes, 'invoice:')) checks.set(key, check);
+  for (const [key, check] of await inspectFiles(exportDir, data.orderFiles, maxBytes, 'order:')) checks.set(key, check);
   let plan = buildPlan(data, checks, options);
   if (options.bankMapping !== undefined) {
     const mapping = parseBankMapping(options.bankMapping, summarizeCheckAccounts(data, options.cutover), {

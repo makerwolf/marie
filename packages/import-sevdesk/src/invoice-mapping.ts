@@ -19,6 +19,8 @@
  * dates the combination is used on, and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
 import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
+import { invoiceCombinationKey } from './combination-key.js';
+import { estimateCombinationKey, plannableEstimates, planEstimates } from './estimates.js';
 import { exceptionKey, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
@@ -75,7 +77,7 @@ export interface InvoiceCombination {
   readonly taxAllZero: boolean;
 }
 
-export const invoiceCombinationKey = (taxType: string, taxSetId: string | null, smallSettlement: boolean, rateBp: number): string => JSON.stringify([taxType, taxSetId, smallSettlement, rateBp]);
+export { invoiceCombinationKey };
 const keyOfCandidate = (candidate: OpenInvoiceCandidate, rateBp: number): string => invoiceCombinationKey(candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, candidate.smallSettlement, rateBp);
 
 /**
@@ -201,6 +203,24 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry):
         positions: (earlier?.positions ?? 0) + 1,
         firstDate: earlier === undefined || first < earlier.firstDate ? first : earlier.firstDate,
         lastDate: earlier === undefined || last > earlier.lastDate ? last : earlier.lastDate,
+        taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
+      });
+    }
+  }
+  // The estimates that can be planned use the same mapping. Their tax codes are checked on the cut-over date (old estimates lie before what the country knows),
+  // so the range of a combination they use takes in the cut-over date, too.
+  for (const candidate of plannableEstimates(plan.estimateCandidates, plan.cutover, country).plannable) {
+    for (const line of candidate.lines) {
+      const key = estimateCombinationKey(candidate, line.rateBp);
+      const earlier = found.get(key);
+      found.set(key, {
+        taxType: candidate.taxType,
+        taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
+        smallSettlement: candidate.smallSettlement,
+        rateBp: line.rateBp,
+        positions: (earlier?.positions ?? 0) + 1,
+        firstDate: earlier === undefined || plan.cutover < earlier.firstDate ? plan.cutover : earlier.firstDate,
+        lastDate: earlier === undefined || plan.cutover > earlier.lastDate ? plan.cutover : earlier.lastDate,
         taxAllZero: (earlier?.taxAllZero ?? true) && line.tax === 0,
       });
     }
@@ -549,9 +569,13 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       contacts: counts.contacts.size,
       notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
     }));
+  const estimatePlan = planEstimates(plan.estimateCandidates, plan.estimateCounts, plan.estimateNumberFormats, mapping, plan.cutover, country, problems);
   return planSettlements({
     ...plan,
     invoiceMapping: true,
+    estimates: estimatePlan.estimates,
+    estimateCounts: estimatePlan.counts,
+    estimateNumberFormats: estimatePlan.numberFormats,
     exceptions: refineExceptions(plan.exceptions, outcomes),
     openInvoices: invoices,
     openInvoiceYearPlans: yearPlans,

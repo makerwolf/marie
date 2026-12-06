@@ -54,7 +54,7 @@ describe('proposeSeries', () => {
   });
 
   it('proposes both scopes', () => {
-    const all = proposeSeriesAll([invoiceRecord('RE-%NUMBER', '1')], [], 2026);
+    const all = proposeSeriesAll([invoiceRecord('RE-%NUMBER', '1')], [], [], 2026);
     expect(all.invoice.status).toBe('proposal');
     expect(all.estimate).toEqual({ status: 'none', reason: 'sequence_missing' });
   });

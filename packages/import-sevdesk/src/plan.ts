@@ -12,6 +12,7 @@
  */
 import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
+import { scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException } from './exceptions.js';
@@ -510,8 +511,16 @@ export interface ImportPlan {
   readonly cancellationNumberFormats: readonly InvoiceNumberFormat[];
   /** Every number format of the cancellation invoices (type `SR`) is also a format of the other invoices: the old system numbered its cancellation documents in the invoice series. */
   readonly cancellationsShareInvoiceSeries: boolean;
+  /** The number formats of the estimates (orders of type AN that are not drafts) of the export; with an invoice mapping the planned ones are counted in, too. */
+  readonly estimateNumberFormats: readonly InvoiceNumberFormat[];
   /** What the number series of the old system propose for the series of MARIE (invoices, estimates), from the export alone. The run applies them in step 5 of the invoices. */
   readonly numberSeries: SeriesProposals;
+  /** The estimates of the export (orders of type AN, not drafts, dated before the cut-over), before any mapping; whatever year they are dated in. Input of `applyInvoiceMapping`; the runner does not read it. */
+  readonly estimateCandidates: readonly EstimateCandidate[];
+  /** What the plan comes to for the estimates, in counts only (the planned and the not planned ones are zero until an invoice mapping is applied). */
+  readonly estimateCounts: EstimateCounts;
+  /** The planned estimates (empty without an invoice mapping). The runner applies them after the invoices (`runner-estimates.ts`). */
+  readonly estimates: readonly PlannedEstimate[];
   /** Whether an invoice mapping was applied (see `applyInvoiceMapping`); without one issued invoices of open years are counted only. */
   readonly invoiceMapping: boolean;
   /** The planned issued invoices of open years (empty without an invoice mapping). The runner applies them after the receipts of open years (`runner-invoices.ts`). */
@@ -1317,6 +1326,18 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { fileName: exported, problem: null };
   }
 
+  /** The PDF of an estimate (`order-<id>.pdf`): as for an issued invoice. */
+  function orderFileOf(id: string): { readonly fileName: string | null; readonly problem: ReasonCode | null } {
+    const exported = data.orderFiles.get(id);
+    if (exported === undefined) return { fileName: null, problem: 'file_not_in_export' };
+    const check = fileChecks.get(`order:${id}`);
+    if (check === undefined || !check.ok) return { fileName: null, problem: check === undefined ? 'file_unreadable' : check.reason };
+    if (check.mimeType !== 'application/pdf') return { fileName: null, problem: 'file_type_unsupported' };
+    if (seenFiles.has(check.sha256)) return { fileName: null, problem: 'file_content_shared' };
+    seenFiles.add(check.sha256);
+    return { fileName: exported, problem: null };
+  }
+
   /** The expense vouchers in scope for an open year, collected while the vouchers are read; their files are looked at afterwards. */
   const rawCandidates: Array<Omit<OpenCandidate, 'fileName' | 'fileProblem'>> = [];
   // --- vouchers ----------------------------------------------------------------------------------------------
@@ -1601,13 +1622,31 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const file = invoiceFileOf(candidate.sourceId);
       return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
     });
+  // The estimates: every order of type AN that is not a draft and is dated before the cut-over, whatever year it is in (no booking depends on it). Looked at after the invoices for their files.
+  const scannedEstimates = scanEstimates({
+    orders: data.rows.orders,
+    positions: data.rows.orderPositions,
+    cutover,
+    baseCurrency,
+    assumeBaseCurrencyWhenMissing: options.assumeBaseCurrencyWhenMissing === true,
+    plausible,
+    unitOf,
+    contactOf: (id) => contactOf(id),
+    problems,
+  });
+  const estimateCandidates: EstimateCandidate[] = scannedEstimates.candidates.map((candidate) => {
+    if (candidate.hold !== null) return { ...candidate, fileName: null, fileProblem: null };
+    const file = orderFileOf(candidate.sourceId);
+    return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
+  });
+  const estimateNumberFormats = summarizeNumbers(scannedEstimates.numbers);
   const allNumbers = [...invoices.values()].map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const cancellationNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) === 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const otherNumbers = [...invoices.values()].filter((invoice) => scalarText(invoice['invoiceType']) !== 'SR').map((invoice) => cleanText(invoice['invoiceNumber'])).filter((number): number is string => number !== null);
   const otherFormats = summarizeNumbers(otherNumbers);
   const cancellationFormats = summarizeNumbers(cancellationNumbers);
   const cancellationsShareInvoiceSeries = cancellationFormats.length > 0 && cancellationFormats.every((format) => otherFormats.some((other) => other.prefix === format.prefix && other.suffix === format.suffix));
-  const numberSeries = proposeSeriesAll(data.rows.sequences, summarizeNumbers(allNumbers), Number(cutover.slice(0, 4)));
+  const numberSeries = proposeSeriesAll(data.rows.sequences, summarizeNumbers(allNumbers), estimateNumberFormats, Number(cutover.slice(0, 4)));
   // A record of the old system that cannot be taken over is said before anything is written (a missing record is no finding: the export may lack the file).
   for (const proposal of [numberSeries.invoice, numberSeries.estimate]) if (proposal.status === 'none' && proposal.reason !== 'sequence_missing') problems.add('open_invoice_sequence_not_taken_over', 'invoice');
 
@@ -1674,7 +1713,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     invoiceNumberFormats: summarizeNumbers(allNumbers),
     cancellationNumberFormats: summarizeNumbers(cancellationNumbers),
     cancellationsShareInvoiceSeries,
+    estimateNumberFormats,
     numberSeries,
+    estimateCandidates,
+    estimateCounts: scannedEstimates.counts,
+    estimates: [],
     invoiceMapping: false,
     openInvoices: [],
     openInvoiceYearPlans: [],

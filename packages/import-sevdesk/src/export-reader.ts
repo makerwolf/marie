@@ -15,6 +15,9 @@ export const RESOURCE_FILES = {
   voucherPositions: 'voucherPositions.json',
   invoices: 'invoices.json',
   invoicePositions: 'invoicePositions.json',
+  // the estimates of the old system (sevdesk `Order`, type AN) and their positions; not essential
+  orders: 'orders.json',
+  orderPositions: 'orderPositions.json',
   checkAccounts: 'checkAccounts.json',
   checkAccountTransactions: 'checkAccountTransactions.json',
   transactionLog: 'undocumented_CheckAccountTransactionLog.json',
@@ -48,6 +51,8 @@ export interface ExportData {
   readonly voucherFiles: ReadonlyMap<string, string>;
   /** Invoice id to the name of its PDF under `files/` (`invoice-<id>.pdf`). */
   readonly invoiceFiles: ReadonlyMap<string, string>;
+  /** Order id to the name of its PDF under `files/` (`order-<id>.pdf`). */
+  readonly orderFiles: ReadonlyMap<string, string>;
 }
 
 function isMissing(error: unknown): boolean {
@@ -80,17 +85,20 @@ export async function loadExport(exportDir: string): Promise<ExportData> {
 
   const voucherFiles = new Map<string, string>();
   const invoiceFiles = new Map<string, string>();
+  const orderFiles = new Map<string, string>();
   try {
     for (const entry of await readdir(join(exportDir, 'files'))) {
       const match = /^voucher-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
       if (match?.[1] !== undefined && !voucherFiles.has(match[1])) voucherFiles.set(match[1], entry);
       const invoice = /^invoice-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
       if (invoice?.[1] !== undefined && !invoiceFiles.has(invoice[1])) invoiceFiles.set(invoice[1], entry);
+      const order = /^order-([^./\\]+)\.[A-Za-z0-9]+$/.exec(entry);
+      if (order?.[1] !== undefined && !orderFiles.has(order[1])) orderFiles.set(order[1], entry);
     }
   } catch {
     // no files folder: every voucher is imported without a file and counted so
   }
-  return { rows, missing, unreadable, voucherFiles, invoiceFiles };
+  return { rows, missing, unreadable, voucherFiles, invoiceFiles, orderFiles };
 }
 
 export type FileCheck =

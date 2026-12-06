@@ -6,7 +6,7 @@ import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { downloadBlob } from '../../lib/hooks';
-import { ErrorNotice } from '../../ui/Alert';
+import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { addressLines } from '../contacts/model';
@@ -76,6 +76,9 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
       setDownloading(false);
     }
   };
+  const imported = doc.origin === 'import';
+  // an estimate of another system without a contact cannot be converted or duplicated: both start from the contact
+  const hasContact = doc.contactId !== null;
   const busy = mark.isPending || convert.isPending || duplicate.isPending;
   const made = doc.links.filter((link) => link.relation === 'converted_to' && link.fromDocumentId === doc.id);
   const error = mark.error ?? convert.error ?? duplicate.error;
@@ -103,12 +106,12 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
                 {t('estimate.mark.issued')}
               </button>
             )}
-            {canConvert && (doc.status === 'issued' || doc.status === 'accepted') && (
+            {canConvert && hasContact && (doc.status === 'issued' || doc.status === 'accepted') && (
               <button type="button" className="btn btn-primary" disabled={busy} onClick={() => convert.mutate()} data-testid="convert-estimate">
                 {convert.isPending ? t('estimate.convert.working') : t('estimate.convert')}
               </button>
             )}
-            {canWrite && (
+            {canWrite && hasContact && (
               <button type="button" className="btn" disabled={busy} onClick={() => duplicate.mutate()} data-testid="duplicate-estimate">
                 {t('estimate.duplicate')}
               </button>
@@ -122,6 +125,14 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
       {error !== null && <ErrorNotice error={error} />}
       <div className={styles['issued']} data-pdf={pdfShown ? 'shown' : 'hidden'}>
         <div className="stack-lg">
+          {imported && (
+            <Alert kind="info" live={false} title={t('estimate.imported.title')}>
+              <div className="stack-sm" data-testid="imported-note">
+                <span>{t(doc.pdfFileId === null ? 'estimate.imported.bodyNoPdf' : 'estimate.imported.body')}</span>
+                {!hasContact && <span data-testid="imported-no-contact">{t('estimate.imported.noContact')}</span>}
+              </div>
+            </Alert>
+          )}
           <section className="card stack" aria-labelledby="estimate-facts">
             <h2 id="estimate-facts" className="h3">
               {t('estimate.view.facts')}
@@ -130,11 +141,22 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
               <div>
                 <dt>{t('invoice.customer')}</dt>
                 <dd>
-                  <Link to="/contacts/$contactId" params={{ contactId: doc.contactId ?? '' }}>
-                    {doc.contactSnapshot?.name ?? doc.contactName}
-                  </Link>
+                  {doc.contactId === null ? (
+                    <span>{doc.contactSnapshot?.name ?? doc.contactName}</span>
+                  ) : (
+                    <Link to="/contacts/$contactId" params={{ contactId: doc.contactId }}>
+                      {doc.contactSnapshot?.name ?? doc.contactName}
+                    </Link>
+                  )}
                   {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}
                   {doc.contactSnapshot?.vatId != null && <div className="mono">{doc.contactSnapshot.vatId}</div>}
+                  {imported && doc.buyerAddress !== null && (
+                    <div data-testid="buyer-address" style={{ whiteSpace: 'pre-line' }}>
+                      <span className="muted">{t('estimate.imported.address')}</span>
+                      {'\n'}
+                      {doc.buyerAddress}
+                    </div>
+                  )}
                 </dd>
               </div>
               <div>
