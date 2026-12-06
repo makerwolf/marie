@@ -47,10 +47,15 @@ const ACCOUNT_ROW = (accountId: string, name: string, overrides: Record<string, 
     target: 'receipt',
     category: null,
     taxCodeKey: null,
+    origin: 'person',
+    reason: null,
+    confirmed: true,
     ...overrides,
   },
   state: 'undecided',
   problems: [],
+  groupable: false,
+  computed: false,
   categories: CATEGORIES,
   taxCodes: TAX_CODES,
   ...entry,
@@ -76,9 +81,11 @@ const INVOICE_READ = () => ({
   openYears: [{ year: 2026, inside: true }],
   rows: [
     {
-      row: { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 5, firstDate: '2026-02-01', lastDate: '2026-10-01', category: null, taxCodeKey: null },
+      row: { taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 5, firstDate: '2026-02-01', lastDate: '2026-10-01', category: null, taxCodeKey: null, origin: 'person', reason: null, confirmed: true },
       state: 'undecided',
       problems: [],
+      groupable: false,
+      computed: false,
       categories: [{ key: 'at:ea.revenue', label: 'Erlöse', examples: null }],
       taxCodes: [{ key: 'AT:vat.output.20', ratePercent: 20, reverseCharge: false, label: 'Umsatzsteuer 20 %' }],
     },
@@ -169,13 +176,14 @@ describe('import: booking accounts', () => {
     await user.click(screen.getByTestId('import-mapping-save'));
 
     await waitFor(() => expect(saved).toBeDefined());
+    const person = { origin: 'person', reason: null, confirmed: true };
     expect(saved).toEqual({
-      version: 1,
+      version: 2,
       until: '2026-11-30',
       closedThrough: 2025,
       combinations: [
-        { accountId: 'acc-1', accountNumber: '4200', accountName: 'Büromaterial', taxType: 'default', taxSetId: null, ratePercent: 20, positions: 12, firstDate: '2026-01-05', lastDate: '2026-11-20', target: 'receipt', category: 'at:ea.office', taxCodeKey: null },
-        { accountId: 'acc-2', accountNumber: '7700', accountName: 'Reisen', taxType: 'default', taxSetId: null, ratePercent: 20, positions: 12, firstDate: '2026-01-05', lastDate: '2026-11-20', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' },
+        { accountId: 'acc-1', accountNumber: '4200', accountName: 'Büromaterial', taxType: 'default', taxSetId: null, ratePercent: 20, positions: 12, firstDate: '2026-01-05', lastDate: '2026-11-20', target: 'receipt', category: 'at:ea.office', taxCodeKey: null, ...person },
+        { accountId: 'acc-2', accountNumber: '7700', accountName: 'Reisen', taxType: 'default', taxSetId: null, ratePercent: 20, positions: 12, firstDate: '2026-01-05', lastDate: '2026-11-20', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20', ...person },
       ],
     });
     await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.account_mapping').length).toBeGreaterThan(before));
@@ -223,12 +231,12 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'tax_office_vat', category: null, taxCodeKey: null });
   });
 
-  it('a vehicle account booked at 0 % shows the hint, a proposal in the fields, and sends the proposal when saved', async () => {
+  it('a vehicle account booked at 0 % shows the hint, a proposal in the fields, and sends the proposal once it is confirmed', async () => {
     let saved: any;
     mockApi(
       routes({
         'POST /api/commands/import_draft.account_mapping': () =>
-          ok(ACCOUNT_READ([ACCOUNT_ROW('acc-1', 'Benzin', { ratePercent: 0, category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' }, { vehicleZeroRate: true }), ACCOUNT_ROW('acc-2', 'Reisen')])),
+          ok(ACCOUNT_READ([ACCOUNT_ROW('acc-1', 'Benzin', { ratePercent: 0, category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20', origin: 'rule', reason: 'rule_name_vehicle', confirmed: false }, { vehicleZeroRate: true, state: 'proposal', groupable: true, computed: true }), ACCOUNT_ROW('acc-2', 'Reisen')])),
         'POST /api/commands/import_draft.set_account_mapping': (call) => {
           saved = call.body.mapping;
           return ok(SAVED);
@@ -241,9 +249,15 @@ describe('import: booking accounts', () => {
     expect(row.getByTestId('import-vehicle-zero-rate')).toHaveTextContent('Im alten System mit 0 % gebucht. Der Beleg weist meist 20 % Vorsteuer aus');
     // a row without the flag has no hint
     expect((await rowOf(/7700 Reisen/u)).queryByTestId('import-vehicle-zero-rate')).not.toBeInTheDocument();
-        await user.click(screen.getByTestId('import-mapping-save'));
+    await user.click(screen.getByTestId('import-mapping-save'));
     await waitFor(() => expect(saved).toBeDefined());
-    expect(saved.combinations[0]).toMatchObject({ accountId: 'acc-1', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' });
+    // a proposal nobody confirmed is not stored: only the other row is sent
+    expect(saved.combinations.map((row: any) => row.accountId)).toEqual(['acc-2']);
+    saved = undefined;
+    await user.click(row.getByTestId('import-confirm-row'));
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[0]).toMatchObject({ accountId: 'acc-1', target: 'receipt', category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20', origin: 'rule', reason: 'rule_name_vehicle', confirmed: true });
   });
 
   it('sets the default tax code of a chosen category while the field is empty or holds the default of the category chosen before, and keeps a code of the person', async () => {
@@ -377,6 +391,154 @@ describe('import: booking accounts', () => {
   });
 });
 
+const PROPOSAL = (origin: 'standard' | 'rule' | 'agent', reason: string, over: Record<string, unknown> = {}) => ({ origin, reason, confirmed: false, ...over });
+
+describe('import: proposals (ADR-0038)', () => {
+  const proposalRows = () => [
+    // two checked entries of the table with the same category: one group
+    ACCOUNT_ROW('acc-1', 'Büromaterial', { category: 'at:ea.office', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('standard', 'standard_checked') }, { state: 'proposal', groupable: true, computed: true }),
+    ACCOUNT_ROW('acc-2', 'Papier', { category: 'at:ea.office', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('standard', 'standard_checked') }, { state: 'proposal', groupable: true, computed: true }),
+    // a rule that proposes only the tax code: it is in a group of its own and cannot be confirmed yet
+    ACCOUNT_ROW('acc-3', 'Sonstiges', { taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('rule', 'rule_single_tax_code') }, { state: 'proposal', groupable: true, computed: true }),
+    // an unchecked entry of the table is confirmed row by row, and so is an agent's proposal that is stored
+    ACCOUNT_ROW('acc-4', 'Reisen', { category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('standard', 'standard_unchecked') }, { state: 'proposal', groupable: false, computed: true }),
+    ACCOUNT_ROW('acc-5', 'Bewirtung', { category: 'at:ea.hospitality', taxCodeKey: 'AT:vat.input.20', ...PROPOSAL('agent', 'sieht nach Essen aus') }, { state: 'proposal', groupable: false, computed: false }),
+    ACCOUNT_ROW('acc-6', 'Telefon'),
+  ];
+
+  it('shows groupable proposals filled in and grouped, the others to confirm one by one, with the origin in plain words', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())) }));
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/4200 Büromaterial/u);
+    const groups = await screen.findAllByTestId('import-proposal-group');
+    expect(groups).toHaveLength(2);
+    expect(within(groups[0] as HTMLElement).getByRole('heading', { name: 'Büromaterial (2 Kombinationen)' })).toBeInTheDocument();
+    expect(within(groups[0] as HTMLElement).getByTestId('import-confirm-group')).toHaveTextContent('Übernehmen (2)');
+    expect(within(groups[1] as HTMLElement).getByRole('heading', { name: /Ohne Kategorie/u })).toBeInTheDocument();
+    // nothing in this group can be confirmed yet
+    expect(within(groups[1] as HTMLElement).getByTestId('import-confirm-group')).toBeDisabled();
+    expect(within(groups[1] as HTMLElement).getByText(/Eine Kombination ist unvollständig/u)).toBeInTheDocument();
+    const singles = screen.getByTestId('import-proposal-singles');
+    expect(within(singles).getByRole('heading', { name: 'Vorschläge einzeln bestätigen (2)' })).toBeInTheDocument();
+    // filled in, with the origin and the reason; never "richtig" / "correct"
+    const office = await rowOf(/4200 Büromaterial/u);
+    expect(office.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Büromaterial');
+    expect(office.getByTestId('import-row-origin')).toHaveTextContent('Übliche Zuordnung (Standardtabelle)');
+    expect(office.getByText('Vorschlag')).toBeInTheDocument();
+    expect((await rowOf(/7700 Bewirtung/u)).getByTestId('import-row-origin')).toHaveTextContent('Vorschlag eines Agenten – sieht nach Essen aus');
+    expect(screen.getByText(/keine Aussage, dass er richtig ist/u)).toBeInTheDocument();
+    // the row without a proposal is open and has no origin line
+    expect((await rowOf(/7700 Telefon/u)).queryByTestId('import-row-origin')).not.toBeInTheDocument();
+  });
+
+  it('confirms a group with one action and saves the confirmed rows with their origin; what is not confirmed and was only computed is not sent', async () => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())),
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const group = within((await screen.findAllByTestId('import-proposal-group'))[0] as HTMLElement);
+    await user.click(group.getByTestId('import-confirm-group'));
+    // confirmed: the origin stays, the group has nothing left to confirm
+    expect((await rowOf(/4200 Büromaterial/u)).getByTestId('import-row-origin')).toHaveTextContent('Übliche Zuordnung (Standardtabelle), bestätigt');
+    expect(group.getByTestId('import-confirm-group')).toBeDisabled();
+    expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.version).toBe(2);
+    expect(saved.combinations.map((row: any) => [row.accountId, row.origin, row.reason, row.confirmed, row.category])).toEqual([
+      ['acc-1', 'standard', 'standard_checked', true, 'at:ea.office'],
+      ['acc-2', 'standard', 'standard_checked', true, 'at:ea.office'],
+      // the agent's proposal is stored, and stays one until it is confirmed
+      ['acc-5', 'agent', 'sieht nach Essen aus', false, 'at:ea.hospitality'],
+      ['acc-6', 'person', null, true, null],
+    ]);
+  });
+
+  it('confirms a single proposal row by row, and a value the person changes becomes theirs', async () => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())),
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const trip = await rowOf(/7700 Reisen/u);
+    await user.click(trip.getByTestId('import-confirm-row'));
+    const food = await rowOf(/7700 Bewirtung/u);
+    await user.click(food.getByRole('combobox', { name: 'Kategorie' }));
+    await user.click(food.getByRole('option', { name: /Reisekosten/u }));
+    expect(food.queryByTestId('import-row-origin')).not.toBeInTheDocument();
+    // the person completes a partial proposal: it is their decision, not the rule's
+    const other = await rowOf(/7700 Sonstiges/u);
+    expect(other.getByTestId('import-confirm-row')).toBeDisabled();
+    await user.click(other.getByRole('combobox', { name: 'Kategorie' }));
+    await user.click(other.getByRole('option', { name: /Reisekosten/u }));
+    expect(other.queryByTestId('import-confirm-row')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    const byId = Object.fromEntries(saved.combinations.map((row: any) => [row.accountId, row]));
+    expect(byId['acc-4']).toMatchObject({ origin: 'standard', reason: 'standard_unchecked', confirmed: true });
+    expect(byId['acc-5']).toMatchObject({ origin: 'person', reason: null, confirmed: true, category: 'at:ea.travel' });
+    expect(byId['acc-3']).toMatchObject({ origin: 'person', confirmed: true, category: 'at:ea.travel', taxCodeKey: 'AT:vat.input.20' });
+    // the two checked ones were not touched: computed again at the next read
+    expect(byId['acc-1']).toBeUndefined();
+    expect(byId['acc-2']).toBeUndefined();
+  });
+
+  it('is read-only without the right to change the import: no confirm buttons', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())) }, ['ledger:read', 'import:read']));
+    renderApp('/settings/import?step=accounts');
+    await rowOf(/4200 Büromaterial/u);
+    expect(screen.queryByTestId('import-confirm-group')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-confirm-row')).not.toBeInTheDocument();
+  });
+
+  it('groups the invoice mapping the same way', async () => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.invoice_mapping': () => {
+          const read = INVOICE_READ();
+          const entry = read.rows[0] as any;
+          return ok({ ...read, rows: [{ ...entry, row: { ...entry.row, category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20', ...PROPOSAL('rule', 'rule_default_services') }, state: 'proposal', groupable: true, computed: true }] });
+        },
+        'POST /api/commands/import_draft.set_invoice_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok({ ...SAVED, state: 'ok', problems: [] });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=invoices');
+    const group = within(await screen.findByTestId('import-proposal-group'));
+    expect(group.getByRole('heading', { name: 'Erlöse (1 Kombination)' })).toBeInTheDocument();
+    await user.click(group.getByTestId('import-confirm-group'));
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[0]).toMatchObject({ category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20', origin: 'rule', reason: 'rule_default_services', confirmed: true });
+  });
+
+  it('says in English that a proposal is a proposal', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())) }));
+    renderApp('/settings/import?step=accounts', { locale: 'en' });
+    expect(await screen.findByText(/not a statement that it is right/u)).toBeInTheDocument();
+    expect(screen.getAllByText('Usual mapping (standard table)').length).toBeGreaterThan(0);
+  });
+});
+
 describe('import: issued invoices', () => {
   it('has no target, only category and output tax code from the offer, and saves them', async () => {
     let saved: any;
@@ -400,10 +562,10 @@ describe('import: issued invoices', () => {
     await user.click(screen.getByTestId('import-mapping-save'));
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved).toEqual({
-      version: 1,
+      version: 2,
       until: '2026-11-30',
       closedThrough: 2025,
-      combinations: [{ taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 5, firstDate: '2026-02-01', lastDate: '2026-10-01', category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20' }],
+      combinations: [{ taxType: 'default', taxSetId: null, smallSettlement: false, ratePercent: 20, positions: 5, firstDate: '2026-02-01', lastDate: '2026-10-01', category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20', origin: 'person', reason: null, confirmed: true }],
     });
   });
 });

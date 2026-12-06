@@ -8,8 +8,10 @@ import { SaveBar, SavedState, type SaveMutation } from './MappingParts';
 import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
-export type RowState = 'undecided' | 'decided' | 'invalid';
+export type RowState = 'undecided' | 'proposal' | 'decided' | 'invalid';
 export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat';
+/** Where the value of a row came from (ADR-0038). */
+export type RowOrigin = 'standard' | 'rule' | 'agent' | 'person';
 
 export interface OptionCategory {
   readonly key: string;
@@ -32,13 +34,21 @@ export interface CombinationRow {
   readonly id: string;
   readonly title: string;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
-  /** The fields of the row as the set command expects them (the target, category and tax code key are put on top). */
+  /** The fields of the row as the set command expects them (the target, category, tax code key and origin are put on top). */
   readonly payload: Record<string, unknown>;
   /** Only booking accounts have a target; issued invoices are always income. */
   readonly hasTarget: boolean;
   readonly target: RowTarget;
   readonly category: string | null;
   readonly taxCodeKey: string | null;
+  /** Where the value came from, why, and whether a person confirmed it; a row that is not confirmed and has a value is a proposal. */
+  readonly origin: RowOrigin;
+  readonly reason: string | null;
+  readonly confirmed: boolean;
+  /** The proposal may be confirmed together with others of its kind. */
+  readonly groupable: boolean;
+  /** The proposal was computed by the server when it read the mapping and is not stored: it is sent back only once the person confirms or changes it. */
+  readonly computed: boolean;
   readonly state: RowState;
   readonly problems: readonly string[];
   readonly categories: readonly OptionCategory[];
@@ -60,9 +70,18 @@ interface Choice {
   readonly target: RowTarget;
   readonly category: string | null;
   readonly taxCodeKey: string | null;
+  readonly origin: RowOrigin;
+  readonly reason: string | null;
+  readonly confirmed: boolean;
 }
 
-const choiceOf = (row: CombinationRow): Choice => ({ target: row.target, category: row.category, taxCodeKey: row.taxCodeKey });
+const choiceOf = (row: CombinationRow): Choice => ({ target: row.target, category: row.category, taxCodeKey: row.taxCodeKey, origin: row.origin, reason: row.reason, confirmed: row.confirmed });
+
+/** What a person's own input makes of a row: their decision. */
+const PERSON = { origin: 'person', reason: null, confirmed: true } as const;
+
+/** A row can be confirmed as it is: a receipt has a category and a tax code, the other targets need nothing. */
+const complete = (row: CombinationRow, choice: Choice): boolean => !row.hasTarget || choice.target !== 'receipt' || (choice.category !== null && choice.taxCodeKey !== null);
 
 /** The tag of a row, as the person can read it. The server's state is what is saved; "changed" says the screen holds something else. */
 function RowTag({ state, changed }: { state: RowState; changed: boolean }) {
@@ -77,6 +96,12 @@ function RowTag({ state, changed }: { state: RowState; changed: boolean }) {
   );
 }
 
+interface Group {
+  readonly key: string;
+  readonly title: string;
+  readonly rows: readonly CombinationRow[];
+}
+
 export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'account' | 'invoice'; data: CombinationsData; canWrite: boolean; mutation: SaveMutation }) {
   const i18n = useI18n();
   const { t, number } = i18n;
@@ -84,7 +109,15 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   const [choices, setChoices] = useState<Record<string, Choice>>(initial);
   const [onlyUndecided, setOnlyUndecided] = useState(false);
   const dirty = JSON.stringify(choices) !== JSON.stringify(initial);
-  const change = (id: string, patch: Partial<Choice>): void => setChoices((current) => ({ ...current, [id]: { ...(current[id] as Choice), ...patch } }));
+  /** The person changes a value: from now on it is theirs. */
+  const change = (id: string, patch: Partial<Choice>): void => setChoices((current) => ({ ...current, [id]: { ...(current[id] as Choice), ...patch, ...PERSON } }));
+  /** The person confirms what is proposed: the origin stays. */
+  const confirm = (ids: readonly string[]): void =>
+    setChoices((current) => {
+      const next = { ...current };
+      for (const id of ids) next[id] = { ...(current[id] as Choice), confirmed: true };
+      return next;
+    });
   // The tax code follows the category's default while the field is empty or still holds the default of the category chosen before.
   const defaultTaxCodeOf = (row: CombinationRow, category: string | null): string | null => {
     const key = row.categories.find((entry) => entry.key === category)?.defaultTaxCodeKey ?? null;
@@ -97,26 +130,58 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     const follows = current.taxCodeKey === null || current.taxCodeKey === previousDefault;
     change(row.id, { category, ...(follows && next !== null && { taxCodeKey: next }) });
   };
-  const undecided = data.rows.filter((row) => row.state === 'undecided').length;
+  const open = (row: CombinationRow): boolean => row.state === 'undecided' || row.state === 'proposal';
+  const undecided = data.rows.filter(open).length;
   // The filter follows what is saved, not what is typed: a row does not jump away while the person is deciding it.
-  const shown = onlyUndecided ? data.rows.filter((row) => row.state === 'undecided') : data.rows;
+  const visible = onlyUndecided ? data.rows.filter(open) : data.rows;
+
+  // The proposals that may be confirmed together stand in groups (by the category or target they are proposed with), the others for themselves.
+  // The sections follow what the server read, not what is typed or confirmed since: a row stays where it is while the person works.
+  const labelOf = (row: CombinationRow, choice: Choice): string => {
+    if (!row.hasTarget || choice.target === 'receipt') {
+      if (choice.category === null) return t('import.mapping.group.noCategory');
+      const found = row.categories.find((category) => category.key === choice.category);
+      return found?.label ?? choice.category;
+    }
+    return t(`import.accounts.target.${choice.target}`);
+  };
+  const groups: Group[] = [];
+  const singles: CombinationRow[] = [];
+  const rest: CombinationRow[] = [];
+  for (const row of visible) {
+    if (row.state !== 'proposal') rest.push(row);
+    else if (!row.groupable) singles.push(row);
+    else {
+      const choice = initial[row.id] as Choice;
+      const key = !row.hasTarget || choice.target === 'receipt' ? `category:${choice.category ?? ''}` : `target:${choice.target}`;
+      const found = groups.find((group) => group.key === key);
+      if (found === undefined) groups.push({ key, title: labelOf(row, choice), rows: [row] });
+      else groups[groups.indexOf(found)] = { ...found, rows: [...found.rows, row] };
+    }
+  }
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     mutation.mutate({
-      version: 1,
+      version: 2,
       until: data.until,
       closedThrough: data.closedThroughYear,
-      combinations: data.rows.map((row) => {
-        const choice = choices[row.id] as Choice;
-        const expense = !row.hasTarget || choice.target === 'receipt';
-        return {
-          ...row.payload,
-          ...(row.hasTarget && { target: choice.target }),
-          category: expense ? choice.category : null,
-          taxCodeKey: expense ? choice.taxCodeKey : null,
-        };
-      }),
+      // A proposal that was only computed and is still not confirmed is not stored: it is computed again at the next read.
+      combinations: data.rows
+        .filter((row) => !(row.computed && !(choices[row.id] as Choice).confirmed))
+        .map((row) => {
+          const choice = choices[row.id] as Choice;
+          const expense = !row.hasTarget || choice.target === 'receipt';
+          return {
+            ...row.payload,
+            ...(row.hasTarget && { target: choice.target }),
+            category: expense ? choice.category : null,
+            taxCodeKey: expense ? choice.taxCodeKey : null,
+            origin: choice.origin,
+            reason: choice.reason,
+            confirmed: choice.confirmed,
+          };
+        }),
     });
   };
 
@@ -137,6 +202,100 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     return options;
   };
 
+  /** Where the value came from, in plain words; never "correct": a proposal is the usual mapping, the person decides. */
+  const originText = (row: CombinationRow, choice: Choice): string | null => {
+    if (choice.origin === 'person') return null;
+    const origin = t(`import.mapping.origin.${choice.origin}`);
+    return choice.confirmed ? t('import.mapping.origin.confirmed', { origin }) : origin;
+  };
+  const reasonOf = (reason: string | null): string | null => {
+    if (reason === null || reason === '') return null;
+    const key = `import.mapping.proposalReason.${reason}`;
+    return i18n.has(key) ? t(key) : reason;
+  };
+
+  const renderRow = (row: CombinationRow) => {
+    const choice = choices[row.id] as Choice;
+    const changed = JSON.stringify(choice) !== JSON.stringify(initial[row.id]);
+    const titleId = `import-${kind}-${row.id.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
+    const expense = !row.hasTarget || choice.target === 'receipt';
+    // The examples of the chosen category stay readable under the field: the category is the main decision of the row.
+    const chosenExamples = row.categories.find((category) => category.key === choice.category)?.examples ?? null;
+    const origin = originText(row, choice);
+    const reason = reasonOf(choice.reason);
+    const waiting = !choice.confirmed;
+    return (
+      <li key={row.id}>
+        <section className={styles['block']} aria-labelledby={titleId} data-state={row.state} data-origin={choice.origin} data-confirmed={choice.confirmed ? 'yes' : 'no'}>
+          <div className="stack-sm">
+            <div className={styles['blockHead']}>
+              <h3 id={titleId} className="h4">
+                {row.title}
+              </h3>
+              <RowTag state={row.state} changed={changed} />
+            </div>
+            <dl className={styles['facts']}>
+              {row.facts.map((fact) => (
+                <div key={fact.label} style={{ display: 'contents' }}>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {origin !== null && (
+              <p className="hint" data-testid="import-row-origin">
+                <strong>{origin}</strong>
+                {reason !== null && <> – {reason}</>}
+              </p>
+            )}
+            {row.problems.length > 0 && (
+              <ul className={`${styles['list']} ${styles['problems']}`}>
+                {row.problems.map((code) => (
+                  <li key={code}>
+                    {reasonText(i18n, code)} <code className={styles['code']}>{code}</code>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className={styles['fields']} data-target={row.hasTarget ? 'yes' : 'no'}>
+            {row.hasTarget && (
+              <Field label={t('import.accounts.target')}>
+                {(aria) => (
+                  <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => change(row.id, { target: event.target.value as RowTarget })}>
+                    <option value="receipt">{t('import.accounts.target.receipt')}</option>
+                    <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
+                    <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
+                  </select>
+                )}
+              </Field>
+            )}
+            {expense && (
+              <>
+                <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
+                <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
+              </>
+            )}
+            {expense && row.vehicleZeroRate === true && (
+              <p className="hint" data-testid="import-vehicle-zero-rate">
+                {t('import.mapping.vehicleZeroRate')}
+              </p>
+            )}
+            {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
+            {canWrite && waiting && (
+              <div className="cluster">
+                <button type="button" className="btn" disabled={!complete(row, choice)} aria-label={t('import.mapping.confirmRow.label', { title: row.title })} onClick={() => confirm([row.id])} data-testid="import-confirm-row">
+                  {t('import.mapping.confirmRow')}
+                </button>
+                {!complete(row, choice) && <span className="muted">{t('import.mapping.confirmRow.incomplete')}</span>}
+              </div>
+            )}
+          </div>
+        </section>
+      </li>
+    );
+  };
+
   return (
     <form className={`stack ${styles['wide']}`} onSubmit={submit} noValidate data-testid={`import-${kind}-form`}>
       <SavedState state={data.state} problems={data.problems} rows={data.savedRows} />
@@ -147,72 +306,44 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         </label>
       </div>
       {data.rows.length === 0 && <p className="muted">{t(kind === 'account' ? 'import.accounts.none' : 'import.invoices.none')}</p>}
-      {data.rows.length > 0 && shown.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
+      {data.rows.length > 0 && visible.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
+      {(groups.length > 0 || singles.length > 0) && <p className="muted">{t('import.mapping.proposals.lead')}</p>}
+      {groups.map((group) => {
+        const headId = `import-${kind}-group-${group.key.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
+        const confirmable = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && complete(row, choices[row.id] as Choice));
+        const unfinished = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && !complete(row, choices[row.id] as Choice)).length;
+        return (
+          <section key={group.key} className="stack-sm" aria-labelledby={headId} data-testid="import-proposal-group">
+            <div className={styles['groupHead']}>
+              <h3 id={headId} className="h4">
+                {t('import.mapping.group.title', { title: group.title, count: group.rows.length })}
+              </h3>
+              {canWrite && (
+                <button type="button" className="btn btn-primary" disabled={confirmable.length === 0} aria-label={t('import.mapping.confirmGroup.label', { title: group.title, count: confirmable.length })} onClick={() => confirm(confirmable.map((row) => row.id))} data-testid="import-confirm-group">
+                  {t('import.mapping.confirmGroup', { count: confirmable.length })}
+                </button>
+              )}
+            </div>
+            {unfinished > 0 && <p className="muted">{t('import.mapping.group.unfinished', { count: unfinished })}</p>}
+            <ul className={styles['blocks']} aria-label={t('import.mapping.group.list', { title: group.title })}>
+              {group.rows.map(renderRow)}
+            </ul>
+          </section>
+        );
+      })}
+      {singles.length > 0 && (
+        <section className="stack-sm" aria-labelledby={`import-${kind}-singles`} data-testid="import-proposal-singles">
+          <h3 id={`import-${kind}-singles`} className="h4">
+            {t('import.mapping.singles.title', { count: singles.length })}
+          </h3>
+          <p className="muted">{t('import.mapping.singles.lead')}</p>
+          <ul className={styles['blocks']} aria-label={t('import.mapping.singles.list')}>
+            {singles.map(renderRow)}
+          </ul>
+        </section>
+      )}
       <ul className={styles['blocks']} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
-        {shown.map((row) => {
-          const choice = choices[row.id] as Choice;
-          const changed = JSON.stringify(choice) !== JSON.stringify(initial[row.id]);
-          const titleId = `import-${kind}-${row.id.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
-          const expense = !row.hasTarget || choice.target === 'receipt';
-          // The examples of the chosen category stay readable under the field: the category is the main decision of the row.
-          const chosenExamples = row.categories.find((category) => category.key === choice.category)?.examples ?? null;
-          return (
-            <li key={row.id}>
-              <section className={styles['block']} aria-labelledby={titleId} data-state={row.state}>
-                <div className="stack-sm">
-                  <div className={styles['blockHead']}>
-                    <h3 id={titleId} className="h4">
-                      {row.title}
-                    </h3>
-                    <RowTag state={row.state} changed={changed} />
-                  </div>
-                  <dl className={styles['facts']}>
-                    {row.facts.map((fact) => (
-                      <div key={fact.label} style={{ display: 'contents' }}>
-                        <dt>{fact.label}</dt>
-                        <dd>{fact.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {row.problems.length > 0 && (
-                    <ul className={`${styles['list']} ${styles['problems']}`}>
-                      {row.problems.map((code) => (
-                        <li key={code}>
-                          {reasonText(i18n, code)} <code className={styles['code']}>{code}</code>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div className={styles['fields']} data-target={row.hasTarget ? 'yes' : 'no'}>
-                  {row.hasTarget && (
-                    <Field label={t('import.accounts.target')}>
-                      {(aria) => (
-                        <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => change(row.id, { target: event.target.value as RowTarget })}>
-                          <option value="receipt">{t('import.accounts.target.receipt')}</option>
-                          <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
-                          <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
-                        </select>
-                      )}
-                    </Field>
-                  )}
-                  {expense && (
-                    <>
-                      <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
-                      <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
-                    </>
-                  )}
-                  {expense && row.vehicleZeroRate === true && (
-                    <p className="hint" data-testid="import-vehicle-zero-rate">
-                      {t('import.mapping.vehicleZeroRate')}
-                    </p>
-                  )}
-                  {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
-                </div>
-              </section>
-            </li>
-          );
-        })}
+        {rest.map(renderRow)}
       </ul>
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} />
       <UnsavedGuard dirty={dirty} />
