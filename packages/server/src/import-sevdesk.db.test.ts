@@ -367,6 +367,44 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     });
   });
 
+  describe('private and income tax accounts of closed years (ADR-0040)', () => {
+    it('are created below the private account, the lines on income tax carry its purpose, and private.list shows them', async () => {
+      const org = await newOrg('Private Closed Org');
+      await run(org, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-03-15' });
+      const dir = join(work, 'export-private');
+      const b = new ExportBuilder();
+      b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(601, 'Privatentnahme', '9610', 'ACCOUNTING_TYPE_PERSONAL_DRAWINGS').accountingType(602, 'Einkommensteuer', '9630', 'ACCOUNTING_TYPE_INCOME_TAX');
+      b.checkAccount(201, 'Fixture Bank Alpha').transaction(301, 201, '2024-03-10', { amount: -12000 }).transaction(302, 201, '2024-04-10', { amount: -50000 }).transaction(303, 201, '2024-05-10', { amount: -30000 });
+      b.voucher({ id: 1, date: '2024-03-05', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 private-1') });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 12000, date: '2024-03-10' });
+      b.voucher({ id: 2, date: '2024-04-05', positions: [{ account: 601, rate: 0, net: 50000 }], file: new TextEncoder().encode('%PDF-1.7 private-2') });
+      b.link({ object: 'Voucher', documentId: 2, transaction: 302, amount: 50000, date: '2024-04-10' });
+      b.voucher({ id: 3, date: '2024-05-05', positions: [{ account: 602, rate: 0, net: 30000 }], file: new TextEncoder().encode('%PDF-1.7 private-3') });
+      b.link({ object: 'Voucher', documentId: 3, transaction: 303, amount: 30000, date: '2024-05-10' });
+      await writeExport(dir, b.build());
+      const result = await cli(org, ['--report', join(work, 'report-private.json')], { dir, closedThrough: '2025' });
+      expect(result).toMatchObject({ code: 0, err: '' });
+      const report = JSON.parse(await readFile(join(work, 'report-private.json'), 'utf8'));
+      const reasons = JSON.stringify(report.problems);
+      expect(reasons).toContain('account_private');
+      expect(reasons).toContain('account_income_tax');
+
+      const accounts = await rows(
+        `SELECT a.name, a.kind, p.system_role AS parent_role FROM account a LEFT JOIN account p ON p.id = a.parent_id WHERE a.organization_id = $1 AND a.origin = 'import' ORDER BY a.name`,
+        [org.id],
+      );
+      expect(accounts.find((a) => a.name === 'Privatentnahme')).toMatchObject({ kind: 'equity', parent_role: 'private' });
+      expect(accounts.find((a) => a.name === 'Einkommensteuer')).toMatchObject({ kind: 'equity', parent_role: 'private' });
+      expect(accounts.find((a) => a.name === 'Zzyzx Papier')).toMatchObject({ kind: 'expense', parent_role: null });
+      expect(await count(`SELECT count(*) AS n FROM journal_line l JOIN account a ON a.id = l.account_id WHERE a.organization_id = $1 AND a.name = 'Einkommensteuer' AND l.purpose = 'income_tax'`, [org.id])).toBe(1);
+      expect(await count(`SELECT count(*) AS n FROM journal_line l JOIN account a ON a.id = l.account_id WHERE a.organization_id = $1 AND a.name <> 'Einkommensteuer' AND l.purpose IS NOT NULL`, [org.id])).toBe(0);
+
+      const listed = await run(org, 'private.list', { year: 2024 });
+      expect(listed['rows'].map((row: any) => [row.kind, row.amount, row.purpose])).toEqual(expect.arrayContaining([['withdrawal', 50000, null], ['income_tax', 30000, 'income_tax']]));
+      expect(listed['rows']).toHaveLength(2);
+    });
+  });
+
   describe('the command line', () => {
     it('a dry run touches neither the database nor the file store, and prints the same report', async () => {
       const org = await newOrg('Dry Org');

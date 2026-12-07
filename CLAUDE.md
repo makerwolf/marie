@@ -499,6 +499,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   button confirms every proposal of the shown bank account (up to 200), not
   only the loaded rows; no e2e; the owner's own IBAN of another bank account
   of the organization is not treated as private.
+- Private accounts of closed years (ADR-0040 slice 2, built 2026-12-07): by
+  the code of the built-in account (`ACCOUNTING_TYPE_PERSONAL_DRAWINGS`,
+  `_PRIVATE_DEPOSIT`, `_PRIVATE`, `_INCOME_TAX`) or by a confirmed mapping
+  row (`private`, `income_tax`), not by name; the mapping decides only for
+  accounts the plan holds when the mapping is applied; both directions stay
+  two accounts. Without the system account `private` (no chart installed)
+  the account is equity without a parent and `private.list` misses it. An
+  account made by an earlier run is not reclassified. The equity accounts
+  drop out of the profit of imported years, as intended; not tried with the
+  real export.
 
 ## Waiting for the owner
 

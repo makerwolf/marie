@@ -126,6 +126,8 @@ const importedLine = z.object({
   /** The tax information of the source, as it stood: rate, base and tax. The code is always `imported`. */
   tax: z.object({ rateBp: z.int().min(0).max(100_000), baseAmount: z.int(), amount: z.int() }).optional(),
   receiptId: id.optional(),
+  /** ADR-0040: a line on an income tax account of the old system carries the purpose `income_tax`. */
+  purpose: z.literal('income_tax').optional(),
 });
 
 function repository(context: HandlerContext) {
@@ -208,6 +210,8 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
         key: z.string().regex(/^[a-z0-9][a-z0-9_.:-]{0,63}$/, 'lower case letters, digits, "_", ".", ":" or "-"'),
         name: z.string().min(1).max(200),
         kind: z.enum(['asset', 'liability', 'equity', 'income', 'expense']),
+        /** The parent account (ADR-0040: the account of closed years that is private is created below the system account `private`). */
+        parentId: id.optional(),
       }),
       output: z.object({ id, created: z.boolean() }),
       scope: 'import:write',
@@ -221,6 +225,7 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
           kind: input.kind,
           visibleInSimpleMode: false,
           imported: true,
+          ...(input.parentId !== undefined && { parentId: input.parentId }),
         });
         await repository(context).addReference({
           sourceSystem: input.sourceSystem,
@@ -328,6 +333,7 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
             currency: line.currency,
             ...(line.tax !== undefined && { tax: { code: IMPORTED_TAX_CODE, ...line.tax } }),
             ...(line.receiptId !== undefined && { receiptId: line.receiptId }),
+            ...(line.purpose !== undefined && { purpose: line.purpose }),
           })),
         });
         const posted = await ledger.postEntry(draft.id);

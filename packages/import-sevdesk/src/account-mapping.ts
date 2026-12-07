@@ -826,7 +826,19 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
   const openYearPlans: OpenYearPlan[] = [...years.entries()]
     .sort(([a], [b]) => a - b)
     .map(([year, counts]) => ({ year, insideKnowledge: inside.has(year), unpaid: counts.unpaid, paid: counts.paid, notPlanned: Object.fromEntries([...counts.notPlanned.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) }));
-  const withMapping = { ...plan, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, problems: problems.list() };
+  // ADR-0040, section 3: a closed year's booking account that the mapping calls private or income tax becomes an equity account below `private`
+  const privateAccountIds = new Map<string, 'private' | 'income_tax'>();
+  for (const [set, kind] of [[mapping.privateTarget, 'private'], [mapping.incomeTax, 'income_tax']] as const) {
+    for (const key of set ?? []) privateAccountIds.set(String((JSON.parse(key) as unknown[])[0]), kind);
+  }
+  const accounts = plan.accounts.map((account) => {
+    if (account.ref.kind !== 'booking_account' || account.privateKind !== undefined) return account;
+    const kind = privateAccountIds.get(account.ref.id.split(':')[0] as string);
+    if (kind === undefined) return account;
+    problems.add(kind === 'income_tax' ? 'account_income_tax' : 'account_private', 'account');
+    return { ...account, accountKind: 'equity' as const, privateKind: kind };
+  });
+  const withMapping = { ...plan, accounts, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, problems: problems.list() };
   // A held voucher may come in as a receipt for review only where `applyDecisions` can plan it with this mapping (ADR-0024, section 5).
   const reviewable = new Set<string>();
   for (const candidate of plan.openCandidates) {

@@ -120,6 +120,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
 
     // accounts
     const accountIds = new Map<string, string>();
+    /** The system account `private`, the parent of the private accounts of closed years (ADR-0040); looked up when the first one is made. */
+    let privateParentId: string | null | undefined;
     for (const account of plan.accounts) {
       const existing = known.get(account.ref.kind)?.get(account.ref.id);
       if (existing !== undefined) {
@@ -128,6 +130,10 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         continue;
       }
       try {
+        if (account.privateKind !== undefined && privateParentId === undefined) {
+          const listed = (await call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>;
+          privateParentId = listed.find((candidate) => candidate.systemRole === 'private')?.id ?? null;
+        }
         const output = await call('import.account', {
           runId,
           sourceSystem: SOURCE_SYSTEM,
@@ -137,6 +143,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           key: account.key,
           name: account.name,
           kind: account.accountKind,
+          ...(account.privateKind !== undefined && privateParentId !== null && privateParentId !== undefined && { parentId: privateParentId }),
         });
         accountIds.set(refKey(account.ref), output['id'] as string);
         counts.accounts[output['created'] === true ? 'created' : 'existing'] += 1;
@@ -301,6 +308,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     ]);
     const kindOfEntry = (_entry: PlannedEntry): RecordKind => 'entry';
     const entryCurrency = ports.baseCurrency ?? plan.baseCurrency;
+    /** Accounts of the plan that hold income tax: their lines carry the purpose `income_tax` (ADR-0040). */
+    const incomeTaxAccounts = new Set(plan.accounts.filter((account) => account.privateKind === 'income_tax').map((account) => refKey(account.ref)));
     done = 0;
     for (const entry of plan.entries) {
       done += 1;
@@ -343,6 +352,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
             currency: entryCurrency,
             ...(line.tax !== undefined && { tax: line.tax }),
             ...(receiptId !== undefined && { receiptId }),
+            ...(incomeTaxAccounts.has(refKey(line.accountRef)) && { purpose: 'income_tax' as const }),
           })),
         });
         entryIds.set(entry, output['id'] as string);
