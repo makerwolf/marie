@@ -1,7 +1,9 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
+import { commandQuery } from '../../api/hooks';
+import { useRefreshBank } from './bankQueries';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { useDebounced } from '../receipts/useDebounced';
@@ -47,6 +49,20 @@ export function TransactionList({
   const list = useRef<HTMLUListElement>(null);
   const transactions = query.data?.pages.flatMap((page) => page.transactions) ?? [];
 
+  // Transactions with one of the owner's private IBANs (ADR-0040): proposed, never booked by themselves.
+  const refresh = useRefreshBank();
+  const privateProposals = useQuery(commandQuery('bank_transaction.private_proposals', { bankAccountId }, 10_000));
+  const proposals = privateProposals.data?.proposals ?? [];
+  const proposalOf = new Map(proposals.map((proposal) => [proposal.transactionId, proposal.direction]));
+  const [bulkDone, setBulkDone] = useState<number | undefined>(undefined);
+  const bulk = useMutation({
+    mutationFn: () => callCommand('bank_transaction.book_private_proposals', { ids: proposals.map((proposal) => proposal.transactionId) }),
+    onSuccess: async (result) => {
+      setBulkDone(result.booked.length);
+      await refresh();
+    },
+  });
+
   const move = useCallback((event: KeyboardEvent<HTMLUListElement>) => {
     const rows = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('[data-bank-row]') ?? []);
     const index = rows.findIndex((row) => row === document.activeElement);
@@ -80,6 +96,20 @@ export function TransactionList({
         </div>
       </div>
       {query.isError && <ErrorNotice error={query.error} />}
+      {bulk.error !== null && <ErrorNotice error={bulk.error} />}
+      {bulkDone !== undefined && proposals.length === 0 && (
+        <p role="status" data-testid="bank-private-done">
+          {t('bankTx.private.bulk.done', { count: bulkDone })}
+        </p>
+      )}
+      {proposals.length > 0 && (
+        <div className="stack-sm" data-testid="bank-private-bulk">
+          <button type="button" className="btn" disabled={bulk.isPending} onClick={() => bulk.mutate()}>
+            {t('bankTx.private.bulk', { count: proposals.length })}
+          </button>
+          <p className="hint">{t('bankTx.private.bulk.hint')}</p>
+        </div>
+      )}
       {query.isPending && (
         <p role="status" className="muted">
           {t('common.loading')}
@@ -113,6 +143,9 @@ export function TransactionList({
                     <span className={styles['txMain']}>
                       <strong>{name ?? t('bankTx.noCounterparty')}</strong>
                       <span className="muted">{transaction.remittance ?? ''}</span>
+                      {proposalOf.has(transaction.id) && (
+                        <span data-testid="bank-private-proposal">{t(proposalOf.get(transaction.id) === 'withdrawal' ? 'bankTx.private.withdrawal' : 'bankTx.private.deposit')}</span>
+                      )}
                     </span>
                     <span className={styles['txState']}>
                       <StateBadge state={transaction.state} />
