@@ -963,6 +963,7 @@ export interface UserSessionTable {
   ended_at: Date | null;
   client_address: string | null;
   user_agent: string | null;
+  idle_seconds: number | null;
 }
 
 export interface PendingSignInTable {
