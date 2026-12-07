@@ -262,8 +262,13 @@ Built:
   its period until a correction is started
   ([notes](spikes/0015-filings-notes.md)); due dates per period, overdue
   periods marked
+- Private money ([ADR-0040](adr/0040-private-withdrawals-deposits-and-income-tax.md);
+  built 2026-12-07): withdrawals, deposits and income tax booked by the
+  import (open and closed years) and proposed in bank matching by the
+  owner's private IBANs; the page "Privat" per year with CSV
 
 Open:
+- Private withdrawals from the cash box
 - The E 1a figures as a report with drill-down
 - Monitors: Kleinunternehmer threshold, UVA frequency, cash-register and
   bookkeeping thresholds

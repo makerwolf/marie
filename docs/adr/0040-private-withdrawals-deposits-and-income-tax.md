@@ -1,6 +1,6 @@
 # ADR-0040: Private withdrawals, private deposits and income tax are booked and can be evaluated
 
-- Status: Accepted, not built
+- Status: Accepted, built 2026-12-07
 - Date: 2026-12-07
 - Decided by: project owner (2026-12-07, in a design interview with the
   main session: when money went to or came from the owner as a person
@@ -148,3 +148,26 @@ Terms are in [CONTEXT.md](../../CONTEXT.md), section "Private money".
   `marie-import`.
 - The private accounts of closed years no longer count as expense or
   income wherever a profit of an imported year is computed.
+
+## As built (2026-12-07)
+
+Four slices; their limits are in the Backlog of CLAUDE.md.
+
+- Slice 1 (import, open years): a revenue voucher (deposit, refund of
+  income tax) reaches the mapping only on the built-in accounts or an
+  account named exactly Privatentnahmen, Privateinlagen or Einkommensteuer;
+  an own-named account of that kind is dropped as before.
+- Slice 2 (closed years): an organization without the system account
+  `private` gets the private accounts as equity without a parent, and the
+  evaluation misses them; accounts made by an earlier run are not
+  reclassified. Profit (`packages/ledger/src/profit.ts`) counts income and
+  expense accounts only, so the reclassified accounts drop out.
+- Slice 3 (bank matching): migration 0063 (`private_ibans` on the
+  organization profile, at most 10); the audit log keeps a count only; the
+  list of proposals finds transactions through the IBAN text search, so an
+  IBAN stored with spaces is proposed on its detail view only.
+- Slice 4 (evaluation): `private.list` and the page `/private`; amounts are
+  signed as in the ledger; totals per currency without conversion; no
+  pagination; not looked at by eye.
+- None of it was tried with the real export or a real bank statement; no
+  e2e test of the new screens.

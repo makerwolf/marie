@@ -62,4 +62,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0036](0036-items-catalogue.md) | An items catalogue as a template for document lines | Accepted (built) |
 | [0037](0037-discount-on-the-whole-document.md) | A discount on the whole document | Accepted, built |
 | [0038](0038-proposals-for-the-import-mappings.md) | Proposals for the import mappings | Accepted, not built |
-| [0040](0040-private-withdrawals-deposits-and-income-tax.md) | Private withdrawals, private deposits and income tax are booked and can be evaluated | Accepted, not built |
+| [0040](0040-private-withdrawals-deposits-and-income-tax.md) | Private withdrawals, private deposits and income tax are booked and can be evaluated | Accepted, built |
