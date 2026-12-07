@@ -512,6 +512,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Private money (ADR-0040): `pnpm db:migrate` (migration 0063), enter
+  the private IBANs under "Meine Firma", set the targets Privatentnahme /
+  Einkommensteuer in the own account mapping file again, then look at the
+  page "Privat" after an import.
 - Try "Import begleiten" once: connect Claude Code as on the page
   `/settings/import/agent` (`pnpm db:migrate` first, migrations 0060 and
   0061) and let it propose for the real export.
