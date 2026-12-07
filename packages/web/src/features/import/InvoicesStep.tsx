@@ -25,9 +25,9 @@ export function InvoicesStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         facts: [
           { label: t('import.mapping.taxType'), value: taxTypeText(i18n, row.taxType) },
           { label: t('import.mapping.rate'), value: `${number(row.ratePercent)} %` },
-          { label: t('import.invoices.smallSettlement'), value: row.smallSettlement ? t('common.yes') : t('common.no') },
+          { label: t('import.invoices.smallSettlement'), value: row.smallSettlement ? t('import.invoices.smallSettlement.yes') : t('common.no') },
           { label: t('import.mapping.positions'), value: number(row.positions) },
-          { label: t('import.mapping.dates'), value: `${date(row.firstDate)} – ${date(row.lastDate)}` },
+          { label: t('import.mapping.dates'), value: row.firstDate === row.lastDate ? date(row.firstDate) : `${date(row.firstDate)} – ${date(row.lastDate)}` },
         ],
         payload: { ...row },
         hasTarget: false,
