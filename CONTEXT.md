@@ -30,6 +30,20 @@ system's built-in accounts), *rule* (derived from the old tax set), *agent* or
 *person*. A confirmed proposal keeps its origin.
 _Avoid_: source (used for the export), provenance
 
+## Private money
+
+**Private withdrawal** (Privatentnahme):
+Money of the business (bank account or cash box) that goes to the owner as a
+person, whatever it is then spent on; neither an expense nor income. Income
+tax paid from the business account is a private withdrawal too. Here it
+always means money: goods taken or the private share of a cost are not
+private withdrawals in this sense.
+_Avoid_: private expense (Privatausgabe), drawing
+
+**Private deposit** (Privateinlage):
+Money the owner puts into the business from private funds; not income.
+_Avoid_: private income, capital injection
+
 ## Invoicing
 
 **Scan to pay** (Zahlen mit Code):
