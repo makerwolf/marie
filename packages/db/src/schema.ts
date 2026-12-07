@@ -25,6 +25,7 @@ export interface AppUserTable {
   id: Generated<string>;
   email: string;
   display_name: string;
+  remember_days: number | null;
   created_at: Created;
 }
 

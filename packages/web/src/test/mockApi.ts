@@ -73,6 +73,8 @@ export function sessionView(overrides: Partial<{ role: 'owner' | 'member' | 'acc
     scopes: overrides.scopes ?? (role === 'accountant_readonly' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write']),
     session: { id: 's-1', expiresAt: '2026-12-03T10:00:00.000Z', idleTimeoutSeconds: 14_400, remembered: false },
     commandsVersion: 'abc',
+    rememberDays: 30,
+    rememberMaxDays: 90,
   };
 }
 

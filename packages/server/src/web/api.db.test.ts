@@ -89,6 +89,7 @@ class Client {
 
   get = (path: string) => this.send('GET', path);
   post = (path: string, body: unknown = {}) => this.send('POST', path, body);
+  put = (path: string, body: unknown = {}) => this.send('PUT', path, body);
 
   /** The raw body is the file itself; its name travels in a header. */
   upload(bytes: Buffer, name = 'invoice.pdf', query = '', path = '/api/files/receipts'): Promise<Reply> {
@@ -201,7 +202,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       trustedProxies: 1,
       maxFileBytes: MAX_FILE,
       clock: () => now,
-      auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600, rememberSeconds: 7200 },
+      auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600, rememberSeconds: 3 * 86_400 },
       log: (line) => lines.push(line),
     });
     // First run through the API itself: this is how the owner of org A comes to exist.
@@ -595,22 +596,53 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = newClient();
       const reply = await signIn(client, account, undefined, true);
       expect(reply.status).toBe(200);
-      expect(reply.setCookies()[0]).toMatch(/^marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=7200$/u);
-      expect(reply.json().session).toMatchObject({ idleTimeoutSeconds: 7200, remembered: true });
+      expect(reply.setCookies()[0]).toMatch(/^marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=259200$/u);
+      expect(reply.json().session).toMatchObject({ idleTimeoutSeconds: 259_200, remembered: true });
       advance(3000); // far beyond the idle limit of 600 s for a normal session
       const view = await client.get('/api/auth/session');
       expect(view.status).toBe(200);
-      expect(view.json().session).toMatchObject({ idleTimeoutSeconds: 7200, remembered: true });
+      expect(view.json().session).toMatchObject({ idleTimeoutSeconds: 259_200, remembered: true });
       // switching the organization keeps the kind and does not re-issue the cookie
       const sessions = (await client.get('/api/auth/sessions')).json().sessions as Array<{ current: boolean; remembered: boolean }>;
       expect(sessions.find((s) => s.current)?.remembered).toBe(true);
-      advance(4300); // 7300 s since sign-in: past the lifetime
+      advance(3 * 86_400); // past the lifetime
       expect((await client.get('/api/auth/session')).status).toBe(401);
 
       // a plain boolean is required
       const first = await newClient().post('/api/auth/sign-in', { email: account.email, password: account.password });
       const bad = await newClient().post('/api/auth/second-factor', { pendingToken: first.json().pendingToken, code: freshCode(account.secret), remember: 'yes' });
       expect(bad.status).toBe(400);
+    });
+
+    it('a person chooses the days of "stay signed in"; the installation maximum caps them', async () => {
+      const account = await addAccount({ email: 'days@example.test', organizationId: orgA, role: 'member' });
+      const client = await signedIn(account);
+      const before = (await client.get('/api/auth/session')).json();
+      expect(before).toMatchObject({ rememberDays: 3, rememberMaxDays: 3 });
+
+      for (const bad of [0, 4, 1.5, '2', null]) expect((await client.put('/api/auth/remember-days', { days: bad })).status, String(bad)).toBe(400);
+      expect((await client.put('/api/auth/remember-days', {})).status).toBe(400);
+      expect((await newClient().put('/api/auth/remember-days', { days: 2 })).status).toBe(401);
+
+      const saved = await client.put('/api/auth/remember-days', { days: 2 });
+      expect(saved.status).toBe(200);
+      expect(saved.json()).toEqual({ rememberDays: 2, rememberMaxDays: 3 });
+      expect((await client.get('/api/auth/session')).json()).toMatchObject({ rememberDays: 2, rememberMaxDays: 3 });
+
+      const other = newClient();
+      const reply = await signIn(other, account, undefined, true);
+      expect(reply.setCookies()[0]).toMatch(/Max-Age=172800$/u);
+      expect(reply.json().session).toMatchObject({ idleTimeoutSeconds: 172_800, remembered: true });
+      expect(reply.json()).toMatchObject({ rememberDays: 2 });
+      // a plain sign-in keeps the normal lifetime
+      const plain = await signIn(newClient(), account);
+      expect(plain.setCookies()[0]).not.toMatch(/Max-Age/u);
+
+      // a stored value above the maximum (the maximum was lowered later) is capped
+      await app.auth.store.setRememberDays(account.userId, 90);
+      const capped = await signIn(newClient(), account, undefined, true);
+      expect(capped.setCookies()[0]).toMatch(/Max-Age=259200$/u);
+      expect(capped.json()).toMatchObject({ rememberDays: 3, rememberMaxDays: 3 });
     });
 
     it('signs out: the cookie is cleared and the old one is dead', async () => {

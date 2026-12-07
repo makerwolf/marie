@@ -44,6 +44,8 @@ export interface SessionRecord {
   readonly idleSeconds: number;
   /** True for a session made with "stay signed in" (it carries its own idle limit). */
   readonly remembered: boolean;
+  /** The person's own choice for "stay signed in" (days), or null for the installation's default. */
+  readonly rememberDays: number | null;
 }
 
 export interface SessionListing {
@@ -133,6 +135,16 @@ export class PgAuthStore {
   /** New password and a new pending TOTP secret; drops the active second factor and every recovery code. */
   async replaceCredential(userId: string, passwordHash: string, pendingSecret: Buffer, now: Date): Promise<void> {
     await sql`SELECT auth_credential_replace(${userId}, ${passwordHash}, ${pendingSecret}, ${now})`.execute(this.#db);
+  }
+
+  /** The person's chosen days for "stay signed in", null when none. */
+  async rememberDays(userId: string): Promise<number | null> {
+    const [row] = await this.#rows(sql<{ days: number | null }>`SELECT auth_remember_days_get(${userId}) AS days`);
+    return row?.days ?? null;
+  }
+
+  async setRememberDays(userId: string, days: number): Promise<void> {
+    await sql`SELECT auth_remember_days_set(${userId}, ${days})`.execute(this.#db);
   }
 
   async setPassword(userId: string, passwordHash: string, now: Date): Promise<void> {
@@ -244,6 +256,7 @@ export class PgAuthStore {
         expires_at: Date;
         idle_seconds: number;
         remembered: boolean;
+        remember_days: number | null;
       }>`SELECT * FROM auth_session_resolve(${tokenHash}, ${now}, ${idleSeconds}, ${touchSeconds})`,
     );
     return row === undefined
@@ -258,6 +271,7 @@ export class PgAuthStore {
           expiresAt: row.expires_at,
           idleSeconds: row.idle_seconds,
           remembered: row.remembered,
+          rememberDays: row.remember_days,
         };
   }
 

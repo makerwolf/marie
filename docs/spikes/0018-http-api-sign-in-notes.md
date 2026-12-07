@@ -53,7 +53,7 @@ Environment variables (all in `.env.example`): `MARIE_DATABASE_URL`,
 `MARIE_PUBLIC_ORIGIN` (unset on a plain-http first start), `MARIE_PORT` (3940),
 `MARIE_BIND` (127.0.0.1), `MARIE_TRUSTED_PROXIES` (0), `MARIE_WEB_DIR`,
 `MARIE_FILE_DIR`, `MARIE_MAX_FILE_MB` (20), `MARIE_SESSION_IDLE_MINUTES` (240),
-`MARIE_SESSION_MAX_DAYS` (7), `MARIE_SESSION_REMEMBER_DAYS` (30, 1 to 90), `MARIE_TOTP_ISSUER`.
+`MARIE_SESSION_MAX_DAYS` (7), `MARIE_SESSION_REMEMBER_DAYS` (30, 1 to 90; the default and the maximum of "stay signed in"), `MARIE_TOTP_ISSUER`.
 
 An existing development database must be migrated (`pnpm db:migrate`) before
 either server starts with this code: the schema check refuses to start otherwise.
@@ -148,7 +148,8 @@ that did would be left out for the accountant as a whole.
 | `POST /api/auth/sign-in` | `{ email, password }` | `200 { status: "second_factor_required", pendingToken, expiresInSeconds: 300, methods: ["totp", "recovery_code"] }`. Never a session. |
 | `POST /api/auth/second-factor` | `{ pendingToken, code, remember? }` (6-digit TOTP, or a recovery code in any spelling; `remember` is a boolean, default false: "stay signed in") | `200` the session view and `Set-Cookie`. |
 | `POST /api/auth/sign-out` | `{}` | `204`, cookie cleared; the same when not signed in. |
-| `GET /api/auth/session` | | `200 { user, organization, organizations, scopes, session: { id, expiresAt, idleTimeoutSeconds, remembered }, commandsVersion }`, or 401. |
+| `GET /api/auth/session` | | `200 { user, organization, organizations, scopes, session: { id, expiresAt, idleTimeoutSeconds, remembered }, rememberDays, rememberMaxDays, commandsVersion }`, or 401. |
+| `PUT /api/auth/remember-days` | `{ days }` (whole number, 1 to `rememberMaxDays`, else `400 invalid_input`) | `200 { rememberDays, rememberMaxDays }`. No re-authentication; same origin rules as the other state-changing routes; no audit entry (like the other auth settings). |
 | `POST /api/auth/organization` | `{ organizationId }` | `200` the new session view; `403 not_a_member`. |
 | `GET /api/auth/sessions` | | `{ sessions: [{ id, current, createdAt, lastSeenAt, expiresAt, clientAddress, userAgent }] }` |
 | `DELETE /api/auth/sessions/{id}` | | `200 { ended: 1 }`; `404 unknown_session` (also for another user's session) |
@@ -175,7 +176,7 @@ client                                  server
 The cookie: `marie_session=<43 chars>; Path=/; HttpOnly; SameSite=Strict`, with `; Max-Age=<remember lifetime>`
 only for a remembered session. Without "stay signed in" the cookie has no `Max-Age` (it ends when the browser closes);
 the server still ends the session after the idle time (`MARIE_SESSION_IDLE_MINUTES`) or the absolute time
-(`MARIE_SESSION_MAX_DAYS`). A remembered session (`remember: true`) lives `MARIE_SESSION_REMEMBER_DAYS` (30) and stores
+(`MARIE_SESSION_MAX_DAYS`). A remembered session (`remember: true`) lives the person's own number of days (`app_user.remember_days`, migration 0065, set through `PUT /api/auth/remember-days`; NULL means the default), never more than `MARIE_SESSION_REMEMBER_DAYS` (30): the effective days are `min(own ?? maximum, maximum)`, the cookie's `Max-Age` is that lifetime, and a change affects only sessions made afterwards (a stored value above a lowered maximum is capped at sign-in). The session view reports the effective days as `rememberDays` and the maximum as `rememberMaxDays`; the web app offers the field on the settings page. The session stores
 its own idle limit of the same length (`user_session.idle_seconds`, migration 0064; NULL means the server's limit), so it
 has no idle timeout in effect. The session view reports that limit as `idleTimeoutSeconds` and `remembered`; the
 session list has `remembered` too. Switching the organization does not touch the cookie, so the kind stays. The agent
