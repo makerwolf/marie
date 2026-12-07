@@ -2,6 +2,7 @@ import {
   LedgerError,
   balancedPerCurrency,
   type Account,
+  type AccountLine,
   type AccountMovement,
   type DebitTotal,
   type EntryFilter,
@@ -275,6 +276,51 @@ export class PgLedgerRepository implements LedgerRepository {
     if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
     if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
+  }
+
+  async accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]> {
+    if (accountIds.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select([
+        'e.id as entry_id',
+        'e.entry_date',
+        'e.description',
+        'e.source_type',
+        'e.source_id',
+        'e.sequence_no',
+        'l.position',
+        'l.account_id',
+        'l.amount',
+        'l.currency',
+        'l.purpose',
+        'l.receipt_id',
+        'l.document_id',
+      ])
+      .where('e.status', '=', 'posted')
+      .where('l.account_id', 'in', [...accountIds])
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to)
+      .orderBy('e.entry_date')
+      .orderBy('e.sequence_no')
+      .orderBy('l.position')
+      .execute();
+    return rows.map((row) => ({
+      entryId: row.entry_id,
+      entryDate: row.entry_date,
+      description: row.description,
+      sourceType: row.source_type as EntrySourceType,
+      sourceId: row.source_id,
+      sequenceNo: row.sequence_no ?? 0,
+      position: row.position,
+      accountId: row.account_id,
+      amount: row.amount,
+      currency: row.currency.trim(),
+      purpose: row.purpose as LinePurpose | null,
+      receiptId: row.receipt_id,
+      documentId: row.document_id,
+    }));
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {

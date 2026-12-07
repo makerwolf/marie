@@ -638,7 +638,13 @@ describe('a combination that is not an expense', () => {
   it('refuses a "not_an_expense" row that also has a category or a tax code, and a target that is neither value', () => {
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'not_an_expense' }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'not_an_expense', category: null }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'private', category: null, taxCodeKey: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'privat', category: null, taxCodeKey: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
+    // the two targets of ADR-0040 carry neither category nor tax code, too
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'private' }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'income_tax' }) : undefined)))).toEqual({ account_mapping_target_conflict: 1 });
+    for (const target of ['private', 'income_tax']) {
+      expect(() => apply(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target, category: null, taxCodeKey: null }) : undefined)))).not.toThrow();
+    }
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
   });
 

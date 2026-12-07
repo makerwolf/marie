@@ -291,6 +291,20 @@ describe('the Bank screen', () => {
     expect(listCalls[0]?.body).toMatchObject({ bankAccountId: 'ba-1', state: 'open', order: 'newest' });
   });
 
+  it('marks private proposals and confirms all of them with one button (ADR-0040)', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.private_proposals': () => ok({ proposals: [{ transactionId: 'tx-2', bankAccountId: 'ba-1', bookingDate: '2026-03-05', direction: 'withdrawal', iban: 'AT483200000012345864', openAmount: -450, currency: 'EUR' }] }),
+        'POST /api/commands/bank_transaction.book_private_proposals': () => ok({ booked: [{ transaction: transaction({ id: 'tx-2' }), entry: {} }] }),
+      }),
+    );
+    renderApp('/bank');
+    const list = await screen.findByTestId('bank-tx-list');
+    expect(await within(list).findByTestId('bank-private-proposal')).toHaveTextContent('Vorschlag: Privatentnahme');
+    await userEvent.click(await screen.findByRole('button', { name: 'Alle Privatvorschläge übernehmen (1)' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book_private_proposals')[0]?.body).toEqual({ ids: ['tx-2'] }));
+  });
+
   it('shows text from the bank as text, never as markup or a link', async () => {
     const hostile = '<img src=x onerror=alert(1)> https://evil.example/pay <a href="https://evil.example">click</a>';
     mockApi(

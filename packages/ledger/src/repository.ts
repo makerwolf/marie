@@ -171,6 +171,23 @@ export interface AccountMovement {
   readonly balance: number;
 }
 
+/** One line of a posted entry on a chosen account, with what the entry says about where it came from. */
+export interface AccountLine {
+  readonly entryId: string;
+  readonly entryDate: string;
+  readonly description: string;
+  readonly sourceType: EntrySourceType;
+  readonly sourceId: string | null;
+  readonly sequenceNo: number;
+  readonly position: number;
+  readonly accountId: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly purpose: LinePurpose | null;
+  readonly receiptId: string | null;
+  readonly documentId: string | null;
+}
+
 /** What an entry is worth: the sum of its debit lines per currency. */
 export interface DebitTotal {
   readonly currency: string;
@@ -285,6 +302,8 @@ export interface LedgerRepository {
    * left out is open). A reversal is a posted entry of its own and nets the original out. Accounts without a line are absent.
    */
   accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /** The lines on the given accounts of posted entries whose entry date lies in `[from, to]`, by entry date, sequence number and position. */
+  accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]>;
   /**
    * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.

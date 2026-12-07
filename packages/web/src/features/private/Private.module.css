@@ -1,0 +1,49 @@
+/* The page "Privat". */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.table td,
+.table th {
+  vertical-align: top;
+}
+
+.sum th,
+.sum td {
+  font-weight: 700;
+  border-top: 2px solid var(--line-strong);
+  border-bottom: 0;
+  background: var(--surface-sunken);
+}
+
+.charges summary {
+  cursor: pointer;
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  gap: 2px var(--space-3);
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.parts dt {
+  text-align: left;
+  color: var(--text-muted);
+}
+
+.parts dd {
+  margin: 0;
+}
+
+.docLink {
+  font-size: var(--text-sm);
+}

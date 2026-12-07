@@ -11,7 +11,7 @@
  * frees the transaction again; `unmatch` removes only the link and leaves the entry.
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { CONTACT_STORE, DOCUMENT_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
@@ -78,7 +78,25 @@ const taxOfficeProposalOutput = z
   })
   .nullable();
 
+/** The proposal of a private withdrawal (money out) or deposit (money in) for a transaction with one of the owner's private IBANs (ADR-0040); null for any other. */
+const privateProposalOutput = z.object({ kind: z.literal('private'), direction: z.enum(['withdrawal', 'deposit']), iban: z.string() }).nullable();
+
 const SHORT_DESCRIPTION = 140;
+
+const normalisedIban = (iban: string | null): string | null => (iban === null || iban.trim() === '' ? null : iban.replace(/\s+/gu, '').toUpperCase());
+
+/** The owner's private IBANs of the current profile, normalised. */
+async function privateIbansOf(context: HandlerContext): Promise<ReadonlySet<string>> {
+  const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).current();
+  return new Set((profile?.privateIbans ?? []).map((iban) => iban.replace(/\s+/gu, '').toUpperCase()));
+}
+
+/** Private proposal of one transaction against the given IBANs; `openAmount` decides the direction. Never books anything. */
+function privateProposalOf(ibans: ReadonlySet<string>, transaction: BankTransactionRecord, openAmount: number) {
+  const iban = normalisedIban(transaction.counterpartyIban);
+  if (iban === null || !ibans.has(iban) || openAmount === 0) return null;
+  return { kind: 'private' as const, direction: openAmount < 0 ? ('withdrawal' as const) : ('deposit' as const), iban };
+}
 
 /** The default description of an entry made from a transaction: counterparty name and remittance, shortened. Third-party text, as data. */
 function describe(transaction: BankTransactionRecord): string {
@@ -587,6 +605,81 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
 
   registry.register(
     defineCommand({
+      name: 'bank_transaction.private_proposals',
+      description:
+        'The open bank transactions whose counterparty IBAN is one of the owner\'s private IBANs (organization_profile.set, privateIbans), each with the proposal: ' +
+        'a private withdrawal for money out, a private deposit for money in (ADR-0040). Nothing is booked: confirm with bank_transaction.book (kind private) or bank_transaction.book_private_proposals. ' +
+        'Optionally of one bank account; at most `limit` transactions, oldest first. ' + THIRD_PARTY,
+      input: z.object({ bankAccountId: id.optional(), limit: z.int().min(1).max(200).default(200) }),
+      output: z.object({
+        proposals: z.array(z.object({ transactionId: id, bankAccountId: id, bookingDate: isoDate, direction: z.enum(['withdrawal', 'deposit']), iban: z.string(), openAmount: minor, currency: z.string() })),
+      }),
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const ibans = await privateIbansOf(context);
+        if (ibans.size === 0) return { proposals: [] };
+        const { startDates } = await startDatesOf(context);
+        const found = new Map<string, BankTransactionRecord>();
+        for (const iban of ibans) {
+          const batch = await repo(context).listTransactions({ bankAccountId: input.bankAccountId, state: 'open', startDates, text: iban, limit: 200, order: 'oldest' });
+          for (const transaction of batch) found.set(transaction.id, transaction);
+        }
+        const proposals = [];
+        for (const transaction of [...found.values()].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.id.localeCompare(b.id))) {
+          const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
+          const proposal = derived.state === 'open' ? privateProposalOf(ibans, transaction, derived.openAmount) : null;
+          if (proposal === null) continue;
+          proposals.push({ transactionId: transaction.id, bankAccountId: transaction.bankAccountId, bookingDate: transaction.bookingDate, direction: proposal.direction, iban: proposal.iban, openAmount: derived.openAmount, currency: transaction.currency });
+          if (proposals.length === input.limit) break;
+        }
+        return { proposals };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.book_private_proposals',
+      description:
+        'Confirm several private proposals at once (ADR-0040): for each transaction id books what bank_transaction.book {kind: "private"} books, a DRAFT entry between the bank account and the private account for all that is left of the transaction, and links it. ' +
+        'Every id must be a transaction that is still open and whose counterparty IBAN is one of the owner\'s private IBANs (privateIbans of the organization profile); ' +
+        'otherwise nothing is booked at all (transaction_not_private, or the refusal of an ignored, covered or unknown transaction). The entries are drafts: post them with journal.post. Needs ledger:write beside bank:write. ' + THIRD_PARTY,
+      input: z.object({ ids: z.array(id).min(1).max(200) }),
+      output: z.object({ booked: z.array(z.object({ transaction: transactionOutput, entry: entryOutput })) }),
+      scope: 'bank:write',
+      risk: 'draft',
+      inverse: 'journal.draft.discard',
+      handler: async (input, context) => {
+        requireScopes(context, ['ledger:write'], 'booking transactions');
+        if (new Set(input.ids).size !== input.ids.length) throw new BankError('duplicate_transaction', 'A transaction id is given twice.');
+        const ibans = await privateIbansOf(context);
+        const ledger = context.tx.get(LEDGER_STORE);
+        // Every id is checked before the first is booked.
+        const opens: OpenTransaction[] = [];
+        for (const transactionId of input.ids) {
+          const open = await openTransactionOf(context, transactionId);
+          if (privateProposalOf(ibans, open.transaction, open.remaining) === null) {
+            throw new BankError('transaction_not_private', `The counterparty of transaction ${transactionId} is none of the private IBANs of the organization profile. Nothing was booked.`);
+          }
+          assertActive(open.bankAccount);
+          opens.push(open);
+        }
+        const booked = [];
+        for (const open of opens) {
+          const { transaction, remaining } = open;
+          const planned = await planMovement(context, countries, open, { kind: 'private' }, remaining, transaction.bookingDate);
+          await periodOpen(context, countries, planned.entryDate, planned.lines);
+          const entry: JournalEntry = await ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
+          booked.push({ transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry) });
+        }
+        return { booked };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'bank_transaction.settle',
       description:
         'Explain one bank transaction by several parts, which may go in both directions, as ONE draft journal entry linked by ONE link (ADR-0025): ' +
@@ -689,16 +782,18 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
         '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
-        'and the part vat with the amount when a submitted VAT return of the period shows exactly that amount payable. The proposal is never booked by itself: confirm it with bank_transaction.book (kind tax_office, parts). ' + THIRD_PARTY,
+        'and the part vat with the amount when a submitted VAT return of the period shows exactly that amount payable. The proposal is never booked by itself: confirm it with bank_transaction.book (kind tax_office, parts). ' +
+        '`privateProposal` is null unless the counterparty IBAN is one of the owner\'s private IBANs (organization_profile.set, privateIbans): then {kind: "private", direction: withdrawal (money out) or deposit (money in), iban}; ' +
+        'confirm it with bank_transaction.book (kind private) or several at once with bank_transaction.book_private_proposals. ' + THIRD_PARTY,
       input: z.object({ id, limit: z.int().min(1).max(50).default(10) }),
-      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput }),
+      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput, privateProposal: privateProposalOutput }),
       scope: 'bank:read',
       risk: 'read',
       handler: async (input, context) => {
         const transaction = await requireTransaction(context, input.id);
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null };
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null };
         const credit = derived.openAmount > 0;
         const wanted = Math.abs(derived.openAmount);
         const candidates: SuggestCandidate[] = [];
@@ -777,6 +872,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         return {
           remaining: derived.openAmount,
           taxOffice,
+          privateProposal: privateProposalOf(await privateIbansOf(context), transaction, derived.openAmount),
           suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
             kind: candidate.kind,
             id: candidate.id,

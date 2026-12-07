@@ -128,8 +128,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    is unknown, a seam is missing, not before --until or later than the last transaction. Without it nothing of the old bank transactions is imported
   --write-account-mapping <file>   with --dry-run: write a template that lists every combination (booking account, tax type, tax set, rate) that the expense vouchers of open
                                    years use, with a help block (the tax codes and expense categories the country knows) and the fields to fill in: target ("receipt", the default, or
-                                   "not_an_expense" for a booking account that is not an expense at all: VAT paid to the tax office, income tax, a private withdrawal), category and
-                                   taxCodeKey (both null for "not_an_expense"). It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
+                                   "not_an_expense" for a booking account that is not an expense at all, "tax_office_vat" for VAT paid to the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax), category and
+                                   taxCodeKey (both null for every target but "receipt"). It holds names of booking accounts: the path must be ignored by git (or outside any repository), mode 0600, an existing file is not
                                    overwritten, and nothing of it goes to the console or the report
   --account-mapping <file>         read the filled-in mapping: the expense vouchers of open years are PLANNED as receipts (unpaid, or paid once on a check account
                                    that is mapped to a bank account); a dry run only plans them, a run APPLIES them after the closed part as ordinary receipts: ready or

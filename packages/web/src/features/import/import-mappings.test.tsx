@@ -231,6 +231,30 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target: 'tax_office_vat', category: null, taxCodeKey: null });
   });
 
+  it.each([
+    ['private', /als Privatentnahme/u],
+    ['income_tax', /Teil Einkommensteuer/u],
+  ] as const)('a row that is %s sends no category and no tax code, and says what happens to the payment', async (target, hint) => {
+    let saved: any;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/7700 Reisen/u);
+    await user.selectOptions(row.getByRole('combobox', { name: 'Art' }), target);
+    expect(row.queryByRole('combobox', { name: 'Kategorie' })).not.toBeInTheDocument();
+    expect(row.getByText(hint)).toBeInTheDocument();
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-2', target, category: null, taxCodeKey: null });
+  });
+
   it('a vehicle account booked at 0 % shows the hint, a proposal in the fields, and sends the proposal once it is confirmed', async () => {
     let saved: any;
     mockApi(

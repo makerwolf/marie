@@ -18,6 +18,7 @@ import {
   type NewBankAccount,
   type SeamConflicts,
   type Account,
+  type AccountLine,
   type AccountMovement,
   type EntrySourceType,
   type EntryStatus,
@@ -229,6 +230,32 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       }
     }
     return [...sums.values()];
+  }
+
+  async accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]> {
+    const result: AccountLine[] = [];
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.entryDate < range.from || entry.entryDate > range.to) continue;
+      entry.lines.forEach((line, index) => {
+        if (!accountIds.includes(line.accountId)) return;
+        result.push({
+          entryId: entry.id,
+          entryDate: entry.entryDate,
+          description: entry.description,
+          sourceType: entry.sourceType,
+          sourceId: entry.sourceId ?? null,
+          sequenceNo: entry.sequenceNo ?? 0,
+          position: index + 1,
+          accountId: line.accountId,
+          amount: line.amount,
+          currency: line.currency,
+          purpose: line.purpose ?? null,
+          receiptId: line.receiptId ?? null,
+          documentId: line.documentId ?? null,
+        });
+      });
+    }
+    return result.sort((a, b) => (a.entryDate === b.entryDate ? a.sequenceNo - b.sequenceNo || a.position - b.position : a.entryDate < b.entryDate ? -1 : 1));
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {

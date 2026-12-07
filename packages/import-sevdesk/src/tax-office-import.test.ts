@@ -213,6 +213,23 @@ describe('the account mapping target tax_office_vat', () => {
     expect(lines.join('\n')).toContain('looks like VAT paid to or refunded by the tax office');
   });
 
+  it('private and income_tax can be chosen with p and i, with no category and no tax code', async () => {
+    const saves: Array<{ combinations: Row[] }> = [];
+    const answers = ['p', 'i', 'q'];
+    let next = 0;
+    await fillAccountMapping(template(), combinations, country, options, {
+      ask: async () => answers[next++] ?? null,
+      print: () => undefined,
+      save: async (saved) => void saves.push(JSON.parse(JSON.stringify(saved)) as { combinations: Row[] }),
+    });
+    const last = saves[saves.length - 1] as { combinations: Row[] };
+    expect(last.combinations[0]).toMatchObject({ target: 'private', category: null, taxCodeKey: null });
+    expect(last.combinations[1]).toMatchObject({ target: 'income_tax', category: null, taxCodeKey: null });
+    const file = template();
+    Object.assign(file.combinations[0] as Row, { target: 'private' });
+    expect(() => parseAccountMapping(file, combinations, country, options)).toThrow(AccountMappingError);
+  });
+
   it('can be chosen with t on any row', async () => {
     const saves: Array<{ combinations: Row[] }> = [];
     const answers = ['t', 'q'];

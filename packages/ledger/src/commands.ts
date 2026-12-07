@@ -17,6 +17,7 @@ import {
   type JournalEntrySummary,
   type LedgerRepository,
 } from './repository.js';
+import { registerPrivateCommands } from './private.js';
 import { organizationOf } from './tax-profile.js';
 
 const id = z.uuid();
@@ -103,6 +104,7 @@ function toSummary(entry: JournalEntrySummary): z.output<typeof summaryOutput> {
 }
 
 export function registerLedgerCommands(registry: CommandRegistry, countries?: CountryRegistry): void {
+  registerPrivateCommands(registry);
   registry.register(
     defineCommand({
       name: 'account.create',

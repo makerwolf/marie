@@ -9,7 +9,7 @@ import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 export type RowState = 'undecided' | 'proposal' | 'decided' | 'invalid';
-export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat';
+export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax';
 /** Where the value of a row came from (ADR-0038). */
 export type RowOrigin = 'standard' | 'rule' | 'agent' | 'person';
 
@@ -268,6 +268,8 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                     <option value="receipt">{t('import.accounts.target.receipt')}</option>
                     <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
                     <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
+                    <option value="private">{t('import.accounts.target.private')}</option>
+                    <option value="income_tax">{t('import.accounts.target.income_tax')}</option>
                   </select>
                 )}
               </Field>
@@ -288,7 +290,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 {t('import.mapping.vehicleZeroRate')}
               </p>
             )}
-            {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
+            {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : choice.target === 'private' ? 'import.accounts.target.private.hint' : choice.target === 'income_tax' ? 'import.accounts.target.income_tax.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
             {canWrite && waiting && (
               <div className="cluster">
                 <button type="button" className="btn" disabled={!complete(row, choice)} aria-label={t('import.mapping.confirmRow.label', { title: row.title })} onClick={() => confirm([row.id])} data-testid="import-confirm-row">

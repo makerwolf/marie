@@ -37,6 +37,8 @@ export const profileFieldsInput = z.object({
   logoFileId: id.nullable().default(null),
   /** Print the payment code "Zahlen mit Code" (a QR code a banking app reads as a transfer) on issued invoices (ADR-0039). Can be on only with an IBAN (`scan_to_pay_needs_iban`). */
   scanToPay: z.boolean().default(false),
+  /** The owner's private IBANs (ADR-0040): a bank transaction to or from one of them is proposed as a private withdrawal or deposit. At most 10; checked and stored without spaces. Never part of an invoice snapshot. */
+  privateIbans: z.array(z.string().trim().min(15).max(42)).max(10).default([]),
 });
 
 export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string(), createdBy: actorOutput });
@@ -219,7 +221,7 @@ export const linkOutput = z.object({
   toNumber: z.string().nullable(),
 });
 
-const organizationSnapshotOutput = profileFieldsInput.extend({ profileId: id });
+const organizationSnapshotOutput = profileFieldsInput.omit({ privateIbans: true }).extend({ profileId: id });
 const contactSnapshotOutput = z.object({
   contactId: id,
   kind: z.enum(['company', 'person']),

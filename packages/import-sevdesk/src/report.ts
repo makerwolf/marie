@@ -274,8 +274,9 @@ export interface ImportReport {
 }
 
 function taxOfficeFindings(plan: ImportPlan, deviations: readonly ClosedYearVatDeviation[]): TaxOfficeFindings | undefined {
-  const years = [...new Set(plan.taxOfficePayments.map((payment) => payment.year))].sort((a, b) => a - b);
-  const plannedPayments = years.map((year) => ({ year, count: plan.taxOfficePayments.filter((payment) => payment.year === year).length }));
+  const vatPayments = plan.taxOfficePayments.filter((payment) => payment.kind === 'vat');
+  const years = [...new Set(vatPayments.map((payment) => payment.year))].sort((a, b) => a - b);
+  const plannedPayments = years.map((year) => ({ year, count: vatPayments.filter((payment) => payment.year === year).length }));
   const probablyTaxAccount = plan.probablyTaxAccount.map((item) => ({ date: item.date, amount: item.amount }));
   if (plannedPayments.length === 0 && deviations.length === 0 && probablyTaxAccount.length === 0) return undefined;
   return { plannedPayments, closedYearDeviations: deviations, probablyTaxAccount };

@@ -470,6 +470,35 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Zahlen mit Code (ADR-0039, built 2026-12-07): never scanned with a real
   banking app; no e2e test; the draft preview shows a hint, not the code.
+- Private and income tax targets in the import (ADR-0040 slice 1, built
+  2026-12-07): no e2e test and not tried with the real export; a revenue
+  voucher (deposit, refund of income tax) is kept as a candidate only on
+  the built-in accounts by code or an account with exactly the name
+  Privatentnahmen, Privateinlagen or Einkommensteuer, so an own-named
+  account of that kind never reaches the mapping as a revenue voucher; the
+  report counts the bookings as info reasons (`open_receipt_private`,
+  `open_receipt_income_tax`) but not per year; the income tax part books
+  against the private system account; the command-line fill dialogue
+  takes `p` and `i`; the closed-year and bank-matching parts (sections 3
+  and 4) are not built.
+- Private evaluation (ADR-0040, slice 4, built 2026-12-07): `private.list` and the page "Privat" (`/private`). The kind
+  `paid_receipt` is every line on a private account whose entry has source type `receipt` or `document` (an invoice
+  payment, a refund too); the amount is signed as in the ledger (debit positive), the page shows deposits and receipts
+  paid privately as positive amounts, income tax as booked; an entry with several lines on private accounts gives
+  several rows (the page joins income tax and its charges of one entry); totals per currency, no conversion; the
+  cash box is not part of it; the CSV is built in the browser from the rows (one line per ledger line); no e2e test and
+  the page was not looked at by eye or on a phone; no pagination (a year of a sole proprietor is small).
+
+- Private IBANs (ADR-0040 slice 3, built 2026-12-07, migration 0063): the
+  list lives on the organization profile (at most 10, checksum checked, not
+  copied into invoice snapshots, count only in the audit log); the proposal
+  needs the stored counterparty IBAN to equal one of them without spaces and
+  case (the open-proposal list finds them through the IBAN text search, so a
+  transaction stored with spaces is proposed on its detail only); only
+  open transactions, booked whole as a draft, never partly; the bank page
+  button confirms every proposal of the shown bank account (up to 200), not
+  only the loaded rows; no e2e; the owner's own IBAN of another bank account
+  of the organization is not treated as private.
 
 ## Waiting for the owner
 

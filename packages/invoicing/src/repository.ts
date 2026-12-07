@@ -81,6 +81,8 @@ export interface OrganizationProfileFields {
   readonly logoFileId: string | null;
   /** Print the payment code "Zahlen mit Code" on issued invoices (ADR-0039); can be on only with an IBAN. Absent on a snapshot from before the switch: off. */
   readonly scanToPay?: boolean | undefined;
+  /** The owner's private IBANs, normalised (ADR-0040). Not copied into an invoice snapshot. Absent: none. */
+  readonly privateIbans?: readonly string[] | undefined;
 }
 
 /** A stored image a profile can name as its logo. */
