@@ -35,6 +35,8 @@ export const profileFieldsInput = z.object({
   defaultIncomeAccountId: id.nullable().default(null),
   /** A file stored with `organization_logo.store`; null: no logo. */
   logoFileId: id.nullable().default(null),
+  /** Print the payment code "Zahlen mit Code" (a QR code a banking app reads as a transfer) on issued invoices (ADR-0039). Can be on only with an IBAN (`scan_to_pay_needs_iban`). */
+  scanToPay: z.boolean().default(false),
 });
 
 export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string(), createdBy: actorOutput });
@@ -299,6 +301,10 @@ export const documentOutput = z.object({
   paymentTerms: z.string().nullable(),
   /** The discount on the whole document as it was entered (ADR-0037); null: none. What it comes to is `totals.discountNet`. */
   discount: documentDiscountOutput.nullable(),
+  /** The draft's own choice of the payment code (ADR-0039); null follows the organization's setting. */
+  scanToPay: z.boolean().nullable(),
+  /** Issued documents: the page carries the payment code (frozen at the issue); false before the issue and on documents issued without it. */
+  scanToPayPrinted: z.boolean(),
   totals: totalsOutput,
   /** Sum of the posted payments. */
   paidAmount: minorUnits,
@@ -352,4 +358,6 @@ export const draftHeaderInput = z.object({
   paymentTerms: z.string().trim().max(500).nullable().optional(),
   /** A discount on the whole document (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. Not on advance and final invoices (`document_discount_not_allowed`). */
   discount: documentDiscountInput.nullable().optional(),
+  /** The payment code "Zahlen mit Code" on this invoice (ADR-0039): `true` or `false` for this draft, `null` follows the organization's setting (the default). Euro invoices only; printed on the issued PDF, and only if the organization has an IBAN when it is issued. */
+  scanToPay: z.boolean().nullable().optional(),
 });

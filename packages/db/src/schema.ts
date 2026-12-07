@@ -638,6 +638,7 @@ export interface OrganizationProfileTable {
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
   logo_file_id: string | null;
+  scan_to_pay: Generated<boolean>;
 }
 
 export interface ContactTable {
@@ -740,6 +741,7 @@ export interface DocumentTable {
   discount_bp: number | null;
   discount_amount: number | null;
   discount_net: Generated<number>;
+  scan_to_pay: boolean | null;
 }
 
 export interface DocumentLineTable {

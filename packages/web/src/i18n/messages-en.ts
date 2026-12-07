@@ -425,6 +425,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.blob_conflict': 'The storage has a conflict for this file.',
   'error.domain.file_kind_conflict': 'This file is already stored in MARIE as another kind of document (a receipt or a bank statement). It cannot be stored twice as different kinds.',
   'error.domain.invalid_input': 'The input does not fit.',
+  'error.domain.scan_to_pay_needs_iban': 'Scan to pay needs an IBAN in the company data.',
   'error.domain.file_not_supported': 'This file is not a bank statement MARIE can read (expected: camt.053 or CSV).',
   'error.domain.iban_mismatch': 'The statement is for another IBAN than the chosen bank account. Nothing was imported.',
   'error.domain.currency_mismatch': 'The statement is in another currency than the bank account. Nothing was imported.',

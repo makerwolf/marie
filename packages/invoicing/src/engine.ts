@@ -315,7 +315,7 @@ export async function checkDocument(
     issues.push(technical('error', 'advance', problem.code, problem.message, problem.message));
   }
   const buyer = buyerParty(contact);
-  const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null, logoFileId: null }), buyer, environment.codes);
+  const facts = factsOf(view, seller ?? sellerParty({ legalName: '', addressLine1: '', addressLine2: null, postalCode: '', city: '', country: environment.organization.country, vatId: null, taxNumber: null, email: null, phone: null, web: null, bankAccountHolder: null, iban: null, bic: null, companyRegisterNumber: null, invoiceFooterText: null, defaultPaymentDays: null, defaultIncomeAccountId: null, logoFileId: null, scanToPay: false }), buyer, environment.codes);
   // An estimate is not an invoice: the invoice rules (mandatory details, simplified form) do not apply to it.
   if (profile !== undefined && view.type !== 'estimate') {
     try {
@@ -437,6 +437,8 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     footerText: document.footerText,
     paymentTerms: document.paymentTerms,
     discount: discountOf(document),
+    scanToPay: document.scanToPay,
+    scanToPayPrinted: document.rendering?.scanToPay === true,
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,

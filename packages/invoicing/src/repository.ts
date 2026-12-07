@@ -79,6 +79,8 @@ export interface OrganizationProfileFields {
   readonly defaultIncomeAccountId: string | null;
   /** A stored PNG or JPEG printed top left on documents issued under this version; null: no logo. */
   readonly logoFileId: string | null;
+  /** Print the payment code "Zahlen mit Code" on issued invoices (ADR-0039); can be on only with an IBAN. Absent on a snapshot from before the switch: off. */
+  readonly scanToPay?: boolean | undefined;
 }
 
 /** A stored image a profile can name as its logo. */
@@ -304,6 +306,8 @@ export interface RenderingSummary {
   readonly embeddedXml: boolean;
   /** Why it is not, when it is not. */
   readonly xmlSkippedReason: string | null;
+  /** The page carries the payment code "Zahlen mit Code", as frozen at the issue (ADR-0039). Absent on documents issued before: no code. */
+  readonly scanToPay?: boolean | undefined;
   /** Advance and final invoices: what the page was fed beyond an ordinary invoice, as frozen at the issue (ADR-0023). Absent on every other document. */
   readonly advanceFinal?: import('@marie/einvoice').PrintableAdvanceFinal | undefined;
 }
@@ -344,6 +348,8 @@ export interface DocumentRecord {
   readonly discountBp: number | null;
   readonly discountAmount: number | null;
   readonly discountNet: number;
+  /** The draft's own choice of the payment code (ADR-0039): null follows the organization's setting. */
+  readonly scanToPay: boolean | null;
   /** The tax code the user or the resolver chose for new lines is not stored; each line carries its own. */
   readonly netTotal: number;
   readonly taxTotal: number;
@@ -529,6 +535,8 @@ export interface NewDraft {
   readonly kind: DocumentKind;
   readonly expectedSupply: ExpectedSupply | null;
   readonly advanceInvoiceIds: readonly string[];
+  /** The draft's choice of the payment code (ADR-0039); `null`: follow the organization's setting. Absent in a patch: unchanged. */
+  readonly scanToPay?: boolean | null | undefined;
 }
 
 export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: readonly NewDocumentLine[] | undefined };

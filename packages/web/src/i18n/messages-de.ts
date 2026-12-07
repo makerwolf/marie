@@ -426,6 +426,7 @@ export const de = {
   'error.domain.blob_conflict': 'Für diese Datei gibt es einen Widerspruch im Speicher.',
   'error.domain.file_kind_conflict': 'Diese Datei ist in MARIE bereits als andere Art von Dokument gespeichert (Beleg oder Kontoauszug). Sie kann nicht zweimal als verschiedene Art gespeichert werden.',
   'error.domain.invalid_input': 'Die Eingabe passt nicht.',
+  'error.domain.scan_to_pay_needs_iban': 'Zahlen mit Code braucht eine IBAN in den Firmendaten.',
   'error.domain.file_not_supported': 'Diese Datei ist kein Kontoauszug, den MARIE lesen kann (erwartet: camt.053 oder CSV).',
   'error.domain.iban_mismatch': 'Der Kontoauszug gehört zu einer anderen IBAN als das gewählte Bankkonto. Es wurde nichts eingelesen.',
   'error.domain.currency_mismatch': 'Der Kontoauszug ist in einer anderen Währung als das Bankkonto. Es wurde nichts eingelesen.',

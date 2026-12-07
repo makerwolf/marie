@@ -25,6 +25,8 @@ export interface Header {
   /** The discount on the whole document (ADR-0037): the unit and the text; an empty text is none. */
   discountMode: DiscountMode;
   discountText: string;
+  /** The payment code "Zahlen mit Code" (ADR-0039): the draft's own choice; null follows the organization's setting. */
+  scanToPay: boolean | null;
 }
 
 /** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
@@ -47,6 +49,7 @@ export function headerOf(doc: Doc, locale: Locale): Header {
     headerText: doc.headerText ?? '',
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',
+    scanToPay: doc.scanToPay,
   };
 }
 

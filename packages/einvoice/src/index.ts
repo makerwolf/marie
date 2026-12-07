@@ -3,6 +3,7 @@ export * from './model.js';
 export * from './pdf.js';
 export * from './invoice-pdf.js';
 export * from './printable.js';
+export * from './scan-to-pay.js';
 export * from './table-pdf.js';
 export * from './table-pdf.js';
 export * from './read.js';

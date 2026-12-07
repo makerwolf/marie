@@ -322,6 +322,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const { lines, totals, discount, ...header } = input;
       const record: DocumentRecord = {
         ...header,
+        scanToPay: header.scanToPay ?? null,
         ...discountFields(discount ?? null, totals),
         id: id(),
         status: 'draft',
@@ -355,9 +356,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async updateDraft(documentId, patch) {
       const stored = draftOf(documentId);
-      const { lines, totals, discount, ...header } = patch;
+      const { lines, totals, discount, scanToPay, ...header } = patch;
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
-      stored.record = { ...stored.record, ...header, ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      stored.record = { ...stored.record, ...header, ...(scanToPay !== undefined && { scanToPay }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
       if (lines !== undefined) stored.lines = [...lines];
       return detail(stored);
     },
@@ -583,6 +584,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         headerText: input.headerText,
         footerText: input.footerText,
         paymentTerms: null,
+        scanToPay: null,
         ...discountFields(input.discount ?? null, input.totals),
         netTotal: input.totals.net,
         taxTotal: input.totals.tax,

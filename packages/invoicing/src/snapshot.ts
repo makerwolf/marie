@@ -73,6 +73,8 @@ export interface DocumentView {
   /** The discount on the whole document as it was entered (ADR-0037); what it comes to is `totals.discountNet`. */
   readonly discount?: DocumentDiscountInput | null | undefined;
   readonly lines: readonly DocumentLineRecord[];
+  /** The draft's own choice of the payment code (ADR-0039); null or absent: the organization's setting decides. */
+  readonly scanToPay?: boolean | null | undefined;
   /** The invoice a cancellation cancels. */
   readonly cancels: { readonly number: string; readonly issueDate: string } | null;
   /** An invoice issued again that replaces a version which had left MARIE: the date of that version. */
@@ -100,6 +102,7 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
     totals: document.totals,
     discount: discountOf(document),
     lines: document.lines,
+    scanToPay: document.scanToPay,
     cancels,
     replaces,
   };
@@ -311,6 +314,8 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     notes: [...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
     ...(blankToUndefined(view.paymentTerms) !== undefined && { paymentTerms: view.paymentTerms as string }),
     ...(blankToUndefined(organization.invoiceFooterText) !== undefined && { footerText: organization.invoiceFooterText as string }),
+    // The payment code (ADR-0039): only on an invoice a customer is asked to pay; the draft's choice, else the organization's setting. The renderer checks the rest.
+    ...(view.type === 'invoice' && (view.scanToPay ?? organization.scanToPay ?? false) && { scanToPay: true }),
   };
 }
 
