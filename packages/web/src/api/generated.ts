@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "3b9089d7c4ea8f2c";
+export const GENERATED_COMMANDS_VERSION = "473e666c5128296e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -8674,6 +8674,39 @@ export interface CommandTypes {
       };
     };
   };
+  /** The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. */
+  "private.list": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      rows: {
+        entryId: string;
+        entryDate: string;
+        description: string;
+        /** Signed minor units, debit positive: positive = went to the owner, negative = came from the owner. */
+        amount: number;
+        currency: string;
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        /** For kind income_tax: the tax itself or its ancillary charges. */
+        purpose: ("income_tax" | "income_tax_charges") | null;
+        receiptId: string | null;
+        documentId: string | null;
+      }[];
+      byKind: {
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        currency: string;
+        amount: number;
+      }[];
+      byMonth: {
+        month: number;
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        currency: string;
+        amount: number;
+      }[];
+    };
+  };
   /** Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. */
   "receipt.book": {
     input: {
@@ -11014,6 +11047,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "private.list": { scope: "ledger:read", risk: "read", inverse: null },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },

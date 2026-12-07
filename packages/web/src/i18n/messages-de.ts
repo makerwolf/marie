@@ -18,6 +18,7 @@ import { bankFetchKeyDe } from './messages-bank-fetch-key-de';
 import { backupDe } from './messages-backup-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
+import { privateDe } from './messages-private-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
@@ -34,6 +35,7 @@ export const de = {
   ...backupDe,
   ...openingDe,
   ...vehiclesDe,
+  ...privateDe,
   ...overviewDe,
   ...agentsDe,
   ...invoicesDe,

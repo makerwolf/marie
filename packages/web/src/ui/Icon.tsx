@@ -5,6 +5,7 @@ const PATHS = {
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6',
   approvals: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M9 12l2 2 4-4',
   journal: 'M5 4h14v16H5z M5 9h14 M5 14h14 M10 4v16',
+  private: 'M4 8h16v11H4z M4 8l3-4h10l3 4 M15 13.5h5',
   assets: 'M4 8l8-4 8 4-8 4-8-4z M4 12l8 4 8-4 M4 16l8 4 8-4',
   vat: 'M6 18L18 6 M8 8.5a1.5 1.5 0 1 0 0-.01 M16 15.5a1.5 1.5 0 1 0 0-.01',
   bank: 'M3 9l9-5 9 5z M5 9v8 M9.5 9v8 M14.5 9v8 M19 9v8 M3 20h18 M4 17h16',
