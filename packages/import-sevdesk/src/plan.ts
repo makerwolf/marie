@@ -33,7 +33,7 @@ import {
 } from './open-invoices.js';
 import { proposeSeriesAll, type SeriesProposals } from './number-series.js';
 import { settlementGroupsOf, type RawLink } from './settlements.js';
-import { isPrivateOrIncomeTaxAccount, isVatPaymentAccount, looksLikeTaxOffice } from './vat-payment.js';
+import { isPrivateOrIncomeTaxAccount, isVatPaymentAccount, privateAccountKind, looksLikeTaxOffice } from './vat-payment.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -59,8 +59,13 @@ export interface PlannedAccount {
   /** The MARIE account key. */
   readonly key: string;
   readonly name: string;
-  readonly accountKind: 'asset' | 'liability' | 'income' | 'expense';
+  readonly accountKind: 'asset' | 'liability' | 'income' | 'expense' | 'equity';
   readonly sourceNumber: string | null;
+  /**
+   * ADR-0040, section 3: the account is private (`private`) or income tax (`income_tax`). It is then created with the kind `equity` below the
+   * system account `private`, and lines on an `income_tax` account carry the purpose `income_tax`. Absent: an ordinary account.
+   */
+  readonly privateKind?: 'private' | 'income_tax';
 }
 
 export interface PlannedReceiptLine {
@@ -975,13 +980,16 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const type = accountingTypes.get(typeId);
       if (type === undefined) problems.add('account_unresolved', 'account');
       else if (type.name === null) problems.add('account_name_missing', 'account');
+      const privateKindOfType = type === undefined ? null : privateAccountKind(type);
       account = {
         ref,
         key: `sevdesk:ba:${safe(typeId)}:${direction === 'income' ? 'i' : 'e'}`,
         name: clip(type?.name ?? null, 200) ?? `Booking account ${typeId}`,
-        accountKind: direction === 'income' ? 'income' : 'expense',
+        accountKind: privateKindOfType === null ? (direction === 'income' ? 'income' : 'expense') : 'equity',
         sourceNumber: clip(type?.number ?? null, 100),
+        ...(privateKindOfType !== null && { privateKind: privateKindOfType }),
       };
+      if (privateKindOfType !== null) problems.add(privateKindOfType === 'income_tax' ? 'account_income_tax' : 'account_private', 'account');
     }
     accounts.set(key, account);
     return ref;

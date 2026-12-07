@@ -73,6 +73,8 @@ export const REASONS = {
   paid_amount_not_linked: { disposition: 'flagged', text: 'The document says more was paid than its payment links add up to; only the links are imported.' },
   // accounts
   account_name_missing: { disposition: 'flagged', text: 'An account has no name in the export; it gets a neutral label.' },
+  account_private: { disposition: 'info', text: 'A booking account of the old system is private (private withdrawals or deposits, by the code of the built-in account or by the account mapping): it is created as an equity account below the private account (ADR-0040). Count: accounts.' },
+  account_income_tax: { disposition: 'info', text: 'A booking account of the old system holds income tax (by the code of the built-in account or by the account mapping): it is created as an equity account below the private account, its lines carry the purpose income tax (ADR-0040). Count: accounts.' },
   account_unresolved: { disposition: 'flagged', text: 'A booking account that positions use is not in the accounting types of the export; it gets a neutral label.' },
   // files
   file_no_document_reference: { disposition: 'flagged', text: 'The voucher has no file reference: it is imported without a file.' },

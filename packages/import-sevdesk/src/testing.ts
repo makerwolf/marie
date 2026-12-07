@@ -114,8 +114,8 @@ export class ExportBuilder {
   #position = 0;
   #log = 0;
 
-  accountingType(id: number, name: string, number: string): this {
-    this.resources.accountingTypes.push({ id: String(id), objectName: 'AccountingType', name, skrAt: number, skr03: '1234', hidden: '0', futureField: { nested: true } });
+  accountingType(id: number, name: string, number: string, translationCode?: string): this {
+    this.resources.accountingTypes.push({ id: String(id), objectName: 'AccountingType', name, skrAt: number, skr03: '1234', hidden: '0', futureField: { nested: true }, ...(translationCode !== undefined && { translationCode }) });
     return this;
   }
 

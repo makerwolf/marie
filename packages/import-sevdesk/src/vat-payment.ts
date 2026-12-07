@@ -23,6 +23,16 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
 
 /** The built-in accounts of the old system that hold private withdrawals, private deposits and income tax (the standard table of ADR-0038 names them). */
 const PRIVATE_OR_INCOME_TAX_CODES = new Set(['ACCOUNTING_TYPE_PERSONAL_DRAWINGS', 'ACCOUNTING_TYPE_PRIVATE_DEPOSIT', 'ACCOUNTING_TYPE_PRIVATE', 'ACCOUNTING_TYPE_INCOME_TAX']);
+/**
+ * How a closed year's booking account is classified by the code of a built-in account (ADR-0040, section 3): `income_tax` for income tax,
+ * `private` for private withdrawals and deposits, `null` for any other. By code only; a name alone does not decide here.
+ */
+export function privateAccountKind(account: { readonly translationCode?: string | null }): 'private' | 'income_tax' | null {
+  const code = account.translationCode;
+  if (code === undefined || code === null || !PRIVATE_OR_INCOME_TAX_CODES.has(code)) return null;
+  return code === 'ACCOUNTING_TYPE_INCOME_TAX' ? 'income_tax' : 'private';
+}
+
 const PRIVATE_OR_INCOME_TAX_NAME = /^\s*(?:privatentnahmen?|privateinlagen?|einkommensteuer)\s*$/iu;
 
 /**

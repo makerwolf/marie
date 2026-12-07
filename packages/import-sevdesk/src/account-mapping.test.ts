@@ -648,6 +648,19 @@ describe('a combination that is not an expense', () => {
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: null }) : undefined)))).toEqual({ account_mapping_target_invalid: 1 });
   });
 
+  it('turns a closed year account of a combination mapped private or income_tax into an equity account of that kind (ADR-0040)', () => {
+    const base = planOf(openYearExport());
+    const closed = (id: string): ImportPlan => ({ ...base, accounts: [...base.accounts.filter((account) => account.ref.id !== id), { ref: { kind: 'booking_account', id }, key: `sevdesk:ba:${id}`.replace(':expense', ':e'), name: 'Konto', accountKind: 'expense', sourceNumber: null }] });
+    for (const [target, kind] of [['private', 'private'], ['income_tax', 'income_tax']] as const) {
+      const plan = closed('103:expense');
+      const result = apply(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target, category: null, taxCodeKey: null }) : undefined)));
+      expect(result.accounts.find((account) => account.ref.id === '103:expense')).toMatchObject({ accountKind: 'equity', privateKind: kind });
+      expect(count(result, kind === 'private' ? 'account_private' : 'account_income_tax', 'account')).toBe(1);
+      // an account of a combination with another target stays as it was
+      expect(result.accounts.find((account) => account.ref.id === '101:expense')?.privateKind).toBeUndefined();
+    }
+  });
+
   it('keeps a receipt row with a missing category undecided, as before', () => {
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? Object.assign(row, { target: 'receipt', category: null }) : undefined)))).toEqual({ account_mapping_undecided: 1 });
   });

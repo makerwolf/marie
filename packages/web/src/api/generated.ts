@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "93582b1fefccdc12";
+export const GENERATED_COMMANDS_VERSION = "40d62f93e01b63ac";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4200,6 +4200,7 @@ export interface CommandTypes {
       key: string;
       name: string;
       kind: "asset" | "liability" | "equity" | "income" | "expense";
+      parentId?: string;
     };
     output: {
       id: string;
@@ -4267,6 +4268,7 @@ export interface CommandTypes {
           amount: number;
         };
         receiptId?: string;
+        purpose?: "income_tax";
       }[];
     };
     output: {

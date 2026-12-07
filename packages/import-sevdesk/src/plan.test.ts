@@ -439,6 +439,22 @@ describe('the rules one by one', () => {
     expect(plan.accounts.find((account) => account.ref.id === '202')?.name).toBe('Check account 202');
   });
 
+  it('plans an account of a private or income tax type as an equity account with its kind (ADR-0040)', () => {
+    const exp = small((b) => {
+      b.accountingType(601, 'Entnahme', '9610', 'ACCOUNTING_TYPE_PERSONAL_DRAWINGS').accountingType(602, 'ESt', '9630', 'ACCOUNTING_TYPE_INCOME_TAX').accountingType(603, 'Normal', '6100', 'ACCOUNTING_TYPE_OFFICE');
+      b.voucher({ id: 1, date: '2024-01-10', positions: [{ account: 601, rate: 0, net: 1000 }, { account: 602, rate: 0, net: 500 }, { account: 603, rate: 20, net: 100 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 1620, date: '2024-03-10' });
+    });
+    const plan = planOf(exp);
+    const of = (id: string) => plan.accounts.find((account) => account.ref.id === id);
+    expect(of('601:expense')).toMatchObject({ accountKind: 'equity', privateKind: 'private' });
+    expect(of('602:expense')).toMatchObject({ accountKind: 'equity', privateKind: 'income_tax' });
+    expect(of('603:expense')).toMatchObject({ accountKind: 'expense' });
+    expect(of('603:expense')?.privateKind).toBeUndefined();
+    expect(count(plan, 'account_private', 'account')).toBe(1);
+    expect(count(plan, 'account_income_tax', 'account')).toBe(1);
+  });
+
   it('flags recurring vouchers and asset positions, and imports them as booked', () => {
     const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], extra: { voucherType: 'RV' } }));
     (exp.resources.voucherPositions[0] as Record<string, unknown>)['isAsset'] = '1';
