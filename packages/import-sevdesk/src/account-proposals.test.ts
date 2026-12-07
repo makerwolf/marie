@@ -9,6 +9,7 @@ import { INVOICE_MAPPING_VERSION, InvoiceMappingError, buildInvoiceMappingTempla
 import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
 import { readProvenance } from './provenance.js';
 import type { StandardAccountEntry } from './standard-accounts.js';
+import { STANDARD_ACCOUNTS_AT } from './standard-accounts-at.data.js';
 import { ExportBuilder, fileChecksOf, openYearExport, toExportData } from './testing.js';
 
 const entry = (over: Partial<StandardAccountEntry> & Pick<StandardAccountEntry, 'id'>): StandardAccountEntry => ({
@@ -27,6 +28,8 @@ const TABLE: readonly StandardAccountEntry[] = [
   entry({ id: '1' }),
   entry({ id: '2', state: 'unchecked' }),
   entry({ id: '3', target: 'tax_office_vat', category: null, taxCodeKey: null }),
+  entry({ id: '31', translationCode: 'T_31', target: 'private', category: null, taxCodeKey: null }),
+  entry({ id: '32', translationCode: 'T_32', target: 'income_tax', category: null, taxCodeKey: null }),
   entry({ id: '4', target: 'not_an_expense', category: null, taxCodeKey: null, state: 'unchecked' }),
   entry({ id: '5', taxCodeKey: null }),
   entry({ id: '6', category: 'unknown_category' }),
@@ -64,6 +67,11 @@ describe('the standard table', () => {
   it('proposes the other targets without category and tax code', () => {
     expect(proposeAccountRow(combo({ accountId: '3', translationCode: 'T_3' }), CATEGORIES, TAX_CODES, TABLE)).toEqual({ origin: 'standard', reason: 'standard_checked', target: 'tax_office_vat', category: null, taxCodeKey: null, groupable: true, complete: true });
     expect(proposeAccountRow(combo({ accountId: '4', translationCode: 'T_4' }), CATEGORIES, TAX_CODES, TABLE)).toMatchObject({ target: 'not_an_expense', reason: 'standard_unchecked', groupable: false, complete: true });
+  });
+
+  it('proposes the targets private and income_tax without category and tax code', () => {
+    expect(proposeAccountRow(combo({ accountId: '31', translationCode: 'T_31' }), CATEGORIES, TAX_CODES, TABLE)).toMatchObject({ origin: 'standard', target: 'private', category: null, taxCodeKey: null, complete: true });
+    expect(proposeAccountRow(combo({ accountId: '32', translationCode: 'T_32' }), CATEGORIES, TAX_CODES, TABLE)).toMatchObject({ origin: 'standard', target: 'income_tax', category: null, taxCodeKey: null, complete: true });
   });
 
   it('gives no standard proposal when the translation code differs, the account is the customer\'s, or the entry proposes nothing', () => {
@@ -280,5 +288,12 @@ describe('a mapping file with proposals', () => {
     file.version = 1;
     for (const row of file.combinations) for (const key of ['origin', 'reason', 'confirmed']) delete row[key];
     expect(codesOf(file)).not.toHaveProperty('invoice_mapping_proposal_open');
+  });
+});
+
+describe('the real standard table (ADR-0040)', () => {
+  it('proposes private for the private accounts and income_tax for income tax', () => {
+    const targetOf = (id: string): string | null | undefined => STANDARD_ACCOUNTS_AT.find((entry) => entry.id === id)?.target;
+    expect([targetOf('76'), targetOf('37'), targetOf('2818'), targetOf('85')]).toEqual(['private', 'private', 'private', 'income_tax']);
   });
 });

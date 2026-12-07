@@ -15,7 +15,7 @@ export interface StandardAccountEntry {
   readonly skrAt: string | null;
   readonly type: string | null;
   /** The usual target; `null`: the table proposes nothing for this account. */
-  readonly target: 'receipt' | 'not_an_expense' | 'tax_office_vat' | null;
+  readonly target: 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax' | null;
   /** For target `receipt`: the key of a category of the country's chart template without the country prefix (`office_supplies`, matched as a suffix). */
   readonly category: string | null;
   /** Optional, for target `receipt`: the tax code without the country prefix (`vat.input.non_deductible`), proposed only when it fits the combination. */

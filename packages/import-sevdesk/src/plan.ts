@@ -33,7 +33,7 @@ import {
 } from './open-invoices.js';
 import { proposeSeriesAll, type SeriesProposals } from './number-series.js';
 import { settlementGroupsOf, type RawLink } from './settlements.js';
-import { isVatPaymentAccount, looksLikeTaxOffice } from './vat-payment.js';
+import { isPrivateOrIncomeTaxAccount, isVatPaymentAccount, looksLikeTaxOffice } from './vat-payment.js';
 import { Problems, REASONS, type ProblemCount, type ReasonCode, type ReasonInfo, type RecordKind } from './reasons.js';
 
 export const SOURCE_SYSTEM = 'sevdesk';
@@ -200,9 +200,9 @@ export interface OpenCandidate extends ReceiptHeader {
   readonly payments: readonly PlannedOpenPayment[];
   /** Why it cannot be planned whatever the mapping says; `null`: it can. */
   readonly hold: OpenHold | null;
-  /** `C`: an expense voucher; `D`: a revenue voucher (only kept when every position is on a VAT payment account, see `vat-payment.ts`). */
+  /** `C`: an expense voucher; `D`: a revenue voucher (only kept when every position is on a VAT payment, private or income tax account, see `vat-payment.ts`). */
   readonly direction: 'C' | 'D';
-  /** Every position is on a VAT payment account of the old system (name "bezahlte Umsatzsteuer" or DATEV number 3500). */
+  /** Every position is on a VAT payment account of the old system (name "bezahlte Umsatzsteuer" or DATEV number 3500) or on a private or income tax account (ADR-0040). */
   readonly vatPaymentOnly: boolean;
   /** The payments before the cut-over that lie in the open years, with the sign the bank moved them (also a refund: a payment of the opposite direction). */
   readonly bankPayments: readonly PlannedBankPayment[];
@@ -447,9 +447,12 @@ export interface YearSummary {
 
 /**
  * A payment to the tax office (or a refund from it) that the run books through `bank_transaction.book` with the kind `tax_office` and the
- * part `vat`: the payment of a voucher whose lines the account mapping calls `tax_office_vat`.
+ * part `vat`: the payment of a voucher whose lines the account mapping calls `tax_office_vat`. The same shape carries the two other targets
+ * of ADR-0040: `income_tax` (kind `tax_office`, part `income_tax`) and `private` (kind `private`, a withdrawal or deposit by the sign).
  */
 export interface PlannedTaxOfficePayment {
+  /** What the payment is: `vat` (the default of the target `tax_office_vat`), `income_tax` or `private`. */
+  readonly kind: 'vat' | 'income_tax' | 'private';
   /** The voucher of the old system. */
   readonly sourceId: string;
   readonly year: number;
@@ -1410,12 +1413,12 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
       // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
-      const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
+      const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null; translationCode: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
       const vatPaymentOnly = prepared.positions.length > 0 && prepared.positions.every((position) => {
         const type = typeOfPosition(position);
-        return type !== undefined && isVatPaymentAccount(type);
+        return type !== undefined && (isVatPaymentAccount(type) || isPrivateOrIncomeTaxAccount(type));
       });
-      // a revenue voucher is kept only when it is a refund of VAT (every position on a VAT payment account): it may be booked through the tax office
+      // a revenue voucher is kept only when it is a refund of VAT or of income tax, or a private deposit (every position on such an account): it may be booked through the tax office or as private
       if ((direction === 'C' || vatPaymentOnly) && reason !== 'document_after_cutover') {
         const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);

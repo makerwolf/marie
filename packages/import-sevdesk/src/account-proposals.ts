@@ -142,7 +142,7 @@ function baseProposal(
   if (entry !== undefined && entry.target !== null) {
     const reason = `standard_${entry.state}`;
     const groupable = standardEntryGroupable(entry);
-    if (entry.target === 'not_an_expense' || entry.target === 'tax_office_vat') return { origin: 'standard', reason, target: entry.target, category: null, taxCodeKey: null, groupable, complete: true };
+    if (entry.target !== 'receipt') return { origin: 'standard', reason, target: entry.target, category: null, taxCodeKey: null, groupable, complete: true };
     const category = entry.category === null ? undefined : categories.find((candidate) => keyEndsWith(candidate.key, entry.category as string));
     const own = entry.taxCodeKey === null ? undefined : taxCodes.find((candidate) => keyEndsWith(candidate.key, entry.taxCodeKey as string));
     const taxCodeKey = own?.key ?? fallbackTaxCode(category, taxCodes);

@@ -325,7 +325,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       name: 'import_draft.account_mapping',
       description:
         'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, ' +
-        'with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
+        'with what is saved for it (target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
         'A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system\'s built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). ' +
         'A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). ' +
         '`vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. ' +
@@ -352,7 +352,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               positions: z.int(),
               firstDate: isoDate,
               lastDate: isoDate,
-              target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat']),
+              target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax']),
               category: z.string().nullable(),
               taxCodeKey: z.string().nullable(),
               ...provenanceFields,

@@ -212,7 +212,7 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
   // -- proposals ------------------------------------------------------------------------------------------------------------------------
   const accountRow = z.object({
     ...accountIdentity,
-    target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat']).optional().describe('Default "receipt". For the other two targets leave category and taxCodeKey out (null).'),
+    target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax']).optional().describe('Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. For every target but "receipt" leave category and taxCodeKey out (null).'),
     category: z.string().nullable().optional().describe('A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt").'),
     taxCodeKey: z.string().nullable().optional().describe('A tax code key of `taxCodes` of the row (required for target "receipt").'),
     reason: reasonField,

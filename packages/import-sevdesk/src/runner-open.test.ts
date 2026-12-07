@@ -191,6 +191,7 @@ async function setup(options: Setup = {}) {
   if (options.cashAccount === true) await ledger.createAccount({ key: 'cash', name: 'Cash', kind: 'asset', systemRole: 'cash' });
   await ledger.createAccount({ key: 'vat_input', name: 'Input tax', kind: 'asset', systemRole: 'vat_input' });
   await ledger.createAccount({ key: 'vat_payable', name: 'VAT payable', kind: 'liability', systemRole: 'vat_payable' });
+  await ledger.createAccount({ key: 'private', name: 'Private', kind: 'equity', systemRole: 'private' });
   if (options.withoutCategory !== 'XX:office') await ledger.createAccount({ key: 'office', name: 'Office', kind: options.incomeCategory === 'XX:office' ? 'income' : 'expense', templateKey: 'XX:office' });
   const travel = await ledger.createAccount({ key: 'travel', name: 'Travel', kind: 'expense', templateKey: 'XX:travel' });
   if (options.archivedCategory === 'XX:travel') await ledger.setAccountActive(travel.id, false);
@@ -1029,8 +1030,8 @@ describe('payments to and from the tax office: vouchers on a VAT payment account
   it('plans the payment and the refund as tax office payments, and makes no receipt for either', () => {
     const plan = planOf(taxExport(), { mapping: asTaxOffice });
     expect(plan.taxOfficePayments).toEqual([
-      { sourceId: '7401', year: 2026, date: '2026-02-15', amount: -50000, transactionId: '401', checkAccountId: '201' },
-      { sourceId: '7402', year: 2026, date: '2026-03-20', amount: 30000, transactionId: '402', checkAccountId: '201' },
+      { kind: 'vat', sourceId: '7401', year: 2026, date: '2026-02-15', amount: -50000, transactionId: '401', checkAccountId: '201' },
+      { kind: 'vat', sourceId: '7402', year: 2026, date: '2026-03-20', amount: 30000, transactionId: '402', checkAccountId: '201' },
     ]);
     expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7401');
     expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7402');
@@ -1071,6 +1072,81 @@ describe('payments to and from the tax office: vouchers on a VAT payment account
     const again = await applyPlan(plan, portsOf(env, exported));
     expect(again.taxOffice).toEqual({ years: [{ year: 2026, booked: 0, existing: 2, skipped: 0, refused: {} }] });
     expect(((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length).toBe(entriesBefore);
+  });
+
+  describe('the targets private and income_tax (ADR-0040)', () => {
+    const asTarget = (accountId: string, target: string) => (row: Record<string, unknown>): void => {
+      if (row['accountId'] !== accountId) return;
+      row['target'] = target;
+      row['category'] = null;
+      row['taxCodeKey'] = null;
+    };
+    /** 501 Privatentnahmen (money out), 502 Einkommensteuer (a refund, money in), on the same bank account as the VAT payments. */
+    const privateExport = (extend?: Parameters<typeof taxExport>[0]) =>
+      taxExport((b) => {
+        b.accountingType(105, 'Privatentnahmen', '9120');
+        b.accountingType(106, 'Einkommensteuer', '9220');
+        b.transaction(501, 201, '2026-04-10', { amount: -20000, payee: 'Wolfgang' });
+        b.voucher({ id: 7501, date: '2026-04-10', positions: [{ account: 105, rate: 0, net: 20000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7501, transaction: 501, amount: 20000, date: '2026-04-10' });
+        b.transaction(502, 201, '2026-05-12', { amount: 15000, payee: 'Finanzamt Zzyzx' });
+        b.voucher({ id: 7502, date: '2026-05-12', direction: 'D', positions: [{ account: 106, rate: 0, net: 15000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7502, transaction: 502, amount: 15000, date: '2026-05-12' });
+        extend?.(b);
+      });
+    const both = (row: Record<string, unknown>): void => {
+      asTaxOffice(row);
+      asTarget('105', 'private')(row);
+      asTarget('106', 'income_tax')(row);
+    };
+
+    it('plans the withdrawal as private and the refund as income tax, and makes no receipt for either', () => {
+      const plan = planOf(privateExport(), { mapping: both });
+      expect(plan.taxOfficePayments.map((payment) => [payment.sourceId, payment.kind])).toEqual([['7401', 'vat'], ['7402', 'vat'], ['7501', 'private'], ['7502', 'income_tax']]);
+      expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7501');
+      expect(problemsOf(plan, 'open_receipt_private', 'voucher')).toBe(1);
+      expect(problemsOf(plan, 'open_receipt_income_tax', 'voucher')).toBe(1);
+    });
+
+    it('flags mixed lines and a payment that cannot be booked, and leaves them open', () => {
+      const exported = privateExport((b) => {
+        b.transaction(503, 201, '2026-06-01', { amount: -30000 });
+        b.voucher({ id: 7503, date: '2026-06-01', positions: [{ account: 105, rate: 0, net: 10000 }, { account: 106, rate: 0, net: 20000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7503, transaction: 503, amount: 30000, date: '2026-06-01' });
+        b.voucher({ id: 7504, date: '2026-06-02', positions: [{ account: 105, rate: 0, net: 5000 }], file: null });
+        b.voucher({ id: 7505, date: '2026-06-03', positions: [{ account: 106, rate: 0, net: 5000 }], file: null });
+        b.transaction(504, 201, '2026-06-04', { amount: -7000 });
+        b.voucher({ id: 7506, date: '2026-06-04', positions: [{ account: 105, rate: 0, net: 9000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7506, transaction: 504, amount: 7000, date: '2026-06-04' });
+      });
+      const plan = planOf(exported, { mapping: both });
+      expect(plan.taxOfficePayments.map((payment) => payment.sourceId)).toEqual(['7401', '7402', '7501', '7502']);
+      expect(problemsOf(plan, 'open_private_mixed_lines', 'voucher')).toBe(1);
+      expect(problemsOf(plan, 'open_private_payment_unusable', 'voucher')).toBe(2);
+      expect(problemsOf(plan, 'open_income_tax_payment_unusable', 'voucher')).toBe(1);
+    });
+
+    it('books the withdrawal as a private withdrawal and the refund as income tax, posted', async () => {
+      const env = await setup();
+      const exported = privateExport();
+      const plan = planOf(exported, { mapping: both });
+      const applied = await applyPlan(plan, portsOf(env, exported));
+      expect(applied.taxOffice).toEqual({ years: [{ year: 2026, booked: 4, existing: 0, skipped: 0, refused: {} }] });
+      const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>;
+      const privateAccount = (accounts.find((account) => account.systemRole === 'private') as { id: string }).id;
+      const transactions = await transactionsOf(env);
+      const withdrawal = transactions.find((candidate) => candidate['bankReference'] === 'sevdesk:501') as Record<string, any>;
+      expect(withdrawal['state']).toBe('matched');
+      const entry = await call(env, 'journal.get', { id: withdrawal['links'][0].entryId });
+      expect(entry).toMatchObject({ status: 'posted', entryDate: '2026-04-10' });
+      expect(entry['lines'].find((line: any) => line.accountId === privateAccount)).toMatchObject({ amount: 20000 });
+      const refund = transactions.find((candidate) => candidate['bankReference'] === 'sevdesk:502') as Record<string, any>;
+      expect(refund['state']).toBe('matched');
+      const refundEntry = await call(env, 'journal.get', { id: refund['links'][0].entryId });
+      // income tax is paid from the owner's account in the books: the part lands on the private account, a refund the other way round
+      expect(refundEntry['lines'].find((line: any) => line.accountId === privateAccount)).toMatchObject({ amount: -15000 });
+      expect(refundEntry['lines'].find((line: any) => line.accountId === (accounts.find((account) => account.systemRole === 'vat_payable') as { id: string }).id)).toBeUndefined();
+    });
   });
 
   it('posts the draft entry that an earlier run made and did not post, and does not book it twice', async () => {

@@ -21,6 +21,20 @@ export function isVatPaymentAccount(account: { readonly name: string | null; rea
   return account.name !== null && VAT_PAYMENT_NAME.test(account.name);
 }
 
+/** The built-in accounts of the old system that hold private withdrawals, private deposits and income tax (the standard table of ADR-0038 names them). */
+const PRIVATE_OR_INCOME_TAX_CODES = new Set(['ACCOUNTING_TYPE_PERSONAL_DRAWINGS', 'ACCOUNTING_TYPE_PRIVATE_DEPOSIT', 'ACCOUNTING_TYPE_PRIVATE', 'ACCOUNTING_TYPE_INCOME_TAX']);
+const PRIVATE_OR_INCOME_TAX_NAME = /^\s*(?:privatentnahmen?|privateinlagen?|einkommensteuer)\s*$/iu;
+
+/**
+ * Whether a booking account is a private or an income tax account of the old system (ADR-0040), by the code of a built-in account or by an exact
+ * name. Only decides that a revenue voucher on it (a deposit, a refund of income tax) is kept as a candidate, so that the account mapping can
+ * route it; the target itself is the person's decision.
+ */
+export function isPrivateOrIncomeTaxAccount(account: { readonly name: string | null; readonly translationCode?: string | null }): boolean {
+  if (account.translationCode !== undefined && account.translationCode !== null && PRIVATE_OR_INCOME_TAX_CODES.has(account.translationCode)) return true;
+  return account.name !== null && PRIVATE_OR_INCOME_TAX_NAME.test(account.name);
+}
+
 const VEHICLE_COST_NAME = /treibstoff|kraftstoff|benzin|diesel|tanken|inspektion|\bkfz\b|\bpkw\b|fahrzeug|\bauto(?:\b|reparatur|service|wartung|kosten)/iu;
 /**
  * Repair and service words count only together with a vehicle word or "Inspektion" (already in `VEHICLE_COST_NAME`): alone they also name
