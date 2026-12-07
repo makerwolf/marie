@@ -468,6 +468,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   written for people calling the API too; the skill `marie-import` was
   never run by an agent; never tried with a real MCP client or export.
 
+- Zahlen mit Code (ADR-0039, built 2026-12-07): never scanned with a real
+  banking app; no e2e test; the draft preview shows a hint, not the code.
+
 ## Waiting for the owner
 
 - Try "Import begleiten" once: connect Claude Code as on the page
@@ -507,3 +510,5 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   printed sheet. The development installation under `deploy/` (set up
   2026-11-30) gets its key the same way after `deploy/marie update`
   (its backup before that update is not encrypted, the script says so).
+- Zahlen mit Code (ADR-0039): switch it on in the company data, issue a test
+  invoice on the local server and scan the code with the own banking app.

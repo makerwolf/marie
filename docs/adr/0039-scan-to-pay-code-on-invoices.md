@@ -1,6 +1,6 @@
 # ADR-0039: Zahlen mit Code, a payment QR code on invoices
 
-- Status: Accepted
+- Status: Accepted, built 2026-12-07
 - Date: 2026-12-07
 - Decided by: project owner (2026-12-07: an optional QR code on invoices
   that a banking app reads as a transfer; named "Zahlen mit Code" in the
@@ -78,3 +78,22 @@
 - The QR encoder becomes a dependency of the PDF package.
 - Not reviewed: whether every Austrian bank app reads a code with an empty
   BIC line; the EPC text itself.
+
+## As built (2026-12-07)
+
+- Payload and matrix: `packages/einvoice/src/scan-to-pay.ts`
+  (`qrcode-generator`, byte mode with UTF-8 bytes, level M, version at most
+  13); drawing in `invoice-pdf.ts`, module 0.4 mm, quiet zone of four
+  modules inside the frame, mark 7 pt bold.
+- Storage: `organization_profile.scan_to_pay` (default false, CHECK that an
+  IBAN is set; the command answers `scan_to_pay_needs_iban`),
+  `document.scan_to_pay` (null follows the profile), and
+  `rendering.scanToPay` of the issued document: whether the page carries
+  the code (migration 0062). `invoice.get` returns `scanToPay` and
+  `scanToPayPrinted`.
+- Checked by the main session: a rendered sample read back by the macOS QR
+  detector (`BCD`, `002`, `1`, `SCT`, BIC, a receiver with umlauts, IBAN,
+  `EUR1152`, empty purpose and reference lines, the number).
+- Limits: never scanned with a real banking app; no e2e test; a reopened
+  invoice takes the draft's choice and the current setting when it is
+  issued again; the draft preview shows a hint, not the code.
