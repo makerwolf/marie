@@ -78,7 +78,10 @@ Terms are in [CONTEXT.md](../../CONTEXT.md), section "Private money".
 ### 3. Import, closed years
 
 - An old booking account that is private is created as an account of the
-  kind equity and marked as private. Lines on an income tax account carry
+  kind equity whose parent is the system account `private` (the system
+  role is unique per organization, so it cannot be given twice). A
+  private account is therefore the system account `private` or a child of
+  it; the evaluation reads both. Lines on an income tax account carry
   the purpose `income_tax`. This changes "imported as booked" of ADR-0017
   for these accounts only: the entries and amounts stay as they were, the
   account is classified correctly.
