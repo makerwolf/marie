@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "122f37b53194c1d6";
+export const GENERATED_COMMANDS_VERSION = "3b9089d7c4ea8f2c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2393,6 +2393,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -2448,6 +2450,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -2552,6 +2555,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -2607,6 +2612,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -2741,6 +2747,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -2796,6 +2804,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -2939,6 +2948,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -2994,6 +3005,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -3104,6 +3116,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -3159,6 +3173,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -3288,6 +3303,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -3343,6 +3360,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -3548,6 +3566,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -3603,6 +3623,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -3720,6 +3741,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -3803,6 +3826,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -3858,6 +3883,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -5074,6 +5100,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -5129,6 +5157,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -5233,6 +5262,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -5288,6 +5319,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -5365,6 +5397,7 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay?: boolean | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -5431,6 +5464,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -5486,6 +5521,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -5571,6 +5607,7 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay?: boolean | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -5638,6 +5675,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -5693,6 +5732,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -5840,6 +5880,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -5895,6 +5937,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -6187,6 +6230,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -6242,6 +6287,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -6346,6 +6392,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -6401,6 +6449,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -6567,6 +6616,8 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      scanToPay: boolean | null;
+      scanToPayPrinted: boolean;
       totals: {
         net: number;
         tax: number;
@@ -6622,6 +6673,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         profileId: string;
       } | null;
       contactSnapshot: {
@@ -6741,6 +6793,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -6845,6 +6899,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -6900,6 +6956,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -7071,6 +7128,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -7126,6 +7185,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -7290,6 +7350,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -7345,6 +7407,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -7481,6 +7544,8 @@ export interface CommandTypes {
         } | {
           amount: number;
         }) | null;
+        scanToPay: boolean | null;
+        scanToPayPrinted: boolean;
         totals: {
           net: number;
           tax: number;
@@ -7536,6 +7601,7 @@ export interface CommandTypes {
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
           logoFileId: string | null;
+          scanToPay: boolean;
           profileId: string;
         } | null;
         contactSnapshot: {
@@ -8449,6 +8515,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         id: string;
         validFrom: string;
         createdBy: {
@@ -8476,6 +8543,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         id: string;
         validFrom: string;
         createdBy: {
@@ -8508,6 +8576,7 @@ export interface CommandTypes {
       defaultPaymentDays?: number | null;
       defaultIncomeAccountId?: string | null;
       logoFileId?: string | null;
+      scanToPay?: boolean;
     };
     output: {
       profile: {
@@ -8530,6 +8599,7 @@ export interface CommandTypes {
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
         logoFileId: string | null;
+        scanToPay: boolean;
         id: string;
         validFrom: string;
         createdBy: {

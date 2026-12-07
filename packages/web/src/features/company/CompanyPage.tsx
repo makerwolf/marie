@@ -43,6 +43,8 @@ function ProfileForm() {
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const [form, setForm] = useState<Form | undefined>(undefined);
   const [saved, setSaved] = useState(false);
+  // The payment code "Zahlen mit Code" (ADR-0039): undefined until the person changes it, then it follows the stored setting.
+  const [scanToPayChoice, setScanToPayChoice] = useState<boolean | undefined>(undefined);
   const [showMissing, setShowMissing] = useState(false);
   // Fields filled from the old system that are not saved yet; the mark stays until the form is saved.
   const [taken, setTaken] = useState<ReadonlySet<TakeableField>>(new Set());
@@ -73,9 +75,11 @@ function ProfileForm() {
         defaultIncomeAccountId: orNull(state.defaultIncomeAccountId),
         // The logo has its own section; saving the form keeps the one that is set now.
         logoFileId: profile.data?.current?.logoFileId ?? null,
+        scanToPay: orNull(state.iban) !== null && (scanToPayChoice ?? profile.data?.current?.scanToPay === true),
       }),
     onSuccess: async () => {
       setSaved(true);
+      setScanToPayChoice(undefined);
       setTaken(new Set());
       await client.invalidateQueries({ queryKey: ['command', 'organization_profile.get'] });
     },
@@ -115,6 +119,8 @@ function ProfileForm() {
     if (['legalName', 'addressLine1', 'postalCode', 'city'].some((name) => form[name as FieldName].trim() === '') || !daysOk) return;
     save.mutate(form);
   };
+  const hasIban = form.iban.trim() !== '';
+  const scanToPayOn = scanToPayChoice ?? profile.data.current?.scanToPay === true;
   const incomeAccounts = (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income');
   const missing = profile.data.missing;
 
@@ -191,6 +197,23 @@ function ProfileForm() {
             </select>
           )}
         </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={hasIban && scanToPayOn}
+            disabled={!canWrite || !hasIban}
+            aria-describedby="company-scanToPay-hint"
+            onChange={(event) => {
+              setSaved(false);
+              setScanToPayChoice(event.target.checked);
+            }}
+            data-testid="company-scan-to-pay"
+          />
+          <span>{t('company.scanToPay')}</span>
+        </label>
+        <p className="hint" id="company-scanToPay-hint">
+          {hasIban ? t('company.scanToPay.hint') : t('company.scanToPay.noIban')}
+        </p>
         <Field label={t('company.footer')} hint={marked('invoiceFooterText', t('company.footer.hint'))}>
           {(aria) => <textarea className="input" rows={3} {...aria} value={form.invoiceFooterText} onChange={(event) => set('invoiceFooterText', event.target.value)} maxLength={500} disabled={!canWrite} />}
         </Field>

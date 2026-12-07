@@ -16,6 +16,7 @@ import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AdvanceSection } from './AdvanceSection';
 import { InvoiceHeaderSection } from './InvoiceHeaderSection';
+import { ScanToPayChoice } from './ScanToPayChoice';
 import { useItemChoices } from '../items/model';
 import { InvoiceLinesSection } from './InvoiceLinesSection';
 import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type Header, type SaveState } from './invoiceEditorState';
@@ -47,6 +48,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const [doc, setDoc] = useState<Doc>(initial);
   const [header, setHeader] = useState<Header>(() => headerOf(initial, locale));
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
+  const organizationProfile = useQuery(commandQuery('organization_profile.get', {}, 60_000));
   const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
 
@@ -170,6 +172,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
+        scanToPay: h.scanToPay,
         discount,
         lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
       });
@@ -481,6 +484,16 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
 
       <Field label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
       <Field label={t('invoice.paymentTerms')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}</Field>
+      {organizationProfile.data !== undefined && (
+        <ScanToPayChoice
+          choice={header.scanToPay}
+          setting={organizationProfile.data.current?.scanToPay === true}
+          hasIban={(organizationProfile.data.current?.iban ?? '') !== ''}
+          currency={doc.currency}
+          disabled={!canWrite}
+          onChange={(scanToPay) => setH({ scanToPay })}
+        />
+      )}
 
       <div id="invoice-validation">
         <ValidationPanel
