@@ -23,6 +23,7 @@ import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { AssetDetail } from '../features/assets/AssetDetail';
 import { AssetRegister } from '../features/assets/AssetRegister';
+import { PrivatePage } from '../features/private/PrivatePage';
 import { JournalDetail } from '../features/journal/JournalDetail';
 import { JournalList } from '../features/journal/JournalList';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
@@ -435,6 +436,15 @@ const assetsRoute = createRoute({
     return <AssetRegister year={year ?? new Date().getFullYear()} />;
   },
 });
+const privateRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'private',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  component: function PrivateRoute() {
+    const { year } = privateRoute.useSearch();
+    return <PrivatePage year={year ?? new Date().getFullYear()} />;
+  },
+});
 const assetRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'assets/$assetId',
@@ -451,7 +461,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

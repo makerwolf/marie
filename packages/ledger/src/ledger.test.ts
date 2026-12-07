@@ -82,7 +82,7 @@ describe('ledger commands (in memory)', () => {
     expect(s.registry.problems()).toEqual([]);
     expect(s.registry.list().map((c) => c.name)).toEqual([
       'account.create', 'account.list', 'account.set_active', 'audit.verify', 'chart.install_template', 'journal.draft.create',
-      'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse',
+      'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse', 'private.list',
     ]);
   });
 

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9448b09fe7d547f7";
+export const GENERATED_COMMANDS_VERSION = "473e666c5128296e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4276,7 +4276,7 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
-  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense" or "tax_office_vat" for VAT paid to or refunded by the tax office; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
   "import_draft.account_mapping": {
     input: Record<string, unknown>;
     output: {
@@ -4310,7 +4310,7 @@ export interface CommandTypes {
           positions: number;
           firstDate: string;
           lastDate: string;
-          target: "receipt" | "not_an_expense" | "tax_office_vat" | "private" | "income_tax";
+          target: "receipt" | "not_an_expense" | "tax_office_vat";
           category: string | null;
           taxCodeKey: string | null;
           origin: "standard" | "rule" | "agent" | "person";
@@ -4751,8 +4751,8 @@ export interface CommandTypes {
         taxType: string;
         taxSetId: string | null;
         ratePercent: number;
-        /** Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. For every target but "receipt" leave category and taxCodeKey out (null). */
-        target?: "receipt" | "not_an_expense" | "tax_office_vat" | "private" | "income_tax";
+        /** Default "receipt". For the other two targets leave category and taxCodeKey out (null). */
+        target?: "receipt" | "not_an_expense" | "tax_office_vat";
         /** A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt"). */
         category?: string | null;
         /** A tax code key of `taxCodes` of the row (required for target "receipt"). */
@@ -8674,6 +8674,39 @@ export interface CommandTypes {
       };
     };
   };
+  /** The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. */
+  "private.list": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      rows: {
+        entryId: string;
+        entryDate: string;
+        description: string;
+        /** Signed minor units, debit positive: positive = went to the owner, negative = came from the owner. */
+        amount: number;
+        currency: string;
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        /** For kind income_tax: the tax itself or its ancillary charges. */
+        purpose: ("income_tax" | "income_tax_charges") | null;
+        receiptId: string | null;
+        documentId: string | null;
+      }[];
+      byKind: {
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        currency: string;
+        amount: number;
+      }[];
+      byMonth: {
+        month: number;
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        currency: string;
+        amount: number;
+      }[];
+    };
+  };
   /** Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. */
   "receipt.book": {
     input: {
@@ -11014,6 +11047,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "private.list": { scope: "ledger:read", risk: "read", inverse: null },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },

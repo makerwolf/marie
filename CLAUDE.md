@@ -481,6 +481,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   against the private system account; the command-line fill dialogue
   takes `p` and `i`; the closed-year and bank-matching parts (sections 3
   and 4) are not built.
+- Private evaluation (ADR-0040, slice 4, built 2026-12-07): `private.list` and the page "Privat" (`/private`). The kind
+  `paid_receipt` is every line on a private account whose entry has source type `receipt` or `document` (an invoice
+  payment, a refund too); the amount is signed as in the ledger (debit positive), the page shows deposits and receipts
+  paid privately as positive amounts, income tax as booked; an entry with several lines on private accounts gives
+  several rows (the page joins income tax and its charges of one entry); totals per currency, no conversion; the
+  cash box is not part of it; the CSV is built in the browser from the rows (one line per ledger line); no e2e test and
+  the page was not looked at by eye or on a phone; no pagination (a year of a sole proprietor is small).
 
 ## Waiting for the owner
 
