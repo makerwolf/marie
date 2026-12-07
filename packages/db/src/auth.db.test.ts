@@ -173,6 +173,20 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
       expect(await store.pendingUser(burnt, T0)).toBeUndefined();
     });
 
+    it('a session with its own idle limit ignores the one passed in, and says so', async () => {
+      const token = hash();
+      const id = await store.createSession({ tokenHash: token, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, idleSeconds: 1000, clientAddress: null, userAgent: null });
+      const resolved = await store.resolveSession(token, at(500), 100, 60);
+      expect(resolved).toMatchObject({ sessionId: id, idleSeconds: 1000, remembered: true });
+      expect((await store.listSessions(alice.ownerUserId, at(500), 100)).find((s) => s.sessionId === id)?.remembered).toBe(true);
+      expect(await store.resolveSession(token, at(1000), 100, 60)).toBeUndefined(); // absolute end
+
+      const plain = hash();
+      await store.createSession({ tokenHash: plain, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, clientAddress: null, userAgent: null });
+      expect(await store.resolveSession(plain, at(10), 100, 60)).toMatchObject({ idleSeconds: 100, remembered: false });
+      expect(await store.resolveSession(plain, at(500), 100, 60)).toBeUndefined();
+    });
+
     it('resolves a session until its idle or absolute lifetime ends, and moves last_seen only now and then', async () => {
       const token = hash();
       const created = { tokenHash: token, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, clientAddress: '203.0.113.5', userAgent: 'test' };

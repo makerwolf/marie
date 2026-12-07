@@ -40,6 +40,10 @@ export interface SessionRecord {
   readonly displayName: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
+  /** The idle limit that applies to this session: its own, or the one the caller passed. */
+  readonly idleSeconds: number;
+  /** True for a session made with "stay signed in" (it carries its own idle limit). */
+  readonly remembered: boolean;
 }
 
 export interface SessionListing {
@@ -51,6 +55,7 @@ export interface SessionListing {
   readonly userAgent: string | null;
   readonly organizationId: string | null;
   readonly tokenHash: Buffer;
+  readonly remembered: boolean;
 }
 
 export interface ThrottlePolicy {
@@ -215,11 +220,13 @@ export class PgAuthStore {
     absoluteSeconds: number;
     clientAddress: string | null;
     userAgent: string | null;
+    /** The session's own idle limit; leave out to use the server's. */
+    idleSeconds?: number | null;
   }): Promise<string> {
     const [row] = await this.#rows(
       sql<{ id: string }>`
         SELECT auth_session_create(${input.tokenHash}, ${input.userId}, ${input.organizationId}, ${input.now}, ${input.absoluteSeconds},
-                                   ${input.clientAddress}, ${input.userAgent}) AS id`,
+                                   ${input.clientAddress}, ${input.userAgent}, ${input.idleSeconds ?? null}) AS id`,
     );
     if (row === undefined) throw new Error('auth_session_create returned nothing.');
     return row.id;
@@ -235,6 +242,8 @@ export class PgAuthStore {
         display_name: string;
         created_at: Date;
         expires_at: Date;
+        idle_seconds: number;
+        remembered: boolean;
       }>`SELECT * FROM auth_session_resolve(${tokenHash}, ${now}, ${idleSeconds}, ${touchSeconds})`,
     );
     return row === undefined
@@ -247,6 +256,8 @@ export class PgAuthStore {
           displayName: row.display_name,
           createdAt: row.created_at,
           expiresAt: row.expires_at,
+          idleSeconds: row.idle_seconds,
+          remembered: row.remembered,
         };
   }
 
@@ -261,6 +272,7 @@ export class PgAuthStore {
         user_agent: string | null;
         organization_id: string | null;
         token_hash: Buffer;
+        remembered: boolean;
       }>`SELECT * FROM auth_session_list(${userId}, ${now}, ${idleSeconds})`,
     );
     return rows.map((row) => ({
@@ -272,6 +284,7 @@ export class PgAuthStore {
       userAgent: row.user_agent,
       organizationId: row.organization_id,
       tokenHash: row.token_hash,
+      remembered: row.remembered,
     }));
   }
 

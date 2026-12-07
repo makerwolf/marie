@@ -51,6 +51,7 @@ describe('sign-in', () => {
     const { history } = renderApp('/journal/e-1');
     await user.type(await screen.findByLabelText('E-Mail-Adresse'), 'maria@example.test');
     await user.type(screen.getByLabelText('Passwort'), 'ein-sehr-langes-passwort');
+    expect(screen.getByRole('checkbox', { name: 'Angemeldet bleiben' })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Weiter' }));
 
     expect(await screen.findByRole('heading', { name: 'Code eingeben' })).toBeInTheDocument();
@@ -62,8 +63,26 @@ describe('sign-in', () => {
     expect(history.location.pathname).toBe('/journal/e-1');
     expect(api.callsTo('POST /api/auth/sign-in')[0]?.body).toEqual({ email: 'maria@example.test', password: 'ein-sehr-langes-passwort' });
     // The code is sent without the space.
-    expect(api.callsTo('POST /api/auth/second-factor')[0]?.body).toEqual({ pendingToken: 'pending', code: '123456' });
+    expect(api.callsTo('POST /api/auth/second-factor')[0]?.body).toEqual({ pendingToken: 'pending', code: '123456', remember: false });
     expect(api.callsTo('POST /api/auth/sign-in')[0]?.headers.get('X-Marie-Request')).toBe('1');
+  });
+
+  it('"Angemeldet bleiben" is sent with the code', async () => {
+    const api = mockApi({
+      ...SIGNED_OUT,
+      'POST /api/auth/sign-in': () => ok({ status: 'second_factor_required', pendingToken: 'pending', expiresInSeconds: 300, methods: ['totp', 'recovery_code'] }),
+      'POST /api/auth/second-factor': () => ok(sessionView()),
+    });
+    const user = userEvent.setup();
+    renderApp('/');
+    await user.type(await screen.findByLabelText('E-Mail-Adresse'), 'maria@example.test');
+    await user.type(screen.getByLabelText('Passwort'), 'ein-sehr-langes-passwort');
+    await user.click(screen.getByRole('checkbox', { name: 'Angemeldet bleiben' }));
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    await user.type(await screen.findByLabelText('Sechsstelliger Code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Anmelden' }));
+    await waitFor(() => expect(api.callsTo('POST /api/auth/second-factor')).toHaveLength(1));
+    expect(api.callsTo('POST /api/auth/second-factor')[0]?.body).toEqual({ pendingToken: 'pending', code: '123456', remember: true });
   });
 
   it('wrong credentials: one sentence, no hint which part was wrong, focus stays usable', async () => {

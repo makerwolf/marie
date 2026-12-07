@@ -176,10 +176,10 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     return { email: options.email, password, secret, userId, recoveryCodes, organizationId };
   }
 
-  async function signIn(client: Client, account: Account, code?: string): Promise<Reply> {
+  async function signIn(client: Client, account: Account, code?: string, remember?: boolean): Promise<Reply> {
     const first = await client.post('/api/auth/sign-in', { email: account.email, password: account.password });
     expect(first.status, 'sign-in step 1').toBe(200);
-    const second = await client.post('/api/auth/second-factor', { pendingToken: first.json().pendingToken, code: code ?? freshCode(account.secret) });
+    const second = await client.post('/api/auth/second-factor', { pendingToken: first.json().pendingToken, code: code ?? freshCode(account.secret), ...(remember !== undefined && { remember }) });
     client.keep(second);
     return second;
   }
@@ -201,7 +201,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       trustedProxies: 1,
       maxFileBytes: MAX_FILE,
       clock: () => now,
-      auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600 },
+      auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600, rememberSeconds: 7200 },
       log: (line) => lines.push(line),
     });
     // First run through the API itself: this is how the owner of org A comes to exist.
@@ -417,13 +417,13 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const reply = await signIn(client, owner);
       expect(reply.status).toBe(200);
       const cookie = reply.setCookies()[0] as string;
-      expect(cookie).toMatch(/^marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=3600$/u);
+      expect(cookie).toMatch(/^marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict$/u); // a session of the browser: no Max-Age
       expect(cookie).not.toMatch(/Secure/u); // plain-http first start
       const body = reply.json();
       expect(body).toMatchObject({
         user: { id: owner.userId, email: owner.email, displayName: 'Olga Owner' },
         organization: { id: orgA, name: 'Alpha GmbH', role: 'owner' },
-        session: { idleTimeoutSeconds: 600 },
+        session: { idleTimeoutSeconds: 600, remembered: false },
       });
       expect(body.scopes).toContain('ledger:post');
       expect(body.scopes).toContain('file_access:read');
@@ -498,7 +498,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         const first = await send('/api/auth/sign-in', { email: owner.email, password: owner.password });
         const second = await send('/api/auth/second-factor', { pendingToken: first.json().pendingToken, code: freshCode(owner.secret) });
         expect(second.status).toBe(200);
-        expect(second.setCookies()[0]).toMatch(/^__Host-marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$/u);
+        expect(second.setCookies()[0]).toMatch(/^__Host-marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Secure$/u);
         expect(second.headers['strict-transport-security']).toBeDefined();
         // the plain-http origin of the same server is no longer accepted for state-changing requests
         const wrongOrigin = await client.raw('POST', '/api/auth/sign-in', { headers: { origin: secure.origin, 'x-marie-request': '1', 'content-type': 'application/json' }, body: '{}' });
@@ -588,6 +588,29 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await busy.get('/api/auth/session')).status).toBe(200);
       advance(200); // 3700 s: past the absolute lifetime of 3600 s, although never idle
       expect((await busy.get('/api/auth/session')).status).toBe(401);
+    });
+
+    it('a remembered session has a cookie with Max-Age, no idle timeout in effect, and ends at its own lifetime', async () => {
+      const account = await addAccount({ email: 'remember@example.test', organizationId: orgA, role: 'member' });
+      const client = newClient();
+      const reply = await signIn(client, account, undefined, true);
+      expect(reply.status).toBe(200);
+      expect(reply.setCookies()[0]).toMatch(/^marie_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=7200$/u);
+      expect(reply.json().session).toMatchObject({ idleTimeoutSeconds: 7200, remembered: true });
+      advance(3000); // far beyond the idle limit of 600 s for a normal session
+      const view = await client.get('/api/auth/session');
+      expect(view.status).toBe(200);
+      expect(view.json().session).toMatchObject({ idleTimeoutSeconds: 7200, remembered: true });
+      // switching the organization keeps the kind and does not re-issue the cookie
+      const sessions = (await client.get('/api/auth/sessions')).json().sessions as Array<{ current: boolean; remembered: boolean }>;
+      expect(sessions.find((s) => s.current)?.remembered).toBe(true);
+      advance(4300); // 7300 s since sign-in: past the lifetime
+      expect((await client.get('/api/auth/session')).status).toBe(401);
+
+      // a plain boolean is required
+      const first = await newClient().post('/api/auth/sign-in', { email: account.email, password: account.password });
+      const bad = await newClient().post('/api/auth/second-factor', { pendingToken: first.json().pendingToken, code: freshCode(account.secret), remember: 'yes' });
+      expect(bad.status).toBe(400);
     });
 
     it('signs out: the cookie is cleared and the old one is dead', async () => {

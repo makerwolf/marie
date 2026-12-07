@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { CodeField, PasswordField, TextField, UsernameHint } from '../../ui/Field';
 import { AuthPage } from './AuthPage';
 import { normalizeCode } from './code';
+import styles from './Auth.module.css';
 
 /** Seconds until a new attempt is allowed, when the last answer was a 429. */
 function waitOf(error: unknown): number | undefined {
@@ -24,7 +25,17 @@ function SubmitButton({ label, pending, wait }: { label: string; pending: boolea
   );
 }
 
-export function PasswordStep({ onNext, notice }: { onNext: (next: { pendingToken: string; email: string }) => void; notice: string | undefined }) {
+export function PasswordStep({
+  onNext,
+  notice,
+  remember = false,
+  onRememberChange,
+}: {
+  onNext: (next: { pendingToken: string; email: string }) => void;
+  notice: string | undefined;
+  remember?: boolean;
+  onRememberChange?: (value: boolean) => void;
+}) {
   const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,6 +62,17 @@ export function PasswordStep({ onNext, notice }: { onNext: (next: { pendingToken
       {mutation.error !== null && <ErrorNotice error={mutation.error} />}
       <TextField label={t('field.email')} type="email" name="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
       <PasswordField label={t('field.password')} name="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} error={errors.password} />
+      {onRememberChange !== undefined && (
+        <div>
+          <label className={styles['remember']}>
+            <input type="checkbox" name="remember" checked={remember} onChange={(event) => onRememberChange(event.target.checked)} aria-describedby="signin-remember-hint" />
+            <span>{t('signin.remember')}</span>
+          </label>
+          <p className="hint" id="signin-remember-hint">
+            {t('signin.remember.hint')}
+          </p>
+        </div>
+      )}
       <div>
         <SubmitButton label={t('signin.submit')} pending={mutation.isPending} wait={wait} />
       </div>
@@ -64,12 +86,15 @@ export function SecondFactorStep({
   onSignedIn,
   onExpired,
   hint,
+  remember,
 }: {
   pendingToken: string;
   email: string;
   onSignedIn: (session: SessionView) => void;
   onExpired: () => void;
   hint?: string;
+  /** "Stay signed in", chosen on the password step. Left out where there is no such choice (first-run setup). */
+  remember?: boolean;
 }) {
   const { t } = useI18n();
   const [code, setCode] = useState('');
@@ -77,7 +102,7 @@ export function SecondFactorStep({
   const [missing, setMissing] = useState(false);
   const input = useRef<HTMLDivElement>(null);
   const mutation = useMutation({
-    mutationFn: (value: string) => authApi.secondFactor({ pendingToken, code: value }),
+    mutationFn: (value: string) => authApi.secondFactor({ pendingToken, code: value, ...(remember !== undefined && { remember }) }),
     onSuccess: onSignedIn,
     onError: (error) => {
       if (error instanceof ApiError && error.reason === 'invalid_pending_token') onExpired();
@@ -131,11 +156,14 @@ export function SignInPage({ onSignedIn, notice }: { onSignedIn: (session: Sessi
   const { t } = useI18n();
   const [pending, setPending] = useState<{ pendingToken: string; email: string } | undefined>();
   const [expired, setExpired] = useState(false);
+  const [remember, setRemember] = useState(false);
   return (
     <AuthPage title={pending === undefined ? t('signin.title') : t('signin.code.title')} {...(pending === undefined && { lead: t('signin.lead') })}>
       {pending === undefined ? (
         <PasswordStep
           notice={expired ? t('signin.expired') : notice}
+          remember={remember}
+          onRememberChange={setRemember}
           onNext={(next) => {
             setExpired(false);
             setPending(next);
@@ -145,6 +173,7 @@ export function SignInPage({ onSignedIn, notice }: { onSignedIn: (session: Sessi
         <SecondFactorStep
           pendingToken={pending.pendingToken}
           email={pending.email}
+          remember={remember}
           onSignedIn={onSignedIn}
           onExpired={() => {
             setExpired(true);

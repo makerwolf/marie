@@ -109,6 +109,8 @@ export const en: Record<keyof typeof de, string> = {
   'signin.title': 'Sign in',
   'signin.lead': 'With your password and the code from your authenticator app.',
   'signin.submit': 'Continue',
+  'signin.remember': 'Stay signed in',
+  'signin.remember.hint': 'Only on a device that only you use. You then stay signed in even after closing the browser.',
   'signin.wait': 'Please wait {seconds} s',
   'signin.expired': 'The sign-in has expired. Please start again.',
   'signin.code.title': 'Enter the code',

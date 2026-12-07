@@ -16,7 +16,7 @@ export interface SessionView {
   readonly organization: OrganizationView;
   readonly organizations: readonly OrganizationView[];
   readonly scopes: readonly string[];
-  readonly session: { readonly id: string; readonly expiresAt: string; readonly idleTimeoutSeconds: number };
+  readonly session: { readonly id: string; readonly expiresAt: string; readonly idleTimeoutSeconds: number; readonly remembered: boolean };
   readonly commandsVersion: string;
 }
 
@@ -28,6 +28,7 @@ export interface SessionListItem {
   readonly expiresAt: string;
   readonly clientAddress: string | null;
   readonly userAgent: string | null;
+  readonly remembered: boolean;
 }
 
 export interface TotpEnrolment {
@@ -44,7 +45,7 @@ export const authApi = {
   session: (signal?: AbortSignal) => apiRequest<SessionView>('GET', '/api/auth/session', undefined, { ...quiet, ...(signal !== undefined && { signal }) }),
   signIn: (body: { email: string; password: string }) =>
     apiRequest<{ status: 'second_factor_required'; pendingToken: string; expiresInSeconds: number; methods: readonly string[] }>('POST', '/api/auth/sign-in', body, quiet),
-  secondFactor: (body: { pendingToken: string; code: string }) => apiRequest<SessionView>('POST', '/api/auth/second-factor', body, quiet),
+  secondFactor: (body: { pendingToken: string; code: string; remember?: boolean }) => apiRequest<SessionView>('POST', '/api/auth/second-factor', body, quiet),
   signOut: () => apiRequest<void>('POST', '/api/auth/sign-out', {}, quiet),
   switchOrganization: (organizationId: string) => apiRequest<SessionView>('POST', '/api/auth/organization', { organizationId }),
   sessions: () => apiRequest<{ sessions: readonly SessionListItem[] }>('GET', '/api/auth/sessions'),
