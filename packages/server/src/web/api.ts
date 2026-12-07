@@ -21,7 +21,7 @@ import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
-import { HttpError, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
+import { HttpError, optionalBoolean, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
 import {
   REQUEST_HEADER,
   allowedOriginsOf,
@@ -153,13 +153,15 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     session: {
       id: signed.sessionId,
       expiresAt: signed.expiresAt.toISOString(),
-      idleTimeoutSeconds: auth.config.idleSeconds,
+      idleTimeoutSeconds: signed.idleSeconds,
+      remembered: signed.remembered,
     },
     commandsVersion: catalogFor(signed.role, signed.scopes).version,
   });
 
-  const setSessionCookie = (res: ServerResponse, token: string, secure: boolean): void => {
-    res.setHeader('Set-Cookie', sessionCookie(token, { secure, maxAgeSeconds: auth.config.absoluteSeconds }));
+  /** A remembered session gets a cookie that outlives the browser; any other ends with the browser (no `Max-Age`). */
+  const setSessionCookie = (res: ServerResponse, token: string, secure: boolean, remembered: boolean): void => {
+    res.setHeader('Set-Cookie', sessionCookie(token, { secure, ...(remembered && { maxAgeSeconds: auth.config.rememberSeconds }) }));
   };
 
   // --- routes --------------------------------------------------------------------------------------
@@ -216,8 +218,9 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       code: stringField(body, 'code', 64),
       address: info.address,
       userAgent: req.headers['user-agent'] ?? null,
+      remember: optionalBoolean(body, 'remember') ?? false,
     });
-    setSessionCookie(res, token, info.secure);
+    setSessionCookie(res, token, info.secure, context.remembered);
     const role = (context.organization as NonNullable<typeof context.organization>).role;
     const signed: Signed = { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
     sendJson(res, 200, sessionView(signed));

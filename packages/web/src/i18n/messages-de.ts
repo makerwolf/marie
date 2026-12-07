@@ -110,6 +110,8 @@ export const de = {
   'signin.title': 'Anmelden',
   'signin.lead': 'Mit Passwort und dem Code Ihrer Authenticator-App.',
   'signin.submit': 'Weiter',
+  'signin.remember': 'Angemeldet bleiben',
+  'signin.remember.hint': 'Nur auf einem Gerät, das nur Sie benutzen. Die Anmeldung bleibt dann auch nach dem Schließen des Browsers erhalten.',
   'signin.wait': 'Bitte warten Sie noch {seconds} s',
   'signin.expired': 'Die Anmeldung ist abgelaufen. Bitte beginnen Sie von vorn.',
   'signin.code.title': 'Code eingeben',

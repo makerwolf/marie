@@ -75,7 +75,7 @@ const app = await startWebServer({
     grantTtlSeconds: settings.agentGrantSeconds,
     ...(settings.agentDynamicRegistration && { dynamicClientRegistration: settings.agentRegistrationToken === undefined ? {} : { initialAccessToken: settings.agentRegistrationToken } }),
   },
-  auth: { idleSeconds: settings.idleSeconds, absoluteSeconds: settings.absoluteSeconds, issuer: settings.issuer },
+  auth: { idleSeconds: settings.idleSeconds, absoluteSeconds: settings.absoluteSeconds, rememberSeconds: settings.rememberSeconds, issuer: settings.issuer },
   log: (line) => console.log(line),
 }).catch(async (error: unknown) => {
   await pool.end();

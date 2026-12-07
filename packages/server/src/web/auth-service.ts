@@ -38,6 +38,8 @@ export interface AuthConfig {
   readonly idleSeconds: number;
   /** A session ends this long after sign-in whatever happens. Default 7 days. */
   readonly absoluteSeconds: number;
+  /** A session made with "stay signed in" lives this long; its idle limit is the same, so it has none in effect. Default 30 days. */
+  readonly rememberSeconds: number;
   /** How long the pending token between the password and the second factor lives. Default 5 minutes. */
   readonly pendingSeconds: number;
   /** Wrong second-factor attempts a pending token survives. Default 5. */
@@ -52,6 +54,7 @@ export interface AuthConfig {
 export const DEFAULT_AUTH_CONFIG: AuthConfig = {
   idleSeconds: 4 * 3600,
   absoluteSeconds: 7 * 24 * 3600,
+  rememberSeconds: 30 * 24 * 3600,
   pendingSeconds: 300,
   pendingMaxAttempts: 5,
   touchSeconds: 60,
@@ -87,6 +90,10 @@ export interface SignedInContext {
   readonly organization: MembershipRecord | undefined;
   readonly memberships: readonly MembershipRecord[];
   readonly expiresAt: Date;
+  /** The idle limit of this session. */
+  readonly idleSeconds: number;
+  /** Made with "stay signed in". */
+  readonly remembered: boolean;
   readonly tokenHash: Buffer;
 }
 
@@ -212,6 +219,8 @@ export class AuthService {
     code: string;
     address: string;
     userAgent: string | null;
+    /** "Stay signed in": a session of `rememberSeconds` without an idle limit of its own. Default false. */
+    remember?: boolean;
   }): Promise<{ token: string; context: SignedInContext }> {
     const pendingHash = hashToken(input.pendingToken);
     const userId = await this.store.pendingUser(pendingHash, this.now());
@@ -246,7 +255,8 @@ export class AuthService {
       userId,
       organizationId: first.organizationId,
       now: this.now(),
-      absoluteSeconds: this.config.absoluteSeconds,
+      absoluteSeconds: input.remember === true ? this.config.rememberSeconds : this.config.absoluteSeconds,
+      ...(input.remember === true && { idleSeconds: this.config.rememberSeconds }),
       clientAddress: input.address,
       userAgent: input.userAgent?.slice(0, 300) ?? null,
     });
@@ -271,6 +281,8 @@ export class AuthService {
       organization,
       memberships,
       expiresAt: session.expiresAt,
+      idleSeconds: session.idleSeconds,
+      remembered: session.remembered,
       tokenHash,
     };
   }
@@ -286,7 +298,7 @@ export class AuthService {
   }
 
   async listSessions(context: SignedInContext): Promise<
-    Array<{ id: string; current: boolean; createdAt: string; lastSeenAt: string; expiresAt: string; clientAddress: string | null; userAgent: string | null }>
+    Array<{ id: string; current: boolean; createdAt: string; lastSeenAt: string; expiresAt: string; clientAddress: string | null; userAgent: string | null; remembered: boolean }>
   > {
     const rows = await this.store.listSessions(context.userId, this.now(), this.config.idleSeconds);
     return rows.map((row) => ({
@@ -297,6 +309,7 @@ export class AuthService {
       expiresAt: row.expiresAt.toISOString(),
       clientAddress: row.clientAddress,
       userAgent: row.userAgent,
+      remembered: row.remembered,
     }));
   }
 

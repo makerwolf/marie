@@ -116,14 +116,17 @@ export function sessionTokenOf(header: string | undefined): string | undefined {
   return token === undefined || token === '' ? undefined : token;
 }
 
-/** `Set-Cookie` for a new session. `Max-Age` is the absolute lifetime; the server enforces idle time itself. */
-export function sessionCookie(token: string, options: { readonly secure: boolean; readonly maxAgeSeconds: number }): string {
+/**
+ * `Set-Cookie` for a session. `Max-Age` is the lifetime of a long-lived (remembered) session; without it the cookie ends
+ * when the browser closes. The server enforces idle and absolute time itself either way.
+ */
+export function sessionCookie(token: string, options: { readonly secure: boolean; readonly maxAgeSeconds?: number | undefined }): string {
   return [
     `${sessionCookieName(options.secure)}=${token}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Strict',
-    `Max-Age=${options.maxAgeSeconds}`,
+    ...(options.maxAgeSeconds === undefined ? [] : [`Max-Age=${options.maxAgeSeconds}`]),
     ...(options.secure ? ['Secure'] : []),
   ].join('; ');
 }

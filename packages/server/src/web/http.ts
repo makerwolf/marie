@@ -147,6 +147,14 @@ export function sendJson(res: ServerResponse, status: number, body: unknown, hea
   res.end(payload);
 }
 
+/** An optional true/false field; anything else than a boolean or a missing field is a 400. */
+export function optionalBoolean(body: Record<string, unknown>, name: string): boolean | undefined {
+  const value = body[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw new HttpError(400, 'invalid_input', `"${name}" must be true or false.`);
+  return value;
+}
+
 /** Strings only, bounded: the fields of the auth endpoints. */
 export function stringField(body: Record<string, unknown>, name: string, maxLength = 1000): string {
   const value = body[name];

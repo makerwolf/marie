@@ -31,6 +31,8 @@ export interface ServeConfig {
   readonly trustedProxies: number;
   readonly idleSeconds: number;
   readonly absoluteSeconds: number;
+  /** Lifetime of a session made with "stay signed in". */
+  readonly rememberSeconds: number;
   readonly issuer: string;
   readonly agentClientId: string | undefined;
   readonly agentDynamicRegistration: boolean;
@@ -122,6 +124,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     trustedProxies: Math.floor(number(env, 'MARIE_TRUSTED_PROXIES', 0, 0, 10)),
     idleSeconds: Math.floor(number(env, 'MARIE_SESSION_IDLE_MINUTES', 240, 5, 24 * 60) * 60),
     absoluteSeconds: Math.floor(number(env, 'MARIE_SESSION_MAX_DAYS', 7, 1, 90) * 86_400),
+    rememberSeconds: Math.floor(number(env, 'MARIE_SESSION_REMEMBER_DAYS', 30, 1, 90) * 86_400),
     agentClientId: env['MARIE_AGENT_CLIENT_ID'] === '' ? undefined : env['MARIE_AGENT_CLIENT_ID'],
     agentDynamicRegistration: env['MARIE_AGENT_DCR'] === '1',
     agentRegistrationToken: env['MARIE_AGENT_DCR_TOKEN'] === '' ? undefined : env['MARIE_AGENT_DCR_TOKEN'],
