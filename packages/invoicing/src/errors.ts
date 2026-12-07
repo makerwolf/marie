@@ -14,6 +14,7 @@ export type InvoicingErrorCode =
   | 'frozen'
   | 'invalid_input'
   | 'scan_to_pay_needs_iban'
+  | 'private_iban_invalid'
   | 'unsupported_logo'
   | 'invalid_line'
   | 'tax_code_not_allowed'

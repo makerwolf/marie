@@ -45,7 +45,7 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
-import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
+import { CONTACT_STORE, ORGANIZATION_PROFILE_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
@@ -208,6 +208,7 @@ async function setup(options: Setup = {}) {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
+          [ORGANIZATION_PROFILE_STORE, { current: async () => undefined } as never],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
           [FILE_STORE, files],

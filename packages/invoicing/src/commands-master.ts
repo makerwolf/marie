@@ -128,6 +128,21 @@ function localizedPatternProblem(message: string): Record<string, string> {
   return { 'de-AT': message, en: message };
 }
 
+/** An IBAN without spaces, upper case; its shape and ISO 7064 mod-97 checksum are checked. */
+export function checkedIban(value: string): string | undefined {
+  const iban = value.replace(/\s+/gu, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/u.test(iban)) return undefined;
+  let remainder = 0;
+  for (const char of `${iban.slice(4)}${iban.slice(0, 4)}`) {
+    const digits = /\d/u.test(char) ? char : String(char.charCodeAt(0) - 55);
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1 ? iban : undefined;
+}
+
+/** What the audit log keeps of a profile: the private IBANs as a count, never as text (ADR-0040). */
+const withoutPrivateIbans = <T extends { privateIbans: readonly string[] }>(value: T): Omit<T, 'privateIbans'> & { privateIbans: string } => ({ ...value, privateIbans: `(${value.privateIbans.length} not logged)` });
+
 export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -202,8 +217,16 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       // without a person's approval, and no grant can exempt it (the owner's decision of 2026-12-04).
       risk: 'irreversible',
       inverse: 'organization_profile.set',
+      auditInput: withoutPrivateIbans,
+      auditOutput: (output) => ({ ...output, profile: withoutPrivateIbans(output.profile) }),
       handler: async (input, context) => {
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        const privateIbans: string[] = [];
+        for (const raw of input.privateIbans) {
+          const iban = checkedIban(raw);
+          if (iban === undefined) throw new InvoicingError('private_iban_invalid', 'A private IBAN is not valid (shape or check digits). Enter it as the bank prints it.');
+          if (!privateIbans.includes(iban)) privateIbans.push(iban);
+        }
         if (input.scanToPay && (input.iban === null || input.iban.trim() === '')) {
           throw new InvoicingError('scan_to_pay_needs_iban', 'The payment code "Zahlen mit Code" needs the IBAN of the organization: enter it first, or leave the code off.');
         }
@@ -217,7 +240,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
           if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
           if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
         }
-        const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).replace({ ...input, vatId });
+        const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).replace({ ...input, vatId, privateIbans });
         const hints = await identifierHints(context, countries, [
           { path: 'vatId', kind: 'vat_id', value: vatId, country: input.country },
           { path: 'taxNumber', kind: 'tax_number', value: input.taxNumber, country: input.country },

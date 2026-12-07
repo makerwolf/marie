@@ -45,6 +45,8 @@ function ProfileForm() {
   const [saved, setSaved] = useState(false);
   // The payment code "Zahlen mit Code" (ADR-0039): undefined until the person changes it, then it follows the stored setting.
   const [scanToPayChoice, setScanToPayChoice] = useState<boolean | undefined>(undefined);
+  // The owner's private IBANs (ADR-0040): undefined until the person changes the list, then the rows as typed.
+  const [privateRows, setPrivateRows] = useState<readonly string[] | undefined>(undefined);
   const [showMissing, setShowMissing] = useState(false);
   // Fields filled from the old system that are not saved yet; the mark stays until the form is saved.
   const [taken, setTaken] = useState<ReadonlySet<TakeableField>>(new Set());
@@ -75,11 +77,13 @@ function ProfileForm() {
         defaultIncomeAccountId: orNull(state.defaultIncomeAccountId),
         // The logo has its own section; saving the form keeps the one that is set now.
         logoFileId: profile.data?.current?.logoFileId ?? null,
+        privateIbans: (privateRows ?? profile.data?.current?.privateIbans ?? []).map((row) => row.trim()).filter((row) => row !== ''),
         scanToPay: orNull(state.iban) !== null && (scanToPayChoice ?? profile.data?.current?.scanToPay === true),
       }),
     onSuccess: async () => {
       setSaved(true);
       setScanToPayChoice(undefined);
+      setPrivateRows(undefined);
       setTaken(new Set());
       await client.invalidateQueries({ queryKey: ['command', 'organization_profile.get'] });
     },
@@ -121,6 +125,11 @@ function ProfileForm() {
   };
   const hasIban = form.iban.trim() !== '';
   const scanToPayOn = scanToPayChoice ?? profile.data.current?.scanToPay === true;
+  const privateIbanRows = privateRows ?? profile.data.current?.privateIbans ?? [];
+  const changePrivateRows = (rows: readonly string[]): void => {
+    setSaved(false);
+    setPrivateRows(rows);
+  };
   const incomeAccounts = (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income');
   const missing = profile.data.missing;
 
@@ -217,6 +226,34 @@ function ProfileForm() {
         <Field label={t('company.footer')} hint={marked('invoiceFooterText', t('company.footer.hint'))}>
           {(aria) => <textarea className="input" rows={3} {...aria} value={form.invoiceFooterText} onChange={(event) => set('invoiceFooterText', event.target.value)} maxLength={500} disabled={!canWrite} />}
         </Field>
+      </fieldset>
+      <fieldset className="stack" data-testid="company-private-ibans">
+        <legend>{t('company.privateIbans')}</legend>
+        <p className="hint">{t('company.privateIbans.hint')}</p>
+        {privateIbanRows.map((row, index) => (
+          <div className="cluster" key={index}>
+            <TextField
+              label={t('company.privateIbans.row', { n: index + 1 })}
+              value={row}
+              onChange={(event) => changePrivateRows(privateIbanRows.map((value, at) => (at === index ? event.target.value : value)))}
+              spellCheck={false}
+              autoComplete="off"
+              disabled={!canWrite}
+            />
+            {canWrite && (
+              <button type="button" className="btn btn-sm" onClick={() => changePrivateRows(privateIbanRows.filter((_, at) => at !== index))}>
+                {t('company.privateIbans.remove')}
+              </button>
+            )}
+          </div>
+        ))}
+        {canWrite && privateIbanRows.length < 10 && (
+          <div>
+            <button type="button" className="btn btn-sm" onClick={() => changePrivateRows([...privateIbanRows, ''])} data-testid="company-private-iban-add">
+              {t('company.privateIbans.add')}
+            </button>
+          </div>
+        )}
       </fieldset>
       {canWrite && (
         <div className="cluster">

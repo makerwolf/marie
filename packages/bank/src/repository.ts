@@ -36,6 +36,8 @@ export type BankErrorCode =
   | 'already_linked'
   | 'link_not_found'
   | 'transfer_invalid'
+  | 'transaction_not_private'
+  | 'duplicate_transaction'
   | 'duplicate_document'
   | 'settlement_dates_differ'
   | 'missing_system_account'

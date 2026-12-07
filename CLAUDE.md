@@ -489,6 +489,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cash box is not part of it; the CSV is built in the browser from the rows (one line per ledger line); no e2e test and
   the page was not looked at by eye or on a phone; no pagination (a year of a sole proprietor is small).
 
+- Private IBANs (ADR-0040 slice 3, built 2026-12-07, migration 0063): the
+  list lives on the organization profile (at most 10, checksum checked, not
+  copied into invoice snapshots, count only in the audit log); the proposal
+  needs the stored counterparty IBAN to equal one of them without spaces and
+  case (the open-proposal list finds them through the IBAN text search, so a
+  transaction stored with spaces is proposed on its detail only); only
+  open transactions, booked whole as a draft, never partly; the bank page
+  button confirms every proposal of the shown bank account (up to 200), not
+  only the loaded rows; no e2e; the owner's own IBAN of another bank account
+  of the organization is not treated as private.
+
 ## Waiting for the owner
 
 - Try "Import begleiten" once: connect Claude Code as on the page

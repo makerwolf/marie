@@ -639,6 +639,7 @@ export interface OrganizationProfileTable {
   created_by_actor_id: Generated<string>;
   logo_file_id: string | null;
   scan_to_pay: Generated<boolean>;
+  private_ibans: Generated<string[]>;
 }
 
 export interface ContactTable {
