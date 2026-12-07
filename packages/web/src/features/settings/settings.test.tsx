@@ -62,6 +62,30 @@ describe('settings', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Alle anderen beenden' })).toBeDisabled());
   });
 
+  it('saves the days of "stay signed in" within the maximum', async () => {
+    const api = mockApi(
+      signedInRoutes({
+        'GET /api/auth/sessions': () => ok({ sessions: SESSIONS }),
+        'PUT /api/auth/remember-days': () => ok({ rememberDays: 14, rememberMaxDays: 90 }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings');
+    const field = await screen.findByLabelText('Angemeldet bleiben für (Tage)');
+    expect(field).toHaveValue(30);
+    expect(screen.getByText(/Höchstens 90 Tage/u)).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, '120');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText('Geben Sie eine ganze Zahl von 1 bis 90 ein.')).toBeInTheDocument();
+    expect(api.callsTo('PUT /api/auth/remember-days')).toHaveLength(0);
+    await user.clear(field);
+    await user.type(field, '14');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText(/Gespeichert: 14 Tage\./u)).toBeInTheDocument();
+    expect(api.callsTo('PUT /api/auth/remember-days')[0]?.body).toEqual({ days: 14 });
+  });
+
   it('changing the password asks for the old one and a code, and checks the rules first', async () => {
     const api = mockApi(signedInRoutes({ 'POST /api/auth/password': () => ok({ endedSessions: 2 }) }));
     const user = userEvent.setup();

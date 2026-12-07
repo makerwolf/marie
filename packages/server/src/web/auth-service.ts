@@ -94,6 +94,10 @@ export interface SignedInContext {
   readonly idleSeconds: number;
   /** Made with "stay signed in". */
   readonly remembered: boolean;
+  /** Days a new remembered session of this person lives (their choice, capped by the installation's maximum). */
+  readonly rememberDays: number;
+  /** The most days an installation allows (MARIE_SESSION_REMEMBER_DAYS). */
+  readonly rememberMaxDays: number;
   readonly tokenHash: Buffer;
 }
 
@@ -221,7 +225,7 @@ export class AuthService {
     userAgent: string | null;
     /** "Stay signed in": a session of `rememberSeconds` without an idle limit of its own. Default false. */
     remember?: boolean;
-  }): Promise<{ token: string; context: SignedInContext }> {
+  }): Promise<{ token: string; context: SignedInContext; lifetimeSeconds: number }> {
     const pendingHash = hashToken(input.pendingToken);
     const userId = await this.store.pendingUser(pendingHash, this.now());
     if (userId === undefined) {
@@ -250,19 +254,43 @@ export class AuthService {
       throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
     }
     const token = newToken();
+    const lifetimeSeconds =
+      input.remember === true ? this.#rememberSecondsOf(await this.store.rememberDays(userId)) : this.config.absoluteSeconds;
     await this.store.createSession({
       tokenHash: hashToken(token),
       userId,
       organizationId: first.organizationId,
       now: this.now(),
-      absoluteSeconds: input.remember === true ? this.config.rememberSeconds : this.config.absoluteSeconds,
-      ...(input.remember === true && { idleSeconds: this.config.rememberSeconds }),
+      absoluteSeconds: lifetimeSeconds,
+      ...(input.remember === true && { idleSeconds: lifetimeSeconds }),
       clientAddress: input.address,
       userAgent: input.userAgent?.slice(0, 300) ?? null,
     });
     const context = await this.resolve(token);
     if (context === undefined) throw new Error('A session that was just created does not resolve.');
-    return { token, context };
+    return { token, context, lifetimeSeconds };
+  }
+
+  get #rememberMaxDays(): number {
+    return Math.floor(this.config.rememberSeconds / 86_400);
+  }
+
+  /** The lifetime of a new remembered session: the person's choice (or the installation's default), never above the installation's maximum. */
+  #rememberSecondsOf(chosen: number | null): number {
+    return chosen === null ? this.config.rememberSeconds : Math.min(chosen * 86_400, this.config.rememberSeconds);
+  }
+
+  #rememberDaysOf(chosen: number | null): number {
+    return Math.floor(this.#rememberSecondsOf(chosen) / 86_400);
+  }
+
+  /** Sets how many days a later "stay signed in" session lives. Only sessions made afterwards are affected. */
+  async setRememberDays(context: SignedInContext, days: number): Promise<{ rememberDays: number; rememberMaxDays: number }> {
+    if (!Number.isInteger(days) || days < 1 || days > this.#rememberMaxDays) {
+      throw new HttpError(400, 'invalid_input', `"days" must be a whole number from 1 to ${this.#rememberMaxDays}.`);
+    }
+    await this.store.setRememberDays(context.userId, days);
+    return { rememberDays: days, rememberMaxDays: this.#rememberMaxDays };
   }
 
   /** The session behind a cookie value, with the user's memberships; undefined when it is unknown, ended or expired. */
@@ -283,6 +311,8 @@ export class AuthService {
       expiresAt: session.expiresAt,
       idleSeconds: session.idleSeconds,
       remembered: session.remembered,
+      rememberDays: this.#rememberDaysOf(session.rememberDays),
+      rememberMaxDays: this.#rememberMaxDays,
       tokenHash,
     };
   }

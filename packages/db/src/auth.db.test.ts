@@ -187,6 +187,18 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
       expect(await store.resolveSession(plain, at(500), 100, 60)).toBeUndefined();
     });
 
+    it('keeps a person\'s days for "stay signed in" and returns them with the session; the column refuses 0 and 91', async () => {
+      expect(await store.rememberDays(alice.ownerUserId)).toBeNull();
+      await store.setRememberDays(alice.ownerUserId, 14);
+      expect(await store.rememberDays(alice.ownerUserId)).toBe(14);
+      const token = hash();
+      await store.createSession({ tokenHash: token, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, clientAddress: null, userAgent: null });
+      expect(await store.resolveSession(token, at(10), 100, 60)).toMatchObject({ rememberDays: 14 });
+      await expect(store.setRememberDays(alice.ownerUserId, 0)).rejects.toThrow();
+      await expect(store.setRememberDays(alice.ownerUserId, 91)).rejects.toThrow();
+      expect(await store.rememberDays(alice.ownerUserId)).toBe(14);
+    });
+
     it('resolves a session until its idle or absolute lifetime ends, and moves last_seen only now and then', async () => {
       const token = hash();
       const created = { tokenHash: token, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, clientAddress: '203.0.113.5', userAgent: 'test' };

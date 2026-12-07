@@ -18,6 +18,9 @@ export interface SessionView {
   readonly scopes: readonly string[];
   readonly session: { readonly id: string; readonly expiresAt: string; readonly idleTimeoutSeconds: number; readonly remembered: boolean };
   readonly commandsVersion: string;
+  /** Days a new "stay signed in" session of this person lives, and the most the installation allows. */
+  readonly rememberDays: number;
+  readonly rememberMaxDays: number;
 }
 
 export interface SessionListItem {
@@ -49,6 +52,7 @@ export const authApi = {
   signOut: () => apiRequest<void>('POST', '/api/auth/sign-out', {}, quiet),
   switchOrganization: (organizationId: string) => apiRequest<SessionView>('POST', '/api/auth/organization', { organizationId }),
   sessions: () => apiRequest<{ sessions: readonly SessionListItem[] }>('GET', '/api/auth/sessions'),
+  setRememberDays: (days: number) => apiRequest<{ rememberDays: number; rememberMaxDays: number }>('PUT', '/api/auth/remember-days', { days }),
   endSession: (id: string) => apiRequest<{ ended: number }>('DELETE', `/api/auth/sessions/${encodeURIComponent(id)}`),
   endOtherSessions: () => apiRequest<{ ended: number }>('DELETE', '/api/auth/sessions'),
   changePassword: (body: { currentPassword: string; newPassword: string; code: string }) =>

@@ -156,12 +156,14 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       idleTimeoutSeconds: signed.idleSeconds,
       remembered: signed.remembered,
     },
+    rememberDays: signed.rememberDays,
+    rememberMaxDays: signed.rememberMaxDays,
     commandsVersion: catalogFor(signed.role, signed.scopes).version,
   });
 
   /** A remembered session gets a cookie that outlives the browser; any other ends with the browser (no `Max-Age`). */
-  const setSessionCookie = (res: ServerResponse, token: string, secure: boolean, remembered: boolean): void => {
-    res.setHeader('Set-Cookie', sessionCookie(token, { secure, ...(remembered && { maxAgeSeconds: auth.config.rememberSeconds }) }));
+  const setSessionCookie = (res: ServerResponse, token: string, secure: boolean, rememberedSeconds: number | undefined): void => {
+    res.setHeader('Set-Cookie', sessionCookie(token, { secure, ...(rememberedSeconds !== undefined && { maxAgeSeconds: rememberedSeconds }) }));
   };
 
   // --- routes --------------------------------------------------------------------------------------
@@ -213,14 +215,14 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   });
   route('POST', '/api/auth/second-factor', async (req, res, info) => {
     const body = await readJson(req, SMALL_BODY_LIMIT);
-    const { token, context } = await auth.secondFactor({
+    const { token, context, lifetimeSeconds } = await auth.secondFactor({
       pendingToken: stringField(body, 'pendingToken', 200),
       code: stringField(body, 'code', 64),
       address: info.address,
       userAgent: req.headers['user-agent'] ?? null,
       remember: optionalBoolean(body, 'remember') ?? false,
     });
-    setSessionCookie(res, token, info.secure, context.remembered);
+    setSessionCookie(res, token, info.secure, context.remembered ? lifetimeSeconds : undefined);
     const role = (context.organization as NonNullable<typeof context.organization>).role;
     const signed: Signed = { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
     sendJson(res, 200, sessionView(signed));
@@ -252,6 +254,13 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     await auth.endSession(signed, sessionId);
     if (sessionId === signed.sessionId) res.setHeader('Set-Cookie', clearedSessionCookie({ secure: info.secure }));
     sendJson(res, 200, { ended: 1 });
+  });
+  route('PUT', '/api/auth/remember-days', async (req, res) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const days = body['days'];
+    if (typeof days !== 'number') throw new HttpError(400, 'invalid_input', '"days" must be a whole number.');
+    sendJson(res, 200, await auth.setRememberDays(signed, days));
   });
   route('POST', '/api/auth/password', async (req, res, info) => {
     const signed = await authenticate(req);

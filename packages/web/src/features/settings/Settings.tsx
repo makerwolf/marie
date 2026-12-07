@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { authApi, type SessionListItem, type TotpEnrolment as Enrolment } from '../../api/auth';
+import { authApi, type SessionListItem, type SessionView, type TotpEnrolment as Enrolment } from '../../api/auth';
 import { callCommand } from '../../api/client';
 import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { CodeField, PasswordField, UsernameHint } from '../../ui/Field';
+import { CodeField, PasswordField, TextField, UsernameHint } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { LanguageSelect, ThemeSelect } from '../../ui/Preferences';
 import { PASSWORD_MAX, PASSWORD_MIN, normalizeCode, passwordProblem, passwordStrength } from '../auth/code';
@@ -261,6 +261,53 @@ export function summarizeAgent(userAgent: string): string {
   return browser ?? system ?? (userAgent.slice(0, 40) || '?');
 }
 
+/** How many days "Angemeldet bleiben" lasts for this person; the installation sets the maximum. */
+function RememberDaysForm() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const session = useSession();
+  const [days, setDays] = useState(String(session.rememberDays));
+  const [problem, setProblem] = useState<string | undefined>();
+  const mutation = useMutation({
+    mutationFn: (value: number) => authApi.setRememberDays(value),
+    onSuccess: (result) => {
+      setDays(String(result.rememberDays));
+      client.setQueryData<SessionView>(['session'], (old) => (old === undefined ? old : { ...old, ...result }));
+    },
+  });
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const value = Number(days);
+    const valid = days.trim() !== '' && Number.isInteger(value) && value >= 1 && value <= session.rememberMaxDays;
+    setProblem(valid ? undefined : t('settings.remember.invalid', { max: session.rememberMaxDays }));
+    if (valid) mutation.mutate(value);
+  };
+  return (
+    <form className="stack-sm" onSubmit={submit} noValidate>
+      {mutation.isSuccess && <Alert kind="ok">{t('settings.remember.done', { count: mutation.data.rememberDays })}</Alert>}
+      {mutation.error !== null && <ErrorNotice error={mutation.error} />}
+      <TextField
+        label={t('settings.remember.label')}
+        name="rememberDays"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={session.rememberMaxDays}
+        step={1}
+        value={days}
+        onChange={(event) => setDays(event.target.value)}
+        hint={t('settings.remember.hint', { max: session.rememberMaxDays })}
+        error={problem}
+      />
+      <div>
+        <button type="submit" className="btn" disabled={mutation.isPending}>
+          {t('settings.remember.save')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function SessionsSection() {
   const { t } = useI18n();
   const client = useQueryClient();
@@ -292,6 +339,7 @@ function SessionsSection() {
           {t('settings.sessions.endOthers')}
         </button>
       </div>
+      <RememberDaysForm />
     </Section>
   );
 }
