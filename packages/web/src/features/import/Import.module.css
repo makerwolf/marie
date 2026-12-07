@@ -94,15 +94,21 @@
   max-width: 10rem;
 }
 
+/*
+ * A label takes at most 60 % of the width, so a long one ("Kleinunternehmer-Kennzeichen (ohne Steuerausweis)") wraps
+ * instead of squeezing its value into a column one letter wide.
+ */
 .facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-5);
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
   margin: 0;
 }
 
 .facts dt {
   color: var(--text-muted);
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .facts dd {
