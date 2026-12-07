@@ -1,9 +1,10 @@
-# ADR-0039: ScanToPay, a payment QR code on invoices
+# ADR-0039: Zahlen mit Code, a payment QR code on invoices
 
 - Status: Accepted
 - Date: 2026-12-07
 - Decided by: project owner (2026-12-07: an optional QR code on invoices
-  that a banking app reads as a transfer, named ScanToPay)
+  that a banking app reads as a transfer; named "Zahlen mit Code" in the
+  application and on the page, "Scan to pay" in English)
 
 ## Context
 
@@ -35,8 +36,9 @@
 
 ## Decision
 
-1. **Name.** The feature is *ScanToPay* (glossary). The page prints the PSA
-   mark "Zahlen mit Code" (English invoices: "Scan to pay").
+1. **Name.** The feature is *Zahlen mit Code* (English: *Scan to pay*,
+   glossary), in the application and on the page, where it is the PSA mark
+   (English invoices: "Scan to pay"). Code identifiers use `scanToPay`.
 2. **Standard.** EPC/PSA BCD version 002, coding UTF-8, function SCT, BIC
    only when the profile has one.
 3. **Which documents.** Only documents the customer is asked to pay:
