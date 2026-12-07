@@ -95,7 +95,10 @@ export async function applyTaxOfficePayments(plan: ImportPlan, ports: OpenPartPo
       booked = await ports.call('bank_transaction.book', {
         id: transactionId,
         paymentDate: payment.date,
-        booking: { kind: 'tax_office', parts: [{ part: 'vat', amount: Math.abs(payment.amount) }] },
+        booking:
+          payment.kind === 'private'
+            ? { kind: 'private' }
+            : { kind: 'tax_office', parts: [{ part: payment.kind === 'income_tax' ? 'income_tax' : 'vat', amount: Math.abs(payment.amount) }] },
       });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;

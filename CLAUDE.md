@@ -470,6 +470,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Zahlen mit Code (ADR-0039, built 2026-12-07): never scanned with a real
   banking app; no e2e test; the draft preview shows a hint, not the code.
+- Private and income tax targets in the import (ADR-0040 slice 1, built
+  2026-12-07): no e2e test and not tried with the real export; a revenue
+  voucher (deposit, refund of income tax) is kept as a candidate only on
+  the built-in accounts by code or an account with exactly the name
+  Privatentnahmen, Privateinlagen or Einkommensteuer, so an own-named
+  account of that kind never reaches the mapping as a revenue voucher; the
+  report counts the bookings as info reasons (`open_receipt_private`,
+  `open_receipt_income_tax`) but not per year; the income tax part books
+  against the private system account; the command-line fill dialogue
+  takes `p` and `i`; the closed-year and bank-matching parts (sections 3
+  and 4) are not built.
 
 ## Waiting for the owner
 

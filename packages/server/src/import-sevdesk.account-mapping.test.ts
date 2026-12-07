@@ -202,11 +202,11 @@ describe('the account mapping on the command line', () => {
       const first = await run2026(['--account-mapping', conflict]);
       expect(first.code).toBe(1);
       expect(first.err).toContain('Refusing the account mapping (account_mapping_target_conflict: 1)');
-      const unknown = await fillIn(template, join(work, 'unknown-target.json'), (rows) => void Object.assign(rows[2] as Row, { target: 'private' }));
+      const unknown = await fillIn(template, join(work, 'unknown-target.json'), (rows) => void Object.assign(rows[2] as Row, { target: 'privat' }));
       const second = await run2026(['--account-mapping', unknown]);
       expect(second.code).toBe(1);
       expect(second.err).toContain('account_mapping_target_invalid: 1');
-      expect(second.err).not.toContain('private');
+      expect(second.err).not.toContain('privat');
     });
 
     it('refuses a rate that is not the source rate', async () => {
