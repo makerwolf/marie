@@ -465,12 +465,12 @@ describe('the rules one by one', () => {
     expect(count(plan, 'account_income_tax', 'account')).toBe(1);
   });
 
-  it('flags recurring vouchers and asset positions, and imports them as booked', () => {
-    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }], extra: { voucherType: 'RV' } }));
+  it('flags asset positions and imports the voucher as booked', () => {
+    const exp = small((b) => b.voucher({ id: 1, date: '2024-01-10', payDate: '2024-02-01', positions: [{ account: 101, rate: 20, net: 1000 }] }));
     (exp.resources.voucherPositions[0] as Record<string, unknown>)['isAsset'] = '1';
     const plan = planOf(exp);
     expect(plan.receipts).toHaveLength(1);
-    expect(count(plan, 'voucher_recurring', 'voucher')).toBe(1);
+    expect(count(plan, 'voucher_recurring', 'voucher')).toBe(0);
     expect(count(plan, 'position_asset', 'position')).toBe(1);
     // the flag stays on the receipt line, for the proposals of taken-over assets (ADR-0028 slice 4)
     expect(plan.receipts[0]?.lines.map((line) => line.asset)).toEqual([true]);

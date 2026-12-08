@@ -77,7 +77,7 @@ const MAX_PROGRESS = 200;
  * The exact scopes required by the commands `applyPlan` invokes:
  * - `bank:read`: `bank_account.list`, `import.find_bank_transaction`
  * - `bank:write`: `bank_account.update`, `bank_statement.upload`, `bank_statement.import`, `bank_transaction.match`, `bank_transaction.settle`
- * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`, `estimate.import_issued`, `estimate.import_link`
+ * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`, `estimate.import_issued`, `estimate.import_link`, `receipt_series.import`, `receipt_series.import_link`
  * - `invoices:read`: `invoice.find_by_number`, `invoice.find_cancellation_by_number`, `invoice.get`, `number_sequence.list`
  * - `invoices:issue`: `number_sequence.set`
  * - `estimates:read`: `estimate.find_by_number`, `estimate.get`

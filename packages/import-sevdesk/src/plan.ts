@@ -19,6 +19,7 @@ import { ESSENTIAL_RESOURCES } from './export-reader.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import { planItems, type PlannedItem } from './items.js';
+import { planReceiptSeries, type PlannedReceiptSeries, type ReceiptSeriesLink } from './receipt-series.js';
 import {
   addressBlockOf,
   buildInvoiceLines,
@@ -217,8 +218,6 @@ export interface OpenCandidate extends ReceiptHeader {
   /** The finding about its file, flagged if the receipt is planned. */
   readonly fileProblem: ReasonCode | null;
   readonly truncated: boolean;
-  /** The voucher is of the recurring type (`RV`): flagged `voucher_recurring` if the receipt is planned. */
-  readonly recurring: boolean;
   /** How many positions are marked as assets: flagged `position_asset_open_year` if the receipt is planned. */
   readonly assetPositions: number;
   /** The valid payments in open years, in date order. */
@@ -588,6 +587,10 @@ export interface ImportPlan {
   readonly openYearPlans: readonly OpenYearPlan[];
   /** The vouchers that are drafts in the old system, whatever their date (ADR-0042). The runner makes receipts in review of them, after the receipts of the open years. */
   readonly draftVouchers: readonly PlannedDraftVoucher[];
+  /** The templates of recurring vouchers (type `RV`) that at least one voucher of the plan was made from: each becomes a receipt series. The runner applies them after the receipts exist (`runner-series.ts`). */
+  readonly receiptSeries: readonly PlannedReceiptSeries[];
+  /** The vouchers of the plan that the old system made from a template that is in `receiptSeries`: their receipts join the series. */
+  readonly receiptSeriesLinks: readonly ReceiptSeriesLink[];
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
   /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
@@ -1534,10 +1537,18 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
   // --- vouchers ----------------------------------------------------------------------------------------------
   const voucherIds = [...vouchers.keys()].sort(compareIds);
+  /** The vouchers of type `RV` (templates of recurring vouchers), by id. */
+  const templateRows = new Map<string, Row>();
   let vouchersConsidered = 0;
   for (const id of voucherIds) {
     const row = vouchers.get(id) as Row;
     vouchersConsidered += 1;
+    // A voucher of the recurring type is a template, not a booking: it is never a receipt, a candidate or a draft (it becomes a receipt series, see below).
+    if (scalarText(row['voucherType']) === 'RV') {
+      templateRows.set(id, row);
+      problems.add('voucher_recurring', 'voucher');
+      continue;
+    }
     const direction = scalarText(row['creditDebit']);
     if (scalarText(row['status']) === DRAFT_VOUCHER) {
       rawDrafts.push(draftOf(id, row, voucherPositions.byParent.get(id)));
@@ -1648,7 +1659,6 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
             };
           }),
           truncated: built.truncated,
-          recurring: scalarText(row['voucherType']) === 'RV',
           assetPositions: prepared.positions.filter((position) => position.asset).length,
           payments: openPayments,
           relatesTo,
@@ -1665,7 +1675,6 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     problems.merge(payments.local.problems.list());
     excluded.push(...payments.local.excluded);
     if (payments.entries.length > 0 && payments.laterPayments > 0) problems.add('document_partly_paid_at_boundary', 'voucher');
-    if (scalarText(row['voucherType']) === 'RV') problems.add('voucher_recurring', 'voucher');
     problems.add('position_asset', 'position', prepared.positions.filter((position) => position.asset).length);
 
     // the receipt: the voucher as booked, with every position
@@ -1853,6 +1862,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { ...draft, fileName: file.fileName };
   });
 
+  // The templates of recurring vouchers that a voucher of the plan was made from become receipt series (the file after the vouchers', so that no voucher loses its file to a template)
+  const keptVouchers = new Map<string, string>();
+  for (const receipt of receipts) keptVouchers.set(receipt.sourceId, receipt.relatesTo);
+  for (const candidate of openCandidates) keptVouchers.set(candidate.sourceId, candidate.relatesTo);
+  for (const draft of draftVouchers) keptVouchers.set(draft.sourceId, draft.relatesTo);
+  const seriesPlan = planReceiptSeries({ templates: templateRows, vouchers, kept: keptVouchers, fileOf, plausible, problems });
+
   // The same for the issued invoices: those of an open year, with the PDF each one has (looked at after the vouchers), and their contacts.
   const openInvoiceCandidates: OpenInvoiceCandidate[] = rawInvoiceCandidates
     .filter((candidate) => openYears.includes(candidate.planYear))
@@ -1954,6 +1970,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     accountTargets: {},
     openYearPlans: [],
     draftVouchers,
+    receiptSeries: seriesPlan.series,
+    receiptSeriesLinks: seriesPlan.links,
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
     items: itemPlan.items,

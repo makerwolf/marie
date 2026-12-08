@@ -22,6 +22,7 @@ import { applyDraftVouchers } from './runner-drafts.js';
 import { Refused, beginOpenReceipts } from './runner-open.js';
 import { applyEstimateLinks } from './runner-estimate-links.js';
 import { applyEstimates } from './runner-estimates.js';
+import { applyReceiptSeries } from './runner-series.js';
 import { beginOpenInvoices } from './runner-invoices.js';
 import { applySettlements } from './runner-settlements.js';
 import { applyTaxOfficePayments } from './runner-tax-office.js';
@@ -531,6 +532,9 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         : await applyEstimateLinks(plan, { call }, { runId, problems, estimateIds: await refsOf('estimate'), invoiceIds: await refsOf('invoice'), log });
     const estimates = appliedEstimates === undefined ? undefined : estimateLinks === undefined ? appliedEstimates : { ...appliedEstimates, links: estimateLinks };
 
+    // the templates of recurring vouchers become receipt series, and the receipts made from them join (every receipt exists now, in any status)
+    const receiptSeries = await applyReceiptSeries(plan, { call, readFile: (name) => ports.readFile(name) }, { runId, problems, receiptIds: await refsOf('voucher'), knownSeries: await refsOf('receipt_series'), log });
+
     // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
     const settlements = await applySettlements(
       plan,
@@ -558,6 +562,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(drafts !== undefined && { drafts }),
       ...(openInvoices !== undefined && { openInvoices }),
       ...(estimates !== undefined && { estimates }),
+      ...(receiptSeries !== undefined && { receiptSeries }),
       ...(settlements !== undefined && { settlements }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(taxTreatments.length > 0 && { taxTreatments }),
@@ -596,6 +601,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.drafts !== undefined && { drafts: summary.drafts }),
     ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
     ...(summary.estimates !== undefined && { estimates: summary.estimates }),
+    ...(summary.receiptSeries !== undefined && { receiptSeries: summary.receiptSeries }),
     ...(summary.settlements !== undefined && { settlements: summary.settlements }),
     ...(summary.taxOffice !== undefined && { taxOffice: summary.taxOffice }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
