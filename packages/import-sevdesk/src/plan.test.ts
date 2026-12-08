@@ -142,6 +142,14 @@ describe('the synthetic export, as a whole', () => {
     expect(count(plan, 'document_draft', 'invoice')).toBe(1);
   });
 
+  it('rule: a draft voucher with dates outside the plausible years comes in without them (ADR-0042)', () => {
+    const patched = planOf(syntheticExport(), {}, (data) => ({
+      ...data,
+      rows: { ...data.rows, vouchers: data.rows.vouchers.map((row) => ((row as { id?: unknown }).id == '5006' ? { ...(row as object), voucherDate: '0202-03-01T00:00:00+01:00', paymentDeadline: '9999-01-01', create: '1899-12-30T00:00:00+01:00' } : row)) },
+    }));
+    expect(patched.draftVouchers.find((draft) => draft.sourceId === '5006')).toMatchObject({ issueDate: null, dueDate: null, relatesTo: OPTIONS.today });
+  });
+
   it('rule: a document paid only after the cut-over is not imported; the payment of a partly paid one is left out and the document flagged', () => {
     expect(entriesOf(plan, '5013')).toEqual([]);
     expect(plan.receipts.find((receipt) => receipt.sourceId === '5013')).toBeUndefined();

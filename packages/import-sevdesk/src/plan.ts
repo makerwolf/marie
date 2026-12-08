@@ -1507,7 +1507,12 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const netTotal = total(0, 'net');
     const taxTotal = total(1, 'tax');
     const grossTotal = header[2] ?? (netTotal !== null && taxTotal !== null && lines.length > 0 ? netTotal + taxTotal : null);
-    const issueDate = calendarDate(row['voucherDate']);
+    // a date outside the plausible years is left empty, as it is refused for any other voucher
+    const plausibleDate = (value: unknown): string | null => {
+      const date = calendarDate(value);
+      return date !== null && plausible(date) ? date : null;
+    };
+    const issueDate = plausibleDate(row['voucherDate']);
     return {
       sourceId: id,
       kind: scalarText(row['creditDebit']) === 'C' ? 'invoice' : 'other',
@@ -1515,7 +1520,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       supplierVatId: clip(cleanText(row['vatNumber']), 50),
       documentNumber: clip(cleanText(row['description']), 100),
       issueDate,
-      dueDate: calendarDate(row['paymentDeadline']),
+      dueDate: plausibleDate(row['paymentDeadline']),
       currency,
       netTotal,
       taxTotal,
@@ -1524,7 +1529,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       taxType,
       taxSetId: idOf(row['taxSet']),
       lines,
-      relatesTo: issueDate ?? calendarDate(row['create']) ?? options.today,
+      relatesTo: issueDate ?? plausibleDate(row['create']) ?? options.today,
     };
   }
   // --- vouchers ----------------------------------------------------------------------------------------------
