@@ -83,6 +83,7 @@ function bankRoutes(overrides: Record<string, Handler> = {}): Record<string, Han
     'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT] }),
     'POST /api/commands/bank_statement.list': () => ok({ statements: [statement()] }),
     'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction(), transaction({ id: 'tx-2', amount: -450, openAmount: -450, counterpartyName: 'Muster Bank', remittance: 'Kontoführung' })], nextAfterId: null, accounts: [SUMMARY] }),
+    'POST /api/commands/bank_transaction.series_proposals': () => ok({ proposals: [] }),
     ...overrides,
   });
 }
@@ -303,6 +304,86 @@ describe('the Bank screen', () => {
     expect(await within(list).findByTestId('bank-private-proposal')).toHaveTextContent('Vorschlag: Privatentnahme');
     await userEvent.click(await screen.findByRole('button', { name: 'Alle Privatvorschläge übernehmen (1)' }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book_private_proposals')[0]?.body).toEqual({ ids: ['tx-2'] }));
+  });
+
+  it('lists the proposals for receipts of recurring series and books the exact ones (ADR-0044)', async () => {
+    const proposal = (overrides: Record<string, unknown>) => ({ transactionId: 'tx-2', bankAccountId: 'ba-1', bookingDate: '2026-03-05', counterpartyName: 'Hausverwaltung GmbH', openAmount: -12_000, currency: 'EUR', receiptId: 'r-1', seriesId: 's-1', seriesName: 'Büromiete', seriesKind: 'standing', period: '2026-03-01', state: 'exact', receiptGross: 12_000, difference: null, iban: 'AT611904300234573201', ...overrides });
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.series_proposals': () =>
+          ok({
+            proposals: [
+              proposal({}),
+              proposal({ transactionId: 'tx-3', receiptId: 'r-2', period: '2026-04-01', state: 'differs', openAmount: -12_500, difference: 500 }),
+              proposal({ transactionId: 'tx-4', receiptId: 'r-3', period: '2026-05-01', state: 'waits_for_document', seriesKind: 'per_period' }),
+            ],
+          }),
+        'POST /api/commands/bank_transaction.book_series_proposals': () =>
+          ok({ results: [{ transactionId: 'tx-2', receiptId: 'r-1', status: 'booked', transaction: transaction({ id: 'tx-2' }), entry: {} }] }),
+      }),
+    );
+    renderApp('/bank');
+    const block = await screen.findByTestId('bank-series');
+    expect(within(block).getByRole('heading', { name: 'Wiederkehrende Belege: 3 Vorschläge' })).toBeInTheDocument();
+    const rows = within(block).getAllByTestId('bank-series-proposal');
+    expect(rows.map((row) => row.dataset['state'])).toEqual(['exact', 'differs', 'waits_for_document']);
+    expect(rows[0]).toHaveTextContent('Büromiete');
+    expect(rows[0]).toHaveTextContent('Der Betrag passt.');
+    expect(rows[1]).toHaveTextContent('Bezahlt: 5,00');
+    expect(rows[1]).toHaveTextContent('mehr als auf dem Beleg');
+    expect(rows[2]).toHaveTextContent('wartet noch auf seine Datei');
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Beleg ansehen' })).toHaveAttribute('href', '/receipts/r-1');
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Serie ansehen' })).toHaveAttribute('href', '/receipts/series/s-1');
+    // only the exact one can be booked, in its row and with the button for all
+    expect(within(block).getAllByTestId('bank-series-book')).toHaveLength(1);
+    await userEvent.click(within(block).getByRole('button', { name: 'Alle passenden buchen (1)' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book_series_proposals')[0]?.body).toEqual({ ids: ['tx-2'] }));
+    expect(await within(block).findByTestId('bank-series-results')).toHaveTextContent('Hausverwaltung GmbH, 05.03.2026: als Entwurf gebucht.');
+  });
+
+  it('says in plain words why a proposal was not booked', async () => {
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.series_proposals': () =>
+          ok({ proposals: [{ transactionId: 'tx-2', bankAccountId: 'ba-1', bookingDate: '2026-03-05', counterpartyName: 'Hausverwaltung GmbH', openAmount: -12_000, currency: 'EUR', receiptId: 'r-1', seriesId: 's-1', seriesName: 'Büromiete', seriesKind: 'standing', period: '2026-03-01', state: 'exact', receiptGross: 12_000, difference: null, iban: 'AT611904300234573201' }] }),
+        'POST /api/commands/bank_transaction.book_series_proposals': () => ok({ results: [{ transactionId: 'tx-2', receiptId: 'r-1', status: 'refused', code: 'period_closed', message: 'closed' }] }),
+      }),
+    );
+    renderApp('/bank');
+    await userEvent.click(await screen.findByRole('button', { name: /Büromiete.*buchen/ }));
+    expect(await screen.findByTestId('bank-series-results')).toHaveTextContent('nicht gebucht. Dieser Zeitraum ist abgeschlossen.');
+  });
+
+  it('shows the proposals without buttons to a person who may not book', async () => {
+    mockApi(
+      bankRoutes({
+        'GET /api/auth/session': () => ok(sessionView({ scopes: ['bank:read', 'receipts:read'] })),
+        'POST /api/commands/bank_transaction.series_proposals': () =>
+          ok({ proposals: [{ transactionId: 'tx-2', bankAccountId: 'ba-1', bookingDate: '2026-03-05', counterpartyName: 'Hausverwaltung GmbH', openAmount: -12_000, currency: 'EUR', receiptId: 'r-1', seriesId: 's-1', seriesName: 'Büromiete', seriesKind: 'standing', period: '2026-03-01', state: 'exact', receiptGross: 12_000, difference: null, iban: 'AT611904300234573201' }] }),
+      }),
+    );
+    renderApp('/bank');
+    const block = await screen.findByTestId('bank-series');
+    expect(within(block).getByTestId('bank-series-proposal')).toBeInTheDocument();
+    expect(within(block).queryByRole('button')).toBeNull();
+    expect(within(block).getByText('Zum Buchen fehlt Ihnen die Berechtigung.')).toBeInTheDocument();
+  });
+
+  it('shows the proposal on the transaction detail and books it from there', async () => {
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ id: 'tx-2', amount: -12_000, openAmount: -12_000, counterpartyName: 'Hausverwaltung GmbH' }) }),
+        'POST /api/commands/bank_transaction.suggest': () =>
+          ok({ remaining: -12_000, suggestions: [], seriesProposal: { receiptId: 'r-1', seriesId: 's-1', seriesName: 'Büromiete', seriesKind: 'standing', period: '2026-03-01', state: 'exact', receiptGross: 12_000, currency: 'EUR', difference: null, iban: 'AT611904300234573201' } }),
+        'POST /api/commands/bank_transaction.book_series_proposals': () =>
+          ok({ results: [{ transactionId: 'tx-2', receiptId: 'r-1', status: 'booked', transaction: transaction({ id: 'tx-2', state: 'drafted' }), entry: { id: 'e-1', lines: [], status: 'draft' } }] }),
+      }),
+    );
+    renderApp('/bank?tx=tx-2');
+    const detail = await screen.findByTestId('bank-series-detail');
+    expect(detail).toHaveTextContent('Büromiete');
+    await userEvent.click(within(detail).getByRole('button', { name: 'Buchen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book_series_proposals')[0]?.body).toEqual({ ids: ['tx-2'] }));
   });
 
   it('shows text from the bank as text, never as markup or a link', async () => {

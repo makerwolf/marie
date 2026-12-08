@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { BankError } from './repository.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
+import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
 import { rankCandidates, type SuggestCandidate } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
@@ -110,7 +111,7 @@ function describe(transaction: BankTransactionRecord): string {
 }
 
 /** Handlers that make or link entries need scopes beyond `bank:write`; the executor checks only the scope of the command. */
-function requireScopes(context: HandlerContext, scopes: readonly string[], what: string): void {
+export function requireScopes(context: HandlerContext, scopes: readonly string[], what: string): void {
   for (const scope of scopes) {
     if (!context.actor.scopes.has(scope)) {
       throw new BankError('missing_scope', `Forbidden: ${what} also needs the scope ${scope}, which this caller does not have.`);
@@ -118,7 +119,7 @@ function requireScopes(context: HandlerContext, scopes: readonly string[], what:
   }
 }
 
-interface OpenTransaction {
+export interface OpenTransaction {
   readonly transaction: BankTransactionRecord;
   readonly bankAccount: BankAccount;
   /** What the counted links leave open, signed like the transaction; never 0. */
@@ -126,7 +127,7 @@ interface OpenTransaction {
 }
 
 /** The transaction as a match or booking needs it: not ignored, not before the start date, with something left to cover. */
-async function openTransactionOf(context: HandlerContext, transactionId: string): Promise<OpenTransaction> {
+export async function openTransactionOf(context: HandlerContext, transactionId: string): Promise<OpenTransaction> {
   const transaction = await requireTransaction(context, transactionId);
   const { startDates } = await startDatesOf(context);
   const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
@@ -170,8 +171,52 @@ async function periodOpen(context: HandlerContext, countries: CountryRegistry, e
   await assertPaymentPeriodOpen(context, countries, [entryDate, ...lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate]))]);
 }
 
+/** What `bookReceiptOnTransaction` needs of a receipt target (the shape `bank_transaction.match` takes). */
+export interface ReceiptTarget {
+  readonly receiptId: string;
+  readonly amount?: number | undefined;
+  readonly rateByPaymentDate?: true | undefined;
+  readonly vatRate?: string | undefined;
+  readonly vatRateSource?: 'import' | undefined;
+}
+
+/**
+ * The booking of a ready receipt as paid by a transaction: what `bank_transaction.match` does for a `{receiptId}` target, in one place so that
+ * a command that proposes a receipt (ADR-0044 slice 2) books it no other way. A receipt in a foreign currency is paid in the currency of the bank
+ * account: `amount` is what this link paid for the whole document (ADR-0026). Makes the DRAFT entry; the caller links it (`linkAndShow`).
+ */
+export async function bookReceiptOnTransaction(context: HandlerContext, countries: CountryRegistry, open: OpenTransaction, target: ReceiptTarget, paymentDate: string) {
+  const { transaction, bankAccount, remaining } = open;
+  const foreign = await isForeignReceipt(context, target.receiptId, bankAccount.currency);
+  if (!foreign && target.amount !== undefined) {
+    throw new BankError('amount_mismatch', 'A receipt in the currency of the bank account is booked whole; leave out the amount.');
+  }
+  const baseAmount = foreign ? (target.amount ?? Math.abs(remaining)) : undefined;
+  if (baseAmount !== undefined && baseAmount > Math.abs(remaining)) {
+    throw new BankError(
+      'amount_exceeds_remaining',
+      `The amount ${formatMinor(baseAmount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
+    );
+  }
+  const planned = await planReceiptBooking(context, countries, {
+    id: target.receiptId,
+    paymentDate,
+    paymentAccount: 'bank',
+    bankAccountId: bankAccount.id,
+    ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }),
+    ...(baseAmount !== undefined && { baseAmount }),
+    ...(target.vatRate !== undefined && { vatRate: target.vatRate }),
+    ...(target.vatRateSource !== undefined && { vatRateSource: target.vatRateSource }),
+  });
+  const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
+  assertFits(moved, open, 'Booking this receipt');
+  await periodOpen(context, countries, planned.plan.result.entryDate, planned.plan.result.lines);
+  const booked = await storeReceiptBooking(context, countries, planned);
+  return { entry: booked.entry, warnings: booked.warnings, moved };
+}
+
 /** Links the new entry, and returns the transaction as it stands then. */
-async function linkAndShow(context: HandlerContext, transaction: BankTransactionRecord, entryId: string, amount: number) {
+export async function linkAndShow(context: HandlerContext, transaction: BankTransactionRecord, entryId: string, amount: number) {
   await repo(context).insertMatch({ transactionId: transaction.id, entryId, amount });
   return viewOf(context, transaction);
 }
@@ -182,7 +227,7 @@ async function mustHaveSystemAccount(context: HandlerContext, role: string): Pro
   return account.id;
 }
 
-function assertActive(account: BankAccount): void {
+export function assertActive(account: BankAccount): void {
   if (!account.active) throw new BankError('bank_account_inactive', `The bank account "${account.name}" is deactivated. Activate it again with bank_account.update.`);
 }
 
@@ -444,33 +489,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         }
 
         if ('receiptId' in target) {
-          // A receipt in a foreign currency is paid in the currency of the bank account: this link's amount is what was paid for it (ADR-0026).
-          const foreign = await isForeignReceipt(context, target.receiptId, bankAccount.currency);
-          if (!foreign && target.amount !== undefined) {
-            throw new BankError('amount_mismatch', 'A receipt in the currency of the bank account is booked whole; leave out the amount.');
-          }
-          const baseAmount = foreign ? (target.amount ?? Math.abs(remaining)) : undefined;
-          if (baseAmount !== undefined && baseAmount > Math.abs(remaining)) {
-            throw new BankError(
-              'amount_exceeds_remaining',
-              `The amount ${formatMinor(baseAmount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
-            );
-          }
-          const planned = await planReceiptBooking(context, countries, {
-            id: target.receiptId,
-            paymentDate,
-            paymentAccount: 'bank',
-            bankAccountId: bankAccount.id,
-            ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }),
-            ...(baseAmount !== undefined && { baseAmount }),
-            ...(target.vatRate !== undefined && { vatRate: target.vatRate }),
-            ...(target.vatRateSource !== undefined && { vatRateSource: target.vatRateSource }),
-          });
-          const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
-          assertFits(moved, open, 'Booking this receipt');
-          await periodOpen(context, countries, planned.plan.result.entryDate, planned.plan.result.lines);
-          const booked = await storeReceiptBooking(context, countries, planned);
-          return { transaction: await linkAndShow(context, transaction, booked.entry.id, moved), entry: booked.entry, warnings: booked.warnings };
+          const booked = await bookReceiptOnTransaction(context, countries, open, target, paymentDate);
+          return { transaction: await linkAndShow(context, transaction, booked.entry.id, booked.moved), entry: booked.entry, warnings: booked.warnings };
         }
 
         const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
@@ -788,16 +808,18 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
         'and the part vat with the amount when a submitted VAT return of the period shows exactly that amount payable. The proposal is never booked by itself: confirm it with bank_transaction.book (kind tax_office, parts). ' +
         '`privateProposal` is null unless the counterparty IBAN is one of the owner\'s private IBANs (organization_profile.set, privateIbans): then {kind: "private", direction: withdrawal (money out) or deposit (money in), iban}; ' +
-        'confirm it with bank_transaction.book (kind private) or several at once with bank_transaction.book_private_proposals. ' + THIRD_PARTY,
+        'confirm it with bank_transaction.book (kind private) or several at once with bank_transaction.book_private_proposals. ' +
+        '`seriesProposal` is null unless the counterparty IBAN is the payment hint of an unbooked receipt a receipt series made (ADR-0044): then the receipt proposed (receiptId, seriesId, period, state exact / differs / waits_for_document, receiptGross, difference); ' +
+        'it is the proposal bank_transaction.series_proposals lists, confirmed with bank_transaction.book_series_proposals (exact only). ' + THIRD_PARTY,
       input: z.object({ id, limit: z.int().min(1).max(50).default(10) }),
-      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput, privateProposal: privateProposalOutput }),
+      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput, privateProposal: privateProposalOutput, seriesProposal: seriesProposalOutput.nullable() }),
       scope: 'bank:read',
       risk: 'read',
       handler: async (input, context) => {
         const transaction = await requireTransaction(context, input.id);
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null };
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null, seriesProposal: null };
         const credit = derived.openAmount > 0;
         const wanted = Math.abs(derived.openAmount);
         const candidates: SuggestCandidate[] = [];
@@ -877,6 +899,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           remaining: derived.openAmount,
           taxOffice,
           privateProposal: privateProposalOf(await privateIbansOf(context), transaction, derived.openAmount),
+          seriesProposal: await seriesProposalFor(context, transaction),
           suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
             kind: candidate.kind,
             id: candidate.id,

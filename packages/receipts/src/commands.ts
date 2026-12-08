@@ -18,7 +18,7 @@
  * entry (see the migration), and it is undone by discarding the draft or
  * reversing the posted entry.
  */
-import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import {
   FILE_STORE,
   base64Length,
@@ -63,6 +63,23 @@ import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
 export type { ExtractionPort, ExtractionRequest, ReceiptCommandOptions } from './commands-shared.js';
+
+/**
+ * The logic of `receipt.mark_ready`: the receipt becomes ready to book and the acting person or agent is recorded as its reviewer. A receipt that is ready
+ * already stays as it is (its reviewer too). Refused (`ReceiptError`) when it may not be edited or the checks find an error. Commands that review a
+ * receipt for a reason of their own (a bank proposal for a receipt of a series) call this and no copy of it.
+ */
+export async function markReceiptReady(context: HandlerContext, receiptId: string): Promise<void> {
+  const receipt = await requireReceipt(context, receiptId);
+  if (receipt.status === 'ready') return;
+  assertEditable(receipt);
+  const organization = await organizationOf(context);
+  const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+  if (errors.length > 0) {
+    throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
+  }
+  await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
+}
 
 export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
@@ -387,15 +404,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.update',
       handler: async ({ id: receiptId }, context) => {
-        const receipt = await requireReceipt(context, receiptId);
-        if (receipt.status === 'ready') return withState(context, receipt);
-        assertEditable(receipt);
-        const organization = await organizationOf(context);
-        const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
-        if (errors.length > 0) {
-          throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
-        }
-        await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
+        await markReceiptReady(context, receiptId);
         return withState(context, await requireReceipt(context, receiptId));
       },
     }),

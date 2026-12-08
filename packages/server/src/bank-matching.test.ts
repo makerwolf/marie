@@ -835,7 +835,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(((await run(env, 'bank_transaction.suggest', { id: debit.id }))['suggestions'] as Array<{ id: string; step: number }>).map((s) => [s.id, s.step])).toEqual([[expense, 3]]);
       expect(((await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'] as Array<{ id: string }>).map((s) => s.id)).toEqual([note]);
       await match(debit.id, { receiptId: expense });
-      expect(await run(env, 'bank_transaction.suggest', { id: debit.id })).toEqual({ remaining: 0, suggestions: [], taxOffice: null, privateProposal: null });
+      expect(await run(env, 'bank_transaction.suggest', { id: debit.id })).toEqual({ remaining: 0, suggestions: [], taxOffice: null, privateProposal: null, seriesProposal: null });
       const other = await one({ amount: -120_00, bookingDate: '2026-05-13' });
       expect((await run(env, 'bank_transaction.suggest', { id: other.id }))['suggestions']).toEqual([]);
     });

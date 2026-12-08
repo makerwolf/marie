@@ -12,6 +12,7 @@ import { counterpartyOf, type BankAccount, type Transaction, type TransactionLin
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { SignedAmount, StateBadge } from './parts';
+import { SeriesProposalDetail } from './SeriesProposals';
 import styles from './Bank.module.css';
 
 /** The draft an entry is while it is not posted: its lines as the receipts show a booking preview, and the two ways on. */
@@ -397,6 +398,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
 
       {canMatch && (
         <>
+          <SeriesProposalDetail transactionId={transaction.id} onBooked={(booked) => void onCreated({ transaction: booked.transaction, entry: booked.entry, warnings: [] })} />
           <section className="stack" aria-labelledby={`${headingId}-suggest`}>
             <div className="cluster-between">
               <h3 id={`${headingId}-suggest`} className="h3">

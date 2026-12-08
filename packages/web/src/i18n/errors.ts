@@ -15,6 +15,12 @@ export interface ErrorDescription {
 
 const hasKey = (translator: Translator, key: string): key is MessageKey => key in MESSAGES[translator.locale];
 
+/** A refusal that came back as data (one item of a bulk command): the sentence for its domain code, else the server's text with the code. */
+export function describeDomainCode(code: string, message: string, i18n: Translator): string {
+  const key = `error.domain.${code}`;
+  return hasKey(i18n, key) ? i18n.t(key) : i18n.t('error.domain.unknown', { message, code });
+}
+
 /**
  * Maps whatever a request threw to a message. Known `reason`s and domain `code`s have their own sentences; for anything
  * else the server's message and the code are shown, so a new rule is readable before its translation exists.

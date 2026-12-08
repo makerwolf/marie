@@ -7,6 +7,9 @@ import type { ParsedEntryDetail, StatementFormat } from './types.js';
 
 export type BankErrorCode =
   | 'file_not_supported'
+  | 'no_series_proposal'
+  | 'series_amount_differs'
+  | 'series_waits_for_document'
   | 'unknown_bank_account'
   | 'bank_account_inactive'
   | 'iban_mismatch'
