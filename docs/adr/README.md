@@ -66,4 +66,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0041](0041-import-of-foreign-currency-vouchers.md) | Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion | Accepted, built |
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
 | [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |
-| [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Proposed |
+| [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slice 1 built |

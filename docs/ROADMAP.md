@@ -183,6 +183,9 @@ Built:
 - Recurring vouchers of the old system become receipt series; their
   receipts show the series and its document
   ([ADR-0043](adr/0043-receipt-series-for-recurring-vouchers.md))
+- Recurring receipts made in MARIE: templates by date, receipts appear on
+  the due day, running templates of the old system keep recurring
+  ([ADR-0044](adr/0044-recurring-receipts-made-in-marie.md), slice 1)
 
 Open:
 - OCR for scans; a cloud provider; the choice of the provider per

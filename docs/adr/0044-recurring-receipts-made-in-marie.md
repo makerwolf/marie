@@ -1,7 +1,9 @@
 # ADR-0044: Recurring receipts made in MARIE
 
-- Status: Proposed (draft of 2026-12-08, not built; the owner decides the
-  points under "For the owner")
+- Status: Accepted; slice 1 and the templates of imported series built
+  2026-12-08 (see "As built"); slices 2 and 3 not built
+- Decided by: project owner (2026-12-08: build it; receipts appear by
+  themselves; for all self-employed people)
 - Date: 2026-12-08
 
 Builds on [ADR-0043](0043-receipt-series-for-recurring-vouchers.md), which
@@ -144,3 +146,47 @@ not the series'.
 4. Assumed for the same reason as point 2: slice 4 stays (people moving
    from the old system get the templates of their running series
    proposed).
+
+## As built (2026-12-08)
+
+Slice 1 (migration 0069; commands `receipt_series.create`, `.update`,
+`.set_template`, `.remove_template_version`, `.create_receipt`; the job
+`packages/server/src/receipt-series-job.ts`; pages under
+`/receipts/series`) and slice 4 in another form: the import gives a
+template that was still running in the old system its kind, first period
+and template version (spike notes 0017, "Recurring vouchers", rules 8 to
+11). The import draft shows the document of the template for a voucher
+made from one.
+
+Differences from the proposal:
+
+- Every receipt the job makes is `needs_review`, also for the kind "one
+  document for all periods" (`ready` waits for Q-70).
+- The job runs at start and every hour, at most 24 periods per series and
+  run.
+- A rejected receipt keeps its period taken for good.
+- A version document is logged in the file access log under its series.
+- "Running" in the import: no end before the cut-over and a voucher made
+  from the template within two intervals before the cut-over; the first
+  period follows the day of the latest voucher. A template whose positions
+  have no confirmed target in the account mapping comes in without a
+  template; nothing is guessed.
+
+Limits:
+
+- Not built: bank proposals (slice 2), hints for overdue receipts and for
+  a series that piles up unpaid receipts, assigning an uploaded document
+  to a period (slice 3).
+- Never tried with the real export and a filled account mapping: a dry
+  run without mapping plans one running template, without its template.
+- Tax codes of a template are not checked when it is saved; retention is
+  not moved when a receipt of a series is edited by hand; identical bytes
+  are stored once, so a second version with the same document has none.
+- Web: the upload has no size check in the browser; no question before
+  leaving the form with unsaved input; an error under a field stays until
+  the form is sent again; looked at in screenshots of the e2e run (form,
+  series page, phone) only.
+- The full e2e run with `MARIE_E2E_SCREENSHOTS=1` failed once (not looked
+  into); without screenshots all specs pass, and the series spec passes
+  with them.
+
