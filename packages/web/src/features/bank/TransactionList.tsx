@@ -9,6 +9,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { useDebounced } from '../receipts/useDebounced';
 import { TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import { SignedAmount, StateBadge } from './parts';
+import { SeriesProposalsBlock } from './SeriesProposals';
 import styles from './Bank.module.css';
 
 const PAGE_SIZE = 25;
@@ -110,6 +111,7 @@ export function TransactionList({
           <p className="hint">{t('bankTx.private.bulk.hint')}</p>
         </div>
       )}
+      <SeriesProposalsBlock bankAccountId={bankAccountId} />
       {query.isPending && (
         <p role="status" className="muted">
           {t('common.loading')}

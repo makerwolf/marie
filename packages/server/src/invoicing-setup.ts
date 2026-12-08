@@ -12,7 +12,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type MailMessage, type PaymentState } from '@marie/invoicing';
@@ -175,6 +175,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...(options.extraction !== undefined && { extraction: options.extraction }) });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
+  registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
   registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.

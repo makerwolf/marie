@@ -1,7 +1,8 @@
 # ADR-0044: Recurring receipts made in MARIE
 
 - Status: Accepted; slice 1 and the templates of imported series built
-  2026-12-08 (see "As built"); slices 2 and 3 not built
+  2026-12-08, slice 2 (bank proposals) built 2026-12-09 (see "As built");
+  slice 3 not built
 - Decided by: project owner (2026-12-08: build it; receipts appear by
   themselves; for all self-employed people)
 - Date: 2026-12-08
@@ -174,9 +175,8 @@ Differences from the proposal:
 
 Limits:
 
-- Not built: bank proposals (slice 2), hints for overdue receipts and for
-  a series that piles up unpaid receipts, assigning an uploaded document
-  to a period (slice 3).
+- Not built: hints for overdue receipts and for a series that piles up
+  unpaid receipts, assigning an uploaded document to a period (slice 3).
 - Never tried with the real export and a filled account mapping: a dry
   run without mapping plans one running template, without its template.
 - Tax codes of a template are not checked when it is saved; retention is
@@ -190,3 +190,47 @@ Limits:
   into); without screenshots all specs pass, and the series spec passes
   with them.
 
+### Slice 2: the bank proposes (built 2026-12-09)
+
+Commands `bank_transaction.series_proposals` (read, scope `bank:read`) and
+`bank_transaction.book_series_proposals {ids}` (scope `bank:write`, risk
+`irreversible`, so an agent waits for a person; it needs `ledger:write` and
+`receipts:write` beside it); `bank_transaction.suggest` carries the single
+proposal as `seriesProposal`. Code: `packages/bank/src/series-proposals*.ts`.
+Web: the block "Wiederkehrende Belege" on the bank page and the section on
+the transaction detail (`SeriesProposals.tsx`).
+
+- Which: open outgoing transactions whose counterparty IBAN equals, without
+  spaces and case, the IBAN hint of an unbooked receipt with a period
+  (`needs_review` or `ready`, no booking draft, not a credit note), same
+  currency. Transactions are taken oldest first; a receipt goes to one
+  transaction only. Among the receipts with that IBAN one with the gross
+  equal to what is left of the transaction wins (oldest period first), else
+  the oldest period is proposed with the difference.
+- States: `exact`, `differs` (never confirmed through the proposal),
+  `waits_for_document` (series kind `per_period`, receipt without a file;
+  an equal amount is the precondition, a different amount shows `differs`).
+- Confirming recomputes each proposal, then (per item, in a savepoint on
+  PostgreSQL) marks the receipt reviewed by the caller
+  (`markReceiptReady`, the logic of `receipt.mark_ready`) and books it as
+  `bank_transaction.match {receiptId}` does (`bookReceiptOnTransaction`,
+  extracted from it, no second path). The entry is a DRAFT on the booking
+  date of the transaction; posting it makes the receipt `booked`. An item
+  that no longer qualifies or whose booking is refused is reported with its
+  code and leaves nothing behind; the others go on.
+
+Limits:
+
+- A transaction stored with spaces in its IBAN is found by the detail
+  proposal only, not by the list (the list uses the IBAN text search, as the
+  private proposals do). The list reads at most 200 open transactions per
+  IBAN.
+- The assignment looks at every unbooked receipt with a period of every
+  series (one read per series and receipt); fine for a handful of series.
+- Without savepoints (the in-memory stores) a refused item restores the
+  receipt's status by hand.
+- A receipt in a foreign currency is proposed only when the bank account has
+  that currency, and is then booked like any foreign receipt (the whole
+  amount of the transaction as base amount); not tried.
+- No e2e of a different amount or of a receipt that waits for its file (unit
+  tests only); not looked at on a phone.

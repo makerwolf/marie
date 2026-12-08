@@ -2,7 +2,7 @@
  * Recurring receipts made in MARIE (ADR-0044, slice 1) in a real browser: the overview that is always reachable, a new series from
  * scratch with its first period in the past (the receipts of the due periods appear, by the server's job or by hand), the receipt with
  * its series line, a document for all periods with the confirmation, a new version, ending a series, a series made from a receipt, and a
- * phone. Its own server and database; the tests build on each other.
+ * phone, and the bank that proposes the receipt of a due period for a payment with its IBAN (slice 2). Its own server and database; the tests build on each other.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
@@ -289,4 +289,63 @@ test('phone: the series page, the periods and the form fit at 360 px', async () 
   expect(await noOverflow(page)).toBe(true);
   await expectAccessible(page, 'new series on a phone');
   await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test('the bank proposes the receipt of a series: a payment with its IBAN is booked from the bank page, the receipt follows', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  const OWN_IBAN = 'AT611904300234573201';
+  const LANDLORD_IBAN = 'DE89370400440532013000';
+  await owner.command('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
+  const bankAccounts = await owner.command<{ bankAccounts: { id: string }[] }>('bank_account.list', {});
+  const bankAccountId = (bankAccounts.bankAccounts[0] as { id: string }).id;
+
+  // A series with one document for all periods (the receipt needs no file of its own) and a receipt of each due period.
+  const periods = [firstOfMonth(1).iso, firstOfMonth(0).iso];
+  const made = await owner.command<{ id: string }>('receipt_series.create', {
+    name: 'Lagermiete',
+    kind: 'standing',
+    intervalMonths: 1,
+    firstPeriod: periods[0],
+    template: { currency: 'EUR', dueDays: 0, supplierName: 'Lager Vermietung GmbH', paymentHints: { iban: LANDLORD_IBAN }, lines: [{ description: 'Miete Lager', accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: 500_00, tax: 100_00 }] },
+  });
+  for (const period of periods) {
+    // The job of the server may have made it already.
+    await owner.command('receipt_series.create_receipt', { seriesId: made.id, period }).catch(() => undefined);
+  }
+
+  // One payment of 600,00 to the landlord's IBAN, as a camt.053 statement of the bank account.
+  const date = firstOfMonth(0).iso;
+  const balance = (code: string, amount: string): string => `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${date}</Dt></Dt></Bal>`;
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>M-LAGER</MsgId><CreDtTm>${date}T00:00:00</CreDtTm></GrpHdr>` +
+    `<Stmt><Id>S-LAGER</Id><FrToDt><FrDtTm>${date}T00:00:00</FrDtTm><ToDtTm>${date}T23:59:59</ToDtTm></FrToDt><Acct><Id><IBAN>${OWN_IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct>${balance('OPBD', '1000.00')}${balance('CLBD', '400.00')}` +
+    `<Ntry><AcctSvcrRef>LAGER1</AcctSvcrRef><Amt Ccy="EUR">600.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${date}</Dt></BookgDt><ValDt><Dt>${date}</Dt></ValDt>` +
+    `<NtryDtls><TxDtls><Refs><EndToEndId>E2E-LAGER1</EndToEndId></Refs><RltdPties><Cdtr><Nm>Lager Vermietung GmbH</Nm></Cdtr><CdtrAcct><Id><IBAN>${LANDLORD_IBAN}</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Miete Lager</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`;
+  const uploaded = await owner.command<{ statement: { id: string } }>('bank_statement.upload', { fileName: 'lager.xml', contentBase64: Buffer.from(xml).toString('base64'), bankAccountId });
+  await owner.command('bank_statement.import', { id: uploaded.statement.id });
+
+  await page.goto('/bank');
+  const block = page.getByTestId('bank-series');
+  await expect(block).toContainText('Wiederkehrende Belege: 1 Vorschlag');
+  const row = block.getByTestId('bank-series-proposal');
+  await expect(row).toContainText('Lager Vermietung GmbH');
+  await expect(row).toContainText('Lagermiete');
+  await expect(row).toContainText('Der Betrag passt.');
+  await captureScreen(page, '98-bank-series-proposal');
+  await expectAccessible(page, 'bank with a series proposal');
+
+  await row.getByTestId('bank-series-book').click();
+  await expect(block.getByTestId('bank-series-results')).toContainText('als Entwurf gebucht');
+  await expect(block.getByTestId('bank-series-proposal')).toHaveCount(0);
+
+  // The oldest period took the payment: its receipt has the draft entry that the bank transaction carries; posting it settles both.
+  const series = await owner.command<{ receipts: { id: string; seriesPeriod: string | null }[] }>('receipt_series.get', { id: made.id });
+  const first = series.receipts.find((receipt) => receipt.seriesPeriod === periods[0]) as { id: string };
+  const receipt = await owner.command<{ status: string; journalEntryId: string | null }>('receipt.get', { id: first.id });
+  expect(receipt.journalEntryId).not.toBeNull();
+  await owner.command('journal.post', { id: receipt.journalEntryId });
+  expect((await owner.command<{ status: string }>('receipt.get', { id: first.id })).status).toBe('booked');
+  const listed = await owner.command<{ transactions: { counterpartyName: string; state: string }[] }>('bank_transaction.list', { bankAccountId, limit: 10 });
+  expect(listed.transactions.find((transaction) => transaction.counterpartyName === 'Lager Vermietung GmbH')?.state).toBe('matched');
 });

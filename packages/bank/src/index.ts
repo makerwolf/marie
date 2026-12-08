@@ -26,6 +26,8 @@ export * from './memory.js';
 export * from './repository.js';
 export * from './imports.js';
 export * from './matching.js';
+export { registerBankSeriesProposalCommands } from './series-proposals.js';
+export { SERIES_PROPOSAL_STATES, seriesProposalFor, type SeriesProposal, type SeriesProposalState } from './series-proposals-core.js';
 export * from './state.js';
 export * from './suggest.js';
 export { THIRD_PARTY, transactionOutput } from './transactions.js';
