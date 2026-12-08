@@ -210,6 +210,13 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
         <div className="stack">
           {series !== null && <SeriesNote series={series} />}
+          {series === null && canWrite && data.status !== 'rejected' && (
+            <p>
+              <Link to="/receipts/series/new" search={{ fromReceipt: data.id }} className="btn btn-sm" data-testid="make-recurring">
+                {t('series.fromReceipt')}
+              </Link>
+            </p>
+          )}
           <ImportedNote receipt={data} />
           {frozen !== undefined && (
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
