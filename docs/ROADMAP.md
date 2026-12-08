@@ -180,6 +180,9 @@ Built:
   ([ADR-0041](adr/0041-import-of-foreign-currency-vouchers.md))
 - Draft vouchers of the old system come in as receipts in review, with
   their original file ([ADR-0042](adr/0042-draft-vouchers-come-in-as-receipts-in-review.md))
+- Recurring vouchers of the old system become receipt series; their
+  receipts show the series and its document
+  ([ADR-0043](adr/0043-receipt-series-for-recurring-vouchers.md))
 
 Open:
 - OCR for scans; a cloud provider; the choice of the provider per

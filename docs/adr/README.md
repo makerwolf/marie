@@ -65,3 +65,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0040](0040-private-withdrawals-deposits-and-income-tax.md) | Private withdrawals, private deposits and income tax are booked and can be evaluated | Accepted, built |
 | [0041](0041-import-of-foreign-currency-vouchers.md) | Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion | Accepted, built |
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
+| [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |

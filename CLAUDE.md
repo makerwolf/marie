@@ -539,7 +539,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   drop out of the profit of imported years, as intended; not tried with the
   real export.
 
+- Receipt series (ADR-0043, built 2026-12-08, limits in its "As built"):
+  never applied with the real export (the dry run plans every template);
+  pages not looked at by eye or on a phone, no e2e; a series cannot be
+  made, edited or deleted and makes no receipts; the access log filter
+  has no choice for series; vouchers with a recurring start date but no
+  `origin` join no series.
+
 ## Waiting for the owner
+
+- Receipt series (ADR-0043): `pnpm db:migrate` (migration 0068), then look
+  at "Wiederkehrende Belege" on the receipts page after an import; say
+  whether MARIE should also make series by hand and receipts on a schedule.
 
 - Foreign currency in the import (ADR-0041): look at one card statement of
   a dollar payment (is the old Euro amount the bank's conversion, the fee

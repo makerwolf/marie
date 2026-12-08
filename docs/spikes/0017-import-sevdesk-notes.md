@@ -399,7 +399,7 @@ A voucher row with `voucherType: "RV"` is a TEMPLATE, not a booking (checked on 
 6. **Run.** After the receipts exist (after the drafts, before the settlements): per planned series that has at least one receipt in MARIE (found through the references of kind `voucher`, from this run or an earlier one) `receipt_series.import`, then `receipt_series.import_link` per link. A series with no receipt in MARIE is not made (`receipt_series_not_applied`, info). A refusal is `rejected:<code>` and the run goes on. Resumable: a series with a reference is `existing`, a link that is there answers `created: false`. The summary and the report (`receiptSeries`) carry counts only: planned, created, existing, skipped, without a file, refused, and the same for the links.
 
 **Known limits.**
-- Not run against the real export (only the structure was looked at); the shape of `origin` for a voucher and of `recurringInterval` is read from there.
+- Never applied with the real export (a dry run of 2026-12-08 plans every template as a series; before that only the structure was looked at); the shape of `origin` for a voucher and of `recurringInterval` is read from there.
 - No web screen: a series and its file are reachable through the commands (and so by agents) only; the receipt page shows no series yet. A web screen that lists file access entries sees an entry of a series without a receipt or document (the label is the name of the series).
 - A series is written once; it cannot be edited or deleted, and none can be made by hand or generate receipts (origin `import` only).
 - The retention period of the contract is counted from the latest date of the series, not from the end of the contract in the old sense.
