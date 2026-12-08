@@ -217,6 +217,21 @@ describe('the plan of receipt series', () => {
     expect(count('receipt_series_origin_unknown')).toBe(2);
   });
 
+  it('counts a voucher whose template carries the file as `file_on_template`, not as a voucher without a file reference', () => {
+    // 6001, 6002 and 6003 (the draft) were made from 6000, which has the contract; 6004, 6005 and 6101 have no file anywhere
+    expect(count('file_on_template')).toBe(3);
+    expect(count('file_no_document_reference')).toBe(3);
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '6001')?.fileName).toBeNull();
+  });
+
+  it('knows the templates that vouchers were made from, kept or not, with their file', () => {
+    expect(plan.voucherTemplateIds).toEqual({ '6001': '6000', '6002': '6000', '6003': '6000', '6101': '6100' });
+    expect(plan.voucherTemplates['6000']).toEqual({ voucherId: '6000', name: 'Zzyzx Papier – Plover Vertrag', intervalMonths: 1, hasFile: true });
+    // a template whose interval cannot be read is still a template with a document; one nothing was made from is not listed
+    expect(plan.voucherTemplates['6100']).toMatchObject({ voucherId: '6100', intervalMonths: null, hasFile: false });
+    expect(plan.voucherTemplates['6200']).toBeUndefined();
+  });
+
   it('puts the counts, never a value, into the report', () => {
     const report = buildReport(plan, 'dry_run');
     expect(report.planned.receiptSeries).toEqual({ planned: 1, links: 3 });

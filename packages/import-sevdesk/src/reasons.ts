@@ -90,6 +90,7 @@ export const REASONS = {
   file_type_unsupported: { disposition: 'flagged', text: 'The exported file is not a PDF, JPEG, PNG or XML (for an issued invoice: not a PDF): the voucher is imported, or the invoice planned, without a file.' },
   file_too_large: { disposition: 'flagged', text: 'The exported file is larger than the limit: the voucher is imported without a file.' },
   file_unreadable: { disposition: 'flagged', text: 'The exported file cannot be read: the voucher is imported without a file.' },
+  file_on_template: { disposition: 'info', text: 'The voucher has no file of its own, but the template of recurring vouchers it was made from has one: the receipt joins the series that carries the document. Count: files.' },
   file_content_shared: { disposition: 'flagged', text: 'Another voucher has exactly the same file; a file belongs to one receipt, so this voucher is imported without it.' },
   retention_capture_date_used: { disposition: 'flagged', text: 'The country module could not give a retention period for the date of the record; the file keeps the period of the day of the import. Needs the tax advisor.' },
   retention_already_expired: { disposition: 'flagged', text: 'The retention period given for the file had ended before the import.' },

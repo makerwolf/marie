@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "0ce7724a5255ce7f";
+export const GENERATED_COMMANDS_VERSION = "ae8dbaf0c0de5f17";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4476,7 +4476,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The single voucher positions behind one combination of the account mapping (the identity as in import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent), newest first, at most 500 (`truncated`; `total` counts all): voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, and a stable `sourceId`. An unknown combination gives an empty list. These are names, texts and amounts of third parties: the call is recorded in the file access log (kind import_context, without the content). Needs the export and the years. Read-only. */
+  /** The single voucher positions behind one combination of the account mapping (the identity as in import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent), newest first, at most 500 (`truncated`; `total` counts all): voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, the template of recurring vouchers it was made from (the file of such a voucher hangs on the template: `template.hasFile`), and a stable `sourceId`. An unknown combination gives an empty list. These are names, texts and amounts of third parties: the call is recorded in the file access log (kind import_context, without the content). Needs the export and the years. Read-only. */
   "import_draft.account_mapping_positions": {
     input: {
       accountId: string;
@@ -4500,6 +4500,12 @@ export interface CommandTypes {
         currency: string;
         payment: "paid" | "partly" | "none";
         hasFile: boolean;
+        template: {
+          voucherId: string;
+          name: string;
+          intervalMonths: number | null;
+          hasFile: boolean;
+        } | null;
       }[];
     };
   };
@@ -4807,6 +4813,12 @@ export interface CommandTypes {
         currency: string | null;
         direction: ("expense" | "income") | null;
         hasFile: boolean;
+        template: {
+          voucherId: string;
+          name: string;
+          intervalMonths: number | null;
+          hasFile: boolean;
+        } | null;
         choices: ("leave_out" | "as_receipt_for_review")[];
         decision: ("leave_out" | "as_receipt_for_review") | null;
       }[];

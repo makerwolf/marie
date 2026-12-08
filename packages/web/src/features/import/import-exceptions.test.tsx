@@ -26,6 +26,7 @@ interface Doc {
   currency: string | null;
   direction: 'expense' | 'income' | null;
   hasFile: boolean;
+  template: { voucherId: string; name: string; intervalMonths: number | null; hasFile: boolean } | null;
   choices: ('leave_out' | 'as_receipt_for_review')[];
   decision: 'leave_out' | 'as_receipt_for_review' | null;
 }
@@ -42,6 +43,7 @@ const doc = (sourceId: string, reason: string, extra: Partial<Doc> = {}): Doc =>
   currency: 'EUR',
   direction: 'expense',
   hasFile: true,
+  template: null,
   choices: ['leave_out'],
   decision: null,
   ...extra,
@@ -349,6 +351,20 @@ describe('import: documents that fall out', () => {
     expect(within(group).getByText('60 von 60 angezeigt.')).toBeInTheDocument();
     expect(within(group).queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
     expect(api.callsTo(`${COMMANDS}import_draft.list_exceptions`).some((call) => call.body.after === 'voucher:050')).toBe(true);
+  });
+
+  it('offers the document of the template of recurring vouchers where the voucher has no file of its own', async () => {
+    const template = { voucherId: 't9', name: 'Zzyzx Papier – Miete', intervalMonths: 1, hasFile: true };
+    const { routes } = server([doc('v1', 'currency_foreign', { hasFile: false, template })]);
+    const api = mockApi({ ...routes, 'GET /api/import/sevdesk/files/voucher/t9': () => ({ body: {}, headers: { 'Content-Type': 'application/pdf' } }) });
+    renderApp('/settings/import?step=exceptions');
+    const { user, group } = await open('import-exception-stay-currency_foreign');
+    const row = await within(group).findByTestId('import-exception-voucher-v1');
+    expect(within(row).getByTestId('import-exception-template')).toHaveTextContent('Gehört zum wiederkehrenden Beleg „Zzyzx Papier – Miete“.');
+    await user.click(within(row).getByRole('button', { name: 'Wiederkehrender Beleg: Dokument der Vorlage ansehen' }));
+    expect(await within(row).findByTestId('viewer-stub')).toHaveTextContent('application/pdf:');
+    expect(api.callsTo('GET /api/import/sevdesk/files/voucher/t9')[0]).toBeDefined();
+    expect(api.callsTo('GET /api/import/sevdesk/files/voucher/v1')).toHaveLength(0);
   });
 
   it('shows the original file beside its row from the route of the export, and hides it again', async () => {

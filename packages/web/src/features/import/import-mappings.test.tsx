@@ -159,8 +159,8 @@ describe('import: booking accounts', () => {
       total: 2,
       truncated: false,
       positions: [
-        { sourceId: '7002:0', voucherId: '7002', date: '2026-03-05', supplierName: 'Zzyzx Papier', documentNumber: 'R-17', text: 'Bürobedarf', net: 10000, tax: 2000, gross: 12000, currency: 'EUR', payment: 'paid', hasFile: true },
-        { sourceId: '7001:0', voucherId: '7001', date: '2026-01-02', supplierName: null, documentNumber: null, text: 'Kauf', net: 1000, tax: 0, gross: 1000, currency: 'USD', payment: 'none', hasFile: false },
+        { sourceId: '7002:0', voucherId: '7002', date: '2026-03-05', supplierName: 'Zzyzx Papier', documentNumber: 'R-17', text: 'Bürobedarf', net: 10000, tax: 2000, gross: 12000, currency: 'EUR', payment: 'paid', hasFile: true, template: null },
+        { sourceId: '7001:0', voucherId: '7001', date: '2026-01-02', supplierName: null, documentNumber: null, text: 'Kauf', net: 1000, tax: 0, gross: 1000, currency: 'USD', payment: 'none', hasFile: false, template: null },
       ],
     };
     let asked: Record<string, unknown> | undefined;
@@ -193,6 +193,45 @@ describe('import: booking accounts', () => {
     // the choice made before is still there; looking changed and saved nothing
     expect(row.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Büromaterial');
     expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
+  });
+
+  it('names the recurring voucher of a position and offers the document of its template where the voucher has no file', async () => {
+    const template = { voucherId: '7100', name: 'Zzyzx Papier – Miete Lager', intervalMonths: 1, hasFile: true };
+    const base = { date: '2026-03-05', supplierName: 'Zzyzx Papier', documentNumber: null, text: 'Miete', net: 10000, tax: 2000, gross: 12000, currency: 'EUR', payment: 'none' };
+    const positions = {
+      total: 4,
+      truncated: false,
+      positions: [
+        { ...base, sourceId: '7101:0', voucherId: '7101', hasFile: false, template },
+        { ...base, sourceId: '7102:0', voucherId: '7102', hasFile: true, template },
+        { ...base, sourceId: '7103:0', voucherId: '7103', hasFile: false, template: { ...template, voucherId: '7200', hasFile: false } },
+        { ...base, sourceId: '7104:0', voucherId: '7104', hasFile: false, template: null },
+      ],
+    };
+    const api = mockApi(routes({ 'POST /api/commands/import_draft.account_mapping_positions': () => ok(positions), 'GET /api/import/sevdesk/files/voucher/7100': () => ({ body: {}, headers: { 'Content-Type': 'application/pdf' } }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Büromaterial/u);
+    await user.click(row.getByRole('button', { name: /Buchungen ansehen/u }));
+    const dialog = await screen.findByTestId('import-positions');
+    const rows = await within(dialog).findAllByTestId('import-position');
+    expect(rows).toHaveLength(4);
+    // no file of its own, the template has one: the document of the template is offered, named as such
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Wiederkehrender Beleg: Dokument der Vorlage ansehen' })).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('Gehört zum wiederkehrenden Beleg „Zzyzx Papier – Miete Lager“.')).toBeInTheDocument();
+    // its own file: the ordinary button, and the line about the recurring voucher all the same
+    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Original zeigen' })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).queryByRole('button', { name: /Vorlage/u })).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByTestId('import-position-template')).toBeInTheDocument();
+    // a template without a file, and no template: no file
+    expect(within(rows[2] as HTMLElement).getByText('Keine Datei')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByTestId('import-position-template')).toBeInTheDocument();
+    expect(within(rows[3] as HTMLElement).getByText('Keine Datei')).toBeInTheDocument();
+    expect(within(rows[3] as HTMLElement).queryByTestId('import-position-template')).not.toBeInTheDocument();
+    // the template's file is fetched under the template's id
+    await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: /Vorlage ansehen/u }));
+    await waitFor(() => expect(api.callsTo('GET /api/import/sevdesk/files/voucher/7100')[0]).toBeDefined());
+    expect(api.callsTo('GET /api/import/sevdesk/files/voucher/7101')).toHaveLength(0);
   });
 
   it('shows the form as clean after opening the positions of a row that was not touched', async () => {

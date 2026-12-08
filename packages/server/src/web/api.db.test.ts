@@ -1231,7 +1231,14 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
     beforeAll(async () => {
       work = await mkdtemp(join(tmpdir(), 'marie-import-api-'));
-      const exported = openYearExport();
+      const exported = openYearExport((b) => {
+        // templates of recurring vouchers: one in a closed year (2023) that a voucher of an open year was made from, one nothing was made from, one without a file
+        b.recurringVoucher({ id: 7100, interval: 'P0Y1M', start: '2023-01-10', file: samplePdf('template') });
+        b.voucher({ id: 7101, date: '2026-03-06', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], origin: 7100 });
+        b.recurringVoucher({ id: 7110, interval: 'P1Y', start: '2023-01-10', file: samplePdf('lonely') });
+        b.recurringVoucher({ id: 7120, interval: 'P1Y', start: '2023-01-10' });
+        b.voucher({ id: 7121, date: '2026-03-07', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], origin: 7120 });
+      });
       exported.files.set('voucher-5555.pdf', samplePdf('orphan')); // a file for a document that is not in the export at all
       exported.files.set('voucher-7002.txt', Buffer.from('not a document')); // another type under a voucher name is never served
       exported.files.delete('voucher-7002.pdf');
@@ -1284,6 +1291,25 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await file('voucher', '..%2Fmanifest')).status).toBe(404);
       expect((await file('contract', '7001')).status).toBe(404); // not a route of this API
       expect((await file('voucher', '5555')).json().error.reason).toBe('file_not_found');
+    });
+
+    it('serves the document of a template of recurring vouchers that a voucher was made from, whatever the template\'s date, and no other', async () => {
+      const reply = await file('voucher', '7100'); // a template of 2023, a closed year, on no list of documents
+      expect(reply.status).toBe(200);
+      expect(reply.body.equals(Buffer.from(samplePdf('template')))).toBe(true);
+      expect(String(reply.headers['content-disposition'])).toMatch(/^inline; filename="voucher-7100\.pdf"/u);
+      expect((await file('voucher', '7110')).status).toBe(404); // a template with a file that nothing was made from
+      expect((await file('voucher', '7120')).status).toBe(404); // made from, but no file
+      expect((await file('invoice', '7100')).status).toBe(404);
+      // and the dialog's command says where to look
+      const positions = (await client.post('/api/commands/import_draft.account_mapping_positions', { accountId: '101', taxType: 'custom', taxSetId: null, ratePercent: 20 })).json();
+      expect(positions.positions.find((position: { voucherId: string }) => position.voucherId === '7101')).toMatchObject({ hasFile: false, template: { voucherId: '7100', hasFile: true } });
+    });
+
+    it('does not write the file access log for a template either', async () => {
+      const before = (await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n as number;
+      expect((await file('voucher', '7100')).status).toBe(200);
+      expect((await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM file_access_log`)).rows[0]?.n).toBe(before);
     });
 
     it('serves nothing to another organization, whose draft and export directory are its own', async () => {

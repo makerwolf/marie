@@ -114,15 +114,21 @@ function ExceptionRow({ item, actions, readOnly, shown, onToggleOriginal }: { it
             {t('import.exceptions.takeBack')}
           </button>
         )}
-        {item.hasFile ? (
+        {item.hasFile || item.template?.hasFile === true ? (
           <button type="button" className="btn btn-sm" aria-expanded={shown} onClick={onToggleOriginal}>
-            {shown ? t('import.exceptions.hideOriginal') : t('import.exceptions.showOriginal')}
+            {shown ? t('import.exceptions.hideOriginal') : item.hasFile ? t('import.exceptions.showOriginal') : t('import.exceptions.showTemplateOriginal')}
           </button>
         ) : (
           <span className="muted">{t('import.exceptions.noFile')}</span>
         )}
       </div>
+      {item.template !== null && (
+        <p className="hint" data-testid="import-exception-template">
+          {t('import.exceptions.template', { name: item.template.name })}
+        </p>
+      )}
       {shown && item.hasFile && <OriginalFile item={item} />}
+      {shown && !item.hasFile && item.template?.hasFile === true && <OriginalFile item={{ sourceKind: 'voucher', sourceId: item.template.voucherId }} />}
     </li>
   );
 }
