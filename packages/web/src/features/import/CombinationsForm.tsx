@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Field } from '../../ui/Field';
@@ -111,6 +111,16 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   const [choices, setChoices] = useState<Record<string, Choice>>(initial);
   const [onlyUndecided, setOnlyUndecided] = useState(false);
   const dirty = JSON.stringify(choices) !== JSON.stringify(initial);
+  const formRef = useRef<HTMLFormElement>(null);
+  const openCount = data.rows.filter((row) => !(choices[row.id] as Choice).confirmed).length;
+  /** Shows the first row (in the order of the page) that is not confirmed in the form yet and puts the focus on its heading. */
+  const jumpToOpen = (): void => {
+    const heading = formRef.current?.querySelector<HTMLElement>('[data-confirmed="no"] h3');
+    if (heading === null || heading === undefined) return;
+    heading.tabIndex = -1;
+    heading.scrollIntoView?.({ block: 'center' });
+    heading.focus({ preventScroll: true });
+  };
   /** The person changes a value: from now on it is theirs. */
   const change = (id: string, patch: Partial<Choice>): void => setChoices((current) => ({ ...current, [id]: { ...(current[id] as Choice), ...patch, ...PERSON } }));
   /** The person confirms what is proposed: the origin stays. */
@@ -306,7 +316,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   };
 
   return (
-    <form className={`stack ${styles['wide']}`} onSubmit={submit} noValidate data-testid={`import-${kind}-form`}>
+    <form ref={formRef} className={`stack ${styles['wide']}`} onSubmit={submit} noValidate data-testid={`import-${kind}-form`}>
       <SavedState state={data.state} problems={data.problems} rows={data.savedRows} />
       <div className="cluster">
         <label className="check">
@@ -317,6 +327,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       {data.rows.length === 0 && <p className="muted">{t(kind === 'account' ? 'import.accounts.none' : 'import.invoices.none')}</p>}
       {data.rows.length > 0 && visible.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
       {(groups.length > 0 || singles.length > 0) && <p className="muted">{t('import.mapping.proposals.lead')}</p>}
+      {canWrite && groups.length > 0 && <p className="muted">{t('import.mapping.confirmGroup.hint')}</p>}
       {groups.map((group) => {
         const headId = `import-${kind}-group-${group.key.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
         const confirmable = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && complete(row, choices[row.id] as Choice));
@@ -327,10 +338,15 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
               <h3 id={headId} className="h4">
                 {t('import.mapping.group.title', { title: group.title, count: group.rows.length })}
               </h3>
-              {canWrite && (
-                <button type="button" className="btn btn-primary" disabled={confirmable.length === 0} aria-label={t('import.mapping.confirmGroup.label', { title: group.title, count: confirmable.length })} onClick={() => confirm(confirmable.map((row) => row.id))} data-testid="import-confirm-group">
-                  {t('import.mapping.confirmGroup', { count: confirmable.length })}
+              {canWrite && (confirmable.length > 0 || unfinished > 0) && (
+                <button type="button" className="btn btn-primary" disabled={confirmable.length === 0} aria-label={t('import.mapping.confirmGroup.label', { title: group.title, count: confirmable.length || unfinished })} onClick={() => confirm(confirmable.map((row) => row.id))} data-testid="import-confirm-group">
+                  {t('import.mapping.confirmGroup', { count: confirmable.length || unfinished })}
                 </button>
+              )}
+              {canWrite && confirmable.length === 0 && unfinished === 0 && (
+                <span className="muted" role="status" data-testid="import-group-confirmed">
+                  {t('import.mapping.group.confirmed')}
+                </span>
               )}
             </div>
             {unfinished > 0 && <p className="muted">{t('import.mapping.group.unfinished', { count: unfinished })}</p>}
@@ -354,7 +370,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       <ul className={styles['blocks']} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
         {rest.map(renderRow)}
       </ul>
-      <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} />
+      <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} openCount={openCount} onJumpOpen={jumpToOpen} />
       <UnsavedGuard dirty={dirty} />
     </form>
   );

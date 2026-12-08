@@ -379,3 +379,22 @@
   resize: vertical;
   font-size: var(--text-sm);
 }
+
+/* The save bar stays in view at the bottom of the viewport, so the save is never far away; it ends with the form. It looks like the bar of the invoice editor. */
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* On a phone the navigation lies at the bottom of the viewport: the bar stays above it. */
+@media (max-width: 55.99rem) {
+  .saveBar {
+    bottom: 3.75rem;
+  }
+}
