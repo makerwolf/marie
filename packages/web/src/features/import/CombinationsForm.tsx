@@ -327,6 +327,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       {data.rows.length === 0 && <p className="muted">{t(kind === 'account' ? 'import.accounts.none' : 'import.invoices.none')}</p>}
       {data.rows.length > 0 && visible.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
       {(groups.length > 0 || singles.length > 0) && <p className="muted">{t('import.mapping.proposals.lead')}</p>}
+      {canWrite && groups.length > 0 && <p className="muted">{t('import.mapping.confirmGroup.hint')}</p>}
       {groups.map((group) => {
         const headId = `import-${kind}-group-${group.key.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
         const confirmable = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && complete(row, choices[row.id] as Choice));
@@ -348,7 +349,6 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 </span>
               )}
             </div>
-            {canWrite && confirmable.length > 0 && <p className="muted">{t('import.mapping.confirmGroup.hint')}</p>}
             {unfinished > 0 && <p className="muted">{t('import.mapping.group.unfinished', { count: unfinished })}</p>}
             <ul className={styles['blocks']} aria-label={t('import.mapping.group.list', { title: group.title })}>
               {group.rows.map(renderRow)}
