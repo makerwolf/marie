@@ -524,8 +524,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     res.end();
   });
 
-  // The original file of a document of the export that falls out of the import (ADR-0024, section 4). The document must be on the list of the
-  // current plan: nothing else of the export is reachable this way. Not part of the file access log (see docs/spikes/0017, "Server (step 2b)").
+  // The original file of a document of the export that falls out of the import (ADR-0024, section 4) or of a voucher of an open year with a
+  // file. The document must be on the list of the current plan: nothing else of the export is reachable this way. Not part of the file access log (see docs/spikes/0017, "Server (step 2b)").
   route('GET', '/api/import/sevdesk/files/(voucher|invoice)/([^/]{1,200})', async (req, res, info) => {
     const signed = await authenticate(req);
     if (!signed.scopes.has('import:read')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
@@ -546,7 +546,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         const draft = await store.find('sevdesk');
         if (draft === undefined || importer.blockerOf(draft) !== null) return undefined;
         const built = await importer.planFor(context.organizationId, draft, await store.listDecisions(draft.id));
-        const listed = built.plan.exceptions.some((exception) => exception.sourceKind === kind && exception.sourceId === sourceId && exception.hasFile);
+        // Also a voucher of an open year whose positions the account mapping shows (the dialog "Buchungen ansehen").
+        const listed =
+          built.plan.exceptions.some((exception) => exception.sourceKind === kind && exception.sourceId === sourceId && exception.hasFile) ||
+          (kind === 'voucher' && built.plan.openCandidates.some((candidate) => candidate.sourceId === sourceId && candidate.fileName !== null));
         return listed ? { exportName: draft.exportName as string } : undefined;
       });
     } catch (error) {

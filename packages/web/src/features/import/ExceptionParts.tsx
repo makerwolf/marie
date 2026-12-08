@@ -32,7 +32,7 @@ const PAGE = 50;
 export const FILTER_FROM = 10;
 
 /** The original file of the export for a document, shown with the viewer of the receipts. The bytes stay in the memory of this component only. */
-function OriginalFile({ item }: { item: ExceptionItem }) {
+export function OriginalFile({ item }: { item: { sourceKind: string; sourceId: string } }) {
   const { t } = useI18n();
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer; contentType: string }>({ status: 'loading' });
   useEffect(() => {

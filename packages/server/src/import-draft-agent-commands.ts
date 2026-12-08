@@ -4,6 +4,8 @@
  *
  * - `import_draft.account_mapping_context` / `import_draft.invoice_mapping_context`: scope `import:read`. The names are personal data of third parties
  *   that a model provider will see, so every call is recorded in the file access log (kind `import_context`, no content).
+ * - `import_draft.account_mapping_positions`: scope `import:read`, the single positions of one combination (names, texts, amounts) for the person
+ *   who decides it (the web dialog) and for agents; recorded in the file access log like the context.
  * - `import_draft.propose_account_mapping` / `import_draft.propose_invoice_mapping`: scope `import:write`, risk `draft`. A row is written as origin
  *   `agent`, `confirmed: false`, only into a combination that is open or holds a proposal; a combination that holds a decision is skipped and reported.
  *   All or nothing for the values: one invalid row refuses the call and nothing is stored. The rest of the stored mapping is kept as it is.
@@ -181,6 +183,46 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
             return { accountId: combination.accountId, taxType: combination.taxType, taxSetId: combination.taxSetId, ratePercent: percent(combination.rateBp), names: [...own.names], positionTexts: [...own.positionTexts] };
           }),
         };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.account_mapping_positions',
+      description:
+        'The single voucher positions behind one combination of the account mapping (the identity as in import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent), newest first, at most 500 (`truncated`; `total` counts all): ' +
+        'voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, and a stable `sourceId`. ' +
+        'An unknown combination gives an empty list. These are names, texts and amounts of third parties: the call is recorded in the file access log (kind import_context, without the content). Needs the export and the years. Read-only.',
+      input: z.object(accountIdentity),
+      output: z.object({
+        total: z.int(),
+        truncated: z.boolean(),
+        positions: z.array(
+          z.object({
+            sourceId: z.string(),
+            voucherId: z.string(),
+            date: z.string(),
+            supplierName: z.string().nullable(),
+            documentNumber: z.string().nullable(),
+            text: z.string(),
+            net: z.int(),
+            tax: z.int(),
+            gross: z.int(),
+            currency: z.string(),
+            payment: z.enum(['paid', 'partly', 'none']),
+            hasFile: z.boolean(),
+          }),
+        ),
+      }),
+      scope: 'import:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const { built } = await needPlan(service(importer), context);
+        const bp = rateBpOf(input.ratePercent);
+        const found = bp === null ? { total: 0, positions: [] } : built.mappingContext.accountPositions(combinationKey(input.accountId.trim(), input.taxType, input.taxSetId, bp));
+        await recordContextRead(context);
+        return { total: found.total, truncated: found.total > found.positions.length, positions: found.positions.map((position) => ({ ...position })) };
       },
     }),
   );

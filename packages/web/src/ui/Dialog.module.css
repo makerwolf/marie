@@ -34,6 +34,11 @@
   width: min(40rem, calc(100vw - 2rem));
 }
 
+/* A table of several columns: as wide as the screen allows, the table scrolls sideways inside if it must. */
+.table {
+  width: min(72rem, calc(100vw - 2rem));
+}
+
 /* Palette-style dialogs sit in the upper third of the screen. */
 .dialog:has([data-top]) {
   margin-top: 12vh;

@@ -5,6 +5,7 @@ import { Field } from '../../ui/Field';
 import type { MappingState } from './importModel';
 import { reasonText } from './importModel';
 import { SaveBar, SavedState, type SaveMutation } from './MappingParts';
+import { PositionsDialog, type PositionsIdentity } from './PositionsDialog';
 import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
@@ -57,6 +58,8 @@ export interface CombinationRow {
   readonly vehicleZeroRate?: boolean;
   /** A vehicle combination: what the vehicles of the organization say for its dates (ADR-0038, section 8); `none` and `several` leave the tax code open. */
   readonly vehicle?: 'covered' | 'none' | 'several' | null;
+  /** The single positions behind the row can be looked at (booking accounts only): the combination and how many there are. */
+  readonly positionsView?: { readonly identity: PositionsIdentity; readonly count: number };
 }
 
 export interface CombinationsData {
@@ -110,6 +113,9 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   const initial: Record<string, Choice> = Object.fromEntries(data.rows.map((row) => [row.id, choiceOf(row)]));
   const [choices, setChoices] = useState<Record<string, Choice>>(initial);
   const [onlyUndecided, setOnlyUndecided] = useState(false);
+  /** The row whose positions are shown in the dialog (a look only: nothing of the form changes). */
+  const [lookingAt, setLookingAt] = useState<string | null>(null);
+  const lookedAt = lookingAt === null ? undefined : data.rows.find((row) => row.id === lookingAt);
   const dirty = JSON.stringify(choices) !== JSON.stringify(initial);
   const formRef = useRef<HTMLFormElement>(null);
   const openCount = data.rows.filter((row) => !(choices[row.id] as Choice).confirmed).length;
@@ -254,6 +260,13 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 </div>
               ))}
             </dl>
+            {row.positionsView !== undefined && row.positionsView.count > 0 && (
+              <div className="cluster">
+                <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label={t('import.positions.open.label', { title: row.title, count: row.positionsView.count })} onClick={() => setLookingAt(row.id)} data-testid="import-positions-open">
+                  {t('import.positions.open', { count: row.positionsView.count })}
+                </button>
+              </div>
+            )}
             {origin !== null && (
               <p className="hint" data-testid="import-row-origin">
                 <strong>{origin}</strong>
@@ -370,6 +383,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       <ul className={`${styles['blocks']}${groups.length > 0 || singles.length > 0 ? ` ${styles['section']}` : ''}`} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
         {rest.map(renderRow)}
       </ul>
+      {lookedAt?.positionsView !== undefined && <PositionsDialog title={lookedAt.title} identity={lookedAt.positionsView.identity} onClose={() => setLookingAt(null)} />}
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} openCount={openCount} onJumpOpen={jumpToOpen} />
       <UnsavedGuard dirty={dirty} />
     </form>
