@@ -5,6 +5,8 @@
  */
 import { storeKey } from '@marie/core';
 
+export type ImportForeignCurrencyChoice = 'as_booked' | 'marie';
+
 export interface ImportDraft {
   readonly id: string;
   readonly sourceSystem: string;
@@ -16,6 +18,8 @@ export interface ImportDraft {
   /** True with no year means "no year is closed"; false means nobody has chosen yet. */
   readonly closedThroughChosen: boolean;
   readonly assumeBaseCurrency: boolean;
+  /** The answer for foreign-currency vouchers of open years (ADR-0041, section 3); null: not answered. */
+  readonly foreignCurrencyOpenYears: ImportForeignCurrencyChoice | null;
   readonly bankMapping: unknown | null;
   readonly accountMapping: unknown | null;
   readonly invoiceMapping: unknown | null;
@@ -32,6 +36,7 @@ export interface ImportDraftPatch {
   readonly closedThroughYear?: number | null | undefined;
   readonly closedThroughChosen?: boolean | undefined;
   readonly assumeBaseCurrency?: boolean | undefined;
+  readonly foreignCurrencyOpenYears?: ImportForeignCurrencyChoice | null | undefined;
   readonly bankMapping?: unknown | null | undefined;
   readonly accountMapping?: unknown | null | undefined;
   readonly invoiceMapping?: unknown | null | undefined;

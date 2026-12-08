@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "50e841b8f32748d3";
+export const GENERATED_COMMANDS_VERSION = "b8cf29e70da2197d";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4643,6 +4643,8 @@ export interface CommandTypes {
         closedThroughYear: number | null;
         closedThroughChosen: boolean;
         assumeBaseCurrency: boolean;
+        foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
+        foreignCurrencyNeeded: boolean;
       };
       plan: {
         state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
@@ -5053,6 +5055,16 @@ export interface CommandTypes {
         state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
         code: string | null;
       };
+      version: number;
+    };
+  };
+  /** Answer the question about foreign-currency vouchers of open years (ADR-0041): `as_booked` takes the rate and the Euro amounts of the old system, `marie` converts by the rules of MARIE (VAT with the ECB rate of the day of the supply, profit with the Euro amount paid). null takes the answer back. The bank fees stay a receipt of their own in both cases. A run does not start while there are such vouchers and no answer. */
+  "import_draft.set_foreign_currency": {
+    input: {
+      foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
+    };
+    output: {
+      foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
       version: number;
     };
   };
@@ -11114,6 +11126,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.run_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.set_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
   "import_draft.set_bank_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_bank_mapping" },
+  "import_draft.set_foreign_currency": { scope: "import:write", risk: "draft", inverse: "import_draft.set_foreign_currency" },
   "import_draft.set_invoice_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_invoice_mapping" },
   "import_draft.set_scope": { scope: "import:write", risk: "draft", inverse: "import_draft.set_scope" },
   "import_draft.set_source": { scope: "import:write", risk: "draft", inverse: "import_draft.set_source" },

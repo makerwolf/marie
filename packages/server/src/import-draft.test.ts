@@ -32,6 +32,7 @@ describe('the commands of the import draft', () => {
       'import_draft.list_sources': ['import:read', 'read', null],
       'import_draft.set_source': ['import:write', 'draft', 'import_draft.set_source'],
       'import_draft.set_scope': ['import:write', 'draft', 'import_draft.set_scope'],
+      'import_draft.set_foreign_currency': ['import:write', 'draft', 'import_draft.set_foreign_currency'],
       'import_draft.bank_mapping': ['import:read', 'read', null],
       'import_draft.set_bank_mapping': ['import:write', 'draft', 'import_draft.set_bank_mapping'],
       'import_draft.account_mapping': ['import:read', 'read', null],
@@ -111,6 +112,20 @@ describe('the commands of the import draft', () => {
       expect((await env.run('import_draft.get'))['scope']).toMatchObject({ closedThroughYear: null, closedThroughChosen: true });
       await env.run('import_draft.set_scope', { ...bad, closedThroughYear: 2025 });
       expect(await env.run('import_draft.get', { checkSeal: true })).toMatchObject({ plan: { state: 'ready' }, scope: { closedThroughYear: 2025, closedThroughChosen: true } });
+    });
+  });
+
+  describe('the foreign-currency question (ADR-0041)', () => {
+    it('is stored, shown by get once answered, and can be taken back', async () => {
+      await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+      expect((await env.run('import_draft.get'))['scope']).toMatchObject({ foreignCurrencyOpenYears: null, foreignCurrencyNeeded: false });
+      expect(await env.run('import_draft.set_foreign_currency', { foreignCurrencyOpenYears: 'marie' })).toMatchObject({ foreignCurrencyOpenYears: 'marie' });
+      expect((await env.run('import_draft.get'))['scope']).toMatchObject({ foreignCurrencyOpenYears: 'marie', foreignCurrencyNeeded: true });
+      await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: true });
+      expect((await env.run('import_draft.get'))['scope']).toMatchObject({ foreignCurrencyOpenYears: 'marie' });
+      await env.run('import_draft.set_foreign_currency', { foreignCurrencyOpenYears: null });
+      expect((await env.run('import_draft.get'))['scope']).toMatchObject({ foreignCurrencyOpenYears: null, foreignCurrencyNeeded: false });
+      expect(await reasonOf(env.attempt('import_draft.set_foreign_currency', { foreignCurrencyOpenYears: 'other' }))).toMatch(/invalid_input/);
     });
   });
 

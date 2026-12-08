@@ -626,6 +626,8 @@ export interface PlanOptions {
   readonly baseCurrency?: string;
   /** Take the base currency for documents that have none. Off by default: a missing currency is not guessed. */
   readonly assumeBaseCurrencyWhenMissing?: boolean;
+  /** ADR-0041, section 3: the answer for foreign-currency vouchers of open years; absent: the plan counts them with `currency_foreign_choice_missing`. */
+  readonly foreignCurrencyOpenYears?: 'as_booked' | 'marie';
   /**
    * What the plan asks of the country for the contacts: whether a VAT number passes MARIE's check (a port: this package knows no country).
    * Without it a VAT number is taken as it is, trimmed, and not checked.

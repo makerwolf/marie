@@ -38,6 +38,7 @@ export class InMemoryImportDraftRepository implements ImportDraftRepository {
       closedThroughYear: null,
       closedThroughChosen: false,
       assumeBaseCurrency: false,
+      foreignCurrencyOpenYears: null,
       bankMapping: null,
       accountMapping: null,
       invoiceMapping: null,
