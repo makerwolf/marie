@@ -472,7 +472,7 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.exceptions.stay.confirm': '{count, plural, one {# document stays in the old system: confirm} other {# documents stay in the old system: confirm}}',
   'import.exceptions.stay.confirmed': '{count, plural, one {Confirmed: # document stays in the old system.} other {Confirmed: # documents stay in the old system.}}',
   'import.exceptions.stay.undo': 'Take back the confirmation',
-  'import.exceptions.instead.title': 'What you can do instead',
+  'import.exceptions.instead.title': 'What you can do instead:',
   'import.exceptions.instead.default': 'If you need the document in MARIE, enter it there again; you find the original here and in the export.',
   'import.exceptions.instead.document_draft': 'A draft was never booked in the old system. If you need the invoice, write it again in MARIE; you find the draft here and in the export.',
   'import.exceptions.instead.document_open_at_boundary': 'The document belongs to a closed year and was not paid at the switch. If you need it in MARIE, enter it there again; you find the original here and in the export.',

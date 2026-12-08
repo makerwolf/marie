@@ -231,6 +231,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   target has no category; the decision list no longer offers drafts; the
   source name on the receipt page is a fixed list; no e2e.
 
+- Documents that fall out of the import (page rebuilt 2026-12-08, spike
+  notes 0017 "Screens (step 3c)"): the sentences "Was Sie stattdessen tun
+  können" were not read by the owner; a document that only waits for the
+  mappings (`document_in_open_year`) can be confirmed as staying; filters
+  and lists above 10 documents have a unit test only; not seen with the
+  real export.
+
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); a stated 0 ("nothing open", 2026-12-03)

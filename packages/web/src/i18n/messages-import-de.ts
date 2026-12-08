@@ -470,7 +470,7 @@ export const importDe = {
   'import.exceptions.stay.confirm': '{count, plural, one {# Beleg bleibt im alten System: bestätigen} other {# Belege bleiben im alten System: bestätigen}}',
   'import.exceptions.stay.confirmed': '{count, plural, one {Bestätigt: # Beleg bleibt im alten System.} other {Bestätigt: # Belege bleiben im alten System.}}',
   'import.exceptions.stay.undo': 'Bestätigung zurücknehmen',
-  'import.exceptions.instead.title': 'Was Sie stattdessen tun können',
+  'import.exceptions.instead.title': 'Was Sie stattdessen tun können:',
   'import.exceptions.instead.default': 'Wenn Sie den Beleg in MARIE brauchen, erfassen Sie ihn dort neu; das Original finden Sie hier und im Export.',
   'import.exceptions.instead.document_draft': 'Ein Entwurf war im alten System nie gebucht. Wenn Sie die Rechnung brauchen, schreiben Sie sie in MARIE neu; den Entwurf finden Sie hier und im Export.',
   'import.exceptions.instead.document_open_at_boundary': 'Der Beleg gehört zu einem abgeschlossenen Jahr und war zum Umstieg nicht bezahlt. Wenn Sie ihn in MARIE brauchen, erfassen Sie ihn dort neu; das Original finden Sie hier und im Export.',
